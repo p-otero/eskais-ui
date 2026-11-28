@@ -11,13 +11,15 @@ const source = arraySource<Commit, { branch: string }>(generatedCommits(5000), {
 
 export default function ServerCommitHistoryDemo() {
   return (
-    <ServerCommitHistory
-      aria-label="Commits on main"
-      className="h-96 w-full max-w-xl"
-      source={source}
-      filter={{ branch: "main" }}
-      branch="main"
-      labels={{ errorTitle: "Couldn't load commits", retry: "Try again", emptyTitle: "No commits yet" }}
-    />
+    <div className="min-h-96 w-full max-w-xl">
+      <ServerCommitHistory
+        aria-label="Commits on main"
+        className="h-96"
+        source={source}
+        filter={{ branch: "main" }}
+        branch="main"
+        labels={{ errorTitle: "Couldn't load commits", retry: "Try again", emptyTitle: "No commits yet" }}
+      />
+    </div>
   )
 }

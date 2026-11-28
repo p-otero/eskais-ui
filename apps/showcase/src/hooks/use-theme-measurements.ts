@@ -1,26 +1,23 @@
 import { useEffect, useState } from "react"
 
+import { readSeeds } from "../theme-seeds"
 import { contrastRatio, type Seeds } from "../theme-snippet"
 
-// Workaround: the build minifies oklch(0.5 0.2 262) to oklch(50% .2 262); write it back the way the theme does.
-const plainOklch = (color: string) =>
-  color
-    .replace(/oklch\(\s*([\d.]+)%/, (_, lightness: string) => `oklch(${Number(lightness) / 100}`)
-    .replaceAll(/(?<![\d.])\.(\d)/g, "0.$1")
-
-function readSeeds(): Seeds {
-  const style = getComputedStyle(document.documentElement)
-  const read = (name: string) => style.getPropertyValue(name).trim()
-  return {
-    brand: plainOklch(read("--brand")),
-    linkBrand: plainOklch(read("--link-brand")),
-    neutralHue: Number(read("--neutral-hue")) || 0,
-    neutralChroma: Number(read("--neutral-chroma")) || 0,
-    radius: Number.parseFloat(read("--radius")) || 0,
-  }
+type Measured = {
+  seeds: Seeds
+  primary: number | null
+  text: number | null
+  link: number | null
 }
 
-function measure() {
+const themeDefaults: Measured = {
+  seeds: { brand: "oklch(0.205 0 0)", linkBrand: "oklch(0.55 0.2 260)", neutralHue: 0, neutralChroma: 0, radius: 1 },
+  primary: null,
+  text: null,
+  link: null,
+}
+
+function measure(): Measured {
   return {
     seeds: readSeeds(),
     primary: contrastRatio("var(--primary-foreground)", "var(--primary)"),
@@ -28,8 +25,6 @@ function measure() {
     link: contrastRatio("var(--link)", "var(--muted)"),
   }
 }
-
-type Measured = ReturnType<typeof measure>
 
 const remeasureAfterAppearanceWrites = (set: (measured: Measured) => void) =>
   requestAnimationFrame(() => set(measure()))
@@ -45,7 +40,7 @@ type Sources = {
 }
 
 function useThemeMeasurements(appearance: Sources, store: Subscribable) {
-  const [measured, setMeasured] = useState(measure)
+  const [measured, setMeasured] = useState(themeDefaults)
   useEffect(() => {
     const frame = remeasureAfterAppearanceWrites(setMeasured)
     const { colorScheme, theme, palette, density, radius } = appearance
@@ -60,4 +55,4 @@ function useThemeMeasurements(appearance: Sources, store: Subscribable) {
   return [measured, setMeasured] as const
 }
 
-export { measure, readSeeds, useThemeMeasurements }
+export { measure, useThemeMeasurements }

@@ -15,12 +15,11 @@ import { Toggle } from "@/components/ui/toggle"
 import { Topbar } from "@/components/ui/topbar"
 
 import { appearance } from "./appearance"
-import { categories } from "./content/categories"
+import { categories, slug } from "./content/categories"
 import { GithubIcon, Logo } from "./icons"
 import { followTo, linkTo, useRoute } from "./router"
 import { SiteSearch } from "./search"
-
-const repositoryUrl = "https://github.com/p-otero/eskais-ui"
+import { repositoryUrl } from "./site"
 
 const categoryBlurbs: Record<string, string> = {
   Foundations: "Appearance, tone, buttons and the small parts.",
@@ -35,8 +34,6 @@ const categoryBlurbs: Record<string, string> = {
   Blocks: "Hero, bento, steps, footer and docs layout.",
 }
 
-const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-")
-
 function ColorSchemeToggle() {
   const dark = usePreference(appearance.colorScheme).resolved === "dark"
   return (
@@ -46,7 +43,8 @@ function ColorSchemeToggle() {
       pressed={dark}
       onPressedChange={(pressed) => appearance.colorScheme.set(pressed ? "dark" : "light")}
     >
-      {dark ? <MoonIcon /> : <SunIcon />}
+      <MoonIcon className="hidden dark:block" />
+      <SunIcon className="dark:hidden" />
     </Toggle>
   )
 }
@@ -144,4 +142,4 @@ function SiteTopbar({ trigger }: { trigger?: ReactNode }) {
   )
 }
 
-export { repositoryUrl, SiteTopbar, slug }
+export { SiteTopbar }

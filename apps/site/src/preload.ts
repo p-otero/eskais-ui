@@ -1,65 +1,37 @@
-import type { ComponentType } from "react"
+import { single } from "./once"
 
-type Module = { default: ComponentType }
-// Perf: React's `use` reads a promise carrying `status: "fulfilled"` and `value` without suspending, so a preloaded page
-// renders at once; a lazy() component would suspend once and React holds the fallback for about 300 ms.
-type Tracked = Promise<Module> & { status?: "pending" | "fulfilled" | "rejected"; value?: Module; reason?: unknown }
+const loadLanding = single(() => import("./landing/landing"))
+const loadViewport = single(() => import("./debug/viewport"))
+const loadNotFound = single(() => import("./not-found"))
+// Perf: the docs resolve once the first page's own code has loaded too, so it shows in one reveal: a second suspension
+// inside them held a guide back about 300 ms more (React's Suspense reveal throttle).
+const loadDocs = single(async (first: string) => {
+  const docs = await import("./docs/docs-routes")
+  await Promise.allSettled(docs.pageModules(first))
+  return docs
+})
 
-const exampleModules = import.meta.glob<Module>("./examples/*.tsx")
-const guideModules = import.meta.glob<Module>("./guides/*.tsx")
-const loaded = new Map<string, Promise<Module>>()
+const pathOf = (route: string) => route.split("#")[0] ?? route
+const isDocs = (path: string) => path === "/docs" || path.startsWith("/docs/")
 
-function track(key: string, load: (() => Promise<Module>) | undefined) {
-  const cached = loaded.get(key)
-  if (cached || !load) return cached
-  const promise = load() as Tracked
-  promise.status = "pending"
-  promise.then(
-    (value) => {
-      promise.status = "fulfilled"
-      promise.value = value
-    },
-    (reason: unknown) => {
-      promise.status = "rejected"
-      promise.reason = reason
-    },
-  )
-  loaded.set(key, promise)
-  return promise as Promise<Module>
+/** The modules the page needs to show its first heading; a component's details and example aren't waited for. */
+function routeModules(route: string): Promise<unknown> {
+  const path = pathOf(route)
+  if (path === "/") return loadLanding()
+  if (path === "/debug/viewport") return loadViewport()
+  if (!isDocs(path)) return loadNotFound()
+  return loadDocs(path).then((docs) => Promise.allSettled(docs.pageModules(path)))
 }
 
-/** Loaded once; read it with `use`. */
-const loadExample = (name: string) => track(`example:${name}`, exampleModules[`./examples/${name}.tsx`])
-
-/** Loaded once; read it with `use`. */
-const loadGuide = (slug: string) => track(`guide:${slug}`, guideModules[`./guides/${slug}.tsx`])
-
-const startedChunks = new Set<string>()
-
-/** Starts loading the docs chunk and the item's example or the guide. Safe to call often. */
+/** Starts loading the docs, and the guide or the item's details and example. Safe to call often. */
 function preloadRoute(route: string) {
-  const path = route.split("#")[0] ?? route
-  if (startedChunks.has(path)) return
-  startedChunks.add(path)
-  if (path === "/") {
-    void import("./landing/landing")
-    return
-  }
-  if (!path.startsWith("/docs")) return
-  void import("./docs/docs-routes")
-  const component = /^\/docs\/components\/([a-z0-9-]+)$/.exec(path)?.[1]
-  if (component) {
-    void loadExample(component)
-    return
-  }
-  void loadGuide(path === "/docs" ? "installation" : path.slice("/docs/".length))
+  const path = pathOf(route)
+  void routeModules(path).catch(() => undefined)
+  if (isDocs(path))
+    void loadDocs(path).then(
+      (docs) => docs.preloadPage(path),
+      () => undefined,
+    )
 }
 
-/** Undefined for pages other than a guide. A component page isn't waited for: its title shows before its example. */
-function routeGuide(route: string) {
-  const path = route.split("#")[0] ?? route
-  if (!path.startsWith("/docs") || path.startsWith("/docs/components")) return undefined
-  return loadGuide(path === "/docs" ? "installation" : path.slice("/docs/".length))
-}
-
-export { loadExample, loadGuide, preloadRoute, routeGuide }
+export { isDocs, loadDocs, loadLanding, loadNotFound, loadViewport, preloadRoute, routeModules }

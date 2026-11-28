@@ -1,56 +1,36 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
-
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig, type Plugin } from "vite"
+import { defineConfig } from "vite"
 
-import { routes } from "./src/routes"
+import { aliases } from "./build/aliases.ts"
+import { buildApp } from "./build/prerender.ts"
+import { registryData } from "./build/registry-data.ts"
 
-const fromRoot = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url))
-
-const escapeHtml = (text: string) =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
-
-function staticRoutes(): Plugin {
-  let outDir = ""
-  return {
-    name: "eskais-static-routes",
-    apply: "build",
-    configResolved(config) {
-      outDir = config.build.outDir
-    },
-    closeBundle() {
-      const shell = readFileSync(join(outDir, "index.html"), "utf8")
-      for (const route of routes) {
-        const depth = route.path === "/" ? 0 : route.path.split("/").length - 1
-        const prefix = depth === 0 ? "./" : "../".repeat(depth)
-        const html = shell
-          .replaceAll('"./', `"${prefix}`)
-          .replace(/<title>.*<\/title>/, `<title>${escapeHtml(route.title)}</title>`)
-          .replace(/(<meta name="description" content=")[^"]*/, `$1${escapeHtml(route.description)}`)
-          .replace("</title>", route.noindex ? '</title><meta name="robots" content="noindex" />' : "</title>")
-        const file = join(outDir, route.path, "index.html")
-        mkdirSync(dirname(file), { recursive: true })
-        writeFileSync(file, html)
-      }
-      writeFileSync(join(outDir, "404.html"), shell)
-    },
-  }
-}
+// Perf: most pages use these, so they load as a few files instead of a request per module or icon.
+const sharedChunks = [
+  { name: "react", test: /node_modules\/(?:react|react-dom|scheduler)\//, priority: 2 },
+  { name: "shared", minShareCount: 40, priority: 1 },
+]
 
 export default defineConfig({
-  base: "./",
-  plugins: [react(), tailwindcss(), staticRoutes()],
-  resolve: {
-    alias: [
-      { find: /^@\/components\/ui\/(.*)$/, replacement: `${fromRoot("registry/ui")}/$1` },
-      { find: /^@\/lib\/(.*)$/, replacement: `${fromRoot("registry/lib")}/$1` },
-      { find: /^@\/components\/(?!ui\/)(.*)$/, replacement: `${fromRoot("registry/blocks")}/$1` },
-    ],
-  },
+  base: "/",
+  plugins: [registryData(), react(), tailwindcss()],
+  resolve: { alias: aliases },
   build: {
     chunkSizeWarningLimit: 1500,
   },
+  environments: {
+    client: {
+      build: {
+        outDir: "dist",
+        manifest: true,
+        rolldownOptions: { output: { codeSplitting: { groups: sharedChunks } } },
+      },
+    },
+    ssr: {
+      resolve: { noExternal: true },
+      build: { outDir: "dist-server", copyPublicDir: false, rollupOptions: { input: "src/entry-server.tsx" } },
+    },
+  },
+  builder: { buildApp },
 })

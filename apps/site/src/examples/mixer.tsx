@@ -15,6 +15,7 @@ export default function MixerDemo() {
         channels={channels}
         defaultValue={{ search: 40, social: 25, email: 20, events: 15 }}
         defaultLocked={["events"]}
+        locale="en"
         format={{ style: "unit", unit: "percent" }}
       />
     </div>

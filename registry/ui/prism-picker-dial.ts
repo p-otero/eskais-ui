@@ -51,6 +51,9 @@ function readingAt(wavelength: number): Reading {
 /** The dial angle, in screen degrees, of a wavelength. */
 const angleAt = (wavelength: number) => violetAngle - scaleAt(clampWavelength(wavelength)) * spectralSweep
 
+// Spec: the last digits of a sine differ between engines, and a server's HTML has to match the browser's.
+const dialDegrees = (wavelength: number) => `${angleAt(wavelength).toFixed(3)}deg`
+
 /** The whole nanometre under a dial angle. In the open gap over the top it keeps the end the pointer came from. */
 function wavelengthAtAngle(angle: number, previous: number) {
   const along = (((violetAngle - angle) % 360) + 360) % 360
@@ -78,5 +81,5 @@ function colourName(hue: number, names: ColourNames) {
   return names.violet
 }
 
-export { angleAt, colourAt, colourName, readingAt, sceneTilt, wavelengthAtAngle }
+export { angleAt, colourAt, colourName, dialDegrees, readingAt, sceneTilt, wavelengthAtAngle }
 export type { ColourNames, Reading }

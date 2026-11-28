@@ -121,7 +121,9 @@ function AgentTaskBoardToolbar({
             className="flex items-center gap-inline text-sm text-muted-foreground"
           >
             <ClockIcon className="size-4" />
-            <time dateTime={generatedAt}>{labels.snapshot(formatInstant(generatedAt, { locale, timeZone }))}</time>
+            <time dateTime={generatedAt} suppressHydrationWarning>
+              {labels.snapshot(formatInstant(generatedAt, { locale, timeZone }))}
+            </time>
           </p>
         )}
         <SegmentedControl<BoardView>

@@ -229,7 +229,6 @@ function ViewportDebug() {
       tabIndex={-1}
       className="mx-auto flex w-full max-w-2xl flex-col gap-group px-group py-section outline-none"
     >
-      <meta name="robots" content="noindex" />
       <div
         id="viewport-debug-probe"
         aria-hidden="true"

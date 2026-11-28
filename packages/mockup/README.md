@@ -1,6 +1,6 @@
 # @eskais/mockup
 
-Builds a throwaway, offline HTML mockup of one screen from a project's own React components, and checks it. It runs with Bun 1.4 or newer, has no npm dependencies and reads the project's `components.json`, stylesheet and tsconfig aliases. The full guide is [/docs/mockups](https://p-otero.github.io/eskais-ui/docs/mockups/) on the docs site.
+Builds a throwaway, offline HTML mockup of one screen from a project's own React components, and checks it. It runs with Bun 1.4 or newer, has no npm dependencies and reads the project's `components.json`, stylesheet and tsconfig aliases. The full guide is [/docs/mockups](https://ui.eskais.com/docs/mockups/) on the docs site.
 
 A project installs it from the registry as the `eskais-mockup-cli` item, which copies `src/` into `.agents/tools/eskais-mockup/`:
 

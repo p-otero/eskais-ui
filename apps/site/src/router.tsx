@@ -1,45 +1,45 @@
 import { useSyncExternalStore } from "react"
 
 import { preloadRoute } from "./preload"
-
-const basePath = import.meta.env.DEV ? "/" : new URL("../", import.meta.url).pathname
+import { hrefFor } from "./site"
 
 function routeFromPathname(pathname: string) {
-  const inside = pathname.startsWith(basePath) ? pathname.slice(basePath.length) : pathname.replace(/^\//, "")
-  const route = `/${inside.replace(/index\.html$/, "").replace(/\/+$/, "")}`
-  return route
+  return pathname.replace(/index\.html$/, "").replace(/\/+$/, "") || "/"
 }
 
-function hrefFor(route: string) {
-  const [path = "/", hash] = route.split("#")
-  const target = path === "/" ? basePath : `${basePath}${path.slice(1)}/`
-  return hash ? `${target}#${hash}` : target
+let started: string | undefined
+
+/** The route the server rendered: the current one until the reader moves, whatever the address says (404.html). */
+function startAt(route: string) {
+  started = route
 }
+
+const currentRoute = () => started ?? routeFromPathname(location.pathname)
 
 const listeners = new Set<() => void>()
 
+function notify() {
+  started = undefined
+  for (const listener of listeners) listener()
+}
+
 function subscribe(listener: () => void) {
+  if (listeners.size === 0) window.addEventListener("popstate", notify)
   listeners.add(listener)
-  window.addEventListener("popstate", listener)
   return () => {
     listeners.delete(listener)
-    window.removeEventListener("popstate", listener)
+    if (listeners.size === 0) window.removeEventListener("popstate", notify)
   }
 }
 
 function useRoute() {
-  return useSyncExternalStore(
-    subscribe,
-    () => routeFromPathname(location.pathname),
-    () => "/",
-  )
+  return useSyncExternalStore(subscribe, currentRoute, currentRoute)
 }
 
 function navigate(route: string) {
-  const href = hrefFor(route)
   const hash = route.split("#")[1]
-  history.pushState(null, "", href)
-  for (const listener of listeners) listener()
+  history.pushState(null, "", hrefFor(route))
+  notify()
   if (hash) requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView())
   else window.scrollTo({ top: 0 })
 }
@@ -58,4 +58,4 @@ function followTo(route: string) {
   return { href: hrefFor(route), onFollow: () => navigate(route), onIntent: () => preloadRoute(route) }
 }
 
-export { basePath, followTo, hrefFor, linkTo, navigate, routeFromPathname, useRoute }
+export { followTo, hrefFor, linkTo, navigate, routeFromPathname, startAt, useRoute }

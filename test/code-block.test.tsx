@@ -2,6 +2,8 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { checkServer } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 import { Code, CodeBlock } from "@/components/ui/code-block"
@@ -68,6 +70,24 @@ test("renders highlighted React elements, never an HTML string", async () => {
   expect(container.querySelector("b")).toBeNull()
   expect(container.textContent).toContain('"<b>x</b>"')
   expect(await axeViolations(container)).toEqual([])
+})
+
+test("hydrates the server's plain code, whichever parsers have loaded, then highlights it", async () => {
+  await loadParser("tsx")
+  const block = <CodeBlock code="const a = <b />" language="tsx" />
+  const html = renderToString(block)
+  expect(html).not.toContain("text-syntax-keyword")
+  const container = document.createElement("div")
+  container.innerHTML = html
+  document.body.append(container)
+  const errors: unknown[] = []
+  const root = await act(async () =>
+    hydrateRoot(container, block, { onRecoverableError: (error) => errors.push(error) }),
+  )
+  expect(errors).toEqual([])
+  expect(container.innerHTML).toContain("text-syntax-keyword")
+  await act(async () => root.unmount())
+  container.remove()
 })
 
 test("copy writes the code, says Copied and calls onCopy", async () => {

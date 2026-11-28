@@ -1,9 +1,8 @@
 import { Link } from "@/components/ui/link"
 
-import { categories } from "../content/categories"
-import { slug } from "../header"
+import { categories, slug } from "../content/categories"
 import { findItem } from "../registry"
-import { componentPath } from "../routes"
+import { componentPath } from "../paths"
 import { linkTo } from "../router"
 import { DocTitle, H2 } from "./prose"
 

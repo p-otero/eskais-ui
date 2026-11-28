@@ -1,7 +1,7 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 
 import { A, Article, Code, DocTitle, H2, H3, Ol, P, Pre, Ul } from "../docs/prose"
-import { registryUrl, releaseTag, skillsCliVersion } from "../registry"
+import { registryUrl, releaseTag, skillsCliVersion } from "../release"
 
 const componentsJson = `{
   "$schema": "https://ui.shadcn.com/schema.json",

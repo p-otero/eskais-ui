@@ -179,7 +179,9 @@ function CommitDetails({ commit, context, id }: { commit: Commit; context: Commi
       <p className="flex flex-wrap items-center gap-inline">
         {author && <span className="font-medium text-foreground">{author}</span>}
         {author && <span aria-hidden="true">·</span>}
-        <time dateTime={toISO(commit.date)}>{formatInstant(commit.date, { locale, timeZone })}</time>
+        <time dateTime={toISO(commit.date)} suppressHydrationWarning>
+          {formatInstant(commit.date, { locale, timeZone })}
+        </time>
       </p>
       <p className="flex flex-wrap items-center gap-inline">
         <span className="font-mono text-foreground">{hash}</span>

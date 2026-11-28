@@ -53,6 +53,7 @@ export default function LiveSkyDemo() {
       </div>
       <LiveSky
         label={`Sky over ${place.name}`}
+        locale="en"
         simulate={{ location: place, time: solarNoonOn25November(place.longitude), weather: rain }}
         photo={background === "photo" ? photo : undefined}
         onPhotoChange={setPhoto}

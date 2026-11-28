@@ -14,6 +14,7 @@ export default function SunArcDemo() {
     <div className="flex w-full max-w-2xl flex-col gap-items">
       <SunArc
         label="Golden hour walk"
+        locale="en"
         {...place}
         date={new Date("2025-04-14T04:00:00Z")}
         defaultValue={6 * 60 + 20}

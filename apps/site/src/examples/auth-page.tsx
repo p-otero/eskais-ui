@@ -1,5 +1,5 @@
 import { CircleCheckIcon, KeyRoundIcon, ShieldCheckIcon } from "lucide-react"
-import { useState, type CSSProperties } from "react"
+import { useState, useSyncExternalStore, type CSSProperties } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AuthPage, type AuthStatus } from "@/components/ui/auth-page"
@@ -167,11 +167,17 @@ function Recover({ onFlow }: { onFlow: (flow: Flow) => void }) {
   )
 }
 
+const subscribeToNothing = () => () => {}
+
+function requestedFlow(): Flow {
+  const requested = new URLSearchParams(location.search).get("flow")
+  return isFlow(requested) ? requested : "sign-in"
+}
+
 export default function AuthPageDemo() {
-  const [flow, setFlow] = useState<Flow>(() => {
-    const requested = new URLSearchParams(location.search).get("flow")
-    return isFlow(requested) ? requested : "sign-in"
-  })
+  const loaded = useSyncExternalStore(subscribeToNothing, requestedFlow, () => "sign-in" as const)
+  const [chosen, setFlow] = useState<Flow>()
+  const flow = chosen ?? loaded
   return (
     <div className="flex w-full flex-col items-center gap-group">
       <SegmentedControl aria-label="Flow" value={flow} onValueChange={(next) => next && setFlow(next)}>

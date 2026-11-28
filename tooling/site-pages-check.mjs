@@ -1,0 +1,340 @@
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { join, relative, resolve } from "node:path"
+
+import { JSDOM } from "jsdom"
+
+import { withSite } from "./site-browser.mjs"
+
+const dist = resolve(import.meta.dirname, "..", "apps", "site", "dist")
+const siteOrigin = "https://ui.eskais.com"
+const formerOrigin = "p-otero.github.io"
+const unlisted = ["/docs/", "/debug/viewport/"]
+
+const failures = []
+const fail = (scope, problem) => failures.push(`${scope}: ${problem}`)
+
+function files(folder) {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(folder, entry.name)
+    return entry.isDirectory() ? files(path) : [path]
+  })
+}
+
+const published = new Set(files(dist).map((file) => `/${relative(dist, file).replaceAll("\\", "/")}`))
+const listed = [...readFileSync(join(dist, "sitemap.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) =>
+  match[1].slice(siteOrigin.length),
+)
+const pages = new Map(
+  [...listed, ...unlisted, "/404.html"].map((path) => {
+    const file = path.endsWith("/") ? `${path}index.html` : path
+    const html = readFileSync(join(dist, file), "utf8")
+    return [path, { html, document: new JSDOM(html).window.document }]
+  }),
+)
+
+function checkHead(path, document) {
+  const content = (selector) => document.head.querySelector(selector)?.getAttribute("content") ?? ""
+  const title = document.title
+  const description = content('meta[name="description"]')
+  if (title.length < 15) fail(path, `title "${title}"`)
+  if (description.length < 60) fail(path, `description "${description}"`)
+  const hidden = content('meta[name="robots"]') === "noindex"
+  if (hidden === listed.includes(path)) fail(path, `robots says ${hidden ? "noindex" : "index"}`)
+  const canonical = document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")
+  const expected = path === "/docs/" ? "/docs/installation/" : path
+  if (!hidden && canonical !== siteOrigin + expected) fail(path, `canonical is ${canonical}`)
+  if (hidden && canonical) fail(path, `has the canonical ${canonical}`)
+  if (!hidden && content('meta[property="og:url"]') !== canonical) fail(path, "og:url isn't the canonical")
+  for (const [property, value] of [
+    ["og:title", title],
+    ["og:description", description],
+    ["og:image", `${siteOrigin}/og.png`],
+    ["og:image:width", "1200"],
+    ["og:image:height", "630"],
+  ]) {
+    if (content(`meta[property="${property}"]`) !== value) fail(path, `${property} isn't "${value}"`)
+  }
+  if (!content('meta[property="og:image:alt"]')) fail(path, "og:image has no alt")
+  if (content('meta[name="twitter:card"]') !== "summary_large_image") fail(path, "no large Twitter card")
+  for (const media of ["light", "dark"]) {
+    if (!content(`meta[name="theme-color"][media*="${media}"]`)) fail(path, `no ${media} theme-color`)
+  }
+  for (const rel of ["icon", "manifest", "apple-touch-icon"]) {
+    if (!document.head.querySelector(`link[rel="${rel}"]`)) fail(path, `no ${rel} link`)
+  }
+  const data = [...document.querySelectorAll('script[type="application/ld+json"]')].map((script) =>
+    JSON.parse(script.textContent),
+  )
+  const types = data.flatMap((graph) => graph["@graph"].map((thing) => thing["@type"]))
+  const wanted = hidden
+    ? []
+    : path === "/"
+      ? ["WebSite", "SoftwareSourceCode"]
+      : path === "/docs/components/"
+        ? ["WebSite", "BreadcrumbList"]
+        : expected === "/docs/installation/"
+          ? ["WebSite", "TechArticle"]
+          : ["WebSite", "BreadcrumbList", "TechArticle"]
+  if (types.join() !== wanted.join()) fail(path, `structured data is ${types.join(", ") || "missing"}`)
+}
+
+function checkContent(path, document) {
+  const root = document.getElementById("root")
+  const headings = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")]
+  const ones = headings.filter((heading) => heading.tagName === "H1")
+  if (ones.length !== 1) fail(path, `${ones.length} h1 elements`)
+  let level = 0
+  for (const heading of headings) {
+    const next = Number(heading.tagName.slice(1))
+    if (level > 0 && next > level + 1) fail(path, `"${heading.textContent}" skips from h${level} to h${next}`)
+    level = next
+  }
+  for (const image of root.querySelectorAll("img:not([alt])")) fail(path, `${image.getAttribute("src")} has no alt`)
+  const main = root.querySelector("main")
+  if (!main) return fail(path, "no main")
+  const text = main.textContent.replaceAll(/\s+/g, " ")
+  if (listed.includes(path) && text.length < 900) fail(path, `only ${text.length} characters of text`)
+  if (!root.querySelector('[data-slot="topbar"] a[href="/"]')) fail(path, "no header with a link home")
+  const component = /^\/docs\/components\/(.+)\/$/.exec(path)?.[1]
+  if (!component) return
+  if (!text.includes(`shadcn@latest add @eskais/${component}`)) fail(path, "no install command")
+  for (const id of ["installation", "usage", "api", "agents"]) {
+    if (!main.querySelector(`h2#${id}`)) fail(path, `no ${id} section`)
+  }
+  if (!main.querySelector('section[aria-labelledby="api"] :is(table, code, a)')) fail(path, "no API")
+  if (root.querySelector('[data-slot="spinner"]') && text.includes("Loading example")) fail(path, "a loading example")
+}
+
+const anchorsIn = (document) => [...document.querySelectorAll("#root a[href]")].map((link) => link.getAttribute("href"))
+
+function checkLinks(path, document) {
+  for (const href of anchorsIn(document)) {
+    if (/^(https?:|mailto:)/.test(href)) {
+      if (href.startsWith(siteOrigin)) fail(path, `${href} should be a path`)
+      continue
+    }
+    if (document.querySelector(`[data-slot="preview"] a[href="${CSS.escape?.(href) ?? href}"]`)) continue
+    const [target, hash] = href.split("#")
+    const page = target === "" ? path : target
+    if (!pages.has(page) && !published.has(page)) {
+      fail(path, `${href} leads nowhere`)
+      continue
+    }
+    if (hash && !pages.get(page)?.document.getElementById(decodeURIComponent(hash))) fail(path, `${href} has no target`)
+  }
+  for (const element of document.querySelectorAll("link[href], script[src], img[src]")) {
+    const url = element.getAttribute("href") ?? element.getAttribute("src")
+    if (url.startsWith("/") && !pages.has(url) && !published.has(url)) fail(path, `${url} isn't published`)
+    if (/^https?:/.test(url) && !url.startsWith(siteOrigin)) fail(path, `loads ${url}`)
+    if (/^\.{1,2}\//.test(url)) fail(path, `${url} is relative`)
+  }
+}
+
+function checkReach() {
+  const seen = new Set(["/"])
+  const queue = ["/"]
+  for (const path of queue) {
+    for (const href of anchorsIn(pages.get(path).document)) {
+      const target = href.split("#")[0]
+      if (!pages.has(target) || seen.has(target)) continue
+      seen.add(target)
+      queue.push(target)
+    }
+  }
+  for (const path of listed) if (!seen.has(path)) fail(path, "isn't reachable from the home page")
+  console.log(`${seen.size} pages reachable by links from the home page`)
+}
+
+function checkFiles() {
+  for (const file of published) {
+    if (!/\.(html|js|css|xml|txt|webmanifest|json)$/.test(file)) continue
+    if (readFileSync(join(dist, file), "utf8").includes(formerOrigin)) fail(file, `mentions ${formerOrigin}`)
+  }
+  for (const path of listed) if (!published.has(`${path}index.html`)) fail("sitemap.xml", `${path} isn't published`)
+  const unexpected = [...published].filter(
+    (file) => file.endsWith("/index.html") && !pages.has(file.slice(0, -"index.html".length)),
+  )
+  for (const file of unexpected) fail("sitemap.xml", `${file} is published but not known`)
+  const manifest = JSON.parse(readFileSync(join(dist, "site.webmanifest"), "utf8"))
+  for (const icon of manifest.icons) if (!published.has(`/${icon.src}`)) fail("site.webmanifest", `no ${icon.src}`)
+  if (!readFileSync(join(dist, "robots.txt"), "utf8").includes(`Sitemap: ${siteOrigin}/sitemap.xml`)) {
+    fail("robots.txt", "no sitemap")
+  }
+  if (statSync(join(dist, "og.png")).size > 300_000) fail("og.png", "over 300 kB")
+}
+
+function checkTitles() {
+  for (const read of [(page) => page.document.title, (page) => page.document.querySelector("meta[name=description]").content]) {
+    const seen = new Map()
+    for (const path of listed) {
+      const value = read(pages.get(path))
+      if (seen.has(value)) fail(path, `"${value}" is also on ${seen.get(value)}`)
+      seen.set(value, path)
+    }
+  }
+}
+
+async function checkHydration(browser, origin) {
+  const queue = [...listed, ...unlisted]
+  const worker = async () => {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      locale: "ja-JP",
+      timezoneId: "America/New_York",
+    })
+    for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+      const page = await context.newPage()
+      const errors = []
+      page.on("console", (message) => message.type() === "error" && errors.push(message.text()))
+      page.on("pageerror", (error) => errors.push(error.message))
+      const response = await page.goto(origin + path.slice(1))
+      if (response.status() !== 200) fail(path, `status ${response.status()}`)
+      await page.waitForLoadState("load")
+      await page.waitForFunction(() => !document.querySelector("[data-prerendered], [data-slot=client-only]"))
+      await page.waitForTimeout(250)
+      for (const error of errors) fail(path, `console ${error}`)
+      if (!(await page.locator("main h1").first().isVisible())) fail(path, "the h1 isn't visible once hydrated")
+      await page.close()
+    }
+    await context.close()
+  }
+  await Promise.all([worker(), worker(), worker(), worker()])
+  console.log(`${listed.length + unlisted.length} pages hydrated`)
+}
+
+async function checkWithoutScripts(browser, origin) {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } })
+  const page = await context.newPage()
+  for (const path of ["", "docs/installation/", "docs/components/", "docs/components/button/"]) {
+    await page.goto(origin + path)
+    if (!(await page.locator("main h1").isVisible())) fail(`/${path}`, "without JavaScript the h1 isn't visible")
+  }
+  if (!(await page.getByText("export default function ButtonDemo").first().isVisible())) {
+    fail("/docs/components/button/", "without JavaScript the example's code isn't visible")
+  }
+  await page.getByRole("navigation", { name: "Previous and next pages" }).getByRole("link").first().click()
+  if (page.url() === `${origin}docs/components/button/`) fail("pager", "without JavaScript its links don't work")
+  await context.close()
+  console.log("pages read without JavaScript")
+}
+
+async function checkNotFound(browser, origin) {
+  for (const path of ["nothing", "docs/nothing/", "docs/components/nothing/at/all/"]) {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    const errors = []
+    const missing = []
+    page.on("pageerror", (error) => errors.push(error.message))
+    page.on("response", (response) => response.status() >= 400 && missing.push(new URL(response.url()).pathname))
+    const response = await page.goto(origin + path)
+    await page.waitForLoadState("networkidle")
+    if (response.status() !== 404) fail(`/${path}`, `status ${response.status()}`)
+    if (missing.join() !== `/${path}`) fail(`/${path}`, `missing ${missing.join(", ")}`)
+    for (const error of errors) fail(`/${path}`, error)
+    await page.getByRole("heading", { level: 1, name: "Page not found" }).waitFor()
+    await page.getByRole("link", { name: "Browse components" }).click()
+    await page.waitForURL(`${origin}docs/components/`)
+    await page.getByRole("heading", { level: 1, name: "Every component" }).waitFor()
+    await page.goBack()
+    if (!(await page.locator("main h1").textContent()).includes("Page not found")) fail(`/${path}`, "back shows another page")
+    await context.close()
+  }
+  console.log("unknown addresses serve the not found page")
+}
+
+async function checkFirstPaint(browser, origin) {
+  const painted = (page) =>
+    page.evaluate(() => {
+      const canvas = document.createElement("canvas").getContext("2d")
+      canvas.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--background")
+      canvas.fillRect(0, 0, 1, 1)
+      const [red, green, blue] = canvas.getImageData(0, 0, 1, 1).data
+      return {
+        hydrated: document.querySelector("[data-prerendered]") === null,
+        scheme: document.documentElement.dataset.colorScheme,
+        theme: document.documentElement.dataset.theme ?? "default",
+        background: `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`,
+        color: document.querySelector(
+          `meta[name=theme-color][media*=${document.documentElement.classList.contains("dark") ? "dark" : "light"}]`,
+        ).content,
+      }
+    })
+  for (const [saved, system, dark] of [
+    [{}, "light", false],
+    [{}, "dark", true],
+    [{ "eskais-site-scheme": "dark", "eskais-site-theme": "glass" }, "light", true],
+    [{ "eskais-site-scheme": "light" }, "dark", false],
+  ]) {
+    const context = await browser.newContext({ colorScheme: system })
+    await context.addInitScript((values) => {
+      for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value)
+    }, saved)
+    const page = await context.newPage()
+    await page.route("**/assets/*.js", (route) => route.abort())
+    await page.goto(`${origin}docs/components/button/`)
+    const first = await painted(page)
+    const scope = `first paint, ${system} system, ${JSON.stringify(saved)}`
+    if (first.hydrated) fail(scope, "measured after hydration")
+    if (first.scheme !== (saved["eskais-site-scheme"] ?? "system")) fail(scope, `scheme ${first.scheme}`)
+    if (first.theme !== (saved["eskais-site-theme"] ?? "default")) fail(scope, `theme ${first.theme}`)
+    if (first.background !== first.color) fail(scope, `background ${first.background}, theme-color ${first.color}`)
+    if (dark !== (first.background !== "#ffffff")) fail(scope, `background ${first.background}`)
+    await context.close()
+  }
+  console.log("first paint follows the saved and the system appearance")
+}
+
+async function checkNavigation(browser, origin) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  await page.goto(`${origin}docs/components/button/#api`)
+  await page.waitForLoadState("networkidle")
+  const top = await page.locator("#api").evaluate((heading) => heading.getBoundingClientRect().top)
+  if (top < 0 || top > 300) fail("/docs/components/button/#api", `the target is at ${top}px`)
+  await page.evaluate(() => (window.sameDocument = true))
+  await page.getByRole("link", { name: "Kbd", exact: true }).first().click()
+  await page.getByRole("heading", { level: 1, name: "Kbd" }).waitFor()
+  const head = () =>
+    page.evaluate(() => ({
+      title: document.title,
+      canonical: document.querySelector("link[rel=canonical]")?.href,
+      url: document.querySelector('meta[property="og:url"]')?.content,
+      description: document.querySelector("meta[name=description]")?.content,
+      same: window.sameDocument,
+    }))
+  await page.waitForFunction((title) => document.title === title, pages.get("/docs/components/kbd/").document.title)
+  const shown = await head()
+  const expected = pages.get("/docs/components/kbd/").document
+  if (!shown.same) fail("client navigation", "reloaded the page")
+  if (shown.canonical !== `${siteOrigin}/docs/components/kbd/`) fail("client navigation", `canonical ${shown.canonical}`)
+  if (shown.url !== shown.canonical) fail("client navigation", `og:url ${shown.url}`)
+  if (shown.description !== expected.querySelector("meta[name=description]").content) {
+    fail("client navigation", `description ${shown.description}`)
+  }
+  await context.close()
+  console.log("client navigation keeps the head in step")
+}
+
+for (const [path, { document }] of pages) {
+  checkHead(path, document)
+  checkContent(path, document)
+  checkLinks(path, document)
+}
+checkTitles()
+checkReach()
+checkFiles()
+console.log(`${pages.size} prerendered pages read`)
+
+await withSite(async ({ browser, origin }) => {
+  await checkWithoutScripts(browser, origin)
+  await checkNotFound(browser, origin)
+  await checkFirstPaint(browser, origin)
+  await checkNavigation(browser, origin)
+  await checkHydration(browser, origin)
+})
+
+if (failures.length > 0) {
+  console.error(`\n${failures.length} problems:\n${failures.join("\n")}`)
+  process.exit(1)
+}
+console.log("Site pages check passed.")

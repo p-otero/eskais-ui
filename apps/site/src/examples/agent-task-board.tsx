@@ -17,6 +17,7 @@ export default function AgentTaskBoardDemo() {
       mode="live"
       tasks={tasks}
       stages={sampleStages}
+      locale="en"
       timeZone="UTC"
       detailPresentation="drawer"
       onApproveProposal={async (id) => {

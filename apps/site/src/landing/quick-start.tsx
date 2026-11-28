@@ -1,7 +1,7 @@
 import { CodeBlock } from "@/components/ui/code-block"
 import { SectionHeading } from "@/components/ui/section-heading"
 
-import { registryUrl, releaseTag, skillsCliVersion, uiSdkVersion } from "../registry"
+import { registryUrl, releaseTag, skillsCliVersion, uiSdkVersion } from "../release"
 
 const setupPrompt = `Set up Eskais UI in this React project (React 19 or newer, Tailwind CSS v4): the components, the agent skills and the mockup CLI. Use the project's package manager, and its runner where you see <x>: npx with npm, pnpm dlx with pnpm, bunx with Bun. Every command below works the same in bash and PowerShell. If a release-age policy (minimumReleaseAge in pnpm, Bun or Renovate) blocks an install, stop and ask me instead of changing it.
 

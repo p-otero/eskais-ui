@@ -15,6 +15,7 @@
     "resolveJsonModule": true,
     "noEmit": true,
     "allowJs": true,
+    "allowImportingTsExtensions": true,
     "types": ["node"],
     "paths": {
       "@/lib/*": ["./registry/lib/*"],
@@ -31,6 +32,7 @@
     "apps/showcase/vite.config.ts",
     "apps/site/src",
     "apps/site/vite.config.ts",
+    "apps/site/build",
     "vitest.config.ts",
     "tooling"
   ],

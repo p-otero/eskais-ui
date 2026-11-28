@@ -8,7 +8,8 @@ import { itemNotes } from "../apps/site/src/content/items"
 import { guides } from "../apps/site/src/guides/meta"
 import { extractApi } from "../apps/site/src/lib/extract-api"
 import { adapterItems, componentItems, guideItems, items } from "../apps/site/src/registry"
-import { componentPath, routes } from "../apps/site/src/routes"
+import { componentPath } from "../apps/site/src/paths"
+import { routes } from "../apps/site/src/routes"
 
 const site = join(import.meta.dirname, "..", "apps", "site", "src")
 const categorized: string[] = categories.flatMap((category) => [...category.items])

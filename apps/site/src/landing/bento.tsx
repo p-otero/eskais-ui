@@ -371,6 +371,9 @@ const iconSamples: [LucideIcon, Tone][] = [
   [PaperclipIcon, "success"],
 ]
 
+const { href, onFollow } = followTo("/docs/icons")
+const iconsLink = { href, onFollow }
+
 function IconsCard() {
   return (
     <BentoTile
@@ -378,7 +381,7 @@ function IconsCard() {
       title="lucide-react, by name"
       description="Imported the way shadcn does, sized by their control, coloured by tone, and hidden from screen readers and agents unless they mean something."
       span={2}
-      {...followTo("/docs/icons")}
+      {...iconsLink}
     >
       <ul aria-label="Icons in tones" className="mt-auto grid grid-cols-4 gap-items">
         {iconSamples.map(([Glyph, tone], index) => (

@@ -40,9 +40,12 @@ const groups: ShellRouteGroup[] = [
   { id: "legacy", label: "Retiring", tone: "muted" },
 ]
 
-const query = new URLSearchParams(location.search)
-const loadedPath = query.get("shell") ?? "/inbox"
-const loadedMode: Mode = query.get("router") === "links" ? "links" : query.get("router") === "hash" ? "hash" : "state"
+function readQuery(search: string) {
+  const query = new URLSearchParams(search)
+  const router = query.get("router")
+  const mode: Mode = router === "links" || router === "hash" ? router : "state"
+  return { path: query.get("shell") ?? "/inbox", mode }
+}
 
 function hrefFor(mode: Mode, path: string) {
   if (mode === "hash") return `#${path}`
@@ -54,16 +57,30 @@ function subscribeToHash(notify: () => void) {
   return () => removeEventListener("hashchange", notify)
 }
 
+const subscribeToNothing = () => () => {}
+
 const pane = { "--shell-height": "36rem" } as CSSProperties
 
 export default function ShellDemo() {
-  const [mode, setMode] = useState<Mode>(loadedMode)
-  const [statePath, setStatePath] = useState(loadedPath)
-  const hash = useSyncExternalStore(subscribeToHash, () => location.hash)
+  const search = useSyncExternalStore(
+    subscribeToNothing,
+    () => location.search,
+    () => "",
+  )
+  const loaded = useMemo(() => readQuery(search), [search])
+  const [chosenMode, setMode] = useState<Mode>()
+  const [chosenPath, setStatePath] = useState<string>()
+  const mode = chosenMode ?? loaded.mode
+  const hash = useSyncExternalStore(
+    subscribeToHash,
+    () => location.hash,
+    () => "",
+  )
   const routes = useMemo(() => pages.map((page) => ({ ...page, href: hrefFor(mode, page.path) })), [mode])
   // A history router: `router.push(href)`; here the route lives in state.
   const onNavigate = useCallback((_href: string, route: (typeof routes)[number]) => setStatePath(route.path), [])
-  const path = mode === "state" ? statePath : mode === "hash" ? hash.slice(1) || "/inbox" : loadedPath
+  const path =
+    mode === "state" ? (chosenPath ?? loaded.path) : mode === "hash" ? hash.slice(1) || "/inbox" : loaded.path
   const current = pages.find((page) => page.path === path) ?? inbox
 
   return (

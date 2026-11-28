@@ -1,35 +1,8 @@
-import { use } from "react"
-
 import { Badge } from "@/components/ui/badge"
 import { Link } from "@/components/ui/link"
 
-import { extractApi, type ApiModule } from "../lib/extract-api"
-import type { RegistryItem } from "../registry"
+import type { ItemDetails } from "./item-details"
 import { Code, DocTable, H3, P } from "./prose"
-
-const sources = import.meta.glob<string>("../../../../registry/{ui,lib,blocks}/*.{ts,tsx}", {
-  query: "?raw",
-  import: "default",
-})
-
-const sourceKey = (path: string) => `../../../../${path}`
-
-const cache = new Map<string, Promise<{ path: string; source: string; api: ApiModule }[]>>()
-
-function loadApi(item: RegistryItem) {
-  let promise = cache.get(item.name)
-  if (!promise) {
-    const files = (item.files ?? []).filter((file) => sources[sourceKey(file.path)])
-    promise = Promise.all(
-      files.map(async (file) => {
-        const source = await sources[sourceKey(file.path)]!()
-        return { path: file.path, source, api: extractApi(source) }
-      }),
-    )
-    cache.set(item.name, promise)
-  }
-  return promise
-}
 
 function importPath(path: string) {
   const file = path.replace(/\.(tsx?|css)$/, "")
@@ -39,11 +12,7 @@ function importPath(path: string) {
   return file
 }
 
-function useItemApi(item: RegistryItem) {
-  return use(loadApi(item))
-}
-
-function importSnippet(modules: { path: string; api: ApiModule }[]) {
+function importSnippet(modules: ItemDetails["modules"]) {
   return modules
     .filter((module) => module.api.exports.length > 0)
     .map((module) => {
@@ -56,13 +25,16 @@ function importSnippet(modules: { path: string; api: ApiModule }[]) {
     .join("\n")
 }
 
-function ApiSection({ item }: { item: RegistryItem }) {
-  const modules = useItemApi(item)
+const unique = (names: string[]) => [...new Set(names)]
+
+function ApiSection({ modules }: Pick<ItemDetails, "modules">) {
   const components = modules.flatMap((module) => module.api.components)
-  const otherExports = modules.flatMap((module) =>
-    module.api.exports.filter((name) => !components.some((component) => component.name === name)),
+  const otherExports = unique(
+    modules.flatMap((module) =>
+      module.api.exports.filter((name) => !components.some((component) => component.name === name)),
+    ),
   )
-  const types = modules.flatMap((module) => module.api.types)
+  const types = unique(modules.flatMap((module) => module.api.types))
   return (
     <div className="flex flex-col gap-group">
       {components.length === 0 && (
@@ -143,4 +115,4 @@ function ApiSection({ item }: { item: RegistryItem }) {
   )
 }
 
-export { ApiSection, importPath, importSnippet, loadApi, useItemApi }
+export { ApiSection, importPath, importSnippet }

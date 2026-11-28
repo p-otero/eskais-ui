@@ -1,8 +1,8 @@
 import { SiteFooter } from "@/components/ui/site-footer"
 
-import { repositoryUrl } from "../header"
 import { Logo } from "../icons"
 import { linkTo } from "../router"
+import { repositoryUrl } from "../site"
 
 const groups = [
   {

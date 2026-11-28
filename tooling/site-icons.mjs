@@ -52,7 +52,13 @@ try {
     resolve(out, "apple-touch-icon.png"),
     await rasterize(page, square({ padding: 0.18, background: "#fff", color: "#000" }), 180),
   )
+  const tile = { background: "#fff", color: "#000" }
+  const icon = square({ padding: 0.1, ...tile })
+  await writeFile(resolve(out, "icon-192.png"), await rasterize(page, icon, 192))
+  await writeFile(resolve(out, "icon-512.png"), await rasterize(page, icon, 512))
+  // Spec: a maskable icon may be cut to a circle 80% of its side wide.
+  await writeFile(resolve(out, "icon-maskable-512.png"), await rasterize(page, square({ padding: 0.24, ...tile }), 512))
 } finally {
   await browser.close()
 }
-console.log(`Wrote favicon.svg, favicon-32.png and apple-touch-icon.png to ${out}`)
+console.log(`Wrote favicon.svg and the PNG icons to ${out}`)
