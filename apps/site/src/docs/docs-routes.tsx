@@ -4,11 +4,11 @@ import { Spinner } from "@/components/ui/spinner"
 
 import { guides } from "../guides/meta"
 import { findItem } from "../registry"
+import { docsHome } from "../paths"
 import { NotFound } from "../not-found"
-import { loadGuide } from "../preload"
+import { componentOf, guideOf, loadGuide, loadItemPage, pageModules, preloadPage } from "./docs-modules"
 import { ComponentsIndex } from "./components-index"
 import { SiteDocsLayout, SiteDocsPager } from "./docs-layout"
-import { ItemPage } from "./item-page"
 
 const guideSlugs = new Set(guides.map((guide) => guide.slug))
 
@@ -27,17 +27,18 @@ function Loading() {
 
 function DocsPage({ route }: { route: string }) {
   if (route === "/docs/components") return <ComponentsIndex />
-  const component = /^\/docs\/components\/([a-z0-9-]+)$/.exec(route)?.[1]
+  const component = componentOf(route)
   if (component) {
     const item = findItem(component)
-    return item ? <ItemPage key={item.name} item={item} /> : <NotFound inline />
+    if (!item) return <NotFound inline />
+    return createElement(use(loadItemPage()).ItemPage, { key: item.name, item })
   }
-  const slug = route === "/docs" ? "installation" : route.slice("/docs/".length)
-  return guideSlugs.has(slug) ? <Guide slug={slug} /> : <NotFound inline />
+  const slug = guideOf(route)
+  return slug !== undefined && guideSlugs.has(slug) ? <Guide slug={slug} /> : <NotFound inline />
 }
 
 function DocsRoutes({ route }: { route: string }) {
-  const layoutRoute = route === "/docs" ? "/docs/installation" : route
+  const layoutRoute = route === "/docs" ? docsHome : route
   return (
     <SiteDocsLayout route={layoutRoute}>
       <Suspense fallback={<Loading />}>
@@ -48,4 +49,4 @@ function DocsRoutes({ route }: { route: string }) {
   )
 }
 
-export { DocsRoutes }
+export { DocsRoutes, pageModules, preloadPage }

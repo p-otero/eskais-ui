@@ -10,7 +10,7 @@ export default function StatDemo() {
       <Stat>
         <StatLabel>Done</StatLabel>
         <StatValue value={12} />
-        <StatDelta value={0.2} comparison="vs. last week" />
+        <StatDelta locale="en" value={0.2} comparison="vs. last week" />
         <StatMedia tone="success">
           <CircleCheckIcon />
         </StatMedia>
@@ -18,7 +18,7 @@ export default function StatDemo() {
       <Stat>
         <StatLabel>Cost</StatLabel>
         <StatValue value={{ value: 4.2, quality: "estimated", source: "price table" }} format={usd} />
-        <StatDelta value={-0.08} invert comparison="vs. last week" />
+        <StatDelta locale="en" value={-0.08} invert comparison="vs. last week" />
         <StatMedia tone="info">
           <CoinsIcon />
         </StatMedia>

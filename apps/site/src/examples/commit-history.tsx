@@ -21,6 +21,7 @@ export default function CommitHistoryDemo() {
         aria-label="Commits on main"
         commits={commits}
         now={now}
+        locale="en"
         branch={branch}
         branches={["main", "invoice-pdf", "tax-rates"]}
         onBranchChange={setBranch}

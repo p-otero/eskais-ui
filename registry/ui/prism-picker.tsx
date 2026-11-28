@@ -13,6 +13,7 @@ import { memo, useRef, useState, type PointerEvent as ReactPointerEvent } from "
 
 import {
   angleAt,
+  dialDegrees,
   colourAt,
   colourName,
   readingAt,
@@ -98,9 +99,12 @@ const arcSegments = Array.from({ length: 80 }, (_, index) => {
   return { from, to: from + 4, colour: colourAt(from).hex }
 })
 
+// Spec: the last digits of a sine differ between engines, and a server's HTML has to match the browser's.
+const rounded = (value: number) => Number(value.toFixed(3))
+
 const polar = (angle: number, radius: number) => {
   const radians = (angle * Math.PI) / 180
-  return { x: radius * Math.cos(radians), y: radius * Math.sin(radians) }
+  return { x: rounded(radius * Math.cos(radians)), y: rounded(radius * Math.sin(radians)) }
 }
 
 function arcPath(from: number, to: number, radius: number) {
@@ -186,7 +190,7 @@ function PrismPicker({
   const reading = readingAt(wavelength)
   // Perf: what the server renders, before the hook sets the knob's own angle and colour; it never changes after, so a key
   // press doesn't restyle the stage.
-  const [firstPaint] = useState(() => ({ colour: reading.colour.hex, dial: `${String(angleAt(wavelength))}deg` }))
+  const [firstPaint] = useState(() => ({ colour: reading.colour.hex, dial: dialDegrees(wavelength) }))
   const colourNameOf = (nanometres: number) => colourName(colourAt(nanometres).hue, names)
 
   const moveTo = (event: ReactPointerEvent<HTMLElement>) => {
@@ -263,7 +267,7 @@ function PrismPicker({
             key={nanometres}
             data-slot="prism-tick"
             aria-hidden="true"
-            style={cssVars({ "--prism-tick-angle": `${String(angleAt(nanometres))}deg` })}
+            style={cssVars({ "--prism-tick-angle": dialDegrees(nanometres) })}
           >
             {nanometres}
           </span>

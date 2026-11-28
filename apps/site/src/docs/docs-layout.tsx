@@ -4,21 +4,30 @@ import { DocsBreadcrumb, DocsLayout, DocsPager, DocsToc, useTocItems } from "@/c
 import { Sidebar, SidebarGroup, SidebarItem, SidebarTrigger, useSidebarState } from "@/components/ui/sidebar"
 import type { SidebarState } from "@/components/ui/sidebar"
 
-import { SiteTopbar, slug } from "../header"
+import { storageKeys } from "../appearance-settings"
+import { SiteTopbar } from "../header"
+import { useHydrated } from "../hooks/use-hydrated"
 import { useOpenSections } from "../hooks/use-open-sections"
 import { useScrollIntoView } from "../hooks/use-scroll-into-view"
-import { docPages, docSections, neighbours } from "../pages"
+import { crumbsFor, docSections, neighbours } from "../pages"
 import { followTo, hrefFor, linkTo } from "../router"
 
 const narrowQuery = "(width <= 47.5rem)"
 
+// Spec: the Sidebar reads the viewport after hydration, so its prerendered form is the wide one, hidden where it will be
+// a drawer.
 function DocsSidebar({ route, state }: { route: string; state: SidebarState }) {
   const container = useRef<HTMLDivElement>(null)
+  const hydrated = useHydrated()
   useScrollIntoView(container, `a[href="${hrefFor(route)}"]`)
   const current = docSections.find((section) => section.pages.some((page) => page.route === route))?.name
   const sections = useOpenSections("eskais-site-sections", current, docSections[0]?.name)
   return (
-    <div ref={container} className="flex h-full">
+    <div
+      ref={container}
+      data-prerendered={hydrated ? undefined : ""}
+      className={hydrated ? "flex h-full" : "flex h-full narrow:hidden"}
+    >
       <Sidebar
         label="Documentation"
         {...state.sidebarProps}
@@ -47,28 +56,11 @@ function DocsSidebar({ route, state }: { route: string; state: SidebarState }) {
   )
 }
 
-const docsHome = "/docs/installation"
-
-function crumbsFor(route: string): { label: string; route: string }[] {
-  if (route === "/docs/components")
-    return [
-      { label: "Docs", route: docsHome },
-      { label: "Components", route },
-    ]
-  const page = docPages.find((candidate) => candidate.route === route)
-  if (!page) return []
-  const category = page.route.startsWith("/docs/components/")
-    ? [{ label: page.section, route: `/docs/components#${slug(page.section)}` }]
-    : []
-  const parents = [{ label: "Docs", route: docsHome }, ...category].filter((crumb) => crumb.route !== route)
-  return [...parents, { label: page.title, route }]
-}
-
 function SiteDocsLayout({ route, children }: { route: string; children: ReactNode }) {
   const article = useRef<HTMLDivElement>(null)
   const headings = useTocItems(article, "[data-toc]")
   const crumbs = crumbsFor(route)
-  const sidebar = useSidebarState({ storageKey: "eskais-site-sidebar" })
+  const sidebar = useSidebarState({ storageKey: storageKeys.sidebar })
   return (
     <DocsLayout
       topbar={<SiteTopbar trigger={<SidebarTrigger {...sidebar.triggerProps} narrowQuery={narrowQuery} />} />}

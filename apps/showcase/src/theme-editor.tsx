@@ -131,7 +131,7 @@ function ThemeEditor<Theme extends string, Palette extends string>({
   const { value: density } = usePreference(appearance.density)
   const { value: radius } = usePreference(appearance.radius)
   const { value: theme } = usePreference(appearance.theme)
-  const overrides = useSyncExternalStore(store.subscribe, store.get, store.get)
+  const overrides = useSyncExternalStore(store.subscribe, store.get, store.getInitial)
   const [{ seeds, primary, text, link }, setMeasured] = useThemeMeasurements(appearance, store)
 
   const { glass, ...colours } = overrides

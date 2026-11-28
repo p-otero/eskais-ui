@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from "react"
 
-import { angleAt, readingAt } from "@/components/ui/prism-picker-dial"
+import { dialDegrees, readingAt } from "@/components/ui/prism-picker-dial"
 import { layoutFor, paintScene } from "@/components/ui/prism-picker-scene"
 
 type PrismCanvases = {
@@ -96,7 +96,7 @@ function paint(canvases: PrismCanvases, buffers: GlowBuffers, size: Size | null,
   light.drawImage(buffers.field, 0, 0, lightCanvas.width, lightCanvas.height)
   // Perf: the knob follows the painted wavelength, not the value, so it glides with the prism without a React render.
   const knob = knobOf(stage)
-  knob?.style.setProperty("--prism-dial", `${String(angleAt(wavelength))}deg`)
+  knob?.style.setProperty("--prism-dial", dialDegrees(wavelength))
   knob?.style.setProperty("--prism-shown", reading.colour.hex)
   return true
 }
@@ -152,7 +152,7 @@ function usePrismPickerScene(canvases: PrismCanvases, { wavelength, instant, onP
       return
     }
     const stage = canvases.stage.current
-    if (stage) knobOf(stage)?.style.setProperty("--prism-dial", `${String(angleAt(from))}deg`)
+    if (stage) knobOf(stage)?.style.setProperty("--prism-dial", dialDegrees(from))
     const started = performance.now()
     let frame = 0
     const step = (now: number) => {

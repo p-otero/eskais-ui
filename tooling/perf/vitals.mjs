@@ -37,7 +37,7 @@ const sources = [
     return {
       label: `site@${label}`,
       dir: resolve(root, dist),
-      base: "/eskais-ui/",
+      base: "/",
       targets: siteTargets.filter((target) => wanted(target.id)),
       url: (origin, target) => `${origin}${target.path}`,
     }

@@ -1,0 +1,67 @@
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+
+import type { Plugin } from "vite"
+
+import { extractApi } from "../src/lib/extract-api.ts"
+
+type Item = {
+  name: string
+  docs?: string
+  dependencies?: string[]
+  registryDependencies?: string[]
+  files?: { path: string; type: string }[]
+  [property: string]: unknown
+}
+
+const root = fileURLToPath(new URL("../../../", import.meta.url))
+const registryFile = `${root}registry.json`.replaceAll("\\", "/")
+const detailsModule = "virtual:item-details"
+const listed = new Set(["name", "type", "title", "description", "meta"])
+
+const sourceOf = /^registry\/(?:ui|lib|blocks)\/[^/]+\.tsx?$/
+
+function readItems() {
+  const { items }: { items: Item[] } = JSON.parse(readFileSync(registryFile, "utf8"))
+  return items
+}
+
+const summary = (item: Item) => Object.fromEntries(Object.entries(item).filter(([key]) => listed.has(key)))
+
+function details({ docs, dependencies = [], registryDependencies = [], files = [] }: Item) {
+  const sources = files.filter((file) => sourceOf.test(file.path))
+  const modules = sources.map(({ path }) => ({ path, api: extractApi(readFileSync(`${root}${path}`, "utf8")) }))
+  return { docs, dependencies, registryDependencies, modules }
+}
+
+const asModule = (value: unknown) => `export default ${JSON.stringify(value)}`
+
+/**
+ * What the site shows of the registry, worked out in the build: `registry.json` as a list of names and descriptions,
+ * and `virtual:item-details`, a loader per item for its docs, dependencies and the API of its files.
+ */
+function registryData(): Plugin {
+  return {
+    name: "eskais-registry-data",
+    enforce: "pre",
+    resolveId(id) {
+      return id.startsWith(detailsModule) ? `\0${id}` : undefined
+    },
+    load: {
+      filter: { id: [/^\0virtual:item-details/, /registry\.json$/] },
+      handler(id) {
+        if (id === registryFile) return JSON.stringify({ items: readItems().map(summary) })
+        if (!id.startsWith(`\0${detailsModule}`)) return undefined
+        const name = id.slice(detailsModule.length + 2)
+        if (!name) {
+          const loaders = readItems().map((item) => `"${item.name}": () => import("${detailsModule}/${item.name}")`)
+          return `export default { ${loaders.join(", ")} }`
+        }
+        const item = readItems().find((candidate) => candidate.name === name)
+        return item && asModule(details(item))
+      },
+    },
+  }
+}
+
+export { registryData }

@@ -9,22 +9,36 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
 import { categoryOf } from "../content/categories"
+import { clientOnlyExamples } from "../content/client-only"
 import { itemNotes } from "../content/items"
 import { adaptersOf, findItem, type RegistryItem } from "../registry"
-import { componentPath } from "../routes"
-import { loadExample } from "../preload"
+import { pageOfItem } from "../pages"
+import { componentPath } from "../paths"
 import { linkTo } from "../router"
 import { AgentPanel } from "./agent-panel"
-import { ApiSection, importSnippet, useItemApi } from "./api-section"
+import { ClientOnly } from "./client-only"
+import { ApiSection, importSnippet } from "./api-section"
+import { loadDetails, loadExample } from "./docs-modules"
+import type { ItemDetails } from "./item-details"
 import { DocTitle, H2, H3, P, Ul } from "./prose"
 
 const exampleSources = import.meta.glob<string>("../examples/*.tsx", { query: "?raw", import: "default" })
 
 const sourceCache = new Map<string, Promise<string>>()
 
+const noDetails: ItemDetails = { dependencies: [], registryDependencies: [], modules: [] }
+
+function useDetails(name: string) {
+  const loading = loadDetails(name)
+  return loading ? use(loading) : noDetails
+}
+
 function Example({ name }: { name: string }) {
   const module = loadExample(name)
-  return module ? createElement(use(module).default) : null
+  if (!module) return null
+  const example = createElement(use(module).default)
+  const reserved = clientOnlyExamples[name]
+  return reserved ? <ClientOnly {...reserved}>{example}</ClientOnly> : example
 }
 
 function exampleSource(name: string) {
@@ -88,28 +102,26 @@ function Preview({ item, preview }: { item: RegistryItem; preview: RefObject<HTM
   )
 }
 
-function Usage({ item }: { item: RegistryItem }) {
-  const modules = useItemApi(item)
+function Usage({ modules }: Pick<ItemDetails, "modules">) {
   const snippet = importSnippet(modules)
   return snippet ? <CodeBlock code={snippet} language="tsx" title="Import" /> : null
 }
 
-function Dependencies({ item }: { item: RegistryItem }) {
-  const packages = (item.dependencies ?? []).filter((dependency) => !dependency.startsWith("@ui-sdk/"))
-  const registryDependencies = (item.registryDependencies ?? [])
-    .map((dependency) => dependency.replace("@eskais/", ""))
-    .filter((name) => !["utils", "theme"].includes(name))
+function Dependencies({ details }: { details: ItemDetails }) {
+  const packages = details.dependencies.filter((dependency) => !dependency.startsWith("@ui-sdk/"))
+  const registryDependencies = details.registryDependencies.map((dependency) => dependency.replace("@eskais/", ""))
   if (packages.length === 0 && registryDependencies.length === 0) return null
   return (
     <div className="flex flex-col gap-items text-body-sm">
       {registryDependencies.length > 0 && (
         <div className="flex flex-wrap items-center gap-inline">
           <span className="text-muted-foreground">Brings along</span>
-          {registryDependencies.map((name) =>
-            findItem(name) && categoryOf(name) ? (
+          {registryDependencies.map((name) => {
+            const page = pageOfItem(name)
+            return page ? (
               <Link
                 key={name}
-                {...linkTo(componentPath(name))}
+                {...linkTo(page.route)}
                 className="inline-flex min-h-6 items-center px-inline font-mono text-caption"
               >
                 {name}
@@ -118,8 +130,8 @@ function Dependencies({ item }: { item: RegistryItem }) {
               <Code key={name} className="text-caption">
                 {name}
               </Code>
-            ),
-          )}
+            )
+          })}
         </div>
       )}
       {packages.length > 0 && (
@@ -146,6 +158,11 @@ function ExampleAdapters({ names }: { names: readonly string[] }) {
   )
 }
 
+function AdapterDocs({ name }: { name: string }) {
+  const { docs } = useDetails(name)
+  return docs ? <MarkdownView markdown={docs} className="max-w-prose" /> : null
+}
+
 function Adapters({ item }: { item: RegistryItem }) {
   const adapters = adaptersOf(item.name)
   if (adapters.length === 0) return null
@@ -159,7 +176,7 @@ function Adapters({ item }: { item: RegistryItem }) {
             <H3 id={adapter.name}>{adapter.title ?? adapter.name}</H3>
             {adapter.description && <MarkdownView markdown={adapter.description} className="max-w-prose" />}
             <CodeBlock code={installCommand(adapter.name)} language="bash" title={adapter.name} />
-            {adapter.docs && <MarkdownView markdown={adapter.docs} className="max-w-prose" />}
+            <AdapterDocs name={adapter.name} />
           </li>
         ))}
       </ul>
@@ -202,6 +219,7 @@ function ItemBodyPending() {
 function ItemBody({ item }: { item: RegistryItem }) {
   const example = loadExample(item.name)
   if (example) use(example)
+  const details = useDetails(item.name)
   const notes = itemNotes[item.name]
   const related = notes?.related ?? []
   const preview = useRef<HTMLDivElement>(null)
@@ -220,7 +238,7 @@ function ItemBody({ item }: { item: RegistryItem }) {
             language: "bash",
           }))}
         />
-        <Dependencies item={item} />
+        <Dependencies details={details} />
         <ExampleAdapters names={notes?.exampleAdapters ?? []} />
       </section>
 
@@ -228,18 +246,14 @@ function ItemBody({ item }: { item: RegistryItem }) {
 
       <section className="flex flex-col gap-items" aria-labelledby="usage">
         <H2 id="usage">Usage</H2>
-        <Suspense fallback={<Skeleton className="h-16 w-full" />}>
-          <Usage item={item} />
-        </Suspense>
+        <Usage modules={details.modules} />
         {notes?.usage && <P>{notes.usage}</P>}
-        {item.docs && <MarkdownView markdown={item.docs} className="max-w-prose" />}
+        {details.docs && <MarkdownView markdown={details.docs} className="max-w-prose" />}
       </section>
 
       <section className="flex flex-col gap-items" aria-labelledby="api">
         <H2 id="api">API reference</H2>
-        <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-          <ApiSection item={item} />
-        </Suspense>
+        <ApiSection modules={details.modules} />
       </section>
 
       {notes?.a11y && notes.a11y.length > 0 && (

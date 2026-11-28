@@ -1,4 +1,4 @@
-import { OPEN, indexAfterClosingBracket, skipString, splitTopLevel, squash, stripParens } from "./source-scan"
+import { OPEN, indexAfterClosingBracket, skipString, splitTopLevel, squash, stripParens } from "./source-scan.ts"
 
 type ApiProp = {
   name: string

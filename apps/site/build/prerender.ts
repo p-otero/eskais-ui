@@ -1,0 +1,96 @@
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { pathToFileURL } from "node:url"
+
+import { build, type ViteBuilder } from "vite"
+
+import { aliases } from "./aliases.ts"
+import { readManifest, routeAssets } from "./route-chunks.ts"
+
+type ServerEntry = typeof import("../src/entry-server")
+
+const headSlot = "<!--page-head-->"
+const rootSlot = '<div id="root"></div>'
+const headEnd = "</head>"
+
+function fill(shell: string, slot: string, content: string) {
+  const parts = shell.split(slot)
+  if (parts.length !== 2) throw new Error(`index.html needs one ${slot}`)
+  return parts.join(content)
+}
+
+async function earlyScript(root: string) {
+  const result = await build({
+    configFile: false,
+    root,
+    logLevel: "error",
+    resolve: { alias: aliases },
+    build: { write: false, lib: { entry: "src/entry-early.ts", formats: ["iife"], name: "earlyAppearance" } },
+  })
+  const [bundle] = Array.isArray(result) ? result : []
+  const code = bundle?.output[0].code
+  if (!code || code.includes("</script")) throw new Error("The early appearance script can't be inlined")
+  return `<script>${code.trim()}</script>`
+}
+
+// Perf: every page shows both families above the fold; their Latin files keep the fallback off the first paint.
+function fontPreloads(outDir: string) {
+  const fonts = readdirSync(join(outDir, "assets")).filter((file) =>
+    /^geist(-mono)?-latin-wght-normal-.+\.woff2$/.test(file),
+  )
+  if (fonts.length !== 2) throw new Error(`Expected Geist's two Latin files, found ${fonts.join(", ") || "none"}`)
+  return fonts.map((file) => `<link rel="preload" href="/assets/${file}" as="font" type="font/woff2" crossorigin>`)
+}
+
+async function prerenderSite(root: string, outDir: string, serverDir: string) {
+  const entry: ServerEntry = await import(pathToFileURL(join(serverDir, "entry-server.js")).href)
+  const shell = readFileSync(join(outDir, "index.html"), "utf8")
+  const manifest = readManifest(outDir)
+  const early = await earlyScript(root)
+  const fonts = fontPreloads(outDir)
+  const write = (path: string, content: string) => {
+    const file = join(outDir, path)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, content)
+  }
+
+  const failures: string[] = []
+  const page = async (route: string) => {
+    const { html, errors } = await entry.renderPage(route)
+    for (const error of errors) {
+      failures.push(`${route}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
+    }
+    const { scripts, styles } = routeAssets(manifest, route)
+    const head = [...fonts, entry.headHtml(route)].join("\n    ")
+    const assets = [
+      ...styles.map((href) => `<link rel="stylesheet" crossorigin href="${href}">`),
+      ...scripts.map((href) => `<link rel="modulepreload" crossorigin href="${href}">`),
+      early,
+    ].join("\n    ")
+    const filled = fill(fill(shell, headSlot, head), headEnd, `${assets}\n  ${headEnd}`)
+    return fill(filled, rootSlot, `<div id="root" data-route="${route}">${html}</div>`)
+  }
+
+  // Spec: the route being rendered is module state, so pages render one at a time.
+  // oxlint-disable-next-line no-await-in-loop -- sequential on purpose
+  for (const { path } of entry.routes) write(join(path, "index.html"), await page(path))
+  write("404.html", await page(entry.notFound.path))
+  for (const [name, content] of Object.entries(entry.siteFiles())) write(name, content)
+  if (failures.length > 0) throw new Error(`Prerendering failed:\n${failures.join("\n")}`)
+}
+
+/** Builds the browser's code and the server's, then writes every route's page from both. */
+async function buildApp(builder: ViteBuilder) {
+  const { client, ssr } = builder.environments
+  if (!client || !ssr) throw new Error("The site builds with the client and ssr environments")
+  // Spec: dates in the prerendered pages can't depend on the machine that builds them.
+  process.env.TZ = "UTC"
+  await builder.build(client)
+  await builder.build(ssr)
+  const { root } = builder.config
+  const serverDir = join(root, ssr.config.build.outDir)
+  await prerenderSite(root, join(root, client.config.build.outDir), serverDir)
+  rmSync(serverDir, { recursive: true })
+}
+
+export { buildApp }

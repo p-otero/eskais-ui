@@ -75,7 +75,7 @@ export default function DashboardGridDemo() {
               value={261}
               icon={<ActivityIcon />}
               tone="info"
-              delta={<StatDelta value={0.12} comparison="vs. last week" />}
+              delta={<StatDelta locale="en" value={0.12} comparison="vs. last week" />}
               loading={loading}
             />
             <DashboardStat
@@ -93,7 +93,7 @@ export default function DashboardGridDemo() {
               icon={<TimerIcon />}
               tone="warning"
               format={(n) => `${n} ms`}
-              delta={<StatDelta value={-0.05} invert comparison="vs. last week" />}
+              delta={<StatDelta locale="en" value={-0.05} invert comparison="vs. last week" />}
               loading={loading}
             />
             <DashboardStat

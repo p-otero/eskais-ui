@@ -3,9 +3,8 @@ import { createLocalStorage } from "@ui-sdk/core"
 import { createAppearance } from "@/components/ui/appearance"
 
 import { createThemeEditorStore } from "../../showcase/src/theme-editor-store"
+import { palettes, storageKeys, themes } from "./appearance-settings"
 
-const themes = ["default", "compact", "glass"] as const
-const palettes = ["neutral", "blue", "violet", "green", "orange"] as const
 type Theme = (typeof themes)[number]
 type Palette = (typeof palettes)[number]
 
@@ -15,15 +14,15 @@ const appearance = createAppearance<Theme, Palette>({
   palette: "neutral",
   palettes,
   storage: {
-    colorScheme: createLocalStorage("eskais-site-scheme"),
-    theme: createLocalStorage("eskais-site-theme"),
-    palette: createLocalStorage("eskais-site-palette"),
-    density: createLocalStorage("eskais-site-density"),
-    radius: createLocalStorage("eskais-site-radius"),
+    colorScheme: createLocalStorage(storageKeys.colorScheme),
+    theme: createLocalStorage(storageKeys.theme),
+    palette: createLocalStorage(storageKeys.palette),
+    density: createLocalStorage(storageKeys.density),
+    radius: createLocalStorage(storageKeys.radius),
   },
 })
 
-const themeEditor = createThemeEditorStore({ storageKey: "eskais-site-theme-editor" })
+const themeEditor = createThemeEditorStore({ storageKey: storageKeys.themeEditor })
 
 export { appearance, palettes, themeEditor, themes }
 export type { Palette, Theme }

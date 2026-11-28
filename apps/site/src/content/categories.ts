@@ -232,5 +232,7 @@ function categoryOf(name: string): CategoryName | undefined {
   return categories.find((category) => (category.items as readonly string[]).includes(name))?.name
 }
 
-export { categories, categoryOf }
+const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-")
+
+export { categories, categoryOf, slug }
 export type { CategoryName }

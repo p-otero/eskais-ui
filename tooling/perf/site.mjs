@@ -78,7 +78,7 @@ async function measureSite(browser, { build = true, dist = resolve(root, "apps",
     })
     if (result.status !== 0) throw new Error("The site build failed")
   }
-  const server = await serve(dist, { base: "/eskais-ui/", spa: false })
+  const server = await serve(dist, { base: "/", spa: false })
   const rows = []
   try {
     for (const [network, conditions] of Object.entries(networks)) {

@@ -5,7 +5,7 @@ import { extname, join, normalize, resolve } from "node:path"
 import { chromium } from "playwright"
 
 const dist = resolve(import.meta.dirname, "..", "apps", "site", "dist")
-const base = "/eskais-ui/"
+const base = "/"
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -17,6 +17,11 @@ const types = {
   ".jpg": "image/jpeg",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
+  ".webp": "image/webp",
+  ".xml": "application/xml",
+  ".txt": "text/plain; charset=utf-8",
+  ".webmanifest": "application/manifest+json",
+  ".glb": "model/gltf-binary",
 }
 
 async function resolveFile(pathname) {
@@ -37,8 +42,8 @@ async function serve() {
     const { pathname } = new URL(request.url ?? "/", "http://localhost")
     const file = await resolveFile(pathname)
     if (!file) {
-      response.writeHead(404, { "content-type": "text/plain" })
-      response.end("Not found")
+      response.writeHead(404, { "content-type": types[".html"] })
+      response.end(await readFile(join(dist, "404.html")))
       return
     }
     if (!pathname.endsWith("/") && file.endsWith("index.html") && !pathname.endsWith(".html")) {

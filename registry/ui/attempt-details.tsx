@@ -196,7 +196,9 @@ function AttemptBlocker({ blocker, labels, locale, timeZone, className }: Attemp
       {blocker.retryAt && (
         <span className="text-xs">
           {labels.retryAt}{" "}
-          <time dateTime={toISO(blocker.retryAt)}>{formatInstant(blocker.retryAt, { locale, timeZone })}</time>
+          <time dateTime={toISO(blocker.retryAt)} suppressHydrationWarning>
+            {formatInstant(blocker.retryAt, { locale, timeZone })}
+          </time>
         </span>
       )}
     </div>

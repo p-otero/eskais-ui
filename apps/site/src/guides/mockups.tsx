@@ -1,7 +1,7 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 
 import { A, Article, Code, DocTable, DocTitle, H2, H3, Ol, P, Pre, Ul } from "../docs/prose"
-import { releaseTag, skillsCliVersion } from "../registry"
+import { releaseTag, skillsCliVersion } from "../release"
 import {
   agentPrompt,
   checkoutCommands,

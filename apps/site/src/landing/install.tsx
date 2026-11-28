@@ -3,7 +3,7 @@ import { Link } from "@/components/ui/link"
 import { SectionHeading } from "@/components/ui/section-heading"
 import { Step, Steps } from "@/components/ui/steps"
 
-import { registryUrl } from "../registry"
+import { registryUrl } from "../release"
 import { linkTo } from "../router"
 
 const componentsJson = `{

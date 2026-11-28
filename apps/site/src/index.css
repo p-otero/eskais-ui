@@ -21,6 +21,39 @@
 @import "../../../registry/styles/retro-tv.css";
 @import "../../../registry/styles/pill-dialog.css";
 
+/* The fallbacks take Geist's widths and line box, so text stays in place when the fonts arrive. */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Arimo");
+  font-weight: 100 549;
+  size-adjust: 102.2%;
+  ascent-override: 98.3%;
+  descent-override: 28.9%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial Bold"), local("Liberation Sans Bold"), local("Arimo Bold");
+  font-weight: 550 900;
+  size-adjust: 99.4%;
+  ascent-override: 101.1%;
+  descent-override: 29.7%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Courier New"), local("Liberation Mono"), local("DejaVu Sans Mono"), local("Droid Sans Mono");
+  size-adjust: 100%;
+  ascent-override: 100.5%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono Fallback", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 @source "../../../registry";
 @source "../../showcase/src/theme-editor.tsx";
 
@@ -42,6 +75,25 @@
   body,
   #root {
     height: 100%;
+  }
+}
+
+/* The hero is in the prerendered page; an entrance from opacity 0 would hold back the page's largest paint. */
+@starting-style {
+  [data-slot="hero-content"] {
+    opacity: 1;
+  }
+}
+
+/* The prerendered sidebar is the expanded one; a reader who collapsed it never sees it. */
+html[data-sidebar-collapsed] [data-prerendered] {
+  display: none;
+}
+
+/* Without JavaScript a tab can't be chosen, so every panel shows. */
+@media (scripting: none) {
+  [data-slot="tabs-panel"][hidden] {
+    display: block !important;
   }
 }
 

@@ -1,4 +1,4 @@
-import { readSeeds } from "./hooks/use-theme-measurements"
+import { readSeeds } from "./theme-seeds"
 import { glassTokens } from "./theme-snippet"
 
 /** `glass` is the glass strength, 0 to 100. */
@@ -52,6 +52,8 @@ function applyOverrides(overrides: Overrides) {
   applyGlass(overrides.glass)
 }
 
+const noOverrides: Overrides = {}
+
 function readStorage(key: string | undefined): Overrides {
   if (!key) return {}
   try {
@@ -92,6 +94,8 @@ function createThemeEditorStore({ storageKey }: { storageKey?: string } = {}) {
 
   return {
     get: () => overrides,
+    /** What the server and the first client render show. */
+    getInitial: () => noOverrides,
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
