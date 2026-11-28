@@ -229,6 +229,23 @@ async function checkWithoutScripts(origin) {
   console.log("pages read without JavaScript")
 }
 
+async function checkCheckedItem(browser, origin) {
+  const fill = (page) =>
+    page
+      .locator('[data-slot="segmented-control-item"][data-checked]')
+      .first()
+      .evaluate((item) => getComputedStyle(item).backgroundColor)
+  const page = await browser.newPage()
+  await page.route("**/assets/*.js", (route) => route.abort())
+  await page.goto(origin)
+  if ((await fill(page)) === "rgba(0, 0, 0, 0)") fail("/", "the checked segment has no fill before hydration")
+  await page.unroute("**/assets/*.js")
+  await page.goto(origin)
+  await page.waitForLoadState("networkidle")
+  if ((await fill(page)) !== "rgba(0, 0, 0, 0)") fail("/", "the checked segment keeps its own fill under the indicator")
+  await page.close()
+}
+
 async function checkNotFound(browser, origin) {
   for (const path of ["nothing", "docs/nothing/", "docs/components/nothing/at/all/"]) {
     const context = await browser.newContext()
@@ -341,6 +358,7 @@ console.log(`${pages.size} prerendered pages read`)
 
 await withSite(async ({ browser, origin }) => {
   await checkWithoutScripts(origin)
+  await checkCheckedItem(browser, origin)
   await checkNotFound(browser, origin)
   await checkFirstPaint(browser, origin)
   await checkNavigation(browser, origin)

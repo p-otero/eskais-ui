@@ -90,6 +90,12 @@ html[data-sidebar-collapsed] [data-prerendered] {
   display: none;
 }
 
+/* Until hydration measures it, the indicator has no place; the checked item carries its fill. */
+[data-slot="segmented-control"]:has([data-slot="segmented-control-indicator"]:not([style*="--segmented-control"]))
+  [data-slot="segmented-control-item"][data-checked] {
+  background: var(--primary);
+}
+
 /* Without JavaScript a tab can't be chosen, so every panel shows. In the first layer, whose !important beats the one
    Tailwind hides [hidden] with. */
 @layer ui-sdk {

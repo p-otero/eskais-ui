@@ -109,7 +109,9 @@ function Usage({ modules }: Pick<ItemDetails, "modules">) {
 
 function Dependencies({ details }: { details: ItemDetails }) {
   const packages = details.dependencies.filter((dependency) => !dependency.startsWith("@ui-sdk/"))
-  const registryDependencies = details.registryDependencies.map((dependency) => dependency.replace("@eskais/", ""))
+  const registryDependencies = details.registryDependencies
+    .map((dependency) => dependency.replace("@eskais/", ""))
+    .filter((name) => !["utils", "theme"].includes(name))
   if (packages.length === 0 && registryDependencies.length === 0) return null
   return (
     <div className="flex flex-col gap-items text-body-sm">
