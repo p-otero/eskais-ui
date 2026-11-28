@@ -292,6 +292,15 @@ shadcn installs an item's npm `dependencies` before it writes any file. A consum
 
 The `lint-rules` item ships consumers the `react` and `ui-tailwind` presets with `@shadcn/lint`, the component-shape rules off, spacing tokens, `eskais/scroll-area`, `eskais/no-inline-icons` and the React rules of `react-agents` that the registry suppresses as warnings, and `eskais/icon-button-needs-label` (the `eskais` rules come from `registry/rules/eskais-oxlint-plugin.js`, which the repo's plugin also loads).
 
+## Docs site
+
+`apps/site` is served at `https://ui.eskais.com/` (`siteOrigin` in `src/site.ts`) from the root. `bun run build:site` builds the browser's code and the server's, then `build/prerender.ts` writes one page per route, `404.html`, `sitemap.xml`, `robots.txt` and the manifest.
+
+1. Every page's content is in its HTML and hydrates cleanly, so a render can't read the browser, the clock or the runtime's locale: read them in an effect or through `useSyncExternalStore` with a server snapshot, and give a demo its `locale`. A demo that can't goes in `src/content/client-only.ts` with the height it takes.
+2. A component page needs a line in `src/content/meta-descriptions.ts` (70 to 160 characters); a guide needs `metaTitle` and `description` in `src/guides/meta.ts`.
+3. Internal links end in a slash (`linkTo`, `followTo` and `hrefFor` add it).
+4. `bun run test:site:pages` (in CI) reads every built page and loads it in Chrome: head tags, structured data, headings, links and their targets, no JavaScript, hydration errors, the 404 page and the first paint. `bun run test:site` adds axe and the layout checks. `node tooling/site-icons.mjs` and `node tooling/site-og.mjs` draw the icons and the social card.
+
 ## Releases
 
 `bun pm version <patch|minor|major>` bumps `package.json`, rebuilds `public/r` and tags `vX.Y.Z`. Entries collect under `## Unreleased` in `CHANGELOG.md` until then, which becomes the version's heading and its GitHub release.
@@ -311,6 +320,7 @@ The `lint-rules` item ships consumers the `react` and `ui-tailwind` presets with
 | Registry       | `bun run registry:build`, then commit `public/r`                                       |
 | Everything     | `bun run verify`                                                                       |
 | Showcase       | `bun run dev`                                                                          |
+| Docs site      | `bun run test:site:pages` (in CI), `bun run test:site`                                 |
 | Clean consumer | `node tooling/consumer-check.mjs npm` (or `pnpm`, `bun`)                               |
 | Dependency age | `node tooling/check-dependency-age.mjs`: 7 days or older                               |
 | Removed files  | `node tooling/removed-files.mjs <previous tag>`: the CHANGELOG's `### Removed files`   |

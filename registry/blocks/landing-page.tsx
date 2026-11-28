@@ -66,6 +66,7 @@ function LandingPage({ header, as: Main = "main" }: LandingPageProps) {
       >
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-section">
           <Hero
+            headingLevel={Main === "main" ? 1 : 2}
             eyebrow={content.hero.eyebrow}
             title={content.hero.title}
             titleMuted={content.hero.titleMuted}

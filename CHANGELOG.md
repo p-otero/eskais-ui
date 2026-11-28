@@ -4,6 +4,23 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `auth-page`: `headingLevel` (1 or 2) and `as` (`"main"` or `"div"`), for a page that already has its `<h1>` and `<main>`.
+
+### Changed
+
+- The docs are at [ui.eskais.com](https://ui.eskais.com/). The registry URL is the same.
+- `landing-page`: with `as="div"` its title is an `<h2>`, since the page around it has the `<h1>`.
+
+### Fixed
+
+- `code-block`: hydrates cleanly whichever languages have loaded. The server and the first client render are plain, then the block highlights; before, a block hydrated after another had loaded its parser didn't match the server's HTML.
+- `prism-picker`: the dial's angles and scale are rounded to three decimals, so a server's HTML matches the browser's.
+- `attempt-timeline`, `commit-history` and `agent-task-board`: an absolute time in a `timeZone` no longer reports a hydration mismatch when the server's own time zone differs from the reader's.
+
 ## 0.2.20 (2026-11-28)
 
 ### Added

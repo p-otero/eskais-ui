@@ -13,7 +13,13 @@ function routeSources(route: string) {
   const docs = "src/docs/docs-routes.tsx"
   const component = /^\/docs\/components\/(.+)$/.exec(route)?.[1]
   if (component)
-    return [docs, "src/docs/item-page.tsx", `virtual:item-details/${component}`, `src/examples/${component}.tsx`]
+    return [
+      docs,
+      "src/docs/item-page.tsx",
+      `virtual:item-details/${component}`,
+      `src/examples/${component}.tsx`,
+      `src/examples/${component}.tsx?raw`,
+    ]
   if (route === "/docs/components") return [docs]
   return [docs, `src/guides/${route === "/docs" ? "installation" : route.slice("/docs/".length)}.tsx`]
 }

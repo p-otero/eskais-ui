@@ -56,6 +56,8 @@ function SignIn({ onFlow }: { onFlow: (flow: Flow) => void }) {
   const ceremony = useCeremony()
   return (
     <AuthPage
+      as="div"
+      headingLevel={2}
       logo={<Logo />}
       title="Sign in to Northwind"
       description="Use the passkey saved on this device or your phone."
@@ -92,6 +94,8 @@ function Register() {
   const [name, setName] = useState("Ana Ruiz")
   return (
     <AuthPage
+      as="div"
+      headingLevel={2}
       logo={<Logo />}
       title="Join the Studio workspace"
       description="Create a passkey to finish setting up your account."
@@ -135,6 +139,8 @@ function Recover({ onFlow }: { onFlow: (flow: Flow) => void }) {
   const ceremony = useCeremony()
   return (
     <AuthPage
+      as="div"
+      headingLevel={2}
       logo={<Logo />}
       title="Recover your account"
       description="Enter a recovery code, then save a new passkey on this device."
