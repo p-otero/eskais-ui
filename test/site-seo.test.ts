@@ -32,6 +32,9 @@ const pngSize = (name: string) => {
   return `${String(file.readUInt32BE(16))}x${String(file.readUInt32BE(20))}`
 }
 
+const read = (selector: string, attribute: string) =>
+  [...document.head.querySelectorAll(selector)].map((element) => element.getAttribute(attribute))
+
 describe("titles and descriptions", () => {
   it("are unique on every indexable page", () => {
     expect(repeated(indexableRoutes.map((route) => route.title))).toEqual([])
@@ -169,8 +172,6 @@ describe("navigating on the client", () => {
     document.head.innerHTML = `<meta name="viewport" content="x">${headHtml("/docs/components/button")}`
     applyHead("/docs/theming")
     expect(document.title).toBe(findRoute("/docs/theming").title)
-    const read = (selector: string, attribute: string) =>
-      [...document.head.querySelectorAll(selector)].map((element) => element.getAttribute(attribute))
     expect(read('meta[name="description"]', "content")).toEqual([findRoute("/docs/theming").description])
     expect(read('link[rel="canonical"]', "href")).toEqual(["https://ui.eskais.com/docs/theming/"])
     expect(read('meta[property="og:url"]', "content")).toEqual(["https://ui.eskais.com/docs/theming/"])

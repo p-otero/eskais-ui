@@ -27,6 +27,9 @@ type AuthPageProps = Omit<ComponentProps<"div">, "title" | "children"> & {
   /** The brand lockup, above the title. */
   logo?: ReactNode
   title: ReactNode
+  headingLevel?: 1 | 2
+  /** `div` when the page already has its `<main>`, like a preview inside another page. */
+  as?: "main" | "div"
   description?: ReactNode
   /**
    * `working` marks the primary action pending and announces `workingLabel`; `error` shows `error` in a destructive
@@ -60,6 +63,8 @@ const safeAreaPaddingWithRtlSwap =
 function AuthPage({
   logo,
   title,
+  headingLevel = 1,
+  as: Main = "main",
   description,
   status = "idle",
   action,
@@ -78,6 +83,7 @@ function AuthPage({
   const working = status === "working"
   const succeeded = status === "success"
   const runRetry = retry?.onRetry ?? action?.onAction
+  const Heading = `h${headingLevel}` as const
   return (
     <div
       data-slot="auth-page"
@@ -90,7 +96,7 @@ function AuthPage({
       style={{ ...cssVars({ "--auth-page-height": "100dvh" }), ...style }}
       {...props}
     >
-      <main
+      <Main
         data-slot="auth-page-card"
         aria-busy={working || undefined}
         className="flex w-full max-w-(--auth-page-width,26rem) flex-col gap-group rounded-surface border bg-card/(--glass-opacity) p-inset-surface text-card-foreground shadow-surface backdrop-surface"
@@ -101,9 +107,9 @@ function AuthPage({
               {logo}
             </div>
           )}
-          <h1 data-slot="auth-page-title" className="text-title tracking-tight text-balance">
+          <Heading data-slot="auth-page-title" className="text-title tracking-tight text-balance">
             {title}
-          </h1>
+          </Heading>
           {description === undefined ? null : (
             <div data-slot="auth-page-description" className="text-body-sm text-pretty text-muted-foreground">
               {description}
@@ -156,7 +162,7 @@ function AuthPage({
         <output data-slot="auth-page-announcer" className="sr-only">
           {working ? workingLabel : null}
         </output>
-      </main>
+      </Main>
       {footer === undefined ? null : (
         <footer
           data-slot="auth-page-footer"

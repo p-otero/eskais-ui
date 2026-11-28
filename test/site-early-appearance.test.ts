@@ -6,7 +6,7 @@ import { storageKeys } from "../apps/site/src/appearance-settings"
 const html = document.documentElement
 
 function reset() {
-  for (const { name } of [...html.attributes]) html.removeAttribute(name)
+  for (const name of html.getAttributeNames()) html.removeAttribute(name)
   document.getElementById("theme-editor-glass")?.remove()
 }
 

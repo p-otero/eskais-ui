@@ -93,7 +93,7 @@ function Preview({ item, preview }: { item: RegistryItem; preview: RefObject<HTM
           </div>
         </div>
       </TabsPanel>
-      <TabsPanel value="code">
+      <TabsPanel value="code" keepMounted>
         <Suspense fallback={<Skeleton className="h-40 w-full" />}>
           <ExampleSource name={item.name} />
         </Suspense>

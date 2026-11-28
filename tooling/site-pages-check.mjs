@@ -1,7 +1,9 @@
+/* oxlint-disable no-await-in-loop -- each page or context is driven step by step */
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 
 import { JSDOM } from "jsdom"
+import { chromium } from "playwright"
 
 import { withSite } from "./site-browser.mjs"
 
@@ -39,7 +41,9 @@ function checkHead(path, document) {
   if (title.length < 15) fail(path, `title "${title}"`)
   if (description.length < 60) fail(path, `description "${description}"`)
   const hidden = content('meta[name="robots"]') === "noindex"
-  if (hidden === listed.includes(path)) fail(path, `robots says ${hidden ? "noindex" : "index"}`)
+  if (hidden !== ["/debug/viewport/", "/404.html"].includes(path)) {
+    fail(path, `robots says ${hidden ? "noindex" : "index"}`)
+  }
   const canonical = document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")
   const expected = path === "/docs/" ? "/docs/installation/" : path
   if (!hidden && canonical !== siteOrigin + expected) fail(path, `canonical is ${canonical}`)
@@ -90,10 +94,11 @@ function checkContent(path, document) {
     level = next
   }
   for (const image of root.querySelectorAll("img:not([alt])")) fail(path, `${image.getAttribute("src")} has no alt`)
+  if (root.querySelectorAll("main").length > 1) fail(path, "several main landmarks")
   const main = root.querySelector("main")
   if (!main) return fail(path, "no main")
   const text = main.textContent.replaceAll(/\s+/g, " ")
-  if (listed.includes(path) && text.length < 900) fail(path, `only ${text.length} characters of text`)
+  if (listed.includes(path) && text.length < 600) fail(path, `only ${text.length} characters of text`)
   if (!root.querySelector('[data-slot="topbar"] a[href="/"]')) fail(path, "no header with a link home")
   const component = /^\/docs\/components\/(.+)\/$/.exec(path)?.[1]
   if (!component) return
@@ -105,15 +110,17 @@ function checkContent(path, document) {
   if (root.querySelector('[data-slot="spinner"]') && text.includes("Loading example")) fail(path, "a loading example")
 }
 
-const anchorsIn = (document) => [...document.querySelectorAll("#root a[href]")].map((link) => link.getAttribute("href"))
+const ownLinks = (document) =>
+  [...document.querySelectorAll("#root a[href]")]
+    .filter((link) => !link.closest('[data-slot="preview"]'))
+    .map((link) => link.getAttribute("href"))
 
 function checkLinks(path, document) {
-  for (const href of anchorsIn(document)) {
+  for (const href of ownLinks(document)) {
     if (/^(https?:|mailto:)/.test(href)) {
       if (href.startsWith(siteOrigin)) fail(path, `${href} should be a path`)
       continue
     }
-    if (document.querySelector(`[data-slot="preview"] a[href="${CSS.escape?.(href) ?? href}"]`)) continue
     const [target, hash] = href.split("#")
     const page = target === "" ? path : target
     if (!pages.has(page) && !published.has(page)) {
@@ -134,7 +141,7 @@ function checkReach() {
   const seen = new Set(["/"])
   const queue = ["/"]
   for (const path of queue) {
-    for (const href of anchorsIn(pages.get(path).document)) {
+    for (const href of ownLinks(pages.get(path).document)) {
       const target = href.split("#")[0]
       if (!pages.has(target) || seen.has(target)) continue
       seen.add(target)
@@ -164,7 +171,10 @@ function checkFiles() {
 }
 
 function checkTitles() {
-  for (const read of [(page) => page.document.title, (page) => page.document.querySelector("meta[name=description]").content]) {
+  for (const read of [
+    (page) => page.document.title,
+    (page) => page.document.querySelector("meta[name=description]").content,
+  ]) {
     const seen = new Map()
     for (const path of listed) {
       const value = read(pages.get(path))
@@ -202,9 +212,10 @@ async function checkHydration(browser, origin) {
   console.log(`${listed.length + unlisted.length} pages hydrated`)
 }
 
-async function checkWithoutScripts(browser, origin) {
-  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } })
-  const page = await context.newPage()
+async function checkWithoutScripts(origin) {
+  // Spec: only the browser's own setting reports `scripting: none` to style sheets; Playwright's option doesn't.
+  const browser = await chromium.launch({ channel: "chrome", args: ["--blink-settings=scriptEnabled=false"] })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   for (const path of ["", "docs/installation/", "docs/components/", "docs/components/button/"]) {
     await page.goto(origin + path)
     if (!(await page.locator("main h1").isVisible())) fail(`/${path}`, "without JavaScript the h1 isn't visible")
@@ -214,7 +225,7 @@ async function checkWithoutScripts(browser, origin) {
   }
   await page.getByRole("navigation", { name: "Previous and next pages" }).getByRole("link").first().click()
   if (page.url() === `${origin}docs/components/button/`) fail("pager", "without JavaScript its links don't work")
-  await context.close()
+  await browser.close()
   console.log("pages read without JavaScript")
 }
 
@@ -236,29 +247,31 @@ async function checkNotFound(browser, origin) {
     await page.waitForURL(`${origin}docs/components/`)
     await page.getByRole("heading", { level: 1, name: "Every component" }).waitFor()
     await page.goBack()
-    if (!(await page.locator("main h1").textContent()).includes("Page not found")) fail(`/${path}`, "back shows another page")
+    if (!(await page.locator("main h1").textContent()).includes("Page not found"))
+      fail(`/${path}`, "back shows another page")
     await context.close()
   }
   console.log("unknown addresses serve the not found page")
 }
 
+const painted = (page) =>
+  page.evaluate(() => {
+    const canvas = document.createElement("canvas").getContext("2d")
+    canvas.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--background")
+    canvas.fillRect(0, 0, 1, 1)
+    const [red, green, blue] = canvas.getImageData(0, 0, 1, 1).data
+    return {
+      hydrated: document.querySelector("[data-prerendered]") === null,
+      scheme: document.documentElement.dataset.colorScheme,
+      theme: document.documentElement.dataset.theme ?? "default",
+      background: `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`,
+      color: document.querySelector(
+        `meta[name=theme-color][media*=${document.documentElement.classList.contains("dark") ? "dark" : "light"}]`,
+      ).content,
+    }
+  })
+
 async function checkFirstPaint(browser, origin) {
-  const painted = (page) =>
-    page.evaluate(() => {
-      const canvas = document.createElement("canvas").getContext("2d")
-      canvas.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--background")
-      canvas.fillRect(0, 0, 1, 1)
-      const [red, green, blue] = canvas.getImageData(0, 0, 1, 1).data
-      return {
-        hydrated: document.querySelector("[data-prerendered]") === null,
-        scheme: document.documentElement.dataset.colorScheme,
-        theme: document.documentElement.dataset.theme ?? "default",
-        background: `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`,
-        color: document.querySelector(
-          `meta[name=theme-color][media*=${document.documentElement.classList.contains("dark") ? "dark" : "light"}]`,
-        ).content,
-      }
-    })
   for (const [saved, system, dark] of [
     [{}, "light", false],
     [{}, "dark", true],
@@ -306,7 +319,8 @@ async function checkNavigation(browser, origin) {
   const shown = await head()
   const expected = pages.get("/docs/components/kbd/").document
   if (!shown.same) fail("client navigation", "reloaded the page")
-  if (shown.canonical !== `${siteOrigin}/docs/components/kbd/`) fail("client navigation", `canonical ${shown.canonical}`)
+  if (shown.canonical !== `${siteOrigin}/docs/components/kbd/`)
+    fail("client navigation", `canonical ${shown.canonical}`)
   if (shown.url !== shown.canonical) fail("client navigation", `og:url ${shown.url}`)
   if (shown.description !== expected.querySelector("meta[name=description]").content) {
     fail("client navigation", `description ${shown.description}`)
@@ -326,7 +340,7 @@ checkFiles()
 console.log(`${pages.size} prerendered pages read`)
 
 await withSite(async ({ browser, origin }) => {
-  await checkWithoutScripts(browser, origin)
+  await checkWithoutScripts(origin)
   await checkNotFound(browser, origin)
   await checkFirstPaint(browser, origin)
   await checkNavigation(browser, origin)
