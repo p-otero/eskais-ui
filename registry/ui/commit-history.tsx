@@ -42,7 +42,7 @@ import { useTrailRows } from "@/components/ui/use-trail-rows"
 import type { BranchInfo, CommitBranch } from "@/lib/commit-branches"
 import { rowOfCommit, type Commit } from "@/lib/commit-graph"
 import { createCommitFinder, subjectPieces } from "@/lib/commit-message"
-import { useLocale } from "@/lib/locale"
+import { useLocale, useTimeZone } from "@/lib/locale"
 import { assumeType } from "@/lib/narrow"
 import type { Instant } from "@/lib/time"
 import { cn } from "@/lib/utils"
@@ -166,7 +166,7 @@ function CommitHistory({
   onLoadMore,
   now: nowProp,
   locale: localeProp,
-  timeZone,
+  timeZone: timeZoneProp,
   labels: labelOverrides,
   estimateSize = 30,
   findable = false,
@@ -189,6 +189,7 @@ function CommitHistory({
 }: CommitHistoryProps) {
   const labels = useMemo(() => ({ ...commitHistoryLabels, ...labelOverrides }), [labelOverrides])
   const locale = useLocale(localeProp)
+  const timeZone = useTimeZone(timeZoneProp)
   const now = useNow({ now: nowProp, intervalMs: 30_000 })
 
   const graph = useCommitGraph(commits)

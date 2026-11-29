@@ -19,7 +19,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 - `code-block`: hydrates cleanly whichever languages have loaded. The server and the first client render are plain, then the block highlights; before, a block hydrated after another had loaded its parser didn't match the server's HTML.
 - `prism-picker`: the dial's angles and scale are rounded to three decimals, so a server's HTML matches the browser's.
-- `attempt-timeline`, `commit-history` and `agent-task-board`: an absolute time in a `timeZone` no longer reports a hydration mismatch when the server's own time zone differs from the reader's.
+- `relative-time`, `attempt-timeline`, `commit-history` and `agent-task-board`: without a `timeZone`, absolute times rendered by a server in another zone hydrate cleanly and end in the reader's zone. The server and the first render use UTC. Before, an absolute time reported a mismatch, or a tooltip kept the server's zone. `useTimeZone` in `locale` is that hook.
 
 ## 0.2.20 (2026-11-28)
 

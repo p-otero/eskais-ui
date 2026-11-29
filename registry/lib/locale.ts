@@ -25,4 +25,17 @@ function useLocale(locale?: string): string | undefined {
   return locale ?? page
 }
 
-export { pageLocale, useLocale }
+const neverChanges = () => () => {}
+const browserTimeZone = () => undefined
+const hydrationTimeZone = () => "UTC"
+
+/**
+ * The time zone to format instants in: `timeZone` when given, else the browser's, as undefined, which `Intl` reads as
+ * the runtime's own. The server and the first client render use UTC, so hydration matches whatever the server's zone.
+ */
+function useTimeZone(timeZone?: string): string | undefined {
+  const page = useSyncExternalStore(neverChanges, browserTimeZone, hydrationTimeZone)
+  return timeZone ?? page
+}
+
+export { pageLocale, useLocale, useTimeZone }

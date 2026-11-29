@@ -9,6 +9,7 @@ import {
   type FilterOptions,
   type TaskFilters,
 } from "@/lib/agent-task-board-model"
+import { useTimeZone } from "@/lib/locale"
 import { formatInstant } from "@/lib/time"
 import type { AgentTaskBoardController, BoardView } from "@/components/ui/agent-task-board-primitive"
 import type { AgentTaskBoardLabels } from "@/components/ui/agent-task-labels"
@@ -101,12 +102,13 @@ function AgentTaskBoardToolbar({
   controller,
   generatedAt,
   locale,
-  timeZone,
+  timeZone: timeZoneProp,
   stages,
   stageCounts,
   noStage,
   controls,
 }: AgentTaskBoardToolbarProps) {
+  const timeZone = useTimeZone(timeZoneProp)
   const filtered = activeFilters(filters, controls).length > 0
   const choices = (["project", "profile", "model"] as const).filter(
     (name) => controls.includes(name) && options[choiceSources[name]].length > 0,
