@@ -71,10 +71,22 @@
       "name": "locale",
       "type": "registry:lib",
       "title": "Locale",
-      "description": "useLocale(locale?): the locale components format numbers and dates in, an explicit locale or else the page's <html lang>, followed as it changes and skipped on the server and first render so hydration matches. useTimeZone(timeZone?) does the same for the time zone, with UTC until hydrated.",
+      "description": "useLocale(locale?): the locale components format numbers and dates in, an explicit locale or else the page's <html lang>, followed as it changes and skipped on the server and first render so hydration matches. useTimeZone(timeZone?) does the same for the time zone, with UTC until hydrated. useTypingLocale(locale?) is the locale typed numbers are read in: the page's, else the browser's, English until hydrated.",
       "files": [
         {
           "path": "registry/lib/locale.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "name": "duration-text",
+      "type": "registry:lib",
+      "title": "Duration Text",
+      "description": "formatDuration and parseDuration: seconds to m:ss or h:mm:ss and back, from 1:02:30, 62:30, dots, spaces or digits alone.",
+      "files": [
+        {
+          "path": "registry/lib/duration-text.ts",
           "type": "registry:lib"
         }
       ]
@@ -1843,7 +1855,8 @@
         "@eskais/theme",
         "@eskais/button",
         "@eskais/tooltip",
-        "@eskais/scroll-area"
+        "@eskais/scroll-area",
+        "@eskais/visual-viewport"
       ],
       "files": [
         {
@@ -1853,7 +1866,15 @@
         {
           "path": "registry/ui/use-dialog-focus.ts",
           "type": "registry:ui"
-        },
+        }
+      ]
+    },
+    {
+      "name": "visual-viewport",
+      "type": "registry:ui",
+      "title": "Visual Viewport",
+      "description": "useVisualViewportBox: the part of the page above the software keyboard, as CSS variables on an element, past iOS 26's stale sizes. Dialog and MobileActionBar use it.",
+      "files": [
         {
           "path": "registry/ui/use-dialog-viewport.ts",
           "type": "registry:ui"
@@ -2423,6 +2444,55 @@
       "docs": "`TableCell` keeps its text on one line, up to `max-w-80`, with an ellipsis; when the pointer arrives at a cell that is cut off, its `title` becomes the whole text (a `title` you pass stays). `wrap` drops the limit and wraps the text onto more lines instead, for descriptions and summaries. Screen readers and agents always get the whole text."
     },
     {
+      "name": "set-table",
+      "type": "registry:ui",
+      "title": "Set Table",
+      "description": "A controlled table of number rows for logging as you go, built with definePrimitive: large numeric cells for a phone, − and + under the row being edited, last time's values to repeat in one press, a done tick, add, and remove with an inline undo. Typed numbers are drafts the table keeps until the edit ends, so nothing depends on a blur event. Agents setValue, complete, add, undo, repeat and, once a person confirms, remove.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/narrow",
+        "@eskais/locale",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/checkbox",
+        "@eskais/field",
+        "@eskais/tooltip"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/set-table-model.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/set-table-types.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/set-table-state.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/set-table-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/set-table-removal-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/set-table.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "docs": "`<SetTable label=\"Bench press sets\" sets={sets} columns={columns} createSet={(previous) => ({ id: newId(), values: { ...previous?.values }, done: false })} onSetsChange={(next, { reason, id }) => setSets(next)} kinds={{ warmUp: \"Warm-up\" }} text={text} />`.\n\n**Data.** A set is `{ id, kind?, values, done, previous? }`, a column `{ id, label, unit?, min?, max?, step?, optional?, inputMode?, format? }` (`format` takes `Intl.NumberFormat` options). `kinds` maps a set's `kind` to its label. `onSetsChange` always gets the full new list, with `reason` (`edit`, `done`, `add`, `remove`, `undo`, `repeat`), the set's `id`, and `details.cancel()` to refuse it. `text` holds every word, required.\n\n**Drafts.** A typed number is a draft the table keeps. It goes out as `edit` when focus moves to another cell or leaves the table, on Enter, when the page hides (`visibilitychange`, `pagehide`) and on unmount, once; Escape drops it. Done, add, remove, undo and repeat take it along in their own single change, never as a second one. A change from outside keeps the draft: another cell's value shows at once, and for the same cell the draft wins when it's committed (an untouched cell follows the new value). A draft whose set was removed outside is dropped. Out of `min` and `max` it ends at the bound, as NumberInput does, but typed values don't snap to `step`. A lone comma or dot is a decimal separator in any locale unless three digits follow the other one, since a phone's keypad types its region's.\n\n**Rows.** The tools (− and +, repeat, remove) show under the row being edited, else under the first set to do. − and + change its outlined cell, also while held; from an empty cell they start at last time's value. A set without a value in a column that isn't `optional` can't be done: its cells are marked, focus goes to the first and `text.missing` is announced. Done sets stay editable and can be un-done.\n\n**Undo.** Removing shows `text.removed` with an undo button in the row's place until the table's next change. Undo puts only that row back into the list as it is then, after its former previous neighbour, else before its next one, else at its place; if the id is already back, the offer goes away. Focus goes to Undo after a removal, to the row's tick after undoing it, and to the new row's first cell after adding with a keyboard or a mouse (by touch it stays, so no keyboard opens).\n\n**Agents.** `setValue(set, column, value)`, `complete(set, done)`, `add()`, `undo()` and `repeat(set)` on the table, by id, name or number; `remove(set)` is a component of its own named by `text.removeConfirm`, which is its `data-agent-confirm`."
+    },
+    {
       "name": "tooltip",
       "type": "registry:ui",
       "title": "Tooltip",
@@ -2558,7 +2628,7 @@
           "type": "registry:ui"
         }
       ],
-      "docs": "Place `<ToastStack />` once. Its close buttons are named `Dismiss`: pass `labels={{ close: \"…\" }}` in the page's language. Each type shows a decorative icon in its tone colour (a spinner while loading, none for `default`); the text still has to say what happened. Only the toasts take pointer events, and timers pause on focus or a pointer resting `hoverDelay` ms (300). In tests, find toasts with `[data-slot=\"toast\"]` or `@eskais/test-utils`, not page-wide text: UI SDK copies each toast into a live region that outlives it."
+      "docs": "Place `<ToastStack />` once. Its close buttons are named `Dismiss`: pass `labels={{ close: \"…\" }}` in the page's language. Each type shows a decorative icon in its tone colour (a spinner while loading, none for `default`); the text still has to say what happened. Only the toasts take pointer events, and timers pause on focus or a pointer resting `hoverDelay` ms (300). In tests, find toasts with `[data-slot=\"toast\"]` or `@eskais/test-utils`, not page-wide text: UI SDK copies each toast into a live region that outlives it. Bottom toasts show above a `MobileActionBar`, through `--bottom-bar-inset` on the root."
     },
     {
       "name": "select",
@@ -3834,7 +3904,37 @@
           "path": "registry/ui/number-input.tsx",
           "type": "registry:ui"
         }
-      ]
+      ],
+      "docs": "`<NumberInputUnit>kg</NumberInputUnit>` as a direct child of `NumberInputGroup`, after the control, shows a unit and describes the control to screen readers. Typed numbers are read in the page's locale, so a comma is the decimal separator in Spanish; `inputMode=\"decimal\"` on the control asks for a keypad with one."
+    },
+    {
+      "name": "duration-input",
+      "type": "registry:ui",
+      "title": "Duration Input",
+      "description": "A duration field in whole seconds, built with definePrimitive: type 1:02:30, 62:30, or digits alone that fill the clock from the right on a numeric keypad. Leaving the field formats it; text that isn't a duration stays as typed and invalid, and values outside min and max are flagged, never clamped. Works in Field, Form and native forms; agents call setValue.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/narrow",
+        "@eskais/action-refusal",
+        "@eskais/field",
+        "@eskais/duration-text"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/duration-input-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/duration-input.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "docs": "`<Field><FieldLabel>Time</FieldLabel><DurationInput value onValueChange units=\"hms\" bareNumber=\"digits\" min max name text={{ invalid, tooShort, tooLong, duration }} /></Field>`, or inside a `FormField`. The value is whole seconds or `null`.\n\n**Reading.** With separators (`:`, `.` or spaces): `1:02:30`, `62:30`; every part after the first is under sixty. Without: `bareNumber=\"digits\"` (default) fills from the right (`6230` is 1:02:30, `90` is 1:30), `\"minutes\"` and `\"seconds\"` take the number as such. Digits with sixty or more seconds or minutes carry over, the only normalisation of an ambiguous text; a bare number's result shows when focus leaves the field or Enter is pressed, and is announced (`text.duration`, or the time). Anything else (`1:90`, `1h`, `1,30`) stays as typed, invalid, with `null` as the value. `units=\"ms\"` keeps counting minutes (`62:30`) and takes no hours.\n\n**Errors.** Outside `min` and `max` (seconds) the value is kept and flagged with `text.tooShort(min)` or `text.tooLong(max)`, formatted; `text.invalid` covers the rest. They are the input's custom validity, so a native form doesn't submit and `FieldError` shows them. In a `FormField` text that isn't a duration reaches the schema as a string, so `z.number()` refuses it.\n\n**Forms.** `name` submits whole seconds through a hidden input, empty for `null`; a form reset returns to `defaultValue`. Floating labels work as in other text fields. Agents `setValue(seconds)` and `setText(\"1:30\")` (the bridge reads text for a numeric `setValue` as its leading number)."
     },
     {
       "name": "label",
@@ -7146,8 +7246,8 @@
       "name": "three-stage",
       "type": "registry:lib",
       "title": "Three.js stage",
-      "description": "The shared runtime of the photographic three.js items (vinyl-scrubber, safe-vault): a scene drawn into an OffscreenCanvas in a module worker, or on the page where a worker can't draw, started once input has been quiet after the controls paint, paused off screen, dropped back to the item's drawing when WebGL is missing or its context is lost, and paced for software GL. Also a dark softbox studio environment through PMREM, staged texture uploads and seeded canvas textures.",
-      "docs": "`createThreeStage(host, { slot, worker, runner, state, onSize, onRenderer })` adds a canvas with `data-slot={slot}` to `host` and gives `host` `data-renderer=\"webgl\"` after the first frame. `worker` starts the item's module worker, written as `() => new Worker(new URL(\"./x-worker.js\", import.meta.url), { type: \"module\" })` in the item's own file so the bundler builds it; `runner` loads the same runner for the page. `state(view)` returns what to draw, with `view.inView` and `view.reducedMotion`; call `refresh()` when it changes, and `asset(name, canvas)` to hand the scene a picture drawn on the page. In the worker, `serveStageRunner(factory)` answers the page, and `createStageRunner(canvas, size, events, scene factory, initial state)` draws a `StageScene` once per change and every frame only while `animating(state)`; on a software renderer it waits 150 ms for changes to settle and draws at most 15 frames a second at 0.75 device pixels. `three-studio` holds `studioEnvironment(renderer, softboxes, cubeSize)`, `prepareScene`, `disposeAll`, `isSoftwareRenderer` and `stagePixelRatio`; `three-textures` holds `canvasTexture`, `repeating`, `noise` and `seededRandom`.",
+      "description": "The shared runtime of the photographic three.js items (vinyl-scrubber, safe-vault): a scene drawn into an OffscreenCanvas in a module worker, or on the page where a worker can't draw, started as soon as it is measured and near the viewport, paused off screen, handing over to the item's drawing when WebGL is missing or its context is lost, and paced for software GL. Also a dark softbox studio environment through PMREM, staged texture uploads and seeded canvas textures.",
+      "docs": "`createThreeStage(host, { slot, worker, runner, state, onSize, onRenderer })` adds a canvas with `data-slot={slot}` to `host` and gives `host` `data-renderer=\"webgl\"` after the first frame, and `onRenderer` true; `onRenderer` gets false when WebGL fails or its context is lost, before or after that frame, for a drawing to take over. A worker starts at once; drawing on the page waits for 200 ms of quiet input. `worker` starts the item's module worker, written as `() => new Worker(new URL(\"./x-worker.js\", import.meta.url), { type: \"module\" })` in the item's own file so the bundler builds it; `runner` loads the same runner for the page. `state(view)` returns what to draw, with `view.inView` and `view.reducedMotion`; call `refresh()` when it changes, and `asset(name, canvas)` to hand the scene a picture drawn on the page. In the worker, `serveStageRunner(factory)` answers the page, and `createStageRunner(canvas, size, events, scene factory, initial state)` draws a `StageScene` once per change and every frame only while `animating(state)`; on a software renderer it waits 150 ms for changes to settle and draws at most 15 frames a second at 0.75 device pixels. `three-studio` holds `studioEnvironment(renderer, softboxes, cubeSize)`, `lightWithStudio(renderer, scene, camera, softboxes, cubeSize)` (the same on the scene, with its shaders compiling meanwhile), `prepareScene`, `disposeAll`, `isSoftwareRenderer` and `stagePixelRatio`; `three-textures` holds `canvasTexture`, `repeating`, `noise` and `seededRandom`.",
       "dependencies": [
         "three@0.185.1"
       ],
@@ -7177,8 +7277,8 @@
       "name": "vinyl-scrubber",
       "type": "registry:ui",
       "title": "Vinyl Scrubber",
-      "description": "A media timeline shown as a photographic suitcase turntable rendered with three.js: the record turns with the position at 33⅓ rpm and a drag on it scratches back and forth, the tonearm follows the track, and the waveform strip under it is UI SDK's slider in seconds. The 3D scene draws in a worker after the controls paint, with a drawn turntable without WebGL. It controls an HTMLMediaElement or works controlled, with seek, play and pause for agents.",
-      "docs": "`<VinylScrubber label media|(value duration onValueChange playing onPlayingChange) defaultValue defaultPlaying peaks step title subtitle disabled labels>`. With `media` (a ref to an `<audio>` or `<video>`) it follows the element's time, duration and playback and seeks, plays and pauses it; otherwise pass `value` and `duration`, or let it keep its own clock. One turn of the record is 1.8 s, as at 33⅓ rpm, so a scratch moves a little and the waveform takes the long jumps: arrows move `step` seconds (5), Page Up and Down 30, Home and End the ends. `peaks` (0 to 1) draw the waveform, the played part lit; without them it's a plain groove. `title` prints big on the record's red label and `subtitle` under it, in the theme's sans font. The play button is a UI SDK toggle, pressed while it plays. Agents call `seek(seconds or \"m:ss\")`, `play` and `pause`; a seek past the end or before the duration is known fails with why. The turntable is a three.js scene (`three` is a dependency) drawn into an OffscreenCanvas in a module worker (`vinyl-scrubber-worker.js`, which your bundler builds from `new URL(..., import.meta.url)`), or on the page where workers can't draw; it loads after the controls paint and fades in over a drawn turntable, which stays on the server, without WebGL and when the context is lost. A drag that starts on the record, as seen in perspective, scratches by the angle around the spindle. It draws once per change, and every frame only while it plays, in view and without reduced motion; the waveform and playhead follow the same position.",
+      "description": "A media timeline shown as a photographic suitcase turntable rendered with three.js: the record turns with the position at 33⅓ rpm and a drag on it scratches back and forth, the tonearm follows the track, and the waveform strip under it is UI SDK's slider in seconds. The 3D scene draws in a worker and fades in over a poster of itself, with a drawn turntable without WebGL. It controls an HTMLMediaElement or works controlled, with seek, play and pause for agents.",
+      "docs": "`<VinylScrubber label media|(value duration onValueChange playing onPlayingChange) defaultValue defaultPlaying peaks step title subtitle disabled labels>`. With `media` (a ref to an `<audio>` or `<video>`) it follows the element's time, duration and playback and seeks, plays and pauses it; otherwise pass `value` and `duration`, or let it keep its own clock. One turn of the record is 1.8 s, as at 33⅓ rpm, so a scratch moves a little and the waveform takes the long jumps: arrows move `step` seconds (5), Page Up and Down 30, Home and End the ends. `peaks` (0 to 1) draw the waveform, the played part lit; without them it's a plain groove. `title` prints big on the record's red label and `subtitle` under it, in the theme's sans font. The play button is a UI SDK toggle, pressed while it plays. Agents call `seek(seconds or \"m:ss\")`, `play` and `pause`; a seek past the end or before the duration is known fails with why. The turntable is a three.js scene (`three` is a dependency) drawn into an OffscreenCanvas in a module worker (`vinyl-scrubber-worker.js`, which your bundler builds from `new URL(..., import.meta.url)`), or on the page where workers can't draw; it starts as soon as it is near the viewport and fades in over a soft poster of itself, which the server renders too; the drawn turntable shows only without WebGL or when the context is lost (`data-vinyl` on the turntable is `pending`, `3d` or `drawn`). A drag that starts on the record, as seen in perspective, scratches by the angle around the spindle. It draws once per change, and every frame only while it plays, in view and without reduced motion; the waveform and playhead follow the same position.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -7283,10 +7383,24 @@
           "width": "100%",
           "height": "100%",
           "opacity": "0",
-          "transition": "opacity calc(var(--transition-duration-dialog) * 2) var(--ease-standard)"
+          "transition": "opacity var(--transition-duration-dialog) var(--ease-standard)"
         },
-        "[data-renderer=\"webgl\"] > [data-slot=\"vinyl-canvas\"]": {
+        "[data-vinyl=\"3d\"] > [data-slot=\"vinyl-canvas\"]": {
           "opacity": "1"
+        },
+        "[data-slot=\"vinyl-turntable\"]::before": {
+          "content": "\"\"",
+          "position": "absolute",
+          "inset": "0",
+          "opacity": "0",
+          "background": "url(\"data:image/webp;base64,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\") center / auto 100% no-repeat",
+          "transition": "opacity var(--transition-duration-dialog) var(--ease-standard) var(--transition-duration-dialog)"
+        },
+        "[data-vinyl=\"pending\"]::before": {
+          "opacity": "1"
+        },
+        "[data-vinyl=\"drawn\"]::before": {
+          "content": "none"
         },
         "[data-slot=\"vinyl-drawing\"]": {
           "position": "absolute",
@@ -7297,14 +7411,8 @@
           "translate": "-50% 0",
           "container-type": "size",
           "border-radius": "0.75rem",
-          "transition": "opacity calc(var(--transition-duration-dialog) * 2) var(--ease-standard), visibility 0s",
           "background": "repeating-linear-gradient(90deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px), linear-gradient(180deg, #3b3e45, #26282e)",
           "box-shadow": "inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 -2px 0 rgb(0 0 0 / 0.4), 0 10px 24px rgb(0 0 0 / 0.55)"
-        },
-        "[data-renderer=\"webgl\"] > [data-slot=\"vinyl-drawing\"]": {
-          "opacity": "0",
-          "visibility": "hidden",
-          "transition": "opacity calc(var(--transition-duration-dialog) * 2) var(--ease-standard), visibility 0s calc(var(--transition-duration-dialog) * 2)"
         },
         "[data-slot=\"vinyl-deck\"][data-scratching] [data-slot=\"vinyl-turntable\"]": {
           "cursor": "grabbing"
@@ -7582,8 +7690,8 @@
       "name": "safe-vault",
       "type": "registry:ui",
       "title": "Safe Vault",
-      "description": "A photographic safe that opens with a combination: SafeDial on its door, and once the app checks the code and unlocks it, the bolts draw back, the door swings open and the camera moves in to a plaque on the back wall that holds your contents as real DOM, mapped onto the wall in perspective. A wrong code shakes the dial. The three.js scene draws in a worker after the controls paint; without WebGL the drawn door stays and the contents show under it.",
-      "docs": "`<SafeVault label status onStatusChange onComplete value|defaultValue onValueChange length numbers mask disabled name labels>{contents}</SafeVault>`. `status` (`\"locked\"`, `\"denied\"` or `\"unlocked\"`) is yours: check the code from `onComplete` and set it. `denied` shakes the dial, announces `labels.denied` and clears the code, then calls `onStatusChange(\"locked\", { reason: \"retry\" })` so a second wrong code can be denied again; `unlocked` announces `labels.unlocked`, draws the bolts back, swings the door to 100° and moves the camera onto the plaque (2.8 s; at once under reduced motion). `children` aren't in the page until `status` is `unlocked`, and stay inert until the door is open; once locked they are inert, `aria-hidden` and hidden from agents at once, and leave the page when the door has shut (at once under reduced motion or without the 3D safe); they sit in a region named `labels.contents`, on a plaque laid out at the width it has once the camera settles (so text stays sharp), as tall as they are within the panel, then in a ScrollArea. The plaque is paper on a light page and dark anodised metal on a dark one, from `--card` and `.dark`; restyle `[data-slot=\"safe-vault-plaque-face\"]` or its `--safe-vault-plaque` variables. With `onStatusChange`, an unlocked vault shows a Lock button (`labels.lock`) that asks for `locked`; locking closes the door and clears the code. Agents use the dial's `enter` by the vault's `label`, and press Lock. The dial is SafeDial, so its keys, drag and `labels.dial`/`labels.code` work as there; in 3D its hit area sits over the dial on the door and the 3D dial follows it. The scene (`three` is a dependency, through `three-stage`) draws in a module worker (`safe-vault-worker.js`, built from `new URL(..., import.meta.url)`) or on the page, only while something moves; an unlock or a lock that interrupts the other continues from the exact pose; the plaque is placed on the page from the same camera and start time, with only `transform` and `clip-path` changing per frame.",
+      "description": "A photographic safe that opens with a combination: SafeDial on its door, and once the app checks the code and unlocks it, the bolts draw back, the door swings open and the camera moves in to a plaque on the back wall that holds your contents as real DOM, mapped onto the wall in perspective. A wrong code shakes the dial. The three.js scene draws in a worker, fading in over a poster of itself; without WebGL it is a drawn door with the contents under it.",
+      "docs": "`<SafeVault label status onStatusChange onComplete value|defaultValue onValueChange length numbers mask disabled name labels>{contents}</SafeVault>`. `status` (`\"locked\"`, `\"denied\"` or `\"unlocked\"`) is yours: check the code from `onComplete` and set it. `denied` shakes the dial, announces `labels.denied` and clears the code, then calls `onStatusChange(\"locked\", { reason: \"retry\" })` so a second wrong code can be denied again; `unlocked` announces `labels.unlocked`, draws the bolts back as the camera pulls away from the dial, swings the door to 100° and moves in to the plaque (2.9 s; at once under reduced motion). Until the first 3D frame `data-vault` is `pending`: a soft poster of the safe, with the dial, the keys and the code already in place and working; an unlock then plays once the safe shows, or opens over the poster after 2.5 s. The drawn door (`data-vault=\"drawn\"`) shows only without WebGL or when its context is lost. `children` aren't in the page until `status` is `unlocked`, and stay inert until the door is open; once locked they are inert, `aria-hidden` and hidden from agents at once, and leave the page when the door has shut (at once under reduced motion or without the 3D safe); they sit in a region named `labels.contents`, on a plaque laid out at the width it has once the camera settles (so text stays sharp), as tall as they are within the panel, then in a ScrollArea. The plaque is paper on a light page and dark anodised metal on a dark one, from `--card` and `.dark`; restyle `[data-slot=\"safe-vault-plaque-face\"]` or its `--safe-vault-plaque` variables. With `onStatusChange`, an unlocked vault shows a Lock button (`labels.lock`) that asks for `locked`; locking closes the door and clears the code. Agents use the dial's `enter` by the vault's `label`, and press Lock. The dial is SafeDial, so its keys, drag and `labels.dial`/`labels.code` work as there; in 3D its hit area sits over the dial on the door and the 3D dial follows it. The scene (`three` is a dependency, through `three-stage`) draws in a module worker (`safe-vault-worker.js`, built from `new URL(..., import.meta.url)`) or on the page, only while something moves; an unlock or a lock that interrupts the other continues from the exact pose; the plaque is placed on the page from the same camera and start time, with only `transform` and `clip-path` changing per frame.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -7672,11 +7780,15 @@
           "position": "relative",
           "min-height": "26rem",
           "aspect-ratio": "22 / 15",
-          "overflow": "hidden"
+          "overflow": "hidden",
+          "container-type": "size"
         },
         "@container (width < 34rem)": {
-          "[data-slot=\"safe-vault-stage\"]": {
-            "aspect-ratio": "0.8"
+          "[data-vault-3d][data-status] [data-slot=\"otp-input\"]": {
+            "gap": "0.125rem"
+          },
+          "[data-vault-3d][data-status] [data-slot=\"safe-dial-reading\"]": {
+            "min-width": "2.75rem"
           }
         },
         "[data-slot=\"safe-vault-stage\"] > [data-slot=\"safe-dial\"]": {
@@ -7692,39 +7804,61 @@
           "width": "100%",
           "height": "100%",
           "opacity": "0",
-          "transition": "opacity calc(var(--transition-duration-dialog) * 2) var(--ease-standard)"
+          "transition": "opacity var(--transition-duration-dialog) var(--ease-standard)"
         },
         "[data-vault=\"3d\"] [data-slot=\"safe-vault-canvas\"]": {
           "opacity": "1"
         },
-        "[data-vault=\"3d\"] [data-slot=\"safe-dial-stage\"]": {
+        "[data-slot=\"safe-vault-stage\"]::before": {
+          "content": "\"\"",
+          "position": "absolute",
+          "inset": "0",
+          "opacity": "0",
+          "background": "url(\"data:image/webp;base64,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\") center / auto 100% no-repeat",
+          "transition": "opacity var(--transition-duration-dialog) var(--ease-standard) var(--transition-duration-dialog)"
+        },
+        "[data-vault=\"pending\"] [data-slot=\"safe-vault-stage\"]::before": {
+          "opacity": "1"
+        },
+        "[data-vault=\"drawn\"] [data-slot=\"safe-vault-stage\"]::before": {
+          "content": "none"
+        },
+        "[data-vault=\"pending\"][data-open] [data-slot=\"safe-vault-stage\"]::before": {
+          "filter": "brightness(0.4)"
+        },
+        "[data-vault-3d] [data-slot=\"safe-dial-stage\"]": {
           "flex-direction": "row",
           "align-items": "flex-end",
           "justify-content": "center",
+          "gap": "var(--spacing-items)",
+          "padding-inline": "0",
           "padding-bottom": "var(--spacing-group)",
           "background": "none",
           "box-shadow": "none",
           "pointer-events": "none"
         },
-        "[data-vault=\"3d\"] [data-slot=\"safe-dial-stage\"] > *": {
+        "[data-vault-3d] [data-slot=\"safe-dial-stage\"] > *": {
           "pointer-events": "auto"
         },
-        "[data-vault=\"3d\"] [data-slot=\"safe-dial-dial\"]": {
+        "[data-vault-3d] [data-slot=\"safe-dial-dial\"]": {
+          "--safe-dial-size": "0px",
           "position": "absolute",
-          "top": "var(--safe-vault-dial-top)",
-          "left": "var(--safe-vault-dial-left)",
-          "width": "var(--safe-vault-dial-size)"
+          "top": "var(--safe-vault-dial-top, 11.46%)",
+          "left": "var(--safe-vault-dial-left, calc(50% - 32.2cqh))",
+          "width": "var(--safe-vault-dial-width, 62.5cqh)",
+          "height": "var(--safe-vault-dial-height, 63.76cqh)",
+          "aspect-ratio": "auto"
         },
-        "[data-vault=\"3d\"] [data-slot=\"safe-dial-bezel\"]": {
+        "[data-vault-3d] [data-slot=\"safe-dial-bezel\"]": {
           "opacity": "0"
         },
-        "[data-vault=\"3d\"] [data-slot=\"safe-dial-index\"]": {
+        "[data-vault-3d] [data-slot=\"safe-dial-index\"]": {
           "opacity": "0"
         },
-        "[data-vault=\"3d\"] [data-slot=\"safe-dial-steel\"]": {
+        "[data-vault-3d] [data-slot=\"safe-dial-steel\"]": {
           "opacity": "0"
         },
-        "[data-vault=\"3d\"] [data-slot=\"safe-dial-rotor\"]": {
+        "[data-vault-3d] [data-slot=\"safe-dial-rotor\"]": {
           "opacity": "0"
         },
         "[data-slot=\"safe-vault\"][data-status=\"unlocked\"] [data-slot=\"safe-dial-dial\"]": {
@@ -7733,7 +7867,7 @@
         "[data-slot=\"safe-vault\"][data-closing] [data-slot=\"safe-dial-dial\"]": {
           "visibility": "hidden"
         },
-        "[data-vault=\"3d\"][data-open] [data-slot=\"safe-dial-stage\"] > *": {
+        "[data-vault-3d][data-open] [data-slot=\"safe-dial-stage\"] > *": {
           "visibility": "hidden",
           "opacity": "0"
         },
@@ -7777,6 +7911,18 @@
         },
         "[data-slot=\"safe-vault-plaque-content\"]": {
           "padding": "var(--spacing-inset-surface)"
+        },
+        "[data-vault=\"pending\"][data-open] [data-slot=\"safe-vault-contents\"]": {
+          "--safe-vault-plaque-height": "16rem",
+          "position": "absolute",
+          "inset": "0",
+          "z-index": "2",
+          "display": "grid",
+          "place-items": "center",
+          "border": "0"
+        },
+        "[data-vault=\"pending\"] [data-slot=\"safe-vault-plaque\"]": {
+          "width": "min(100%, 22rem)"
         },
         "[data-vault=\"3d\"] [data-slot=\"safe-vault-contents\"]": {
           "position": "absolute",
@@ -8110,7 +8256,7 @@
       "type": "registry:ui",
       "title": "Mobile Nav",
       "description": "A bottom tab bar for narrow screens: a named navigation of up to five links with the icon above the label, aria-current on the current page, an optional badge, and More, which opens the rest above the bar. Fixed to the bottom above the safe area, 56px targets, hidden above narrow: unless `always`. Glass gives it a translucent chrome fill. Floating, it is an inset pill of liquid glass in any theme, with a sliding selected indicator and an optional round action.",
-      "docs": "Pair it with a `Sidebar`: the sidebar on wide screens, this bar on narrow ones. `<Sidebar className=\"narrow:hidden\" …/><PageLayout as=\"main\" className=\"narrow:mb-(--mobile-nav-offset)\">…</PageLayout><MobileNav label=\"Main\" items={[{ label: \"Home\", href: \"/\", icon: <HomeIcon />, current: true }, …]} overflow={[…]} />`. The page keeps `--mobile-nav-offset` (the bar's `--mobile-nav-height`, 3.5rem, plus the bottom safe area) clear so nothing hides under it; add `viewport-fit=cover` to the viewport meta for the safe area to apply. Past five items, or with `overflow`, the fifth slot is More (`moreLabel`, English by default, and `moreIcon`). `renderLink` or `render` per item takes your router's link. `variant=\"floating\"` makes it an inset pill above the home indicator: a sliding indicator marks the current slot (it jumps under reduced motion), five routes keep their place beside More (four with an `action`), and `action={{ label: \"Search\", icon, onClick }}` (or `href`) adds a round button or link after it. Its `material` is `\"liquid\"` by default, glass in any theme (`data-material=\"liquid\"` scopes the liquid tokens of `theme-liquid` to it, and it mounts the page's `LiquidLens`), or `\"surface\"`, the theme's own floating surface. The page's `--mobile-nav-offset` is then the space above the pill, the pill and the space below it: the nav is exactly that tall, and what is beside the pill can be pressed. Short labels read best with five routes and an action on a 320px screen. It never uses viewport units.",
+      "docs": "Pair it with a `Sidebar`: the sidebar on wide screens, this bar on narrow ones. `<Sidebar className=\"narrow:hidden\" …/><PageLayout as=\"main\" className=\"narrow:mb-(--mobile-nav-offset)\">…</PageLayout><MobileNav label=\"Main\" items={[{ label: \"Home\", href: \"/\", icon: <HomeIcon />, current: true }, …]} overflow={[…]} />`. The page keeps `--mobile-nav-offset` (the bar's `--mobile-nav-height`, 3.5rem, plus the bottom safe area) clear so nothing hides under it; add `viewport-fit=cover` to the viewport meta for the safe area to apply. Past five items, or with `overflow`, the fifth slot is More (`moreLabel`, English by default, and `moreIcon`). `renderLink` or `render` per item takes your router's link. `variant=\"floating\"` makes it an inset pill above the home indicator: a sliding indicator marks the current slot (it jumps under reduced motion), five routes keep their place beside More (four with an `action`), and `action={{ label: \"Search\", icon, onClick }}` (or `href`) adds a round button or link after it. Its `material` is `\"liquid\"` by default, glass in any theme (`data-material=\"liquid\"` scopes the liquid tokens of `theme-liquid` to it, and it mounts the page's `LiquidLens`), or `\"surface\"`, the theme's own floating surface. The page's `--mobile-nav-offset` is then the space above the pill, the pill and the space below it: the nav is exactly that tall, and what is beside the pill can be pressed. Short labels read best with five routes and an action on a 320px screen. It never uses viewport units. A `MobileActionBar` finds it and sits above it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -8122,7 +8268,8 @@
         "@eskais/button",
         "@eskais/button-link",
         "@eskais/liquid-lens",
-        "@eskais/navigation-menu"
+        "@eskais/navigation-menu",
+        "@eskais/mobile-nav-height"
       ],
       "files": [
         {
@@ -8130,6 +8277,41 @@
           "type": "registry:ui"
         }
       ]
+    },
+    {
+      "name": "mobile-nav-height",
+      "type": "registry:ui",
+      "title": "Mobile Nav Height",
+      "description": "useMobileNavHeight: the height a pinned bottom navigation takes, as it changes, for a bar that sits above it. MobileNav reports itself.",
+      "files": [
+        {
+          "path": "registry/ui/use-mobile-nav-height.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "action-bar",
+      "type": "registry:ui",
+      "title": "Action Bar",
+      "description": "MobileActionBar: a page's main actions, with a TimerBar if there is one, in one region at the bottom of a narrow screen, above the software keyboard, the home indicator and a MobileNav. It keeps its own space at the end of the page and scrolls the focused field clear of it.",
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/visual-viewport",
+        "@eskais/mobile-nav-height"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/use-action-bar.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/action-bar.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "docs": "Put it last in the page: `<main>…<MobileActionBar label=\"Session\"><TimerBar … /><Button>Finish</Button></MobileActionBar></main>`. On narrow screens it is fixed to the bottom and keeps its height free at its place in the page; above the breakpoint it is a plain block, or fixed too with `always`. Children stack in a column.\n\n**Keyboard.** While a field outside a dialog is typed in, it rests on the keyboard, or with `whileTyping=\"hide\"` gets out of the way unless the field is its own; its space grows so the end of the page scrolls clear, and the focused field (with its `scroll-margin-bottom`) is scrolled above the bar. It uses `useVisualViewportBox`, with the iOS 26 fixes dialogs have, and measures only on focus, on a viewport resize and when its own size changes.\n\n**Other bars.** It finds a `MobileNav` and sits on it. Before hydration it can't: set `--mobile-nav-inset: var(--mobile-nav-offset)` on an ancestor when a server renders both (Shell does). Dialogs and drawers cover it and typing in one leaves it where it is; bottom toasts show above it (`--bottom-bar-inset`), and `scroll-padding-bottom` on the root keeps anchors and focus clear. Add `viewport-fit=cover` to the viewport meta for the safe areas."
     },
     {
       "name": "filter-bar",
@@ -8976,7 +9158,8 @@
         "@eskais/link",
         "@eskais/tooltip",
         "@eskais/scroll-area",
-        "@eskais/action-refusal"
+        "@eskais/action-refusal",
+        "@eskais/visual-viewport"
       ],
       "files": [
         {
@@ -10684,7 +10867,8 @@
       ],
       "registryDependencies": [
         "@eskais/utils",
-        "@eskais/theme"
+        "@eskais/theme",
+        "@eskais/duration-text"
       ],
       "files": [
         {
@@ -10697,6 +10881,44 @@
         }
       ],
       "docs": "`<ExpiryCountdown expiresAt={epochMs} expiresIn={(_ms, time) => `Expires in ${time}`} />` shows `expiresIn(remainingMs, \"m:ss\")` (`h:mm:ss` past an hour) each second in a `role=\"timer\"`, which isn't live, and announces it politely when it reaches a whole minute and at 30, 20 and 10 seconds, never on the first render. `useExpiry(expiresAt, onExpire)` returns whether the time has passed and runs `onExpire` once when it does, or on mount when it already has. Both keep one timeout at a time, none while the page is hidden, and check the clock when it shows again. `formatRemaining(seconds)` is the formatter. DeviceApproval and DeviceCodePrompt count down with it."
+    },
+    {
+      "name": "timer-bar",
+      "type": "registry:ui",
+      "title": "Timer Bar",
+      "description": "A rest timer by absolute deadline: the time left in a role=\"timer\", a progress line, and buttons to adjust, pause, resume and skip. It catches up after a hidden or suspended tab, finishes once per deadline across remounts, and says whether it finished late. Pure helpers start, adjust, pause and resume a timer.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/expiry-countdown",
+        "@eskais/duration-text"
+      ],
+      "files": [
+        {
+          "path": "registry/lib/countdown-timer.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/ui/timer-bar-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-timer-bar.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/timer-bar.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "docs": "`<TimerBar timer={timer} durationMs={90_000} onTimerChange={(next, { reason, late }) => setTimer(next)} adjustStepMs={15_000} label=\"Rest\" id text={text} />`. `timer` is `{ status: \"running\", endsAt }`, `{ status: \"paused\", remainingMs }` or `null` (nothing renders); make one with `startTimer(durationMs)` from `@/lib/countdown-timer`, beside `adjustTimer`, `pauseTimer`, `resumeTimer` and `timerRemaining`, all pure (the last argument is `now`).\n\n**Reasons.** `adjust`, `pause`, `resume`, `skip` and `finish`. `next` is `null` on `skip` and `finish`. Taking more than is left skips.\n\n**Finish.** Fires once per `endsAt` and `id` while the page is loaded, across remounts, StrictMode and several bars. `late: true` when the deadline passed while the page was hidden or suspended, or before the bar mounted. Set your timer to `null` on it: a timer you persist and keep running finishes once more, `late`, after a reload:\n\n```tsx\n<TimerBar timer={timer} onTimerChange={(next, { reason, late }) => {\n  setTimer(next)\n  if (next) localStorage.setItem(\"rest\", JSON.stringify(next))\n  else localStorage.removeItem(\"rest\")\n  if (reason === \"finish\" && !late) navigator.vibrate?.(200)\n}} … />\n```\n\n**What it doesn't do.** No sound, vibration, notification or wake lock, and nothing alerts while the phone is locked or the page is in the background: no timer runs there, and `finish` waits for the page to show again.\n\n**Accessibility.** The time isn't live: `text.remaining(seconds)` is announced politely as the last ten seconds begin and `text.finished` at the end, never each second and never on the first render. The server and the first client render hide the time left, so hydration matches whatever the clock says. Agents `adjust(ms)`, `pause`, `resume` and `skip`."
     },
     {
       "name": "device-code-prompt",
@@ -10950,6 +11172,11 @@
           "path": "skills/eskais-ui/references/lists-and-navigation.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-ui/references/lists-and-navigation.md"
+        },
+        {
+          "path": "skills/eskais-ui/references/live-entry.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-ui/references/live-entry.md"
         },
         {
           "path": "skills/eskais-ui/references/styling.md",
