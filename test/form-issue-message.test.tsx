@@ -111,6 +111,6 @@ test("a built-in code without params reaches messages as that code, with no mess
   )
   await user.type(screen.getByRole("textbox", { name: "Email" }), "ada")
   await user.click(screen.getByRole("button", { name: "Save" }))
-  expect(await screen.findByText("Enter a valid email address.")).toBeTruthy()
-  expect(screen.getByText("[email]")).toBeTruthy()
+  expect(await screen.findByText("Enter a valid email address.", { selector: "[data-slot=field-error]" })).toBeTruthy()
+  expect(screen.getByText("[email]", { selector: "[data-slot=field-error]" })).toBeTruthy()
 })
