@@ -823,6 +823,15 @@
       "--control-glass-rim": "0 0 #0000",
       "--control-glass-sheen": "none"
     },
+    "[data-elevation=\"flat\"] [data-material]": {
+      "--floating-shadow": "0 0 #0000",
+      "--floating-backdrop": "none",
+      "--floating-opacity": "100%",
+      "--glass-sheen": "none",
+      "--control-glass-opacity": "100%",
+      "--control-glass-rim": "0 0 #0000",
+      "--control-glass-sheen": "none"
+    },
     "[data-elevation=\"flat\"][data-theme]": {
       "--floating-shadow": "0 0 #0000",
       "--floating-backdrop": "none",
@@ -842,6 +851,10 @@
           "--floating-opacity": "100% !important",
           "--control-glass-opacity": "100% !important"
         },
+        "[data-material]": {
+          "--floating-opacity": "100% !important",
+          "--control-glass-opacity": "100% !important"
+        },
         "[data-elevation]": {
           "--floating-opacity": "100% !important",
           "--control-glass-opacity": "100% !important"
@@ -855,6 +868,11 @@
         "--control-glass-opacity": "100% !important"
       },
       "[data-theme]": {
+        "--floating-opacity": "100% !important",
+        "--floating-backdrop": "none !important",
+        "--control-glass-opacity": "100% !important"
+      },
+      "[data-material]": {
         "--floating-opacity": "100% !important",
         "--floating-backdrop": "none !important",
         "--control-glass-opacity": "100% !important"

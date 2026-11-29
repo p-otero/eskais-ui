@@ -3,6 +3,7 @@
 import { useCallback, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react"
 import { SearchIcon } from "lucide-react"
 
+import { ShellMainColumn } from "@/components/ui/shell-main"
 import { ShellSidebarSections, useMobileNavItems } from "@/components/ui/shell-nav"
 import {
   placedIn,
@@ -319,23 +320,15 @@ function Shell<Route extends ShellRoute>({
               />
             </Sidebar>
           </div>
-          <Main
+          <ShellMainColumn
             id={mainId}
-            tabIndex={-1}
-            data-slot="shell-main"
-            data-main={mainLayout}
-            className={cn(
-              "flex min-w-0 flex-1 flex-col self-stretch focus:outline-none **:scroll-mt-(--shell-scroll-margin)",
-              hasMobileNav &&
-                // oxlint-disable-next-line shadcn/no-arbitrary-values -- the room a MobileActionBar leaves, from the first paint
-                "narrow:[--mobile-nav-inset:var(--mobile-nav-offset)] narrow:**:scroll-mb-(--mobile-nav-offset)",
-              // oxlint-disable-next-line eskais/scroll-area -- the page-level main column: its viewport would re-read every focusable element on the page at each roving tabindex change, so it scrolls like the window
-              mainLayout === "fill" && "h-(--shell-column-height) min-h-0 overflow-auto",
-              mainLayout === "fill" && hasMobileNav && "narrow:h-(--shell-column-height-above-bar)",
-            )}
+            as={Main}
+            layout={mainLayout}
+            fills={main === "fill" || routes.some((route) => route.main === "fill")}
+            hasMobileNav={hasMobileNav}
           >
             {children}
-          </Main>
+          </ShellMainColumn>
         </div>
         {hasMobileNav && (
           <MobileNav

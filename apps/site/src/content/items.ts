@@ -1012,6 +1012,18 @@ const itemNotes: Record<string, ItemNotes> = {
       "Every route is a sidebar Link with a follow action that calls onNavigate (or loads the href), so agents follow routes by name. The palette's Go to commands (link commands to each route's href) are listed under the palette once its Search trigger is pressed; agents collapse and expand the sidebar by its name. sidebarShortcut presses that same trigger, so it adds nothing new for agents.",
     related: ["sidebar", "topbar", "command", "mobile-nav", "skip-link", "docs-layout"],
   },
+  "mobile-nav": {
+    usage:
+      'Use it for the two to five places of an app on a phone. variant="bar" spans the bottom edge; variant="floating" is an inset pill with a sliding indicator and an optional round action. The pill is liquid glass in any theme, or material="surface" follows the theme. Give the page narrow:mb-(--mobile-nav-offset): it is the room either variant takes.',
+    a11y: [
+      "A named navigation landmark; the current page's link carries aria-current=\"page\", and a badge joins its link's name.",
+      "Floating: labels keep 4.5:1 and icons 3:1 over light, dark and busy pages, every target is at least 44px down to 320px, and the pill is opaque under reduced transparency or flat elevation.",
+      "The indicator slides between slots and to More while it is open; under reduced motion it jumps.",
+    ],
+    agent:
+      "Agents open More through the navigation's setValue and press the action by its label; links are read by name.",
+    related: ["shell", "sidebar", "topbar", "navigation-menu", "liquid-lens"],
+  },
   "docs-layout": {
     usage:
       "A documentation app shell: DocsLayout with a topbar (a Topbar with a SidebarTrigger), a sidebar that sticks under it, a breadcrumb header above the page, the content and a sticky toc; DocsToc from useTocItems, DocsPager and DocsBreadcrumb. useSidebarState({ storageKey }) wires the trigger and the Sidebar and remembers the collapsed state.",

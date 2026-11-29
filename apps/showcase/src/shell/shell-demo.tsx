@@ -15,6 +15,7 @@ import {
 import { MobileNav } from "@/components/ui/mobile-nav"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { createSidebarController, Sidebar, SidebarGroup, SidebarItem, SidebarTrigger } from "@/components/ui/sidebar"
 import { SkipLink } from "@/components/ui/skip-link"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
@@ -123,48 +124,52 @@ function ShellDemo() {
           </SidebarGroup>
         </Sidebar>
         <Tabs defaultValue={initialView} className="min-w-0 flex-1">
-          <PageLayout
-            as="main"
-            width="dense"
-            className="min-h-0 flex-1 overflow-y-auto narrow:mb-(--mobile-nav-offset)"
-            header={
-              <PageHeader
-                eyebrow="Workspace"
-                title="Overview"
-                description="Every project, its latest deployment and what needs a look."
-                actions={<Button>New project</Button>}
-                tabs={
-                  <TabsList aria-label="Workspace views">
-                    {views.map((view) => (
-                      <TabsTab key={view} value={view}>
-                        {view}
-                      </TabsTab>
-                    ))}
-                  </TabsList>
+          <ScrollArea className="min-h-0 flex-1 narrow:mb-(--mobile-nav-offset)">
+            <ScrollAreaViewport>
+              <PageLayout
+                as="main"
+                width="dense"
+                header={
+                  <PageHeader
+                    eyebrow="Workspace"
+                    title="Overview"
+                    description="Every project, its latest deployment and what needs a look."
+                    actions={<Button>New project</Button>}
+                    tabs={
+                      <TabsList aria-label="Workspace views">
+                        {views.map((view) => (
+                          <TabsTab key={view} value={view}>
+                            {view}
+                          </TabsTab>
+                        ))}
+                      </TabsList>
+                    }
+                  />
                 }
-              />
-            }
-          >
-            {views.map((view) => (
-              <TabsPanel key={view} value={view}>
-                <div className="grid gap-section md:grid-cols-2">
-                  {projects.map((project) => (
-                    <Card key={project.name}>
-                      <CardHeader>
-                        <CardTitle headingLevel={2}>
-                          {project.name} {view === "Overview" ? "" : view.toLowerCase()}
-                        </CardTitle>
-                        <CardDescription>{project.detail}</CardDescription>
-                        <Badge tone={project.tone} className="w-fit">
-                          {project.state}
-                        </Badge>
-                      </CardHeader>
-                    </Card>
-                  ))}
-                </div>
-              </TabsPanel>
-            ))}
-          </PageLayout>
+              >
+                {views.map((view) => (
+                  <TabsPanel key={view} value={view}>
+                    <div className="grid gap-section md:grid-cols-2">
+                      {projects.map((project) => (
+                        <Card key={project.name}>
+                          <CardHeader>
+                            <CardTitle headingLevel={2}>
+                              {project.name} {view === "Overview" ? "" : view.toLowerCase()}
+                            </CardTitle>
+                            <CardDescription>{project.detail}</CardDescription>
+                            <Badge tone={project.tone} className="w-fit">
+                              {project.state}
+                            </Badge>
+                          </CardHeader>
+                        </Card>
+                      ))}
+                    </div>
+                  </TabsPanel>
+                ))}
+              </PageLayout>
+            </ScrollAreaViewport>
+            <ScrollAreaScrollbar data-agent-hidden="" />
+          </ScrollArea>
         </Tabs>
       </div>
       <MobileNav

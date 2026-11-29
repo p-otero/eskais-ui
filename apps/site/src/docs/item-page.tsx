@@ -4,6 +4,7 @@ import { Code, CodeBlock } from "@/components/ui/code-block"
 import { CodeTabs } from "@/components/ui/code-tabs"
 import { Link } from "@/components/ui/link"
 import { MarkdownView } from "@/components/ui/markdown-view"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
@@ -80,17 +81,18 @@ function Preview({ item, preview }: { item: RegistryItem; preview: RefObject<HTM
         <TabsTab value="code">Code</TabsTab>
       </TabsList>
       <TabsPanel value="preview" keepMounted>
-        <div
-          ref={preview}
-          data-slot="preview"
-          className="relative flex min-h-64 items-center justify-center overflow-x-auto rounded-surface border bg-card px-section py-section narrow:px-group"
-        >
+        <div ref={preview} data-slot="preview" className="relative rounded-surface border bg-card">
           <div className="pointer-events-none absolute inset-0 bg-grid-lines opacity-60" aria-hidden="true" />
-          <div className="relative flex w-full min-w-0 justify-center">
-            <Suspense fallback={<Spinner label="Loading example" />}>
-              <Example name={item.name} />
-            </Suspense>
-          </div>
+          <ScrollArea>
+            <ScrollAreaViewport className="flex min-h-64 items-center justify-center px-section py-section narrow:px-group">
+              <div className="flex w-full min-w-0 justify-center">
+                <Suspense fallback={<Spinner label="Loading example" />}>
+                  <Example name={item.name} />
+                </Suspense>
+              </div>
+            </ScrollAreaViewport>
+            <ScrollAreaScrollbar orientation="horizontal" data-agent-hidden="" className="z-sticky" />
+          </ScrollArea>
         </div>
       </TabsPanel>
       <TabsPanel value="code" keepMounted>

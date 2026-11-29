@@ -42,6 +42,7 @@ import { SearchField } from "@/components/ui/search-field"
 import { SkipLink } from "@/components/ui/skip-link"
 import { Spinner } from "@/components/ui/spinner"
 
+import { AgentOutput } from "./agent-output"
 import { agent, approval, type ApprovalRequest } from "./agent"
 import { AppearanceControls, appearance, palettes, themeEditor } from "./appearance"
 import { Section } from "./section"
@@ -238,9 +239,7 @@ function AgentPanel() {
         Agent: delete Apollo
       </Button>
       <AgentApproval />
-      <pre className="max-h-64 w-full overflow-auto rounded-md bg-muted p-3 text-xs" aria-label="Agent output">
-        {output}
-      </pre>
+      <AgentOutput>{output}</AgentOutput>
     </Section>
   )
 }

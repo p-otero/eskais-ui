@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Board, BoardItem, BoardItemHandle, BoardColumn } from "@/components/ui/board"
 import { Button } from "@/components/ui/button"
 import { List, ListItem } from "@/components/ui/list-item"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { Sortable, SortableHandle, SortableItem } from "@/components/ui/sortable"
 
 import { Section } from "../section"
@@ -79,20 +80,25 @@ function Palette() {
 function Playlist() {
   const [order, setOrder] = useState(TRACKS)
   return (
-    <div className="h-64 w-64 overflow-auto rounded-surface border">
-      <Sortable aria-label="Playlist" handle preview variant="row" value={order} onValueChange={setOrder}>
-        {({ order: shown }) =>
-          shown.map((track) => (
-            <SortableItem key={track} value={track}>
-              <SortableHandle label={track} />
-              <span className="flex-1">{track}</span>
-              <Button size="sm" variant="ghost">
-                Play {track}
-              </Button>
-            </SortableItem>
-          ))
-        }
-      </Sortable>
+    <div className="w-64 overflow-hidden rounded-surface border">
+      <ScrollArea className="h-64">
+        <ScrollAreaViewport>
+          <Sortable aria-label="Playlist" handle preview variant="row" value={order} onValueChange={setOrder}>
+            {({ order: shown }) =>
+              shown.map((track) => (
+                <SortableItem key={track} value={track}>
+                  <SortableHandle label={track} />
+                  <span className="flex-1">{track}</span>
+                  <Button size="sm" variant="ghost">
+                    Play {track}
+                  </Button>
+                </SortableItem>
+              ))
+            }
+          </Sortable>
+        </ScrollAreaViewport>
+        <ScrollAreaScrollbar data-agent-hidden="" />
+      </ScrollArea>
     </div>
   )
 }

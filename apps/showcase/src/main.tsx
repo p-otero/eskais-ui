@@ -50,6 +50,8 @@ const pages: Record<string, Page> = {
   "field-placement-check": () => import("./checks/field-placement-check").then((module) => module.FieldPlacementCheck),
   "live-training": () => import("./sections/live-training").then((module) => module.LiveTrainingDemo),
   "mobile-nav-check": () => import("./checks/mobile-nav-check").then((module) => module.MobileNavCheck),
+  "mobile-nav-floating": () =>
+    import("./checks/mobile-nav-floating-check").then((module) => module.MobileNavFloatingCheck),
   "icon-tooltip-check": () => import("./checks/icon-tooltip-check").then((module) => module.IconTooltipCheck),
   inbox: () => import("./sections/inbox").then((module) => module.InboxDemo),
   "list-bench": () => import("./checks/list-bench").then((module) => module.ListBench),

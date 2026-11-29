@@ -121,6 +121,115 @@ async function opaque(page, scope, { cards }) {
   }
 }
 
+function rgba(page, color) {
+  return page.evaluate((value) => {
+    const context = new OffscreenCanvas(1, 1).getContext("2d")
+    context.fillStyle = value
+    context.fillRect(0, 0, 1, 1)
+    const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data
+    return [r, g, b, a / 255]
+  }, color)
+}
+
+async function inkContrast(page, scope) {
+  const inks = await page.evaluate(() => {
+    const nav = document.querySelector("[data-mobile-nav]")
+    const texts = [...nav.querySelectorAll('[data-slot="mobile-nav-label"]')].map((node) => [node, 4.5])
+    const icons = [...nav.querySelectorAll("a svg, button svg")]
+      .filter((node) => node.getBoundingClientRect().width > 0)
+      .map((node) => [node, 3])
+    const found = [...texts, ...icons].map(([node, minimum]) => {
+      const { x, y, width, height } = node.getBoundingClientRect()
+      return { minimum, color: getComputedStyle(node).color, box: { x, y, width, height } }
+    })
+    const badges = [...nav.querySelectorAll('[data-slot="mobile-nav-badge"]')]
+    for (const node of [...badges, ...[...texts, ...icons].map(([ink]) => ink)]) node.style.visibility = "hidden"
+    return found
+  })
+  const top = await page.evaluate(() => document.querySelector("[data-mobile-nav]").getBoundingClientRect().top)
+  const clip = { x: 0, y: top, width: page.viewportSize().width, height: page.viewportSize().height - top }
+  const { width, data } = await pixels(page, await page.screenshot({ clip, animations: "disabled" }))
+  await page.evaluate(() => {
+    for (const node of document.querySelectorAll("[data-mobile-nav] *")) node.style.removeProperty("visibility")
+  })
+  const worst = { 4.5: Infinity, 3: Infinity }
+  for (const { minimum, color, box } of inks) {
+    const [r, g, b, alpha] = await rgba(page, color)
+    for (let y = Math.ceil((box.y - top) * scale); y < Math.floor((box.y + box.height - top) * scale); y++) {
+      for (let x = Math.ceil(box.x * scale); x < Math.floor((box.x + box.width) * scale); x++) {
+        const at = (y * width + x) * 4
+        const under = [data[at], data[at + 1], data[at + 2]]
+        const ink = [r, g, b].map((value, index) => value * alpha + under[index] * (1 - alpha))
+        worst[minimum] = Math.min(worst[minimum], ratio(ink, under))
+      }
+    }
+  }
+  console.log(`${scope}: labels ${worst[4.5].toFixed(2)}:1, icons ${worst[3].toFixed(2)}:1`)
+  if (worst[4.5] < 4.5) failures.push(`${scope}: labels ${worst[4.5].toFixed(2)}:1 < 4.5`)
+  if (worst[3] < 3) failures.push(`${scope}: icons ${worst[3].toFixed(2)}:1 < 3`)
+}
+
+const navSurface = '[data-slot="mobile-nav-surface"]'
+
+async function navOpaque(page, scope) {
+  const fill = await alphaOf(page, navSurface, "backgroundColor")
+  const backdrop = await backdropOf(page, navSurface)
+  if (fill !== 1 || backdrop !== "none") failures.push(`${scope}: the pill is ${String(fill)}, ${backdrop}`)
+}
+
+async function checkFloatingNav(page, cdp) {
+  const origin = new URL(page.url()).origin
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const theme of [null, "glass", "liquid"]) {
+    for (const material of ["liquid", "surface"]) {
+      for (const bg of ["light", "dark", "photo", "stripes"]) {
+        await page.goto(`${origin}/?demo=mobile-nav-floating&action&bg=${bg}&material=${material}`)
+        await page.getByRole("navigation", { name: "Primary" }).waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate(
+            ([name, scheme]) => {
+              const html = document.documentElement
+              if (name) html.dataset.theme = name
+              else html.removeAttribute("data-theme")
+              html.classList.toggle("dark", scheme === "dark")
+              html.classList.toggle("light", scheme === "light")
+              html.setAttribute("data-color-scheme", scheme)
+            },
+            [theme, mode],
+          )
+          await settle(page)
+          const scope = `${theme ?? "default"}/${mode} floating nav, ${material} over ${bg}`
+          await inkContrast(page, scope)
+          if (material === "liquid" && bg === "photo") {
+            const lens = await page.evaluate(() => ({
+              count: document.querySelectorAll("#eskais-liquid-lens").length,
+              nested: [...document.querySelectorAll("[data-mobile-nav] *")].filter((node) => {
+                const own = getComputedStyle(node).backdropFilter
+                const around = node.parentElement.closest('[data-slot="mobile-nav-surface"]')
+                return own !== "none" && around !== null
+              }).length,
+            }))
+            const backdrop = await backdropOf(page, navSurface)
+            if (lens.count !== 1 || lens.nested > 0 || !backdrop.startsWith('url("#eskais-liquid-lens")'))
+              failures.push(`${scope}: ${JSON.stringify(lens)}, ${backdrop}`)
+            await page.evaluate(() => document.documentElement.setAttribute("data-elevation", "flat"))
+            await settle(page)
+            await navOpaque(page, `${scope} flat`)
+            await page.evaluate(() => document.documentElement.removeAttribute("data-elevation"))
+            await cdp.send("Emulation.setEmulatedMedia", {
+              features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+            })
+            await settle(page)
+            await navOpaque(page, `${scope} reduced transparency`)
+            await cdp.send("Emulation.setEmulatedMedia", { features: [] })
+          }
+        }
+      }
+    }
+  }
+}
+
 await withShowcase(async (page) => {
   await page.goto(`${page.url()}?demo=liquid-glass`)
   await page.locator("#root > *").first().waitFor({ state: "attached" })
@@ -168,6 +277,7 @@ await withShowcase(async (page) => {
       console.log(`${scope}: opaque under flat elevation and reduced transparency`)
     }
   }
+  await checkFloatingNav(page, cdp)
 })
 
 if (failures.length > 0) {

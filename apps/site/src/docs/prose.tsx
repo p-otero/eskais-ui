@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from "react"
 
 import { Code, CodeBlock, type CodeLanguage } from "@/components/ui/code-block"
 import { Link } from "@/components/ui/link"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 
 import { linkTo } from "../router"
@@ -65,33 +66,35 @@ type TableProps = { head: string[]; rows: ReactNode[][]; label: string }
 
 function DocTable({ head, rows, label }: TableProps) {
   return (
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a table that scrolls sideways must take focus so keyboard users can scroll it
-    <section className="overflow-x-auto rounded-surface border" aria-label={label} tabIndex={0}>
-      <table className="w-full border-collapse text-body-sm">
-        <thead className="bg-muted/60">
-          <tr>
-            {head.map((cell) => (
-              <th key={cell} scope="col" className="border-b px-inset-item py-inset-item text-start font-semibold">
-                {cell}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            // oxlint-disable-next-line react/no-array-index-key -- rows of a static table
-            <tr key={index} className="border-b last:border-0">
-              {row.map((cell, column) => (
-                // oxlint-disable-next-line react/no-array-index-key -- cells of a static row
-                <td key={column} className="px-inset-item py-inset-item align-top">
+    <ScrollArea className="rounded-surface border">
+      <ScrollAreaViewport render={<section />} aria-label={label}>
+        <table className="w-full border-collapse text-body-sm">
+          <thead className="bg-muted/60">
+            <tr>
+              {head.map((cell) => (
+                <th key={cell} scope="col" className="border-b px-inset-item py-inset-item text-start font-semibold">
                   {cell}
-                </td>
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              // oxlint-disable-next-line react/no-array-index-key -- rows of a static table
+              <tr key={index} className="border-b last:border-0">
+                {row.map((cell, column) => (
+                  // oxlint-disable-next-line react/no-array-index-key -- cells of a static row
+                  <td key={column} className="px-inset-item py-inset-item align-top">
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollAreaViewport>
+      <ScrollAreaScrollbar orientation="horizontal" data-agent-hidden="" />
+    </ScrollArea>
   )
 }
 
