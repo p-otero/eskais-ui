@@ -15,6 +15,11 @@ const keyboardless = new Set([
   "submit",
 ])
 
+const modalLayers = "[role=dialog], [role=alertdialog]"
+
+/** The dialog an element is in, or null on the page itself. */
+const layerOf = (element: Element) => element.closest(modalLayers)
+
 function opensKeyboard(target: EventTarget | null) {
   let element = target instanceof Element ? target : null
   while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement
@@ -30,12 +35,19 @@ const viewportProperties = ["--dialog-viewport-top", "--dialog-viewport-bottom",
 // Workaround: writes the visual viewport for CSS to place against the containing block, not `innerHeight` (stale on iOS 26).
 // Toolbars also shorten the visible part, where UI SDK's `data-keyboard` (beta.12) misfires, so `data-dialog-keyboard`
 // also needs a focused field. Pinch-zoomed, the visual viewport is a window into the page: the last box stays.
-function useVisualViewportBox(contentRef: RefObject<HTMLElement | null>, parentClassName?: string) {
+function useVisualViewportBox(
+  contentRef: RefObject<HTMLElement | null>,
+  parentClassName?: string,
+  ownLayerOnly = false,
+) {
   useEffect(() => {
     const viewport = window.visualViewport
     if (!viewport) return undefined
     let pageScale = 1
     let written: HTMLElement | null = null
+    const typesIn = (target: EventTarget | null) =>
+      opensKeyboard(target) &&
+      (!ownLayerOnly || !(target instanceof Element) || !written || layerOf(target) === layerOf(written))
     // Perf: with `parentClassName`, the box and the classes go on the parent (a Drawer's viewport). Its `!` classes outrank
     // the inline `--keyboard-inset` UI SDK lays it out from, before UI SDK measures; a rule on the content would need
     // `:has()`, which makes every DOM change on the page check ancestors again.
@@ -60,8 +72,8 @@ function useVisualViewportBox(contentRef: RefObject<HTMLElement | null>, parentC
       content.style.setProperty("--dialog-viewport-bottom", `${String(Math.round(bottom))}px`)
       content.style.setProperty("--dialog-viewport-height", `${String(Math.round(viewport.height))}px`)
       const typing =
-        opensKeyboard(document.activeElement) ||
-        (event instanceof FocusEvent && event.type === "focusout" && opensKeyboard(event.relatedTarget))
+        typesIn(document.activeElement) ||
+        (event instanceof FocusEvent && event.type === "focusout" && typesIn(event.relatedTarget))
       content.toggleAttribute("data-dialog-keyboard", typing && window.innerHeight - bottom > 1)
       return undefined
     }
@@ -81,7 +93,7 @@ function useVisualViewportBox(contentRef: RefObject<HTMLElement | null>, parentC
       document.removeEventListener("focusout", update)
       clear()
     }
-  }, [contentRef, parentClassName])
+  }, [contentRef, parentClassName, ownLayerOnly])
 }
 
-export { useVisualViewportBox }
+export { layerOf, useVisualViewportBox }

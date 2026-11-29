@@ -24,9 +24,11 @@ function subscribeUntil(expiresAt: number, nextDelay: (leftMs: number) => number
     }
     arm()
     document.addEventListener("visibilitychange", arm)
+    window.addEventListener("pageshow", arm)
     return () => {
       clearTimeout(timer)
       document.removeEventListener("visibilitychange", arm)
+      window.removeEventListener("pageshow", arm)
     }
   }
 }
@@ -55,17 +57,19 @@ function useExpiry(expiresAt: number | undefined, onExpire: () => void) {
   return expired
 }
 
-/** The whole seconds left until `expiresAt`, updated on each second's boundary while the page is visible. */
-function useSecondsLeft(expiresAt: number) {
+/**
+ * The whole seconds left until `expiresAt`, updated on each second's boundary while the page is visible; 0 without one.
+ */
+function useSecondsLeft(expiresAt: number | undefined) {
   const subscribe = useCallback(
-    (notify: () => void) => subscribeUntil(expiresAt, (left) => left % SECOND_MS || SECOND_MS)(notify),
+    (notify: () => void) =>
+      expiresAt === undefined
+        ? () => undefined
+        : subscribeUntil(expiresAt, (left) => left % SECOND_MS || SECOND_MS)(notify),
     [expiresAt],
   )
-  return useSyncExternalStore(
-    subscribe,
-    () => secondsLeft(expiresAt),
-    () => secondsLeft(expiresAt),
-  )
+  const read = () => (expiresAt === undefined ? 0 : secondsLeft(expiresAt))
+  return useSyncExternalStore(subscribe, read, read)
 }
 
 /** Once a minute, then every ten seconds in the last thirty; `null` once it's over. */

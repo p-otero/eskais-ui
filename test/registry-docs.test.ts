@@ -42,7 +42,7 @@ const external = new Set(
     Object.keys(module),
   ),
 )
-const sampleNames = new Set(["AppTopbar", "GlobalSearch", "UserMenu", "ArkType"])
+const sampleNames = new Set(["AppTopbar", "GlobalSearch", "UserMenu", "ArkType", "createSet"])
 
 const identifier = /(?<![\w.$-])(?:[A-Z][a-z0-9]+[A-Z]\w*|use[A-Z]\w*|create[A-Z]\w*)\b/g
 

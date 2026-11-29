@@ -10,32 +10,61 @@ import {
   NumberInputScrubAreaCursor as NumberInputScrubAreaCursorPrimitive,
   createNumberInputController,
 } from "@ui-sdk/react/number-input"
-import type { ComponentProps } from "react"
+import { Children, createContext, isValidElement, useContext, useId, type ComponentProps } from "react"
 import { MinusIcon, PlusIcon } from "lucide-react"
 
 import { fieldSurfaceClassName, floatingLabelControls, useFloatingPlaceholder } from "@/components/ui/field"
 import { ControlTooltip, type ControlTooltipOption } from "@/components/ui/tooltip"
-import { cnState } from "@/lib/utils"
+import { cn, cnState } from "@/lib/utils"
 
 function NumberInput({ className, ...props }: ComponentProps<typeof NumberInputPrimitive>) {
   return <NumberInputPrimitive className={cnState("flex flex-col gap-inline", className)} {...props} />
 }
 
-function NumberInputGroup({ className, ...props }: ComponentProps<typeof NumberInputGroupPrimitive>) {
-  return (
+const NumberInputUnitContext = createContext<string | undefined>(undefined)
+
+function NumberInputGroup({ className, children, ...props }: ComponentProps<typeof NumberInputGroupPrimitive>) {
+  const unitId = useId()
+  const hasUnit =
+    typeof children !== "function" &&
+    Children.toArray(children).some((child) => isValidElement(child) && child.type === NumberInputUnit)
+  const group = (
     <NumberInputGroupPrimitive
       className={cnState(
         `${fieldSurfaceClassName} flex h-field-control w-full items-center overflow-hidden rounded-control has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-aria-invalid:border-destructive`,
         className,
       )}
       {...props}
+    >
+      {children}
+    </NumberInputGroupPrimitive>
+  )
+  return hasUnit ? <NumberInputUnitContext value={unitId}>{group}</NumberInputUnitContext> : group
+}
+
+/** A unit beside the number, like kg or km. A direct child of the group: it describes the control to screen readers. */
+function NumberInputUnit({ className, ...props }: ComponentProps<"span">) {
+  const id = useContext(NumberInputUnitContext)
+  return (
+    <span
+      id={id}
+      data-slot="number-input-unit"
+      className={cn("shrink-0 pe-control-x text-body-sm text-muted-foreground select-none", className)}
+      {...props}
     />
   )
 }
 
-function NumberInputControl({ className, placeholder, ...props }: ComponentProps<typeof NumberInputControlPrimitive>) {
+function NumberInputControl({
+  className,
+  placeholder,
+  "aria-describedby": describedBy,
+  ...props
+}: ComponentProps<typeof NumberInputControlPrimitive>) {
+  const unitId = useContext(NumberInputUnitContext)
   return (
     <NumberInputControlPrimitive
+      aria-describedby={[describedBy, unitId].filter(Boolean).join(" ") || undefined}
       placeholder={useFloatingPlaceholder(placeholder)}
       className={cnState(
         "h-full min-w-0 flex-1 bg-transparent px-inline text-center text-entry tabular-nums outline-none placeholder:text-muted-foreground data-disabled:cursor-not-allowed",
@@ -118,5 +147,6 @@ export {
   NumberInputIncrement,
   NumberInputScrubArea,
   NumberInputScrubAreaCursor,
+  NumberInputUnit,
 }
 export type { NumberInputController, NumberInputState, NumberInputValueChangeReason } from "@ui-sdk/react/number-input"

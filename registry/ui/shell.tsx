@@ -326,7 +326,9 @@ function Shell<Route extends ShellRoute>({
             data-main={mainLayout}
             className={cn(
               "flex min-w-0 flex-1 flex-col self-stretch focus:outline-none **:scroll-mt-(--shell-scroll-margin)",
-              hasMobileNav && "narrow:**:scroll-mb-(--mobile-nav-offset)",
+              hasMobileNav &&
+                // oxlint-disable-next-line shadcn/no-arbitrary-values -- the room a MobileActionBar leaves, from the first paint
+                "narrow:[--mobile-nav-inset:var(--mobile-nav-offset)] narrow:**:scroll-mb-(--mobile-nav-offset)",
               // oxlint-disable-next-line eskais/scroll-area -- the page-level main column: its viewport would re-read every focusable element on the page at each roving tabindex change, so it scrolls like the window
               mainLayout === "fill" && "h-(--shell-column-height) min-h-0 overflow-auto",
               mainLayout === "fill" && hasMobileNav && "narrow:h-(--shell-column-height-above-bar)",

@@ -8,10 +8,21 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Added
 
+- `set-table`: `SetTable`, a controlled table of number rows to log on a phone. `onSetsChange(sets, { reason, id })` always gets the full new list (`edit`, `done`, `add`, `remove`, `undo`, `repeat`). Typed numbers are drafts the table keeps: they go out when focus leaves the cell, on Enter, when the page hides and on unmount, and done, add, remove, undo and repeat take them along in one change. Cells show last time's value and one press repeats it; − and + sit under the row being edited. Removing offers an inline undo that puts back only that row. Agents `setValue`, `complete`, `add`, `undo`, `repeat`, and `remove` once a person confirms.
+- `timer-bar`: `TimerBar`, a rest timer by absolute deadline with adjust, pause, resume and skip, and the pure helpers `startTimer`, `adjustTimer`, `pauseTimer`, `resumeTimer` and `timerRemaining` (`@/lib/countdown-timer`). `finish` fires once per deadline and `id` while the page is loaded, `late` when it passed while the page was hidden or before it mounted.
+- `duration-input`: `DurationInput`, a duration in whole seconds typed as 1:02:30, 62:30 or digits alone, in `Field`, `Form` and native forms. Text that isn't a duration stays as typed and invalid; values outside `min` and `max` are flagged, not clamped.
+- `action-bar`: `MobileActionBar`, a bottom bar above the software keyboard, the home indicator and a `MobileNav`, which keeps its own space and the focused field clear of it. `whileTyping="hide"`, `always`.
+- `number-input`: `NumberInputUnit`, a unit such as kg beside the number, which describes the field.
+- `duration-text`: `formatDuration` and `parseDuration`. `visual-viewport`: `useVisualViewportBox`, now an item of its own that `dialog` installs. `mobile-nav-height`: `useMobileNavHeight`.
+- `locale`: `useTypingLocale`.
+- `?demo=live-training` combines the four.
 - `auth-page`: `headingLevel` (1 or 2) and `as` (`"main"` or `"div"`), for a page that already has its `<h1>` and `<main>`.
 
 ### Changed
 
+- `toast`: bottom toasts show above a `MobileActionBar`.
+- `expiry-countdown`: also checks the clock on `pageshow`, so a page back from the back/forward cache is right at once; `useSecondsLeft` takes `undefined`.
+- `shell`: sets `--mobile-nav-inset` on its main column while it has a bottom bar.
 - The docs are at [ui.eskais.com](https://ui.eskais.com/). The registry URL is the same.
 - `landing-page`: with `as="div"` its title is an `<h2>`, since the page around it has the `<h1>`.
 

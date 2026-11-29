@@ -151,6 +151,8 @@ const metaDescriptions: Record<string, string> = {
   "toggle-group":
     "A React toggle group: toggles that share one value or several, with arrow-key focus and a field's name.",
   "otp-input": "A React one-time-code input: one native field shown as slots, with paste and one-time-code autofill.",
+  "duration-input":
+    "A React duration field in whole seconds: type 1:02:30 or only digits on a numeric keypad, with limits, errors and form support.",
   "number-input": "A React number input: typed, stepped and formatted numbers with step buttons, named by its field.",
   label: "An accessible React label that names any control by its id, including a radio group, a slider or a switch.",
   progress:
@@ -213,6 +215,8 @@ const metaDescriptions: Record<string, string> = {
     "A floating React header for public sites whose links move into a More panel as it narrows, with dropdowns and a drawer.",
   topbar:
     "A sticky React header for application screens: leading, centre and trailing slots, a brand and a compact centre on phones.",
+  "action-bar":
+    "A React bottom action bar for phones that stays above the software keyboard, the home indicator and a bottom navigation.",
   "mobile-nav":
     "A React bottom tab bar for phones: up to five links, the current page marked, badges and More for the rest, above the safe area.",
   "filter-bar":
@@ -333,6 +337,10 @@ const metaDescriptions: Record<string, string> = {
     "Pair a device by code in React, as in OAuth device authorization: a grouped code that is spelled out, and a field to type it.",
   "device-approval":
     "Approve or deny a device that asked to pair in React: compare codes, choose what it gets and see the request expire.",
+  "timer-bar":
+    "A React rest timer by absolute deadline: adjust, pause, resume and skip, right after a hidden tab, finishing exactly once.",
+  "set-table":
+    "A React table to log sets of numbers on a phone: large cells, steppers, repeat last time, done ticks, and remove with undo.",
   "expiry-countdown":
     "A React countdown until a code or request expires, announced sparingly, paused while hidden, with a callback when it ends.",
   "device-code-prompt":

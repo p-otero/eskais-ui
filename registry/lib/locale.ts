@@ -26,6 +26,19 @@ function useLocale(locale?: string): string | undefined {
 }
 
 const neverChanges = () => () => {}
+const browserLocale = () => navigator.language
+const typedOnServer = () => "en"
+
+/**
+ * The locale to read typed numbers in: `locale` when given, else the page's `<html lang>`, else the browser's. English
+ * until hydrated, so the server's markup matches, as UI SDK's NumberInput does.
+ */
+function useTypingLocale(locale?: string): string {
+  const page = useLocale(locale)
+  const browser = useSyncExternalStore(neverChanges, browserLocale, typedOnServer)
+  return page ?? browser
+}
+
 const browserTimeZone = () => undefined
 const hydrationTimeZone = () => "UTC"
 
@@ -38,4 +51,4 @@ function useTimeZone(timeZone?: string): string | undefined {
   return timeZone ?? page
 }
 
-export { pageLocale, useLocale, useTimeZone }
+export { pageLocale, useLocale, useTimeZone, useTypingLocale }
