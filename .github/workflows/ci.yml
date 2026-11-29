@@ -80,6 +80,35 @@ jobs:
         env:
           PACKAGE_MANAGER: ${{ matrix.package-manager }}
 
+  mockup:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        package-manager: [npm, pnpm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - if: matrix.package-manager == 'pnpm'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+      - name: The eskais-mockup npm package, packed and run in clean projects (no Eskais UI)
+        run: node tooling/mockup-package-check.mjs "$PACKAGE_MANAGER"
+        shell: bash
+        env:
+          PACKAGE_MANAGER: ${{ matrix.package-manager }}
+
   browser:
     runs-on: ubuntu-latest
     # About 33 minutes: the checks about 21 (the reduced dialog matrix about 3), the compiler build and its checks about 11.
@@ -158,10 +187,10 @@ jobs:
 
   passed:
     if: always()
-    needs: [check, registry, consumer, browser, perf, site]
+    needs: [check, registry, consumer, mockup, browser, perf, site]
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed
-        run: test "$RESULTS" = "success success success success success success"
+        run: test "$RESULTS" = "success success success success success success success"
         env:
-          RESULTS: ${{ needs.check.result }} ${{ needs.registry.result }} ${{ needs.consumer.result }} ${{ needs.browser.result }} ${{ needs.perf.result }} ${{ needs.site.result }}
+          RESULTS: ${{ needs.check.result }} ${{ needs.registry.result }} ${{ needs.consumer.result }} ${{ needs.mockup.result }} ${{ needs.browser.result }} ${{ needs.perf.result }} ${{ needs.site.result }}
