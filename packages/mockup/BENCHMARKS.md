@@ -2,7 +2,7 @@
 
 ## Hand-written HTML against a TSX mockup (2026-11-17)
 
-Does an agent spend less building a mockup with `@eskais/mockup` than writing it as a single HTML file? One screen, one model, one run per side.
+Does an agent spend less building a mockup with `eskais-mockup` than writing it as a single HTML file? One screen, one model, one run per side.
 
 ### Setup
 
@@ -26,7 +26,7 @@ Every number below was measured from the provider's usage logs for each thread, 
 
 ### Results
 
-|                       | A: hand-written HTML          | B: `@eskais/mockup` TSX                   | B vs A |
+|                       | A: hand-written HTML          | B: `eskais-mockup` TSX                    | B vs A |
 | --------------------- | ----------------------------- | ----------------------------------------- | ------ |
 | Model calls           | 93                            | 63                                        | −32%   |
 | Output tokens         | 143k                          | 56.5k                                     | −60%   |

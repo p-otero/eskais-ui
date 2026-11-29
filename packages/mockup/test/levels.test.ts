@@ -298,8 +298,11 @@ afterAll(() => {
   if (project !== "") rmSync(project, { recursive: true, force: true })
 })
 
+// Spec: shadcn's own registry, read from disk instead of the network.
+const env = { ...process.env, REGISTRY_URL: join(import.meta.dirname, "fixtures", "shadcn") }
+
 function run(args: string[]) {
-  const result = spawnSync("bun", [cli, ...args, "--project", project], { cwd: repo, encoding: "utf8" })
+  const result = spawnSync("bun", [cli, ...args, "--project", project], { cwd: repo, encoding: "utf8", env })
   return { code: result.status ?? -1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }
 }
 
@@ -423,10 +426,16 @@ describe("missing pieces", () => {
 })
 
 describe("registry configuration", () => {
-  test("a project without registries tells inspect --registry so", { timeout: 60_000 }, () => {
-    const result = spawnSync("bun", [cli, "inspect", "--registry"], { cwd: repo, encoding: "utf8" })
-    expect(result.status).toBe(2)
-    expect(result.stderr).toContain("registries")
-    expect(result.stderr).toContain("components.json")
+  test("a project without registries lists shadcn/ui's items", { timeout: 60_000 }, () => {
+    const result = spawnSync("bun", [cli, "inspect", "--registry"], { cwd: repo, encoding: "utf8", env })
+    expect(result.status).toBe(0)
+    expect(result.stdout).toMatch(/^@shadcn [0-9a-f]{12} {2}1 of 1 component items not installed/)
+    expect(result.stdout).toContain("spotlight")
+  })
+
+  test("a namespace that isn't configured is exit code 2", { timeout: 60_000 }, () => {
+    const result = run(["inspect", "--registry", "@other"])
+    expect(result.code).toBe(2)
+    expect(result.stderr).toContain('not "@other"')
   })
 })

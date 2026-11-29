@@ -1,9 +1,9 @@
-import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
 import { buildMockup, mockupSourceFiles, type BuildOutcome, type BuildSettings, type MockupManifest } from "./build"
 import { importRule, partStyleProblems, sdkImportProblems, sourceProblems, type Problem } from "./checks"
+import { engine } from "./engine"
 import {
   checkTsconfig,
   displayPath,
@@ -52,18 +52,16 @@ function sourceFiles(mockup: string): string[] {
   return mockupSourceFiles(mockup)
 }
 
-function typecheck(project: MockupProject, mockup: string): Problem[] {
+async function typecheck(project: MockupProject, mockup: string): Promise<Problem[]> {
   const config = existsSync(mockupTsconfigPath(mockup)) ? mockupTsconfigPath(mockup) : checkTsconfig(project.tsconfig)
   const files = sourceFiles(mockup).map((file) => displayPath(file, project.root))
-  const result = spawnSync(process.execPath, ["check", "-p", config, "--no-pretty", ...files], {
-    cwd: project.root,
-    encoding: "utf8",
-  })
-  if (result.status === 0) return []
-  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
-  const problems = parseTypeErrors(output, project, process.cwd())
+  const result = await engine().typecheck(project, mockup, config, files)
+  if (result.ok) return []
+  const problems = parseTypeErrors(result.output, project, process.cwd())
   if (problems.length === 0) {
-    throw new EnvironmentError(`bun check could not read ${displayPath(config, process.cwd())}:\n${output.trim()}`)
+    throw new EnvironmentError(
+      `${result.checker} could not read ${displayPath(config, process.cwd())}:\n${result.output.trim()}`,
+    )
   }
   return problems
 }
@@ -92,11 +90,12 @@ function firstLine(output: string): string {
   return output.split(/\r?\n/).find((line) => line.trim() !== "") ?? "the server render failed"
 }
 
-function smokeRender(
+async function smokeRender(
+  project: MockupProject,
   mockup: string,
   cwd: string,
   state: string | undefined,
-): { problems: Problem[]; warnings: string[] } {
+): Promise<{ problems: Problem[]; warnings: string[] }> {
   const screen = join(mockup, "screen.tsx")
   const inState = state === undefined ? "" : ` in the ${state} state`
   const located = (rule: string, message: string): Problem[] => [
@@ -104,17 +103,12 @@ function smokeRender(
   ]
   const runner = join(mockup, ".render-check.tsx")
   writeFileSync(runner, renderRunner(mockup, state))
-  let result: ReturnType<typeof spawnSync>
+  let output: string
   try {
-    result = spawnSync(process.execPath, [".render-check.tsx"], {
-      cwd: mockup,
-      encoding: "utf8",
-      env: { ...process.env, NODE_ENV: "production" },
-    })
+    output = await engine().run(project, runner, { NODE_ENV: "production" })
   } finally {
     rmSync(runner, { force: true })
   }
-  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
   if (output.includes("MOCKUP_RENDER ok")) return { problems: [], warnings: [] }
   if (output.includes("MOCKUP_RENDER empty")) {
     const props = state === undefined ? "without props" : `in the ${state} state`
@@ -162,8 +156,12 @@ export async function validateMockup(
   for (const file of build.parts.files) {
     problems.push(...partStyleProblems(displayPath(file, settings.cwd), readFileSync(file, "utf8")))
   }
-  problems.push(...typecheck(project, mockup))
-  const rendered = states.map((state) => smokeRender(mockup, settings.cwd, state))
+  problems.push(...(await typecheck(project, mockup)))
+  const rendered: Awaited<ReturnType<typeof smokeRender>>[] = []
+  for (const state of states) {
+    // oxlint-disable-next-line no-await-in-loop -- each render writes the same runner file
+    rendered.push(await smokeRender(project, mockup, settings.cwd, state))
+  }
   problems.push(...rendered.flatMap((render) => render.problems))
   const warnings = [
     ...builds.flatMap((built) => built.warnings),

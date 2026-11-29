@@ -1,8 +1,8 @@
-import { spawnSync } from "node:child_process"
 import { existsSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { EnvironmentError } from "./project"
+import { engine } from "./engine"
+import { EnvironmentError, type MockupProject } from "./project"
 
 export const ALL_STATES = "all"
 
@@ -21,17 +21,16 @@ const LISTER = [
   "",
 ].join("\n")
 
-export function readStates(mockup: string): string[] | null {
+export async function readStates(project: MockupProject, mockup: string): Promise<string[] | null> {
   if (!existsSync(join(mockup, "fixtures.ts")) && !existsSync(join(mockup, "fixtures.tsx"))) return null
   const runner = join(mockup, ".states-check.ts")
   writeFileSync(runner, LISTER)
-  let result: ReturnType<typeof spawnSync>
+  let output: string
   try {
-    result = spawnSync(process.execPath, [".states-check.ts"], { cwd: mockup, encoding: "utf8" })
+    output = await engine().run(project, runner, {})
   } finally {
     rmSync(runner, { force: true })
   }
-  const output = `${String(result.stdout ?? "")}${String(result.stderr ?? "")}`
   const line = output.split(/\r?\n/).find((entry) => entry.startsWith("MOCKUP_STATES "))
   if (line === undefined) {
     throw new EnvironmentError(`could not read the states of ${join(mockup, "fixtures.ts")}:\n${output.trim()}`)
@@ -59,9 +58,13 @@ export function readStates(mockup: string): string[] | null {
 }
 
 /** The states one run builds: none without --state (the screen with no props), one, or every one with "all". */
-export function selectStates(mockup: string, requested: string | undefined): (string | undefined)[] {
+export async function selectStates(
+  project: MockupProject,
+  mockup: string,
+  requested: string | undefined,
+): Promise<(string | undefined)[]> {
   if (requested === undefined) return [undefined]
-  const states = readStates(mockup)
+  const states = await readStates(project, mockup)
   if (states === null || states.length === 0) {
     throw new EnvironmentError(
       `--state ${requested}: fixtures.ts exports no states; export const states = { empty: { … }, loading: { … } }`,

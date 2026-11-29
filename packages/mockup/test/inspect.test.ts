@@ -116,6 +116,8 @@ describe("a project's aliases", () => {
     pathPrefixes: ["@/"],
     imports: null,
     registries: {},
+    style: null,
+    iconLibrary: null,
     dependencies: new Set(["react"]),
     resolution: { bases: [root], stores: [] },
     runtime: {
