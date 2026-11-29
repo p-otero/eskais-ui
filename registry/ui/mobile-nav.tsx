@@ -195,6 +195,11 @@ function slotsFor(items: readonly MobileNavItem[], overflow: readonly MobileNavI
   return { shown: items.slice(0, besideMore), more: [...items.slice(besideMore), ...overflow] }
 }
 
+// Perf: a `:root:has()` rule would make every DOM change on the page check the root again, so the pill brings the rule.
+// Spec: the pill's border and inset (6px), the space above it and the one below, clear of the home indicator.
+const floatingOffsetCss =
+  ":root{--mobile-nav-offset:calc(var(--mobile-nav-height) + 6px + var(--gap-items) + max(var(--floating-offset), env(safe-area-inset-bottom) + var(--gap-inline)))}"
+
 function MobileNav({
   label,
   items,
@@ -281,6 +286,7 @@ function MobileNav({
     >
       {floating ? (
         <>
+          <style>{floatingOffsetCss}</style>
           {material === "liquid" && <LiquidLens />}
           <div
             data-slot="mobile-nav-pill"
