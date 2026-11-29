@@ -1,10 +1,10 @@
 import { seededRandom, type Context2D } from "@/lib/three-textures"
 
-/** The side of each canvas texture in pixels, and how many the scene draws, for its texture memory. */
+/** The side of each canvas texture in pixels, the dial's at most, and how many the scene draws, for its memory. */
 const safeTextureSizes = {
   peel: { width: 256, height: 256, count: 2 },
   peelRoughness: { width: 128, height: 128, count: 1 },
-  dialFace: { width: 512, height: 512, count: 1 },
+  dialFace: { width: 1024, height: 1024, count: 1 },
   radialBrush: { width: 256, height: 256, count: 1 },
   brushedLines: { width: 256, height: 256, count: 1 },
   knurl: { width: 256, height: 8, count: 1 },
@@ -31,41 +31,41 @@ function orangePeel(seed: number) {
 
 const numberedEvery = (numbers: number) => (numbers > 60 ? 10 : 5)
 
-/** A dial face engraved with `numbers` ticks, numbered like the drawn dial, counting up anticlockwise from the top. */
+/** A black dial face with `numbers` white ticks, numbered like the drawn dial, anticlockwise from the top. */
 function dialFace(numbers: number) {
   return (context: Context2D, size: number) => engrave(context, size, numbers)
 }
 
+/** The side of the dial's texture for a face this wide in device pixels: a little finer, so it stays crisp. */
+const dialFaceSize = (facePixels: number) =>
+  Math.max(256, Math.min(safeTextureSizes.dialFace.width, Math.ceil((facePixels * 1.25) / 128) * 128))
+
 function engrave(context: Context2D, size: number, numbers: number) {
   const every = numberedEvery(numbers)
   const center = size / 2
-  context.fillStyle = "#ffffff"
+  context.fillStyle = "#08090a"
   context.fillRect(0, 0, size, size)
   context.translate(center, center)
-  context.strokeStyle = "#141414"
-  context.fillStyle = "#141414"
+  context.strokeStyle = "#ffffff"
+  context.fillStyle = "#ffffff"
   for (let tick = 0; tick < numbers; tick++) {
     const major = tick % every === 0
     const middle = !major && tick % (every / 2) === 0
     context.save()
     context.rotate((-tick * Math.PI * 2) / numbers)
-    context.lineWidth = major ? size * 0.008 : size * 0.0045
+    context.lineWidth = major ? size * 0.009 : size * 0.005
     context.beginPath()
-    context.moveTo(0, -center * 0.97)
-    context.lineTo(0, -center * (major ? 0.84 : middle ? 0.87 : 0.9))
+    context.moveTo(0, -center * 0.975)
+    context.lineTo(0, -center * (major ? 0.85 : middle ? 0.88 : 0.91))
     context.stroke()
     if (major) {
-      context.font = `700 ${String(Math.round(size * 0.075))}px Arial, sans-serif`
+      context.font = `700 ${String(Math.round(size * 0.092))}px Arial, sans-serif`
       context.textAlign = "center"
       context.textBaseline = "middle"
-      context.fillText(String(tick), 0, -center * 0.72)
+      context.fillText(String(tick), 0, -center * 0.71)
     }
     context.restore()
   }
-  context.lineWidth = size * 0.004
-  context.beginPath()
-  context.arc(0, 0, center * 0.6, 0, Math.PI * 2)
-  context.stroke()
 }
 
 function radialBrush(context: Context2D, size: number) {
@@ -117,4 +117,4 @@ function contactShadow(context: Context2D, size: number) {
   context.fillRect(0, 0, size, size)
 }
 
-export { brushedLines, contactShadow, dialFace, knurl, orangePeel, radialBrush, safeTextureSizes }
+export { brushedLines, contactShadow, dialFace, dialFaceSize, knurl, orangePeel, radialBrush, safeTextureSizes }

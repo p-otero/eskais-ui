@@ -2,6 +2,7 @@ import {
   BackSide,
   BoxGeometry,
   Color,
+  CubeUVReflectionMapping,
   DoubleSide,
   Mesh,
   MeshBasicMaterial,
@@ -103,9 +104,38 @@ function disposeAll(root: Object3D) {
 function studioEnvironment(renderer: WebGLRenderer, softboxes: readonly Softbox[] = darkStudio, cubeSize?: number) {
   const pmrem = new PMREMGenerator(renderer)
   const studio = softboxStudio(softboxes)
-  const environment = pmrem.fromScene(studio, 0.02, 0.1, 100, cubeSize === undefined ? {} : { size: cubeSize })
+  const environment = pmrem.fromScene(studio, 0, 0.1, 100, cubeSize === undefined ? {} : { size: cubeSize })
   disposeAll(studio)
   pmrem.dispose()
+  return environment
+}
+
+const pmremFaces = { across: 3, down: 4, smallest: 16 * 7 }
+
+function environmentStandIn(cubeSize: number) {
+  const texture = new Texture()
+  texture.mapping = CubeUVReflectionMapping
+  texture.image = {
+    width: pmremFaces.across * Math.max(cubeSize, pmremFaces.smallest),
+    height: pmremFaces.down * cubeSize,
+  }
+  return texture
+}
+
+// Perf: prefiltering the studio stalls on its own shader (about 400 ms on a cold D3D cache), so the scene's shaders
+// start compiling first, against a stand-in of the same size, and the two overlap.
+/** Lights `scene` with a studio, as `studioEnvironment`. Call it once the meshes, the lights and the camera are in. */
+function lightWithStudio(
+  renderer: WebGLRenderer,
+  scene: Scene,
+  camera: Camera,
+  softboxes: readonly Softbox[] = darkStudio,
+  cubeSize = 256,
+) {
+  scene.environment = environmentStandIn(cubeSize)
+  renderer.compile(scene, camera)
+  const environment = studioEnvironment(renderer, softboxes, cubeSize)
+  scene.environment = environment.texture
   return environment
 }
 
@@ -115,18 +145,29 @@ const nextFrame = () =>
     else setTimeout(resolve, 16)
   })
 
+const frameForThePage = () => (typeof document === "undefined" ? Promise.resolve() : nextFrame())
+
 /**
- * Compiles the scene's shaders off the GPU's main thread, then uploads its textures one per frame, so the first frame
- * doesn't stall the page.
+ * Compiles the scene's shaders off the GPU's main thread, then uploads its textures: one per frame on the page, so the
+ * first frame doesn't stall it, and at once in a worker.
  */
 async function prepareScene(renderer: WebGLRenderer, scene: Scene, camera: Camera) {
   await renderer.compileAsync(scene, camera)
   await [...texturesOf(scene)].reduce(
-    (uploaded, texture) => uploaded.then(nextFrame).then(() => renderer.initTexture(texture)),
+    (uploaded, texture) => uploaded.then(frameForThePage).then(() => renderer.initTexture(texture)),
     Promise.resolve(),
   )
-  await nextFrame()
+  await frameForThePage()
 }
 
-export { darkStudio, disposeAll, isSoftwareRenderer, prepareScene, stagePixelRatio, studioEnvironment, texturesOf }
+export {
+  darkStudio,
+  disposeAll,
+  isSoftwareRenderer,
+  lightWithStudio,
+  prepareScene,
+  stagePixelRatio,
+  studioEnvironment,
+  texturesOf,
+}
 export type { Softbox, StageSize }

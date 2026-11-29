@@ -25,9 +25,15 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `shell`: sets `--mobile-nav-inset` on its main column while it has a bottom bar.
 - The docs are at [ui.eskais.com](https://ui.eskais.com/). The registry URL is the same.
 - `landing-page`: with `as="div"` its title is an `<h2>`, since the page around it has the `<h1>`.
+- `safe-vault`: the 3D safe comes first. Until its first frame a soft poster of it holds the place, in the server's HTML too, with the dial and the code where they stay; the drawn door shows only without WebGL or when its context is lost (before, it showed first and the safe replaced it seconds later). The poster is a `data:` image in the item's CSS, so a strict `img-src` needs `data:` to show it. On the root, `data-vault` is also `pending`, and `data-vault-3d` is there unless it's `drawn`: CSS of yours on `[data-vault="drawn"]` no longer covers loading.
+- `safe-vault`: locked, the camera is close on a larger dial (63% of the stage's height, 270 px on a phone) with white numbers on black, engraved for the size and pixel ratio it's drawn at and read at a red index mark level with them. It pulls back to the whole safe as the bolts draw, shows the door swing and moves in to the plaque as before, in 2.9 s instead of 2.8; locking takes 2.05 s instead of 1.85. The hit area is the dial's drawn ellipse.
+- `vinyl-scrubber`: the 3D turntable comes first, as in `safe-vault`. The drawn turntable is in the page only without WebGL or when its context is lost, and `data-vinyl` on the turntable is `pending`, `3d` or `drawn`.
+- `three-stage`: a worker starts as soon as its host is measured and near the viewport, instead of after 1.2 s of quiet input and an idle callback; drawing on the page waits for 200 ms. Shaders compile while the studio is prefiltered and a worker uploads its textures at once. A visit to the docs page of `safe-vault` draws its first 3D frame in 0.5 s instead of 1.65 s (warm cache; desktop GPU). `onRenderer(false)` also runs when WebGL gives up before its first frame, and no longer when the stage is disposed. `lightWithStudio` is new.
 
 ### Fixed
 
+- `safe-vault`: a code entered while the 3D safe loads plays the opening once it shows, or opens over the poster if it takes over 2.5 s. Before, the door was already open when the safe came.
+- `safe-vault`: on a phone the code and the dial's reading no longer touch the sides of the stage.
 - `code-block`: hydrates cleanly whichever languages have loaded. The server and the first client render are plain, then the block highlights; before, a block hydrated after another had loaded its parser didn't match the server's HTML.
 - `prism-picker`: the dial's angles and scale are rounded to three decimals, so a server's HTML matches the browser's.
 - `relative-time`, `attempt-timeline`, `commit-history` and `agent-task-board`: without a `timeZone`, absolute times rendered by a server in another zone hydrate cleanly and end in the reader's zone. The server and the first render use UTC. Before, an absolute time reported a mismatch, or a tooltip kept the server's zone. `useTimeZone` in `locale` is that hook.
