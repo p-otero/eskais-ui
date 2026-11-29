@@ -117,9 +117,7 @@ function preview(parts: string[]): string {
 export function sdkIndexText(project: MockupProject, cwd: string): string {
   const packages = installedSdkPackages(project)
   if (packages.length === 0) {
-    throw new EnvironmentError(
-      `no @ui-sdk package is installed in ${displayPath(project.root, cwd)}; add @ui-sdk/react and @ui-sdk/core`,
-    )
+    return `no @ui-sdk package is installed in ${displayPath(project.root, cwd)}: build behaviour from the project's components and its own primitives`
   }
   const lines: string[] = []
   for (const entry of packages) {

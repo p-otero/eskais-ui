@@ -28,6 +28,13 @@ export type ConsumerRuntime = {
   reactVersion: string
 }
 
+/** A namespace of components.json: shadcn takes a URL, or an object with query params and headers. */
+export type RegistryConfig = {
+  url: string
+  params: Record<string, string>
+  headers: Record<string, string>
+}
+
 export type PackageImports = {
   dir: string
   map: unknown
@@ -50,7 +57,9 @@ export type MockupProject = {
   aliases: ProjectAlias[]
   pathPrefixes: string[]
   imports: PackageImports | null
-  registries: Record<string, string>
+  registries: Record<string, RegistryConfig>
+  style: string | null
+  iconLibrary: string | null
   dependencies: Set<string>
   resolution: Resolution
   runtime: ConsumerRuntime
@@ -102,26 +111,46 @@ function findUp(start: string, name: string): string | null {
   }
 }
 
-function readComponents(path: string): {
+function stringEntries(value: unknown): Record<string, string> {
+  if (!isRecord(value)) return {}
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  )
+}
+
+function registryConfig(value: unknown): RegistryConfig | null {
+  if (typeof value === "string") return { url: value, params: {}, headers: {} }
+  if (!isRecord(value) || typeof value["url"] !== "string") return null
+  return { url: value["url"], params: stringEntries(value["params"]), headers: stringEntries(value["headers"]) }
+}
+
+type ComponentsDocument = {
   css: string | null
+  style: string | null
+  iconLibrary: string | null
   aliases: Record<string, string>
-  registries: Record<string, string>
-} {
+  registries: Record<string, RegistryConfig>
+}
+
+const NO_COMPONENTS: ComponentsDocument = { css: null, style: null, iconLibrary: null, aliases: {}, registries: {} }
+
+function readComponents(path: string): ComponentsDocument {
   const parsed = readJsonc(path)
   const document = isRecord(parsed) ? parsed : {}
   const tailwind = isRecord(document["tailwind"]) ? document["tailwind"] : {}
-  const rawAliases = isRecord(document["aliases"]) ? document["aliases"] : {}
-  const aliases: Record<string, string> = {}
-  for (const [name, value] of Object.entries(rawAliases)) {
-    if (typeof value === "string") aliases[name] = value
+  const style = typeof document["style"] === "string" ? document["style"] : null
+  const registries: Record<string, RegistryConfig> = {}
+  for (const [name, value] of Object.entries(isRecord(document["registries"]) ? document["registries"] : {})) {
+    const config = registryConfig(value)
+    if (config !== null) registries[name] = { ...config, url: config.url.replaceAll("{style}", style ?? "default") }
   }
-  const rawRegistries = isRecord(document["registries"]) ? document["registries"] : {}
-  const registries: Record<string, string> = {}
-  for (const [name, value] of Object.entries(rawRegistries)) {
-    if (typeof value === "string") registries[name] = value
+  return {
+    css: typeof tailwind["css"] === "string" && tailwind["css"] !== "" ? tailwind["css"] : null,
+    style,
+    iconLibrary: typeof document["iconLibrary"] === "string" ? document["iconLibrary"] : null,
+    aliases: stringEntries(document["aliases"]),
+    registries,
   }
-  const css = typeof tailwind["css"] === "string" ? tailwind["css"] : null
-  return { css, aliases, registries }
 }
 
 function extendsOf(path: string): string | null {
@@ -205,6 +234,38 @@ function aliasDirectory(specifier: string, paths: TsconfigPaths, imports: Packag
   return pathsDirectory(specifier, paths) ?? importsDirectory(specifier, imports)
 }
 
+/** The files or folders a specifier may stand for through the tsconfig's paths, the longest matching pattern first. */
+export function matchPaths(paths: TsconfigPaths, specifier: string): string[] {
+  const found: { prefix: number; path: string }[] = []
+  for (const { pattern, target } of paths.entries) {
+    const star = pattern.indexOf("*")
+    if (star === -1) {
+      if (specifier === pattern) found.push({ prefix: Number.POSITIVE_INFINITY, path: resolve(paths.base, target) })
+      continue
+    }
+    const prefix = pattern.slice(0, star)
+    const suffix = pattern.slice(star + 1)
+    if (specifier.length < pattern.length - 1 || !specifier.startsWith(prefix) || !specifier.endsWith(suffix)) continue
+    const rest = specifier.slice(prefix.length, specifier.length - suffix.length)
+    found.push({
+      prefix: star,
+      path: resolve(
+        paths.base,
+        target.replace("*", () => rest),
+      ),
+    })
+  }
+  return found.toSorted((left, right) => right.prefix - left.prefix).map(({ path }) => path)
+}
+
+const SOURCE_EXTENSIONS = ["", ".tsx", ".ts", ".jsx", ".js", ".mjs", ".json", "/index.tsx", "/index.ts", "/index.js"]
+
+export function sourceFileAt(path: string): string | undefined {
+  return SOURCE_EXTENSIONS.map((extension) => `${path}${extension}`).find(
+    (file) => existsSync(file) && statSync(file).isFile(),
+  )
+}
+
 function pathsDirectory(specifier: string, paths: TsconfigPaths): string | null {
   for (const { pattern, target } of paths.entries) {
     if (pattern.endsWith("/*")) {
@@ -261,9 +322,12 @@ function findEntry(root: string, css: string): string | null {
     join(cssDir, "index.tsx"),
     join(cssDir, "App.tsx"),
     join(cssDir, "app.tsx"),
+    join(cssDir, "layout.tsx"),
     join(root, "src", "main.tsx"),
     join(root, "src", "index.tsx"),
     join(root, "src", "App.tsx"),
+    join(root, "src", "app", "layout.tsx"),
+    join(root, "app", "layout.tsx"),
     join(root, "app", "page.tsx"),
   ]
   for (const candidate of candidates) {
@@ -291,6 +355,13 @@ function readDependencies(root: string): Set<string> {
     if (!isRecord(field)) continue
     for (const name of Object.keys(field)) names.add(name)
   }
+  return names
+}
+
+/** What the project or another package of its workspace declares, which a fetched item may import. */
+export function declaredPackages(project: MockupProject): Set<string> {
+  const names = new Set(project.dependencies)
+  for (const base of project.resolution.bases) for (const name of readDependencies(base)) names.add(name)
   return names
 }
 
@@ -352,7 +423,25 @@ function readVersion(directory: string): string {
   return typeof document["version"] === "string" ? document["version"] : "unknown"
 }
 
+export function bareName(id: string): string | null {
+  if (/^(?:[./#~\\]|@\/)/.test(id) || id.includes(":")) return null
+  const parts = id.split("/")
+  if (!id.startsWith("@")) return parts[0] === "" ? null : (parts[0] ?? null)
+  return parts.length > 1 && parts[1] !== "" ? `${parts[0] ?? ""}/${parts[1] ?? ""}` : null
+}
+
+export function installedAbove(base: string, name: string): boolean {
+  let current = resolve(base)
+  for (;;) {
+    if (existsSync(join(current, "node_modules", name))) return true
+    const parent = dirname(current)
+    if (parent === current) return false
+    current = parent
+  }
+}
+
 export type LocatedPackage = {
+  name: string
   dir: string
   from: string
 }
@@ -361,11 +450,11 @@ export type LocatedPackage = {
 export function locatePackage(resolution: Resolution, name: string): LocatedPackage | null {
   for (const base of resolution.bases) {
     const dir = packageDirectory(base, name)
-    if (dir !== null) return { dir, from: base }
+    if (dir !== null) return { name, dir, from: base }
   }
   for (const store of resolution.stores) {
     const entry = storePackages(store, name)[0]
-    if (entry !== undefined) return { dir: entry.dir, from: entry.from }
+    if (entry !== undefined) return { name, dir: entry.dir, from: entry.from }
   }
   return null
 }
@@ -471,8 +560,7 @@ export function findProject(options: ProjectOptions): MockupProject {
     throw new EnvironmentError(`no components.json in ${start} or above it; pass --project <dir> or --css <stylesheet>`)
   }
   const root = componentsFile === null ? start : dirname(componentsFile)
-  const components =
-    componentsFile === null ? { css: null, aliases: {}, registries: {} } : readComponents(componentsFile)
+  const components = componentsFile === null ? NO_COMPONENTS : readComponents(componentsFile)
   const css =
     options.css === undefined
       ? components.css === null
@@ -504,6 +592,8 @@ export function findProject(options: ProjectOptions): MockupProject {
     pathPrefixes,
     imports,
     registries: components.registries,
+    style: components.style,
+    iconLibrary: components.iconLibrary,
     dependencies: readDependencies(root),
     resolution,
     runtime: resolveRuntime(resolution, root, forcedTailwindDirectory(options.cwd, options.tailwind)),
@@ -529,6 +619,17 @@ export function specifierOf(project: MockupProject, file: string): string | null
   if (alias === null || alias.dir === null) return null
   const shown = toPosix(relative(alias.dir, file)).replace(/\.(tsx|ts|jsx|js)$/, "")
   return `${alias.specifier}/${shown}`
+}
+
+/** The import of a file through the tsconfig's paths, for one outside components.json's aliases (a workspace package's lib). */
+export function pathSpecifierOf(paths: TsconfigPaths, file: string): string | null {
+  for (const { pattern, target } of paths.entries) {
+    if (!pattern.endsWith("/*") || !target.endsWith("/*")) continue
+    const shown = relative(resolve(paths.base, target.slice(0, -2)), file)
+    if (shown.startsWith("..") || isAbsolute(shown)) continue
+    return `${pattern.slice(0, -1)}${toPosix(shown).replace(/\.(tsx|ts|jsx|js)$/, "")}`
+  }
+  return null
 }
 
 export function packageDirectoryOf(root: string, specifier: string): string | null {

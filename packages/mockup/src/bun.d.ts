@@ -15,6 +15,7 @@ type MockupBuildPlugin = {
 type MockupBuildOptions = {
   entrypoints: string[]
   outdir: string
+  throw: boolean
   target: "browser"
   format: "esm"
   minify: boolean

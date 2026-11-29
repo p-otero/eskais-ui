@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { basename, join, relative } from "node:path"
-import { pathToFileURL } from "node:url"
 
 import { importsOf, type Problem } from "./checks"
+import { engine } from "./engine"
 import { extractType, readExports } from "./inspect"
-import { displayPath, EnvironmentError, toPosix } from "./project"
+import { displayPath, EnvironmentError, toPosix, type MockupProject } from "./project"
 
 export type ProposedPart = {
   name: string
@@ -97,12 +97,12 @@ function primaryPart(source: string, file: string): string | null {
   return values.find((value) => kebab(value) === name) ?? values[0] ?? null
 }
 
-async function readGaps(mockup: string, cwd: string): Promise<Gap[]> {
+async function readGaps(project: MockupProject, mockup: string, cwd: string): Promise<Gap[]> {
   const file = join(mockup, "gaps.ts")
   if (!existsSync(file)) return []
   let module: Record<string, unknown>
   try {
-    module = (await import(pathToFileURL(file).href)) as Record<string, unknown>
+    module = await engine().load(project, file)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     throw new EnvironmentError(`${displayPath(file, cwd)} could not be read: ${message}`)
@@ -128,7 +128,7 @@ async function readGaps(mockup: string, cwd: string): Promise<Gap[]> {
   })
 }
 
-export async function readMockupParts(mockup: string, cwd: string): Promise<MockupParts> {
+export async function readMockupParts(project: MockupProject, mockup: string, cwd: string): Promise<MockupParts> {
   const files = partFiles(mockup)
   const proposed: ProposedPart[] = []
   const sdkParts: SdkPart[] = []
@@ -167,7 +167,7 @@ export async function readMockupParts(mockup: string, cwd: string): Promise<Mock
         line: first?.line ?? 1,
         column: first?.column ?? 1,
         rule: "sdk-reason",
-        message: `add a line "// sdk-reason: <why Eskais cannot do this>" above the ${part} component`,
+        message: `add a line "// sdk-reason: <why no component can do this>" above the ${part} component`,
       })
       continue
     }
@@ -183,7 +183,7 @@ export async function readMockupParts(mockup: string, cwd: string): Promise<Mock
     sdkParts: sdkParts.toSorted(
       (left, right) => left.part.localeCompare(right.part) || left.primitive.localeCompare(right.primitive),
     ),
-    gaps: await readGaps(mockup, cwd),
+    gaps: await readGaps(project, mockup, cwd),
     problems,
   }
 }

@@ -1,18 +1,44 @@
 {
-  "name": "@eskais/mockup",
-  "version": "0.0.0",
-  "private": true,
+  "name": "eskais-mockup",
+  "version": "0.2.20",
   "description": "Builds offline HTML mockups of a project's own React components, and checks them.",
+  "keywords": [
+    "agents",
+    "design-review",
+    "mockup",
+    "prototype",
+    "react",
+    "shadcn",
+    "tailwindcss"
+  ],
+  "homepage": "https://ui.eskais.com/docs/mockups/",
+  "bugs": {
+    "url": "https://github.com/p-otero/eskais-ui/issues"
+  },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/p-otero/eskais-ui.git",
+    "directory": "packages/mockup"
+  },
   "bin": {
-    "eskais-mockup": "./src/cli.ts"
+    "eskais-mockup": "dist/cli.js"
   },
   "files": [
-    "src",
+    "dist",
     "skills"
   ],
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "rolldown": "1.2.19"
+  },
   "engines": {
-    "bun": ">=1.4.0"
+    "node": ">=22.12.0"
   }
 }

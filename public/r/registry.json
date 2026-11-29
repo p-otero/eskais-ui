@@ -10882,6 +10882,31 @@
           "path": "packages/mockup/src/template.html",
           "type": "registry:file",
           "target": "~/.agents/tools/eskais-mockup/template.html"
+        },
+        {
+          "path": "packages/mockup/src/bun-engine.ts",
+          "type": "registry:file",
+          "target": "~/.agents/tools/eskais-mockup/bun-engine.ts"
+        },
+        {
+          "path": "packages/mockup/src/engine.ts",
+          "type": "registry:file",
+          "target": "~/.agents/tools/eskais-mockup/engine.ts"
+        },
+        {
+          "path": "packages/mockup/src/main.ts",
+          "type": "registry:file",
+          "target": "~/.agents/tools/eskais-mockup/main.ts"
+        },
+        {
+          "path": "packages/mockup/src/registry-css.ts",
+          "type": "registry:file",
+          "target": "~/.agents/tools/eskais-mockup/registry-css.ts"
+        },
+        {
+          "path": "packages/mockup/src/registry-sources.ts",
+          "type": "registry:file",
+          "target": "~/.agents/tools/eskais-mockup/registry-sources.ts"
         }
       ]
     },
