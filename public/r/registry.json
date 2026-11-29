@@ -8266,7 +8266,6 @@
         "@eskais/utils",
         "@eskais/theme",
         "@eskais/button",
-        "@eskais/button-link",
         "@eskais/liquid-lens",
         "@eskais/navigation-menu",
         "@eskais/mobile-nav-height"

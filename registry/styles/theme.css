@@ -472,14 +472,6 @@
   }
 }
 
-/* Spec: the pill's border and inset (6px), the space above it and the one below, clear of the home indicator. */
-:root:has([data-mobile-nav="floating"]) {
-  --mobile-nav-offset: calc(
-    var(--mobile-nav-height) + 6px + var(--gap-items) +
-      max(var(--floating-offset), env(safe-area-inset-bottom) + var(--gap-inline))
-  );
-}
-
 [data-radius="none"] {
   --radius: 0rem;
   --control-radius: 0rem;
