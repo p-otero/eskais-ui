@@ -330,6 +330,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "The dial is SafeDial: a slider over its numbers and the code as UI SDK's OTP input, so keys, paste and autofill work as there.",
       "The contents aren't in the page while it's locked; once unlocked they sit in a region named by labels.contents, inert until the door has opened; once locked they are inert and aria-hidden at once and leave the page when the door has shut. A polite status says Unlocked (or Wrong combination when denied).",
       "Under reduced motion the door and the camera jump to the end and a denied code clears at once.",
+      "The dial, the keys and the code work while the 3D safe loads, and keep their place and focus when it comes.",
       "The 3D safe is a picture hidden from assistive tech; the plaque on its back wall is the real DOM, mapped onto the wall with a CSS transform.",
     ],
     agent:
@@ -343,6 +344,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "The waveform strip is a slider in seconds: arrows step by the step (5 s), Page Up and Page Down 30 s, Home and End the ends, and it reads as the time of the duration.",
       "Play is a toggle that stays pressed while it plays, with a tooltip.",
       "Under reduced motion the record doesn't spin between time updates.",
+      "The timeline and Play work while the 3D turntable loads, and keep their place and focus when it comes.",
       "The 3D turntable is a picture hidden from assistive tech; the slider and the toggle carry everything it shows.",
     ],
     agent:

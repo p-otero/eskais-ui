@@ -251,6 +251,121 @@ async function safeDial(page, client) {
   console.log("safe-dial: ok")
 }
 
+const dialBox = (page) => page.locator('[data-slot="safe-dial-dial"]').boundingBox()
+
+async function holdWorker(page, name) {
+  const { promise: held, resolve: release } = Promise.withResolvers()
+  const pattern = new RegExp(`${name}-worker`)
+  await page.route(pattern, async (route) => {
+    await held
+    await route.continue()
+  })
+  return async () => {
+    release()
+    await page.unroute(pattern, { behavior: "wait" })
+  }
+}
+
+const watchShifts = (root) => {
+  window.layoutShifts = 0
+  const inside = (node) => node instanceof Element && node.closest(root) !== null
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      if (!entry.hadRecentInput && entry.sources.some((source) => inside(source.node)))
+        window.layoutShifts += entry.value
+    }
+  }).observe({ type: "layout-shift", buffered: true })
+}
+
+async function turnDialTo(page, from, to) {
+  const dial = await dialBox(page)
+  const at = (number) => {
+    const angle = ((number * 3.6 - 90) * Math.PI) / 180
+    return [
+      dial.x + dial.width / 2 + Math.cos(angle) * dial.width * 0.4,
+      dial.y + dial.height / 2 + Math.sin(angle) * dial.height * 0.4,
+    ]
+  }
+  await page.mouse.move(...at(0))
+  await page.mouse.down()
+  for (let step = 1; step <= 12; step++) {
+    await page.mouse.move(...at(((to - from) * step) / 12))
+    await nextFrame(page)
+  }
+  await page.mouse.up()
+  await page.waitForTimeout(250)
+}
+
+async function safeVaultLoading(page) {
+  const release = await holdWorker(page, "safe-vault")
+  await open(page, "safe-vault")
+  await page.evaluate(watchShifts, '[data-slot="safe-vault-stage"]')
+  const vault = page.locator('[data-slot="safe-vault"]')
+  expect((await vault.getAttribute("data-vault")) === "pending", "Until its first frame the vault should be pending")
+  const drawn = await page.evaluate(() =>
+    ["bezel", "index", "steel", "rotor"].filter(
+      (part) => getComputedStyle(document.querySelector(`[data-slot="safe-dial-${part}"]`)).opacity !== "0",
+    ),
+  )
+  expect(drawn.length === 0, `No part of the drawn dial should show before the 3D safe: ${drawn.join(", ")}`)
+  const before = await dialBox(page)
+  const dial = page.getByRole("slider", { name: "Dial" })
+  await dial.focus()
+  await page.keyboard.press("ArrowRight")
+  await turnDialTo(page, 1, 27)
+  expect(
+    (await page.getByRole("textbox", { name: "Combination" }).inputValue()) === "27",
+    "The dial should turn and enter a number while the 3D safe loads",
+  )
+  await release()
+  await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 })
+  await page.waitForTimeout(500)
+  const after = await dialBox(page)
+  const moved = Math.max(...["x", "y", "width", "height"].map((side) => Math.abs(after[side] - before[side])))
+  const shifts = await page.evaluate(() => window.layoutShifts)
+  console.log(`safe-vault: the 3D safe came with the dial ${moved.toFixed(2)} px from its place, CLS ${String(shifts)}`)
+  expect(moved < 1 && shifts === 0, "The dial should keep its place when the 3D safe comes")
+  expect(await dial.evaluate((input) => input === document.activeElement), "Focus should survive the 3D safe's arrival")
+  for (const [from, to] of [
+    [27, 46],
+    [46, 13],
+    [13, 33],
+  ])
+    await turnDialTo(page, from, to)
+  expect((await vault.getAttribute("data-status")) === "unlocked", "Turning the dial to the combination should unlock")
+  const swinging = await page.locator('[data-slot="safe-vault-contents"]').getAttribute("inert")
+  expect(swinging !== null, "The door should swing open after the code is dialled")
+  await page.locator('[data-slot="safe-vault"][data-open]').waitFor()
+
+  const releaseAgain = await holdWorker(page, "safe-vault")
+  await open(page, "safe-vault")
+  await page.getByRole("slider", { name: "Dial" }).focus()
+  await page.keyboard.type("27461333")
+  expect((await vault.getAttribute("data-status")) === "unlocked", "A code should unlock while the 3D safe loads")
+  expect((await vault.getAttribute("data-open")) === null, "An unlock should wait for the 3D safe to show it")
+  await releaseAgain()
+  await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 })
+  const opening = await vault.getAttribute("data-open")
+  await page.locator('[data-slot="safe-vault"][data-open]').waitFor()
+  expect(opening === null, "A code entered while it loads should play the opening once the 3D safe shows")
+
+  await open(page, "safe-vault")
+  await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Open it" }).click()
+  await page.locator('[data-slot="safe-vault"][data-open]').waitFor()
+  await page.getByRole("button", { name: "Close it" }).click()
+  console.log("safe-vault: loading, dialled and early codes ok")
+}
+
+async function withoutWebGL(page) {
+  await page.addInitScript(() => delete window.WebGLRenderingContext)
+  await page.goto(new URL("/?demo=safe-vault", page.url()).href)
+  await page.locator('[data-vault="drawn"]').waitFor()
+  await page.goto(new URL("/?demo=vinyl-scrubber", page.url()).href)
+  await page.locator('[data-vinyl="drawn"] [data-slot="vinyl-record"]').waitFor()
+  console.log("without WebGL: the drawings show")
+}
+
 async function safeVault(page, client) {
   await open(page, "safe-vault")
   const vault = page.locator('[data-slot="safe-vault"]')
@@ -268,7 +383,9 @@ async function safeVault(page, client) {
   console.log(`safe-vault: the safe draws ${inWorker ? "in its worker" : "on the page"}`)
   expect(inWorker && !loaded.some((name) => name.includes("safe-vault-runner")), "The safe should draw in its worker")
 
-  const dial = await page.locator('[data-slot="safe-dial-dial"]').boundingBox()
+  const dial = await dialBox(page)
+  const stage = await page.locator('[data-slot="safe-vault-stage"]').boundingBox()
+  expect(dial.height > stage.height * 0.6, "Locked, the dial should take most of the stage's height")
   const centre = [dial.x + dial.width / 2, dial.y + dial.height / 2]
   const radius = dial.width * 0.4
   const point = (degrees) => [
@@ -342,7 +459,7 @@ async function safeVault(page, client) {
     closing.shown && !closing.reachable && !agentSeesCopy,
     `Locking should leave the contents on the plaque, out of reach of people and agents: ${JSON.stringify(closing)}`,
   )
-  await page.waitForTimeout(2100)
+  await page.waitForTimeout(2400)
   expect((await page.getByText("esk_demo_").count()) === 0, "The contents should leave the page once the door shuts")
 
   await page.emulateMedia({ reducedMotion: "reduce" })
@@ -351,6 +468,27 @@ async function safeVault(page, client) {
   expect((await contents.getAttribute("inert")) === null, "Under reduced motion the vault should open at once")
   await act(page, "Lock", "press")
   console.log("safe-vault: ok")
+}
+
+async function vinylLoading(page) {
+  const release = await holdWorker(page, "vinyl-scrubber")
+  await open(page, "vinyl-scrubber")
+  await page.evaluate(watchShifts, '[data-slot="vinyl-turntable"]')
+  expect(
+    (await page.locator('[data-slot="vinyl-drawing"]').count()) === 0,
+    "The drawn turntable shows before the 3D one",
+  )
+  const position = page.getByRole("slider", { name: "Position" })
+  await position.focus()
+  const before = Number(await position.inputValue())
+  await page.keyboard.press("ArrowRight")
+  expect(Number(await position.inputValue()) > before, "The timeline should move while the 3D turntable loads")
+  await release()
+  await page.locator('[data-vinyl="3d"]').waitFor({ timeout: 20_000 })
+  await page.waitForTimeout(500)
+  expect((await page.evaluate(() => window.layoutShifts)) === 0, "The 3D turntable moves the layout when it comes")
+  expect(await position.evaluate((input) => input === document.activeElement), "Focus should survive the 3D turntable")
+  console.log("vinyl: loading ok")
 }
 
 async function vinyl(page) {
@@ -370,20 +508,12 @@ async function vinyl(page) {
   expect((await paints(page)) === 0, "The vinyl scrubber paints while paused")
 
   const turntable = page.locator('[data-slot="vinyl-turntable"]')
-  await turntable
-    .locator("canvas")
-    .waitFor({ state: "attached", timeout: 5000 })
-    .catch(() => {})
-  await page
-    .waitForFunction(() => document.querySelector('[data-slot="vinyl-turntable"]')?.dataset.renderer, undefined, {
-      timeout: 15_000,
-    })
-    .catch(() => {})
-  const rendered = await turntable.getAttribute("data-renderer")
-  console.log(`vinyl: the turntable draws with ${rendered ?? "CSS"}`)
+  await page.locator('[data-vinyl="3d"], [data-vinyl="drawn"]').waitFor({ timeout: 20_000 })
+  const rendered = (await turntable.getAttribute("data-vinyl")) === "3d"
+  console.log(`vinyl: the turntable draws with ${rendered ? "WebGL" : "CSS"}`)
   const before = Number(await position.inputValue())
   const table = await turntable.boundingBox()
-  const platter = await turntable.locator('[data-slot="vinyl-platter"]').boundingBox()
+  const platter = rendered ? null : await turntable.locator('[data-slot="vinyl-platter"]').boundingBox()
   const recordRingOnStage = rendered
     ? {
         x: table.x + table.width * 0.4258,
@@ -439,7 +569,10 @@ await withShowcase(async (page) => {
   await sunArcPhoto(page, client)
   await mixer(page, client)
   await safeDial(page, client)
+  await safeVaultLoading(page)
   await safeVault(page, client)
+  await vinylLoading(page)
   await vinyl(page)
+  await withoutWebGL(page)
   console.log("instruments-check: ok")
 })

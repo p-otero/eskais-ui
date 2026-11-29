@@ -12,9 +12,12 @@ function tree(css: string): CssTree {
   function parse(): CssTree {
     const node: CssTree = {}
     let buffer = ""
+    let quoted = false
     while (index < css.length) {
       const char = css[index++]
-      if (char === "{") {
+      if (char === '"') quoted = !quoted
+      if (quoted) buffer += char
+      else if (char === "{") {
         node[buffer.trim().replaceAll(/\s+/g, " ")] = parse()
         buffer = ""
       } else if (char === "}") {

@@ -6,7 +6,7 @@ import { memo, useRef, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { SafeDial, safeDialLabels, type SafeDialChangeDetails, type SafeDialLabels } from "@/components/ui/safe-dial"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
-import { useSafeVaultMotion, type SafeVaultStatus } from "@/components/ui/use-safe-vault-motion"
+import { useSafeVaultMotion, type SafeVaultRenderer, type SafeVaultStatus } from "@/components/ui/use-safe-vault-motion"
 import { useSafeVaultStage } from "@/components/ui/use-safe-vault-stage"
 import { cn } from "@/lib/utils"
 
@@ -93,8 +93,9 @@ const Plaque = memo(function Plaque({ children }: { children: ReactNode }) {
 
 /**
  * A safe that opens with a combination: `SafeDial` on its door, and once the app unlocks it the door swings open and
- * the camera moves in to a plaque on the back wall holding `children`. The safe is a three.js scene drawn in a worker
- * after the controls paint; without WebGL the drawn door stays and the contents show under it.
+ * the camera moves in to a plaque on the back wall holding `children`. The safe is a three.js scene drawn in a worker,
+ * with a soft poster of it in place until its first frame; without WebGL it's a drawn door, and the contents show under
+ * it.
  */
 function SafeVault({
   label,
@@ -115,7 +116,7 @@ function SafeVault({
 }: SafeVaultProps) {
   const labels = { ...safeVaultLabels, ...labelOverrides }
   const [ownCode, setOwnCode] = useState(defaultValue)
-  const [webgl, setWebgl] = useState(false)
+  const [renderer, setShownRenderer] = useState<SafeVaultRenderer>("pending")
   const stage = useRef<HTMLDivElement>(null)
   const layer = useRef<HTMLElement>(null)
   const code = value ?? ownCode
@@ -137,7 +138,7 @@ function SafeVault({
     motion,
     numbers,
     onRenderer: (next) => {
-      setWebgl(next)
+      setShownRenderer(next)
       setRenderer(next)
     },
   })
@@ -153,7 +154,8 @@ function SafeVault({
       data-status={status}
       data-open={open ? "" : undefined}
       data-closing={closing ? "" : undefined}
-      data-vault={webgl ? "3d" : "drawn"}
+      data-vault={renderer}
+      data-vault-3d={renderer === "drawn" ? undefined : ""}
       className={cn(
         "relative flex w-full flex-col overflow-hidden rounded-surface border bg-card text-card-foreground shadow-surface",
         typeof className === "function" ? className(state) : className,
@@ -193,7 +195,7 @@ function SafeVault({
         ref={layer}
         data-slot="safe-vault-contents"
         aria-label={labels.contents}
-        hidden={!shown}
+        hidden={!shown || (renderer === "pending" && !open)}
         inert={!open}
         aria-hidden={closing ? true : undefined}
         data-agent-hidden={closing ? "" : undefined}

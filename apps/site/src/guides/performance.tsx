@@ -127,11 +127,13 @@ export default function Performance() {
       <H2 id="3d">3D scenes</H2>
       <P>
         VinylScrubber and SafeVault draw photographic three.js scenes through the <Code>three-stage</Code> item, which
-        they install. The scene loads in its own chunk once input has been quiet for a moment after the controls paint,
-        and draws in a module worker on an OffscreenCanvas, or on the page where a worker can&apos;t draw. It draws once
-        per change and every frame only while something moves on screen, so an idle page costs nothing; off screen,
-        under reduced motion and on a software renderer (fewer frames, fewer pixels) it draws less. Without WebGL, or
-        when its context is lost, the component&apos;s drawing stays.
+        they install. The scene loads in its own chunk as soon as it is near the viewport and draws in a module worker
+        on an OffscreenCanvas, so it never blocks input; where a worker can&apos;t draw it runs on the page, once input
+        has been quiet for a moment. Until its first frame a soft poster of the scene holds its place, in the
+        server&apos;s HTML too, and the controls already work. It draws once per change and every frame only while
+        something moves on screen, so an idle page costs nothing; off screen, under reduced motion and on a software
+        renderer (fewer frames, fewer pixels) it draws less. Without WebGL, or when its context is lost, the
+        component&apos;s drawing stays.
       </P>
 
       <H2 id="your-app">Measuring your own screens</H2>

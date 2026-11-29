@@ -17,7 +17,7 @@ import { ControlTooltip } from "@/components/ui/tooltip"
 import { useVinylClock } from "@/components/ui/use-vinyl-clock"
 import { useVinylMedia } from "@/components/ui/use-vinyl-media"
 import { useVinylScene } from "@/components/ui/use-vinyl-scene"
-import { useVinylStage } from "@/components/ui/use-vinyl-stage"
+import { useVinylStage, type VinylRenderer } from "@/components/ui/use-vinyl-stage"
 import { vinylScrubber } from "@/components/ui/vinyl-scrubber-primitive"
 import { recordPointAt, secondsPerTurn } from "@/components/ui/vinyl-scrubber-view"
 import { cn } from "@/lib/utils"
@@ -190,7 +190,7 @@ function drawnRecordPoint(stage: HTMLElement, clientX: number, clientY: number) 
 
 function recordPointUnder(event: ReactPointerEvent<HTMLElement>) {
   const stage = event.currentTarget
-  if (stage.dataset.renderer !== "webgl") return drawnRecordPoint(stage, event.clientX, event.clientY)
+  if (stage.querySelector('[data-slot="vinyl-drawing"]')) return drawnRecordPoint(stage, event.clientX, event.clientY)
   const rect = stage.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return null
   return recordPointAt(
@@ -203,7 +203,7 @@ function recordPointUnder(event: ReactPointerEvent<HTMLElement>) {
 /**
  * A media timeline shown as a 3D turntable: the record turns with the position, a drag on it scratches and the
  * waveform under it is UI SDK's slider in seconds. It drives an `HTMLMediaElement` through `media`, or works
- * controlled. A drawn turntable stands in on the server, without WebGL and until the scene has loaded.
+ * controlled. A soft poster of the turntable is in place until its first frame, and a drawn one stands in without WebGL.
  */
 function VinylScrubber({
   label,
@@ -236,8 +236,16 @@ function VinylScrubber({
   const turntable = useRef<HTMLDivElement>(null)
   const scratch = useRef<Scratch | null>(null)
   const [scratching, setScratching] = useState(false)
+  const [renderer, setRenderer] = useState<VinylRenderer>("pending")
   useVinylScene(deck, { time, duration, playing: playing && !scratching, onPaint })
-  useVinylStage(turntable, { time, duration, playing: playing && !scratching, title, subtitle })
+  useVinylStage(turntable, {
+    time,
+    duration,
+    playing: playing && !scratching,
+    title,
+    subtitle,
+    onRenderer: setRenderer,
+  })
 
   const seek = (seconds: number, reason: string, event: Event | undefined) => {
     const next = Math.max(0, Math.min(duration, seconds))
@@ -325,12 +333,13 @@ function VinylScrubber({
         <div
           ref={turntable}
           data-slot="vinyl-turntable"
+          data-vinyl={renderer}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endScratch}
           onPointerCancel={endScratch}
         >
-          <Drawing title={title} subtitle={subtitle} />
+          {renderer === "drawn" ? <Drawing title={title} subtitle={subtitle} /> : null}
         </div>
         <div data-slot="vinyl-panel">
           <div data-slot="vinyl-time">

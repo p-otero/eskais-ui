@@ -20,8 +20,8 @@ type SafeVaultMotion = {
   from: Pose
 }
 
-const unlockTimes = { bolts: 450, pause: 220, door: 1150, zoom: 1000 }
-const lockTimes = { zoom: 600, door: 900, bolts: 350 }
+const unlockTimes = { bolts: 650, pause: 120, door: 1150, zoom: 1000 }
+const lockTimes = { zoom: 600, door: 900, bolts: 550 }
 const denyMs = 520
 const unlockMs = unlockTimes.bolts + unlockTimes.pause + unlockTimes.door + unlockTimes.zoom
 const lockMs = lockTimes.zoom + lockTimes.door + lockTimes.bolts

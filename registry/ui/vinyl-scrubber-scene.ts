@@ -43,10 +43,10 @@ import {
   isSoftwareRenderer,
   prepareScene,
   stagePixelRatio,
-  studioEnvironment,
+  lightWithStudio,
   type StageSize,
 } from "@/lib/three-studio"
-import { canvasTexture, isBitmap, noise, repeating, type Surface } from "@/lib/three-textures"
+import { canvasTexture, isBitmap, noise, repeating, surface, type Surface } from "@/lib/three-textures"
 
 type LabelImage = Surface | ImageBitmap
 
@@ -135,7 +135,7 @@ function materials() {
       roughness: 0.3,
       clearcoat: 0.6,
     }),
-    label: new MeshStandardMaterial({ color: 0xd91f10, roughness: 0.6 }),
+    label: new MeshStandardMaterial({ map: new CanvasTexture(surface(1)), roughness: 0.6 }),
   }
 }
 
@@ -273,8 +273,6 @@ function createTurntableScene(canvas: Surface, size: StageSize): TurntableScene 
   renderer.shadowMap.autoUpdate = false
 
   const scene = new Scene()
-  const environment = studioEnvironment(renderer)
-  scene.environment = environment.texture
 
   const m = materials()
   const turntable = new Group()
@@ -291,8 +289,10 @@ function createTurntableScene(canvas: Surface, size: StageSize): TurntableScene 
   camera.position.set(cameraPosition.x, cameraPosition.y, cameraPosition.z)
   camera.lookAt(cameraTarget.x, cameraTarget.y, cameraTarget.z)
 
+  const environment = lightWithStudio(renderer, scene, camera)
+
   let shadowArm = Number.NaN
-  let label: Texture | null = null
+  let label: Texture | null = m.label.map
 
   const setSize = ({ width, height, pixelRatio }: StageSize) => {
     renderer.setPixelRatio(stagePixelRatio(software, pixelRatio))
@@ -315,8 +315,6 @@ function createTurntableScene(canvas: Surface, size: StageSize): TurntableScene 
       label.anisotropy = 8
       label.needsUpdate = true
       m.label.map = label
-      m.label.color.set(0xffffff)
-      m.label.needsUpdate = true
       if (isBitmap(previous?.image)) previous.image.close()
       previous?.dispose()
     },

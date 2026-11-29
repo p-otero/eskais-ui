@@ -80,14 +80,13 @@ test("primitive: renders on the server", () => {
   checkServer(vinylScrubber, {}, `<root aria-label="Track"></root>`)
 })
 
-test("the scrubber renders on the server with the drawn record, its label and the time, and no canvas", () => {
+test("the scrubber renders on the server with its time, and neither a drawn record nor a canvas", () => {
   const html = renderToString(
     <VinylScrubber label="Track" duration={400} defaultValue={72} title="Midnight Static" subtitle="Side A" />,
   )
-  expect(html).toContain('data-slot="vinyl-record"')
+  expect(html).toContain('data-vinyl="pending"')
+  expect(html).not.toContain('data-slot="vinyl-record"')
   expect(html).toContain("1:12")
-  expect(html).toContain("Midnight Static")
-  expect(html).toContain("Side A")
   expect(html).not.toContain("<canvas")
 })
 
@@ -95,6 +94,7 @@ test("without WebGL the drawn turntable stays, with the title and the subtitle o
   render(<VinylScrubber label="Track" duration={60} title="Midnight Static" subtitle="Side A · Track 3" />)
   const table = document.querySelector<HTMLElement>('[data-slot="vinyl-turntable"]')!
   expect(table.dataset.renderer).toBeUndefined()
+  expect(table.dataset.vinyl).toBe("drawn")
   expect(table.querySelector("canvas")).toBeNull()
   const label = table.querySelector('[data-slot="vinyl-label"]')!
   expect(label.textContent).toBe("Midnight StaticSide A · Track 3")

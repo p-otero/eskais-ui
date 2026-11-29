@@ -1,8 +1,10 @@
-import { MeshPhysicalMaterial, MeshStandardMaterial, Shape } from "three"
+import { DirectionalLight, MeshPhysicalMaterial, MeshStandardMaterial, Shape, type Scene } from "three"
 
 import { brushedLines, knurl, orangePeel, radialBrush, safeTextureSizes } from "@/components/ui/safe-vault-textures"
 import type { Softbox } from "@/lib/three-studio"
 import { canvasTexture, noise, repeating } from "@/lib/three-textures"
+
+const shadowMapSize = 512
 
 const studio: readonly Softbox[] = [
   { width: 40, height: 14, intensity: 7, at: [0, 45, 10] },
@@ -93,10 +95,24 @@ function materials() {
       bumpScale: 1,
     }),
     face: new MeshStandardMaterial({
-      color: 0xe4e7eb,
+      color: 0x9a9a9a,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.28,
+      metalness: 0,
+      roughness: 0.6,
+      envMapIntensity: 0.3,
+    }),
+    bezel: new MeshStandardMaterial({
+      color: 0x8d9299,
       metalness: 1,
-      roughness: 0.32,
-      bumpScale: 1.2,
+      roughness: 0.38,
+    }),
+    index: new MeshStandardMaterial({
+      color: 0xc80a06,
+      emissive: 0xd00000,
+      emissiveIntensity: 0.35,
+      roughness: 0.6,
+      envMapIntensity: 0.2,
     }),
     hinge: new MeshStandardMaterial({
       color: 0x2a2b2e,
@@ -131,7 +147,29 @@ function materials() {
   }
 }
 
+function lights(scene: Scene) {
+  const key = new DirectionalLight(0xfff3e6, 2.4)
+  key.position.set(-70, 220, 110)
+  key.target.position.set(0, 30, 30)
+  key.castShadow = true
+  key.shadow.mapSize.set(shadowMapSize, shadowMapSize)
+  Object.assign(key.shadow.camera, {
+    left: -110,
+    right: 110,
+    top: 110,
+    bottom: -110,
+    near: 10,
+    far: 500,
+  })
+  key.shadow.radius = 4
+  key.shadow.bias = -0.0006
+  key.shadow.normalBias = 0.4
+  const rim = new DirectionalLight(0xcfe0ff, 1.8)
+  rim.position.set(120, 80, -90)
+  scene.add(key, key.target, rim)
+}
+
 type Materials = ReturnType<typeof materials>
 
-export { materials, roundedRect, sized, studio }
+export { lights, materials, roundedRect, shadowMapSize, sized, studio }
 export type { Materials }

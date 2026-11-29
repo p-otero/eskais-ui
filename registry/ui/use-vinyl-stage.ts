@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react"
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from "react"
 
 import {
   createVinylStage,
@@ -7,26 +7,40 @@ import {
   type VinylStage,
 } from "@/components/ui/vinyl-scrubber-stage"
 
-type VinylStageOptions = DeckInput & { title: string | undefined; subtitle: string | undefined }
+/** What shows the turntable: nothing yet while the 3D one may still come, the 3D one, or the drawn one without it. */
+type VinylRenderer = "pending" | "3d" | "drawn"
+
+type VinylStageOptions = DeckInput & {
+  title: string | undefined
+  subtitle: string | undefined
+  onRenderer: (renderer: VinylRenderer) => void
+}
 
 /**
- * Puts the WebGL turntable over the drawn one in `host` after the controls have painted, and hands it the position,
- * playback and label text. Without WebGL, on the server and in tests, the drawing stays.
+ * Puts the WebGL turntable in `host` as soon as it's near the viewport, and hands it the position, playback and label
+ * text. `onRenderer` says `3d` once it shows and `drawn` when there's no WebGL or it fails.
  */
 function useVinylStage(
   host: RefObject<HTMLElement | null>,
-  { time, duration, playing, title, subtitle }: VinylStageOptions,
+  { time, duration, playing, title, subtitle, onRenderer }: VinylStageOptions,
 ) {
   const stage = useRef<VinylStage | null>(null)
 
-  useEffect(() => {
+  const rendered = useEffectEvent((renderer: VinylRenderer) => onRenderer(renderer))
+
+  useLayoutEffect(() => {
     const element = host.current
-    if (!element || !supportsVinylStage()) return
-    const created = createVinylStage(element)
+    if (!element) return
+    if (!supportsVinylStage()) {
+      rendered("drawn")
+      return
+    }
+    const created = createVinylStage(element, (webgl) => rendered(webgl ? "3d" : "drawn"))
     stage.current = created
     return () => {
       created.dispose()
       stage.current = null
+      rendered("pending")
     }
   }, [host])
 
@@ -40,3 +54,4 @@ function useVinylStage(
 }
 
 export { useVinylStage }
+export type { VinylRenderer }

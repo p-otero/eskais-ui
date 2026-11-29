@@ -329,6 +329,7 @@ The `lint-rules` item ships consumers the `react` and `ui-tailwind` presets with
 | React Compiler | `bun run test:compiler`: compiler build, then the browser checks                       |
 | Dialog matrix  | `node tooling/dialog-mobile-check.mjs`: every device and viewport model, by hand       |
 | Diff benchmark | `node tooling/diff-bench.mjs [--cpu=1,4]`; `--ci` runs in `test:browser`               |
+| 3D posters     | `node tooling/three-posters.mjs` after `bun run build:showcase`: the loading posters   |
 | Perf budgets   | `bun run perf:ci`: renders, forced layouts, layers, gzip per item                      |
 | Web Vitals     | `bun run perf:vitals`: TTFB, FCP, LCP, CLS, INP on cold loads (showcase blocks, site)  |
 | Perf benchmark | `bun run perf`: key-to-paint, held keys, overlays, mount; see `tooling/perf/README.md` |

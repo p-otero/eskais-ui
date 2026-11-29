@@ -81,6 +81,8 @@ Other tools:
   board while the board moves under it every frame, in glass, liquid without the lens and liquid, on the GPU and the
   `--disable-gpu` path, each at 1× and 4× CPU: frame times and busy ms per frame on the renderer main and compositor
   threads, the GPU main thread and the Viz compositor, from a trace.
+- `node tooling/perf/three-first-frame.mjs [--dir=apps/site/dist] [--runs=5] [--software]`: visit to first 3D frame of
+  `safe-vault` and `vinyl-scrubber` on the built docs site, cold and warm cache, CPU ×1 and ×4.
 - `node tooling/perf/trace-chart.mjs <trace.json> <out.png> [press] [title]`: one key press as a flame chart.
 
 Fixtures are `?demo=perf&scenario=<id>` in the showcase (`apps/showcase/src/perf/`). Run nothing else on the

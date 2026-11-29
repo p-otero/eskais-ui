@@ -40,11 +40,29 @@
   width: 100%;
   height: 100%;
   opacity: 0;
-  transition: opacity calc(var(--transition-duration-dialog) * 2) var(--ease-standard);
+  transition: opacity var(--transition-duration-dialog) var(--ease-standard);
 }
 
-[data-renderer="webgl"] > [data-slot="vinyl-canvas"] {
+[data-vinyl="3d"] > [data-slot="vinyl-canvas"] {
   opacity: 1;
+}
+
+[data-slot="vinyl-turntable"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: url("data:image/webp;base64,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")
+    center / auto 100% no-repeat;
+  transition: opacity var(--transition-duration-dialog) var(--ease-standard) var(--transition-duration-dialog);
+}
+
+[data-vinyl="pending"]::before {
+  opacity: 1;
+}
+
+[data-vinyl="drawn"]::before {
+  content: none;
 }
 
 [data-slot="vinyl-drawing"] {
@@ -56,9 +74,6 @@
   translate: -50% 0;
   container-type: size;
   border-radius: 0.75rem;
-  transition:
-    opacity calc(var(--transition-duration-dialog) * 2) var(--ease-standard),
-    visibility 0s;
   background:
     repeating-linear-gradient(90deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px),
     linear-gradient(180deg, #3b3e45, #26282e);
@@ -66,14 +81,6 @@
     inset 0 1px 0 rgb(255 255 255 / 0.14),
     inset 0 -2px 0 rgb(0 0 0 / 0.4),
     0 10px 24px rgb(0 0 0 / 0.55);
-}
-
-[data-renderer="webgl"] > [data-slot="vinyl-drawing"] {
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity calc(var(--transition-duration-dialog) * 2) var(--ease-standard),
-    visibility 0s calc(var(--transition-duration-dialog) * 2);
 }
 
 [data-slot="vinyl-deck"][data-scratching] [data-slot="vinyl-turntable"] {

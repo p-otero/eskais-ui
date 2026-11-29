@@ -4,7 +4,6 @@ import {
   CapsuleGeometry,
   CircleGeometry,
   CylinderGeometry,
-  DirectionalLight,
   ExtrudeGeometry,
   Group,
   Mesh,
@@ -13,8 +12,10 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   PointLight,
+  RingGeometry,
   Scene,
   ShadowMaterial,
+  Shape,
   TorusGeometry,
   WebGLRenderer,
   type BufferGeometry,
@@ -22,8 +23,16 @@ import {
 } from "three"
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js"
 
-import { materials, roundedRect, sized, studio, type Materials } from "@/components/ui/safe-vault-materials"
-import { contactShadow, dialFace } from "@/components/ui/safe-vault-textures"
+import {
+  lights,
+  materials,
+  roundedRect,
+  shadowMapSize,
+  sized,
+  studio,
+  type Materials,
+} from "@/components/ui/safe-vault-materials"
+import { contactShadow, dialFace, dialFaceSize } from "@/components/ui/safe-vault-textures"
 import {
   backInside,
   bodyCenterY,
@@ -33,6 +42,9 @@ import {
   ceilingInside,
   depth,
   dialOnDoor,
+  dialRadius,
+  dialRect,
+  dialScale,
   doorCenter,
   doorDepth,
   doorFrontZ,
@@ -53,16 +65,17 @@ import {
   plaqueFace,
   plaqueRowCenter,
   plaqueWidth,
+  projection,
   screwInset,
   width,
 } from "@/components/ui/safe-vault-view"
-import { poseAt, type Pose, type SafeVaultMotion } from "@/components/ui/safe-vault-timeline"
+import { lockedPose, poseAt, type Pose, type SafeVaultMotion } from "@/components/ui/safe-vault-timeline"
 import {
   disposeAll,
   isSoftwareRenderer,
   prepareScene,
   stagePixelRatio,
-  studioEnvironment,
+  lightWithStudio,
   type StageSize,
 } from "@/lib/three-studio"
 import { canvasTexture, type Surface } from "@/lib/three-textures"
@@ -88,7 +101,6 @@ type VaultScene = {
 }
 
 const environmentCubeSize = 128
-const shadowMapSize = 512
 const boltLockedX = 0.4
 const boltRetractedX = 2.7
 const warmLightCandela = 9000
@@ -204,19 +216,34 @@ function interior(m: Materials) {
   return { group, placeScrews }
 }
 
+const faceRadius = 8.2
+const faceZ = 2.56
+
+function indexMark(m: Materials) {
+  const outline = new Shape()
+  outline.moveTo(0, 0)
+  outline.lineTo(-0.5, 1.05)
+  outline.lineTo(0.5, 1.05)
+  outline.closePath()
+  const geometry = new ExtrudeGeometry(outline, { depth: 0.12, bevelEnabled: false })
+  return part(geometry, m.index, 0, faceRadius + 0.1, faceZ - 0.02)
+}
+
 function dial(m: Materials) {
   const group = new Group()
-  group.add(facing(part(new CylinderGeometry(9.4, 9.8, 0.9, 96), m.chrome, 0, 0, 0.45)))
-  group.add(part(new TorusGeometry(9.15, 0.35, 16, 96), m.chrome, 0, 0, 0.9))
-  group.add(part(new BoxGeometry(0.7, 1.6, 0.6), m.hole, 0, 8.55, 1.1))
+  group.add(facing(part(new CylinderGeometry(9.5, 9.8, 2.2, 128, 1, true), m.chrome, 0, 0, 1.1)))
+  group.add(part(new TorusGeometry(9.4, 0.4, 20, 128), m.chrome, 0, 0, 2.2))
+  group.add(part(new RingGeometry(faceRadius, 9.4, 128), m.bezel, 0, 0, faceZ - 0.04))
+  group.add(indexMark(m))
   const rotor = new Group()
-  rotor.add(facing(part(new CylinderGeometry(8, 8.1, 1.6, 128, 1, true), m.knurled, 0, 0, 1.75)))
-  rotor.add(part(new CircleGeometry(8, 128), m.face, 0, 0, 2.56))
-  rotor.add(facing(part(new CylinderGeometry(3.4, 3.6, 3.2, 64, 1, true), m.knurled, 0, 0, 4.15)))
-  rotor.add(part(new CircleGeometry(3.4, 64), m.satin, 0, 0, 5.76))
-  rotor.add(part(new TorusGeometry(3.3, 0.18, 12, 64), m.chrome, 0, 0, 5.7))
+  rotor.add(part(new CircleGeometry(faceRadius, 128), m.face, 0, 0, faceZ))
+  rotor.add(part(new TorusGeometry(faceRadius, 0.06, 8, 128), m.chrome, 0, 0, faceZ))
+  rotor.add(facing(part(new CylinderGeometry(3.3, 3.6, 3, 96, 1, true), m.knurled, 0, 0, 4.06)))
+  rotor.add(part(new CircleGeometry(3.3, 64), m.satin, 0, 0, 5.56))
+  rotor.add(part(new TorusGeometry(3.2, 0.18, 12, 64), m.chrome, 0, 0, 5.5))
   group.add(rotor)
   group.position.set(dialOnDoor.x, dialOnDoor.y, dialOnDoor.z)
+  group.scale.setScalar(dialScale)
   return { group, rotor }
 }
 
@@ -293,28 +320,6 @@ function floorShadows() {
   return [floor, blob]
 }
 
-function lights(scene: Scene) {
-  const key = new DirectionalLight(0xfff3e6, 2.4)
-  key.position.set(-70, 220, 110)
-  key.target.position.set(0, 30, 30)
-  key.castShadow = true
-  key.shadow.mapSize.set(shadowMapSize, shadowMapSize)
-  Object.assign(key.shadow.camera, {
-    left: -110,
-    right: 110,
-    top: 110,
-    bottom: -110,
-    near: 10,
-    far: 500,
-  })
-  key.shadow.radius = 4
-  key.shadow.bias = -0.0006
-  key.shadow.normalBias = 0.4
-  const rim = new DirectionalLight(0xcfe0ff, 1.8)
-  rim.position.set(120, 80, -90)
-  scene.add(key, key.target, rim)
-}
-
 const posed = (a: Pose, b: Pose | null) => b !== null && a.bolts === b.bolts && a.doorDegrees === b.doorDegrees
 
 /** The safe in a dark studio, drawn into `canvas`; it throws when the canvas has no WebGL. */
@@ -328,9 +333,6 @@ function createVaultScene(canvas: Surface, size: StageSize): VaultScene {
   renderer.shadowMap.autoUpdate = false
 
   const scene = new Scene()
-  const environment = studioEnvironment(renderer, studio, environmentCubeSize)
-  scene.environment = environment.texture
-
   const m = materials()
   const { group: doorGroup, bolts, rotor } = door(m)
   const { group: inside, placeScrews } = interior(m)
@@ -344,18 +346,24 @@ function createVaultScene(canvas: Surface, size: StageSize): VaultScene {
   let stage = size
   let shadowPose: Pose | null = null
   let plaqueHeight = Number.NaN
-  let numbers = 0
+  let numbers = 100
+  let faceSize = 0
 
-  const engraveDial = (count: number) => {
-    numbers = count
+  const engraveDial = () => {
     const previous = m.face.map
-    const face = canvasTexture(sized("dialFace"), dialFace(count), true)
+    const face = canvasTexture(faceSize, dialFace(numbers), true)
+    face.anisotropy = renderer.capabilities.getMaxAnisotropy()
     m.face.map = face
-    m.face.bumpMap = face
+    m.face.emissiveMap = face
     m.face.needsUpdate = true
     previous?.dispose()
   }
-  engraveDial(100)
+
+  const faceSizeOn = ({ width: w, height: h, pixelRatio }: StageSize) => {
+    const locked = projection(framingFor(lockedPose, w / h, w), w / h)
+    const rim = dialRect(locked, { width: w, height: h })
+    return dialFaceSize((rim.height / dialRadius) * faceRadius * dialScale * stagePixelRatio(software, pixelRatio))
+  }
 
   const setSize = (next: StageSize) => {
     stage = next
@@ -364,8 +372,13 @@ function createVaultScene(canvas: Surface, size: StageSize): VaultScene {
     camera.aspect = next.width > 0 && next.height > 0 ? next.width / next.height : 1
     camera.updateProjectionMatrix()
     shadowPose = null
+    const nextFaceSize = next.width > 0 && next.height > 0 ? faceSizeOn(next) : faceSize
+    if (nextFaceSize === faceSize) return
+    faceSize = nextFaceSize
+    engraveDial()
   }
   setSize(size)
+  const environment = lightWithStudio(renderer, scene, camera, studio, environmentCubeSize)
 
   return {
     software,
@@ -383,7 +396,10 @@ function createVaultScene(canvas: Surface, size: StageSize): VaultScene {
       doorGroup.rotation.y = (pose.doorDegrees * Math.PI) / 180
       warm.intensity = pose.light * warmLightCandela
       m.led.emissiveIntensity = pose.light * 3
-      if (state.numbers !== numbers) engraveDial(state.numbers)
+      if (state.numbers !== numbers) {
+        numbers = state.numbers
+        engraveDial()
+      }
       if (state.plaqueHeight !== plaqueHeight) {
         plaqueHeight = state.plaqueHeight
         placeScrews(plaqueHeight)

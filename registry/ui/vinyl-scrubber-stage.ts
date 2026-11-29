@@ -67,19 +67,22 @@ function drawLabel(title: string, subtitle: string, family: string) {
   return canvas
 }
 
-async function fontsFor(family: string) {
+const labelFonts = (family: string) => [`800 60px ${family}`, `600 27px ${family}`]
+
+function whenFontsLoad(family: string, ready: () => void) {
   const fonts = typeof document.fonts === "object" ? document.fonts : null
-  if (!fonts) return
-  await Promise.all([fonts.load(`800 60px ${family}`), fonts.load(`600 27px ${family}`)]).catch(() => [])
-  await fonts.ready
+  if (!fonts || labelFonts(family).every((font) => fonts.check(font))) return
+  void Promise.all(labelFonts(family).map((font) => fonts.load(font)))
+    .catch(() => [])
+    .then(ready)
 }
 
 /**
- * The photographic turntable over the drawn one in `host`: a WebGL scene drawn in a worker where the browser can (an
- * OffscreenCanvas), on the page otherwise, loaded after the controls paint. `host` gets `data-renderer="webgl"` once
- * the first frame is drawn, and loses it when WebGL fails or its context is lost, so the drawing shows again.
+ * The photographic turntable in `host`: a WebGL scene drawn in a worker where the browser can (an OffscreenCanvas), on
+ * the page otherwise. `onRenderer` runs with true once its first frame is drawn, and with false when WebGL fails or its
+ * context is lost, for the drawing to take over. The label is drawn at once, and again once its fonts load.
  */
-function createVinylStage(host: HTMLElement): VinylStage {
+function createVinylStage(host: HTMLElement, onRenderer: (webgl: boolean) => void): VinylStage {
   const family = getComputedStyle(host).fontFamily || "sans-serif"
   let input: DeckInput = { time: 0, duration: 0, playing: false }
   let inputAt = epochNow()
@@ -99,6 +102,7 @@ function createVinylStage(host: HTMLElement): VinylStage {
       duration: input.duration,
       moving: input.playing && inView && !reducedMotion,
     }),
+    onRenderer,
   })
 
   return {
@@ -110,9 +114,10 @@ function createVinylStage(host: HTMLElement): VinylStage {
     label(title = "", subtitle = "") {
       if (title === labelText?.title && subtitle === labelText.subtitle) return
       labelText = { title, subtitle }
-      void fontsFor(family).then(() => {
-        if (ended || labelText?.title !== title || labelText.subtitle !== subtitle) return
-        stage.asset("label", drawLabel(title, subtitle, family))
+      const print = () => stage.asset("label", drawLabel(title, subtitle, family))
+      print()
+      whenFontsLoad(family, () => {
+        if (!ended && labelText?.title === title && labelText.subtitle === subtitle) print()
       })
     },
     dispose() {

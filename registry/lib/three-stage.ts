@@ -15,7 +15,7 @@ type ThreeStageOptions<State> = {
   state: (view: StageView) => State
   /** Runs with the host's size, on the first measure and after every resize. */
   onSize?: (size: StageSize) => void
-  /** Runs with true once WebGL drew its first frame, and with false when it gave up. */
+  /** Runs with true once WebGL drew its first frame, and with false when it gave up, before or after that frame. */
   onRenderer?: (webgl: boolean) => void
 }
 
@@ -37,8 +37,9 @@ type Link<State> = {
 
 type LinkEvents = RunnerEvents & { failed: () => void }
 
-const quietInputMs = 1200
+const quietInputMs = 200
 const inputEvents = ["keydown", "pointerdown", "wheel", "touchstart"]
+const nearViewport = "50% 0px"
 
 /** Whether the browser has WebGL at all; a server or a test DOM without it keeps the drawing. */
 const supportsThreeStage = () =>
@@ -137,20 +138,57 @@ function pageLink<State>(
   }
 }
 
+function whenQuiet(start: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stop = () => {
+    clearTimeout(timer)
+    for (const name of inputEvents) removeEventListener(name, wait, true)
+  }
+  const wait = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      stop()
+      if (typeof requestIdleCallback === "function") requestIdleCallback(start, { timeout: 1000 })
+      else start()
+    }, quietInputMs)
+  }
+  for (const name of inputEvents) addEventListener(name, wait, { capture: true, passive: true })
+  wait()
+  return stop
+}
+
+function whenNear(host: HTMLElement, near: () => void): () => void {
+  if (typeof IntersectionObserver !== "function") {
+    near()
+    return () => {}
+  }
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry?.isIntersecting) return
+      observer.disconnect()
+      near()
+    },
+    { rootMargin: nearViewport },
+  )
+  observer.observe(host)
+  return () => observer.disconnect()
+}
+
 /**
- * A three.js scene over a drawing in `host`: drawn in a module worker where the browser can (an OffscreenCanvas), on
- * the page otherwise, and started once input has been quiet for a moment after the host is measured. `host` gets
- * `data-renderer="webgl"` once the first frame is drawn, and loses it when WebGL fails or its context is lost, so the
- * drawing shows again.
+ * A three.js scene in `host`: drawn in a module worker where the browser can (an OffscreenCanvas), started as soon as
+ * `host` is measured and near the viewport, or on the page, once input has been quiet for a moment. `host` gets
+ * `data-renderer="webgl"` once the first frame is drawn, and loses it when WebGL fails or its context is lost;
+ * `onRenderer` says so, for a drawing to take over.
  */
 function createThreeStage<State>(host: HTMLElement, options: ThreeStageOptions<State>): ThreeStage {
   const motion = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
   let inView = typeof IntersectionObserver !== "function"
+  let near = false
   let size: StageSize | null = null
   const assets = new Map<string, HTMLCanvasElement>()
   let link: Link<State> | null = null
   let canvas: HTMLCanvasElement | null = null
-  let triedPage = false
+  let cancelPageStart: (() => void) | undefined
   let ended = false
 
   const view = (): StageView => ({
@@ -164,59 +202,58 @@ function createThreeStage<State>(host: HTMLElement, options: ThreeStageOptions<S
     link = null
     canvas?.remove()
     canvas = null
-    if (host.dataset.renderer !== undefined) {
-      delete host.dataset.renderer
-      options.onRenderer?.(false)
-    }
+    delete host.dataset.renderer
   }
 
   const giveUp = () => {
-    removeCanvas()
+    if (ended) return
     ended = true
+    removeCanvas()
+    options.onRenderer?.(false)
   }
 
-  const connect = (through: "worker" | "page") => {
-    if (!size) return
-    canvas = makeCanvas(options.slot)
-    host.append(canvas)
-    const events: LinkEvents = {
-      shown: () => {
-        host.dataset.renderer = "webgl"
-        options.onRenderer?.(true)
-      },
+  const addCanvas = () => {
+    const added = makeCanvas(options.slot)
+    host.append(added)
+    canvas = added
+    return added
+  }
+
+  const shown = () => {
+    if (ended) return
+    host.dataset.renderer = "webgl"
+    options.onRenderer?.(true)
+  }
+
+  const hand = (next: Link<State>) => {
+    link = next
+    next.setState(options.state(view()))
+    for (const [name, asset] of assets) next.setAsset(name, asset)
+  }
+
+  const drawOnPage = () => {
+    cancelPageStart = whenQuiet(() => {
+      if (ended || link || !size) return
+      hand(pageLink(addCanvas(), size, options.runner, { shown, lost: giveUp, failed: giveUp }))
+    })
+  }
+
+  const start = () => {
+    if (ended || canvas || !size || !near) return
+    const worker = workerLink<State>(addCanvas(), size, options.worker, {
+      shown,
       lost: giveUp,
       failed: () => {
         removeCanvas()
-        if (triedPage || ended) giveUp()
-        else connect("page")
+        if (!ended) drawOnPage()
       },
+    })
+    if (worker) hand(worker)
+    else {
+      removeCanvas()
+      drawOnPage()
     }
-    if (through === "worker") link = workerLink<State>(canvas, size, options.worker, events)
-    if (!link) {
-      triedPage = true
-      link = pageLink(canvas, size, options.runner, events)
-    }
-    link.setState(options.state(view()))
-    for (const [name, asset] of assets) link.setAsset(name, asset)
   }
-
-  let quietTimer: ReturnType<typeof setTimeout> | undefined
-  const startWhenQuiet = () => {
-    clearTimeout(quietTimer)
-    quietTimer = setTimeout(() => {
-      stopWaiting()
-      if (typeof requestIdleCallback === "function") requestIdleCallback(() => connectOnce(), { timeout: 1000 })
-      else connectOnce()
-    }, quietInputMs)
-  }
-  const stopWaiting = () => {
-    clearTimeout(quietTimer)
-    for (const name of inputEvents) removeEventListener(name, startWhenQuiet, true)
-  }
-  const connectOnce = () => {
-    if (!ended && !link) connect("worker")
-  }
-  for (const name of inputEvents) addEventListener(name, startWhenQuiet, { capture: true, passive: true })
 
   const resize = new ResizeObserver(([entry]) => {
     if (!entry || ended) return
@@ -225,9 +262,14 @@ function createThreeStage<State>(host: HTMLElement, options: ThreeStageOptions<S
     size = { width, height, pixelRatio: devicePixelRatio || 1 }
     options.onSize?.(size)
     if (link) link.setSize(size)
-    else if (first) startWhenQuiet()
+    else if (first) start()
   })
   resize.observe(host)
+
+  const stopWatching = whenNear(host, () => {
+    near = true
+    start()
+  })
 
   const visibility =
     typeof IntersectionObserver === "function"
@@ -249,7 +291,8 @@ function createThreeStage<State>(host: HTMLElement, options: ThreeStageOptions<S
     },
     dispose() {
       ended = true
-      stopWaiting()
+      cancelPageStart?.()
+      stopWatching()
       resize.disconnect()
       visibility?.disconnect()
       motion?.removeEventListener("change", refresh)
