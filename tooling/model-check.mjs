@@ -58,11 +58,13 @@ async function drawsDuring(page, ms) {
   return { all: after.all - before.all, points: after.points - before.points }
 }
 
-// Perf: CI renders in software, where easing the character's weights takes several times longer than on a GPU: wait for
-// the canvas to go still (or the time to run out) before measuring that it stays still.
+// Perf: CI renders in software, where easing the character's weights takes several times longer than on a GPU and one
+// frame (a new model's shaders) can take over 300 ms: wait until the canvas stays still for several windows in a row (or
+// the time runs out) before measuring that it stays still.
 async function untilStill(page, timeout = 8000) {
   const deadline = Date.now() + timeout
-  while (Date.now() < deadline && (await drawsDuring(page, 300)).all > 0);
+  let quiet = 0
+  while (quiet < 3 && Date.now() < deadline) quiet = (await drawsDuring(page, 300)).all > 0 ? 0 : quiet + 1
 }
 
 function trackRequests(page) {
