@@ -229,20 +229,22 @@ async function checkWithoutScripts(origin) {
   console.log("pages read without JavaScript")
 }
 
+const checkedFill = (page) =>
+  page
+    .locator('[data-slot="segmented-control-item"][data-checked]')
+    .first()
+    .evaluate((item) => getComputedStyle(item).backgroundColor)
+
 async function checkCheckedItem(browser, origin) {
-  const fill = (page) =>
-    page
-      .locator('[data-slot="segmented-control-item"][data-checked]')
-      .first()
-      .evaluate((item) => getComputedStyle(item).backgroundColor)
   const page = await browser.newPage()
   await page.route("**/assets/*.js", (route) => route.abort())
   await page.goto(origin)
-  if ((await fill(page)) === "rgba(0, 0, 0, 0)") fail("/", "the checked segment has no fill before hydration")
+  if ((await checkedFill(page)) === "rgba(0, 0, 0, 0)") fail("/", "the checked segment has no fill before hydration")
   await page.unroute("**/assets/*.js")
   await page.goto(origin)
   await page.waitForLoadState("networkidle")
-  if ((await fill(page)) !== "rgba(0, 0, 0, 0)") fail("/", "the checked segment keeps its own fill under the indicator")
+  if ((await checkedFill(page)) !== "rgba(0, 0, 0, 0)")
+    fail("/", "the checked segment keeps its own fill under the indicator")
   await page.close()
 }
 

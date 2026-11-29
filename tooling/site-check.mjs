@@ -200,6 +200,7 @@ async function checkShell(browser, origin) {
         if (collapsed !== 0) failures.push(`${scope}: the collapsed sidebar is ${collapsed}px wide`)
         await page.reload()
         await page.locator("main h1").waitFor()
+        await page.waitForFunction(() => !document.querySelector("[data-prerendered]"))
         const expand = page.getByRole("button", { name: "Expand sidebar" })
         if (await expand.isVisible()) {
           await expand.click()
