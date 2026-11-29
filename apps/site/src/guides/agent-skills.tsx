@@ -101,7 +101,8 @@ export default function AgentSkills() {
             <Code key="s">eskais-mockup</Code>,
             <>
               Building a throwaway, offline HTML mockup of a screen from your own components with the{" "}
-              <A to="/docs/mockups">mockup CLI</A>, in five levels, and validating it. The CLI needs Bun 1.4 or newer.
+              <A to="/docs/mockups">mockup CLI</A>, in five levels, and validating it. The CLI runs from npm, or from
+              the registry with Bun.
             </>,
             <Code key="i">--skill eskais-mockup</Code>,
             <Code key="l">.agents/skills/eskais-mockup/SKILL.md</Code>,
@@ -205,7 +206,8 @@ export default function AgentSkills() {
       <Alert tone="info">
         <AlertTitle>Mockups need the CLI</AlertTitle>
         <AlertDescription>
-          <Code>eskais-mockup</Code> teaches the loop; the CLI it runs is its own item, run with Bun 1.4 or newer:{" "}
+          <Code>eskais-mockup</Code> teaches the loop. The CLI it runs is <Code>npm i -D eskais-mockup</Code>, for any
+          shadcn project, or its own registry item, run with Bun 1.4 or newer:{" "}
           <Code>npx shadcn@latest add @eskais/eskais-mockup-cli</Code> puts it in{" "}
           <Code>.agents/tools/eskais-mockup</Code>. See <A to="/docs/mockups#install">Mockups</A>.
         </AlertDescription>

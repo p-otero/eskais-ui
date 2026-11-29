@@ -39,6 +39,8 @@ Eskais UI is a shadcn-style registry of React components built on Vercel UI SDK 
 
 The mockup CLI ships the same way as `eskais-mockup-cli`: every file of `packages/mockup/src` lands in `~/.agents/tools/eskais-mockup/`, and consumers run `bun .agents/tools/eskais-mockup/cli.ts`. shadcn copies a `registry:file` as it is, without rewriting imports, so those files import only `node:*` and each other by relative path, and find their assets beside themselves. `src/version.ts` holds the release for `--version`: `bun run registry:build` writes it from `package.json`, and the `version` script reruns the build on `bun pm version`. `test/registry-mockup-cli.test.ts` checks the item, and runs the copy in `public/r` from another folder.
 
+The same source is the npm package `eskais-mockup` (`packages/mockup`). What differs between the two is an `Engine` (`src/engine.ts`): `src/bun-engine.ts` for the copied source, `npm/node-engine.ts` for npm, which bundles with Rolldown (pinned, its one dependency: no install script, which pnpm 12 would refuse) and type-checks with the project's TypeScript. Only `npm/` may import a package, and a change to one engine goes to both. `packages/mockup/build.mjs` writes `dist/`, which isn't committed; `packages/mockup/LICENSE` is a copy that a test compares. The version is the library's: `registry:build` writes it into `src/version.ts` and `packages/mockup/package.json`. `node tooling/mockup-package-check.mjs <npm|pnpm|yarn|bun>` installs the packed tarball into clean projects and runs every command; CI does it with npm and pnpm on Linux and Windows. Publishing a GitHub release runs `.github/workflows/npm.yml`: it checks the tag against the version, skips a version npm already has, tests the packed tarball and publishes it with provenance, with the `NPM_TOKEN` secret in that step only. To retry, run the workflow from the release's tag.
+
 ## Spacing
 
 Spacing is chosen by role. The values change with the density (compact is tighter, see "Density and radius"), so never hand-pick a number.
@@ -332,6 +334,7 @@ The `lint-rules` item ships consumers the `react` and `ui-tailwind` presets with
 | Dialog matrix  | `node tooling/dialog-mobile-check.mjs`: every device and viewport model, by hand       |
 | Diff benchmark | `node tooling/diff-bench.mjs [--cpu=1,4]`; `--ci` runs in `test:browser`               |
 | 3D posters     | `node tooling/three-posters.mjs` after `bun run build:showcase`: the loading posters   |
+| Mockup package | `node tooling/mockup-package-check.mjs npm` (or `pnpm`, `yarn`, `bun`)                 |
 | Perf budgets   | `bun run perf:ci`: renders, forced layouts, layers, gzip per item                      |
 | Web Vitals     | `bun run perf:vitals`: TTFB, FCP, LCP, CLS, INP on cold loads (showcase blocks, site)  |
 | Perf benchmark | `bun run perf`: key-to-paint, held keys, overlays, mount; see `tooling/perf/README.md` |
