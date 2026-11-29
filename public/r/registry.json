@@ -71,7 +71,7 @@
       "name": "locale",
       "type": "registry:lib",
       "title": "Locale",
-      "description": "useLocale(locale?): the locale components format numbers and dates in, an explicit locale or else the page's <html lang>, followed as it changes and skipped on the server and first render so hydration matches.",
+      "description": "useLocale(locale?): the locale components format numbers and dates in, an explicit locale or else the page's <html lang>, followed as it changes and skipped on the server and first render so hydration matches. useTimeZone(timeZone?) does the same for the time zone, with UTC until hydrated.",
       "files": [
         {
           "path": "registry/lib/locale.ts",
@@ -3126,6 +3126,7 @@
         "@eskais/theme",
         "@eskais/agent-task-types",
         "@eskais/relative-time",
+        "@eskais/locale",
         "@eskais/button",
         "@eskais/popover",
         "@eskais/collapsible",

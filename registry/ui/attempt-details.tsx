@@ -6,6 +6,7 @@ import { AppWindowIcon } from "lucide-react"
 import type { AgentAvatars } from "@/components/ui/agent-avatar"
 import { AgentBadge } from "@/components/ui/agent-badge"
 import { agentDiffers, effectiveAgent, type AgentRef, type AttemptView, type ThreadRef } from "@/lib/agent-task-types"
+import { useTimeZone } from "@/lib/locale"
 import { formatInstant, toISO } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -180,7 +181,8 @@ interface AttemptBlockerProps {
   className?: string
 }
 
-function AttemptBlocker({ blocker, labels, locale, timeZone, className }: AttemptBlockerProps) {
+function AttemptBlocker({ blocker, labels, locale, timeZone: timeZoneProp, className }: AttemptBlockerProps) {
+  const timeZone = useTimeZone(timeZoneProp)
   return (
     <div
       data-slot="attempt-blocker"
