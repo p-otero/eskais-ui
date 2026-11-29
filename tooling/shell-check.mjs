@@ -813,6 +813,124 @@ async function checkFill(page, width) {
   )
 }
 
+async function checkFillScroll(page) {
+  await shellBlock(page, 1100, "light", "&main=fill")
+  const state = await page.evaluate(async () => {
+    const main = document.querySelector('[data-slot="shell-main"]')
+    const tall = document.createElement("div")
+    tall.style.cssText = "flex-shrink:0;height:3000px"
+    const button = document.createElement("button")
+    button.textContent = "Far below"
+    main.append(tall, button)
+    await new Promise((done) => setTimeout(done, 200))
+    button.focus()
+    await new Promise((done) => setTimeout(done, 200))
+    const box = button.getBoundingClientRect()
+    const view = main.getBoundingClientRect()
+    const bar = main.parentElement.querySelector('[data-slot="scroll-area-scrollbar"][data-orientation="vertical"]')
+    return {
+      scrolled: main.scrollTop > 0,
+      seen: box.top >= view.top && box.bottom <= view.bottom,
+      drawn: getComputedStyle(bar).display !== "none",
+      native: getComputedStyle(main).scrollbarWidth,
+      page: document.documentElement.scrollHeight - innerHeight,
+    }
+  })
+  check(
+    "Shell main=fill: a taller page scrolls in its ScrollArea, and focus scrolls it",
+    state.scrolled && state.seen && state.drawn && state.native === "none" && state.page <= 0,
+    JSON.stringify(state),
+  )
+}
+
+async function checkFloatingNav(page) {
+  const origin = new URL(page.url()).origin
+  const nav = page.getByRole("navigation", { name: "Primary" })
+  const open = async (width, query) => {
+    await page.setViewportSize({ width, height: 640 })
+    await page.goto(`${origin}/?demo=mobile-nav-floating&${query}`)
+    await nav.waitFor()
+    await page.evaluate(() => document.fonts.ready)
+  }
+  for (const [width, query] of [
+    [320, "action"],
+    [320, "overflow"],
+    [390, "action&overflow"],
+    [390, "items=3"],
+  ]) {
+    await open(width, query)
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(150)
+    const state = await nav.evaluate((element) => {
+      const bar = element.getBoundingClientRect()
+      const pill = element.querySelector('[data-slot="mobile-nav-pill"]').getBoundingClientRect()
+      const last = document.querySelector('[data-testid="last-line"]').getBoundingClientRect()
+      const content = document.querySelector('[data-testid="page"]')
+      const beside = document.elementFromPoint(pill.left + pill.width / 2, pill.bottom + 8)
+      return {
+        offset: Number.parseFloat(getComputedStyle(content).marginBottom) - bar.height,
+        room: pill.top - last.bottom,
+        below: innerHeight - pill.bottom,
+        passes: !element.contains(beside),
+        sideways: document.documentElement.scrollWidth - innerWidth,
+        spilled: [...element.querySelectorAll('[data-slot="mobile-nav-label"]')]
+          .filter((label) => {
+            const slot = label.parentElement.getBoundingClientRect()
+            const box = label.getBoundingClientRect()
+            return box.left < slot.left - 0.5 || box.right > slot.right + 0.5 || box.height > 15
+          })
+          .map((label) => label.textContent),
+      }
+    })
+    check(
+      `Floating MobileNav ${width}px ${query}: --mobile-nav-offset is its height, the last line clears the pill, presses pass below it`,
+      state.offset === 0 && state.room >= 8 && state.below >= 16 && state.passes && state.sideways <= 0,
+      JSON.stringify(state),
+    )
+    check(
+      `Floating MobileNav ${width}px ${query}: every label on one line, in its slot`,
+      state.spilled.length === 0,
+      state.spilled.join(", "),
+    )
+  }
+  await open(390, "action")
+  const slide = () =>
+    nav.evaluate((element) => {
+      const indicator = element.querySelector('[data-slot="mobile-nav-indicator"]').getBoundingClientRect()
+      const current = element.querySelector('[aria-current="page"]').getBoundingClientRect()
+      return Math.round(Math.abs(indicator.left - current.left) + Math.abs(indicator.width - current.width))
+    })
+  for (const dir of ["ltr", "rtl"]) {
+    await page.evaluate((value) => document.documentElement.setAttribute("dir", value), dir)
+    for (const name of ["Usage", "Home"]) {
+      await nav.getByRole("link", { name }).click()
+      await page.waitForTimeout(400)
+      const off = await slide()
+      check(`Floating MobileNav ${dir}: the indicator slides to ${name}`, off <= 1, `${off}px off`)
+    }
+    if (dir === "rtl") await shot(page, "mobile-nav-floating-rtl.png")
+  }
+  await page.evaluate(() => document.documentElement.removeAttribute("dir"))
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await nav.getByRole("link", { name: "Agents" }).click()
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  const still = await slide()
+  check("Floating MobileNav: no slide under reduced motion", still <= 1, `${still}px off`)
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await nav.getByRole("button", { name: "Search" }).click()
+  await page.getByText("Searches: 1").waitFor()
+  await open(390, "overflow")
+  await nav.getByRole("button", { name: "More" }).click()
+  await page.waitForTimeout(400)
+  const more = await nav.evaluate((element) => {
+    const indicator = element.querySelector('[data-slot="mobile-nav-indicator"]').getBoundingClientRect()
+    const trigger = element.querySelector("button[aria-expanded=true]").getBoundingClientRect()
+    return Math.round(Math.abs(indicator.left - trigger.left))
+  })
+  check("Floating MobileNav: the indicator moves to More while it is open", more <= 1, `${more}px off`)
+  await axeClean(page, "Floating MobileNav, More open")
+}
+
 async function checkPaletteReopen(page) {
   await page.setViewportSize({ width: 1024, height: 700 })
   await page.goto(`${new URL(page.url()).origin}/?demo=palette-reopen-check`)
@@ -1108,6 +1226,8 @@ await withShowcase(async (page) => {
   await checkDescriptionList(page)
   await checkGauges(page)
   await checkMobileNav(page)
+  await checkFloatingNav(page)
+  await checkFillScroll(page)
   await checkFieldPlacement(page)
   await checkSegments(page)
   await checkThemeAxes(page)

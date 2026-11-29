@@ -657,6 +657,15 @@
           "--control-glass-rim": "0 0 #0000",
           "--control-glass-sheen": "none"
         },
+        "[data-elevation=\"flat\"] [data-material]": {
+          "--floating-shadow": "0 0 #0000",
+          "--floating-backdrop": "none",
+          "--floating-opacity": "100%",
+          "--glass-sheen": "none",
+          "--control-glass-opacity": "100%",
+          "--control-glass-rim": "0 0 #0000",
+          "--control-glass-sheen": "none"
+        },
         "[data-elevation=\"flat\"][data-theme]": {
           "--floating-shadow": "0 0 #0000",
           "--floating-backdrop": "none",
@@ -676,6 +685,10 @@
               "--floating-opacity": "100% !important",
               "--control-glass-opacity": "100% !important"
             },
+            "[data-material]": {
+              "--floating-opacity": "100% !important",
+              "--control-glass-opacity": "100% !important"
+            },
             "[data-elevation]": {
               "--floating-opacity": "100% !important",
               "--control-glass-opacity": "100% !important"
@@ -689,6 +702,11 @@
             "--control-glass-opacity": "100% !important"
           },
           "[data-theme]": {
+            "--floating-opacity": "100% !important",
+            "--floating-backdrop": "none !important",
+            "--control-glass-opacity": "100% !important"
+          },
+          "[data-material]": {
             "--floating-opacity": "100% !important",
             "--floating-backdrop": "none !important",
             "--control-glass-opacity": "100% !important"
@@ -1416,6 +1434,26 @@
           "--control-track-edge": "var(--control-edge)",
           "--control-glass-edge": "var(--control-edge)"
         },
+        "[data-material=\"liquid\"]": {
+          "--glass-opacity": "40%",
+          "--glass-blur": "12px",
+          "--glass-saturation": "1.9",
+          "--glass-rim": "inset 1px 1.5px 0 -0.5px var(--glass-rim-light), inset -1px -1px 0 -0.5px var(--glass-rim-glow), inset 0 -0.75rem 1.25rem -1rem var(--glass-rim-glow)",
+          "--glass-specular": "radial-gradient(120% 90% at 18% 0%, var(--glass-highlight), oklch(1 0 0 / 0) 55%)",
+          "--glass-sheen": "radial-gradient(90% 60% at 12% 0%, var(--glass-sheen-highlight), oklch(1 0 0 / 0) 60%)",
+          "--surface-backdrop": "blur(var(--glass-blur)) saturate(var(--glass-saturation))",
+          "--surface-shadow": "var(--glass-rim), 0 10px 32px -12px oklch(0 0 0 / 0.22)",
+          "--floating-border": "var(--glass-edge)",
+          "--floating-opacity": "min(100%, var(--glass-opacity) + var(--glass-floating-lift))",
+          "--floating-backdrop": "blur(calc(var(--glass-blur) * 0.75)) saturate(var(--glass-saturation))",
+          "--floating-shadow": "var(--glass-rim), 0 4px 12px -4px oklch(0 0 0 / 0.12), 0 24px 56px -16px oklch(0 0 0 / 0.35)",
+          "--control-glass-opacity": "45%",
+          "--control-glass-rim": "var(--glass-rim), 0 1px 2px oklch(0 0 0 / 0.08), 0 4px 10px -4px oklch(0 0 0 / 0.16)",
+          "--control-glass-sheen": "var(--glass-specular)",
+          "--control-edge": "color-mix(in oklab, var(--input-strong) 65%, var(--foreground))",
+          "--control-track-edge": "var(--control-edge)",
+          "--control-glass-edge": "var(--control-edge)"
+        },
         "[data-theme=\"liquid\"]:not([data-radius])": {
           "--control-radius": "9999px",
           "--surface-radius": "1.5rem",
@@ -1427,15 +1465,25 @@
         "[data-theme=\"liquid\"]:where(:root:has(#eskais-liquid-lens))": {
           "--floating-backdrop": "url(\"#eskais-liquid-lens\") blur(calc(var(--glass-blur) * 0.75)) saturate(var(--glass-saturation))"
         },
+        ":where(:root:has(#eskais-liquid-lens)) [data-material=\"liquid\"]": {
+          "--floating-backdrop": "url(\"#eskais-liquid-lens\") blur(calc(var(--glass-blur) * 0.75)) saturate(var(--glass-saturation))"
+        },
         "@supports not (backdrop-filter: blur(1px))": {
           "@supports not (-webkit-backdrop-filter: blur(1px))": {
             "[data-theme=\"liquid\"]": {
+              "--glass-opacity": "100% !important"
+            },
+            "[data-material=\"liquid\"]": {
               "--glass-opacity": "100% !important"
             }
           }
         },
         "@media (prefers-reduced-transparency: reduce)": {
           "[data-theme=\"liquid\"]": {
+            "--glass-opacity": "100% !important",
+            "--surface-backdrop": "none !important"
+          },
+          "[data-material=\"liquid\"]": {
             "--glass-opacity": "100% !important",
             "--surface-backdrop": "none !important"
           }
@@ -1447,7 +1495,7 @@
       "type": "registry:ui",
       "title": "Liquid Lens",
       "description": "The SVG displacement filter that data-theme=\"liquid\" refracts floating UI through, rendered only where backdrop-filter can use it.",
-      "docs": "Render `<LiquidLens />` once, anywhere in the page. In Chromium it adds a hidden SVG filter with the id `eskais-liquid-lens`, and the liquid theme adds it to `--floating-backdrop`; elsewhere it renders nothing and the theme keeps blur and saturation. `refraction` is how far the edges shift what's behind, as a fraction of the element's size.",
+      "docs": "Render `<LiquidLens />` anywhere in the page; however many are mounted (a floating `MobileNav` has its own), the page gets one. In Chromium it adds a hidden SVG filter with the id `eskais-liquid-lens`, and the liquid theme and `data-material=\"liquid\"` add it to `--floating-backdrop`; elsewhere it renders nothing and the theme keeps blur and saturation. `refraction` is how far the edges shift what's behind, as a fraction of the element's size.",
       "registryDependencies": [
         "@eskais/narrow",
         "@eskais/theme-liquid"
@@ -8207,8 +8255,8 @@
       "name": "mobile-nav",
       "type": "registry:ui",
       "title": "Mobile Nav",
-      "description": "A bottom tab bar for narrow screens: a named navigation of up to five links with the icon above the label, aria-current on the current page, an optional badge, and More, which opens the rest above the bar. Fixed to the bottom above the safe area, 56px targets, hidden above narrow: unless `always`. Glass gives it a translucent chrome fill.",
-      "docs": "Pair it with a `Sidebar`: the sidebar on wide screens, this bar on narrow ones. `<Sidebar className=\"narrow:hidden\" …/><PageLayout as=\"main\" className=\"narrow:mb-(--mobile-nav-offset)\">…</PageLayout><MobileNav label=\"Main\" items={[{ label: \"Home\", href: \"/\", icon: <HomeIcon />, current: true }, …]} overflow={[…]} />`. The page keeps `--mobile-nav-offset` (the bar's `--mobile-nav-height`, 3.5rem, plus the bottom safe area) clear so nothing hides under it; add `viewport-fit=cover` to the viewport meta for the safe area to apply. Past five items, or with `overflow`, the fifth slot is More (`moreLabel`, English by default, and `moreIcon`). `renderLink` or `render` per item takes your router's link. It never uses viewport units. A `MobileActionBar` finds it and sits above it.",
+      "description": "A bottom tab bar for narrow screens: a named navigation of up to five links with the icon above the label, aria-current on the current page, an optional badge, and More, which opens the rest above the bar. Fixed to the bottom above the safe area, 56px targets, hidden above narrow: unless `always`. Glass gives it a translucent chrome fill. Floating, it is an inset pill of liquid glass in any theme, with a sliding selected indicator and an optional round action.",
+      "docs": "Pair it with a `Sidebar`: the sidebar on wide screens, this bar on narrow ones. `<Sidebar className=\"narrow:hidden\" …/><PageLayout as=\"main\" className=\"narrow:mb-(--mobile-nav-offset)\">…</PageLayout><MobileNav label=\"Main\" items={[{ label: \"Home\", href: \"/\", icon: <HomeIcon />, current: true }, …]} overflow={[…]} />`. The page keeps `--mobile-nav-offset` (the bar's `--mobile-nav-height`, 3.5rem, plus the bottom safe area) clear so nothing hides under it; add `viewport-fit=cover` to the viewport meta for the safe area to apply. Past five items, or with `overflow`, the fifth slot is More (`moreLabel`, English by default, and `moreIcon`). `renderLink` or `render` per item takes your router's link. `variant=\"floating\"` makes it an inset pill above the home indicator: a sliding indicator marks the current slot (it jumps under reduced motion), five routes keep their place beside More (four with an `action`), and `action={{ label: \"Search\", icon, onClick }}` (or `href`) adds a round button or link after it. Its `material` is `\"liquid\"` by default, glass in any theme (`data-material=\"liquid\"` scopes the liquid tokens of `theme-liquid` to it, and it mounts the page's `LiquidLens`), or `\"surface\"`, the theme's own floating surface. The page's `--mobile-nav-offset` is then the space above the pill, the pill and the space below it: the nav is exactly that tall, and what is beside the pill can be pressed. Short labels read best with five routes and an action on a 320px screen. It never uses viewport units. A `MobileActionBar` finds it and sits above it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -8217,6 +8265,9 @@
       "registryDependencies": [
         "@eskais/utils",
         "@eskais/theme",
+        "@eskais/button",
+        "@eskais/button-link",
+        "@eskais/liquid-lens",
         "@eskais/navigation-menu",
         "@eskais/mobile-nav-height"
       ],
@@ -10262,6 +10313,7 @@
         "@eskais/link",
         "@eskais/command",
         "@eskais/mobile-nav",
+        "@eskais/scroll-area",
         "@eskais/sidebar",
         "@eskais/skip-link",
         "@eskais/topbar"
@@ -10284,11 +10336,15 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/shell-main.tsx",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/shell.tsx",
           "type": "registry:ui"
         }
       ],
-      "docs": "`<Shell routes={routes} groups={[{ id: \"main\", label: \"Workspace\" }, { id: \"legacy\", label: \"Legacy\", tone: \"muted\" }]} currentHref={pathname} onNavigate={(href) => router.push(href)} brand={<Logo />} actions={<UserMenu />} storageKey=\"app-sidebar\">{page}</Shell>`, with `routes` of `{ id, label, href, icon?, group?, mobile?, placements?, keywords?, badge? }` (extend the type with your own fields: `onNavigate` gets your route back). `currentHref` is an href or a matcher `(href) => pathname.startsWith(href)` (the longest match wins); it sets `aria-current=\"page\"` and the primary fill in the sidebar, the bottom bar and the palette. Without `onNavigate` routes are plain links that fast links follow on press, and `#/route` hrefs work with a hash router. Routes flagged `mobile: true` (up to four) fill the bottom bar on narrow screens and More opens the rest; `mobile: { order: 1 }` orders the bar apart from the sidebar (by `order`, then list position; `true` is order 0); `placements` (`\"sidebar\"`, `\"mobile\"`, `\"more\"`, `\"palette\"`, all by default) limits where a route shows, and decides over `mobile`: without `\"mobile\"` it stays out of the bar, and listing it puts the route in the bar; the bar is sticky at the end of the shell, so the page always ends above it. Translate every string with `labels` (`skipToContent`, `sidebar`, `mobileNav`, `goTo`, `more`, `openSearch`, `search`, `empty`…). Add palette commands with `commandGroups` (CommandGroups) and run them with `onCommand`. `searchFooter` goes at the bottom of the palette, for key hints in your language. The palette's Go to commands are links to the routes' hrefs (Ctrl/Cmd+click opens a new tab); following one closes the palette and goes through `onNavigate`. Each open of the palette starts with an empty search and one Escape closes it; `searchQuery`/`onSearchQueryChange` control the search and `defaultSearchQuery` starts each open. `sidebarShortcut=\"mod+b\"` (opt-in) toggles the sidebar, or opens its drawer on narrow screens. `useShellSidebar()` inside the Shell returns its `useSidebarState()` result (`collapsed`, `setCollapsed`, `controller`); to hold it outside, call `useSidebarState({ storageKey })` yourself and pass it as `sidebar`. `sidebarHeader` and `sidebarFooter` go above and below the sidebar's routes. `sidebarDensity=\"compact\"` makes only the sidebar compact; `<main>` keeps the page's density. `sidebarGroupGap` and `sidebarGroupHeaderHeight` pass the Sidebar's `groupGap` and `groupHeaderHeight`. `main=\"fill\"` (or a route's `main: \"fill\"` while it is current) gives `<main>` the height left under the topbar and above the bottom bar, so a `DocumentWorkspace` or any `h-full` page fills it and scrolls inside; no wrapper sized with `--shell-column-height`. Put pages in `PageLayout` (not `as=\"main\"`: the shell owns `<main id=\"main\">`). Inside a pane, set `--shell-height` in `style` to the pane's height and pass `as=\"div\"` if the page already has its `<main>`."
+      "docs": "`<Shell routes={routes} groups={[{ id: \"main\", label: \"Workspace\" }, { id: \"legacy\", label: \"Legacy\", tone: \"muted\" }]} currentHref={pathname} onNavigate={(href) => router.push(href)} brand={<Logo />} actions={<UserMenu />} storageKey=\"app-sidebar\">{page}</Shell>`, with `routes` of `{ id, label, href, icon?, group?, mobile?, placements?, keywords?, badge? }` (extend the type with your own fields: `onNavigate` gets your route back). `currentHref` is an href or a matcher `(href) => pathname.startsWith(href)` (the longest match wins); it sets `aria-current=\"page\"` and the primary fill in the sidebar, the bottom bar and the palette. Without `onNavigate` routes are plain links that fast links follow on press, and `#/route` hrefs work with a hash router. Routes flagged `mobile: true` (up to four) fill the bottom bar on narrow screens and More opens the rest; `mobile: { order: 1 }` orders the bar apart from the sidebar (by `order`, then list position; `true` is order 0); `placements` (`\"sidebar\"`, `\"mobile\"`, `\"more\"`, `\"palette\"`, all by default) limits where a route shows, and decides over `mobile`: without `\"mobile\"` it stays out of the bar, and listing it puts the route in the bar; the bar is sticky at the end of the shell, so the page always ends above it. Translate every string with `labels` (`skipToContent`, `sidebar`, `mobileNav`, `goTo`, `more`, `openSearch`, `search`, `empty`…). Add palette commands with `commandGroups` (CommandGroups) and run them with `onCommand`. `searchFooter` goes at the bottom of the palette, for key hints in your language. The palette's Go to commands are links to the routes' hrefs (Ctrl/Cmd+click opens a new tab); following one closes the palette and goes through `onNavigate`. Each open of the palette starts with an empty search and one Escape closes it; `searchQuery`/`onSearchQueryChange` control the search and `defaultSearchQuery` starts each open. `sidebarShortcut=\"mod+b\"` (opt-in) toggles the sidebar, or opens its drawer on narrow screens. `useShellSidebar()` inside the Shell returns its `useSidebarState()` result (`collapsed`, `setCollapsed`, `controller`); to hold it outside, call `useSidebarState({ storageKey })` yourself and pass it as `sidebar`. `sidebarHeader` and `sidebarFooter` go above and below the sidebar's routes. `sidebarDensity=\"compact\"` makes only the sidebar compact; `<main>` keeps the page's density. `sidebarGroupGap` and `sidebarGroupHeaderHeight` pass the Sidebar's `groupGap` and `groupHeaderHeight`. `main=\"fill\"` (or a route's `main: \"fill\"` while it is current) gives `<main>` the height left under the topbar and above the bottom bar, so a `DocumentWorkspace` or any `h-full` page fills it and scrolls inside; no wrapper sized with `--shell-column-height`. A taller page scrolls in a `ScrollArea`. Put pages in `PageLayout` (not `as=\"main\"`: the shell owns `<main id=\"main\">`). Inside a pane, let the pane scroll in a `ScrollArea` (its scrollbar takes `className=\"z-sticky\"` to stay above the topbar and `data-agent-hidden=\"\"`), set `--shell-height` in `style` to the pane's height and pass `as=\"div\"` if the page already has its `<main>`."
     },
     {
       "name": "landing-page",

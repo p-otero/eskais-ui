@@ -18,6 +18,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { Field, FieldLabel } from "@/components/ui/field"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 
 type Mode = "state" | "hash" | "links"
@@ -94,74 +95,77 @@ export default function ShellDemo() {
           <SegmentedControlItem value="links">Plain links</SegmentedControlItem>
         </SegmentedControl>
       </Field>
-      <div id="shell-demo" className="h-144 w-full overflow-y-auto rounded-surface border bg-background">
-        <Shell
-          as="div"
-          style={pane}
-          routes={routes}
-          groups={groups}
-          currentHref={hrefFor(mode, current.path)}
-          onNavigate={mode === "state" ? onNavigate : undefined}
-          mainId="shell-demo-main"
-          searchShortcut={false}
-          brand={<span className="text-title-sm narrow:sr-only">Acme</span>}
-          searchFooter={
-            <>
-              <span className="inline-flex items-center gap-inline">
-                <Kbd>↑</Kbd>
-                <Kbd>↓</Kbd>
-                navigate
-              </span>
-              <span className="inline-flex items-center gap-inline">
-                <Kbd>Esc</Kbd>
-                close
-              </span>
-            </>
-          }
-          sidebarHeader={<p className="truncate px-inset-item text-caption text-muted-foreground">Acme workspace</p>}
-          actions={
-            <Button variant="ghost" size="icon" aria-label="Notifications (example)">
-              <BellIcon />
-            </Button>
-          }
-          labels={{
-            skipToContent: "Skip to the example's content",
-            sidebar: "Example app",
-            mobileNav: "Example app, bottom bar",
-            openSearch: "Search the example",
-            searchPlaceholder: "Pages and commands",
-            openNavigation: "Open the example's navigation",
-            closeNavigation: "Close the example's navigation",
-            collapseSidebar: "Collapse the example's sidebar",
-            expandSidebar: "Expand the example's sidebar",
-          }}
-        >
-          <PageLayout
-            width="dense"
-            header={
-              <PageHeader
-                headingLevel={3}
-                eyebrow={mode === "state" ? "onNavigate" : mode === "hash" ? "Hash router" : "Plain links"}
-                title={current.label}
-                description={`Everything in ${current.label.toLowerCase()}, as of this morning.`}
-              />
+      <ScrollArea id="shell-demo" className="h-144 w-full rounded-surface border bg-background">
+        <ScrollAreaViewport>
+          <Shell
+            as="div"
+            style={pane}
+            routes={routes}
+            groups={groups}
+            currentHref={hrefFor(mode, current.path)}
+            onNavigate={mode === "state" ? onNavigate : undefined}
+            mainId="shell-demo-main"
+            searchShortcut={false}
+            brand={<span className="text-title-sm narrow:sr-only">Acme</span>}
+            searchFooter={
+              <>
+                <span className="inline-flex items-center gap-inline">
+                  <Kbd>↑</Kbd>
+                  <Kbd>↓</Kbd>
+                  navigate
+                </span>
+                <span className="inline-flex items-center gap-inline">
+                  <Kbd>Esc</Kbd>
+                  close
+                </span>
+              </>
             }
+            sidebarHeader={<p className="truncate px-inset-item text-caption text-muted-foreground">Acme workspace</p>}
+            actions={
+              <Button variant="ghost" size="icon" aria-label="Notifications (example)">
+                <BellIcon />
+              </Button>
+            }
+            labels={{
+              skipToContent: "Skip to the example's content",
+              sidebar: "Example app",
+              mobileNav: "Example app, bottom bar",
+              openSearch: "Search the example",
+              searchPlaceholder: "Pages and commands",
+              openNavigation: "Open the example's navigation",
+              closeNavigation: "Close the example's navigation",
+              collapseSidebar: "Collapse the example's sidebar",
+              expandSidebar: "Expand the example's sidebar",
+            }}
           >
-            <div className="flex flex-col gap-section">
-              {["Design review", "Quarterly plan", "Hiring loop", "Launch checklist", "Support rota", "Budget"].map(
-                (title) => (
-                  <Card key={title}>
-                    <CardHeader>
-                      <CardTitle headingLevel={4}>{title}</CardTitle>
-                      <CardDescription>Updated 2 hours ago by Ada.</CardDescription>
-                    </CardHeader>
-                  </Card>
-                ),
-              )}
-            </div>
-          </PageLayout>
-        </Shell>
-      </div>
+            <PageLayout
+              width="dense"
+              header={
+                <PageHeader
+                  headingLevel={3}
+                  eyebrow={mode === "state" ? "onNavigate" : mode === "hash" ? "Hash router" : "Plain links"}
+                  title={current.label}
+                  description={`Everything in ${current.label.toLowerCase()}, as of this morning.`}
+                />
+              }
+            >
+              <div className="flex flex-col gap-section">
+                {["Design review", "Quarterly plan", "Hiring loop", "Launch checklist", "Support rota", "Budget"].map(
+                  (title) => (
+                    <Card key={title}>
+                      <CardHeader>
+                        <CardTitle headingLevel={4}>{title}</CardTitle>
+                        <CardDescription>Updated 2 hours ago by Ada.</CardDescription>
+                      </CardHeader>
+                    </Card>
+                  ),
+                )}
+              </div>
+            </PageLayout>
+          </Shell>
+        </ScrollAreaViewport>
+        <ScrollAreaScrollbar data-agent-hidden="" className="z-sticky" />
+      </ScrollArea>
     </div>
   )
 }

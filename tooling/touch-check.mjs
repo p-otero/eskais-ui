@@ -197,6 +197,26 @@ await withShowcase(async (page) => {
   await rendered(touch)
   await checkDialogFields(touch, "dialogs", matrixTriggers)
 
+  for (const width of [320, 390]) {
+    await touch.setViewportSize({ width, height: 844 })
+    for (const query of ["action", "overflow", "action&overflow"]) {
+      await touch.goto(new URL(`?demo=mobile-nav-floating&${query}`, page.url()).href)
+      await rendered(touch)
+      const targets = await touch.evaluate(() =>
+        [...document.querySelectorAll("[data-mobile-nav] a, [data-mobile-nav] button")]
+          .filter((element) => element.checkVisibility() && element.getBoundingClientRect().width > 0)
+          .map((element) => ({ name: element.textContent, box: element.getBoundingClientRect() }))
+          .map(({ name, box }) => ({ name, width: box.width, height: box.height })),
+      )
+      const small = targets.filter((target) => target.width < 44 || target.height < 44)
+      check(
+        `phone ${width}px, floating MobileNav ${query}: ${targets.length} targets are at least 44px`,
+        targets.length >= 6 && small.length === 0,
+        small.map((target) => `${target.name} ${target.width}×${target.height}`).join(", "),
+      )
+    }
+  }
+
   const viewport = await touch.evaluate(() => document.querySelector("meta[name=viewport]")?.getAttribute("content"))
   check(
     "the viewport meta allows pinch-zoom",

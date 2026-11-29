@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge"
 import type { DataTableColumn } from "@/components/ui/data-table"
 import { ListItem } from "@/components/ui/list-item"
 import { PageHeader } from "@/components/ui/page-header"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { ServerDataTable, type ServerDataTableFilterUi } from "@/components/ui/server-data-table"
 import { ServerList } from "@/components/ui/server-list"
 import { hashUrlState } from "@/lib/url-state"
@@ -48,6 +49,20 @@ function ServerListCheck({ source }: { source: ReturnType<typeof taskSource> }) 
   )
 }
 
+function ServerListInScrollArea({ source }: { source: ReturnType<typeof taskSource> }) {
+  return (
+    <main data-testid="list-page" className="p-section">
+      <h1 className="text-title">Tasks</h1>
+      <ScrollArea data-testid="list-scroll" className="h-96 w-full max-w-xl">
+        <ScrollAreaViewport>
+          <ServerListCheck source={source} />
+        </ScrollAreaViewport>
+        <ScrollAreaScrollbar data-agent-hidden="" />
+      </ScrollArea>
+    </main>
+  )
+}
+
 function ServerDataCheck() {
   const params = new URLSearchParams(location.search)
   const list = params.get("ui") === "list"
@@ -55,6 +70,7 @@ function ServerDataCheck() {
   const delay = Number(params.get("delay") ?? "500")
   const [source] = useState(() => taskSource({ key: ["check", ui], delay }))
   const [urlState] = useState(() => hashUrlState())
+  if (params.get("ui") === "scroll-area") return <ServerListInScrollArea source={source} />
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-section p-section narrow:p-group">
       <PageHeader title="Tasks" description="Every task across the workspace, filtered and paged on the server." />

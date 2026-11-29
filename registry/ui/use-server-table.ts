@@ -16,17 +16,20 @@ function useDelayedFlag(active: boolean, episode: string, delay = 400) {
   return active && ready === episode
 }
 
+// Spec: rootMargin reaches past the window only; scrollMargin reaches past the scroll area the list is in.
+const reach: IntersectionObserverInit & { scrollMargin: string } = {
+  rootMargin: "200px 0px",
+  scrollMargin: "200px 0px",
+}
+
 /** A ref for an element at the end of a list: `onReach` runs whenever it scrolls into view. */
 function useReachEnd(onReach: () => unknown, enabled: boolean) {
   return useCallback(
     (node: HTMLElement | null) => {
       if (!node || !enabled || typeof IntersectionObserver === "undefined") return undefined
-      const observer = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) void onReach()
-        },
-        { rootMargin: "200px 0px" },
-      )
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void onReach()
+      }, reach)
       observer.observe(node)
       return () => observer.disconnect()
     },

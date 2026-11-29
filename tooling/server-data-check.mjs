@@ -89,7 +89,57 @@ async function settle(page) {
   })
 }
 
+async function checkListInScrollArea(page) {
+  await page.setViewportSize({ width: 800, height: 700 })
+  await page.goto(`${new URL(page.url()).origin}/?demo=server-data-check&ui=scroll-area&delay=50`)
+  const rows = page.locator("[data-slot=list-item]")
+  await rows.first().waitFor()
+  const footer = page.locator("[data-slot=server-list-footer] output")
+  const viewport = page.locator("[data-testid=list-scroll] [data-slot=scroll-area-viewport]")
+  const first = await footer.textContent()
+  check("ServerList in a ScrollArea: one page before any scroll", first?.startsWith("Showing 1–20 "), first)
+  const before = await viewport.evaluate((el) => {
+    el.scrollTop = el.scrollHeight - el.clientHeight - 150
+    return el.scrollTop
+  })
+  await footer.filter({ hasText: /^Showing 1–40 / }).waitFor()
+  check("ServerList in a ScrollArea: the next page loads 200px before its end", before > 0, `${before}px`)
+  for (let end = 60; end <= 320; end += 20) {
+    await viewport.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await footer.filter({ hasText: `Showing 1–${String(Math.min(end, 312))} ` }).waitFor()
+  }
+  const rendered = await rows.count()
+  check("ServerList in a ScrollArea: 312 rows virtualize", rendered > 0 && rendered < 120, `${rendered} rendered`)
+  await viewport.evaluate((el) => el.scrollTo(0, 0))
+  await page.waitForTimeout(200)
+  await rows.first().getByRole("button").first().focus()
+  for (let press = 0; press < 30; press++) await page.keyboard.press("ArrowDown")
+  await page.waitForTimeout(200)
+  const focus = await viewport.evaluate((el) => {
+    const row = document.activeElement.closest("[data-slot=list-item]")
+    const box = document.activeElement.getBoundingClientRect()
+    const view = el.getBoundingClientRect()
+    return {
+      id: row?.dataset.itemId ?? null,
+      inside: box.top >= view.top - 1 && box.bottom <= view.bottom + 1,
+      scrolled: Math.round(el.scrollTop),
+      page: Math.round(scrollY),
+    }
+  })
+  check(
+    "ServerList in a ScrollArea: arrow keys move to the 31st row, its control in view, and the page stays put",
+    focus.id === "T-031" && focus.inside && focus.scrolled > 0 && focus.page === 0,
+    JSON.stringify(focus),
+  )
+  const hidden = await viewport.evaluate((el) => ({
+    native: getComputedStyle(el).scrollbarWidth,
+    drawn: getComputedStyle(el.parentElement.querySelector("[data-slot=scroll-area-scrollbar]")).display,
+  }))
+  check("ServerList in a ScrollArea: Eskais draws the scrollbar", hidden.native === "none" && hidden.drawn !== "none")
+}
+
 await withShowcase(async (page) => {
+  await checkListInScrollArea(page)
   for (const { ui, hash } of uis) {
     for (const width of widths) {
       for (const scheme of schemes) {

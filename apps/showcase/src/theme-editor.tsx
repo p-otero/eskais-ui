@@ -21,6 +21,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack, SliderValue } from "@/components/ui/slider"
 import { StatusPill } from "@/components/ui/status-pill"
 
+import { SideScroll } from "./side-scroll"
 import { measure, useThemeMeasurements } from "./hooks/use-theme-measurements"
 import { themeGlassItemStrength, type Overrides, type ThemeEditorStore } from "./theme-editor-store"
 import { GlassControls } from "./theme-editor-glass"
@@ -163,7 +164,7 @@ function ThemeEditor<Theme extends string, Palette extends string>({
               <FieldLabel>Preset</FieldLabel>
               {customised && <Badge variant="outline">Custom</Badge>}
             </div>
-            <div className="-m-1 overflow-x-auto p-1">
+            <SideScroll>
               <SegmentedControl<Palette | typeof CUSTOM>
                 value={customised ? CUSTOM : palette}
                 onValueChange={(next) => {
@@ -179,7 +180,7 @@ function ThemeEditor<Theme extends string, Palette extends string>({
                   </SegmentedControlItem>
                 ))}
               </SegmentedControl>
-            </div>
+            </SideScroll>
           </Field>
           <SeedColor
             label="Brand colour"

@@ -1,6 +1,8 @@
 import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
+import { hydrateRoot, type Root } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { afterEach, expect, test, vi } from "vitest"
 
 import { Shell, useShellSidebar, type ShellRoute, type ShellRouteGroup, type ShellProps } from "@/components/ui/shell"
@@ -554,20 +556,47 @@ test("sidebarHeader goes above the sidebar's routes, also in the narrow drawer",
 test('main="fill" gives main the column height, and a route\'s main overrides it while current', async () => {
   const { rerender } = render(<TestShell />)
   await settle()
-  const main = screen.getByRole("main")
-  expect(main.getAttribute("data-main")).toBe("flow")
-  expect(main.className).not.toContain("h-(--shell-column-height)")
+  expect(screen.getByRole("main").getAttribute("data-main")).toBe("flow")
+  expect(screen.getByRole("main").closest("[data-slot=scroll-area]")).toBeNull()
 
   rerender(<TestShell main="fill" />)
+  const main = screen.getByRole("main")
+  const area = main.parentElement!
   expect(main.getAttribute("data-main")).toBe("fill")
-  expect(main.className).toContain("h-(--shell-column-height)")
-  expect(main.className).toContain("narrow:h-(--shell-column-height-above-bar)")
+  expect(main.style.overflow).toBe("auto")
+  expect(main.tabIndex).toBe(-1)
+  expect(area.dataset.slot).toBe("scroll-area")
+  expect(area.className).toContain("h-(--shell-column-height)")
+  expect(area.className).toContain("narrow:h-(--shell-column-height-above-bar)")
 
   const editorRoutes: Route[] = routes.map((route) => (route.id === "tasks" ? { ...route, main: "fill" } : route))
   rerender(<TestShell routes={editorRoutes} currentHref="/tasks" />)
   expect(main.getAttribute("data-main")).toBe("fill")
   rerender(<TestShell routes={editorRoutes} currentHref="/inbox" />)
   expect(main.getAttribute("data-main")).toBe("flow")
+  expect(main.className).toContain("overflow-visible!")
+  expect(area.className).not.toContain("h-(--shell-column-height)")
+  expect(main.isConnected).toBe(true)
+})
+
+test("a shell that fills main hydrates, and its scroll area stays out of agents' snapshot", async () => {
+  const shell = <TestShell main="fill" />
+  const container = document.createElement("div")
+  document.body.append(container)
+  container.innerHTML = renderToString(shell)
+  const errors: unknown[] = []
+  let root: Root | undefined
+  await act(async () => {
+    root = hydrateRoot(container, shell, { onRecoverableError: (error) => errors.push(error) })
+  })
+  await settle()
+  expect(errors).toEqual([])
+  const areas = createAgent()
+    .snapshot()
+    .filter((entry) => entry.component === "scroll-area" && entry.label !== "Main")
+  expect(areas).toEqual([])
+  await act(async () => root?.unmount())
+  container.remove()
 })
 
 test("searchFooter sits at the bottom of the palette, after the list; there is none by default", async () => {

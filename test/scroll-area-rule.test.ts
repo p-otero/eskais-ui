@@ -81,14 +81,18 @@ export { listClassName }`),
   ).toEqual([])
 })
 
-test("the repo runs it on the registry except scroll-area.tsx, and consumers get it as a warning", () => {
+test("the repo runs it on the registry except scroll-area.tsx and on every page a visitor sees; consumers get it as a warning", () => {
   const config = JSON.parse(readFileSync(".oxlintrc.json", "utf8")) as {
     overrides: { files: string[]; rules: Record<string, unknown> }[]
   }
   const on = config.overrides.filter((override) => override.rules["eskais/scroll-area"] === "error")
-  expect(on.flatMap((override) => override.files)).toContain("registry/**")
+  expect(on.flatMap((override) => override.files)).toEqual(["registry/**", "apps/**"])
   const off = config.overrides.filter((override) => override.rules["eskais/scroll-area"] === "off")
-  expect(off.flatMap((override) => override.files)).toEqual(["registry/ui/scroll-area.tsx"])
+  expect(off.flatMap((override) => override.files)).toEqual([
+    "registry/ui/scroll-area.tsx",
+    "apps/showcase/src/checks/**",
+    "apps/showcase/src/perf/**",
+  ])
   const consumer = JSON.parse(readFileSync("registry/rules/eskais-ui.oxlintrc.json", "utf8")) as {
     rules: Record<string, unknown>
   }

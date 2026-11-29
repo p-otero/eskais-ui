@@ -14,6 +14,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
 import { Section } from "../section"
+import { SideScroll } from "../side-scroll"
 
 const demoStatuses = ["pending", "error", "empty", "success", "refetching"] as const
 type DemoStatus = (typeof demoStatuses)[number]
@@ -155,16 +156,18 @@ function PageSection() {
       title="Page layout and header"
       description='PageLayout, PageHeader (eyebrow, tabs, actions that wrap below the title on narrow screens), Section (card, padding sm, dashed create tile) and DataState. PageLayout centers a dense, wide or full column; as="main" makes it the main landmark.'
     >
-      <Field className="max-w-full overflow-x-auto">
+      <Field className="max-w-full min-w-0">
         <FieldLabel>Data state</FieldLabel>
-        <SegmentedControl<DemoStatus> value={status} onValueChange={(next) => next && setStatus(next)}>
-          <SegmentedControlIndicator />
-          {demoStatuses.map((name) => (
-            <SegmentedControlItem key={name} value={name}>
-              {name.charAt(0).toUpperCase() + name.slice(1)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+        <SideScroll>
+          <SegmentedControl<DemoStatus> value={status} onValueChange={(next) => next && setStatus(next)}>
+            <SegmentedControlIndicator />
+            {demoStatuses.map((name) => (
+              <SegmentedControlItem key={name} value={name}>
+                {name.charAt(0).toUpperCase() + name.slice(1)}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </SideScroll>
       </Field>
       <div className="w-full overflow-hidden rounded-surface border bg-background">
         <PageDemo status={status} />

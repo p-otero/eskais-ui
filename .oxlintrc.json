@@ -166,7 +166,14 @@
     {
       "files": ["apps/**"],
       "rules": {
-        "eskais/no-inline-icons": "error"
+        "eskais/no-inline-icons": "error",
+        "eskais/scroll-area": "error"
+      }
+    },
+    {
+      "files": ["apps/showcase/src/checks/**", "apps/showcase/src/perf/**"],
+      "rules": {
+        "eskais/scroll-area": "off"
       }
     },
     {

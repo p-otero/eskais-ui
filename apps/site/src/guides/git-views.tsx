@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react"
 
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
 
 import { A, Article, Code, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
@@ -62,11 +63,14 @@ const dialogCode = `<Collapsible>
 
 function Wide({ children, tall = false }: { children: ReactNode; tall?: boolean }) {
   return (
-    <div className="relative w-full max-w-full min-w-0 overflow-x-auto rounded-surface border">
-      <div className="min-w-288">
-        <Suspense fallback={<Skeleton className={tall ? "h-320 w-full" : "h-240 w-full"} />}>{children}</Suspense>
-      </div>
-    </div>
+    <ScrollArea className="w-full max-w-full min-w-0 rounded-surface border">
+      <ScrollAreaViewport>
+        <div className="min-w-288">
+          <Suspense fallback={<Skeleton className={tall ? "h-320 w-full" : "h-240 w-full"} />}>{children}</Suspense>
+        </div>
+      </ScrollAreaViewport>
+      <ScrollAreaScrollbar orientation="horizontal" data-agent-hidden="" className="z-sticky" />
+    </ScrollArea>
   )
 }
 
