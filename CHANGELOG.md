@@ -1,8 +1,34 @@
 # Changelog
 
-Versions follow [semver](https://semver.org). Before 1.0, a minor version can break compatibility. Release with `bun pm version <patch|minor|major>`, which bumps `package.json`, rebuilds `public/r` (the mockup CLI reports the version) and tags `vX.Y.Z`.
+Versions follow [semver](https://semver.org). Before 1.0, a minor version can break compatibility. Release with `bun pm version <patch|minor|major>`, which bumps `package.json`, rebuilds `public/r` and `packages/mockup/package.json` (the mockup CLI reports the version, and its npm package has it) and tags `vX.Y.Z`.
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
+
+## Unreleased
+
+### Added
+
+- `mobile-nav`: `variant="floating"`, an inset pill above the home indicator with an indicator that slides to the current slot (it jumps under reduced motion) and to More while it is open. Five routes keep their place beside More, four with an `action`: `action={{ label, icon, onClick }}` (or `href`) is a round button or link after the pill. `material` is `"liquid"` by default, liquid glass in any theme, or `"surface"`, the theme's own floating surface. While one is on the page, `--mobile-nav-offset` is its height, the space around the pill included, so pages and bars that use it stay clear; presses beside the pill reach the page. `?demo=mobile-nav-floating`.
+- `theme-liquid`: `data-material="liquid"` scopes the liquid glass tokens to an element, in any theme, without its radii. `data-elevation="flat"`, reduced transparency and browsers without `backdrop-filter` make it opaque as they do themes.
+- `eskais-mockup`, the mockup CLI as an npm package for any shadcn project, with or without Eskais UI: `npm i -D eskais-mockup`, then `npx eskais-mockup validate team`. It runs on Node 22.12 or newer, with Rolldown as its one dependency and the project's own TypeScript; npm, pnpm, Yarn (`node_modules`) and Bun install it. Its version is the library's release, and each release publishes it with provenance. The `eskais-mockup-cli` item is the same source and still needs only Bun.
+- Mockups: `@registry/<name>` also reads shadcn/ui's own registry, in the project's style, after the registries of `components.json`, and `@registry/@namespace/<name>` names one. Registries can be objects with `params` and `headers` (`${NAME}` from the environment), take `{style}` and lack an index, and a `registryDependency` can be a URL or a bare shadcn/ui name. Fetched items get their icons from the project's `iconLibrary`, and their `cssVars` and `css`. `inspect --registry` takes namespaces (`@shadcn`).
+
+### Changed
+
+- `shell`: `main="fill"` scrolls a page taller than its column in a `ScrollArea`, instead of natively. A shell without a filling route renders `<main>` as before. The item now installs `shell-main.tsx`.
+- `liquid-lens`: however many `LiquidLens` are mounted, the page gets one filter.
+- `safe-vault`: the 3D safe comes first. Until its first frame a soft poster of it holds the place, in the server's HTML too, with the dial and the code where they stay; the drawn door shows only without WebGL or when its context is lost (before, it showed first and the safe replaced it seconds later). The poster is a `data:` image in the item's CSS, so a strict `img-src` needs `data:` to show it. On the root, `data-vault` is also `pending`, and `data-vault-3d` is there unless it's `drawn`: CSS of yours on `[data-vault="drawn"]` no longer covers loading.
+- `safe-vault`: locked, the camera is close on a larger dial (63% of the stage's height, 270 px on a phone) with white numbers on black, engraved for the size and pixel ratio it's drawn at and read at a red index mark level with them. It pulls back to the whole safe as the bolts draw, shows the door swing and moves in to the plaque as before, in 2.9 s instead of 2.8; locking takes 2.05 s instead of 1.85. The hit area is the dial's drawn ellipse.
+- `vinyl-scrubber`: the 3D turntable comes first, as in `safe-vault`. The drawn turntable is in the page only without WebGL or when its context is lost, and `data-vinyl` on the turntable is `pending`, `3d` or `drawn`.
+- `three-stage`: a worker starts as soon as its host is measured and near the viewport, instead of after 1.2 s of quiet input and an idle callback; drawing on the page waits for 200 ms. Shaders compile while the studio is prefiltered and a worker uploads its textures at once. A visit to the docs page of `safe-vault` draws its first 3D frame in 0.5 s instead of 1.65 s (warm cache; desktop GPU). `onRenderer(false)` also runs when WebGL gives up before its first frame, and no longer when the stage is disposed. `lightWithStudio` is new.
+- Mockups: `inspect --registry` without `registries` in `components.json` lists shadcn/ui's items, and `inspect --sdk` without UI SDK says so and exits `0` (both exited `2`). An import that doesn't resolve is exit code `2`, as documented.
+
+### Fixed
+
+- `server-data`: inside a `ScrollArea` (or any scroller), `ServerList` and the infinite table load the next page 200px before the end, as they do in the page. Before, the end had to be in view.
+- `safe-vault`: a code entered while the 3D safe loads plays the opening once it shows, or opens over the poster if it takes over 2.5 s. Before, the door was already open when the safe came.
+- `safe-vault`: on a phone the code and the dial's reading no longer touch the sides of the stage.
+- Mockups: a page with a component that reads `process.env` (`next/link`) renders, a Next.js app's providers are read from its layout, and in a monorepo a fetched item resolves the workspace's own `utils`.
 
 ## 0.2.21 (2026-11-29)
 
@@ -25,15 +51,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `shell`: sets `--mobile-nav-inset` on its main column while it has a bottom bar.
 - The docs are at [ui.eskais.com](https://ui.eskais.com/). The registry URL is the same.
 - `landing-page`: with `as="div"` its title is an `<h2>`, since the page around it has the `<h1>`.
-- `safe-vault`: the 3D safe comes first. Until its first frame a soft poster of it holds the place, in the server's HTML too, with the dial and the code where they stay; the drawn door shows only without WebGL or when its context is lost (before, it showed first and the safe replaced it seconds later). The poster is a `data:` image in the item's CSS, so a strict `img-src` needs `data:` to show it. On the root, `data-vault` is also `pending`, and `data-vault-3d` is there unless it's `drawn`: CSS of yours on `[data-vault="drawn"]` no longer covers loading.
-- `safe-vault`: locked, the camera is close on a larger dial (63% of the stage's height, 270 px on a phone) with white numbers on black, engraved for the size and pixel ratio it's drawn at and read at a red index mark level with them. It pulls back to the whole safe as the bolts draw, shows the door swing and moves in to the plaque as before, in 2.9 s instead of 2.8; locking takes 2.05 s instead of 1.85. The hit area is the dial's drawn ellipse.
-- `vinyl-scrubber`: the 3D turntable comes first, as in `safe-vault`. The drawn turntable is in the page only without WebGL or when its context is lost, and `data-vinyl` on the turntable is `pending`, `3d` or `drawn`.
-- `three-stage`: a worker starts as soon as its host is measured and near the viewport, instead of after 1.2 s of quiet input and an idle callback; drawing on the page waits for 200 ms. Shaders compile while the studio is prefiltered and a worker uploads its textures at once. A visit to the docs page of `safe-vault` draws its first 3D frame in 0.5 s instead of 1.65 s (warm cache; desktop GPU). `onRenderer(false)` also runs when WebGL gives up before its first frame, and no longer when the stage is disposed. `lightWithStudio` is new.
 
 ### Fixed
 
-- `safe-vault`: a code entered while the 3D safe loads plays the opening once it shows, or opens over the poster if it takes over 2.5 s. Before, the door was already open when the safe came.
-- `safe-vault`: on a phone the code and the dial's reading no longer touch the sides of the stage.
 - `code-block`: hydrates cleanly whichever languages have loaded. The server and the first client render are plain, then the block highlights; before, a block hydrated after another had loaded its parser didn't match the server's HTML.
 - `prism-picker`: the dial's angles and scale are rounded to three decimals, so a server's HTML matches the browser's.
 - `relative-time`, `attempt-timeline`, `commit-history` and `agent-task-board`: without a `timeZone`, absolute times rendered by a server in another zone hydrate cleanly and end in the reader's zone. The server and the first render use UTC. Before, an absolute time reported a mismatch, or a tooltip kept the server's zone. `useTimeZone` in `locale` is that hook.

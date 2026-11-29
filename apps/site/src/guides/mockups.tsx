@@ -4,13 +4,11 @@ import { A, Article, Code, DocTable, DocTitle, H2, H3, Ol, P, Pre, Ul } from "..
 import { releaseTag, skillsCliVersion } from "../release"
 import {
   agentPrompt,
-  checkoutCommands,
   galleryOutput,
   helloOutput,
   helloScreen,
   inspectRegistry,
   inspectSdk,
-  installCommands,
   layout,
   levelFive,
   levelFour,
@@ -26,6 +24,7 @@ import {
   validateProblems,
 } from "./mockups/snippets"
 import { ResultsTable, Screenshots } from "./mockups/benchmark"
+import { Install } from "./mockups/install"
 
 export default function Mockups() {
   return (
@@ -38,8 +37,8 @@ export default function Mockups() {
 
       <H2 id="quickstart">Quickstart</H2>
       <P>
-        From an empty folder to a validated <Code>out.html</Code>: four commands and one file. You need Node with npx
-        and <A href="https://bun.sh">Bun</A> 1.4 or newer.
+        From an empty folder to a validated <Code>out.html</Code>: four commands and one file. You need Node 22.12 or
+        newer. This one uses Eskais UI; any shadcn project works the same.
       </P>
       <Pre code={quickstart} language="bash" />
       <Ol>
@@ -48,9 +47,9 @@ export default function Mockups() {
           Add the <Code>@eskais</Code> registry to <Code>components.json</Code>.
         </li>
         <li>
-          Install the theme, two components and the mockup CLI, which lands in <Code>.agents/tools/eskais-mockup</Code>{" "}
-          (see <A to="/docs/mockups#install">Install</A>). <Code>--overwrite</Code> replaces the <Code>button.tsx</Code>{" "}
-          and <Code>utils.ts</Code> that <Code>shadcn init</Code> wrote, and <Code>-y</Code> accepts the new theme.
+          Install the theme, two components and the mockup CLI (see <A to="/docs/mockups#install">Install</A>).{" "}
+          <Code>--overwrite</Code> replaces the <Code>button.tsx</Code> and <Code>utils.ts</Code> that{" "}
+          <Code>shadcn init</Code> wrote, and <Code>-y</Code> accepts the new theme.
         </li>
         <li>
           Write the screen, put <Code>@layer ui-sdk;</Code> on the first line of <Code>src/index.css</Code> (see{" "}
@@ -99,35 +98,11 @@ export default function Mockups() {
         </li>
       </Ol>
       <P>
-        The skill runs the CLI from <Code>.agents/tools/eskais-mockup</Code>, and installs it with shadcn when it's
-        missing. Every rule it follows is on this page.
+        The skill runs the CLI the project has, from npm or the registry, and asks before installing one. Every rule it
+        follows is on this page.
       </P>
 
-      <H2 id="install">Install</H2>
-      <P>
-        The CLI is a registry item, <Code>eskais-mockup-cli</Code>: shadcn copies its source into{" "}
-        <Code>.agents/tools/eskais-mockup</Code> and Bun 1.4 or newer runs it from there. It has no npm dependencies and
-        needs no install step. It reads your project's <Code>components.json</Code>, its stylesheet and its tsconfig
-        aliases from the current folder or the nearest one above it, and builds with the project's own Tailwind and
-        React, so the project can use npm, pnpm or Bun.
-      </P>
-      <Pre code={installCommands} language="bash" />
-      <P>
-        <Code>--version</Code> prints the release it came from. Update it with the registry, like a component:{" "}
-        <Code>npx shadcn@latest add @eskais/eskais-mockup-cli --overwrite</Code>. The folder starts with a dot, so
-        TypeScript's <Code>include</Code> globs leave it out of the app's type-check and build; a linter that walks
-        every file still reads it, and it passes Vite's ESLint config and <Code>lint-rules</Code>. It needs a TypeScript
-        project (<Code>tsx: true</Code> in <Code>components.json</Code>): in a JavaScript one shadcn renames the files
-        to <Code>.js</Code>, and Bun can't run them.
-      </P>
-      <H3 id="install-checkout">From a checkout</H3>
-      <P>
-        Working on eskais-ui itself, run the same CLI from the repository's <Code>packages/mockup/src</Code>, by path or
-        linked with Bun. <Code>bun link @eskais/mockup</Code> leaves <Code>package.json</Code> alone, but the next{" "}
-        <Code>npm install</Code> or <Code>pnpm install</Code> removes the link; <Code>bun unlink</Code> in the checkout
-        unregisters it.
-      </P>
-      <Pre code={checkoutCommands} language="bash" />
+      <Install />
 
       <H2 id="levels">The five levels</H2>
       <P>
@@ -142,10 +117,13 @@ export default function Mockups() {
       <Pre code={levelOne} />
       <H3 id="level-2">2. Registry items the project hasn't installed</H3>
       <P>
-        Import an Eskais item as <Code>@registry/&lt;name&gt;</Code>. <Code>build</Code> fetches it and its{" "}
-        <Code>registryDependencies</Code> from the registry URL in <Code>components.json</Code> into{" "}
-        <Code>.mockups/.registry/&lt;ref&gt;/</Code> (the commit pinned in the URL, or a hash of the URL), compiles them
-        into the page and records the install command in <Code>manifest.install</Code>. Only <Code>inspect</Code> and{" "}
+        Import an item as <Code>@registry/&lt;name&gt;</Code>. The name is looked up in the registries of{" "}
+        <Code>components.json</Code>, in order, then in shadcn/ui's own in the project's style;{" "}
+        <Code>@registry/@magicui/marquee</Code> names the registry. <Code>build</Code> fetches it and its{" "}
+        <Code>registryDependencies</Code> into <Code>.mockups/.registry/&lt;ref&gt;/</Code> (the commit pinned in the
+        URL, or a hash of the URL), with their icons, <Code>cssVars</Code> and <Code>css</Code> as{" "}
+        <Code>shadcn add</Code> would write them, and records the install command in <Code>manifest.install</Code>.
+        Their <Code>@import</Code> and <Code>@plugin</Code> rules wait for the install. Only <Code>inspect</Code> and{" "}
         <Code>build</Code> use the network; the page stays offline.
       </P>
       <Pre code={levelTwo} />
@@ -156,13 +134,13 @@ export default function Mockups() {
         one with a <Code>&lt;Name&gt;Props</Code> type is recorded in <Code>manifest.proposed</Code> with its props.
       </P>
       <Pre code={levelThree} />
-      <H3 id="level-4">4. UI SDK primitives, with a reason</H3>
+      <H3 id="level-4">4. Headless primitives, with a reason</H3>
       <P>
-        Only for behaviour Eskais has no part for. Import from a public <Code>@ui-sdk/react/&lt;subpath&gt;</Code>,
-        style it only with the project's tokens, <Code>cn</Code>/<Code>cva</Code> and visual parts, and say why on a{" "}
-        <Code>{"// sdk-reason:"}</Code> line. It's recorded in <Code>manifest.sdkParts</Code>; a part without the line
-        fails <Code>validate</Code>, and a primitive that duplicates an installed part (a dialog, a select) is a
-        warning.
+        Only for behaviour no component has. A project on Radix or Base UI imports what it declares; one with UI SDK
+        imports from a public <Code>@ui-sdk/react/&lt;subpath&gt;</Code>, style it only with the project's tokens,{" "}
+        <Code>cn</Code>/<Code>cva</Code> and visual parts, and say why on a <Code>{"// sdk-reason:"}</Code> line. It's
+        recorded in <Code>manifest.sdkParts</Code>; a part without the line fails <Code>validate</Code>, and a primitive
+        that duplicates an installed part (a dialog, a select) is a warning.
       </P>
       <Pre code={levelFour} />
       <Pre code={inspectSdk} language="plaintext" title="inspect --sdk" />
@@ -189,11 +167,11 @@ export default function Mockups() {
           ],
           [
             <Code key="c">inspect --registry</Code>,
-            "Lists the items of each registry in components.json that the project hasn't installed, with one-line descriptions, and caches the registry index under .mockups/.registry.",
+            "Lists the items of each registry in components.json (of shadcn/ui without any) that the project hasn't installed, with one-line descriptions, and caches the registry index under .mockups/.registry. Namespaces after it, such as @shadcn, pick registries.",
           ],
           [
             <Code key="c">inspect --sdk [name…]</Code>,
-            "Without a name, lists the public @ui-sdk/react subpaths the project installs and their parts. With names, prints each primitive's import line and parts.",
+            "In a project with UI SDK: without a name, lists the public @ui-sdk/react subpaths it installs and their parts. With names, prints each primitive's import line and parts.",
           ],
           [
             <Code key="c">build name</Code>,
@@ -247,8 +225,8 @@ export default function Mockups() {
       />
       <P>
         Exit codes: <Code>0</Code> fine, <Code>1</Code> problems to fix, <Code>2</Code> an environment or usage error,
-        such as no <Code>components.json</Code>, an unknown flag, an unreachable registry, or a fetched item whose npm
-        packages the project doesn't declare.
+        such as no <Code>components.json</Code>, an unknown flag, an import that doesn't resolve, an unreachable
+        registry, or a fetched item whose npm packages the project doesn't declare.
       </P>
 
       <H2 id="files">The files</H2>
@@ -307,9 +285,10 @@ export default function Mockups() {
           <Code>{"// sdk-reason:"}</Code> line in a part that uses a UI SDK primitive (<Code>sdk-reason</Code>).
         </li>
         <li>
-          <strong>Types:</strong> <Code>bun check</Code> on the mockup with the project's tsconfig, so a prop a
-          component doesn't take fails (<Code>type</Code>). When the root <Code>tsconfig.json</Code> only lists{" "}
-          <Code>references</Code>, as Vite's template does, it uses the referenced config that sets <Code>jsx</Code>.
+          <strong>Types:</strong> the project's <Code>tsc</Code> (<Code>bun check</Code> from the registry) on the
+          mockup with the project's tsconfig, so a prop a component doesn't take fails (<Code>type</Code>). When the
+          root <Code>tsconfig.json</Code> only lists <Code>references</Code>, as Vite's template does, it uses the
+          referenced config that sets <Code>jsx</Code>.
         </li>
         <li>
           <strong>A server render:</strong> the screen, inside the wrapper, renders without throwing (
