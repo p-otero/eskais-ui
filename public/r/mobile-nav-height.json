@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "mobile-nav-height",
+  "title": "Mobile Nav Height",
+  "description": "useMobileNavHeight: the height a pinned bottom navigation takes, as it changes, for a bar that sits above it. MobileNav reports itself.",
+  "files": [
+    {
+      "path": "registry/ui/use-mobile-nav-height.ts",
+      "content": "\"use client\"\n\nimport { useEffect, useEffectEvent } from \"react\"\n\nconst navs = new Set<HTMLElement>()\nconst listeners = new Set<() => void>()\n\nfunction changed() {\n  for (const listener of listeners) listener()\n}\n\n/** A ref that tells the page's bottom bars about a bottom navigation, so they sit above it. */\nfunction trackMobileNav(nav: HTMLElement | null) {\n  if (!nav) return undefined\n  navs.add(nav)\n  changed()\n  return () => {\n    navs.delete(nav)\n    changed()\n  }\n}\n\n/** Runs with the height a pinned bottom navigation takes, 0 without one or while it's hidden, and whenever it changes. */\nfunction useMobileNavHeight(onHeight: (height: number) => void) {\n  const report = useEffectEvent(onHeight)\n\n  useEffect(() => {\n    // Perf: a ResizeObserver reads the height after layout, so nothing here forces one.\n    const observer = new ResizeObserver((entries) => {\n      const shown = entries.filter(({ target }) => /fixed|sticky/.test(getComputedStyle(target).position))\n      const heights = shown.map((entry) => entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height)\n      report(Math.max(0, ...heights))\n    })\n    const observe = () => {\n      observer.disconnect()\n      if (navs.size === 0) report(0)\n      for (const nav of navs) observer.observe(nav, { box: \"border-box\" })\n    }\n    observe()\n    listeners.add(observe)\n    return () => {\n      listeners.delete(observe)\n      observer.disconnect()\n    }\n  }, [])\n}\n\nexport { trackMobileNav, useMobileNavHeight }\n",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

@@ -12,6 +12,7 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
+import { trackMobileNav } from "@/components/ui/use-mobile-nav-height"
 import { cn } from "@/lib/utils"
 
 type MobileNavItem = {
@@ -122,7 +123,7 @@ function MobileNav({
   return (
     <NavigationMenu
       aria-label={label}
-      render={<nav data-slot="mobile-nav" />}
+      render={<nav ref={trackMobileNav} data-slot="mobile-nav" />}
       openOnHover={false}
       className={cn(
         "fixed inset-x-0 bottom-0 z-sticky w-full max-w-none border-t bg-background/(--glass-opacity) backdrop-surface",

@@ -41,6 +41,9 @@ const guideItems = [
   "rejection-content",
   "narrow",
   "three-stage",
+  "duration-text",
+  "visual-viewport",
+  "mobile-nav-height",
 ]
 
 const adapterItems = items.filter((item) => item.meta?.adapterOf !== undefined)

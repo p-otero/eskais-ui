@@ -48,6 +48,7 @@ const pages: Record<string, Page> = {
   "card-header-check": () => import("./checks/card-header-check").then((module) => module.CardHeaderCheck),
   "palette-reopen-check": () => import("./checks/palette-reopen-check").then((module) => module.PaletteReopenCheck),
   "field-placement-check": () => import("./checks/field-placement-check").then((module) => module.FieldPlacementCheck),
+  "live-training": () => import("./sections/live-training").then((module) => module.LiveTrainingDemo),
   "mobile-nav-check": () => import("./checks/mobile-nav-check").then((module) => module.MobileNavCheck),
   "icon-tooltip-check": () => import("./checks/icon-tooltip-check").then((module) => module.IconTooltipCheck),
   inbox: () => import("./sections/inbox").then((module) => module.InboxDemo),

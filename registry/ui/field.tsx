@@ -54,7 +54,7 @@ const checkboxRowClassName =
   "has-[>[data-slot=checkbox]]:flex-row has-[>[data-slot=checkbox]]:items-start has-[>[data-slot=checkbox]]:gap-inline has-[>[data-slot=switch]]:flex-row has-[>[data-slot=switch]]:items-center has-[>[data-slot=switch]]:gap-inline pointer-coarse:has-[>[data-slot=checkbox]]:items-center pointer-coarse:has-[>[data-slot=checkbox],>[data-slot=switch]]:min-h-(--control-height-touch)"
 
 const textControls =
-  "[data-slot=input],[data-slot=native-select],[data-slot=select-value],[data-slot=number-input-control],[data-slot=date-picker-input],[data-slot=combobox-input],[data-slot=autocomplete-input],[data-slot=password-input-control],[data-slot=date-input],[data-slot=time-input]"
+  "[data-slot=input],[data-slot=native-select],[data-slot=select-value],[data-slot=number-input-control],[data-slot=date-picker-input],[data-slot=combobox-input],[data-slot=autocomplete-input],[data-slot=password-input-control],[data-slot=date-input],[data-slot=time-input],[data-slot=duration-input]"
 
 const placementClassName: Record<FieldLabelPlacement, string> = {
   top: "[--field-control-height:var(--control-height)]",

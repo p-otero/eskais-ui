@@ -22,7 +22,17 @@ const guides: GuideMeta[] = [
     metaTitle: "Install Eskais UI with shadcn",
     description:
       "Add the Eskais registry to components.json, set the aliases and install your first component with shadcn.",
-    covers: ["utils", "font-geist", "font-inter", "lint-rules", "test-utils", "narrow"],
+    covers: [
+      "utils",
+      "font-geist",
+      "font-inter",
+      "lint-rules",
+      "test-utils",
+      "narrow",
+      "duration-text",
+      "visual-viewport",
+      "mobile-nav-height",
+    ],
   },
   {
     slug: "theming",

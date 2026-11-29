@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test, vi } from "vitest"
 
-import { Field, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import {
   NumberInput,
   NumberInputControl,
   NumberInputDecrement,
   NumberInputGroup,
   NumberInputIncrement,
+  NumberInputUnit,
 } from "@/components/ui/number-input"
 
 import { axeViolations } from "./axe"
@@ -98,4 +99,52 @@ test("an agent finds the number input and sets it", async () => {
   expect(result.ok, result.error?.message).toBe(true)
   expect(seats().value).toBe("5")
   expect(onValueChange).toHaveBeenLastCalledWith(5, expect.objectContaining({ source: "agent" }))
+})
+
+test("a unit beside the number describes it, beside the field's own description", async () => {
+  const { container } = render(
+    <main>
+      <Field>
+        <FieldLabel>Weight</FieldLabel>
+        <NumberInput defaultValue={80}>
+          <NumberInputGroup>
+            <NumberInputControl />
+            <NumberInputUnit>kg</NumberInputUnit>
+          </NumberInputGroup>
+        </NumberInput>
+        <FieldDescription>Without the bar.</FieldDescription>
+      </Field>
+    </main>,
+  )
+  await settle()
+  const ids = screen.getByRole("textbox", { name: "Weight" }).getAttribute("aria-describedby")?.split(" ") ?? []
+  const descriptions = ids.map((id) => document.getElementById(id)?.textContent)
+  expect(descriptions).toEqual(expect.arrayContaining(["kg", "Without the bar."]))
+  expect(await axeViolations(container)).toEqual([])
+})
+
+test("without a unit, the control has no description of its own", async () => {
+  render(<SeatsField />)
+  await settle()
+  expect(seats().getAttribute("aria-describedby")).toBeNull()
+})
+
+test("in es-ES a comma is the decimal separator, on a decimal keypad", async () => {
+  const user = userEvent.setup()
+  const onValueChange = vi.fn()
+  render(
+    <NumberInput locale="es-ES" step={0.5} defaultValue={62.5} onValueChange={onValueChange}>
+      <NumberInputGroup>
+        <NumberInputControl aria-label="Peso" inputMode="decimal" />
+        <NumberInputUnit>kg</NumberInputUnit>
+      </NumberInputGroup>
+    </NumberInput>,
+  )
+  const weight = screen.getByRole<HTMLInputElement>("textbox", { name: "Peso" })
+  expect(weight.inputMode).toBe("decimal")
+  expect(weight.value).toBe("62,5")
+  await user.clear(weight)
+  await user.type(weight, "80,5{Enter}")
+  expect(onValueChange).toHaveBeenLastCalledWith(80.5, expect.anything())
+  expect(weight.value).toBe("80,5")
 })

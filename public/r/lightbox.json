@@ -18,7 +18,8 @@
     "@eskais/link",
     "@eskais/tooltip",
     "@eskais/scroll-area",
-    "@eskais/action-refusal"
+    "@eskais/action-refusal",
+    "@eskais/visual-viewport"
   ],
   "files": [
     {

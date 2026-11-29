@@ -147,7 +147,49 @@ const itemNotes: Record<string, ItemNotes> = {
       "Arrow keys, Page Up/Down and Home/End step the value; the step buttons need their own aria-label.",
       "Values are formatted and parsed with Intl in the page's locale.",
     ],
-    related: ["slider", "input", "field"],
+    related: ["duration-input", "slider", "input", "field"],
+  },
+  "duration-input": {
+    usage:
+      "Reach for it when the value is a length of time, like 12:30 or 1:02:30; it holds whole seconds. For a time of day use the date time picker, and for a plain number NumberInput.",
+    a11y: [
+      "One text field with a numeric keypad; leaving it announces the time a bare number became.",
+      "Text that isn't a duration stays as typed and is marked invalid, and so is a value outside the limits: nothing is silently changed.",
+    ],
+    agent:
+      'Agents call setValue with whole seconds or null, and setText with a time like "1:30"; anything else fails the step with why.',
+    related: ["number-input", "form", "field"],
+  },
+  "set-table": {
+    usage:
+      "Rows of a few numbers logged one after another, on a phone: sets of an exercise, readings, counts. For data to read, sort or page through, use a data table.",
+    a11y: [
+      "A table read set, columns, done: each cell is named by its row and column, and described by last time's value.",
+      "The step buttons, Repeat and Remove show under one row at a time, so every target is 44px on a phone.",
+      "Adding, removing and bringing a set back are announced politely, and focus goes to the new row, the Undo button or the row that is back.",
+    ],
+    agent:
+      "Agents call setValue, complete, add, undo and repeat on the table, by a set's name, number or id; remove waits for a person through allow. Removed rows come back with undo until the next change.",
+    related: ["number-input", "timer-bar", "action-bar", "table"],
+  },
+  "timer-bar": {
+    usage:
+      "A rest between efforts, or any countdown people start, stretch and skip. Its deadline is absolute, so it is right after a hidden tab or a reload. It makes no sound and can't alert while the phone is locked. For a code that expires use ExpiryCountdown.",
+    a11y: [
+      "The time is a timer that isn't live: the last ten seconds and the end are announced politely, once each.",
+      "Nothing is announced on the first render or each second, and the progress line doesn't animate under reduced motion.",
+    ],
+    agent: "Agents call adjust (in milliseconds), pause, resume and skip; a change the app refuses fails the step.",
+    related: ["expiry-countdown", "action-bar", "set-table"],
+  },
+  "action-bar": {
+    usage:
+      "The main actions of a screen used on a phone, within reach of a thumb. Put it last in the page. For a floating pill of tools use Floating, and for moving between sections MobileNav.",
+    a11y: [
+      "A region named by its label, in reading order at the end of the page.",
+      "It stays above the software keyboard, and the field being typed in is scrolled clear of it; dialogs and drawers cover it.",
+    ],
+    related: ["mobile-nav", "timer-bar", "floating"],
   },
   tree: {
     usage:

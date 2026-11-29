@@ -1,6 +1,7 @@
 "use client"
 
 import { useCountdownAnnouncements, useSecondsLeft } from "@/components/ui/use-expiry"
+import { formatDuration } from "@/lib/duration-text"
 import { cn } from "@/lib/utils"
 
 /** The time left, from the milliseconds left and the same as `m:ss` (`h:mm:ss` past an hour). */
@@ -14,12 +15,7 @@ type ExpiryCountdownProps = {
   "data-slot"?: string
 }
 
-function formatRemaining(seconds: number) {
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  const rest = String(seconds % 60).padStart(2, "0")
-  return hours > 0 ? `${String(hours)}:${String(minutes).padStart(2, "0")}:${rest}` : `${String(minutes)}:${rest}`
-}
+const formatRemaining = (seconds: number) => formatDuration(seconds)
 
 /**
  * The time left in a `role="timer"`, shown each second and announced politely once a minute and at 30, 20 and 10
