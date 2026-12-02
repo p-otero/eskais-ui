@@ -57,9 +57,17 @@ type DocumentWorkspaceProps = {
   explorerOpen?: boolean
   defaultExplorerOpen?: boolean
   onExplorerOpenChange?: (open: boolean) => void
+  /**
+   * Whether the explorer can be seen now: its open column when wide, its open drawer when narrow (`explorerOpen` stays
+   * true while a narrow layout keeps the drawer shut). Runs once the layout is measured and on every change, so a page
+   * can show something, like an error the explorer also shows, only while the explorer is hidden.
+   */
+  onExplorerVisibleChange?: (visible: boolean) => void
   asideOpen?: boolean
   defaultAsideOpen?: boolean
   onAsideOpenChange?: (open: boolean) => void
+  /** Like `onExplorerVisibleChange`, for the aside. */
+  onAsideVisibleChange?: (visible: boolean) => void
   /** At this container width (px) or below, the explorer and the aside become drawers. 760 by default. */
   narrow?: number
   saveState?: DocumentSaveState
@@ -107,6 +115,8 @@ function DocumentWorkspace(props: DocumentWorkspaceProps) {
         ref={rootRef}
         data-slot="document-workspace"
         data-layout={state.narrow ? "narrow" : "wide"}
+        data-explorer-visible={state.explorer.shown && props.explorer !== undefined ? "" : undefined}
+        data-aside-visible={state.aside.shown && props.aside !== undefined ? "" : undefined}
         data-mode={state.context.mode}
         className={cn(
           "@container flex h-(--document-workspace-height,100%) min-h-0 w-full min-w-0 flex-col overflow-hidden bg-background text-body text-foreground",

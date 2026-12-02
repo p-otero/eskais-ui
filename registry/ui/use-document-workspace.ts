@@ -42,9 +42,9 @@ function openSizes(controller: ResizableController, layout: number[], panels: Re
   return sizes
 }
 
-/** Whether `ref`'s element is at most `width` px wide; false until it has been measured. */
+/** Whether `ref`'s element is at most `width` px wide; undefined until it has been measured. */
 function useContainerNarrow(ref: RefObject<HTMLElement | null>, width: number) {
-  const [narrow, setNarrow] = useState(false)
+  const [narrow, setNarrow] = useState<boolean>()
   useLayoutEffect(() => {
     const element = ref.current
     if (!element) return
@@ -56,6 +56,17 @@ function useContainerNarrow(ref: RefObject<HTMLElement | null>, width: number) {
     return () => observer.disconnect()
   }, [ref, width])
   return narrow
+}
+
+/** Calls `onChange` with whether a panel shows, once the layout is measured and then on every change. */
+function useVisibleReport(shown: boolean, measured: boolean, onChange: ((visible: boolean) => void) | undefined) {
+  const report = useEffectEvent((visible: boolean) => onChange?.(visible))
+  const last = useRef<boolean | undefined>(undefined)
+  useEffect(() => {
+    if (!measured || last.current === shown) return
+    last.current = shown
+    report(shown)
+  }, [shown, measured])
 }
 
 /** A value the parent may control: `value` wins when set, and `onChange` hears every change. */
@@ -232,6 +243,7 @@ function useModeScroll({ mode, headings, editorRef, documentRef }: ModeScrollOpt
 }
 
 export {
+  useVisibleReport,
   focusWhenReady,
   openSizes,
   readPanels,

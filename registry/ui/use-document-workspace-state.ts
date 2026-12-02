@@ -22,6 +22,7 @@ import {
   useModeScroll,
   useOnKeyChange,
   usePanel,
+  useVisibleReport,
   watchLostFocus,
   writePanels,
 } from "@/components/ui/use-document-workspace"
@@ -42,7 +43,8 @@ function useDocumentWorkspaceState(
   const { storageKey, editorRef, explorer, aside } = props
   const headings = props.headings ?? NO_HEADINGS
   const labels = { ...documentWorkspaceLabels, ...props.labels }
-  const narrow = useContainerNarrow(rootRef, props.narrow ?? 760)
+  const measuredNarrow = useContainerNarrow(rootRef, props.narrow ?? 760)
+  const narrow = measuredNarrow ?? false
   const id = useId()
   const ids: WorkspaceIds = { explorer: `${id}-explorer`, center: `${id}-document`, aside: `${id}-aside` }
   const [stored] = useState(() => readPanels(storageKey))
@@ -114,6 +116,12 @@ function useDocumentWorkspaceState(
     if (aside !== undefined && controller.isCollapsed(ids.aside) === asideOpen) setAsideOpen(!asideOpen)
   }
 
+  const explorerShown = narrow ? explorerPanel.drawerOpen : explorerOpen
+  const asideShown = narrow ? asidePanel.drawerOpen : asideOpen
+  const measured = measuredNarrow !== undefined
+  useVisibleReport(explorer !== undefined && explorerShown, measured, props.onExplorerVisibleChange)
+  useVisibleReport(aside !== undefined && asideShown, measured, props.onAsideVisibleChange)
+
   return {
     ids,
     labels,
@@ -124,13 +132,13 @@ function useDocumentWorkspaceState(
     remember,
     explorer: {
       open: explorerOpen,
-      shown: narrow ? explorerPanel.drawerOpen : explorerOpen,
+      shown: explorerShown,
       drawerOpen: explorerPanel.drawerOpen,
       setOpen: setExplorerOpen,
     },
     aside: {
       open: asideOpen,
-      shown: narrow ? asidePanel.drawerOpen : asideOpen,
+      shown: asideShown,
       drawerOpen: asidePanel.drawerOpen,
       setOpen: setAsideOpen,
     },

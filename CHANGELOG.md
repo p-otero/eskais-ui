@@ -6,6 +6,10 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ## Unreleased
 
+### Added
+
+- `document-workspace`: `onExplorerVisibleChange` and `onAsideVisibleChange` tell the page whether each panel can be seen now (an open column when wide, an open drawer when narrow), once the layout is measured and on every change; the root has `data-explorer-visible` and `data-aside-visible` too. A page can show something the explorer also shows, like an error, only while the explorer is hidden.
+
 ### Fixed
 
 - `settings-page`: a section picked in the nav stays current until the page moves. With reduced motion the jump ends before the scroll tracker reports, and at the bottom of the page that late report used to mark the last section instead; a new jump also cancels the previous one's timer, which could release it early.
