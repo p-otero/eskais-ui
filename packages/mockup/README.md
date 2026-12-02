@@ -1,16 +1,16 @@
-# eskais-mockup
+# @eskais/mockup
 
 Builds a throwaway, offline HTML mockup of one screen from a project's own React components, and checks it. It works in any shadcn project: React, Tailwind CSS v4, TypeScript and a `components.json`, with Vite, Next.js or a monorepo, and components on Radix, Base UI or UI SDK. The full guide is [ui.eskais.com/docs/mockups](https://ui.eskais.com/docs/mockups/).
 
 ## Install
 
 ```bash
-npm i -D eskais-mockup    # or: pnpm add -D, yarn add -D, bun add -d
-npx eskais-mockup inspect # or: pnpm exec, yarn, bunx
+npm install -D -E @eskais/mockup@<version> # or: pnpm add -D -E, yarn add -D -E, bun add -d -E
+npx eskais-mockup inspect                   # or: pnpm exec, yarn, bunx
 npx eskais-mockup validate team
 ```
 
-It needs Node 22.12 or newer, and bundles with [Rolldown](https://rolldown.rs), its one dependency (a prebuilt binary, about 9 MB to download, with no install script). Tailwind, React and TypeScript are the project's own. Packages must be in `node_modules`: Yarn needs `nodeLinker: node-modules` or `pnpm`.
+`<version>` is an Eskais UI release (`npm view @eskais/mockup version` prints the latest). Install the package before running `npx eskais-mockup`: the command is its bin, and the unscoped name on npm isn't this package. It needs Node 22.12 or newer, and bundles with [Rolldown](https://rolldown.rs), its one dependency (a prebuilt binary, about 9 MB to download, with no install script). Tailwind, React and TypeScript are the project's own. Packages must be in `node_modules`: Yarn needs `nodeLinker: node-modules` or `pnpm`.
 
 An Eskais UI project can copy the source instead, with no npm dependency, and run it with Bun 1.4 or newer. It's the same code:
 
@@ -19,7 +19,7 @@ npx shadcn@latest add @eskais/eskais-mockup-cli
 bun .agents/tools/eskais-mockup/cli.ts validate team
 ```
 
-Below, `mockup` stands for either command. The agent skill is in the package, at `node_modules/eskais-mockup/skills/eskais-mockup/SKILL.md`.
+Below, `mockup` stands for either command. The agent skill is in the package, at `node_modules/@eskais/mockup/skills/eskais-mockup/SKILL.md`.
 
 ## A mockup
 

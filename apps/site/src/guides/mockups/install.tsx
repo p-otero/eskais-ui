@@ -6,16 +6,17 @@ export function Install() {
     <>
       <H2 id="install">Install</H2>
       <P>
-        The CLI is the npm package <A href="https://www.npmjs.com/package/eskais-mockup">eskais-mockup</A>. It works in
-        any shadcn project: React, Tailwind CSS v4, TypeScript and a <Code>components.json</Code>, with or without
+        The CLI is the npm package <A href="https://www.npmjs.com/package/@eskais/mockup">@eskais/mockup</A>. It works
+        in any shadcn project: React, Tailwind CSS v4, TypeScript and a <Code>components.json</Code>, with or without
         Eskais UI. It runs on Node 22.12 or newer, and its one dependency is Rolldown, a prebuilt bundler of about 9 MB.
         It reads the project's <Code>components.json</Code>, stylesheet and tsconfig aliases from the current folder or
         the nearest one above it, and builds with the project's own Tailwind, React and TypeScript.
       </P>
       <Pre code={installCommands} language="bash" />
       <P>
-        Its version is the Eskais UI release it came from. Packages must be in <Code>node_modules</Code>, so Yarn needs{" "}
-        <Code>nodeLinker: node-modules</Code> or <Code>pnpm</Code>.
+        Its version is the Eskais UI release it came from. Install it before running <Code>npx eskais-mockup</Code>: the
+        command is the package's bin, and the unscoped <Code>eskais-mockup</Code> on npm isn't this package. Packages
+        must be in <Code>node_modules</Code>, so Yarn needs <Code>nodeLinker: node-modules</Code> or <Code>pnpm</Code>.
       </P>
       <H3 id="install-projects">In any shadcn project</H3>
       <Ul>
