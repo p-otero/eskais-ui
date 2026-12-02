@@ -31,6 +31,16 @@ Copy is required `text`, in the page's language; nothing has default words.
 - `optional` columns may be empty in a done set. `step` is for − and +; typed values don't snap to it. `min` and `max` bound both.
 - Undo after a removal is inline and lasts until the table's next change. It puts back only that row.
 
+## Typed numbers: decimal separators
+
+`NumberInput` and `SetTable` read typed and pasted numbers with `readNumberText(text, locale, format?)` from `@/lib/number-text`. A phone's keypad types the locale's decimal separator; a hardware keyboard, a paste or another region's habits type the other.
+
+1. Text valid in the locale reads as the locale reads it: its decimal separator, and its group separator (any space where it groups with spaces, any apostrophe where it groups with one) between groups of its sizes, the first not starting with 0. `1.234` is 1234 in es-ES and `1,234` is 1.234.
+2. Otherwise the other of `.` and `,` is the decimal separator if exactly one number comes out of the readings where it is: alone, with the locale's group separator, or with the locale's decimal separator grouping. Where the locale doesn't group with it, it's also tried as a group separator. `6.2` is 6.2 in es-ES, `6,2` is 6.2 in en-US and `1,5` is 1.5 in de-CH; `1,234.5` is 1234.5 in es-ES.
+3. Readings that give different numbers make the text ambiguous: `1.234` in fr-FR (1234 grouped with a dot, or 1.234), `1,234` in de-CH. Separators no reading allows make it invalid: `12.34.5`.
+
+Ambiguous text, and invalid text a looser parser would still read a number from, is never turned into a number: it stays as typed with `aria-invalid`, a custom validity message (so a form won't submit), the Field's error and an assertive announcement, and no value is committed. Typing again clears it. Text that isn't a number at all goes back to the value, as before. `NumberInput unreadableMessage={(example) => …}` and `SetTable text.unreadable(cell, example)` give the message in the page's language; `example` is 1234.5 in the field's format. Currency, percent and unit formats, negative numbers, `min`, `max` and the step apply as before, and an agent's `setValue` takes a number.
+
 ## TimerBar
 
 - `timer` is `{ status: "running", endsAt }`, `{ status: "paused", remainingMs }` or `null`. `startTimer(ms)`, `adjustTimer`, `pauseTimer`, `resumeTimer` and `timerRemaining` in `@/lib/countdown-timer` are pure.

@@ -75,7 +75,7 @@ Each line is a need, then what to use. Props are listed by name; read the compon
 - **A number on a range**: `Slider` parts; a range names each `SliderThumb` with `aria-label`
 - **A button that stays pressed**: `Toggle`; `ToggleGroup` (`multiple`, `deselectable={false}`) for several sharing one value
 - **A one-time code**: `OTPInput` with `OTPInputSlot index` per character; one native input, so paste and autofill work
-- **A typed, stepped number**: `NumberInput` + `NumberInputGroup`; step buttons are named "Decrease"/"Increase", override with `aria-label`. `NumberInputUnit` (kg, km) after the control, a direct child of the group, describes it
+- **A typed, stepped number**: `NumberInput` + `NumberInputGroup`; step buttons are named "Decrease"/"Increase", override with `aria-label`. Both `.` and `,` are decimal separators where the other reading isn't valid, and ambiguous text stays invalid (`references/live-entry.md`). `NumberInputUnit` (kg, km) after the control, a direct child of the group, describes it
 - **A length of time**: `DurationInput value min max units bareNumber text` in a `Field` or `FormField`: whole seconds; `6230` is 1:02:30, text that isn't a duration stays as typed and invalid; see `references/live-entry.md`
 - **Rows of numbers logged as you go**: `SetTable label sets columns createSet onSetsChange kinds text`: the callback always gets the whole list with a `reason`, drafts survive without a blur, repeat last time, inline undo; see `references/live-entry.md`
 - **A rest timer**: `TimerBar timer durationMs onTimerChange label text` with `startTimer(ms)`: an absolute deadline, `finish` once (`late` when missed), no alert on a locked phone; see `references/live-entry.md`

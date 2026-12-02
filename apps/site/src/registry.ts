@@ -42,6 +42,7 @@ const guideItems = [
   "narrow",
   "three-stage",
   "duration-text",
+  "number-text",
   "visual-viewport",
   "mobile-nav-height",
 ]

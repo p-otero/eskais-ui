@@ -9,7 +9,15 @@ import {
   FieldLegend as FieldLegendPrimitive,
   FieldSet as FieldSetPrimitive,
 } from "@ui-sdk/react/field"
-import { Children, createContext, isValidElement, useContext, type ComponentProps, type ReactNode } from "react"
+import {
+  Children,
+  createContext,
+  isValidElement,
+  useContext,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react"
 
 import { cnState } from "@/lib/utils"
 
@@ -128,20 +136,31 @@ function inFloatingLayout(children: FieldProps["children"], className: unknown) 
   )
 }
 
-function Field({ className, labelPlacement: ownPlacement, ...props }: FieldProps) {
+const FieldTextInvalidContext = createContext<(invalid: boolean) => void>(() => {})
+
+/** Shows the field invalid while a control holds text it can't read, before any submit. The Field's `invalid` wins. */
+function useFieldTextInvalid() {
+  return useContext(FieldTextInvalidContext)
+}
+
+function Field({ className, labelPlacement: ownPlacement, invalid, ...props }: FieldProps) {
   const inherited = useContext(FieldLabelPlacementDefault)
+  const [textInvalid, setTextInvalid] = useState(false)
   const labelPlacement =
     ownPlacement ?? (inherited !== undefined && inFloatingLayout(props.children, className) ? inherited : "top")
   return (
     <FieldLabelPlacementContext value={labelPlacement}>
-      <FieldPrimitive
-        data-label-placement={labelPlacement}
-        className={cnState(
-          `flex flex-col gap-inline ${checkboxRowClassName} ${placementClassName[labelPlacement]}`,
-          className,
-        )}
-        {...props}
-      />
+      <FieldTextInvalidContext value={setTextInvalid}>
+        <FieldPrimitive
+          invalid={invalid ?? (textInvalid || undefined)}
+          data-label-placement={labelPlacement}
+          className={cnState(
+            `flex flex-col gap-inline ${checkboxRowClassName} ${placementClassName[labelPlacement]}`,
+            className,
+          )}
+          {...props}
+        />
+      </FieldTextInvalidContext>
     </FieldLabelPlacementContext>
   )
 }
@@ -211,6 +230,7 @@ export {
   formControlAdapters,
   padsItself,
   useFieldLabelPlacement,
+  useFieldTextInvalid,
   useFloatingPlaceholder,
 }
 export type { FieldLabelPlacement, FieldProps, FieldSetProps, FormControlAdapter }
