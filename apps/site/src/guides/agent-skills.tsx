@@ -1,7 +1,7 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 
 import { A, Article, Code, DocTable, DocTitle, H2, H3, P, Pre, Ul } from "../docs/prose"
-import { releaseTag, skillsCliVersion } from "../release"
+import { releaseTag, skillsCliVersion, version } from "../release"
 
 const skillsCli = `npx skills@${skillsCliVersion}`
 
@@ -206,9 +206,9 @@ export default function AgentSkills() {
       <Alert tone="info">
         <AlertTitle>Mockups need the CLI</AlertTitle>
         <AlertDescription>
-          <Code>eskais-mockup</Code> teaches the loop. The CLI it runs is <Code>npm i -D eskais-mockup</Code>, for any
-          shadcn project, or its own registry item, run with Bun 1.4 or newer:{" "}
-          <Code>npx shadcn@latest add @eskais/eskais-mockup-cli</Code> puts it in{" "}
+          <Code>eskais-mockup</Code> teaches the loop. The CLI it runs is{" "}
+          <Code>npm install -D -E @eskais/mockup@{version}</Code>, for any shadcn project, or its own registry item, run
+          with Bun 1.4 or newer: <Code>npx shadcn@latest add @eskais/eskais-mockup-cli</Code> puts it in{" "}
           <Code>.agents/tools/eskais-mockup</Code>. See <A to="/docs/mockups#install">Mockups</A>.
         </AlertDescription>
       </Alert>

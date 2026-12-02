@@ -12,10 +12,10 @@ A mockup is one screen of the project's real components, with fixture data, buil
 The CLI comes in two forms with the same commands and output. It builds with the project's own Tailwind v4, React, TypeScript and aliases, read from `components.json`, its stylesheet and `tsconfig.json`.
 
 1. Use the one the project has. Below, `mockup` stands for it:
-   - `eskais-mockup` in `package.json`: run `npx eskais-mockup <command>` (`pnpm exec`, `yarn` or `bunx` with those managers). It needs Node 22.12 or newer.
+   - `@eskais/mockup` in `package.json`: run `npx eskais-mockup <command>` (`pnpm exec`, `yarn` or `bunx` with those managers). It needs Node 22.12 or newer.
    - `.agents/tools/eskais-mockup/cli.ts`: run `bun .agents/tools/eskais-mockup/cli.ts <command>`. It needs Bun 1.4 or newer (`bun --version`) and no npm packages.
-2. With neither, ask the person, then install one with the project's package manager: `npm i -D eskais-mockup`, or, in a project whose `components.json` names the `@eskais` registry and that has Bun, `npx shadcn@latest add @eskais/eskais-mockup-cli`. Ask before installing Bun.
-3. Run it from the project root. `mockup --version` prints the Eskais UI release it came from. Update the package like any dependency, and the copied source with the same `add` and `--overwrite`.
+2. With neither, ask the person, then install one with the project's package manager: `npm install -D -E @eskais/mockup@<version>` (`npm view @eskais/mockup version` prints the latest), or, in a project whose `components.json` names the `@eskais` registry and that has Bun, `npx shadcn@latest add @eskais/eskais-mockup-cli`. Ask before installing Bun.
+3. Never run `npx eskais-mockup` before the package is installed: the unscoped `eskais-mockup` on npm isn't this package. Run it from the project root. `mockup --version` prints the Eskais UI release it came from. Update the package like any dependency, and the copied source with the same `add` and `--overwrite`.
 4. In a checkout of the eskais-ui repository (contributors), the same CLI is `packages/mockup/src/cli.ts`: run `bun <eskais-ui checkout>/packages/mockup/src/cli.ts <command>` from the project, where `<eskais-ui checkout>` is the path to your checkout of the repository.
 
 ## The five levels

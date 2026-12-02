@@ -1,6 +1,8 @@
+import { version } from "../../release"
+
 const quickstart = `npx shadcn@latest init -t vite -n app -b base -p nova --no-monorepo
 cd app && npx shadcn@latest registry add "@eskais=https://raw.githubusercontent.com/p-otero/eskais-ui/main/public/r/{name}.json"
-npx shadcn@latest add @eskais/theme @eskais/card @eskais/button --overwrite -y && npm i -D eskais-mockup
+npx shadcn@latest add @eskais/theme @eskais/card @eskais/button --overwrite -y && npm install -D -E @eskais/mockup@${version}
 # write .mockups/hello/screen.tsx (below), then:
 npx eskais-mockup validate hello`
 
@@ -34,7 +36,7 @@ const agentPrompt = `Make a mockup of a Team settings screen: the members with t
 remove one, an Invite button, and a place to drop a team logo. Validate it and
 tell me what it would take to build.`
 
-const installCommands = `npm i -D eskais-mockup # pnpm add -D, yarn add -D or bun add -d
+const installCommands = `npm install -D -E @eskais/mockup@${version} # pnpm add -D -E, yarn add -D -E or bun add -d -E
 npx eskais-mockup --version # pnpm exec, yarn or bunx
 npx eskais-mockup inspect
 npx eskais-mockup validate team`

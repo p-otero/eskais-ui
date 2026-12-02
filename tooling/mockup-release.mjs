@@ -23,6 +23,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     root: versionOf("package.json"),
     mockup: versionOf("packages/mockup/package.json"),
   })
-  const { status } = await fetch(`https://registry.npmjs.org/eskais-mockup/${version}`)
+  const { status } = await fetch(`https://registry.npmjs.org/${encodeURIComponent("@eskais/mockup")}/${version}`)
   console.log(`version=${version}\npublished=${isPublished(status)}`)
 }

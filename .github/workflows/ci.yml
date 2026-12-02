@@ -103,7 +103,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12
-      - name: The eskais-mockup npm package, packed and run in clean projects (no Eskais UI)
+      - name: The @eskais/mockup npm package, packed and run in clean projects (no Eskais UI)
         run: node tooling/mockup-package-check.mjs "$PACKAGE_MANAGER"
         shell: bash
         env:

@@ -1,4 +1,4 @@
-// Spec: the eskais-mockup npm package, packed, installed into clean projects without Eskais UI or UI SDK, and run there.
+// Spec: the @eskais/mockup npm package, packed, installed into clean projects without Eskais UI or UI SDK, and run there.
 import { spawn } from "node:child_process"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -379,9 +379,9 @@ async function check(name, project, tarball) {
   if (manager === "yarn")
     write(dir, { ".yarnrc.yml": "nodeLinker: node-modules\nenableGlobalCache: true\n", "yarn.lock": "" })
   const local = relative(app, tarball).replaceAll("\\", "/")
-  await must([...commands.add, manager === "yarn" ? `eskais-mockup@file:${local}` : tarball], app)
+  await must([...commands.add, manager === "yarn" ? `@eskais/mockup@file:${local}` : tarball], app)
   const installed = JSON.parse(readFileSync(join(app, "package.json"), "utf8"))
-  assert(installed.devDependencies["eskais-mockup"], `${name}: no eskais-mockup devDependency`)
+  assert(installed.devDependencies["@eskais/mockup"], `${name}: no @eskais/mockup devDependency`)
 
   const cli = (...rest) => run([...(bunSource ? bunSource.exec : commands.exec), ...rest], app, env)
   const expectRun = async (code, rest, ...expected) => {
