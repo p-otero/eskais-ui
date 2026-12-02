@@ -493,6 +493,8 @@ async function vinylLoading(page) {
 
 async function vinyl(page) {
   await open(page, "vinyl-scrubber")
+  // Spec: playback is measured on the 3D turntable; while it loads, the poster has no frames to count.
+  await page.locator('[data-vinyl="3d"]').waitFor({ timeout: 20_000 })
   const position = page.getByRole("slider", { name: "Position" })
   const play = page.getByRole("button", { name: "Play" })
   await clearPaints(page)
