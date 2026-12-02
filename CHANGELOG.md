@@ -16,6 +16,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `number-input`: in a comma-decimal locale, `6.2` typed or pasted is 6.2 (it was 62 in es-ES), and `6,2` is 6.2 in a dot-decimal one. The other of `.` and `,` is a decimal separator wherever it can't be the locale's group separator; text valid in the locale reads as before (`1.234` is 1234 in es-ES). Text that could be two numbers (`1.234` in fr-FR, `1,234` in de-CH) or has misplaced separators (`12.34.5`, which read as 12345) is never turned into a number: it stays as typed, `aria-invalid`, with a validity message, the Field's error and an announcement, and nothing is committed. `unreadableMessage(example)` gives the message. The rule is `readNumberText` in the new `number-text` item, and `references/live-entry.md` in the skill states it.
 - `set-table`: cells read numbers with the same rule; an ambiguous one stays as typed and invalid instead of going back, and its set can't be done until it's fixed. `text.unreadable(cell, example)` is announced.
 - `field`: `useFieldTextInvalid()` lets a control show its Field invalid while it holds text it can't read; NumberInput uses it.
+- Text fields, selects, number and date inputs, search and filter fields: a focused field's border takes the focus ring's colour, so the edge reads as one line instead of a light border inside the ring.
 
 ## 0.2.22 (2026-12-02)
 
