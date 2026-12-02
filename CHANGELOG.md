@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Fixed
+
+- `settings-page`: a section picked in the nav stays current until the page moves. With reduced motion the jump ends before the scroll tracker reports, and at the bottom of the page that late report used to mark the last section instead; a new jump also cancels the previous one's timer, which could release it early.
+
 ## 0.2.22 (2026-12-02)
 
 ### Added

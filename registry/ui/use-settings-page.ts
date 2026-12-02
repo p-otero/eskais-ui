@@ -7,15 +7,21 @@ import type { UrlParamAdapter } from "@/lib/url-param"
 // Spec: a smooth scroll with nothing to scroll never fires scrollend.
 const jumpLockMs = 1000
 
+const topOf = (id: string) => document.getElementById(id)?.getBoundingClientRect().top
+
 /**
  * The section being read among `ids` (newline-separated, in page order): the first one across a band just below the
  * sticky bars (the sections' `scroll-margin-top`), else the one above it. `pin` holds a section someone went to until
- * the scroll lands, so the sections it passes don't flash, and until the next crossing after that: a
+ * the scroll lands, so the sections it passes don't flash, and until the page moves after that: a
  * short last section stays marked though it never reaches the band.
  */
 function useObservedSection(ids: string, onChange: (id: string) => void) {
   const [observed, setObserved] = useState<string>()
   const locked = useRef(false)
+  // Spec: the crossings a jump caused can arrive after it ends (an instant jump, with reduced motion, ends before the
+  // observer reports), so they count only once the page has moved away from where the pinned section landed.
+  const landed = useRef<{ id: string; top: number } | null>(null)
+  const stopPin = useRef<(() => void) | null>(null)
   const last = useRef<string | undefined>(undefined)
   const changed = useEffectEvent(onChange)
   useEffect(() => {
@@ -27,6 +33,12 @@ function useObservedSection(ids: string, onChange: (id: string) => void) {
     const band = Math.max(line + 1, innerHeight * 0.3)
     const update = () => {
       if (locked.current) return
+      const held = landed.current
+      if (held !== null) {
+        const top = topOf(held.id)
+        if (top !== undefined && Math.abs(top - held.top) < 1) return
+        landed.current = null
+      }
       const above = elements.findLast((element) => element.getBoundingClientRect().top < line)
       const next = order.find((id) => visible.has(id)) ?? above?.id ?? order[0]
       if (next === undefined) return
@@ -53,17 +65,27 @@ function useObservedSection(ids: string, onChange: (id: string) => void) {
   return {
     observed,
     pin: (id: string) => {
+      // Spec: an earlier jump's timer would otherwise release this one mid-jump.
+      stopPin.current?.()
       locked.current = true
+      landed.current = null
       last.current = id
       setObserved(id)
       const ends = ["scrollend", "wheel", "touchstart", "keydown"] as const
-      const release = () => {
+      const stop = () => {
         clearTimeout(timer)
         for (const type of ends) removeEventListener(type, release, true)
+        stopPin.current = null
+      }
+      const release = () => {
+        stop()
         locked.current = false
+        const top = topOf(id)
+        landed.current = top === undefined ? null : { id, top }
       }
       const timer = setTimeout(release, jumpLockMs)
       for (const type of ends) addEventListener(type, release, { capture: true, passive: true })
+      stopPin.current = stop
     },
   }
 }
