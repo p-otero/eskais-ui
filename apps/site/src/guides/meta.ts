@@ -30,6 +30,7 @@ const guides: GuideMeta[] = [
       "test-utils",
       "narrow",
       "duration-text",
+      "number-text",
       "visual-viewport",
       "mobile-nav-height",
     ],

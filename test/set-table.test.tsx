@@ -38,6 +38,7 @@ const text: SetTableText = {
   added: (row) => `${row} added`,
   restored: (row) => `${row} is back`,
   missing: (row, columns) => `${row} needs ${columns.join(", ")}`,
+  unreadable: (cell, example) => `${cell}: enter a number like ${example}`,
 }
 
 const columns: SetTableColumn[] = [
@@ -423,6 +424,79 @@ test.each([
   await user.click(cell("Set 2, weight"))
   await user.keyboard(`{Control>}a{/Control}${typed}{Enter}`)
   expect(live.sets[1]?.values.weight).toBe(value)
+})
+
+test.each([
+  ["es-ES", "6.2", 6.2],
+  ["en", "1,234", 1234],
+  ["de-CH", "1,5", 1.5],
+  ["fr-FR", "1 234,5", 1234.5],
+])("in %s, %s reads with the same rule as NumberInput: %d", async (locale, typed, value) => {
+  const user = userEvent.setup()
+  render(<Demo locale={locale} columns={[{ id: "weight", label: "Weight" }]} />)
+  await user.click(cell("Set 2, weight"))
+  await user.keyboard(`{Control>}a{/Control}${typed}{Enter}`)
+  expect(live.sets[1]?.values.weight).toBe(value)
+})
+
+test.each([
+  ["fr-FR", "1.234"],
+  ["de-CH", "1,234"],
+  ["es-ES", "12.34.5"],
+])(
+  "in %s, %s could be two numbers or none: it stays as typed and invalid, and the set can't be done",
+  async (locale, typed) => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<Demo locale={locale} onChange={onChange} columns={[{ id: "weight", label: "Weight" }]} />)
+    await user.click(cell("Set 2, weight"))
+    await user.keyboard(`{Control>}a{/Control}${typed}{Enter}`)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(live.sets[1]?.values.weight).toBe(62.5)
+    expect(cell("Set 2, weight").value).toBe(typed)
+    expect(cell("Set 2, weight").getAttribute("aria-invalid")).toBe("true")
+    await heard("Set 2, weight: enter a number like")
+
+    await user.click(tick("Set 2, done"))
+    expect(live.sets[1]?.done).toBe(false)
+    await heard("Set 2 needs Weight")
+    expect(cell("Set 2, weight").value).toBe(typed)
+
+    await user.click(cell("Set 2, weight"))
+    await user.keyboard("{Control>}a{/Control}70{Enter}")
+    expect(live.sets[1]?.values.weight).toBe(70)
+    expect(cell("Set 2, weight").getAttribute("aria-invalid")).toBeNull()
+  },
+)
+
+test("pressing done while the cell's draft is ambiguous keeps the draft and leaves the set to do", async () => {
+  const user = userEvent.setup()
+  render(<Demo locale="fr-FR" columns={[{ id: "weight", label: "Weight" }]} />)
+  await user.click(cell("Set 2, weight"))
+  await user.keyboard("{Control>}a{/Control}1.234")
+  await user.click(tick("Set 2, done"))
+  expect(live.sets[1]).toMatchObject({ done: false, values: { weight: 62.5 } })
+  expect(cell("Set 2, weight").value).toBe("1.234")
+  expect(cell("Set 2, weight").getAttribute("aria-invalid")).toBe("true")
+})
+
+test("an agent's setValue reads text with the same rule, refuses ambiguous text, and clears an unreadable cell", async () => {
+  const user = userEvent.setup()
+  render(<Demo locale="fr-FR" columns={[{ id: "weight", label: "Weight" }]} />)
+  await user.click(cell("Set 2, weight"))
+  await user.keyboard("{Control>}a{/Control}1.234{Enter}")
+  await settle()
+  const refused = await act(() =>
+    agent.act({ steps: [{ ref: "Bench press", action: "setValue", args: [2, "Weight", "1.234"] }] }),
+  )
+  expect(refused.ok).toBe(false)
+  const done = await act(() =>
+    agent.act({ steps: [{ ref: "Bench press", action: "setValue", args: [2, "Weight", "6.5"] }] }),
+  )
+  expect(done.ok, done.error?.message).toBe(true)
+  expect(live.sets[1]?.values.weight).toBe(6.5)
+  expect(cell("Set 2, weight").getAttribute("aria-invalid")).toBeNull()
+  expect(cell("Set 2, weight").value).toBe("6,5")
 })
 
 test("a cell shows the locale's decimal separator", () => {

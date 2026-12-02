@@ -80,6 +80,21 @@
       ]
     },
     {
+      "name": "number-text",
+      "type": "registry:lib",
+      "title": "Number Text",
+      "description": "readNumberText(text, locale, format?): a typed or pasted number read in a locale, with both . and , as the decimal separator where the other reading isn't valid. Text valid in the locale reads as the locale reads it (1.234 is 1234 in es-ES); 6.2 is 6.2 in es-ES; text that could be two numbers (1.234 in fr-FR) is ambiguous. keepsAsTyped says whether text that isn't one number should stay as typed and invalid.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12"
+      ],
+      "files": [
+        {
+          "path": "registry/lib/number-text.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
       "name": "duration-text",
       "type": "registry:lib",
       "title": "Duration Text",
@@ -2458,6 +2473,7 @@
         "@eskais/theme",
         "@eskais/narrow",
         "@eskais/locale",
+        "@eskais/number-text",
         "@eskais/action-refusal",
         "@eskais/button",
         "@eskais/checkbox",
@@ -3897,7 +3913,9 @@
         "@eskais/theme",
         "@eskais/input",
         "@eskais/field",
-        "@eskais/tooltip"
+        "@eskais/tooltip",
+        "@eskais/locale",
+        "@eskais/number-text"
       ],
       "files": [
         {
@@ -3905,7 +3923,7 @@
           "type": "registry:ui"
         }
       ],
-      "docs": "`<NumberInputUnit>kg</NumberInputUnit>` as a direct child of `NumberInputGroup`, after the control, shows a unit and describes the control to screen readers. Typed numbers are read in the page's locale, so a comma is the decimal separator in Spanish; `inputMode=\"decimal\"` on the control asks for a keypad with one."
+      "docs": "`<NumberInputUnit>kg</NumberInputUnit>` as a direct child of `NumberInputGroup`, after the control, shows a unit and describes the control to screen readers. Typed numbers are read in the page's locale with readNumberText: its own decimal separator, or the other of . and , where it can't be a group separator, so 6.2 and 6,2 are both 6.2 in Spanish and 1.234 is 1234. Text that could be two numbers, like 1.234 in fr-FR, stays as typed and invalid, with the Field's error and an announcement; unreadableMessage gives the message. `inputMode=\"decimal\"` on the control asks for a keypad with one."
     },
     {
       "name": "duration-input",
