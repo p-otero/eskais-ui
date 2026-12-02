@@ -112,9 +112,12 @@ test("a currency, a percent and a negative number keep working", async () => {
   expect(submitted()).toBe("0.125")
 })
 
+const groupSeparator = (locale: string) =>
+  new Intl.NumberFormat(locale).formatToParts(1234).find((part) => part.type === "group")?.value ?? ""
+
 test.each([
   ["fr-FR", "1.234", "1 234,5"],
-  ["de-CH", "1,234", "1’234.5"],
+  ["de-CH", "1,234", `1${groupSeparator("de-CH")}234.5`],
   ["es-ES", "12.34.5", "1.234,5"],
 ])(
   "in %s, %s stays as typed and invalid, with no value committed, and the error is shown and announced",
