@@ -1,4 +1,4 @@
-export * from "./constants.ts"
+export * from "./core/constants.ts"
 export type {
   CallContext,
   ExportResult,
@@ -12,8 +12,8 @@ export type {
   SourceCapabilities,
   Target,
   Version,
-} from "./contracts.ts"
-export { isPagePosition } from "./contracts.ts"
+} from "./core/contracts.ts"
+export { isPagePosition } from "./core/contracts.ts"
 export {
   fieldErrorsOf,
   httpServiceError,
@@ -25,7 +25,7 @@ export {
   toServiceError,
   type ServiceError,
   type ServiceFieldError,
-} from "./errors.ts"
+} from "./core/errors.ts"
 export {
   AppActionRefusedError,
   firstRefusal,
@@ -38,7 +38,7 @@ export {
   failedError,
   type Allowed,
   type Refusal,
-} from "./refusal.ts"
+} from "./core/refusal.ts"
 export {
   createSession,
   fromCasl,
@@ -47,7 +47,7 @@ export {
   type PermissionSubject,
   type Session,
   type SessionOptions,
-} from "./session.ts"
+} from "./session/session.ts"
 export {
   hashRouter,
   historyRouter,
@@ -62,7 +62,7 @@ export {
   type RouterAdapter,
   type RouterLocation,
   type TanstackRouterLike,
-} from "./router.ts"
+} from "./navigation/router.ts"
 export {
   localPreferences,
   localViews,
@@ -71,8 +71,8 @@ export {
   type PreferencesStore,
   type SavedView,
   type ViewStore,
-} from "./preferences.ts"
-export { createRng, type Rng } from "./rng.ts"
+} from "./view/preferences.ts"
+export { createRng, type Rng } from "./services/rng.ts"
 export {
   isStandardSchema,
   issuePath,
@@ -85,11 +85,11 @@ export {
   type StandardIssue,
   type StandardResult,
   type StandardSchema,
-} from "./schema.ts"
-export { applyQuery, matchesFilter, matchesSearch, sortRows, valueAt } from "./memory-query.ts"
-export { memoryService, type MemoryService, type MemoryServiceOptions } from "./memory-service.ts"
-export { HttpMethod, restService, type RestServiceOptions } from "./rest-service.ts"
-export { fromPageSource, type PageSourceCrud } from "./from-page-source.ts"
+} from "./resource/schema.ts"
+export { applyQuery, matchesFilter, matchesSearch, sortRows, valueAt } from "./services/memory-query.ts"
+export { memoryService, type MemoryService, type MemoryServiceOptions } from "./services/memory-service.ts"
+export { HttpMethod, restService, type RestServiceOptions } from "./services/rest-service.ts"
+export { fromPageSource, type PageSourceCrud } from "./services/from-page-source.ts"
 export {
   defineResource,
   searchKey,
@@ -110,7 +110,7 @@ export {
   type ResourceOptions,
   type ResourceRoutes,
   type ToneName,
-} from "./resource.ts"
+} from "./resource/resource.ts"
 export {
   actionsOf,
   defineAction,
@@ -122,7 +122,7 @@ export {
   type ActionRunOptions,
   type ActionTarget,
   type AnyAction,
-} from "./action.ts"
+} from "./action/action.ts"
 export {
   defineView,
   type Selection,
@@ -132,7 +132,7 @@ export {
   type ViewScope,
   type ViewSnapshot,
   type ViewState,
-} from "./view.ts"
+} from "./view/view.ts"
 export {
   count,
   defineNav,
@@ -147,7 +147,7 @@ export {
   type NavRouteBuilder,
   type NavSnapshot,
   type TrailEntry,
-} from "./nav.ts"
+} from "./navigation/nav.ts"
 export {
   defineDraft,
   isStoredDraft,
@@ -155,9 +155,9 @@ export {
   type DraftOptions,
   type DraftSnapshot,
   type StoredDraft,
-} from "./draft.ts"
-export { fieldsSchema, formSchemaOf, issueText } from "./form-schema.ts"
-export { schemaFields } from "./resource-schema.ts"
-export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions } from "./csv.ts"
-export { dataLabelsEn, dataLabelsEs, type DataLabels, type RowRange } from "./labels.ts"
-export { isOneOf, isRecord, valuesOf } from "./guards.ts"
+} from "./draft/draft.ts"
+export { fieldsSchema, formSchemaOf, issueText } from "./resource/form-schema.ts"
+export { schemaFields } from "./resource/resource-schema.ts"
+export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions } from "./export/csv.ts"
+export { dataLabelsEn, dataLabelsEs, type DataLabels, type RowRange } from "./core/labels.ts"
+export { isOneOf, isRecord, valuesOf } from "./core/guards.ts"

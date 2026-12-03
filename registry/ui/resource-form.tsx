@@ -41,18 +41,14 @@ type Values = Record<string, unknown>
 
 type ResourceFormProps<T, Id, F> = {
   resource: Resource<T, Id, F>
-  /** The record to edit; without it, the form creates one. */
   id?: Id
   defaults?: Partial<T>
   /** `inline` (default), `dialog` or `drawer`; `page` is `inline` on a page of its own. */
   mode?: ResourceFormMode
-  /** The trigger's content, for a dialog or drawer. */
   trigger?: ReactNode
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  /** A subset of the fields by key, or overrides. */
   fields?: readonly (string | FieldDef<T>)[]
-  /** Two columns on wide screens with `grid`. */
   layout?: "stack" | "grid"
   /** Unsaved changes: a warning before they're lost, and a draft to restore. On by default. */
   draft?: boolean | Omit<DraftOptions, "key">

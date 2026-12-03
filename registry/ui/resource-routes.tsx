@@ -15,7 +15,6 @@ import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourcePage } from "@/components/ui/resource-page"
 
 type ResourceRouteOptions = {
-  /** The app's query client: each record's route preloads it in a `loader`. */
   client?: QueryClient
 }
 

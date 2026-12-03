@@ -31,14 +31,12 @@ const { Root: ActionRoot } = createParts(resourceAction, { root: "span" })
 type ActionDialogProps = {
   action: AnyAction
   target: ActionTarget<unknown>
-  /** The button's content; the action's label by default. */
   children?: ReactNode
   variant?: "default" | "secondary" | "outline" | "ghost" | "destructive"
   size?: "default" | "sm"
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onDone?: (result: unknown) => void
-  /** Hides the trigger, for a dialog opened from a menu. */
   hideTrigger?: boolean
 }
 
@@ -80,12 +78,10 @@ async function runWithToast(toasting: Toasting, input: unknown) {
   return result
 }
 
-/** Whether an action runs at once, with no confirmation and no input to ask for. */
 function runsAtOnce(action: AnyAction) {
   return action.confirm === undefined && action.options.input === undefined
 }
 
-/** Runs an action from outside a hook, like a menu item: checks, runs, refreshes its resources and toasts. */
 function runActionNow(
   client: QueryClient,
   action: AnyAction,
@@ -103,7 +99,6 @@ function runActionNow(
   return runWithToast({ action, target, run, labels: layer.labels, session: layer.session }, undefined)
 }
 
-/** Runs an action and says how it went: a toast with Undo when the action has `undo`, the error otherwise. */
 function useRunAction(action: AnyAction, target: ActionTarget<unknown>) {
   const { labels, session } = useDataLayer()
   const state = useAction(action, target)
@@ -194,7 +189,6 @@ function ResourceActionButton({
 type ActionAgentProps = {
   action: AnyAction
   resource: AnyResource | undefined
-  /** The target when an agent asks for `"selection"`. */
   selection?: () => ActionTarget<unknown>
 }
 

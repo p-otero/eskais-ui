@@ -5,7 +5,6 @@ import { useEffect } from "react"
 
 import { useFormInstance } from "@/components/ui/form"
 
-/** Inside a Form: keeps the draft's dirty flag and values in step with the form while it's mounted. */
 function useResourceDraftSync(draft: Draft<Record<string, unknown>> | undefined) {
   const form = useFormInstance()
   useEffect(() => {

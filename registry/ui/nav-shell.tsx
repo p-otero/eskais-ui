@@ -69,10 +69,8 @@ type NavShellProps<Route> = Omit<
   "routes" | "groups" | "currentHref" | "onNavigate" | "commandGroups" | "onCommand"
 > & {
   nav: Nav<Route>
-  /** Global actions for the palette. */
   actions?: ReactNode
   commands?: readonly AnyAction[]
-  /** An `AccountMenu`, at the end of the topbar. */
   account?: ReactNode
 }
 

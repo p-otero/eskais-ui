@@ -1,0 +1,97 @@
+import type { ActionTarget } from "../action/action.ts"
+import type { SelectionKind, SelectionMode } from "../core/constants.ts"
+import type { CallContext, Query, SortSpec, Target } from "../core/contracts.ts"
+import type { PreferencesStore, SavedView, ViewStore } from "./preferences.ts"
+import type { Allowed } from "../core/refusal.ts"
+import type { Resource } from "../resource/resource.ts"
+import type { RouterAdapter } from "../navigation/router.ts"
+
+export type ViewState<F> = {
+  filter: Partial<F>
+  search: string
+  sort: readonly SortSpec[]
+  page: number
+  size: number
+  /** Visible columns, in order; every column that isn't hidden by default when unset. */
+  columns?: readonly string[] | undefined
+  scope?: string | undefined
+  /** The saved view or preset applied, until the state moves away from it. */
+  view?: string | undefined
+}
+
+export type ViewScope<F> = { id: string; label: string; filter: Partial<F>; count?: boolean }
+
+export type ViewPreset<F> = { id: string; label: string; state: Partial<ViewState<F>> }
+
+export type ViewOptions<F> = {
+  /** Keeps the state in the URL through the `RouterAdapter`. Default true. */
+  url?: boolean
+  urlPrefix?: string
+  scopes?: readonly ViewScope<F>[]
+  presets?: readonly ViewPreset<F>[]
+  /** Where saved views live. Default: this browser (`localViews`), marked "only in this browser". */
+  store?: ViewStore<F>
+  preferences?: PreferencesStore
+  /** Rows per page. Default 25. */
+  size?: number
+  selection?: SelectionMode
+  /** A filter that always applies and never shows, like a tenant. */
+  baseFilter?: Partial<F>
+}
+
+export type Selection =
+  | { kind: typeof SelectionKind.ids; ids: readonly string[] }
+  | { kind: typeof SelectionKind.query; except: readonly string[] }
+
+export type ViewSnapshot<F> = {
+  state: ViewState<F>
+  selection: Selection
+  views: readonly SavedView<F>[]
+}
+
+export type View<T, F, Id = unknown> = {
+  readonly resource: Resource<T, Id, F>
+  readonly options: ViewOptions<F>
+  readonly scopes: readonly ViewScope<F>[]
+  readonly presets: readonly ViewPreset<F>[]
+  readonly selectionMode: SelectionMode
+  readonly local: boolean
+  /** The same object until something changes. */
+  getSnapshot(): ViewSnapshot<F>
+  getState(): ViewState<F>
+  subscribe(listener: () => void): () => void
+  /** Changes the state; a new filter, search, sort, size or scope goes back to page 1 and clears a query selection. */
+  setState(patch: Partial<ViewState<F>>): void
+  setFilter(key: string, value: unknown): void
+  clearFilters(): void
+  setSearch(text: string): void
+  setSort(sort: readonly SortSpec[]): void
+  setPage(page: number): void
+  setSize(size: number): void
+  setScope(id: string | undefined): void
+  setColumns(columns: readonly string[] | undefined): void
+  filter(): Partial<F>
+  query(): Query<Partial<F>>
+  checkFilter(key: string): Allowed
+  checkPage(page: number, pageCount?: number): Allowed
+  readonly selection: {
+    get(): Selection
+    select(ids: readonly string[]): void
+    toggle(id: string, selected?: boolean): void
+    selectAllMatching(): void
+    clear(): void
+    count(total?: number): number | undefined
+    has(id: string): boolean
+    target(): Target<string, Partial<F>>
+    actionTarget(rows: readonly T[]): ActionTarget<T>
+  }
+  readonly views: {
+    list(): readonly SavedView<F>[]
+    load(context: CallContext): Promise<readonly SavedView<F>[]>
+    save(label: string, context: CallContext, extra?: Pick<SavedView<F>, "shared" | "isDefault">): Promise<SavedView<F>>
+    apply(id: string): Allowed
+    remove(id: string, context: CallContext): Promise<void>
+  }
+  /** Follows and writes the URL. Returns the cleanup; call it from an effect. */
+  attach(router: RouterAdapter): () => void
+}

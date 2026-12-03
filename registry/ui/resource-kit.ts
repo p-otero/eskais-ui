@@ -38,7 +38,6 @@ import {
 import { Tone, tones } from "@/lib/tone"
 import type { UrlLocation, UrlRouter } from "@/lib/url-router"
 
-/** A resource's `PageSource` with every call carrying the `DataLayer`'s session, and a fixed filter if given. */
 function useResourceSource<T, Id, F>(
   resource: Resource<T, Id, F>,
   fixed?: Partial<F>,
@@ -67,7 +66,6 @@ function useResourceSource<T, Id, F>(
   }, [resource, session, key])
 }
 
-/** The filters as a `defineFilters` schema for `ServerDataTable` and `ServerList`: search, declared filters, deleted. */
 function filterSchemaOf(
   resource: AnyResource,
   labels: DataLabels,
@@ -108,7 +106,6 @@ function filterField(filter: ResolvedFilter, session?: Parameters<AnyResource["s
   }
 }
 
-/** A tone name from a column's `tones`, or `neutral` for one Eskais UI doesn't know. */
 function toneOf(name: string | undefined): Tone {
   return isOneOf(tones, name) ? name : Tone.neutral
 }
@@ -118,7 +115,6 @@ function pathOf(to: UrlLocation) {
   return `${to.path || "/"}${query === "" ? "" : `?${query}`}`
 }
 
-/** The app's `RouterAdapter` as Eskais UI's `UrlRouter`, for `routerUrlState` and `createUrlParam`. */
 function toUrlRouter(router: RouterAdapter): UrlRouter {
   const read = (): UrlLocation => {
     const location = router.location()
@@ -132,7 +128,6 @@ function toUrlRouter(router: RouterAdapter): UrlRouter {
   }
 }
 
-/** A reason to show, from a check's answer. */
 function reasonOf(answer: true | Refusal) {
   return answer === true ? undefined : answer.reason
 }
@@ -152,10 +147,6 @@ function isFilterValue(value: unknown): value is NonNullable<Values[string]> {
   )
 }
 
-/**
- * A view as the `PageController` `ServerDataTable` and `ServerList` take: the view keeps the state and the URL, the
- * table drives it. Search text waits for typing to pause before it reaches the view.
- */
 function viewPageController<T, Id, F>(
   view: View<T, F, Id>,
   source: { capabilities: PageSource<T, Values>["capabilities"] },

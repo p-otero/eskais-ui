@@ -10,7 +10,6 @@ import { useResourceSource } from "@/components/ui/resource-kit"
 
 type ResourceComboboxBaseProps<T, Id, F> = {
   resource: Resource<T, Id, F>
-  /** A fixed filter for the options, like `{ active: true }`. */
   filter?: Partial<F>
   placeholder?: string
   disabled?: boolean

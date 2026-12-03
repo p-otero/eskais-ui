@@ -15,9 +15,7 @@ const directions = [SortDirection.asc, SortDirection.desc] as const
 
 type ResourceViewAgentProps<T, F, Id> = {
   view: View<T, F, Id>
-  /** The pages there are now, when known, so `page` can refuse one out of range. */
   pageCount?: number
-  /** The fields `sort` accepts. */
   sortable?: readonly string[]
 }
 

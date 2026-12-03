@@ -82,7 +82,6 @@ type ToolbarProps<T, Id, F> = {
   exporter: boolean
 }
 
-/** Saved views, the column picker and CSV export, above the table. */
 function ResourceTableToolbar<T, Id, F>({
   resource,
   view,
@@ -210,7 +209,6 @@ type SelectionBarProps<T, Id, F> = {
   actions: readonly AnyAction[]
 }
 
-/** What is selected, "select all that match", the bulk actions and delete, while rows are selected. */
 function ResourceSelectionBar<T, Id, F>({
   resource,
   view,

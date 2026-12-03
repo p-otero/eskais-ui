@@ -39,7 +39,6 @@ type ResourceDetailProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   id: Id
   actions?: readonly AnyAction[]
-  /** Groups of properties, each a card; every visible column in one by default. */
   sections?: readonly DetailSection[]
   tabs?: readonly DetailTab<T>[]
   /** Editing it: its edit page by default. */
