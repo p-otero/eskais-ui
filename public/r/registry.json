@@ -11769,6 +11769,11 @@
           "target": "~/.agents/skills/eskais-ui/references/server-data.md"
         },
         {
+          "path": "skills/eskais-ui/references/agent-chat.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-ui/references/agent-chat.md"
+        },
+        {
           "path": "skills/eskais-ui/references/conversation-and-activity.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-ui/references/conversation-and-activity.md"

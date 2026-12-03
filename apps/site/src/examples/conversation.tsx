@@ -2,11 +2,18 @@ import { useRef, useState } from "react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Conversation, ConversationMessage } from "@/components/ui/conversation"
+import { Conversation, ConversationMessage, type ConversationMessageStatus } from "@/components/ui/conversation"
+import { ConversationActivity } from "@/components/ui/conversation-activity"
 import { ConversationComposer } from "@/components/ui/conversation-composer"
 import { useNow } from "@/components/ui/relative-time"
 
-type Message = { id: string; from: "user" | "assistant" | "system"; text: string; at: number; streaming?: boolean }
+type Message = {
+  id: string
+  from: "user" | "assistant" | "system"
+  text: string
+  at: number
+  status?: ConversationMessageStatus
+}
 
 const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000
 
@@ -31,22 +38,42 @@ export default function ConversationDemo() {
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
   const now = useNow()
 
-  const streamReply = () => {
+  const [streamingId, setStreamingId] = useState<string | null>(null)
+
+  const streamInto = (id: string) => {
     clearInterval(timer.current)
-    const id = `m${String(Date.now())}`
     const words = reply.split(" ")
     let shown = 0
-    setMessages((current) => [...current, { id, from: "assistant", text: "", at: Date.now(), streaming: true }])
+    setStreamingId(id)
     timer.current = setInterval(() => {
       shown += 1
       const done = shown >= words.length
-      if (done) clearInterval(timer.current)
+      if (done) {
+        clearInterval(timer.current)
+        setStreamingId(null)
+      }
       setMessages((current) =>
         current.map((message) =>
-          message.id === id ? { ...message, text: words.slice(0, shown).join(" "), streaming: !done } : message,
+          message.id === id
+            ? { ...message, text: words.slice(0, shown).join(" "), status: done ? "complete" : "streaming" }
+            : message,
         ),
       )
     }, 120)
+  }
+
+  const streamReply = () => {
+    const id = `m${String(Date.now())}`
+    setMessages((current) => [...current, { id, from: "assistant", text: "", at: Date.now(), status: "streaming" }])
+    streamInto(id)
+  }
+
+  const stop = () => {
+    clearInterval(timer.current)
+    setMessages((current) =>
+      current.map((message) => (message.id === streamingId ? { ...message, status: "interrupted" } : message)),
+    )
+    setStreamingId(null)
   }
 
   const send = (text: string) => {
@@ -59,7 +86,14 @@ export default function ConversationDemo() {
       <div className="h-112 overflow-hidden rounded-surface border border-border bg-card">
         <Conversation
           label="Thread with Atlas"
-          composer={<ConversationComposer onSend={send} placeholder="Ask Atlas" />}
+          composer={
+            <ConversationComposer
+              onSend={send}
+              status={streamingId === null ? "ready" : "streaming"}
+              onStop={stop}
+              placeholder="Ask Atlas"
+            />
+          }
         >
           {messages.map((message) => (
             <ConversationMessage
@@ -76,11 +110,17 @@ export default function ConversationDemo() {
               }
               time={message.from === "system" ? undefined : message.at}
               now={now}
-              streaming={message.streaming}
+              status={message.status}
+              statusText={message.status === "interrupted" ? "Stopped" : undefined}
+              onRetry={() => streamInto(message.id)}
+              retryLabel="Try again"
             >
               {message.text}
             </ConversationMessage>
           ))}
+          {streamingId === null ? null : (
+            <ConversationActivity kind="thinking" state="running" title="Writing the reply" />
+          )}
         </Conversation>
       </div>
       <Button variant="outline" className="self-start" onClick={streamReply}>

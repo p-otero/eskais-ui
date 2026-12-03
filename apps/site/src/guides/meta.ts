@@ -33,6 +33,8 @@ const guides: GuideMeta[] = [
       "number-text",
       "visual-viewport",
       "mobile-nav-height",
+      "elapsed-seconds",
+      "announce-change",
     ],
   },
   {

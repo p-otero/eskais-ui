@@ -79,6 +79,8 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 - `?demo=agent-chat` combines the composer, messages, activity, separators, `ConversationMarkdown`, `ToolApproval`, `ConversationList`, `MemoryCard` and `KillSwitch` on a phone, with a pretend streaming agent, a dropped connection and a `MobileNav`. `node tooling/agent-chat-check.mjs` (in `test:browser` and `test:compiler`) measures it at 390 and 320 px with the keyboard models of `live-training`, every theme in light and dark, right to left, the approval's settle time, the kill switch offline, and the cost of a streamed token.
 
+- Docs: pages for `conversation-markdown`, `tool-approval`, `memory-card`, `kill-switch`, `conversation-list` and `visible-text`, and the conversation example shows Stop and Retry. The `eskais-ui` skill has `references/agent-chat.md`.
+
 ### Changed
 
 - `shell`: `main="fill"` scrolls a page taller than its column in a `ScrollArea`, instead of natively. A shell without a filling route renders `<main>` as before. The item now installs `shell-main.tsx`.

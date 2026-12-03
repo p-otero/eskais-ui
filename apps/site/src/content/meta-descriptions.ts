@@ -357,6 +357,18 @@ const metaDescriptions: Record<string, string> = {
     "Stored secrets such as API keys as React rows: a fingerprint, status, dates, Replace and Delete, and never the value itself.",
   "pairing-code":
     "Pair a device by code in React, as in OAuth device authorization: a grouped code that is spelled out, and a field to type it.",
+  "conversation-markdown":
+    "Render an agent's Markdown reply in React safely: no remote images, real link destinations, punycode hosts, streamed without flicker.",
+  "tool-approval":
+    "A React approval for an agent's tool call: exact signed arguments with hidden characters shown, review again on change, no stray presses.",
+  "memory-card":
+    "A React card for what an AI agent remembers: accept proposals, edit, pause, mark reviewed, and forget with an option to delete conversations.",
+  "kill-switch":
+    "A React stop button for everything an AI agent does: one press, never a false stopped, says when the order hasn't arrived and retries online.",
+  "conversation-list":
+    "A React list of agent conversations for phones: running and unread marks, rename in place and delete from a row menu, keyboard and VoiceOver.",
+  "visible-text":
+    "Show untrusted text in React with bidi overrides, zero-width and look-alike characters drawn as their codes, for approvals and links.",
   "device-approval":
     "Approve or deny a device that asked to pair in React: compare codes, choose what it gets and see the request expire.",
   "timer-bar":

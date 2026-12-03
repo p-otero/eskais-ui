@@ -737,6 +737,75 @@ const itemNotes: Record<string, ItemNotes> = {
       "Agents select any message with the list's select(id), rendered or not, and press the panel's buttons by name.",
     related: ["list-item", "side-panel", "shortcuts-dialog"],
   },
+  "conversation-markdown": {
+    usage:
+      "An agent's reply, which may carry links and images someone else wrote: render it with this rather than MarkdownView, and pass streaming while it arrives. For your own documents, MarkdownView.",
+    a11y: [
+      "A link reads its text, then where it really goes; when the text names another site, a warning icon and a 'goes to' label come before the destination.",
+      "Links open in a new tab, which their name says; an image is its alt text after the word Image, with its address.",
+      "While streaming, nothing that is shown is taken back, so a screen reader's place in the text stays put.",
+    ],
+    agent:
+      "Agents read the reply as text through the message around it; its links have no follow action, so an agent can't open them.",
+    related: ["conversation", "markdown-view", "visible-text"],
+  },
+  "tool-approval": {
+    usage:
+      "Before an agent runs a tool that changes something outside it: send, pay, delete. Pass the exact text that is signed as argumentsJson and the server's digest as revision; the summary rows are only an aid.",
+    a11y: [
+      "The request is a group named by the tool's title; the summary and the exact arguments are sections under their own headings, and the arguments scroll in a box that takes focus.",
+      "Hidden characters show as their code (U+202E), and are read that way.",
+      "A change on screen is announced assertively; Review again moves focus to the arguments. Approve stays focusable with aria-disabled until then.",
+      "The outcome replaces the buttons in a live region, and focus stays in the block.",
+    ],
+    agent:
+      "Agents read the tool, the risk, the summary and the exact arguments as the block's items. They can't approve or reject unless agentApproval is confirm, where each decision waits for their person and fails with why on a changed, expired or decided request.",
+    related: ["device-approval", "visible-text", "conversation"],
+  },
+  "memory-card": {
+    usage:
+      "Show what an agent remembers about a person and let them correct it: accept or reject proposals, edit, mark reviewed, pause and forget. MemoryForgetResult lists what forgetting left alone.",
+    a11y: [
+      "Each memory is an article named by its text; every action's name ends with the memory, so a list of them stays unambiguous.",
+      "A card that leaves takes focus to the next one; the forget result takes focus when it appears and is named by its title.",
+      "The forget switch starts off on every opening, and the confirm button says there is no undo.",
+    ],
+    agent:
+      "Agents read each memory's text, status, pause, source and quote. They can pause and reject; accept, save an edit, mark reviewed, resume and forget wait for a person.",
+    related: ["confirm-dialog", "switch", "badge"],
+  },
+  "kill-switch": {
+    usage:
+      "One place to stop everything an agent is doing, always in reach. It never claims the agent stopped before your app says so, and says plainly when the stop hasn't arrived.",
+    a11y: [
+      "A named group whose status line describes it; unsent, stopped and unknown are announced assertively, once per change.",
+      "Stop keeps its element and focus as it becomes Send the stop again; Resume asks in a dialog.",
+    ],
+    agent:
+      "Agents call stop, which returns the order in flight rather than sending a second one. Resume and withdraw are hidden from agents.",
+    related: ["confirm-dialog", "conversation", "tool-approval"],
+  },
+  "conversation-list": {
+    usage:
+      "The list of an agent app's conversations, on a phone or in a sidebar: open one, rename it in place, delete it after a confirmation.",
+    a11y: [
+      "A list named by its label; each row reads its title, unread and running marks and the time, then its menu, named for the row.",
+      "Arrows and j/k move between rows; the menu is the one way to rename and delete, the same for touch, keyboard and screen readers.",
+      "Renaming puts the field where the title was; Enter saves, Escape cancels and focus returns to the menu. After a delete, focus moves to the next row.",
+    ],
+    agent:
+      "Agents select a conversation through the list, rename one by id and delete one by id once their person confirms.",
+    related: ["list-item", "dropdown-menu", "confirm-dialog", "conversation"],
+  },
+  "visible-text": {
+    usage:
+      "Any text a person decides from that someone else wrote: arguments, file names, link destinations. It shows what is there, not what it looks like.",
+    a11y: [
+      "A hidden character is read as its code, the same as it shows; right-to-left words keep their place.",
+      "Copying a selection copies the characters themselves, not the codes drawn for them.",
+    ],
+    related: ["tool-approval", "conversation-markdown"],
+  },
   conversation: {
     usage:
       "A chat or agent thread: messages in a log that follows the newest one, a pill when new ones arrive while the reader is scrolled up, and a composer.",
@@ -745,10 +814,12 @@ const itemNotes: Record<string, ItemNotes> = {
       "Each message is an article named by its author and time; one without an author is named by its role for screen readers.",
       "A streaming message is aria-busy, so it is read once it is whole rather than a word at a time.",
       "The new-below pill moves focus to the log when pressed, and the jump is instant under reduced motion.",
+      "Send becomes Stop in the same element while a reply arrives, so focus stays; a failed send keeps the text and is announced under the field.",
+      "An activity row and a connection separator each announce their change once; the row keeps its height when it ends.",
     ],
     agent:
-      "Agents read the messages as the thread's items (author: text), call jumpToLatest and loadOlder, and send by setting the Message field and pressing Send.",
-    related: ["textarea", "avatar", "relative-time", "agent-task-board"],
+      "Agents read the messages as the thread's items (author: text), call jumpToLatest and loadOlder, send by setting the Message field and pressing Send, and press Stop while a reply arrives.",
+    related: ["conversation-markdown", "tool-approval", "textarea", "avatar", "relative-time"],
   },
   "activity-log": {
     usage:
