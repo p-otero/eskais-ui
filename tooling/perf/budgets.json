@@ -147,6 +147,15 @@
   "vitals": {
     "shell": {
       "cls": 0.01,
+      "inputShift": 0.01,
+      "lcp": 1900
+    },
+    "shell-phone": {
+      "cls": 0.01,
+      "lcp": 1900
+    },
+    "shell-compact-collapsed": {
+      "cls": 0.01,
       "lcp": 1900
     },
     "dashboard-grid": {
