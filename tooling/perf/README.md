@@ -22,7 +22,7 @@ bun run perf --only=list-1k,table --cpu=1 --skip=held,overlays,mount,site,bundle
 
 ## Budgets in CI
 
-`bun run perf:ci` checks `tooling/perf/budgets.json` in about a minute: React renders per key press (the most any of
+`bun run perf:ci` checks `tooling/perf/budgets.json` in a few minutes: React renders per key press (the most any of
 20 presses caused, counted as the press's frame starts, so work a component defers past the paint never counts) and forced layouts per press in each listed scenario, the board's composited layers, and every
 registry item's gzip size. Counts are exact on any machine, except that forced layouts get 0.1 per press of slack and
 render counts above 20 get 5% (a virtualized list renders a few more rows when a scroll event lands a frame later);
@@ -44,7 +44,10 @@ A scenario can also set `paintP95`, a ceiling in ms on key to next paint (PrismP
 GPU, so Chrome composites there in software and a canvas, filter or blend that a GPU makes cheap can cost a frame
 more. `PERF_SOFTWARE=1 bun run perf:ci` (`--disable-gpu`) reproduces it locally; `PERF_SOFTWARE=swiftshader` emulates
 GL in software too, the worst case. Compare with another scenario run the same way: the frame itself sets a floor near
-16 ms there.
+16 ms there. A p95 over 20 presses is the second slowest of them, so one busy moment on a shared runner moves it by a frame
+or more (VinylScrubber read 36.8 ms on CI and 10.1 ms on the rerun of the same commit): the scenario's value is the median of five runs' p95, each over the
+same presses in a fresh page without the trace, which slows every frame, and the output lists the fastest and slowest
+run.
 
 ## Load and layout shift
 

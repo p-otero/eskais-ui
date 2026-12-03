@@ -35,6 +35,7 @@ if (!dirArg) {
 const budgets = JSON.parse(await readFile(budgetFile, "utf8"))
 const measured = { keys: {}, layers: {}, vitals: {}, bundles: {} }
 const vitalsRuns = 3
+const latencyRuns = 5
 const server = await serve(build)
 const browser = await launch()
 try {
@@ -42,10 +43,15 @@ try {
     const definition = keyScenarios.find((entry) => labelOf(entry) === label)
     if (!definition) throw new Error(`budgets.json names an unknown scenario: ${label}`)
     process.stdout.write(`  ${label}…`)
-    measured.keys[label] = await measureCounts(browser, server.origin, definition)
-    console.log(
-      ` ${String(measured.keys[label].rendersMax)} renders, ${String(measured.keys[label].forcedLayoutsPerPress)} forced`,
-    )
+    measured.keys[label] = await measureCounts(browser, server.origin, definition, {
+      latencyRuns: budgets.keys[label].paintP95 === undefined ? 0 : latencyRuns,
+    })
+    const { rendersMax, forcedLayoutsPerPress, paintP95, paintP95Runs } = measured.keys[label]
+    const latency =
+      paintP95Runs.length > 0
+        ? `, key to paint p95 ${String(paintP95)} ms (runs ${String(Math.min(...paintP95Runs))} to ${String(Math.max(...paintP95Runs))})`
+        : ""
+    console.log(` ${String(rendersMax)} renders, ${String(forcedLayoutsPerPress)} forced${latency}`)
   }
   for (const scenario of Object.keys(budgets.layers).filter((name) => selected("layers", name))) {
     const { page, context, cdp } = await openPage(browser)

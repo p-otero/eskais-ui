@@ -233,12 +233,29 @@ async function measureMount(browser, origin, scenario, { cpu, rounds = 3 }) {
   return { scenario, mountMs: round(percentile(times, 50)), heapMB: round(heap / 1024 / 1024, 2), renders }
 }
 
+async function pressLatencies(browser, origin, definition, presses) {
+  const { page, context } = await openPage(browser, { cpu: 1 })
+  try {
+    await gotoFixture(page, origin, definition.id)
+    await focusStart(page, definition)
+    await page.evaluate(() => globalThis.__perf.reset())
+    await pressTimed(page, definition.keys.slice(0, presses))
+    const taken = await page.evaluate(() => globalThis.__perf.take())
+    return taken.inputs
+      .filter((input) => input.type === "keydown" && input.paint !== undefined)
+      .map((input) => input.paint)
+  } finally {
+    await context.close()
+  }
+}
+
 /**
  * From one traced run of the first `presses` keys at 1×: the most renders any press caused, and forced layouts per
- * press.
+ * press. With `latencyRuns`, also key to next paint: the median of that many untraced runs' p95, each in a fresh page.
  */
-async function measureCounts(browser, origin, definition, { presses = 20 } = {}) {
+async function measureCounts(browser, origin, definition, { presses = 20, latencyRuns = 0 } = {}) {
   const { page, context, errors } = await openPage(browser, { cpu: 1 })
+  let counts
   try {
     await gotoFixture(page, origin, definition.id)
     await focusStart(page, definition)
@@ -249,7 +266,7 @@ async function measureCounts(browser, origin, definition, { presses = 20 } = {})
     const taken = await page.evaluate(() => globalThis.__perf.take())
     const keydowns = taken.inputs.filter((input) => input.type === "keydown" && input.paint !== undefined)
     const count = Math.max(1, keydowns.length)
-    return {
+    counts = {
       presses: keydowns.length,
       rendersMax: Math.max(0, ...keydowns.map((input) => input.renders)),
       paintP95: round(
@@ -265,6 +282,14 @@ async function measureCounts(browser, origin, definition, { presses = 20 } = {})
   } finally {
     await context.close()
   }
+  // Perf: a p95 over 20 presses is the second slowest of them, so one busy moment on a shared runner moves it by a
+  // frame or more. Each run's p95 comes from a fresh page without the trace, which slows every frame; the median of
+  // the runs stands for the scenario, and the traced run's own only when no runs are asked for.
+  const paintP95Runs = []
+  for (let run = 0; run < latencyRuns; run += 1)
+    paintP95Runs.push(round(percentile(await pressLatencies(browser, origin, definition, presses), 95)))
+  if (paintP95Runs.length > 0) counts.paintP95 = percentile(paintP95Runs, 50)
+  return { ...counts, paintP95Runs }
 }
 
 export { measureCounts, measureHeld, measureKeys, measureMount, measureOverlays, percentile, round }
