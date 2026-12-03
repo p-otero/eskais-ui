@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import type { StyleId } from "eskais-character"
+import type { StyleId } from "@eskais/character"
 import type { Object3D } from "three"
 
 import { ModelScan, type ModelScanStyle } from "@/components/ui/model-scan"
@@ -18,7 +18,7 @@ const styles: readonly (ModelScanStyle & { value: StyleId })[] = [
 ]
 
 // The GLB names its style; this builds its materials before the first frame, loaded with the 3D chunk.
-const styleModel = async (scene: Object3D) => (await import("eskais-character/three")).styleCharacter(scene)
+const styleModel = async (scene: Object3D) => (await import("@eskais/character/three")).styleCharacter(scene)
 
 function downloadGlb(glb: Uint8Array) {
   const url = URL.createObjectURL(new Blob([Uint8Array.from(glb)], { type: "model/gltf-binary" }))

@@ -1,8 +1,8 @@
 import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
-import type { Character, ScanEvent, ScanOptions } from "eskais-character"
-import { initialScanState, reduceScan } from "eskais-character/react"
+import type { Character, ScanEvent, ScanOptions } from "@eskais/character"
+import { initialScanState, reduceScan } from "@eskais/character/react"
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 
 import { PhotoError, readPhoto, type Photo } from "../apps/site/src/examples/model-scan/photo"
@@ -19,7 +19,7 @@ const engine = vi.hoisted(() => ({
   hold: undefined as Promise<void> | undefined,
 }))
 
-vi.mock("eskais-character", () => {
+vi.mock("@eskais/character", () => {
   engine.imported += 1
   return {
     createScanEngine: (options: object) => {

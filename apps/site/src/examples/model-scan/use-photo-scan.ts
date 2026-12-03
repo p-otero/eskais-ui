@@ -1,5 +1,5 @@
-import type { ScanEngine, ScanEvent, ScanInput, StyleId } from "eskais-character"
-import { initialScanState, reduceScan, type CharacterScanState } from "eskais-character/react"
+import type { ScanEngine, ScanEvent, ScanInput, StyleId } from "@eskais/character"
+import { initialScanState, reduceScan, type CharacterScanState } from "@eskais/character/react"
 import { useEffect, useReducer, useRef } from "react"
 
 type ScanAction = Parameters<typeof reduceScan>[1] | { type: "reset" }
@@ -31,7 +31,7 @@ function toError(error: unknown) {
   return navigator.onLine ? new Error("The scan failed.", { cause: error }) : offline()
 }
 
-/** Scans photos with eskais-character. Nothing is imported or downloaded before `start`; leaving frees everything. */
+/** Scans photos with @eskais/character. Nothing is imported or downloaded before `start`; leaving frees everything. */
 function usePhotoScan() {
   const [state, dispatch] = useReducer(reduce, initialScanState)
   const engine = useRef<ScanEngine>(undefined)
@@ -57,7 +57,7 @@ function usePhotoScan() {
     }
     dispatch({ type: "start" })
     try {
-      const { createScanEngine } = await import("eskais-character")
+      const { createScanEngine } = await import("@eskais/character")
       signal.throwIfAborted()
       // The lite pose model saves a phone 3.6 MB.
       const poseModel = matchMedia("(pointer: coarse)").matches ? "lite" : "full"

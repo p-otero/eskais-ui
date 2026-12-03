@@ -475,7 +475,7 @@ const itemNotes: Record<string, ItemNotes> = {
   },
   "model-scan": {
     usage:
-      "Reach for it to show a photo turning into a 3D character while an engine works: drive stage, points, masks, model, weights and progress from its events, and give it onStart, onCancel, onRetry, onStartOver and onDownload for its controls. The demo replays a recorded scan by default; Use your photo runs the open-source engine eskais-character (npm i eskais-character) in your browser. Your photo is processed on your device and never uploaded, stored or logged; starting downloads the engine's models, about 23 MB the first time, from this site, cdn.jsdelivr.net and storage.googleapis.com. The Code tab shows the wiring.",
+      "Reach for it to show a photo turning into a 3D character while an engine works: drive stage, points, masks, model, weights and progress from its events, and give it onStart, onCancel, onRetry, onStartOver and onDownload for its controls. The demo replays a recorded scan by default; Use your photo runs the open-source engine @eskais/character (npm i @eskais/character) in your browser. Your photo is processed on your device and never uploaded, stored or logged; starting downloads the engine's models, about 23 MB the first time, from this site, cdn.jsdelivr.net and storage.googleapis.com. The Code tab shows the wiring.",
     a11y: [
       "The scan is a group named by the photo's alt, busy while it works; the progress over the stage is labelled with the stage and says which step of four it is.",
       "Each stage is announced, progress at most every tenth and two seconds, and errors at once.",
