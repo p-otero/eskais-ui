@@ -112,7 +112,7 @@ function backoffice(options: { count?: number; path?: string; readOnly?: boolean
     session,
     items: [
       { group: "operations", label: "Operación", items: [navItem(customers, { shortcut: "g c" })] },
-      { group: "reference", label: "Datos maestros", items: [navItem(countries)] },
+      { group: "reference", label: "Datos maestros", collapsible: true, items: [navItem(countries)] },
       {
         group: "system",
         label: "Sistema",

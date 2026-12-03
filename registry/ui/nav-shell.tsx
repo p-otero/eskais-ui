@@ -115,7 +115,17 @@ function NavShell<Route>({
       routes.push({ ...route(item, favoritesGroup, `${favoritePrefix}${item.id}`), placements: ["sidebar"] })
   }
   for (const group of nav.visibleGroups()) {
-    groups.push({ id: group.group, label: group.label ?? "" })
+    groups.push({
+      id: group.group,
+      label: group.label ?? "",
+      ...(group.collapsible === true
+        ? {
+            collapsible: true,
+            open: !state.snapshot.collapsed.includes(group.group),
+            onOpenChange: (open: boolean) => nav.setCollapsed(group.group, !open),
+          }
+        : {}),
+    })
     for (const item of group.items) routes.push(route(item, group.group))
   }
   const current = state.current?.id

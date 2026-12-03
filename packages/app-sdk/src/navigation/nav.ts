@@ -35,6 +35,10 @@ export type NavItem = {
   resource?: AnyResource
 }
 
+/**
+ * A section of the sidebar. A `collapsible` one folds under its label; whether it's folded is kept in `preferences`,
+ * and it opens by itself when the current page is in it.
+ */
 export type NavGroup = { group: string; label?: string; collapsible?: boolean; items: readonly NavItem[] }
 
 export type TrailEntry = {
@@ -90,6 +94,8 @@ export type Nav<Route = unknown> = {
   unpin(id: string): Allowed
   isCollapsed(group: string): boolean
   setCollapsed(group: string, collapsed: boolean): void
+  /** The group an item is in, nested items included. */
+  groupOf(id: string): NavGroup | undefined
   attach(): () => void
 }
 
@@ -254,7 +260,28 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     return [...entries, record]
   }
 
+  function groupOf(id: string) {
+    return groups().find((group) => flatten(group.items).some((item) => item.id === id))
+  }
+
+  function setCollapsed(group: string, collapsed: boolean) {
+    const next = collapsed
+      ? unique([...snapshot.collapsed, group])
+      : snapshot.collapsed.filter((entry) => entry !== group)
+    if (next.length === snapshot.collapsed.length && next.every((entry, index) => entry === snapshot.collapsed[index]))
+      return
+    write({ collapsed: next })
+    persist("collapsed")
+  }
+
+  function openCurrent() {
+    const item = current()
+    const group = item ? groupOf(item.id) : undefined
+    if (group?.collapsible === true && snapshot.collapsed.includes(group.group)) setCollapsed(group.group, false)
+  }
+
   function recordRecent() {
+    openCurrent()
     const item = current()
     if (!item || snapshot.recents[0] === item.id) return
     write({ recents: [item.id, ...snapshot.recents.filter((entry) => entry !== item.id)].slice(0, limit) })
@@ -332,18 +359,8 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       return true
     },
     isCollapsed: (group) => snapshot.collapsed.includes(group),
-    setCollapsed(group, collapsed) {
-      const next = collapsed
-        ? unique([...snapshot.collapsed, group])
-        : snapshot.collapsed.filter((entry) => entry !== group)
-      if (
-        next.length === snapshot.collapsed.length &&
-        next.every((entry, index) => entry === snapshot.collapsed[index])
-      )
-        return
-      write({ collapsed: next })
-      persist("collapsed")
-    },
+    setCollapsed,
+    groupOf,
     attach() {
       let active = true
       if (preferences) {
@@ -354,6 +371,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
         ]).then(([favorites, recents, collapsed]) => {
           if (!active) return
           write({ favorites: readIds(favorites), recents: readIds(recents), collapsed: readIds(collapsed) })
+          openCurrent()
         })
       }
       recordRecent()
