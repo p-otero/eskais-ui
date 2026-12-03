@@ -13,11 +13,11 @@ The blocks pin the version of this package they were built with, and `shadcn add
 
 ## Entries
 
-| Entry                   | What it has                                                                                                                                                                                                                             |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@eskais/app-sdk`       | No React and no dependencies: `defineResource`, `defineAction`, `defineView`, `defineNav`, `defineDraft`, the `ResourceService` contract with `memoryService`, `restService` and `fromPageSource`, sessions, routers, errors and labels |
-| `@eskais/app-sdk/react` | `DataLayer` and the hooks (`useResourceList`, `useResource`, `useResourceMutations`, `useAction`, `useView`, `useNav`, `useDraft`…) on TanStack Query                                                                                   |
-| `app-sdk` (bin)         | `app-sdk routes`: TanStack Router file routes for each resource                                                                                                                                                                         |
+| Entry                   | What it has                                                                                                                                                                                                                                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@eskais/app-sdk`       | No React and no dependencies: `defineResource`, `defineAction`, `defineView`, `defineNav`, `defineDraft`, `defineImport`, the `ResourceService` contract with `memoryService`, `restService`, `springService` and `fromPageSource`, sessions (`createSession`, `fromCasl`, `betterAuthSession`), routers, shortcuts, errors and labels |
+| `@eskais/app-sdk/react` | `DataLayer` and the hooks (`useResourceList`, `useResource`, `useResourceMutations`, `useAction`, `useView`, `useNav`, `useDraft`, `useBetterAuthSession`…) on TanStack Query                                                                                                                                                          |
+| `app-sdk` (bin)         | `app-sdk routes`: TanStack Router file routes for each resource                                                                                                                                                                                                                                                                        |
 
 React 19, `@tanstack/react-query` 5, Zod 4 and `@tanstack/react-router` 1 are optional peers: the core needs none of them.
 
