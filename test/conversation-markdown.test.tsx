@@ -1,0 +1,127 @@
+import { act, render, screen } from "@testing-library/react"
+import { renderToString } from "react-dom/server"
+import { expect, test } from "vitest"
+
+import { ConversationMarkdown, settledMarkdown } from "@/components/ui/conversation-markdown"
+import { MarkdownView } from "@/components/ui/markdown-view"
+
+import { axeViolations } from "./axe"
+
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+test("links show where they really go, open apart with no referrer and never follow on press", async () => {
+  const { container } = render(
+    <ConversationMarkdown
+      markdown={[
+        "Read [the guide](https://docs.example.com/start).",
+        "Pay at [paypal.com](https://paypa1.example/login).",
+        "Lookalike: [shop](https://аpple.com/).",
+        "Mail [the team](mailto:team@example.com).",
+        "Spelled out: <https://example.org/a>",
+      ].join("\n\n")}
+    />,
+  )
+  const guide = screen.getByRole("link", { name: /the guide/ })
+  expect(guide.getAttribute("href")).toBe("https://docs.example.com/start")
+  expect(guide.textContent).toContain("docs.example.com")
+  expect(guide.getAttribute("rel")?.split(" ").toSorted()).toEqual(["nofollow", "noopener", "noreferrer"])
+  expect(guide.getAttribute("referrerpolicy")).toBe("no-referrer")
+  expect(guide.getAttribute("target")).toBe("_blank")
+  expect(guide.closest("[data-no-fast-link]")).not.toBeNull()
+
+  const spoof = screen.getByRole("link", { name: /paypal\.com/ })
+  expect(spoof.hasAttribute("data-mismatch")).toBe(true)
+  expect(spoof.textContent).toContain("goes to")
+  expect(spoof.textContent).toContain("paypa1.example")
+  expect(screen.getByRole("link", { name: /shop/ }).textContent).toContain("xn--pple-43d.com")
+  expect(screen.getByRole("link", { name: /the team/ }).textContent).toContain("team@example.com")
+  expect(
+    screen.getByRole("link", { name: /example\.org/ }).querySelector("[data-slot=conversation-markdown-destination]"),
+  ).toBeNull()
+  expect(await axeViolations(container)).toEqual([])
+})
+
+test("only http(s) and mailto become links; javascript, data, blob and relative ones stay text with their target", () => {
+  const { container } = render(
+    <ConversationMarkdown
+      markdown={[
+        "[run](javascript:alert(1))",
+        "[data](data:text/html,hi)",
+        "[blob](blob:https://example.com/x)",
+        "[local](/settings)",
+        "[call](tel:123)",
+      ].join("\n\n")}
+    />,
+  )
+  expect(container.querySelectorAll("a")).toHaveLength(0)
+  expect(container.textContent).toContain("javascript:alert(1)")
+  expect(container.textContent).toContain("/settings")
+})
+
+test("images load nothing: their alt text and destination show instead; raw HTML and wikilinks are text", () => {
+  const { container } = render(
+    <ConversationMarkdown
+      markdown={[
+        "![A chart](https://tracker.example/pixel.png)",
+        '<img src="https://tracker.example/x.png" onerror="alert(1)">',
+        'Inline <b onclick="x()">bold</b> and <script>alert(1)</script>',
+        "See [[Secret page]] and ![[embed]]",
+      ].join("\n\n")}
+    />,
+  )
+  expect(container.querySelectorAll("img, script, b, iframe")).toHaveLength(0)
+  const image = container.querySelector("[data-slot=conversation-markdown-image]")!
+  expect(image.textContent).toContain("A chart")
+  expect(image.textContent).toContain("https://tracker.example/pixel.png")
+  expect(container.textContent).toContain("[[Secret page]]")
+  expect(container.textContent).toContain('<img src="https://tracker.example/x.png"')
+})
+
+test("hidden characters in a destination are drawn", () => {
+  const { container } = render(<ConversationMarkdown markdown={"![a](data‮:x)"} />)
+  expect(container.textContent).toContain("U+202E")
+})
+
+test("MarkdownView keeps its default: images load and relative links follow", () => {
+  const { container } = render(<MarkdownView markdown={"![a](https://example.com/a.png)\n\n[home](/)"} />)
+  expect(container.querySelector("img")?.getAttribute("src")).toBe("https://example.com/a.png")
+  expect(screen.getByRole("link", { name: "home" }).getAttribute("href")).toBe("/")
+})
+
+test("streaming: blocks already shown keep their elements while the reply grows", async () => {
+  const first = "# Plan\n\nFirst we look.\n\n"
+  const { container, rerender } = render(<ConversationMarkdown streaming markdown={`${first}Then we`} />)
+  await settle()
+  const heading = container.querySelector("h1")
+  const paragraph = container.querySelectorAll("p")[0]
+  for (const more of [" fix", " it", " and ship.\n\n- one", "\n- two", "\n\nDone."]) {
+    rerender(<ConversationMarkdown streaming markdown={`${first}Then we${more}`} />)
+    await settle()
+  }
+  rerender(<ConversationMarkdown markdown={`${first}Then we fix it and ship.\n\n- one\n- two\n\nDone.`} />)
+  await settle()
+  expect(container.querySelector("h1")).toBe(heading)
+  expect(container.querySelectorAll("p")[0]).toBe(paragraph)
+})
+
+test("streaming: unfinished Markdown waits instead of flickering", () => {
+  expect(settledMarkdown("See [the docs](https://exa")).toBe("See ")
+  expect(settledMarkdown("Hello **bo")).toBe("Hello **bo**")
+  expect(settledMarkdown("use `code")).toBe("use `code`")
+  expect(settledMarkdown("Text\n-")).toBe("Text\n")
+  expect(settledMarkdown("| a | b |\n|--")).toBe("")
+  expect(settledMarkdown("| a | b |\n|---|---|\n| 1 | 2")).toBe("| a | b |\n|---|---|\n")
+  expect(settledMarkdown("```js\nconst a = 1\n``")).toBe("```js\nconst a = 1\n")
+  expect(settledMarkdown("2 * 3 = 6")).toBe("2 * 3 = 6")
+  expect(settledMarkdown("snake_case")).toBe("snake_case")
+  expect(settledMarkdown("Tom &am")).toBe("Tom ")
+  expect(settledMarkdown("```\ncode [not a link")).toBe("```\ncode [not a link")
+})
+
+test("server render: no image element and no live link handlers", () => {
+  const html = renderToString(
+    <ConversationMarkdown markdown="![x](https://example.com/x.png) [a](https://example.com)" />,
+  )
+  expect(html).not.toContain("<img")
+  expect(html).toMatch(/referrerpolicy="no-referrer"/i)
+})

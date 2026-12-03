@@ -9815,7 +9815,15 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/markdown-view-text.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/markdown-view-render.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/markdown-view-blocks.tsx",
           "type": "registry:ui"
         },
         {
@@ -9824,6 +9832,33 @@
         }
       ],
       "docs": "Wikilinks: `resolveWikilink(target)` returns `{ exists, label }` (an unresolved link is dashed), `wikilinkHref(target)` its address, and `onWikilinkClick(target, event)` takes plain clicks and agents' `follow` for client routing (modified clicks stay with the browser). A wikilink with an address renders through `Link`, so it follows on press and hash routes (`#/note/x`) work; one without an address but with `onWikilinkClick` is a button. Both carry `data-wikilink` (`link` or `embed`) and `data-target`. Embeds: `![[target]]` and `![[target|alias]]` render `renderEmbed(target, alias)`, as a block when the embed is alone in its paragraph; without it, a dashed link-like chip. Frontmatter: a `---` block on the first line, closed by `---` or `...`, is hidden by default (`frontmatter=\"hide\"`), a `<dl>` of its `key: value` lines and lists with `frontmatter=\"properties\"` (named by `frontmatterLabel`, \"Properties\"), or its YAML with `\"raw\"`; `renderFrontmatter({ raw, properties, from, to })` draws your own. `parseFrontmatter(markdown)` reads it without a YAML dependency: plain `key: value` lines, `- item` and `[a, b]` lists, `|` and `>` blocks; nested maps are skipped, and `raw` is there for a real YAML parser. `extractHeadings(markdown)` lists `{ level, text, slug, line, from, to, textFrom }`, frontmatter and code left out, for an outline. `slug` is unique in the document (GitHub's rule: lowercased, punctuation dropped, spaces as `-`, `-1`, `-2`… after a repeat, `heading` for an empty one), and the view puts the same slug on each rendered heading as `data-slug`, so a filtered list still finds its heading. Keep the callbacks stable (module-level or `useCallback`): a new function re-renders every block. Images reserve their box before they load when their size is known: write it in the alt text as Obsidian does (`![A chart|640x360](chart.png)`, or `|640` for the width), or answer `imageSize(src, alt)` with `{ width, height }`; without either, the text below moves when the image arrives."
+    },
+    {
+      "name": "conversation-markdown",
+      "type": "registry:ui",
+      "title": "Conversation Markdown",
+      "description": "ConversationMarkdown: an agent's reply as untrusted Markdown on MarkdownView. Nothing loads from elsewhere (an image shows as its alt text and its address), links show their real destination (the host in full, in punycode for look-alike domains, a warning when the link text names another site), only http(s) and mailto follow, in a new tab with rel=\"noopener noreferrer nofollow\" and no referrer, never on mouse press; data:, javascript: and blob: never; raw HTML and wikilinks stay text. While streaming, Markdown the next token could change (an open fence, a half link, a table header, a list marker) waits and open emphasis closes, so nothing flickers or jumps, blocks already shown keep their elements, and each token costs the growing block plus a walk over the others.",
+      "docs": "`<ConversationMarkdown markdown={reply.text} streaming={reply.status === \"streaming\"} />` inside a `ConversationMessage`. `MarkdownView`'s own default doesn't change: its new `renderLink`, `renderImage`, `wikilinks=\"text\"` and `appendOnly` props are what this item sets.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/markdown-view",
+        "@eskais/link",
+        "@eskais/visible-text"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/conversation-markdown-tail.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/conversation-markdown.tsx",
+          "type": "registry:ui"
+        }
+      ]
     },
     {
       "name": "markdown-editor",
