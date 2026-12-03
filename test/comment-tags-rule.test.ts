@@ -63,6 +63,26 @@ export { a, b, c, d }`),
   ).toEqual([])
 })
 
+test("allows License: for a third-party notice, the whole block after it, and flags it in lower case", () => {
+  expect(
+    flaggedLines(`import { useState } from "react"
+
+/*
+ * License: the layout CSS follows xterm.js's stylesheet.
+ *
+ * Copyright (c) 2017-2019, The xterm.js authors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ */
+const a = useState
+// License: Geist Mono is under the SIL Open Font License.
+const b = 2
+// license: lowercase
+const c = 3
+export { a, b, c }`),
+  ).toEqual([13])
+})
+
 test("an untagged first line taints its whole block, a tag later in it doesn't count", () => {
   expect(
     flaggedLines(`// The row sets a min-width.

@@ -10540,6 +10540,292 @@
       ]
     },
     {
+      "name": "terminal",
+      "type": "registry:ui",
+      "title": "Terminal",
+      "description": "A terminal on xterm.js, the emulator VS Code uses, that knows nothing about a PTY: connect it over a WebSocket (webSocketTransport) in the browser or over IPC in Electron (createTerminalTransport). A controller writes output (text or bytes), clears, fits, searches and reads the screen; xterm.js loads as its own chunk. Colours come from the theme's tokens (the card, the ring and the tones for the 16 ANSI colours) and follow dark mode, the palette and density; the font is Geist Mono. Agents read the screen and the scrollback, clear, search and focus; their keystrokes (sendInput, run) wait for a person through data-agent-confirm.",
+      "docs": "`<Terminal label transport onData onResize onTitleChange onLinkOpen controller ref fontSize readOnly screenReaderMode cursorBlink scrollback minimumContrastRatio xtermOptions labels>`. The terminal knows nothing about a PTY: a `transport` (or `onData` and `onResize` with `controller.write`) connects it to one. `label` names it (`role=\"group\"`); the region that takes keystrokes is a second agent entry named by `labels.input`, marked `data-agent-confirm` (`labels.inputConfirm`), so an agent's keystrokes wait for a person.\n\n**Output and control.** `createTerminalController()` (or the `ref`) has `write(data)` for text or `Uint8Array` bytes, `clear()`, `focus()`, `fit()`, `scrollToBottom()`, `readScreen()`, `readBuffer(lines?)`, `selection()`, `findNext(query, options?)`, `findPrevious` and `clearSearch()`. Output written before xterm.js has loaded is kept and shown once it has. `onData(data, details)` gets keystrokes and pastes (`details.reason` is `\"typing\"`, or `\"imperative\"` for `sendInput` and `run`; `details.source` is `\"agent\"` for an agent's): call `details.cancel()` to drop them, and the transport never sees them.\n\n**Loading.** xterm.js and its fit, search and web links addons are one chunk, loaded when the terminal mounts (`preloadTerminal()` starts it earlier); the font loads before xterm.js measures its cells.\n\n**Theme.** The colours are `--terminal-*` custom properties on the terminal, from the theme's tokens: the background and text are the card's, the selection is the ring's, and the 16 ANSI colours come from the tones (red `--destructive`, green `--success`, yellow `--warning`, blue `--info`, magenta `--violet`, cyan between info and success), with black and white following the foreground so both read in light and dark. They're read again whenever the colour scheme, palette or density changes on `<html>`, and `minimumContrastRatio` (4.5) lets xterm.js adjust a colour that would fall short. The font is `font-mono` (Geist Mono with `font-geist`) at `text-body`, so it follows the density; `fontSize` overrides it. Give the terminal a height with `className` (`h-80` by default): ResizeObserver fits the grid to it and reports the size.\n\n**Keyboard.** Every key goes to the process, Tab included (for completion); Escape then Tab leaves the terminal, and `labels.keyboard` tells screen reader users so. `screenReaderMode` turns on xterm.js's accessible copy of the rows.\n\n**Links.** URLs in the output open on click in a new tab with `noopener`; OSC 8 links, whose text can hide the target, need Ctrl or ⌘. Only http(s) opens, unless `onLinkOpen` decides otherwise.\n\n**Agents.** The terminal offers `readScreen`, `readBuffer`, `clear`, `focus`, `scrollToBottom` and `search`; the input entry `sendInput(text)` (control characters included: `\\r` is Enter, `\\u0003` Ctrl+C) and `run(command)`, which presses Enter after it. Before xterm.js has loaded, with `readOnly`, with nothing connected, or when `onData` cancels, an agent's step fails with the reason.\n\n**Transports** (`@/lib/terminal-transport`). `webSocketTransport(url | WebSocket, { protocols, encode })`: each text or binary frame from the server is output; keystrokes go out as `{\"type\":\"input\",\"data\":\"…\"}` and sizes as `{\"type\":\"resize\",\"cols\":80,\"rows\":24}` JSON text frames (`encode` changes that, or returns `null` to skip one). From a URL it opens on subscribe and closes after the last unsubscribe. `createTerminalTransport({ send, subscribe, resize })` types one of your own, like Electron's IPC. Create a transport once (`useState`), not in render.\n\nA Node server with `ws` and `node-pty` for `webSocketTransport` (an example, not part of the item):\n\n```ts\nimport { spawn } from \"node-pty\"\nimport { WebSocketServer } from \"ws\"\n\nconst server = new WebSocketServer({ port: 3001 })\n\nserver.on(\"connection\", (socket) => {\n  // Check who's connecting (a session cookie, a token) before you hand them a shell.\n  const shell = process.platform === \"win32\" ? \"powershell.exe\" : (process.env.SHELL ?? \"bash\")\n  const pty = spawn(shell, [], { name: \"xterm-256color\", cols: 80, rows: 24, cwd: process.env.HOME })\n  pty.onData((data) => socket.send(data))\n  pty.onExit(() => socket.close())\n  socket.on(\"message\", (raw) => {\n    const message = JSON.parse(String(raw))\n    if (message.type === \"input\") pty.write(message.data)\n    else if (message.type === \"resize\") pty.resize(message.cols, message.rows)\n  })\n  socket.on(\"close\", () => pty.kill())\n})\n```\n\n```tsx\nconst [transport] = useState(() => webSocketTransport(\"wss://example.com/pty\"))\nreturn <Terminal label=\"Shell\" transport={transport} className=\"h-96\" />\n```\n\nElectron over IPC (an example, not part of the item): the main process owns the PTY, the preload exposes four functions, and the renderer wraps them.\n\n```ts\n// main.ts\nimport { ipcMain } from \"electron\"\nimport { spawn } from \"node-pty\"\n\nipcMain.on(\"pty:start\", (event) => {\n  const shell = process.platform === \"win32\" ? \"powershell.exe\" : (process.env.SHELL ?? \"bash\")\n  const pty = spawn(shell, [], { name: \"xterm-256color\", cols: 80, rows: 24 })\n  const input = (_event: unknown, data: string) => pty.write(data)\n  const resize = (_event: unknown, cols: number, rows: number) => pty.resize(cols, rows)\n  pty.onData((data) => event.sender.send(\"pty:data\", data))\n  ipcMain.on(\"pty:input\", input)\n  ipcMain.on(\"pty:resize\", resize)\n  event.sender.once(\"destroyed\", () => {\n    ipcMain.off(\"pty:input\", input)\n    ipcMain.off(\"pty:resize\", resize)\n    pty.kill()\n  })\n})\n\n// preload.ts\nimport { contextBridge, ipcRenderer } from \"electron\"\n\ncontextBridge.exposeInMainWorld(\"pty\", {\n  start: () => ipcRenderer.send(\"pty:start\"),\n  write: (data: string) => ipcRenderer.send(\"pty:input\", data),\n  resize: (cols: number, rows: number) => ipcRenderer.send(\"pty:resize\", cols, rows),\n  onData: (listener: (data: string) => void) => {\n    const handler = (_event: unknown, data: string) => listener(data)\n    ipcRenderer.on(\"pty:data\", handler)\n    return () => ipcRenderer.off(\"pty:data\", handler)\n  },\n})\n```\n\n```tsx\n// The renderer\nconst [transport] = useState(() => {\n  window.pty.start()\n  return createTerminalTransport({\n    send: (data) => window.pty.write(data),\n    subscribe: (write) => window.pty.onData(write),\n    resize: ({ cols, rows }) => window.pty.resize(cols, rows),\n  })\n})\nreturn <Terminal label=\"Shell\" transport={transport} xtermOptions={{ windowsPty: { backend: \"conpty\" } }} />\n```\n\nThe item's CSS (the theme variables and the layout xterm.js expects, scoped to the terminal) goes into your stylesheet with it.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "lucide-react",
+        "@xterm/xterm@6.0.0",
+        "@xterm/addon-fit@0.11.0",
+        "@xterm/addon-search@0.16.0",
+        "@xterm/addon-web-links@0.12.0"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/action-refusal"
+      ],
+      "files": [
+        {
+          "path": "registry/lib/terminal-transport.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/ui/terminal-controller.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/terminal-labels.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/terminal-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/terminal-theme.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/terminal-engine.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-terminal.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/terminal.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "css": {
+        "[data-slot=\"terminal\"]": {
+          "--terminal-background": "var(--card)",
+          "--terminal-foreground": "var(--card-foreground)",
+          "--terminal-cursor": "var(--foreground)",
+          "--terminal-cursor-accent": "var(--terminal-background)",
+          "--terminal-selection": "color-mix(in oklab, var(--ring) 35%, transparent)",
+          "--terminal-selection-inactive": "color-mix(in oklab, var(--muted-foreground) 25%, transparent)",
+          "--terminal-scrollbar": "color-mix(in oklab, var(--muted-foreground) 25%, transparent)",
+          "--terminal-scrollbar-hover": "color-mix(in oklab, var(--muted-foreground) 50%, transparent)",
+          "--terminal-scrollbar-active": "color-mix(in oklab, var(--muted-foreground) 70%, transparent)",
+          "--terminal-black": "oklch(from var(--foreground) calc(0.22 + l * 0.2) c h)",
+          "--terminal-red": "var(--destructive)",
+          "--terminal-green": "var(--success)",
+          "--terminal-yellow": "var(--warning)",
+          "--terminal-blue": "var(--info)",
+          "--terminal-magenta": "var(--violet)",
+          "--terminal-cyan": "color-mix(in oklab, var(--info), var(--success))",
+          "--terminal-white": "oklch(from var(--foreground) calc(0.43 + l * 0.42) c h)",
+          "--terminal-bright-black": "var(--muted-foreground)",
+          "--terminal-bright-red": "oklch(from var(--destructive) calc(l + 0.08) c h)",
+          "--terminal-bright-green": "oklch(from var(--success) calc(l + 0.08) c h)",
+          "--terminal-bright-yellow": "oklch(from var(--warning) calc(l + 0.08) c h)",
+          "--terminal-bright-blue": "oklch(from var(--info) calc(l + 0.08) c h)",
+          "--terminal-bright-magenta": "oklch(from var(--violet) calc(l + 0.08) c h)",
+          "--terminal-bright-cyan": "oklch(from var(--terminal-cyan) calc(l + 0.08) c h)",
+          "--terminal-bright-white": "oklch(from var(--foreground) calc(0.56 + l * 0.42) c h)"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm": {
+          "position": "relative",
+          "height": "100%",
+          "cursor": "text",
+          "user-select": "none",
+          "-webkit-user-select": "none"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm:focus": {
+          "outline": "none"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm.focus": {
+          "outline": "none"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .xterm-helpers": {
+          "position": "absolute",
+          "top": "0",
+          "z-index": "5"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .xterm-helper-textarea": {
+          "position": "absolute",
+          "top": "0",
+          "left": "-9999em",
+          "z-index": "-5",
+          "width": "0",
+          "height": "0",
+          "margin": "0",
+          "padding": "0",
+          "overflow": "hidden",
+          "border": "0",
+          "white-space": "nowrap",
+          "opacity": "0",
+          "resize": "none"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .composition-view": {
+          "position": "absolute",
+          "z-index": "1",
+          "display": "none",
+          "white-space": "nowrap",
+          "color": "var(--terminal-foreground)",
+          "background": "var(--terminal-background)"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .composition-view.active": {
+          "display": "block"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .xterm-viewport": {
+          "position": "absolute",
+          "inset": "0",
+          "overflow-y": "scroll",
+          "cursor": "default",
+          "background-color": "var(--terminal-background)"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .xterm-screen": {
+          "position": "relative"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .xterm-screen canvas": {
+          "position": "absolute",
+          "top": "0",
+          "left": "0"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-char-measure-element": {
+          "position": "absolute",
+          "top": "0",
+          "left": "-9999em",
+          "display": "inline-block",
+          "visibility": "hidden",
+          "line-height": "normal"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm.enable-mouse-events": {
+          "cursor": "default"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm.xterm-cursor-pointer": {
+          "cursor": "pointer"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .xterm-cursor-pointer": {
+          "cursor": "pointer"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm.column-select.focus": {
+          "cursor": "crosshair"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .xterm-accessibility:not(.debug)": {
+          "position": "absolute",
+          "inset": "0",
+          "z-index": "10",
+          "color": "transparent",
+          "pointer-events": "none"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .xterm-message": {
+          "position": "absolute",
+          "inset": "0",
+          "z-index": "10",
+          "color": "transparent",
+          "pointer-events": "none"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-accessibility-tree *::selection": {
+          "color": "transparent"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .xterm-accessibility-tree": {
+          "font-family": "inherit",
+          "white-space": "pre",
+          "user-select": "text"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .xterm-accessibility-tree > div": {
+          "width": "fit-content",
+          "transform-origin": "left"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .live-region": {
+          "position": "absolute",
+          "left": "-9999px",
+          "width": "1px",
+          "height": "1px",
+          "overflow": "hidden"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-dim": {
+          "opacity": "1 !important"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-dim:not([style*=\"color\"])": {
+          "color": "var(--terminal-bright-black) !important"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-underline-1": {
+          "text-decoration": "underline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-underline-2": {
+          "text-decoration": "double underline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-underline-3": {
+          "text-decoration": "wavy underline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-underline-4": {
+          "text-decoration": "dotted underline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-underline-5": {
+          "text-decoration": "dashed underline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-overline": {
+          "text-decoration": "overline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-overline.xterm-underline-1": {
+          "text-decoration": "overline underline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-overline.xterm-underline-2": {
+          "text-decoration": "overline double underline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-overline.xterm-underline-3": {
+          "text-decoration": "overline wavy underline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-overline.xterm-underline-4": {
+          "text-decoration": "overline dotted underline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-overline.xterm-underline-5": {
+          "text-decoration": "overline dashed underline"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-strikethrough": {
+          "text-decoration": "line-through"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-decoration-container .xterm-decoration": {
+          "position": "absolute",
+          "z-index": "6"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-decoration.xterm-decoration-top-layer": {
+          "z-index": "7"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-decoration-overview-ruler": {
+          "position": "absolute",
+          "top": "0",
+          "right": "0",
+          "z-index": "8",
+          "pointer-events": "none"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-decoration-top": {
+          "position": "relative",
+          "z-index": "2"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-scrollable-element > .scrollbar": {
+          "cursor": "default"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-scrollable-element > .visible": {
+          "z-index": "11",
+          "background": "transparent",
+          "opacity": "1",
+          "transition": "opacity var(--transition-duration-micro) linear"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-scrollable-element > .invisible": {
+          "opacity": "0",
+          "pointer-events": "none"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-scrollable-element > .invisible.fade": {
+          "transition": "opacity var(--transition-duration-panel) linear"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm-scrollable-element > .shadow": {
+          "display": "none"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .scrollbar.vertical": {
+          "width": "8px !important"
+        },
+        "[data-slot=\"terminal-screen\"] .scrollbar.vertical > .slider": {
+          "left": "2px !important",
+          "width": "4px !important",
+          "border-radius": "9999px"
+        },
+        "[data-slot=\"terminal-screen\"] .xterm .scrollbar.horizontal": {
+          "display": "none"
+        }
+      }
+    },
+    {
       "name": "inbox",
       "type": "registry:block",
       "title": "Inbox",

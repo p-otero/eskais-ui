@@ -134,6 +134,7 @@ const allItems = [
   "markdown-view",
   "markdown-editor",
   "markdown-editor-languages",
+  "terminal",
   "lightbox",
   "attachments",
   "stage-track",
@@ -642,6 +643,7 @@ import { SiteHeader } from "@/components/ui/site-header"
 import { SkipLink } from "@/components/ui/skip-link"
 import { Topbar } from "@/components/ui/topbar"
 import { Spinner } from "@/components/ui/spinner"
+import { Terminal } from "@/components/ui/terminal"
 import { StatusDot } from "@/components/ui/status-pill"
 import { TokenInput, TokenInputEditor } from "@/components/ui/token-input"
 import { Carousel, CarouselContent, CarouselItem, CarouselStatus, CarouselViewport } from "@/components/ui/carousel"
@@ -696,6 +698,7 @@ function App() {
     <AgentTaskBoard tasks={tasks} mode="snapshot" generatedAt="2026-11-15T18:42:00Z" timeZone="UTC" />
     <CommitHistory aria-label="History" className="max-h-64" now="2026-11-15T19:00:00Z" commits={[{ id: "c2", parents: ["c1"], message: "Fix \`src/a.ts\`", date: "2026-11-15T18:00:00Z" }, { id: "c1", parents: [], message: "Initial commit", date: "2026-11-15T17:00:00Z" }]} />
     <GitTree aria-label="Changes" className="max-h-64" files={[{ path: "src/a.ts", status: "modified" }, "README.md"]} />
+    <Terminal label="Shell" readOnly className="h-48" />
     <Card data-theme="glass">
       <CardHeader><CardTitle className="narrow:text-title">Consumer</CardTitle></CardHeader>
       <CardContent>

@@ -66,6 +66,16 @@ const pages: Record<string, Page> = {
         )
       }
     }),
+  terminal: () =>
+    import("./sections/terminal").then(({ TerminalDemo }) => {
+      return function TerminalPage() {
+        return (
+          <main className="p-inset-surface">
+            <TerminalDemo />
+          </main>
+        )
+      }
+    }),
   "diff-bench": () => import("./checks/diff-bench").then((module) => module.DiffBench),
   "calendar-check": () => import("./checks/calendar-check").then((module) => module.CalendarCheck),
   "press-check": () => import("./checks/press-check").then((module) => module.PressCheck),

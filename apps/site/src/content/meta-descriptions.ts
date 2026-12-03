@@ -337,6 +337,8 @@ const metaDescriptions: Record<string, string> = {
     "Who changed what in React, with undo: records control changes from people, agents and the app, and steps through them.",
   "log-viewer":
     "A live React log viewer: virtualized lines, follow the end, filter by source, search, ANSI colours and error steps.",
+  terminal:
+    "A React terminal on xterm.js in your theme's colours, connected to a PTY over a WebSocket or Electron IPC, ready for agents.",
   inbox:
     "A keyboard-first React inbox: a virtualized list, j and k, a side panel with single-key actions and bulk selection.",
   "master-detail":

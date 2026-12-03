@@ -379,6 +379,7 @@
     "task-detail-panel": 143.7,
     "task-status": 13.6,
     "teletext": 26.7,
+    "terminal": 25.7,
     "text-diff": 107.5,
     "textarea": 26.4,
     "three-stage": 84,
@@ -406,6 +407,7 @@
     "model-scan": 374.4,
     "model-viewer": 366.7,
     "safe-vault": 159,
+    "terminal": 105.8,
     "vinyl-scrubber": 150
   }
 }

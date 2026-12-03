@@ -1103,6 +1103,19 @@ const itemNotes: Record<string, ItemNotes> = {
       'Agents read the shown lines as the log\'s items ("[source] text", by line id), query them by text, and call filter (sources), search, nextError, previousError, copy, jumpToEnd and setWrap. A step with nowhere to go, or a change the app cancels, fails with the reason.',
     related: ["code-block", "conversation", "scroll-area", "toggle-group"],
   },
+  terminal: {
+    usage:
+      "Use Terminal for an interactive shell or a program that draws its own screen (vim, htop, a REPL), connected to a PTY you run: a WebSocket server with node-pty in the browser, Electron's main process over IPC. For output you only read, LogViewer filters, searches and virtualizes lines; a read-only Terminal suits output that moves the cursor, like progress bars.",
+    a11y: [
+      "A group named by label; xterm.js's text box takes the keys and is named by labels.prompt.",
+      "screenReaderMode turns on xterm.js's accessible copy of the rows, which screen readers browse and which announces new output.",
+      "Colours come from theme tokens, and minimumContrastRatio (4.5 by default) lets xterm.js adjust any ANSI colour that would fall below it on its background.",
+      "Tab goes to the shell, for completion; Escape then Tab leaves the terminal (WCAG 2.1.2), and the text box's description (labels.keyboard) says so. A focus ring shows while the terminal has focus.",
+    ],
+    agent:
+      "Two entries: the terminal (readScreen, readBuffer, clear, focus, scrollToBottom, search) and its input, named by labels.input (sendInput, run). The input carries data-agent-confirm, so an agent's keystrokes wait for a person; it's hidden while readOnly. A step before xterm.js has loaded, with nothing connected or one onData cancels fails with the reason.",
+    related: ["log-viewer", "ansi", "code-block"],
+  },
   link: {
     usage:
       "Use Link for every anchor: inline in prose, nav and muted in lists, standalone for a call to action, plain inside a styled row or card. Pass onFollow for client-side routing. Same-origin links follow on a primary mouse press, not on release; fast={false} opts a link out, data-no-fast-link on an ancestor (or <body>) a region or the app, and FastLinkRegion gives plain anchors the same behaviour. In a hash router, #/ links follow on press too (through onFollow or location.hash) while other # links stay in-page anchors; data-fast-link-hash-prefix on an ancestor, or FastLinkRegion hashPrefix, sets another prefix.",

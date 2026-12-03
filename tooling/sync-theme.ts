@@ -147,5 +147,6 @@ for (const name of ["led-matrix", "neon-sign", "chalkboard", "teletext"])
   item(name).css = oneSelectorPerRule(tree(read(`${name}.css`)))
 item("retro-tv").css = oneSelectorPerRule(tree(read("retro-tv.css")))
 item("pill-dialog").css = oneSelectorPerRule(tree(read("pill-dialog.css")))
+item("terminal").css = oneSelectorPerRule(tree(read("terminal.css")))
 
 writeFileSync(registryPath, `${JSON.stringify(registry, null, 2)}\n`)

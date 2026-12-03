@@ -48,6 +48,7 @@ import { resourceAgent, resourceDraft, resourceView } from "@/components/ui/reso
 import { sidebar } from "@/components/ui/sidebar-primitive"
 import { sortable } from "@/components/ui/sortable-primitive"
 import { teletext } from "@/components/ui/teletext-primitive"
+import { terminal, terminalInput } from "@/components/ui/terminal-primitive"
 import { ActionRefusedError, parseActionRefusal } from "@/lib/action-refusal"
 
 import { sampleTasks } from "./fixtures/agent-tasks"
@@ -550,6 +551,24 @@ test("search field: a refused search fails the step", async () => {
   mounted(mount(searchField, { input, onSearch }, `<root aria-label="Search"><input aria-label="Query" /></root>`))
   await failsWith("Search", "submit", "submit was refused by the app.")
   expect(onSearch).toHaveBeenCalledOnce()
+})
+
+test("terminal: keystrokes the app refuses, a read-only terminal or one still loading fail the step", async () => {
+  const onData = vi.fn(refuseAgent)
+  mounted(mount(terminalInput, { onData }, `<root aria-label="Shell keys"></root>`))
+  mounted(mount(terminalInput, { onData, readOnly: true }, `<root aria-label="Log keys"></root>`))
+  mounted(mount(terminal, {}, `<root aria-label="Shell screen"></root>`))
+  await failsWith("Shell keys", "sendInput", "sendInput was refused by the app.", ["ls\r"])
+  await failsWith("Shell keys", "run", "run was refused by the app.", ["npm test"])
+  expect(onData).toHaveBeenCalledTimes(2)
+  const readOnly = await agent.act({ steps: [{ ref: "Log keys", action: "run", args: ["ls"] }] })
+  expect(readOnly.ok).toBe(false)
+  await failsWith(
+    "Shell screen",
+    "readScreen",
+    "readScreen isn't available until the terminal has loaded (status: idle).",
+  )
+  await failsWith("Shell screen", "clear", "clear isn't available until the terminal has loaded (status: idle).")
 })
 
 test("server filters: filters without apply or clear fail the step", async () => {
