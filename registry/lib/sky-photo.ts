@@ -114,7 +114,9 @@ function* alphaCanvas(
   map: (value: number) => number,
 ): Steps<HTMLCanvasElement> {
   const canvas = canvasOf(width, height)
-  const context = canvas.getContext("2d")
+  // Perf: these canvases are only written once and then encoded or copied, so they stay in memory: a GPU-backed one
+  // waits on the GPU process for its first context and reads its pixels back for each copy, holding the page.
+  const context = canvas.getContext("2d", { willReadFrequently: true })
   if (!context) throw new Error("The photo couldn't be read: no 2D canvas")
   const image = context.createImageData(width, height)
   for (let index = 0; index < alpha.length; index++) {

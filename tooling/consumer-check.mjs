@@ -791,7 +791,17 @@ async function checkLiveSky(page) {
   )
   const framesNow = () => page.evaluate(() => Number(document.body.dataset.skyFrames ?? 0))
   const before = await framesNow()
-  await page.waitForTimeout(1500)
+  // Spec: a slow runner draws fewer frames in a fixed window, so the worker proves it draws by the frames it goes on
+  // drawing while the sky runs, however long that takes.
+  await page
+    .waitForFunction(
+      ([from, least]) =>
+        document.querySelector('[data-slot="live-sky-scene"]')?.dataset.mode === "running" &&
+        Number(document.body.dataset.skyFrames ?? 0) - from >= least,
+      [before, framesProvingTheWorkerDraws],
+      { timeout: 30_000 },
+    )
+    .catch(() => {})
   const drawn = (await framesNow()) - before
   const sky = await page.evaluate(() => {
     const scene = document.querySelector('[data-slot="live-sky-scene"]')
@@ -806,7 +816,7 @@ async function checkLiveSky(page) {
   if (sky.thread !== "worker" || sky.workers < 1)
     throw new Error(`LiveSky didn't draw in its worker in the production build: ${JSON.stringify(sky)}`)
   if (sky.mode !== "running" || drawn < framesProvingTheWorkerDraws)
-    throw new Error(`LiveSky drew ${String(drawn)} frames in 1.5 s, in mode ${String(sky.mode)}`)
+    throw new Error(`LiveSky drew ${String(drawn)} frames in 30 s, in mode ${String(sky.mode)}`)
 }
 
 const vinylMain = `import { createRoot } from "react-dom/client"

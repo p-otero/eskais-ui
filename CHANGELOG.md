@@ -90,6 +90,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 - `invitation-panel` and `live-sky`: Copy/Copied and Locate/Locating no longer resize their button and move what's beside it.
 - `account-menu`: initials skip a suffix (Jr., III) and keep a letter with its accent mark.
+- `live-sky`: a photo's layers move to the worker that draws the sky instead of being copied on the page, which held it for over 100 ms on a slow device; `sky-photo` builds its masks on canvases in memory, so reading a photo no longer waits on the GPU process.
 - `model-viewer`: a three.js chunk that doesn't load (offline, a blocked request) fails the viewer with its message instead of the whole page; the next mount tries again. `model-viewer` now installs `use-model-viewer-module.ts`.
 - `model-scan`: without 3D (no WebGL, or its chunk didn't load) the toolbar shows at `ready`, so Download and Start over stay reachable, and an error before the photo hands off unloads the scene, so Try again loads it again. A transition chunk that doesn't load skips the transition. `model-scan` now installs `use-model-scan-skip.ts`.
 - `settings-page`: unmounting the page during a jump clears the jump's timer and listeners, which used to run a second later on a page that was gone.

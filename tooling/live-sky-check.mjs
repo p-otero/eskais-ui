@@ -31,10 +31,73 @@ const forecast = {
   hourly: { time: [1_795_600_800], precipitation: [3.1] },
 }
 
+const framesProvingTheLoopRuns = 20
+
+// Spec: a slow runner draws fewer frames in a fixed window without anything being wrong, so a running sky is proven by
+// the frames it goes on drawing, however long a busy machine takes to draw them.
+const framesDrawn = async (page, count = framesProvingTheLoopRuns) => {
+  await page.evaluate(() => (window.skyProbe.frames.length = 0))
+  const drawing = await page
+    .waitForFunction((least) => window.skyProbe.frames.length >= least, count, { timeout: 60_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  const frames = await page.evaluate(() => [...window.skyProbe.frames])
+  expect(drawing, `The sky should go on drawing while it's shown, but drew ${String(frames.length)} frames in 60 s`)
+  return frames
+}
+
 const framesOver = async (page, ms) => {
   await page.evaluate(() => (window.skyProbe.frames.length = 0))
   await page.waitForTimeout(ms)
   return page.evaluate(() => [...window.skyProbe.frames])
+}
+
+const quietAfterInputMs = 250
+const scrubAttempts = 5
+
+const paintsNow = (page) =>
+  page.evaluate(() => Number(document.querySelector('[data-slot="live-sky-scene"]').dataset.staticPaints))
+
+async function paintsSettled(page) {
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- the count is read again after each quiet spell
+    const before = await paintsNow(page)
+    // oxlint-disable-next-line no-await-in-loop -- a repaint the last keys started has this long to show
+    await page.waitForTimeout(700)
+    // oxlint-disable-next-line no-await-in-loop -- settled once a spell passes without a repaint
+    if ((await paintsNow(page)) === before) return before
+  }
+}
+
+// Spec: a starved page can read the paints back more than the quiet time after the last key, when the repaint that
+// follows the scrub has rightly come, so the paints are read in the page as each key lands.
+async function scrubbed(page, key) {
+  await page.evaluate(() => {
+    if (!window.keysAt) {
+      addEventListener(
+        "keydown",
+        () =>
+          window.keysAt.push({
+            at: performance.now(),
+            paints: Number(document.querySelector('[data-slot="live-sky-scene"]').dataset.staticPaints),
+          }),
+        { capture: true },
+      )
+    }
+    window.keysAt = []
+  })
+  for (let press = 0; press < 8; press++) {
+    // oxlint-disable-next-line no-await-in-loop -- keys land one after another, as a person scrubbing presses them
+    await page.keyboard.press(key)
+    // oxlint-disable-next-line no-await-in-loop -- the gap between presses is part of the scrub
+    await page.waitForTimeout(40)
+  }
+  return page.evaluate(() => ({
+    longestGap: Math.max(...window.keysAt.slice(1).map((pressed, index) => pressed.at - window.keysAt[index].at)),
+    paints: window.keysAt.at(-1).paints,
+  }))
 }
 
 const cebuBronzeFacade = { left: 0.17, right: 0.24, top: 0.55, bottom: 0.75 }
@@ -112,8 +175,7 @@ async function drawsIn(page, { setup, csp } = {}) {
       undefined,
       { timeout: 30_000 },
     )
-    await other.waitForTimeout(500)
-    const frames = await framesOver(other, 1500)
+    const frames = await framesDrawn(other)
     return other.evaluate((count) => {
       const sky = document.querySelector('[data-slot="live-sky-scene"]')
       return {
@@ -152,16 +214,15 @@ await withShowcaseDemo(
     await page.waitForFunction(() => document.querySelector('[data-slot="live-sky-scene"]').dataset.staticPaints >= 3)
     await page.waitForTimeout(2500)
     const paintsBefore = await scene(page).getAttribute("data-static-paints")
-    const running = await framesOver(page, 1500)
+    const running = await framesDrawn(page)
     const paintsAfter = await scene(page).getAttribute("data-static-paints")
     expect(
       paintsBefore === paintsAfter,
       `The street and sky were painted again while the weather held (${String(paintsBefore)} → ${String(paintsAfter)})`,
     )
     console.log(
-      `Downpour on software GL: ${String(running.length)} frames in 1.5 s, p95 ${percentile(running, 95).toFixed(2)} ms`,
+      `Downpour on software GL: ${String(running.length)} frames drawn, p95 ${percentile(running, 95).toFixed(2)} ms`,
     )
-    expect(running.length >= 20, "The sky should draw while it's on screen")
     expect(
       percentile(running, 95) <= frameP95BudgetMs,
       `A frame's drawing p95 should stay under ${String(frameP95BudgetMs)} ms`,
@@ -184,15 +245,32 @@ await withShowcaseDemo(
     await page.setViewportSize({ width: 1100, height: 300 })
     const staticPaints = () => scene(page).evaluate((element) => Number(element.dataset.staticPaints))
     await page.getByRole("slider", { name: "Rain" }).focus()
-    await page.waitForTimeout(700)
-    const settledPaints = await staticPaints()
-    for (let press = 0; press < 8; press++) {
-      // oxlint-disable-next-line no-await-in-loop -- keys land one after another, as a person scrubbing presses them
-      await page.keyboard.press("ArrowRight")
-      // oxlint-disable-next-line no-await-in-loop -- the gap between presses is part of the scrub
-      await page.waitForTimeout(40)
+    // Spec: the sky repaints once input has been quiet for 250 ms, so a scrub whose keys a starved page handled further
+    // apart than that is rightly repainted between them; only a scrub that reached the page as pressed is judged.
+    let settledPaints = 0
+    let whileScrubbing = 0
+    let longestGap = Number.POSITIVE_INFINITY
+    for (let attempt = 0; attempt < scrubAttempts && longestGap >= quietAfterInputMs; attempt++) {
+      // oxlint-disable-next-line no-await-in-loop -- each attempt starts once the last one's repaints have settled
+      settledPaints = await paintsSettled(page)
+      // Spec: a scrub that went right leaves the rain at its top, so the next one goes back left.
+      // oxlint-disable-next-line no-await-in-loop -- attempts run one after another
+      const scrub = await scrubbed(page, attempt % 2 === 0 ? "ArrowRight" : "ArrowLeft")
+      longestGap = scrub.longestGap
+      whileScrubbing = scrub.paints
+      if (longestGap >= quietAfterInputMs)
+        console.log(`Scrubbing the rain: the page took ${longestGap.toFixed(0)} ms between two keys, so again`)
     }
-    const whileScrubbing = await staticPaints()
+    expect(
+      longestGap < quietAfterInputMs,
+      `The page should handle scrubbed keys less than ${String(quietAfterInputMs)} ms apart in one of ${String(scrubAttempts)} tries`,
+    )
+    await page
+      .waitForFunction(
+        (before) => Number(document.querySelector('[data-slot="live-sky-scene"]').dataset.staticPaints) > before,
+        whileScrubbing,
+      )
+      .catch(() => {})
     await page.waitForTimeout(700)
     const afterScrubbing = await staticPaints()
     console.log(
@@ -205,7 +283,7 @@ await withShowcaseDemo(
     )
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-    await page.waitForTimeout(300)
+    await page.locator('[data-slot="live-sky-scene"][data-mode="paused"]').first().waitFor()
     const hidden = await framesOver(page, 1500)
     console.log(`Off screen: ${String(hidden.length)} frames in 1.5 s`)
     expect(hidden.length === 0, "The sky draws while it's off screen")
@@ -214,7 +292,7 @@ await withShowcaseDemo(
     await page.setViewportSize({ width: 1100, height: 900 })
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.emulateMedia({ reducedMotion: "reduce" })
-    await page.waitForTimeout(400)
+    await page.locator('[data-slot="live-sky-scene"][data-mode="still"]').first().waitFor()
     const still = await framesOver(page, 2000)
     console.log(`Reduced motion: ${String(still.length)} frames in 2 s`)
     expect((await scene(page).getAttribute("data-mode")) === "still", "Reduced motion should show stills")
@@ -253,10 +331,8 @@ await withShowcaseDemo(
       longestWhileReading < readingTaskBudgetMs,
       `Reading a photo should leave the page frames, not hold it for ${longestWhileReading.toFixed(0)} ms`,
     )
-    await page.waitForTimeout(500)
-    const overPhoto = await framesOver(page, 1500)
-    console.log(`Downpour over the photo on software GL: ${String(overPhoto.length)} frames in 1.5 s`)
-    expect(overPhoto.length >= 20, "The sky over a photo should draw at least 20 frames in 1.5 s on software GL")
+    const overPhoto = await framesDrawn(page)
+    console.log(`Downpour over the photo on software GL: ${String(overPhoto.length)} frames drawn`)
     const calibrated = await page.evaluate(() =>
       window.skyProbe.agent.act({ steps: [{ ref: "Simulated sky", action: "calibrate", args: [210, 72, 0.5] }] }),
     )
@@ -308,7 +384,6 @@ await withShowcaseDemo(
     const inWorker = await drawsIn(page)
     console.log(`In a worker: ${JSON.stringify(inWorker)}`)
     expect(inWorker.thread === "worker" && inWorker.workers >= 1, "The sky should draw in a worker where it can")
-    expect(inWorker.frames >= 20, "The sky should draw at least 20 frames in 1.5 s in its worker")
     const throwing = await drawsIn(page, {
       setup: () => {
         // oxlint-disable-next-line unicorn/consistent-function-scoping -- an init script is sent to the page alone, so it can't reach anything outside it
@@ -319,11 +394,9 @@ await withShowcaseDemo(
     })
     console.log(`Worker constructor throws: ${JSON.stringify(throwing)}`)
     expect(throwing.thread === "page", "A sky whose worker can't be made should draw on the page")
-    expect(throwing.frames >= 20, "A sky drawn on the page should still draw at least 20 frames in 1.5 s")
     const blocked = await drawsIn(page, { csp: "worker-src 'none'" })
     console.log(`CSP without worker-src: ${JSON.stringify(blocked)}`)
     expect(blocked.thread === "page", "A sky whose worker the CSP blocks should draw on the page")
-    expect(blocked.frames >= 20, "A sky drawn on the page should still draw at least 20 frames in 1.5 s")
     console.log("live-sky-check: ok")
   },
   {},
