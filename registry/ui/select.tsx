@@ -37,9 +37,8 @@ const listPopupClassName =
   // oxlint-disable-next-line eskais/scroll-area -- the floating list of Select, Combobox and Autocomplete, capped by UI SDK like dropdown-menu's; SelectList inside it can be a scroll area
   "m-0 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-contain surface-floating p-inline outline-none transition-opacity duration-micro ease-standard data-ending-style:opacity-0 data-starting-style:opacity-0"
 
-// Spec: a tint alone misses the 3:1 a state needs (WCAG 1.4.11), so the highlight also draws a full ring.
 const listItemClassName =
-  "flex min-h-control-sm cursor-default items-center gap-inline rounded-control px-inset-item text-sm outline-none select-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:ring-2 data-highlighted:ring-ring data-highlighted:ring-inset [&_svg]:size-4 [&_svg]:shrink-0"
+  "flex min-h-control-sm cursor-default items-center gap-inline rounded-control px-inset-item text-sm outline-none select-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:item-highlight [&_svg]:size-4 [&_svg]:shrink-0"
 
 const listIndicatorClassName = "ms-auto inline-flex items-center"
 

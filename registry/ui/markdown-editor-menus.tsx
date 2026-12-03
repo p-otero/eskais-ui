@@ -190,7 +190,7 @@ function MarkdownEditorMenus({
                   key={String(item.value)}
                   value={item.value}
                   label={item.label}
-                  className="flex h-control-sm cursor-default items-center justify-between gap-inline rounded-control px-inset-item text-sm outline-none select-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                  className="flex h-control-sm cursor-default items-center justify-between gap-inline rounded-control px-inset-item text-sm outline-none select-none data-disabled:opacity-50 data-highlighted:item-highlight"
                 >
                   <span className="truncate">{item.label}</span>
                   {hint && <span className="shrink-0 font-mono text-xs text-muted-foreground">{hint}</span>}

@@ -318,7 +318,7 @@ const CommitRow = memo(function CommitRow({
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute inset-x-0 top-0 h-(--commit-line) rounded-control transition-colors duration-micro ease-standard group-hover/commit:bg-accent [:focus-visible>&]:bg-accent [:focus-visible>&]:ring-2 [:focus-visible>&]:ring-ring group-data-details-open/commit:bg-accent",
+          "pointer-events-none absolute inset-x-0 top-0 h-(--commit-line) rounded-control transition-colors duration-micro ease-standard group-hover/commit:bg-accent [:focus-visible>&]:item-highlight group-data-details-open/commit:bg-accent",
           selectedLine,
         )}
       />

@@ -114,7 +114,7 @@ type ServerComboboxMultipleProps<T> = ServerComboboxBaseProps<T> & {
 type ServerComboboxProps<T> = ServerComboboxSingleProps<T> | ServerComboboxMultipleProps<T>
 
 const chipClassName =
-  "inline-flex max-w-full shrink-0 items-center gap-inline rounded-control border border-transparent bg-secondary px-inset-chip py-inset-chip text-xs font-medium text-secondary-foreground data-highlighted:ring-2 data-highlighted:ring-ring"
+  "inline-flex max-w-full shrink-0 items-center gap-inline rounded-control border border-transparent bg-secondary px-inset-chip py-inset-chip text-xs font-medium text-secondary-foreground data-highlighted:item-highlight"
 const chipRemoveClassName =
   "touch-target inline-flex size-3.5 shrink-0 cursor-pointer items-center justify-center rounded-full opacity-70 hover:opacity-100 [&>svg]:size-3"
 
