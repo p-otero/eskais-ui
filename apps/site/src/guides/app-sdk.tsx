@@ -1,3 +1,4 @@
+import { backends, more, relations, session } from "./app-sdk-samples"
 import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
 
 const install = `npm install @eskais/app-sdk @tanstack/react-query zod
@@ -61,6 +62,72 @@ export const nav = defineNav({
 const routeTree = rootRoute.addChildren([...nav.routes()]) // /customers, /customers/new, /customers/$id, /customers/$id/edit
 const router = createRouter({ routeTree })`
 
+const nextPage = `// app/(admin)/[[...path]]/page.tsx: a server component
+import { dataLabelsEn } from "@eskais/app-sdk"
+import { navPage } from "@eskais/app-sdk/next/server"
+
+import { backend } from "@/admin/backend" // services that call the database on the server
+import { nav } from "@/admin/nav" // defineNav({ items }) with no router: it loads on the server too
+import { AdminScreen } from "@/admin/screen" // "use client": <NavScreen nav={nav} />
+import { getSession } from "@/admin/session"
+
+const page = navPage(nav, {
+  render: () => <AdminScreen />,
+  session: getSession,
+  services: backend,
+  labels: dataLabelsEn,
+})
+
+export default page.Page
+export const generateMetadata = page.generateMetadata`
+
+const nextSessionCode = `// admin/session.ts
+import { createSession } from "@eskais/app-sdk"
+import { nextSession } from "@eskais/app-sdk/next/server"
+
+export const getSession = nextSession(async ({ cookies }) => {
+  const user = await verify(cookies.get("session")?.value) // your auth library
+  return user ? createSession({ user, can: canFor(user.role) }) : undefined
+})`
+
+const nextProviders = `// admin/providers.tsx: app/(admin)/layout.tsx reads the session and renders it with the user
+"use client"
+import { createSession, dataLabelsEn } from "@eskais/app-sdk"
+import { useNextRouter } from "@eskais/app-sdk/next"
+import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
+
+function AdminShell({ children }) {
+  const routed = useRoutedNav(nav) // the manifest over the DataLayer's router
+  return (
+    <NavShell nav={routed} documentTitle={false}>
+      <NavBreadcrumb nav={routed} />
+      {children}
+    </NavShell>
+  )
+}
+
+export function AdminProviders({ user, children }) {
+  const router = useNextRouter()
+  const [client] = useState(() => createDataClient())
+  const session = useMemo(() => createSession({ user, can: canFor(user.role) }), [user])
+  return (
+    <DataLayer client={client} session={session} router={router} labels={dataLabelsEn}>
+      <AdminShell>{children}</AdminShell>
+    </DataLayer>
+  )
+}`
+
+const nextHandler = `// app/api/customers/[[...id]]/route.ts
+import { resourceHandler } from "@eskais/app-sdk/next/server"
+
+export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(customers, {
+  service: backend.customers,
+  session: getSession,
+})
+
+// customers.ts, shared: in the browser the resource calls that route
+service: restService("/api/customers")`
+
 const action = `export const blockCustomer = defineAction<Customer>({
   id: "customers.block",
   label: "Block",
@@ -73,68 +140,6 @@ const action = `export const blockCustomer = defineAction<Customer>({
 })
 
 <ResourcePage resource={customers} rowActions={[blockCustomer]} bulkActions={[blockCustomer]} />`
-
-const backends = `import { springService } from "@eskais/app-sdk"
-
-// ?page=0&size=25&sort=name,asc&sort=id,desc; reads Page, PagedModel ({ page: { … } }) or Slice (slice: true)
-const service = springService<Customer, number>("/api/customers", {
-  springFilter: true, // ?filter=status in ['active'] and createdAt >: '2026-01-01'
-  version: { read: VersionRead.etag, send: VersionSend.ifMatch },
-})
-// ProblemDetail (RFC 9457) and Bean Validation errors become ServiceErrors with field errors`
-
-const session = `import { betterAuthSession, betterAuthServerSession } from "@eskais/app-sdk"
-import { useBetterAuthSession } from "@eskais/app-sdk/react"
-import { admin, support } from "./permissions" // roles from Better Auth's access control
-
-const options = { roles: { admin, support }, signedOut: "Sign in first." }
-
-function App() {
-  const session = useBetterAuthSession(authClient.useSession(), options)
-  return <DataLayer session={session} labels={dataLabelsEn}>…</DataLayer>
-}
-
-// on the server
-const session = await betterAuthServerSession(auth, request.headers, options)
-session.can("customers.block") // asks the roles for { customers: ["block"] }`
-
-const more = `export const customers = defineResource<Customer>()({
-  // …
-  shortcuts: { list: "g c", create: "n" }, // navItem(customers) goes with g c; n opens New on its page
-  fields: [
-    { key: "segmentId", resource: () => segments, create: true }, // "Create “x”" in the combobox
-    { key: "startsAt" }, // z.iso.datetime(): a date and time picker
-    { key: "color", as: FieldKind.color },
-  ],
-})
-
-export const customerImport = defineImport(customers, {
-  match: { "E-mail": "email" },
-  mode: ImportMode.upsert,
-  key: "email",
-})
-
-<ResourcePage resource={customers} importer={customerImport} />`
-
-const relations = `export const orders = defineResource<Order>()({
-  key: "orders",
-  // …
-  relations: {
-    customer: belongsTo(() => customers, { key: "customerId" }),
-    lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
-    tags: manyToMany(() => tags, { key: "tagIds" }),
-    shipping: embeds(address), // a subdocument stored in the record
-  },
-  columns: [{ key: "number" }, { key: "customer" }, { key: "customer.country.name" }, { key: "tags" }],
-})
-
-export const customers = defineResource<Customer>()({
-  // …
-  relations: {
-    country: belongsTo(() => countries, { key: "countryId", snapshot: ["name"] }),
-    orders: hasMany("orders", { foreignKey: "customerId" }), // by key: the two point at each other
-  },
-})`
 
 export default function AppSdk() {
   return (
@@ -286,6 +291,60 @@ export default function AppSdk() {
         when the current page is in it.
       </P>
       <Pre code={nav} />
+
+      <H2 id="nextjs">Next.js</H2>
+      <P>
+        <Code>@eskais/app-sdk/next</Code> adapts the App Router (Next.js 15 or 16), with <Code>next</Code> as an
+        optional peer. Paths stay real: <Code>/customers</Code>, <Code>/customers/new</Code>, <Code>/customers/7</Code>{" "}
+        and <Code>/customers/7/edit</Code>. One optional catch-all serves every resource of the manifest; on the server
+        it finds the screen, fetches its first query with the request&apos;s session and sends it hydrated, so the list
+        or the record is in the HTML and shows without a loading state.
+      </P>
+      <Pre code={nextPage} />
+      <Ul>
+        <li>
+          An unknown path or id is <Code>notFound()</Code>, with a 404; <Code>generateMetadata</Code> titles each screen
+          with the resource&apos;s label, &quot;New …&quot;, the record&apos;s title or &quot;Edit …&quot;.
+        </li>
+        <li>
+          Prefer a file per resource? <Code>resourcePage(customers, options)</Code> serves{" "}
+          <Code>app/customers/[[...slug]]/page.tsx</Code>, or one folder per screen with{" "}
+          <Code>screen: ResourceScreen.edit</Code>.
+        </li>
+        <li>
+          Definitions (<Code>defineResource</Code>, <Code>defineNav</Code>) hold no React state, so server and client
+          import the same module. Leave <Code>router</Code> out of <Code>defineNav</Code>: the browser binds it with{" "}
+          <Code>useRoutedNav(nav)</Code>. Every block is a client component.
+        </li>
+      </Ul>
+      <P>
+        The session comes from the request. <Code>nextSession</Code> reads cookies and headers once per request, for
+        pages, metadata and route handlers alike; the layout passes the user to the browser, which builds its own
+        session with the same <Code>can</Code>.
+      </P>
+      <Pre code={nextSessionCode} />
+      <P>
+        <Code>useNextRouter</Code> reads <Code>usePathname</Code> and <Code>useSearchParams</Code>, so the server and
+        the first client render agree. A new path goes through <Code>router.push</Code>; a view&apos;s filter, sort or
+        page changes only the query, through the History API, without a server round trip. Render it in a dynamic layout
+        (one that reads the session, or calls <Code>connection()</Code>), not under <Code>&lt;Suspense&gt;</Code>: a
+        response that starts streaming before <Code>notFound()</Code> stays a 200. Give <Code>NavShell</Code>{" "}
+        <Code>documentTitle=&#123;false&#125;</Code> so the metadata keeps the title.
+      </P>
+      <Pre code={nextProviders} />
+      <P>
+        On the server, services call the backend directly (<Code>services</Code>). In the browser, the resource&apos;s
+        own service calls a route handler: <Code>resourceHandler</Code> answers <Code>restService</Code>&apos;s
+        requests, checks the resource&apos;s <Code>can</Code> with the request&apos;s session first, and sends every
+        error as an RFC 9457 problem that <Code>restService</Code> reads back into the same <Code>ServiceError</Code>: a
+        field error stays on its field, a refusal keeps its reason. Validating the body stays with the backend service,
+        as in any API.
+      </P>
+      <Pre code={nextHandler} />
+      <P>
+        Saved views and column choices live in the browser, so they load after hydration: the server render and the
+        first client render show the same page.
+      </P>
 
       <H2 id="agents">Agents</H2>
       <DocTable

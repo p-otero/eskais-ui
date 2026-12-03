@@ -1,17 +1,19 @@
 "use client"
 
-import { keepPreviousData, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query"
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 
+import { assumeType } from "../../core/assume.ts"
 import { ResourceAction, ServiceErrorKind, TotalKind } from "../../core/constants.ts"
 import type { Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isRecord } from "../../core/guards.ts"
-import { dependentsOf, searchKey, type Resource } from "../../resource/resource.ts"
+import { dependentsOf, type Resource } from "../../resource/resource.ts"
 import { includeOf, resolveRelations } from "../../resource/relations.ts"
 import { warnInDevelopment } from "../../navigation/shortcuts.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
+import { resourceCountKey, resourceDetailKey, resourceDetailWithKey, resourcePageKey } from "../keys.ts"
 
 const pageMeta = { serverData: "page" }
 const resourceMeta = { serverData: "resource" }
@@ -20,20 +22,6 @@ export type TotalInfo =
   | { kind: typeof TotalKind.exact; value: number }
   | { kind: typeof TotalKind.estimate; value: number }
   | { kind: typeof TotalKind.none }
-
-/** The key `server-data` gives a page, so a `ServerDataTable` over `resource.source` shares the cached page. */
-export function resourcePageKey<F>(resource: { queryKey: readonly unknown[] }, query: Query<F>): QueryKey {
-  const filter = { ...query.filter, ...(query.search === undefined ? {} : { [searchKey]: query.search }) }
-  return [...resource.queryKey, "page", filter, query.sort, query.position, query.size]
-}
-
-export function resourceDetailKey(resource: { queryKey: readonly unknown[] }, id: string): QueryKey {
-  return [...resource.queryKey, "detail", id]
-}
-
-export function resourceCountKey(resource: { queryKey: readonly unknown[] }, filter: unknown): QueryKey {
-  return [...resource.queryKey, "count", filter]
-}
 
 function totalOf(page: Page<unknown> | undefined): TotalInfo {
   if (page?.total !== undefined) return { kind: TotalKind.exact, value: page.total }
@@ -154,8 +142,7 @@ export function useResource<T, Id, F>(
       staleTime: resource.staleTime,
     })
   const result = useQuery<T>({
-    queryKey:
-      include.length === 0 ? resourceDetailKey(resource, key) : [...resourceDetailKey(resource, key), "with", include],
+    queryKey: resourceDetailWithKey(resource, key, include),
     queryFn: async ({ signal }) => {
       if (id === undefined) return Promise.reject(new TypeError("No id."))
       if (include.length === 0) return resource.service.get(id, { signal, session })
@@ -201,12 +188,20 @@ export function invalidateResource(client: QueryClient, resource: { key?: string
 
 export function writeRow<T, Id, F>(client: QueryClient, resource: Resource<T, Id, F>, row: T) {
   const id = resource.idKey(resource.idOf(row))
+  const merged = (old: unknown) => (isRecord(old) && isRecord(row) ? { ...old, ...row } : row)
   client.setQueryData(resourceDetailKey(resource, id), row)
-  client.setQueriesData<Page<T>>({ queryKey: [...resource.queryKey, "page"] }, (page) =>
-    page && isRecord(page)
-      ? { ...page, items: page.items.map((item) => (resource.idKey(resource.idOf(item)) === id ? row : item)) }
-      : page,
-  )
+  client.setQueriesData<unknown>({ queryKey: [...resourceDetailKey(resource, id), "with"] }, merged)
+  client.setQueriesData<unknown>({ queryKey: resource.queryKey }, (data: unknown) => {
+    if (!isRecord(data) || !Array.isArray(data.items)) return data
+    const items: readonly unknown[] = data.items
+    return {
+      ...data,
+      // Workaround: a cached page of this resource holds its rows; `idOf` reads the id the same way from any of them.
+      items: items.map((item) =>
+        isRecord(item) && resource.idKey(resource.idOf(assumeType<T>(item))) === id ? merged(item) : item,
+      ),
+    }
+  })
   for (const { resource: dependent, relation } of dependentsOf(resource)) {
     client.setQueriesData<Page<unknown>>({ queryKey: dependent.queryKey }, (page) => {
       if (!page || !isRecord(page) || !Array.isArray(page.items)) return page

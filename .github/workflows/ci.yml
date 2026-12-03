@@ -108,8 +108,8 @@ jobs:
         shell: bash
         env:
           PACKAGE_MANAGER: ${{ matrix.package-manager }}
-      - name: The @eskais/app-sdk npm package, packed, imported, type-checked and its bin run in a clean project
-        run: node tooling/app-sdk-package-check.mjs "$PACKAGE_MANAGER"
+      - name: The @eskais/app-sdk npm package, packed, imported, type-checked, its bin run and a Next.js app built on it
+        run: node tooling/app-sdk-package-check.mjs "$PACKAGE_MANAGER" --next
         shell: bash
         env:
           PACKAGE_MANAGER: ${{ matrix.package-manager }}
@@ -190,12 +190,29 @@ jobs:
       - name: The built docs site (head tags, prerendered content, links, hydration, 404, first paint)
         run: bun run test:site:pages
 
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - name: App SDK on the Next.js App Router (server render, hydration, paths, back and forward, 404, route handlers)
+        run: node tooling/next-check.mjs
+
   passed:
     if: always()
-    needs: [check, registry, consumer, mockup, browser, perf, site]
+    needs: [check, registry, consumer, mockup, browser, perf, site, next]
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed
-        run: test "$RESULTS" = "success success success success success success success"
+        run: test "$RESULTS" = "success success success success success success success success"
         env:
-          RESULTS: ${{ needs.check.result }} ${{ needs.registry.result }} ${{ needs.consumer.result }} ${{ needs.mockup.result }} ${{ needs.browser.result }} ${{ needs.perf.result }} ${{ needs.site.result }}
+          RESULTS: ${{ needs.check.result }} ${{ needs.registry.result }} ${{ needs.consumer.result }} ${{ needs.mockup.result }} ${{ needs.browser.result }} ${{ needs.perf.result }} ${{ needs.site.result }} ${{ needs.next.result }}

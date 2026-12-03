@@ -125,6 +125,7 @@ function ResourcePage<T, Id, F>({
     isView(viewProp)
       ? viewProp
       : defineView(resource, {
+          ...(router ? { search: router.location().search } : {}),
           ...viewProp,
           ...(scopes ? { scopes } : {}),
           ...(baseFilter ? { baseFilter } : {}),

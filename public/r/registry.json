@@ -11341,7 +11341,8 @@
         "@eskais/avatar",
         "@eskais/link",
         "@eskais/shortcuts",
-        "@eskais/hover-card"
+        "@eskais/hover-card",
+        "@eskais/select"
       ],
       "files": [
         {
@@ -11358,6 +11359,10 @@
         },
         {
           "path": "registry/ui/resource-cell.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-view-select.tsx",
           "type": "registry:ui"
         },
         {
@@ -11552,7 +11557,7 @@
       "type": "registry:ui",
       "title": "Resource List",
       "description": "An App SDK resource as a ServerList of ListItem cards that loads as it scrolls, each from the columns' mobile slots (title, description, meta) and its status, for narrow screens and side panels.",
-      "docs": "`<ResourceList resource={customers} item={(c) => ({ title: c.name, description: c.email, meta: c.country })} onItemOpen={(c) => nav.navigate(customers.paths.detail(c.id))} />`. Without `item`, the card comes from the columns with `mobile`. `ResourcePage` shows it on narrow screens.",
+      "docs": "`<ResourceList resource={customers} item={(c) => ({ title: c.name, description: c.email, meta: c.country })} onItemOpen={(c) => nav.navigate(customers.paths.detail(c.id))} />`. Without `item`, the card comes from the columns with `mobile`. `ResourcePage` shows it on narrow screens. A compact picker of saved views and presets sits above the cards (`views={false}` hides it); saved views load after mount.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -11599,11 +11604,16 @@
         "@eskais/toast",
         "@eskais/relative-time",
         "@eskais/resource-table",
-        "@eskais/resource-form"
+        "@eskais/resource-form",
+        "@eskais/table"
       ],
       "files": [
         {
           "path": "registry/ui/resource-related-rows.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-embedded.tsx",
           "type": "registry:ui"
         },
         {
@@ -11635,7 +11645,8 @@
         "@eskais/select",
         "@eskais/table",
         "@eskais/toast",
-        "@eskais/narrow"
+        "@eskais/narrow",
+        "@eskais/form"
       ],
       "files": [
         {
@@ -11778,6 +11789,28 @@
       "files": [
         {
           "path": "registry/ui/nav-breadcrumb.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-screen",
+      "type": "registry:ui",
+      "title": "Nav Screen",
+      "description": "The screen of the current path from an App SDK navigation manifest: a resource's list, new, record or edit page, for one catch-all route (Next.js App Router, history or hash).",
+      "docs": "`<NavScreen nav={nav} />` inside a `DataLayer` with a router. It renders the resource's `ResourcePage` with page forms, or its `routes.detail` on a record's path; `fallback` shows on a path no resource has. In Next.js, render it from a `\"use client\"` file that `navPage` from `@eskais/app-sdk/next/server` renders.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-page"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-screen.tsx",
           "type": "registry:ui"
         }
       ]

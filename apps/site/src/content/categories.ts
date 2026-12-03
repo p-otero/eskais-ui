@@ -165,6 +165,7 @@ const categories = [
       "resource-import",
       "nav-shell",
       "nav-breadcrumb",
+      "nav-screen",
     ],
   },
   {

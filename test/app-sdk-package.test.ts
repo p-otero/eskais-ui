@@ -43,6 +43,10 @@ describe("the @eskais/app-sdk package", () => {
       "dist/index.d.ts",
       "dist/react/index.js",
       "dist/react/index.d.ts",
+      "dist/next/index.js",
+      "dist/next/index.d.ts",
+      "dist/next/server/index.js",
+      "dist/next/server/index.d.ts",
       "dist/cli/cli.js",
     ])
       expect(packed).toContain(file)
@@ -58,7 +62,7 @@ describe("the @eskais/app-sdk package", () => {
     )
     for (const target of [...targets, ...Object.values(manifest.bin)])
       expect(packed).toContain(target.replace(/^\.\//, ""))
-    expect(Object.keys(manifest.exports)).toEqual([".", "./react", "./package.json"])
+    expect(Object.keys(manifest.exports)).toEqual([".", "./react", "./next", "./next/server", "./package.json"])
   })
 
   it("declarations import the built JavaScript, not the source", () => {

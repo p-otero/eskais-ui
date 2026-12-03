@@ -1,6 +1,7 @@
 // Spec: the @eskais/app-sdk npm package, packed, installed into a clean project, imported from Node and type-checked
-// under both module resolutions an app uses, and its bin run.
-import { spawnSync } from "node:child_process"
+// under both module resolutions an app uses, and its bin run. With `--next`, a Next.js app built from the tarball
+// serves a catch-all page whose list is in the server's HTML.
+import { spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
@@ -14,6 +15,7 @@ const args = process.argv.slice(2)
 const manager = args.find((arg) => !arg.startsWith("--")) ?? "npm"
 if (!["npm", "pnpm", "bun"].includes(manager)) throw new Error(`Unknown package manager: ${manager}`)
 const given = args.find((arg) => arg.startsWith("--tarball="))?.slice("--tarball=".length)
+const withNext = args.includes("--next")
 
 function run(command, commandArgs, cwd) {
   console.log(`$ ${command} ${commandArgs.join(" ")}`)
@@ -54,11 +56,17 @@ async function main() {
       dependencies: {
         "@eskais/app-sdk": `file:${tarball.replaceAll("\\", "/")}`,
         "@tanstack/react-query": versions["@tanstack/react-query"],
+        next: versions.next,
         react: versions.react,
         "react-dom": versions["react-dom"],
         zod: versions.zod,
       },
-      devDependencies: { "@types/react": versions["@types/react"], typescript: "5.9.3" },
+      devDependencies: {
+        "@types/node": versions["@types/node"],
+        "@types/react": versions["@types/react"],
+        "@types/react-dom": versions["@types/react-dom"],
+        typescript: "5.9.3",
+      },
     },
     "pnpm-workspace.yaml": "minimumReleaseAge: 0\n",
     "check.mjs": `import { defineResource, memoryService, ResourceAction } from "@eskais/app-sdk"
@@ -95,6 +103,19 @@ export const customers = defineResource<z.infer<typeof customer>>()({
 export const service: ResourceService<z.infer<typeof customer>, number> = customers.service
 export const parts = [DataLayer, useResourceList] as const
 `,
+    "next-src/next.ts": `import { useNextRouter, ScreenHydration, type NextScreen } from "@eskais/app-sdk/next"
+import { navPage, nextSession, resourceHandler, resourcePage, type NextPage } from "@eskais/app-sdk/next/server"
+import { createSession, defineNav, navItem } from "@eskais/app-sdk"
+
+import { customers } from "../src/check.ts"
+
+const nav = defineNav({ items: [navItem(customers)] })
+const getSession = nextSession(({ cookies }) => createSession({ user: cookies.get("user")?.value ?? null }))
+export const page: NextPage = navPage(nav, { render: (screen: NextScreen) => screen.resource.key, session: getSession })
+export const one: NextPage = resourcePage(customers, { render: () => null })
+export const { GET, POST } = resourceHandler(customers, { session: getSession })
+export const client = [useNextRouter, ScreenHydration] as const
+`,
     "tsconfig.json": {
       compilerOptions: {
         target: "ES2022",
@@ -105,8 +126,15 @@ export const parts = [DataLayer, useResourceList] as const
         noEmit: true,
         lib: ["ES2023", "DOM"],
         types: [],
+        allowImportingTsExtensions: true,
       },
       include: ["src"],
+    },
+    "tsconfig.next.json": {
+      extends: "./tsconfig.json",
+      // Spec: as every Next.js app does; Next's own declarations don't check without it.
+      compilerOptions: { types: ["node"], skipLibCheck: true, lib: ["ES2024", "DOM", "DOM.Iterable"] },
+      include: ["next-src"],
     },
     "tsconfig.node.json": {
       extends: "./tsconfig.json",
@@ -114,14 +142,116 @@ export const parts = [DataLayer, useResourceList] as const
     },
   })
   run(manager, ["install"], app)
+  for (const file of ["next/use-next-router.js", "next/screen-hydration.js", "react/data-layer.js"]) {
+    const built = readFileSync(join(app, "node_modules", "@eskais", "app-sdk", "dist", file), "utf8")
+    if (!built.startsWith('"use client"')) throw new Error(`dist/${file} lost its "use client" directive`)
+  }
   const imported = run("node", ["check.mjs"], app)
   if (!imported.includes("imports ok")) throw new Error(`check.mjs didn't finish\n${imported}`)
   const exec = manager === "npm" ? ["npx", "--no-install"] : manager === "pnpm" ? ["pnpm", "exec"] : ["bunx"]
   run(exec[0], [...exec.slice(1), "tsc", "-p", "tsconfig.json"], app)
   run(exec[0], [...exec.slice(1), "tsc", "-p", "tsconfig.node.json"], app)
+  run(exec[0], [...exec.slice(1), "tsc", "-p", "tsconfig.next.json"], app)
   run(exec[0], [...exec.slice(1), "app-sdk", "routes", "--from", "@/resources", "--resource", "customers"], app)
   if (!existsSync(join(app, "src", "routes", "customers", "index.tsx"))) throw new Error("app-sdk routes wrote nothing")
+  if (withNext) await nextApp(app, exec)
   console.log(`@eskais/app-sdk package check passed with ${manager} in ${app}`)
+}
+
+const nextFiles = {
+  "next.config.mjs": "export default {}\n",
+  "app/layout.tsx": `import { connection } from "next/server"
+import type { ReactNode } from "react"
+
+import { Providers } from "./providers"
+
+export default async function Layout({ children }: { children: ReactNode }) {
+  await connection()
+  return (
+    <html lang="en">
+      <body>
+        <Providers>{children}</Providers>
+      </body>
+    </html>
+  )
+}
+`,
+  "app/providers.tsx": `"use client"
+import { dataLabelsEn } from "@eskais/app-sdk"
+import { useNextRouter } from "@eskais/app-sdk/next"
+import { DataLayer } from "@eskais/app-sdk/react"
+import type { ReactNode } from "react"
+
+export function Providers({ children }: { children: ReactNode }) {
+  const router = useNextRouter()
+  return (
+    <DataLayer router={router} labels={dataLabelsEn}>
+      {children}
+    </DataLayer>
+  )
+}
+`,
+  "app/resources.ts": `import { defineNav, defineResource, memoryService, navItem } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const customer = z.object({ id: z.number(), name: z.string() })
+export const customers = defineResource<z.infer<typeof customer>>()({
+  key: "customers",
+  label: { one: "Customer", other: "Customers" },
+  schema: customer,
+  service: memoryService(customer, { rows: [{ id: 1, name: "Server Rendered Ltd" }, { id: 2, name: "Second" }] }),
+  title: (row) => row.name,
+})
+export const nav = defineNav({ items: [navItem(customers)] })
+`,
+  "app/screen.tsx": `"use client"
+import { useResourceList } from "@eskais/app-sdk/react"
+
+import { customers } from "./resources"
+
+export function Screen() {
+  const { rows } = useResourceList(customers)
+  return <ul>{rows.map((row) => <li key={row.id}>{row.name}</li>)}</ul>
+}
+`,
+  "app/[[...path]]/page.tsx": `import { navPage } from "@eskais/app-sdk/next/server"
+
+import { nav } from "../resources"
+import { Screen } from "../screen"
+
+const page = navPage(nav, { render: () => <Screen /> })
+export default page.Page
+export const generateMetadata = page.generateMetadata
+`,
+}
+
+// Spec: a Next.js app on the installed tarball; the server's HTML of its catch-all list holds the rows.
+async function nextApp(app, exec) {
+  const site = join(app, "next-app")
+  write(site, nextFiles)
+  run(exec[0], [...exec.slice(1), "next", "build", "next-app"], app)
+  const port = String(4100 + Math.floor(Math.random() * 800))
+  const server = spawn(exec[0], [...exec.slice(1), "next", "start", "next-app", "--port", port], {
+    cwd: app,
+    shell: process.platform === "win32",
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "inherit"],
+  })
+  try {
+    await new Promise((ready) => server.stdout.on("data", (chunk) => String(chunk).includes("Ready") && ready()))
+    const list = await fetch(`http://localhost:${port}/customers`)
+    const html = await list.text()
+    if (!html.includes("<li>Server Rendered Ltd</li>"))
+      throw new Error(`The list isn't in the server's HTML:\n${html.slice(0, 500)}`)
+    if (!html.includes("<title>Customers</title>")) throw new Error("generateMetadata didn't title the list")
+    const missing = await fetch(`http://localhost:${port}/customers/999`)
+    if (missing.status !== 404) throw new Error(`An unknown id answered ${String(missing.status)}`)
+    console.log("Next.js app on the packed package: list server-rendered, title set, unknown id 404")
+  } finally {
+    if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"])
+    else process.kill(-server.pid, "SIGTERM")
+    server.stdout.destroy()
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) await main()

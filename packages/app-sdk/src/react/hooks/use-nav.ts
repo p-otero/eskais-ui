@@ -1,9 +1,10 @@
 "use client"
 
-import { useCallback, useEffect, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react"
 
 import type { Nav, NavItem, NavSnapshot, TrailEntry } from "../../navigation/nav.ts"
 import type { RouterLocation } from "../../navigation/router.ts"
+import { useDataLayer } from "../data-layer.tsx"
 
 export type NavState = {
   location: RouterLocation
@@ -29,9 +30,19 @@ export function useNav<Route>(nav: Nav<Route>): NavState {
   }
 }
 
-export function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string) {
+export function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabled = true) {
   useEffect(() => {
+    if (!enabled) return
     const title = nav.documentTitle(pathname)
     if (title !== undefined) document.title = title
-  }, [nav, pathname])
+  }, [nav, pathname, enabled])
+}
+
+/**
+ * The manifest over the `DataLayer`'s router, for a `defineNav` without one: a definition shared with server code,
+ * as in Next.js, where the router exists only in a client component.
+ */
+export function useRoutedNav<Route>(nav: Nav<Route>): Nav<Route> {
+  const { router } = useDataLayer()
+  return useMemo(() => (router === undefined || router === nav.router ? nav : nav.withRouter(router)), [nav, router])
 }

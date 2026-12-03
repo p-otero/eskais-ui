@@ -138,6 +138,9 @@ export function defineView<T, Id, F>(
     }
   }
 
+  if (options.search !== undefined && options.url !== false)
+    snapshot = { ...snapshot, state: fromParams(new URLSearchParams(options.search)) }
+
   const selection: View<T, F, Id>["selection"] = {
     get: () => snapshot.selection,
     select(ids) {

@@ -152,6 +152,8 @@ export type RelationContext = CallContext & {
   warn?: (message: string) => void
   /** Whether the session may read a related resource; a refused one is never fetched. */
   canRead?: (resource: AnyResource) => boolean
+  /** The service to read a related resource through: on a server, the one that answers there, not its HTTP client. */
+  serviceOf?: (resource: AnyResource) => AnyResource["service"]
 }
 
 const isId = (value: unknown): value is string | number => isString(value) || isNumber(value)
@@ -183,17 +185,18 @@ async function fetchAll(target: AnyResource, ids: readonly string[], context: Re
   const parsed: unknown[] = missing.map((id): unknown => target.parseId(id))
   const call = { signal: context.signal, session: context.session }
   let records: unknown[]
-  const getMany = target.service.getMany
+  const service = context.serviceOf?.(target) ?? target.service
+  const getMany = service.getMany
   if (getMany) {
     // Perf: one request per chunk of ids, never one per row.
-    const chunks = chunkIds(parsed, target.service.capabilities.batchSize)
-    const pages: unknown[][] = await Promise.all(chunks.map((chunk) => getMany.call(target.service, chunk, call)))
+    const chunks = chunkIds(parsed, service.capabilities.batchSize)
+    const pages: unknown[][] = await Promise.all(chunks.map((chunk) => getMany.call(service, chunk, call)))
     records = pages.flat()
   } else {
     context.warn?.(
       `"${target.key}" has no getMany, so ${String(missing.length)} records were read one by one; add getMany to read them in one request.`,
     )
-    records = await Promise.all(parsed.map((id): Promise<unknown> => target.service.get(id, call)))
+    records = await Promise.all(parsed.map((id): Promise<unknown> => service.get(id, call)))
   }
   for (const record of records) {
     const id = target.idKey(target.idOf(record))

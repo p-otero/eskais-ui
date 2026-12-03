@@ -272,6 +272,8 @@ const metaDescriptions: Record<string, string> = {
     "A React app frame from an App SDK navigation manifest: sidebar groups, favourites, live counts, the palette and the page title.",
   "nav-breadcrumb":
     "A React breadcrumb from an App SDK navigation manifest, with the record's name in place of its id: Customers › Acme › Edit.",
+  "nav-screen":
+    "A React screen for the current path from an App SDK manifest: list, new, record or edit, for one Next.js catch-all route.",
   "server-combobox":
     "A React combobox searched on the server as you type: debounced, aborted when replaced, paged as you scroll, single or multiple.",
   chart:

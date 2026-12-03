@@ -54,6 +54,11 @@ export type RestServiceOptions<T, F> = {
   maxPageSize?: number
   /** Sends bulk removes and restores as `DELETE /x?…` with the filter, not one call per id. */
   bulkByQuery?: boolean
+  /**
+   * Reads many records in one request, `GET /x?ids=1&ids=2` (`param` renames it), so relations and comboboxes never
+   * read one id at a time; `size` is the most ids per request. `resourceHandler` serves it.
+   */
+  batch?: boolean | { param?: string; size?: number }
   /** Has `POST /x/restore` with `{ ids }`. */
   restore?: boolean
   /** Adjusts every error before it's thrown, like a backend's own field paths. */
@@ -220,6 +225,7 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
       ...(options.version ? { versioned: true } : {}),
       ...(options.bulkByQuery === true ? { bulkByQuery: true } : {}),
       ...(options.restore === true ? { restore: true } : {}),
+      ...(isRecord(options.batch) && options.batch.size !== undefined ? { batchSize: options.batch.size } : {}),
     },
     async list(query, context) {
       const response = await call(HttpMethod.get, url("", listParams(query)), context)
@@ -229,6 +235,19 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
     async get(id, context) {
       return readRow(await call(HttpMethod.get, url(itemPath(id)), context))
     },
+    ...(options.batch === undefined || options.batch === false
+      ? {}
+      : {
+          async getMany(ids: readonly Id[], context: CallContext) {
+            const params = new URLSearchParams()
+            const name = isRecord(options.batch) ? (options.batch.param ?? "ids") : "ids"
+            for (const id of ids) params.append(name, String(id))
+            const raw = await json(await call(HttpMethod.get, url("", params), context))
+            const page = options.read ? undefined : defaultRead<T>(raw)
+            // Workaround: the server answers with the rows as JSON; nothing here can check them against `T`.
+            return page ? page.items : assumeType<T[]>(Array.isArray(raw) ? raw : [])
+          },
+        }),
     async create(input, context) {
       return readRow(await call(HttpMethod.post, url(), context, input))
     },

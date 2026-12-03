@@ -37,6 +37,11 @@ export type ViewOptions<F> = {
   selection?: SelectionMode
   /** A filter that always applies and never shows, like a tenant. */
   baseFilter?: Partial<F>
+  /**
+   * The URL's query when the view is created (`?status=blocked&page=2`), so the first state is the URL's, not the
+   * default: a server render, the prefetch and the first client render then ask for the same page.
+   */
+  search?: string
 }
 
 export type Selection =

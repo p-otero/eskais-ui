@@ -6,6 +6,7 @@
 const clientOnlyExamples: Record<string, { wide: number; narrow: number }> = {
   "docs-layout": { wide: 480, narrow: 480 },
   "nav-breadcrumb": { wide: 20, narrow: 20 },
+  "nav-screen": { wide: 420, narrow: 560 },
   "nav-shell": { wide: 578, narrow: 578 },
   "resource-combobox": { wide: 64, narrow: 64 },
   "resource-detail": { wide: 420, narrow: 560 },

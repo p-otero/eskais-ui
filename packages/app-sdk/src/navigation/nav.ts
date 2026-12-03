@@ -3,7 +3,7 @@ import { isFunction, isRecord, isString } from "../core/guards.ts"
 import type { PreferencesStore } from "../view/preferences.ts"
 import { firstRefusal, refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
-import type { RouterAdapter } from "./router.ts"
+import { memoryRouter, type RouterAdapter } from "./router.ts"
 import type { Session } from "../session/session.ts"
 
 export type NavCount = {
@@ -53,7 +53,11 @@ export type TrailEntry = {
 export type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
 
 export type NavOptions<Route = unknown> = {
-  router: RouterAdapter
+  /**
+   * Where the app's paths live. Leave it out in a definition shared with server code (Next.js), where the router only
+   * exists in a client component, and bind one there with `nav.withRouter(router)` or `useRoutedNav(nav)`.
+   */
+  router?: RouterAdapter
   items: readonly (NavGroup | NavItem)[]
   session?: Session
   preferences?: PreferencesStore
@@ -97,6 +101,8 @@ export type Nav<Route = unknown> = {
   /** The group an item is in, nested items included. */
   groupOf(id: string): NavGroup | undefined
   attach(): () => void
+  /** The same manifest over another router, with its own favorites and recents. */
+  withRouter(router: RouterAdapter): Nav<Route>
 }
 
 export function navItem(resource: AnyResource, overrides: Partial<NavItem> = {}): NavItem {
@@ -154,7 +160,8 @@ const unique = (ids: readonly string[]) => [...new Set(ids)]
 const readIds = (value: unknown) => (Array.isArray(value) ? value.filter(isString) : [])
 
 export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route> {
-  const { router, session, preferences } = options
+  const { session, preferences } = options
+  const router = options.router ?? memoryRouter()
   const limit = options.recents ?? 5
   let snapshot: NavSnapshot = { favorites: [], recents: [], collapsed: [] }
   const listeners = new Set<() => void>()
@@ -382,6 +389,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
         unsubscribe()
       }
     },
+    withRouter: (next) => defineNav({ ...options, router: next }),
   }
   return nav
 }

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "nav-screen",
+  "title": "Nav Screen",
+  "description": "The screen of the current path from an App SDK navigation manifest: a resource's list, new, record or edit page, for one catch-all route (Next.js App Router, history or hash).",
+  "dependencies": [
+    "@ui-sdk/core@0.1.0-beta.12",
+    "@ui-sdk/react@0.1.0-beta.12",
+    "@eskais/app-sdk@0.1.0",
+    "@tanstack/react-query@5.107.1"
+  ],
+  "registryDependencies": [
+    "@eskais/resource-page"
+  ],
+  "files": [
+    {
+      "path": "registry/ui/nav-screen.tsx",
+      "content": "\"use client\"\n\nimport { ResourceFormMode, ResourceScreen, type Nav } from \"@eskais/app-sdk\"\nimport { useDataLayer } from \"@eskais/app-sdk/react\"\nimport { useSyncExternalStore, type ComponentType, type ReactNode } from \"react\"\n\nimport { ResourcePage } from \"@/components/ui/resource-page\"\n\ntype NavScreenProps<Route> = {\n  nav: Nav<Route>\n  /** Where create and edit happen. Default `ResourceFormMode.page`: `/customers/new` and `/customers/7/edit`. */\n  form?: ResourceFormMode | false\n  /** What shows on a path no resource of the manifest has. */\n  fallback?: ReactNode\n}\n\nfunction isDetailComponent(value: unknown): value is ComponentType<{ id: unknown }> {\n  return typeof value === \"function\"\n}\n\n/**\n * The screen of the current path from the manifest: the resource whose paths hold it, as its list, `new`, a record's\n * page (the resource's `routes.detail` when it has one) or its `edit`. It reads the `DataLayer`'s router, so it serves\n * one catch-all route for every resource (Next.js `app/[[...path]]/page.tsx`, a history or hash router).\n */\nfunction NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback = null }: NavScreenProps<Route>) {\n  const router = useDataLayer().router ?? nav.router\n  const pathname = useSyncExternalStore(\n    router.subscribe,\n    () => router.location().pathname,\n    () => router.location().pathname,\n  )\n  const resource = nav.resources().find((entry) => entry.match(pathname) !== undefined)\n  const match = resource?.match(pathname)\n  if (!resource || !match) return fallback\n  const Own = resource.options.routes?.detail\n  if (match.screen === ResourceScreen.detail && match.id !== undefined && isDetailComponent(Own))\n    return <Own key={match.id} id={resource.parseId(match.id)} />\n  return <ResourcePage key={resource.key} resource={resource} form={form} />\n}\n\nexport { NavScreen }\nexport type { NavScreenProps }\n",
+      "type": "registry:ui"
+    }
+  ],
+  "docs": "`<NavScreen nav={nav} />` inside a `DataLayer` with a router. It renders the resource's `ResourcePage` with page forms, or its `routes.detail` on a record's path; `fallback` shows on a path no resource has. In Next.js, render it from a `\"use client\"` file that `navPage` from `@eskais/app-sdk/next/server` renders.",
+  "type": "registry:ui"
+}

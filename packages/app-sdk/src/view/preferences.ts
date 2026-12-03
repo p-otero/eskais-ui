@@ -28,23 +28,22 @@ function parse(raw: string | null): unknown {
 
 /**
  * Preferences in this browser's `localStorage`, under `prefix:key`. Reads and writes never throw: a private window
- * or blocked storage reads nothing and forgets the write.
+ * or blocked storage reads nothing and forgets the write. Storage is only touched on a read or write, never when the
+ * store is made, so a module or a server render can create one.
  */
-export function localPreferences(
-  prefix = "app-sdk",
-  storage: StorageLike | undefined = defaultStorage(),
-): PreferencesStore {
+export function localPreferences(prefix = "app-sdk", storage?: StorageLike): PreferencesStore {
+  const store = () => storage ?? defaultStorage()
   return {
     get(key) {
       try {
-        return parse(storage?.getItem(`${prefix}:${key}`) ?? null)
+        return parse(store()?.getItem(`${prefix}:${key}`) ?? null)
       } catch {
         return undefined
       }
     },
     set(key, value) {
       try {
-        storage?.setItem(`${prefix}:${key}`, JSON.stringify(value))
+        store()?.setItem(`${prefix}:${key}`, JSON.stringify(value))
       } catch {
         // Security: storage that refuses a write (quota, a private window) loses a preference, never the screen.
       }
