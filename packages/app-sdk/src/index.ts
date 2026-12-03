@@ -34,6 +34,7 @@ export {
   refusedError,
   toAllowed,
   unavailableError,
+  clause,
   failedError,
   type Allowed,
   type Refusal,
@@ -118,6 +119,7 @@ export {
   type ActionOptions,
   type ActionRunOptions,
   type ActionTarget,
+  type AnyAction,
 } from "./action.ts"
 export {
   defineView,
@@ -152,6 +154,8 @@ export {
   type DraftSnapshot,
   type StoredDraft,
 } from "./draft.ts"
+export { fieldsSchema, formSchemaOf, issueText } from "./form-schema.ts"
+export { schemaFields } from "./resource-schema.ts"
 export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions } from "./csv.ts"
 export { dataLabelsEn, dataLabelsEs, type DataLabels, type RowRange } from "./labels.ts"
 export { isOneOf, isRecord, valuesOf } from "./guards.ts"

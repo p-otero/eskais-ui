@@ -53,6 +53,10 @@ export type ActionOptions<T, I, R> = {
   concurrency?: Concurrency
 }
 
+/** An action of any row, input and result, for lists of actions. */
+// oxlint-disable-next-line typescript/no-explicit-any -- a list of actions mixes row, input and result types; each runs with its own
+export type AnyAction = Action<any, any, any>
+
 export type ActionRunOptions = { session?: Session | undefined; signal?: AbortSignal | undefined }
 
 export type Action<T = unknown, I = void, R = unknown> = {
