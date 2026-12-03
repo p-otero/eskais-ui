@@ -130,6 +130,9 @@ export type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErr
 | `ResourceDetailMode` | `page`, `drawer`                                                                                                                                                                                         |
 | `FormLayout`         | `stack`, `grid`                                                                                                                                                                                          |
 | `CreateMode`         | `text`, `form` (cómo crea `ResourceCombobox` lo que se escribe)                                                                                                                                          |
+| `RelationKind`       | `belongsTo`, `hasMany`, `manyToMany`, `embeds`                                                                                                                                                           |
+| `RelationDenied`     | `showId`, `hide` (qué muestra una relación que la sesión no puede leer)                                                                                                                                  |
+| `RowsMode`           | `tab`, `inline` (dónde se edita un `hasMany`)                                                                                                                                                            |
 | `ReadAll`            | `all` (para `FeedService.markRead`)                                                                                                                                                                      |
 
 `Tone` ya existe en `@/lib/tone` y se usa igual (`Tone.success`).
@@ -606,6 +609,70 @@ export const customers = defineResource<Customer>()({
       : true,
 })
 ```
+
+### 3.1.1 Relaciones
+
+Una relación dice cómo un registro se une a otros. Se declaran en el recurso y las leen las columnas, los formularios, los filtros, la ficha, la caché y los agentes.
+
+```ts
+export const orders = defineResource<Order>()({
+  key: "orders",
+  // …
+  relations: {
+    customer: belongsTo(() => customers, { key: "customerId" }),
+    lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
+    tags: manyToMany(() => tags, { key: "tagIds" }),
+    shipping: embeds(addressSchema), // un subdocumento guardado dentro del registro (NoSQL)
+    items: embeds(z.array(lineSchema)), // una lista guardada dentro, editada en línea
+  },
+  columns: [{ key: "number" }, { key: "customer" }, { key: "customer.country.name" }, { key: "tags" }],
+})
+```
+
+| Relación                           | Qué guarda el registro        | Columna                                      | Formulario                                              | Ficha                                          |
+| ---------------------------------- | ----------------------------- | -------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------- |
+| `belongsTo(() => r, { key })`      | el id (`customerId`)          | título enlazado a su ficha, con vista previa | `ResourceCombobox` con alta en línea                    | enlace y vista previa                          |
+| `manyToMany(() => r, { key })`     | una lista de ids (`tagIds`)   | los títulos                                  | combobox múltiple con chips                             | los títulos                                    |
+| `hasMany(() => r, { foreignKey })` | nada: los otros guardan su id | —                                            | con `RowsMode.inline`, filas editables guardadas con él | una pestaña con su tabla en `/orders/12/lines` |
+| `embeds(schema)`                   | el subdocumento o la lista    | `shipping.city`                              | campos anidados o filas editables                       | sus campos                                     |
+
+**Perezosas y tipadas.**
+
+- Los `() =>` permiten ciclos en tiempo de ejecución. Cuando dos recursos se apuntan entre sí (clientes tienen pedidos y un pedido tiene cliente), TypeScript no puede inferir el tipo de cada uno a partir del otro: el lado `hasMany` nombra el recurso por su clave, `hasMany("orders", { foreignKey: "customerId" })`, y el tipo sigue saliendo del otro lado.
+- `defineResource` devuelve el recurso con cada relación añadida a la fila (`customer?: Customer`), así que las claves de columna son rutas tipadas hasta tres niveles (`"customer.country.name"`) y una ruta mal escrita es un error de tipos.
+
+**Orden de resolución, nunca N+1.** Lo que se muestra (columnas visibles, campos de la ficha) decide qué relaciones se leen:
+
+1. **El servidor las incrusta.** `Query.include` lleva los nombres (`["customer", "tags"]`). `restService` los manda como `?include=customer,tags` y `springService` como `?projection=customer,tags`; los dos se configuran (`includeParams`, `projection`) y un servicio puede ignorarlo. Lo que llega incrustado no se vuelve a pedir.
+2. **Por lotes.** Se juntan los ids distintos de la página y se llama a `getMany(ids)` una vez por relación, en trozos de `capabilities.batchSize` (Firestore `in` admite 30, DynamoDB `BatchGetItem` 100, SQL prácticamente sin límite). Cada registro leído se guarda en la caché de su ficha, y uno que ya está en ella no se pide. Las relaciones anidadas (`customer.country`) hacen lo mismo con los clientes leídos: una petición más, no una por cliente.
+3. **Sin `getMany`.** Un `get` por id distinto, nunca repetido, con un aviso en desarrollo.
+
+`resolveRelations(resource, rows, paths, context)` es esa función; `resource.listWith(query, context, paths)` y `resource.sourceFor(session, { paths })` la usan, y los bloques también.
+
+**Copias desnormalizadas (NoSQL).** `belongsTo(() => customers, { key: "customerId", snapshot: ["name"] })`: el registro guarda `customer: { name }` y se muestra sin pedir nada. Solo se pide si hace falta un campo que la copia no tiene (`customer.email`) o al abrir el registro relacionado.
+
+**Filtrar y ordenar.**
+
+- `filters: [{ key: "customer" }]` filtra con el combobox del recurso relacionado y llega al servicio como `customerId` con los ids elegidos (`customerId in [...]`). Un servicio con un límite en `in` parte la lista con `chunkIds(ids, batchSize)`.
+- Ordenar por un campo relacionado (`customer.name`) solo se ofrece si el servicio declara `capabilities.relationSort`; si no, la columna no se puede ordenar.
+
+**Invalidación.** Cambiar un registro refresca y actualiza las listas que lo muestran a través de una relación: `dependentsOf(customers)` da los recursos que apuntan a él, `writeRow` sustituye la copia en sus páginas en caché e `invalidateResource` las vuelve a pedir.
+
+**Permisos.** Si la sesión no puede leer el recurso relacionado (`ResourceAction.get`), no se pide; la columna muestra el id, o se oculta con `denied: RelationDenied.hide`, y el combobox queda desactivado.
+
+**Agentes.** Las celdas nombran el registro relacionado ("Cliente: Acme"), `get` añade `related: { customer: "Acme" }` y `openRelated({ id, relation })` abre el registro relacionado (o la pestaña de un `hasMany`).
+
+#### Cómo encaja con cada base de datos
+
+| Backend           | Incrustar (paso 1)                                                                | Por lotes (paso 2)                                     | Notas                                                                                         |
+| ----------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| SQL a mano        | `JOIN` de las tablas de `include`                                                 | `WHERE id IN (…)` en `getMany`                         | `relationSort` es un `ORDER BY` sobre la tabla unida                                          |
+| Prisma            | `findMany({ include: { customer: true, tags: true } })` desde `query.include`     | `findMany({ where: { id: { in: ids } } })`             | `orderBy: { customer: { name: "asc" } }` para `relationSort`                                  |
+| Drizzle           | `db.query.orders.findMany({ with: { customer: true } })`                          | `inArray(table.id, ids)`                               |                                                                                               |
+| JPA / Spring Data | un `@EntityGraph` elegido por `projection` (o una proyección de Spring Data REST) | `findAllById(ids)`                                     | `springService` manda `?projection=customer,tags`; evita el N+1 de `@ManyToOne(fetch = LAZY)` |
+| MongoDB           | `$lookup` en la agregación de la lista                                            | `find({ _id: { $in: ids } })`                          | Los subdocumentos son `embeds`; las copias de campos (`customer.name`) son `snapshot`         |
+| Firestore         | no tiene uniones: copias en el documento (`snapshot`)                             | `where(documentId(), "in", chunk)` con `batchSize: 30` | Los subdocumentos y las listas pequeñas son `embeds`                                          |
+| DynamoDB          | elementos de una misma partición (una sola tabla) o copias (`snapshot`)           | `BatchGetItem` con `batchSize: 100`                    |                                                                                               |
 
 ### 3.2 `defineAction`
 
@@ -1529,7 +1596,7 @@ La API es la de este documento en las dos fases: la segunda **añade** piezas, s
 
 ### Fase 1
 
-Construido además en la fase 1: `springService`, `betterAuthSession`, la barra de vistas guardadas, grupos plegables en la navegación, atajos registrados, crear desde el combobox, importar CSV (`defineImport`, `ResourceImport`) y todos los `FieldKind` en formularios, tablas y fichas.
+Construido además en la fase 1: relaciones de primera clase (§3.1.1), `springService`, `betterAuthSession`, la barra de vistas guardadas, grupos plegables en la navegación, atajos registrados, crear desde el combobox, importar CSV (`defineImport`, `ResourceImport`) y todos los `FieldKind` en formularios, tablas y fichas.
 
 - Núcleo:
   - constantes (§2.0), `CallContext`;
