@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -20,17 +20,20 @@ async function emptyLineAtEnd(page) {
 }
 
 async function previewHas(page, selector, text) {
-  const found = page
-    .getByLabel("Preview")
-    .locator(selector)
-    .filter({ hasText: new RegExp(`^\\s*${text}\\s*$`) })
-  return found
+  const preview = page.getByLabel("Preview")
+  const shown = await preview
+    .getByText(text)
     .first()
-    .waitFor({ timeout: 3000 })
+    .waitFor()
     .then(
       () => true,
       () => false,
     )
+  const exactly = new RegExp(`^\\s*${text}\\s*$`)
+  if (shown && (await preview.locator(selector).filter({ hasText: exactly }).count()) > 0) return [true]
+  const last = await preview.evaluate((element) => element.lastElementChild?.outerHTML)
+  const where = shown ? `the preview ends with ${String(last)}` : "the preview never showed it"
+  return [false, `${where}; the editor's last line reads "${await lastLineText(page)}"`]
 }
 
 async function pressFormat(page, name) {
@@ -58,6 +61,7 @@ const longNote = Array.from({ length: 3000 }, (_, index) =>
 async function replaceNote(page, text) {
   await page.reload()
   const box = page.getByRole("textbox", { name: editorName }).first()
+  await box.waitFor()
   await box.click()
   await page.keyboard.press("Control+a")
   await box.evaluate((content, markdown) => {
@@ -65,8 +69,43 @@ async function replaceNote(page, text) {
     data.setData("text/plain", markdown)
     content.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
   }, text)
-  await page.waitForTimeout(200)
+  const lastLine = text.split("\n").at(-1)
+  const shownBeforeAnyMark = lastLine.split(/[*_`[]/)[0]
+  await page.waitForFunction(
+    ([name, start]) => {
+      const content = [...document.querySelectorAll(".cm-content")].find((node) => node.ariaLabel === name)
+      return content?.querySelector(".cm-line:last-child")?.textContent?.startsWith(start) ?? false
+    },
+    [editorName, shownBeforeAnyMark],
+  )
   return box
+}
+
+const becomes = (locator, state) =>
+  locator.waitFor({ state }).then(
+    () => true,
+    () => false,
+  )
+
+async function caretComesIntoView(page, box, scroll = "any") {
+  const content = await box.elementHandle()
+  return page
+    .waitForFunction(
+      ([element, where]) => {
+        const viewport = element.closest("[data-slot=markdown-editor-viewport]")
+        const bounds = viewport.getBoundingClientRect()
+        const caret = getSelection()?.getRangeAt(0).getBoundingClientRect()
+        const inView = caret !== undefined && caret.top >= bounds.top - 1 && caret.bottom <= bounds.bottom + 1
+        const scrolled = where === "top" ? viewport.scrollTop < 40 : where === "down" ? viewport.scrollTop > 0 : true
+        return inView && scrolled
+      },
+      [content, scroll],
+      { polling: "raf" },
+    )
+    .then(
+      () => true,
+      () => false,
+    )
 }
 
 const viewportOf = (box) =>
@@ -92,41 +131,51 @@ const viewportOf = (box) =>
 
 async function scrolling(page) {
   const box = await replaceNote(page, longNote)
-  let view = await viewportOf(box)
+  const view = await viewportOf(box)
   check("long note: the editor's ScrollArea viewport scrolls", view.overflows && !view.innerScroller)
   check("long note: no platform scrollbar, ours shows", !view.nativeScrollbar && view.scrollbarShown)
   check("long note: CodeMirror renders only the lines in view", view.lines < 200, `${String(view.lines)} of 3000`)
-  check("long note: the pasted end is in view", view.caretVisible && view.scrollTop > 0)
+  check("long note: the pasted end is in view", await caretComesIntoView(page, box, "down"))
 
   await page.keyboard.press("Control+Home")
-  await page.waitForTimeout(100)
-  view = await viewportOf(box)
-  check("Ctrl+Home scrolls back to the start", view.caretVisible && view.scrollTop < 40, `${String(view.scrollTop)}px`)
+  const atStart = await caretComesIntoView(page, box, "top")
+  check("Ctrl+Home scrolls back to the start", atStart, `${String((await viewportOf(box)).scrollTop)}px`)
   for (let step = 0; step < 60; step++) await page.keyboard.press("ArrowDown")
   await page.keyboard.type(" typed")
-  await page.waitForTimeout(100)
-  view = await viewportOf(box)
-  check("arrow keys and typing keep the caret in view", view.caretVisible && view.scrollTop > 0)
+  check("arrow keys and typing keep the caret in view", await caretComesIntoView(page, box, "down"))
   await page.keyboard.press("PageDown")
-  await page.waitForTimeout(100)
-  check("PageDown keeps the caret in view", (await viewportOf(box)).caretVisible)
+  check("PageDown keeps the caret in view", await caretComesIntoView(page, box))
 
   const viewport = page.locator("[data-slot=markdown-editor-viewport]").first()
   const bounds = await viewport.boundingBox()
   await page.mouse.move(bounds.x + 60, bounds.y + 40)
   await page.mouse.wheel(0, 3000)
-  await page.waitForTimeout(300)
-  const line = await viewport.evaluate((element) => {
-    const { left, top } = element.getBoundingClientRect()
-    return document.elementFromPoint(left + 40, top + 40)?.closest(".cm-line")?.textContent ?? ""
-  })
+  const lineInView = () =>
+    viewport.evaluate((element) => {
+      const { left, top } = element.getBoundingClientRect()
+      return document.elementFromPoint(left + 40, top + 40)?.closest(".cm-line")?.textContent ?? ""
+    })
+  await page
+    .waitForFunction(
+      (element) => {
+        const { left, top } = element.getBoundingClientRect()
+        const text = document.elementFromPoint(left + 40, top + 40)?.closest(".cm-line")?.textContent ?? ""
+        return element.scrollTop > 0 && /^Line \d+/.test(text)
+      },
+      await viewport.elementHandle(),
+      { polling: "raf" },
+    )
+    .catch(() => {})
+  const line = await lineInView()
   check("the wheel scrolls to lines CodeMirror then renders", /^Line \d+/.test(line), line)
 
   const before = await viewport.evaluate((element) => element.scrollTop)
   await page.mouse.move(bounds.x + 60, bounds.y + 40)
   await page.mouse.down()
   await page.mouse.move(bounds.x + 60, bounds.y + bounds.height + 40, { steps: 5 })
-  await page.waitForTimeout(500)
+  await page
+    .waitForFunction((from) => document.querySelector("[data-slot=markdown-editor-viewport]").scrollTop > from, before)
+    .catch(() => {})
   await page.mouse.up()
   const after = await viewport.evaluate((element) => element.scrollTop)
   check("a selection dragged past the bottom scrolls the view", after > before, `${String(before)} → ${String(after)}`)
@@ -142,7 +191,8 @@ async function scrolling(page) {
   )
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
+  await page.goto(page.url().replace(/\/(\?.*)?$/, "/?demo=markdown"))
   await scrolling(page)
   for (const [button, selector] of [
     ["Quote", "blockquote p, blockquote"],
@@ -153,26 +203,31 @@ await withShowcase(async (page) => {
     await emptyLineAtEnd(page)
     await pressFormat(page, button)
     await page.keyboard.type("Hola")
-    check(`toolbar ${button} on an empty line: typing lands after the marker`, await previewHas(page, selector, "Hola"))
+    check(
+      `toolbar ${button} on an empty line: typing lands after the marker`,
+      ...(await previewHas(page, selector, "Hola")),
+    )
   }
 
   await emptyLineAtEnd(page)
   await page.getByRole("button", { name: "Text style" }).first().click()
   await page.getByRole("menuitemradio", { name: "Heading 2" }).click()
   await page.keyboard.type("Hola")
-  check("text style Heading 2 on an empty line: typing lands after the #", await previewHas(page, "h2", "Hola"))
+  check("text style Heading 2 on an empty line: typing lands after the #", ...(await previewHas(page, "h2", "Hola")))
 
-  for (const [query, selector] of [
-    ["/head", "h1"],
-    ["/quote", "blockquote p, blockquote"],
-    ["/bullet", "ul li"],
+  for (const [query, selector, wait] of [
+    ["/head", "h1", true],
+    ["/quote", "blockquote p, blockquote", true],
+    ["/bullet", "ul li", true],
+    ["/bullet", "ul li", false],
   ]) {
     await emptyLineAtEnd(page)
     await page.keyboard.type(query)
-    await page.locator("[data-slot=trigger-menu-content] [role=option]").first().waitFor()
+    if (wait) await page.locator("[data-slot=trigger-menu-content] [role=option]").first().waitFor()
     await page.keyboard.press("Enter")
     await page.keyboard.type("Hola")
-    check(`slash ${query} + Enter: typing lands after the marker`, await previewHas(page, selector, "Hola"))
+    const label = `slash ${query} + Enter${wait ? "" : " at once"}: typing lands after the marker`
+    check(label, ...(await previewHas(page, selector, "Hola")))
   }
 
   await emptyLineAtEnd(page)
@@ -180,30 +235,30 @@ await withShowcase(async (page) => {
   await page.keyboard.press("ArrowUp")
   await pressFormat(page, "Quote")
   await page.keyboard.type("Hola")
-  check("a line command mid-document, at the line start", await previewHas(page, "blockquote p, blockquote", "Hola"))
+  check(
+    "a line command mid-document, at the line start",
+    ...(await previewHas(page, "blockquote p, blockquote", "Hola")),
+  )
 
   await emptyLineAtEnd(page)
   const menu = page.locator("[data-slot=trigger-menu-content]")
-  for (const char of "/x?y)") {
-    await page.keyboard.type(char)
-    await page.waitForTimeout(80)
-  }
+  await page.keyboard.type("/x?y)")
   const empty = page.locator("[data-slot=trigger-menu-empty][data-empty]")
-  check("slash menu: open with its empty state on /x?y)", (await menu.isVisible()) && (await empty.isVisible()))
+  check(
+    "slash menu: open with its empty state on /x?y)",
+    (await becomes(menu, "visible")) && (await becomes(empty, "visible")),
+  )
   check("slash menu: the empty state says so", (await empty.textContent()) === "No matches")
   await page.keyboard.press("Escape")
-  await page.waitForTimeout(200)
   check(
     "slash menu: Escape closes it and keeps the text",
-    !(await menu.isVisible()) && (await lastLineText(page)) === "/x?y)",
+    (await becomes(menu, "hidden")) && (await lastLineText(page)) === "/x?y)",
   )
 
   await page.keyboard.type(" /zz")
-  await page.waitForTimeout(150)
-  check("slash menu: a new / opens it again", await empty.isVisible())
+  check("slash menu: a new / opens it again", await becomes(empty, "visible"))
   await page.keyboard.type(" ")
-  await page.waitForTimeout(200)
-  check("slash menu: a space closes it", !(await menu.isVisible()))
+  check("slash menu: a space closes it", await becomes(menu, "hidden"))
 })
 
 if (failures.length > 0) {
