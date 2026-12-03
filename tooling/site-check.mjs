@@ -146,7 +146,7 @@ async function checkBreadcrumbs(browser, origin) {
 
 function shellGeometry(page) {
   return page.evaluate(() => {
-    const topbar = document.querySelector('[data-slot="docs-layout"] > [data-slot="topbar"]')
+    const topbar = document.querySelector('[data-slot="docs-layout-column"] > [data-slot="topbar"]')
     const sidebar = document.querySelector('[data-slot="docs-layout-sidebar"] nav[aria-label="Documentation"]')
     const main = document.querySelector('[data-slot="docs-layout-main"]')
     const crumbs = document.querySelector('nav[aria-label="Breadcrumb"]')
@@ -156,7 +156,12 @@ function shellGeometry(page) {
     const bar = topbar.getBoundingClientRect()
     const side = sidebar.getBoundingClientRect()
     const problems = []
-    if (Math.abs(side.top - bar.bottom) > 0.5) problems.push(`sidebar top ${side.top}px, topbar bottom ${bar.bottom}px`)
+    const column = sidebar.closest('[data-slot="docs-layout-sidebar"]').getBoundingClientRect()
+    if (column.width > 0) {
+      if (Math.abs(column.top) > 0.5) problems.push(`the sidebar starts at ${column.top}px, not at the top`)
+      if (bar.left < column.right - 0.5)
+        problems.push(`the topbar starts at ${bar.left}px, over the sidebar (${column.right}px)`)
+    }
     if (Math.abs(side.bottom - innerHeight) > 0.5) problems.push(`sidebar ends at ${side.bottom}px of ${innerHeight}px`)
     for (const element of sidebar.querySelectorAll('a, [data-slot="sidebar-group-label"]')) {
       const box = element.getBoundingClientRect()
@@ -167,9 +172,9 @@ function shellGeometry(page) {
         problems.push(`"${element.textContent}" is under the topbar`)
     }
     if (!main.contains(crumbs)) problems.push("the breadcrumb isn't in the main column")
-    const column = main.getBoundingClientRect()
+    const content = main.getBoundingClientRect()
     const trail = crumbs.getBoundingClientRect()
-    if (trail.left < column.left - 0.5 || trail.right > column.right + 0.5) {
+    if (trail.left < content.left - 0.5 || trail.right > content.right + 0.5) {
       problems.push("the breadcrumb leaves the main column")
     }
     for (let node = crumbs; node; node = node.parentElement) {
