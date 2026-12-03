@@ -72,6 +72,7 @@ async function fetchRow<T, Id, F>(resource: Resource<T, Id, F>, id: Id, context:
   }
 }
 
+/** Validates an agent's values with the resource's form schema, failing the step with every field's message. */
 async function checked<T, Id, F>(resource: Resource<T, Id, F>, stage: FormStage, values: unknown) {
   const keys = resource.fields(stage).map((field) => field.key)
   const schema = formSchemaOf(resource, stage, keys)
@@ -245,5 +246,5 @@ function ResourceAgent<T, Id, F>({ resource, className, children }: ResourceAgen
   )
 }
 
-export { ResourceAgent }
+export { checked as checkedValues, ResourceAgent }
 export type { ResourceAgentProps }

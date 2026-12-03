@@ -1,6 +1,7 @@
 import type {
   Align,
   ColumnKind,
+  CreateMode,
   FieldKind,
   FilterKind,
   FormStage,
@@ -59,6 +60,8 @@ export type FieldDef<T> = {
   as?: FieldKind
   /** For `FieldKind.resource`: a function, so two resources can point at each other. */
   resource?: () => AnyResource
+  /** For `FieldKind.resource`: offers to create what's typed, from the text or (`CreateMode.form`) in a form. */
+  create?: boolean | CreateMode
   multiple?: boolean
   options?: readonly Option[] | (() => Promise<readonly Option[]>)
   readOnly?: boolean | ((row: T | undefined) => boolean)
@@ -155,6 +158,7 @@ export type ResolvedField<T> = {
   placeholder?: string
   required: boolean
   resource?: () => AnyResource
+  create?: boolean | CreateMode
   multiple: boolean
   options?: readonly Option[] | (() => Promise<readonly Option[]>)
   readOnly: (row: T | undefined) => boolean
@@ -194,6 +198,10 @@ export type Resource<T, Id = string, F = Record<string, unknown>> = {
   readonly queryKey: readonly unknown[]
   label(count?: number): string
   title(row: T): string
+  /** The field a row's title comes from when `title` isn't given: the schema's first text property. */
+  readonly titleField: string | undefined
+  /** A new record's values from a typed text, in `titleField`; `undefined` without one. */
+  inputFromText(text: string): Partial<T> | undefined
   description(row: T): string | undefined
   idOf(row: T): Id
   idKey(id: Id): string

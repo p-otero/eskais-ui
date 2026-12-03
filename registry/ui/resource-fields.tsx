@@ -85,6 +85,7 @@ function controlFor<T>(field: ResolvedField<T>, readOnly: boolean): ReactElement
       return target ? (
         <ResourceCombobox
           resource={target}
+          create={field.create}
           multiple={field.multiple || undefined}
           placeholder={placeholder}
           disabled={readOnly}

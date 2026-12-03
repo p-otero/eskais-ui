@@ -9,13 +9,14 @@ import {
   ComboboxValue,
 } from "@ui-sdk/react/combobox"
 import { useRef } from "react"
-import { XIcon } from "lucide-react"
+import { PlusIcon, XIcon } from "lucide-react"
 
 import {
   Combobox,
   ComboboxClear,
   ComboboxContent,
   ComboboxControl,
+  ComboboxCreate,
   ComboboxEmpty,
   ComboboxInput,
   ComboboxItem,
@@ -23,6 +24,7 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from "@/components/ui/combobox"
+import { Spinner } from "@/components/ui/spinner"
 import { useLocale } from "@/lib/locale"
 import { isRecord, isStringArray } from "@/lib/narrow"
 import { formatCount, type PageSource } from "@/lib/page-source"
@@ -39,6 +41,9 @@ type ServerComboboxLabels = {
   empty: (query: string) => string
   /** The status region once results are in, the count in `locale`. */
   count: (count: number, hasMore: boolean, locale?: string) => string
+  /** The option that creates what's typed. */
+  create: (query: string) => string
+  creating: (query: string) => string
 }
 
 const serverComboboxLabels: ServerComboboxLabels = {
@@ -50,12 +55,24 @@ const serverComboboxLabels: ServerComboboxLabels = {
   empty: (query) => (query === "" ? "No options" : `Nothing matches “${query}”`),
   count: (count, hasMore, locale) =>
     `${formatCount(count, locale)}${hasMore ? "+" : ""} ${count === 1 ? "option" : "options"}`,
+  create: (query) => `Create “${query}”`,
+  creating: (query) => `Creating “${query}”…`,
 }
 
 type Option = { value: string; label: string }
 
 const isOption = (item: unknown): item is Option =>
   isRecord(item) && typeof item.value === "string" && typeof item.label === "string"
+
+/**
+ * Offers to create what's typed when no option's label matches it. `onCreate` saves it (a promise marks the option
+ * pending) and selects the new value itself; a rejection shows its message under the option.
+ */
+type ServerComboboxCreate = {
+  onCreate: (query: string) => unknown
+  /** How many characters the text needs first. Default 1. */
+  minLength?: number
+}
 
 /** What a change chose, by label: an id's label is only known once its option has loaded. */
 type ServerComboboxChange = { labels: Readonly<Record<string, string>> }
@@ -76,6 +93,7 @@ type ServerComboboxBaseProps<T> = {
   labels?: Partial<ServerComboboxLabels>
   /** Writes the count in the status; the page's `<html lang>` by default (`useLocale`). */
   locale?: string
+  create?: ServerComboboxCreate
   className?: string
 }
 
@@ -116,6 +134,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     pageSize = 20,
     debounce = 250,
     disabled,
+    create,
   } = props
   const getValue = getValueProp ?? ((item: T) => source.getId(item))
   const labels = { ...serverComboboxLabels, ...props.labels }
@@ -169,14 +188,35 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
       </ComboboxStatus>
       <ComboboxEmpty>{(state) => (state.empty && !state.loading ? labels.empty(state.query) : null)}</ComboboxEmpty>
       <ComboboxList>
-        {(state) =>
-          state.items.filter(isOption).map((option) => (
-            <ComboboxItem key={option.value} value={option.value} label={option.label}>
-              {option.label}
-              <ComboboxItemIndicator />
-            </ComboboxItem>
-          ))
-        }
+        {(state) => (
+          <>
+            {state.items.filter(isOption).map((option) => (
+              <ComboboxItem key={option.value} value={option.value} label={option.label}>
+                {option.label}
+                <ComboboxItemIndicator />
+              </ComboboxItem>
+            ))}
+            {create ? (
+              <ComboboxCreate onCreate={create.onCreate} minLength={create.minLength ?? 1}>
+                {(option) => (
+                  <>
+                    {option.pending ? <Spinner size="md" /> : <PlusIcon aria-hidden />}
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">
+                        {option.pending ? labels.creating(option.query) : labels.create(option.query)}
+                      </span>
+                      {option.error === undefined || option.error === null ? null : (
+                        <span data-slot="combobox-create-error" className="text-caption text-destructive">
+                          {option.error instanceof Error ? option.error.message : labels.error}
+                        </span>
+                      )}
+                    </span>
+                  </>
+                )}
+              </ComboboxCreate>
+            ) : null}
+          </>
+        )}
       </ComboboxList>
     </ComboboxContent>
   )
@@ -235,6 +275,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
 export { ServerCombobox, serverComboboxLabels }
 export type {
   ServerComboboxChange,
+  ServerComboboxCreate,
   ServerComboboxLabels,
   ServerComboboxMultipleProps,
   ServerComboboxProps,

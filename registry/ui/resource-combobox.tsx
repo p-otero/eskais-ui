@@ -1,12 +1,41 @@
 "use client"
 
-import type { Resource } from "@eskais/app-sdk"
-import { resourceDetailKey, useDataLayer } from "@eskais/app-sdk/react"
-import { useQuery } from "@tanstack/react-query"
+import {
+  CreateMode,
+  failedError,
+  FormStage,
+  ResourceAction,
+  toServiceError,
+  unavailableError,
+  type Resource,
+} from "@eskais/app-sdk"
+import { invalidateResource, resourceDetailKey, useDataLayer } from "@eskais/app-sdk/react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { createParts } from "@ui-sdk/react/primitive"
+import { createContext, use, useState } from "react"
 
 import { formControlAdapters } from "@/components/ui/form"
 import { ServerCombobox, type ServerComboboxLabels } from "@/components/ui/server-combobox"
-import { useResourceSource } from "@/components/ui/resource-kit"
+import { checkedValues } from "@/components/ui/resource-agent"
+import { reasonOf, useResourceSource } from "@/components/ui/resource-kit"
+import { resourceQuickCreate, type ResourceQuickCreateHandle } from "@/components/ui/resource-primitive"
+import { isRecord } from "@/lib/narrow"
+
+const { Root: QuickCreateRoot } = createParts(resourceQuickCreate, { root: "span" })
+
+/**
+ * Opens a quick-create form for a resource with some values filled in; `onSaved` gets the new row, and the promise
+ * settles once the form closes. `ResourceForm` provides one, so a combobox inside it creates in a form.
+ */
+type QuickCreateOpener = <T, Id, F>(request: QuickCreateRequest<T, Id, F>) => Promise<void>
+
+type QuickCreateRequest<T, Id, F> = {
+  resource: Resource<T, Id, F>
+  defaults: Partial<T>
+  onSaved: (row: T) => void
+}
+
+const ResourceQuickCreateContext = createContext<QuickCreateOpener | null>(null)
 
 type ResourceComboboxBaseProps<T, Id, F> = {
   resource: Resource<T, Id, F>
@@ -15,6 +44,15 @@ type ResourceComboboxBaseProps<T, Id, F> = {
   disabled?: boolean
   "aria-label"?: string
   labels?: Partial<ServerComboboxLabels>
+  /**
+   * Offers "Create “x”" when nothing matches what's typed, if the session may create: `true` or `CreateMode.text`
+   * creates it from the text at once, `CreateMode.form` opens a quick-create form filled with it (inside a
+   * `ResourceForm`, or under `ResourceQuickCreate`). The new record is then chosen.
+   */
+  create?: boolean | CreateMode
+  /** A new record's values from the text: the resource's `titleField` by default. */
+  createValues?: (text: string) => Partial<T>
+  onCreated?: (row: T) => void
 }
 
 type ResourceComboboxProps<T, Id, F> = ResourceComboboxBaseProps<T, Id, F> &
@@ -24,6 +62,7 @@ type ResourceComboboxProps<T, Id, F> = ResourceComboboxBaseProps<T, Id, F> &
   )
 
 const none: readonly string[] = []
+const noLabels: Readonly<Record<string, string>> = {}
 
 function useChosenLabels<T, Id, F>(resource: Resource<T, Id, F>, ids: readonly string[]) {
   const { session } = useDataLayer()
@@ -42,99 +81,154 @@ function useChosenLabels<T, Id, F>(resource: Resource<T, Id, F>, ids: readonly s
   return result.data
 }
 
+function modeOf(create: ResourceComboboxBaseProps<unknown, unknown, unknown>["create"]) {
+  if (create === true) return CreateMode.text
+  if (create === false || create === undefined) return undefined
+  return create
+}
+
+function useQuickCreate<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  props: Pick<ResourceComboboxBaseProps<T, Id, F>, "create" | "createValues" | "onCreated">,
+  choose: (id: string) => void,
+) {
+  const { labels, session } = useDataLayer()
+  const client = useQueryClient()
+  const openForm = use(ResourceQuickCreateContext)
+  const [created, setCreated] = useState<Readonly<Record<string, string>>>(noLabels)
+  const mode = modeOf(props.create)
+  const refused = reasonOf(resource.check(ResourceAction.create, undefined, session, labels.notAllowed))
+  const valuesOf = (text: string) => props.createValues?.(text) ?? resource.inputFromText(text)
+
+  const accept = (row: T) => {
+    const id = resource.idKey(resource.idOf(row))
+    client.setQueryData(resourceDetailKey(resource, id), row)
+    void invalidateResource(client, resource)
+    setCreated((known) => ({ ...known, [id]: resource.title(row) }))
+    choose(id)
+    props.onCreated?.(row)
+    return { id, title: resource.title(row) }
+  }
+
+  const save = async (values: unknown) => {
+    const valid = await checkedValues(resource, FormStage.create, values)
+    try {
+      return accept(
+        await resource.service.create(resource.inputOf(valid), { signal: new AbortController().signal, session }),
+      )
+    } catch (error) {
+      throw failedError("create", toServiceError(error).message, error)
+    }
+  }
+
+  const fromText = async (text: string) => {
+    const trimmed = text.trim()
+    if (trimmed === "") throw unavailableError("create", "the text is empty")
+    const values = valuesOf(trimmed)
+    if (values === undefined) throw unavailableError("create", "no field takes the text; pass values")
+    return save(values)
+  }
+
+  const onCreate = async (text: string) => {
+    if (mode === CreateMode.form && openForm) {
+      await openForm({ resource, defaults: valuesOf(text.trim()) ?? {}, onSaved: accept })
+      return
+    }
+    await fromText(text)
+  }
+
+  const handle: ResourceQuickCreateHandle = {
+    gate: () => refused,
+    create(args) {
+      if (isRecord(args) && isRecord(args.values)) return save(args.values)
+      const text = isRecord(args) ? args.text : args
+      if (typeof text !== "string") throw unavailableError("create", "it needs { text } or { values }")
+      return fromText(text)
+    },
+  }
+
+  return {
+    enabled: mode !== undefined && refused === undefined,
+    offered: mode !== undefined,
+    onCreate,
+    handle,
+    created,
+    groupLabel: labels.quickCreate(resource.label(1)),
+  }
+}
+
 /**
  * A `ServerCombobox` over a resource: searched on the server as you type, each option its `title`. What's chosen
- * shows by name even when it isn't in the loaded page, read with `getMany` (or `get`).
+ * shows by name even when it isn't in the loaded page, read with `getMany` (or `get`). With `create`, what's typed
+ * and matches nothing can be created and chosen.
  */
 function ResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>) {
-  const { resource, filter, placeholder, disabled, labels } = props
+  const { resource, filter, placeholder, disabled, labels: own } = props
+  const { labels: text } = useDataLayer()
   const source = useResourceSource(resource, filter)
   const name = props["aria-label"]
   const getLabel = (row: T) => resource.title(row)
+  const ids =
+    props.multiple === true
+      ? (props.value?.map((id) => resource.idKey(id)) ?? none)
+      : props.value === undefined || props.value === null
+        ? none
+        : [resource.idKey(props.value)]
+  const choose = (id: string) => {
+    if (props.multiple === true) {
+      if (!ids.includes(id)) props.onValueChange?.([...ids, id].map((entry) => resource.parseId(entry)))
+    } else props.onValueChange?.(resource.parseId(id))
+  }
+  const quick = useQuickCreate(resource, props, choose)
+  const fetched = useChosenLabels(resource, ids)
+  const valueLabels = quick.created === noLabels ? fetched : { ...quick.created, ...fetched }
+  const labels = { create: text.createOption, creating: text.creatingOption, ...own }
+  const shared = {
+    source,
+    getLabel,
+    placeholder,
+    disabled,
+    labels,
+    valueLabels,
+    "aria-label": name,
+    ...(quick.enabled ? { create: { onCreate: quick.onCreate } } : {}),
+  }
+  const agent = quick.offered ? (
+    <QuickCreateRoot
+      handle={quick.handle}
+      aria-label={quick.groupLabel}
+      data-slot="resource-quick-create-agent"
+      className="sr-only"
+    />
+  ) : null
   if (props.multiple === true) {
-    const { value, onValueChange } = props
-    const ids = value?.map((id) => resource.idKey(id)) ?? none
+    const { onValueChange } = props
     return (
-      <MultipleCombobox
-        resource={resource}
-        source={source}
-        ids={ids}
-        getLabel={getLabel}
-        onChange={(next) => onValueChange?.(next.map((id) => resource.parseId(id)))}
-        placeholder={placeholder}
-        disabled={disabled}
-        label={name}
-        labels={labels}
-      />
+      <>
+        <ServerCombobox
+          {...shared}
+          multiple
+          value={ids}
+          onValueChange={(next) => onValueChange?.(next.map((id) => resource.parseId(id)))}
+        />
+        {agent}
+      </>
     )
   }
-  const { value, onValueChange } = props
-  const id = value === undefined || value === null ? null : resource.idKey(value)
+  const { onValueChange } = props
   return (
-    <SingleCombobox
-      resource={resource}
-      source={source}
-      id={id}
-      getLabel={getLabel}
-      onChange={(next) => onValueChange?.(next === null ? null : resource.parseId(next))}
-      placeholder={placeholder}
-      disabled={disabled}
-      label={name}
-      labels={labels}
-    />
-  )
-}
-
-type InnerProps<T, Id, F> = {
-  resource: Resource<T, Id, F>
-  source: ReturnType<typeof useResourceSource<T, Id, F>>
-  getLabel: (row: T) => string
-  placeholder: string | undefined
-  disabled: boolean | undefined
-  label: string | undefined
-  labels: Partial<ServerComboboxLabels> | undefined
-}
-
-function SingleCombobox<T, Id, F>({
-  resource,
-  id,
-  onChange,
-  label,
-  ...rest
-}: InnerProps<T, Id, F> & { id: string | null; onChange: (id: string | null) => void }) {
-  const valueLabels = useChosenLabels(resource, id === null ? none : [id])
-  return (
-    <ServerCombobox
-      {...rest}
-      aria-label={label}
-      value={id}
-      valueLabels={valueLabels}
-      onValueChange={(next) => onChange(next)}
-    />
-  )
-}
-
-function MultipleCombobox<T, Id, F>({
-  resource,
-  ids,
-  onChange,
-  label,
-  ...rest
-}: InnerProps<T, Id, F> & { ids: readonly string[]; onChange: (ids: string[]) => void }) {
-  const valueLabels = useChosenLabels(resource, ids)
-  return (
-    <ServerCombobox
-      {...rest}
-      multiple
-      aria-label={label}
-      value={ids}
-      valueLabels={valueLabels}
-      onValueChange={(next) => onChange(next)}
-    />
+    <>
+      <ServerCombobox
+        {...shared}
+        value={ids[0] ?? null}
+        onValueChange={(next) => onValueChange?.(next === null ? null : resource.parseId(next))}
+      />
+      {agent}
+    </>
   )
 }
 
 formControlAdapters.set(ResourceCombobox, { value: "value", change: "onValueChange" })
 
-export { ResourceCombobox }
-export type { ResourceComboboxProps }
+export { ResourceCombobox, ResourceQuickCreateContext }
+export type { QuickCreateOpener, QuickCreateRequest, ResourceComboboxProps }
