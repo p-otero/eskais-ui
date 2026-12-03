@@ -2,6 +2,8 @@
 import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const moveToFrameP95Ms = 16
+// Spec: waits for a load scale with the CPU slowdown CHECK_CPU_THROTTLE applies, as the page's default timeout does.
+const cpuRate = Math.max(1, Number(process.env.CHECK_CPU_THROTTLE ?? 1))
 
 const percentile = (values, p) => {
   const sorted = values.toSorted((a, b) => a - b)
@@ -45,8 +47,47 @@ const latency = (page) => page.evaluate(() => window.instrumentLatency.splice(0)
 const act = (page, ref, action, args = []) =>
   page.evaluate((step) => window.instrumentProbe.agent.act({ steps: [step] }), { ref, action, args })
 
-async function styleWorkWhileIdle(page, client) {
+// Spec: the last press leaves its own feedback running (a hover's colour transition restyles every frame until it ends),
+// which a slow runner can still be drawing after any fixed wait; idle starts once every finite animation has finished.
+const animationsSettled = (page) =>
+  page.evaluate(async () => {
+    for (;;) {
+      const running = document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime),
+        )
+      if (running.length === 0) break
+      await Promise.allSettled(running.map((animation) => animation.finished))
+    }
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  })
+
+// Spec: a slow runner draws fewer frames in a fixed time, so painting every frame is counted against the page's own
+// next frames, however long they take.
+const paintsOverFrames = (page, frames) =>
+  page.evaluate(
+    (count) =>
+      new Promise((done) => {
+        window.instrumentProbe.paints.length = 0
+        let seen = 0
+        const tick = () => {
+          if (seen === count) done({ frames: seen, paints: window.instrumentProbe.paints.length })
+          else {
+            seen += 1
+            requestAnimationFrame(tick)
+          }
+        }
+        requestAnimationFrame(tick)
+      }),
+    frames,
+  )
+
+async function styleWorkWhileIdle(page, client, idleStarts = async () => {}) {
   await page.waitForTimeout(500)
+  await animationsSettled(page)
+  await idleStarts()
   const metric = async () => {
     const { metrics } = await client.send("Performance.getMetrics")
     const value = (name) => metrics.find((entry) => entry.name === name)?.value ?? 0
@@ -121,7 +162,7 @@ async function sunArc(page, client) {
 
 async function sunArcPhoto(page, client) {
   await open(page, "sun-arc&mode=photo")
-  await page.locator('[data-slot="sun-arc-photo"][data-masked]').waitFor({ timeout: 15_000 })
+  await page.locator('[data-slot="sun-arc-photo"][data-masked]').waitFor({ timeout: 15_000 * cpuRate })
   const sun = page.getByRole("slider", { name: "Time" })
   const stageOf = () => page.locator('[data-slot="sun-arc-stage"]')
   expect(
@@ -171,7 +212,7 @@ async function sunArcPhoto(page, client) {
 
   expect((await page.locator('[data-slot="sun-arc-clouds"]').count()) === 0, "Clouds should be off by default")
   await page.getByRole("switch", { name: "Keep clouds" }).click()
-  await page.locator('[data-slot="sun-arc-clouds"]').waitFor({ timeout: 15_000 })
+  await page.locator('[data-slot="sun-arc-clouds"]').waitFor({ timeout: 15_000 * cpuRate })
   const windows = await page.locator('[data-slot="sun-arc-photo"] [data-light="windows"]').count()
   console.log(`sun-arc photo: clouds kept, window glow ${windows > 0 ? "on" : "found no windows"}`)
   await page.waitForTimeout(400)
@@ -318,7 +359,7 @@ async function safeVaultLoading(page) {
     "The dial should turn and enter a number while the 3D safe loads",
   )
   await release()
-  await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 })
+  await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 * cpuRate })
   await page.waitForTimeout(500)
   const after = await dialBox(page)
   const moved = Math.max(...["x", "y", "width", "height"].map((side) => Math.abs(after[side] - before[side])))
@@ -344,13 +385,13 @@ async function safeVaultLoading(page) {
   expect((await vault.getAttribute("data-status")) === "unlocked", "A code should unlock while the 3D safe loads")
   expect((await vault.getAttribute("data-open")) === null, "An unlock should wait for the 3D safe to show it")
   await releaseAgain()
-  await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 })
+  await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 * cpuRate })
   const opening = await vault.getAttribute("data-open")
   await page.locator('[data-slot="safe-vault"][data-open]').waitFor()
   expect(opening === null, "A code entered while it loads should play the opening once the 3D safe shows")
 
   await open(page, "safe-vault")
-  await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 })
+  await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 * cpuRate })
   await page.getByRole("button", { name: "Open it" }).click()
   await page.locator('[data-slot="safe-vault"][data-open]').waitFor()
   await page.getByRole("button", { name: "Close it" }).click()
@@ -375,7 +416,7 @@ async function safeVault(page, client) {
     () => document.querySelector('[data-slot="safe-vault"]')?.dataset.vault === "3d",
     undefined,
     {
-      timeout: 20_000,
+      timeout: 20_000 * cpuRate,
     },
   )
   const loaded = await page.evaluate(() => performance.getEntriesByType("resource").map((entry) => entry.name))
@@ -442,7 +483,9 @@ async function safeVault(page, client) {
         callback(time)
       })
   })
-  const idle = await styleWorkWhileIdle(page, client)
+  // Spec: the plaque follows the door until the door's motion ends, a frame or two after the contents open on a slow
+  // runner, so frames are counted from where idle starts, as the restyles are.
+  const idle = await styleWorkWhileIdle(page, client, () => page.evaluate(() => (window.vaultFrames = 0)))
   const frames = await page.evaluate(() => window.vaultFrames)
   console.log(`safe-vault: open and idle for 2 s, ${String(frames)} frames, ${String(idle)} style recalcs and layouts`)
   expect(frames === 0 && idle === 0, "The open vault works while idle")
@@ -484,7 +527,7 @@ async function vinylLoading(page) {
   await page.keyboard.press("ArrowRight")
   expect(Number(await position.inputValue()) > before, "The timeline should move while the 3D turntable loads")
   await release()
-  await page.locator('[data-vinyl="3d"]').waitFor({ timeout: 20_000 })
+  await page.locator('[data-vinyl="3d"]').waitFor({ timeout: 20_000 * cpuRate })
   await page.waitForTimeout(500)
   expect((await page.evaluate(() => window.layoutShifts)) === 0, "The 3D turntable moves the layout when it comes")
   expect(await position.evaluate((input) => input === document.activeElement), "Focus should survive the 3D turntable")
@@ -494,15 +537,15 @@ async function vinylLoading(page) {
 async function vinyl(page) {
   await open(page, "vinyl-scrubber")
   // Spec: playback is measured on the 3D turntable; while it loads, the poster has no frames to count.
-  await page.locator('[data-vinyl="3d"]').waitFor({ timeout: 20_000 })
+  await page.locator('[data-vinyl="3d"]').waitFor({ timeout: 20_000 * cpuRate })
   const position = page.getByRole("slider", { name: "Position" })
   const play = page.getByRole("button", { name: "Play" })
   await clearPaints(page)
   await play.click()
-  await page.waitForTimeout(1000)
-  const playingPaints = await paints(page)
-  console.log(`vinyl: 1 s of playback, ${String(playingPaints)} paints`)
-  expect(playingPaints > 30, "The record should turn every frame while it plays")
+  await page.waitForFunction(() => window.instrumentProbe.paints.length > 0)
+  const playing = await paintsOverFrames(page, 30)
+  console.log(`vinyl: playback, ${String(playing.paints)} paints in ${String(playing.frames)} frames`)
+  expect(playing.paints >= playing.frames, "The record should turn every frame while it plays")
   await play.click()
   await page.waitForTimeout(300)
   await clearPaints(page)
@@ -510,9 +553,13 @@ async function vinyl(page) {
   expect((await paints(page)) === 0, "The vinyl scrubber paints while paused")
 
   const turntable = page.locator('[data-slot="vinyl-turntable"]')
-  await page.locator('[data-vinyl="3d"], [data-vinyl="drawn"]').waitFor({ timeout: 20_000 })
+  await page.locator('[data-vinyl="3d"], [data-vinyl="drawn"]').waitFor({ timeout: 20_000 * cpuRate })
   const rendered = (await turntable.getAttribute("data-vinyl")) === "3d"
   console.log(`vinyl: the turntable draws with ${rendered ? "WebGL" : "CSS"}`)
+  // Spec: the slider shows the time in 5 s steps, so the scratch starts from an exact time: from wherever playback
+  // stopped, a 5.4 s scratch read 5 or 10 s depending on which side of a step it started.
+  await position.focus()
+  await page.keyboard.press("Home")
   const before = Number(await position.inputValue())
   const table = await turntable.boundingBox()
   const platter = rendered ? null : await turntable.locator('[data-slot="vinyl-platter"]').boundingBox()
