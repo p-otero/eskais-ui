@@ -69,6 +69,27 @@ describe("ResourceImport", () => {
     )
   })
 
+  test("the preview shows an enum's values with the field's valueLabels", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    const office = backoffice({ count: 2, statusLabels: { active: "Activo", blocked: "Bloqueado" } })
+    const importer = defineImport(office.customers, { match: { "E-mail": "email", País: "countryId" } })
+    render(
+      <Layer session={office.session}>
+        <ResourcePage resource={office.customers} importer={importer} />
+      </Layer>,
+    )
+    await user.click(await screen.findByRole("button", { name: "Importar CSV" }))
+    const dialog = await screen.findByRole("dialog", { name: "Importar clientes" })
+    const input = dialog.querySelector<HTMLInputElement>('input[type="file"]')!
+    await user.upload(input, new File([csv], "clientes.csv", { type: "text/csv" }))
+    await user.click(await within(dialog).findByRole("button", { name: "Siguiente" }))
+    const table = await within(dialog).findByRole("table")
+    expect(within(table).getAllByText("Activo")).toHaveLength(3)
+    expect(within(table).getByText("Bloqueado")).toBeTruthy()
+    expect(within(table).queryByText("active")).toBeNull()
+    expect(within(table).queryByText("blocked")).toBeNull()
+  })
+
   test("agents import valid rows, and invalid ones fail with how many and which", async () => {
     const office = backoffice({ count: 1 })
     const importer = defineImport(office.customers)
