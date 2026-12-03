@@ -45,10 +45,44 @@ async function focusStart(page, definition) {
   await page.waitForTimeout(150)
 }
 
-async function pressTimed(page, keys) {
+// Perf: a press's scroll event that lands while a transition is still running (a scrollbar fading in) restyles that
+// transition's frame inside the scroll listeners; how many presses land in one depends on the machine's speed. Counts
+// let each press's transitions end before the next press, so they come out the same on any machine. They're followed by
+// their events, since asking the page for its animations would restyle it inside the trace.
+const watchTransitions = (page) =>
+  page.evaluate(() => {
+    const watch = { running: 0 }
+    globalThis.perfTransitions = watch
+    addEventListener("transitionrun", () => (watch.running += 1), true)
+    for (const type of ["transitionend", "transitioncancel"])
+      addEventListener(type, () => (watch.running = Math.max(0, watch.running - 1)), true)
+  })
+
+// Spec: a transition on an element taken out of the page ends without an event to say so, so the wait gives up after
+// the longest transition the registry uses.
+const longestTransitionMs = 2400
+
+const transitionsSettled = async (page) => {
+  const ended = await page
+    .waitForFunction(() => globalThis.perfTransitions.running === 0, undefined, {
+      polling: "raf",
+      timeout: longestTransitionMs,
+    })
+    .then(
+      () => true,
+      () => false,
+    )
+  await page.evaluate((reset) => {
+    if (reset) globalThis.perfTransitions.running = 0
+    return new Promise((done) => requestAnimationFrame(done))
+  }, !ended)
+}
+
+async function pressTimed(page, keys, { settle = false } = {}) {
   for (const key of keys) {
     await page.keyboard.press(key)
     await page.waitForFunction(() => globalThis.__perf.pending() === 0, undefined, { polling: 16 })
+    if (settle) await transitionsSettled(page)
   }
 }
 
@@ -259,9 +293,10 @@ async function measureCounts(browser, origin, definition, { presses = 20, latenc
   try {
     await gotoFixture(page, origin, definition.id)
     await focusStart(page, definition)
+    await watchTransitions(page)
     await page.evaluate(() => globalThis.__perf.reset())
     await browser.startTracing(page, { categories: traceCategories })
-    await pressTimed(page, definition.keys.slice(0, presses))
+    await pressTimed(page, definition.keys.slice(0, presses), { settle: true })
     const summary = summarizeTrace(JSON.parse((await browser.stopTracing()).toString("utf8")))
     const taken = await page.evaluate(() => globalThis.__perf.take())
     const keydowns = taken.inputs.filter((input) => input.type === "keydown" && input.paint !== undefined)
