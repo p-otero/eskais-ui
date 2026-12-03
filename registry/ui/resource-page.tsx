@@ -147,7 +147,9 @@ function ResourcePage<T, Id, F>({
 
   if (match?.screen === ResourceScreen.create)
     return (
-      <PageLayout header={<PageHeader title={labels.create(resource.label(1))} eyebrow={other} />}>
+      <PageLayout
+        header={<PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} eyebrow={other} />}
+      >
         <ResourceForm resource={resource} onSaved={toList} onCancel={toList} />
       </PageLayout>
     )
@@ -177,13 +179,13 @@ function ResourcePage<T, Id, F>({
         onClick={() => (router ? router.navigate(resource.paths.create()) : setCreating(true))}
       >
         <PlusIcon />
-        {labels.create(resource.label(1))}
+        {resource.createLabel ?? labels.create(resource.label(1))}
         <ShortcutOwner keys={resource.shortcuts.create} id={`${resource.key}.create`} />
       </Button>
     ) : (
       <Button shortcut={resource.shortcuts.create} onClick={() => setCreating(true)}>
         <PlusIcon />
-        {labels.create(resource.label(1))}
+        {resource.createLabel ?? labels.create(resource.label(1))}
         <ShortcutOwner keys={resource.shortcuts.create} id={`${resource.key}.create`} />
       </Button>
     )

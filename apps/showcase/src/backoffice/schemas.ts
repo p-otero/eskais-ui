@@ -1,7 +1,7 @@
 import { z } from "zod"
 
-export const CustomerStatus = { active: "activo", blocked: "bloqueado" } as const
-export const OrderStatus = { pending: "pendiente", paid: "pagado", shipped: "enviado", cancelled: "cancelado" } as const
+export const CustomerStatus = { active: "active", blocked: "blocked" } as const
+export const OrderStatus = { pending: "pending", paid: "paid", shipped: "shipped", cancelled: "cancelled" } as const
 
 export const country = z.object({
   id: z.number(),

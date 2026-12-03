@@ -35,7 +35,11 @@ function CreateScreen({ resource }: { resource: AnyResource }) {
   const { labels, router } = useDataLayer()
   const toList = () => router?.navigate(resource.paths.list())
   return (
-    <PageLayout header={<PageHeader title={labels.create(resource.label(1))} eyebrow={resource.label(2)} />}>
+    <PageLayout
+      header={
+        <PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} eyebrow={resource.label(2)} />
+      }
+    >
       <ResourceForm resource={resource} onSaved={toList} onCancel={toList} />
     </PageLayout>
   )

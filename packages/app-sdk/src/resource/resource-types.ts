@@ -46,6 +46,8 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   label?: string
   as?: ColumnKind
   tones?: Partial<Record<string, ToneName>>
+  /** What each value shows as, in pills, badges and filters: `{ pending: "Pendiente" }`. The stored value stays. */
+  valueLabels?: Readonly<Record<string, string>>
   cell?: (row: T) => unknown
   /** `true` sorts by the key on the server; a string names the server's sort field. */
   sortable?: boolean | string
@@ -68,6 +70,8 @@ export type FieldDef<T> = {
   fields?: readonly FieldDef<unknown>[]
   /** For `FieldKind.resource`: offers to create what's typed, from the text or (`CreateMode.form`) in a form. */
   create?: boolean | CreateMode
+  /** What each choice shows as, in radios and selects (and the column's pills): `{ pending: "Pendiente" }`. */
+  valueLabels?: Readonly<Record<string, string>>
   multiple?: boolean
   options?: readonly Option[] | (() => Promise<readonly Option[]>)
   readOnly?: boolean | ((row: T | undefined) => boolean)
@@ -90,7 +94,8 @@ export type FilterDef<F> = {
 
 export type ResourceShortcuts = { list?: string; create?: string }
 
-export type ResourceLabel = { one: string; other: string } | ((count: number) => string)
+/** The resource's name; `create` names its New button and form when the dictionary's "New {one}" doesn't fit. */
+export type ResourceLabel = { one: string; other: string; create?: string } | ((count: number) => string)
 
 export type ResourceRoutes<Id> = {
   base?: string
@@ -241,6 +246,8 @@ export type Resource<T, Id = string, F = Record<string, unknown>> = {
   readonly defaultSort: readonly SortSpec[]
   readonly queryKey: readonly unknown[]
   label(count?: number): string
+  /** The label's `create`, when it has one. */
+  readonly createLabel: string | undefined
   title(row: T): string
   /** The field a row's title comes from when `title` isn't given: the schema's first text property. */
   readonly titleField: string | undefined

@@ -247,5 +247,17 @@ function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions):
   }
 }
 
-export { durationText, renderCell, textOf }
+/** A cell as text for a CSV file: a related record's title (or titles), or the value, as the table formats it. */
+function exportText<T>(column: ResolvedColumn<T>, row: T, locale: string | undefined) {
+  if (column.relation && column.relationPath === undefined) {
+    const target = column.relation.target()
+    const shown = valueAt(row, column.relation.name)
+    if (Array.isArray(shown)) return shown.map((record: unknown) => target.title(record)).join(", ")
+    if (shown !== undefined && shown !== null) return target.title(shown)
+    return textOf(valueAt(row, column.relation.key), locale)
+  }
+  return textOf(valueAt(row, column.key), locale)
+}
+
+export { durationText, exportText, renderCell, textOf }
 export type { CellOptions }

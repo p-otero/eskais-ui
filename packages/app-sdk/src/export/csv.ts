@@ -1,4 +1,5 @@
-import type { CallContext, Query } from "../core/contracts.ts"
+import type { Query } from "../core/contracts.ts"
+import type { RelationContext } from "../resource/relations.ts"
 import { isBoolean, isNumber, isString } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
 import { refuse, type Refusal } from "../core/refusal.ts"
@@ -41,7 +42,9 @@ export function toCsv<T>(rows: readonly T[], columns: readonly CsvColumn<T>[]): 
 
 export type CsvExportOptions<T> = {
   columns: readonly CsvColumn<T>[]
-  context: CallContext
+  context: RelationContext
+  /** The relations the columns reach (`customer.name`), read in batches with each page. Default: the columns' keys. */
+  paths?: readonly string[]
   /** Rows per request. Default 500. */
   pageSize?: number
   onProgress?: (done: number, total: number | undefined) => void
@@ -65,7 +68,11 @@ export async function exportCsv<T, Id, F>(
   for (;;) {
     // Perf: pages are read one after another, so a large export doesn't flood the server.
     // oxlint-disable-next-line no-await-in-loop -- each page waits for the one before, by design
-    const result = await resource.service.list({ ...query, size, position: { page } }, options.context)
+    const result = await resource.listWith(
+      { ...query, size, position: { page } },
+      options.context,
+      options.paths ?? options.columns.map((column) => column.key),
+    )
     total = result.total ?? total
     if (total !== undefined && total > limit) return refuse(tooLarge(total, limit))
     rows.push(...result.items)

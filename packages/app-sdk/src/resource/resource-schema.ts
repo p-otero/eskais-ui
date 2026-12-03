@@ -2,8 +2,10 @@ import { ColumnKind, FieldKind, JsonFormat, JsonType } from "../core/constants.t
 import type { FieldDef, FieldGroup, Option, ResolvedField } from "./resource-types.ts"
 import { zodIntrospect, type Introspect, type SchemaProperty } from "./schema.ts"
 
-export const optionsOfEnum = (property: SchemaProperty | undefined): Option[] | undefined =>
-  property?.enum?.map((value) => ({ value, label: value }))
+export const optionsOfEnum = (
+  property: SchemaProperty | undefined,
+  labels?: Readonly<Record<string, string>>,
+): Option[] | undefined => property?.enum?.map((value) => ({ value, label: labels?.[value] ?? value }))
 
 export function columnKindOf(property: SchemaProperty, tones: boolean): ColumnKind {
   if (property.enum) return tones ? ColumnKind.status : ColumnKind.badge

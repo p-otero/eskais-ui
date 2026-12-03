@@ -21,7 +21,8 @@ function RecordTitle({ resource, id, fallback }: { resource: AnyResource; id: st
 function EntryLabel({ entry }: { entry: TrailEntry }) {
   const { labels } = useDataLayer()
   const resource = entry.item?.resource
-  if (entry.screen === ResourceScreen.create) return labels.create(resource ? resource.label(1) : "")
+  if (entry.screen === ResourceScreen.create)
+    return resource?.createLabel ?? labels.create(resource ? resource.label(1) : "")
   if (entry.screen === ResourceScreen.edit) return labels.edit
   if (entry.record) return <RecordTitle resource={entry.record.resource} id={entry.record.id} fallback={entry.label} />
   return entry.label

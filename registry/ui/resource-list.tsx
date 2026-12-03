@@ -14,7 +14,9 @@ import {
   useResourceSource,
   viewPageController,
 } from "@/components/ui/resource-kit"
+import { ResourceViewSelect } from "@/components/ui/resource-view-select"
 import { ServerList } from "@/components/ui/server-list"
+import { cn } from "@/lib/utils"
 import { useNow } from "@/components/ui/use-now"
 
 type ResourceListItem = {
@@ -32,6 +34,8 @@ type ResourceListProps<T, Id, F> = {
   item?: (row: T) => ResourceListItem
   /** Opening a row: the record's page by default. */
   onItemOpen?: (row: T) => void
+  /** Shows a compact picker of saved views and presets above the cards. Default true. */
+  views?: boolean
   className?: string
 }
 
@@ -45,6 +49,7 @@ function ResourceList<T, Id, F>({
   filter,
   item,
   onItemOpen,
+  views = true,
   className,
 }: ResourceListProps<T, Id, F>) {
   const { labels, locale, session, router } = useDataLayer()
@@ -80,7 +85,12 @@ function ResourceList<T, Id, F>({
       status: status(row),
     }
   return (
-    <ResourceAgent resource={resource} className={className}>
+    <ResourceAgent resource={resource} className={cn("gap-items", className)}>
+      {views ? (
+        <div data-slot="resource-list-views" className="flex flex-wrap items-center gap-items">
+          <ResourceViewSelect view={view} snapshot={snapshot} />
+        </div>
+      ) : null}
       <ServerList
         aria-label={other}
         source={source}

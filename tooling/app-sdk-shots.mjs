@@ -12,9 +12,9 @@ writeFileSync(
   csv,
   [
     "Nombre,E-mail,País,Estado",
-    "Atlas Mobiliario S.L.,hola@atlas.example,34,activo",
-    "Bravo Interiores,sin-arroba,33,activo",
-    "Cielo Diseño,cielo@cielo.example,351,bloqueado",
+    "Atlas Mobiliario S.L.,hola@atlas.example,34,active",
+    "Bravo Interiores,sin-arroba,33,active",
+    "Cielo Diseño,cielo@cielo.example,351,blocked",
   ].join("\n"),
 )
 
@@ -85,7 +85,7 @@ const shots = [
       await views.click()
       await settle(page)
     },
-    "#/customers?status=bloqueado&countryId=34",
+    "#/customers?status=blocked&countryId=34",
   ],
   [
     "importer-preview",
