@@ -5,14 +5,17 @@ import {
   ActionTargetKind,
   actionsOf,
   ColumnKind,
+  RelationKind,
   ResourceAction,
+  RowsMode,
   ServiceErrorKind,
   TargetKind,
+  type AnyResource,
   type ResolvedColumn,
   type Resource,
 } from "@eskais/app-sdk"
 import { useDataLayer, useResource, useResourceMutations } from "@eskais/app-sdk/react"
-import type { ReactNode } from "react"
+import { useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -24,12 +27,28 @@ import { PageHeader } from "@/components/ui/page-header"
 import { ResourceActionAgent, ResourceActionButton, type AnyAction } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import { reasonOf } from "@/components/ui/resource-kit"
+import { reasonOf, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
+import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 import { useNow } from "@/components/ui/use-now"
 
 const noTabs: readonly never[] = []
+const noSubscribe = () => () => {}
+
+function relatedTab<T>(
+  id: string,
+  label: string,
+  resource: AnyResource,
+  foreignKey: string,
+  parentId: unknown,
+): DetailTab<T> {
+  return {
+    id,
+    label,
+    content: () => <ResourceRelatedRows resource={resource} foreignKey={foreignKey} parentId={parentId} />,
+  }
+}
 
 type DetailSection = { id: string; title?: string; fields: readonly string[] }
 
@@ -66,10 +85,25 @@ function ResourceDetail<T, Id, F>({
   className,
 }: ResourceDetailProps<T, Id, F>) {
   const { labels, locale, session, router } = useDataLayer()
-  const record = useResource(resource, id)
+  const columns = resource.columns()
+  const status = columns.find((column) => column.kind === ColumnKind.status)
+  const groups: readonly DetailSection[] = sections ?? [
+    { id: "main", fields: columns.filter((column) => !column.hidden && column !== status).map((column) => column.key) },
+  ]
+  const shownPaths = groups.flatMap((section) => section.fields)
+  const record = useResource(resource, id, { paths: shownPaths })
   const actions = actionsProp ?? actionsOf(resource)
   const mutations = useResourceMutations(resource)
   const now = useNow()
+  const link = useRelationLink()
+  const canRead = useCanRead()
+  const pathname = useSyncExternalStore(
+    router ? router.subscribe : noSubscribe,
+    () => router?.location().pathname ?? "",
+    () => router?.location().pathname ?? "",
+  )
+  const routedTab = resource.match(pathname)?.tab
+  const [ownTab, setOwnTab] = useState<string | undefined>()
   const one = resource.label(1)
   if (record.isLoading) return <LoadingState label={labels.loading} />
   const row = record.row
@@ -86,12 +120,23 @@ function ResourceDetail<T, Id, F>({
       </Empty>
     )
   }
-  const columns = resource.columns()
-  const status = columns.find((column) => column.kind === ColumnKind.status)
-  const cell = (column: ResolvedColumn<T>) => renderCell(column, row, { labels, locale, now })
-  const groups: readonly DetailSection[] = sections ?? [
-    { id: "main", fields: columns.filter((column) => !column.hidden && column !== status).map((column) => column.key) },
-  ]
+  const cell = (column: ResolvedColumn<T>) => renderCell(column, row, { labels, locale, now, link, canRead })
+  const relatedTabs: DetailTab<T>[] = Object.entries(resource.relations).flatMap(([name, relation]) => {
+    if (relation.kind !== RelationKind.hasMany || relation.mode === RowsMode.inline) return []
+    const related = relation.target()
+    if (!canRead(related)) return []
+    return [relatedTab<T>(name, relation.label ?? related.label(2), related, relation.foreignKey, id)]
+  })
+  const allTabs = [...tabs, ...relatedTabs]
+  const routed = (tab: string) => relatedTabs.some((entry) => entry.id === tab)
+  const currentTab = routedTab ?? ownTab ?? allTabs[0]?.id
+  const chooseTab = (tab: string) => {
+    if (router && routed(tab)) router.navigate(resource.paths.tab(id, tab), { replace: true })
+    else {
+      setOwnTab(tab)
+      if (router && routedTab !== undefined) router.navigate(resource.paths.detail(id), { replace: true })
+    }
+  }
   const title = resource.title(row)
   const edit = onEdit ?? (router ? () => router.navigate(resource.paths.edit(id)) : undefined)
   const canEdit = reasonOf(resource.check(ResourceAction.update, row, session, labels.notAllowed))
@@ -175,16 +220,16 @@ function ResourceDetail<T, Id, F>({
           </CardContent>
         </Card>
       ))}
-      {tabs.length > 0 ? (
-        <Tabs defaultValue={tabs[0]?.id}>
+      {allTabs.length > 0 ? (
+        <Tabs value={currentTab} onValueChange={(tab) => chooseTab(String(tab))}>
           <TabsList>
-            {tabs.map((tab) => (
+            {allTabs.map((tab) => (
               <TabsTab key={tab.id} value={tab.id}>
                 {tab.label}
               </TabsTab>
             ))}
           </TabsList>
-          {tabs.map((tab) => (
+          {allTabs.map((tab) => (
             <TabsPanel key={tab.id} value={tab.id}>
               {tab.content(row)}
             </TabsPanel>

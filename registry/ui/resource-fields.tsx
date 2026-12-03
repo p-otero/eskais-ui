@@ -13,6 +13,8 @@ import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { kindControl, timeControl } from "@/components/ui/resource-field-controls"
+import { useCanRead } from "@/components/ui/resource-kit"
+import { ResourceRowsField } from "@/components/ui/resource-rows-field"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
@@ -105,10 +107,35 @@ function renderOwn<T>(field: ResolvedField<T>, state: FormFieldState): ReactNode
 }
 
 function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context: FieldContext<T> }) {
+  const canRead = useCanRead()
   if (field.hidden(context.values)) return null
-  const readOnly = field.readOnly(context.row) || context.disabled === true
+  const unreadable =
+    field.relation !== undefined && field.kind === FieldKind.resource && !canRead(field.relation.target())
+  const readOnly = field.readOnly(context.row) || context.disabled === true || unreadable
   const render = field.render
   const span = field.colSpan === 2 ? "sm:col-span-2" : undefined
+  if (field.kind === FieldKind.object)
+    return (
+      <FieldSet legend={field.label} description={field.description} className={cn("grid gap-group sm:col-span-2")}>
+        {(field.fields ?? []).map((child) => (
+          <ResourceField
+            key={child.key}
+            field={{ ...child, key: `${field.key}.${child.key}` }}
+            context={{ row: undefined, values: {}, disabled: readOnly }}
+          />
+        ))}
+      </FieldSet>
+    )
+  if (field.kind === FieldKind.rows)
+    return (
+      <FormField
+        name={field.key}
+        label={field.label}
+        description={field.description}
+        className="sm:col-span-2"
+        render={(state) => <ResourceRowsField field={field} state={state} readOnly={readOnly} />}
+      />
+    )
   const own = render ? undefined : kindControl(field, readOnly)
   if (own)
     return (

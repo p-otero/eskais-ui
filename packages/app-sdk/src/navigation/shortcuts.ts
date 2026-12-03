@@ -105,12 +105,19 @@ function inProduction() {
     : false
 }
 
+/** A warning for the developer, in the console, outside production builds. */
+export function warnInDevelopment(message: string) {
+  if (inProduction()) return
+  // oxlint-disable-next-line no-console -- Spec: conflicts and slow reads are reported to the developer in the console
+  console.warn(message)
+}
+
 /** Says which owners collide, in the console, outside production builds. */
 export function warnShortcutConflict(conflict: ShortcutConflict) {
-  if (inProduction()) return
   const where = conflict.scope === undefined ? "" : ` in ${conflict.scope}`
-  // oxlint-disable-next-line no-console -- Spec: a shortcut conflict is reported to the developer in the console
-  console.warn(`Shortcut "${conflict.keys}"${where} is taken by ${conflict.ids.map((id) => `"${id}"`).join(" and ")}.`)
+  warnInDevelopment(
+    `Shortcut "${conflict.keys}"${where} is taken by ${conflict.ids.map((id) => `"${id}"`).join(" and ")}.`,
+  )
 }
 
 /** The app's registered shortcuts: `NavShell`, `NavCommand` and the resource blocks add theirs here. */

@@ -2,6 +2,7 @@
 
 import {
   Align,
+  RelationDenied,
   ResourceAction,
   SelectionMode,
   type ColumnDef,
@@ -17,7 +18,13 @@ import type { DataTableColumn } from "@/components/ui/data-table"
 import { ResourceActionAgent, type AnyAction } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import { filterSchemaOf, useResourceSource, viewPageController } from "@/components/ui/resource-kit"
+import {
+  filterSchemaOf,
+  useCanRead,
+  useRelationLink,
+  useResourceSource,
+  viewPageController,
+} from "@/components/ui/resource-kit"
 import { ResourceRowActions, type ResourceRowActionsProps } from "@/components/ui/resource-row-actions"
 import { ResourceSelectionBar, ResourceTableToolbar } from "@/components/ui/resource-table-toolbar"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
@@ -103,7 +110,17 @@ function ResourceTable<T, Id, F>({
   const other = resource.label(2)
   const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
   const fixed = useMemo(() => ({ ...view.options.baseFilter, ...scopeFilter, ...filter }), [view, scopeFilter, filter])
-  const source = useResourceSource(resource, fixed)
+  const canRead = useCanRead()
+  const link = useRelationLink()
+  const all = useMemo(
+    () =>
+      resolveColumns(resource, chosen).filter(
+        (column) => !(column.relation?.denied === RelationDenied.hide && !canRead(column.relation.target())),
+      ),
+    [resource, chosen, canRead],
+  )
+  const visible = snapshot.state.columns ?? all.filter((column) => !column.hidden).map((column) => column.key)
+  const source = useResourceSource(resource, fixed, visible)
   const schema = useMemo(() => filterSchemaOf(resource, labels, session), [resource, labels, session])
   const [controller] = useState(() => viewPageController(view, source))
   const controllerState = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
@@ -115,8 +132,6 @@ function ResourceTable<T, Id, F>({
   const rows = page?.items ?? noRows
   const total = page?.total
   const now = useNow()
-  const all = useMemo(() => resolveColumns(resource, chosen), [resource, chosen])
-  const visible = snapshot.state.columns ?? all.filter((column) => !column.hidden).map((column) => column.key)
   const rowActions = actions === false ? [] : actions
   const openRow =
     onRowOpen ?? (router ? (row: T) => router.navigate(resource.paths.detail(resource.idOf(row))) : undefined)
@@ -131,7 +146,7 @@ function ResourceTable<T, Id, F>({
     .map((column) => ({
       id: column.key,
       header: column.label,
-      cell: (row: T) => renderCell(column, row, { labels, locale, now }),
+      cell: (row: T) => renderCell(column, row, { labels, locale, now, link, canRead }),
       ...(column.sortField === undefined ? {} : { sortField: column.sortField }),
       ...(column.align === Align.end ? { align: "end" as const } : {}),
     }))

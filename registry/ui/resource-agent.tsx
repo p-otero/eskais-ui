@@ -3,6 +3,7 @@
 import {
   FileFormat,
   FormStage,
+  RelationKind,
   ResourceAction,
   ServiceErrorKind,
   TargetKind,
@@ -13,7 +14,9 @@ import {
   refusedError,
   toServiceError,
   unavailableError,
+  resolveRelations,
   validate,
+  valueAt,
   type Resource,
   type Target,
 } from "@eskais/app-sdk"
@@ -46,6 +49,7 @@ const agentActions = [
 
 type Context = {
   client: QueryClient
+  router: ReturnType<typeof useDataLayer>["router"]
   session: ReturnType<typeof useDataLayer>["session"]
   notAllowed: string
   tooLarge: (count: number, limit: number) => string
@@ -83,6 +87,30 @@ async function checked<T, Id, F>(resource: Resource<T, Id, F>, stage: FormStage,
   return result.value
 }
 
+async function withTitles<T, Id, F>(resource: Resource<T, Id, F>, row: T, context: Context) {
+  const names = Object.entries(resource.relations).flatMap(([name, relation]) =>
+    relation.kind === RelationKind.belongsTo || relation.kind === RelationKind.manyToMany ? [name] : [],
+  )
+  if (names.length === 0) return row
+  const [resolved] = await resolveRelations(resource, [row], names, {
+    signal: signal(),
+    session: context.session,
+    known: (target, id) => context.client.getQueryData(resourceDetailKey(target, id)),
+    canRead: (target) => target.check(ResourceAction.get, undefined, context.session) === true,
+  })
+  const related = Object.fromEntries(
+    names.flatMap((name): [string, string | string[]][] => {
+      const relation = resource.relations[name]
+      if (!relation || relation.kind === RelationKind.embeds || relation.kind === RelationKind.hasMany) return []
+      const value = valueAt(resolved, name)
+      const target = relation.target()
+      if (Array.isArray(value)) return [[name, value.map((entry: unknown) => target.title(entry))]]
+      return isRecord(value) ? [[name, target.title(value)]] : []
+    }),
+  )
+  return { ...(isRecord(row) ? row : {}), related }
+}
+
 function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context): ResourceAgentHandle {
   const call = () => ({ signal: signal(), session: context.session })
   return {
@@ -110,7 +138,29 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
     async get(args) {
       const [id] = idsOf(resource, args) ?? []
       if (id === undefined) throw failedError("get", "it needs an id")
-      return fetchRow(resource, id, context)
+      return withTitles(resource, await fetchRow(resource, id, context), context)
+    },
+    async openRelated(args) {
+      const [id] = idsOf(resource, args) ?? []
+      const name = isRecord(args) && typeof args.relation === "string" ? args.relation : undefined
+      if (id === undefined || name === undefined) throw failedError("openRelated", "it needs an id and a relation")
+      const relation = resource.relations[name]
+      if (!relation || relation.kind === RelationKind.embeds)
+        throw unavailableError("openRelated", `no relation named "${name}"`)
+      if (!context.router) throw unavailableError("openRelated", "there is no router")
+      if (relation.kind === RelationKind.hasMany) {
+        context.router.navigate(resource.paths.tab(id, name))
+        return { to: resource.paths.tab(id, name) }
+      }
+      const target = relation.target()
+      const allowed = target.check(ResourceAction.get, undefined, context.session, context.notAllowed)
+      if (allowed !== true) throw unavailableError("openRelated", allowed.reason)
+      const related = valueAt(await fetchRow(resource, id, context), relation.key)
+      const first: unknown = Array.isArray(related) ? related[0] : related
+      if (first === undefined || first === null) throw unavailableError("openRelated", `the record has no ${name}`)
+      const to = target.paths.detail(target.parseId(String(first)))
+      context.router.navigate(to)
+      return { to }
     },
     async create(args) {
       const values = await checked(resource, FormStage.create, isRecord(args) ? args.values : undefined)
@@ -209,17 +259,18 @@ type ResourceAgentProps<T, Id, F> = {
  * person's approval (`data-agent-confirm`).
  */
 function ResourceAgent<T, Id, F>({ resource, className, children }: ResourceAgentProps<T, Id, F>) {
-  const { session, labels, locale } = useDataLayer()
+  const { session, labels, locale, router } = useDataLayer()
   const client = useQueryClient()
   const other = resource.label(2)
   const context = useMemo<Context>(
     () => ({
       client,
+      router,
       session,
       notAllowed: labels.notAllowed,
       tooLarge: (count, limit) => labels.exportTooLarge(count, limit, locale),
     }),
-    [client, session, labels, locale],
+    [client, router, session, labels, locale],
   )
   const handle = useMemo(() => resourceHandle(resource, context), [resource, context])
   const remove = useMemo(() => removeHandle(resource, context), [resource, context])

@@ -978,6 +978,7 @@ test("App SDK resource: an action the resource's can refuses fails with why, and
     update: vi.fn(),
     restore: vi.fn(),
     export: vi.fn(),
+    openRelated: vi.fn(),
   }
   mounted(mount(resourceAgent, { handle }, `<root aria-label="Customer records"></root>`))
   await failsWith("Customer records", "create", "create isn't available: Read only.", [{ values: {} }])

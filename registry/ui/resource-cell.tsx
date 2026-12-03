@@ -1,12 +1,13 @@
 "use client"
 
-import { ColumnKind, FieldKind, valueAt, type DataLabels, type ResolvedColumn } from "@eskais/app-sdk"
+import { ColumnKind, FieldKind, valueAt, type AnyResource, type DataLabels, type ResolvedColumn } from "@eskais/app-sdk"
 import { isValidElement, type ReactNode } from "react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Link } from "@/components/ui/link"
 import { RelativeTime } from "@/components/ui/relative-time"
+import { renderRelation, type RelationLink } from "@/components/ui/resource-relation-cell"
 import { StatusPill } from "@/components/ui/status-pill"
 import { toneOf } from "@/components/ui/resource-kit"
 
@@ -15,6 +16,10 @@ type CellOptions = {
   locale?: string | undefined
   currency?: string | undefined
   now?: number
+  /** A related record's page, from the DataLayer's router (`useRelationLink`). */
+  link?: RelationLink | undefined
+  /** Whether the session may read a related resource; the cell shows its id otherwise. */
+  canRead?: ((target: AnyResource) => boolean) | undefined
 }
 
 const formats = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>()
@@ -163,6 +168,13 @@ function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions):
     const own = column.cell(row)
     return isNode(own) ? own : textOf(own, options.locale)
   }
+  if (column.relation && column.relationPath === undefined)
+    return renderRelation(column.relation, row, {
+      labels: options.labels,
+      columnLabel: column.label,
+      link: options.link,
+      readable: options.canRead?.(column.relation.target()) ?? true,
+    })
   const value = valueAt(row, column.key)
   if (value === undefined || value === null || value === "")
     return <span className="text-muted-foreground">{options.labels.notSet}</span>

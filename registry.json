@@ -11319,7 +11319,7 @@
       "type": "registry:ui",
       "title": "Resource kit",
       "description": "What the App SDK's resource blocks share: a resource's PageSource with the DataLayer's session, its filters as a defineFilters schema, a view as the PageController ServerDataTable takes, cells by column kind (status pills, badges, dates, money, tags), and ResourceAgent, the group agents use to list, read, create, update, restore and export records, with remove behind a person's approval.",
-      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })`, `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format })`, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`. `useAppShortcut(keys, handler, { id, tracker: appShortcuts })` runs and tracks a shortcut so two owners of one key in the same screen are reported.",
+      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })`, `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format })`, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`. `useAppShortcut(keys, handler, { id, tracker: appShortcuts })` runs and tracks a shortcut so two owners of one key in the same screen are reported. Relations: a source with `paths` (the columns shown) reads their related records in one request per relation through the query cache; `renderCell` shows a related record as a link with a preview, named \"Customer: Acme\"; agents `openRelated({ id, relation })` and `get` returns `related` titles.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -11340,7 +11340,8 @@
         "@eskais/relative-time",
         "@eskais/avatar",
         "@eskais/link",
-        "@eskais/shortcuts"
+        "@eskais/shortcuts",
+        "@eskais/hover-card"
       ],
       "files": [
         {
@@ -11349,6 +11350,10 @@
         },
         {
           "path": "registry/ui/resource-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-relation-cell.tsx",
           "type": "registry:ui"
         },
         {
@@ -11394,13 +11399,14 @@
       "type": "registry:ui",
       "title": "Resource Form",
       "description": "Create or edit an App SDK resource's record inline, in a dialog or in a drawer: fields from the resource and its schema (text, email, number, select, radio, switch, date, tags, a ResourceCombobox for references), validation with the schema, the server's field errors on their fields, a draft that warns before changes are lost and can come back, and a toast with Undo after an edit.",
-      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form.",
+      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are rows edited in a table and saved with the record (each row checked with its schema), and an embedded subdocument its fields. A combobox whose resource the session can't read is off.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
         "@eskais/app-sdk@0.1.0",
         "@tanstack/react-query@5.107.1",
-        "@standard-schema/spec@1.1.0"
+        "@standard-schema/spec@1.1.0",
+        "lucide-react"
       ],
       "registryDependencies": [
         "@eskais/resource-kit",
@@ -11427,11 +11433,20 @@
         "@eskais/duration-input",
         "@eskais/color-picker",
         "@eskais/file-input",
-        "@eskais/token-input"
+        "@eskais/token-input",
+        "@eskais/table"
       ],
       "files": [
         {
           "path": "registry/ui/resource-field-controls.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-rows-field.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-form-children.ts",
           "type": "registry:ui"
         },
         {
@@ -11482,7 +11497,7 @@
       "type": "registry:ui",
       "title": "Resource Table",
       "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
-      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person.",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -11562,12 +11577,13 @@
       "type": "registry:ui",
       "title": "Resource Detail",
       "description": "An App SDK record's page: its title and status, edit, its own actions and delete behind a destructive confirmation, its properties in DescriptionLists by section, tabs, and when it was created and changed; a missing record and a forbidden one get states of their own.",
-      "docs": "`<ResourceDetail resource={customers} id={id} actions={[blockCustomer]} sections={[{ id: \"main\", fields: [\"email\", \"status\"] }]} tabs={[{ id: \"orders\", label: \"Orders\", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} /> }]} />`.",
+      "docs": "`<ResourceDetail resource={customers} id={id} actions={[blockCustomer]} sections={[{ id: \"main\", fields: [\"email\", \"status\"] }]} tabs={[{ id: \"orders\", label: \"Orders\", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} /> }]} />`. Each `hasMany` (not inline) is a tab on a real path, `/orders/12/lines`, with a table of its records and New, whose form starts with the parent's id. A `belongsTo` shows as a link to the related record with a preview on hover.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
         "@eskais/app-sdk@0.1.0",
-        "@tanstack/react-query@5.107.1"
+        "@tanstack/react-query@5.107.1",
+        "lucide-react"
       ],
       "registryDependencies": [
         "@eskais/resource-kit",
@@ -11581,9 +11597,15 @@
         "@eskais/empty",
         "@eskais/states",
         "@eskais/toast",
-        "@eskais/relative-time"
+        "@eskais/relative-time",
+        "@eskais/resource-table",
+        "@eskais/resource-form"
       ],
       "files": [
+        {
+          "path": "registry/ui/resource-related-rows.tsx",
+          "type": "registry:ui"
+        },
         {
           "path": "registry/ui/resource-detail.tsx",
           "type": "registry:ui"

@@ -36,6 +36,7 @@ import { ResourceFields } from "@/components/ui/resource-fields"
 import { resourceDraft, type ResourceDraftHandle } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
+import { useResourceChildren } from "@/components/ui/resource-form-children"
 import { useResourceDraftSync } from "@/components/ui/use-resource-draft"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
@@ -68,7 +69,10 @@ function emptyValue<T>(field: ResolvedField<T>): unknown {
     case FieldKind.checkbox:
       return false
     case FieldKind.tags:
+    case FieldKind.rows:
       return []
+    case FieldKind.object:
+      return undefined
     case FieldKind.number:
     case FieldKind.currency:
     case FieldKind.resource:
@@ -102,6 +106,27 @@ function pickFields<T>(all: readonly ResolvedField<T>[], chosen: ResourceFormPro
 
 const passThrough: StandardSchema<Values, Values> = {
   "~standard": { version: 1, vendor: "resource-form", validate: (value) => ({ value: isRecord(value) ? value : {} }) },
+}
+
+const isBlank = (value: unknown) =>
+  isRecord(value) && Object.values(value).every((entry) => entry === undefined || entry === null || entry === "")
+
+function withoutBlankObjects(
+  schema: StandardSchema<Values, Values>,
+  keys: readonly string[],
+): StandardSchema<Values, Values> {
+  if (keys.length === 0) return schema
+  const strip = (value: unknown) =>
+    isRecord(value)
+      ? Object.fromEntries(Object.entries(value).filter(([key, entry]) => !(keys.includes(key) && isBlank(entry))))
+      : value
+  return {
+    "~standard": {
+      version: 1,
+      vendor: "resource-form",
+      validate: (value) => schema["~standard"].validate(strip(value)),
+    },
+  }
 }
 
 function serverError(error: unknown, conflict: string) {
@@ -232,7 +257,9 @@ function ResourceForm<T, Id, F>({
   const one = resource.label(1)
   const shown = pickFields(resource.fields(stage), chosen)
   const keys = shown.map((field) => field.key)
-  const schema = formSchemaOf(resource, stage, keys) ?? passThrough
+  const children = useResourceChildren(shown, id)
+  const objectKeys = shown.filter((field) => field.kind === FieldKind.object).map((field) => field.key)
+  const schema = withoutBlankObjects(formSchemaOf(resource, stage, keys) ?? passThrough, objectKeys)
   const row = record.row
   const title =
     stage === FormStage.create ? labels.create(one) : labels.editRecord(row === undefined ? one : resource.title(row))
@@ -241,6 +268,7 @@ function ResourceForm<T, Id, F>({
   )
   const defaultValues: Values = Object.fromEntries(
     shown.map((field) => {
+      if (children.keys.includes(field.key)) return [field.key, children.previous[field.key] ?? []]
       const fromRow = row === undefined ? undefined : valueAt(row, field.key)
       const fromDefaults = valueAt(defaults, field.key)
       return [field.key, fromRow ?? fromDefaults ?? emptyValue(field)]
@@ -248,11 +276,21 @@ function ResourceForm<T, Id, F>({
   )
 
   const submit = async (values: Values) => {
-    const input = resource.inputOf(values)
+    const unshown = Object.fromEntries(
+      Object.entries(isRecord(defaults) ? defaults : {}).filter(([key]) => !keys.includes(key)),
+    )
+    await children.check(values)
+    const own = Object.fromEntries(
+      Object.entries(values).filter(
+        ([key, value]) => !children.keys.includes(key) && !(objectKeys.includes(key) && isBlank(value)),
+      ),
+    )
+    const input = resource.inputOf(stage === FormStage.create ? { ...unshown, ...own } : own)
     const saved = await save(
       id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: record.version }),
       labels.failed,
     )
+    await save(() => children.save(resource.idOf(saved), values), labels.failed)
     draft.draft?.discard()
     const previous = row
     const undo =
@@ -279,7 +317,7 @@ function ResourceForm<T, Id, F>({
     </>
   )
 
-  if (id !== undefined && record.isLoading) return <LoadingState label={labels.loading} />
+  if (id !== undefined && (record.isLoading || children.loading)) return <LoadingState label={labels.loading} />
   if (id !== undefined && record.error)
     return (
       <Empty size="panel">

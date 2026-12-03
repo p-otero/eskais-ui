@@ -13,6 +13,7 @@ type ResourceAgentHandle = {
   update(args: unknown): Promise<unknown>
   restore(args: unknown): Promise<unknown>
   export(args: unknown): Promise<unknown>
+  openRelated(args: unknown): Promise<unknown>
 }
 
 type ResourceRemoveHandle = {
@@ -49,12 +50,13 @@ const resourceAgent = definePrimitive({
       update: (args?: unknown) => call("update", args),
       restore: (args?: unknown) => call("restore", args),
       export: (args?: unknown) => call("export", args),
+      openRelated: (args?: unknown) => call("openRelated", args),
     }
   },
   slots: (slot) => ({
     root: slot({ role: "group", attrs: (state) => ({ "data-resource": state.key }) }),
   }),
-  agent: { actions: ["list", "get", "create", "update", "restore", "export"] },
+  agent: { actions: ["list", "get", "create", "update", "restore", "export", "openRelated"] },
 })
 
 const resourceRemove = definePrimitive({

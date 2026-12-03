@@ -16,7 +16,14 @@ import { valueAt } from "../services/memory-query.ts"
 import { firstRefusal, toAllowed } from "../core/refusal.ts"
 import { columnKindOf, fieldKindOf, isGroup, optionsOfEnum, propertyAt } from "./resource-schema.ts"
 import { defined, dependentsOf, relationTools } from "./resource-relations.ts"
-import { includeOf, resolveRelations, type RelationContext, type RelationRows, type Relations } from "./relations.ts"
+import {
+  includeOf,
+  registerResource,
+  resolveRelations,
+  type RelationContext,
+  type RelationRows,
+  type Relations,
+} from "./relations.ts"
 import type {
   ColumnDef,
   FieldDef,
@@ -398,5 +405,6 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     audit: options.audit,
   }
   if (Object.keys(relations).length > 0) defined.add(resource)
+  registerResource(resource)
   return resource
 }

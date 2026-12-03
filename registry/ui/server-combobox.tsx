@@ -249,7 +249,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
             </ComboboxValue>
             <ComboboxInput aria-label={props["aria-label"]} placeholder={placeholder} className="min-w-16 flex-1" />
           </ComboboxChipsPrimitive>
-          <ComboboxTrigger aria-label={labels.trigger} />
+          <ComboboxTrigger aria-label={labels.trigger} tooltip={disabled === true ? false : undefined} />
         </ComboboxControl>
         {list}
       </Combobox>
@@ -264,8 +264,8 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     >
       <ComboboxControl className={className}>
         <ComboboxInput aria-label={props["aria-label"]} placeholder={placeholder} />
-        <ComboboxClear aria-label={labels.clear} />
-        <ComboboxTrigger aria-label={labels.trigger} />
+        <ComboboxClear aria-label={labels.clear} tooltip={disabled === true ? false : undefined} />
+        <ComboboxTrigger aria-label={labels.trigger} tooltip={disabled === true ? false : undefined} />
       </ComboboxControl>
       {list}
     </Combobox>
