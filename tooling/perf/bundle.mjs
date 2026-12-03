@@ -21,6 +21,8 @@ async function bundle(name, files, external) {
     configFile: false,
     logLevel: "silent",
     root,
+    // Perf: measure what an app ships: its production build replaces NODE_ENV and drops the development branches.
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
     resolve: {
       alias: [
         { find: /^@\/components\/ui\/(.*)$/, replacement: `${resolve(root, "registry", "ui")}/$1` },
