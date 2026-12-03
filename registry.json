@@ -1858,6 +1858,21 @@
       ]
     },
     {
+      "name": "announce-change",
+      "type": "registry:ui",
+      "title": "Announce Change",
+      "description": "useAnnounceChange(key, message, { onMount, assertive }): announces once each time a key changes, reading the message when it's said, and never twice for one change in Strict Mode.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/use-announce-change.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "inline-edit",
       "type": "registry:ui",
       "title": "Inline Edit",
@@ -10465,7 +10480,8 @@
         "@eskais/collapsible",
         "@eskais/spinner",
         "@eskais/duration-text",
-        "@eskais/elapsed-seconds"
+        "@eskais/elapsed-seconds",
+        "@eskais/announce-change"
       ],
       "files": [
         {
@@ -10490,10 +10506,6 @@
         },
         {
           "path": "registry/ui/use-composer-draft.ts",
-          "type": "registry:ui"
-        },
-        {
-          "path": "registry/ui/use-announce-change.ts",
           "type": "registry:ui"
         }
       ]
@@ -11312,6 +11324,41 @@
         },
         {
           "path": "registry/ui/memory-card.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "kill-switch",
+      "type": "registry:ui",
+      "title": "Kill Switch",
+      "description": "KillSwitch: one stop for everything an agent does. The first press sends the order, with no confirmation, and never two at once. Offline, or when onStop rejects, it says plainly the order has not arrived (unsent) rather than pending, sends it again when the network returns only while it's on screen, and lets a person retry or take it back. It shows stopped only once the app says so. Resume asks for a confirmation and is hidden from agents; agents can stop. State changes are announced once each, assertively for unsent, stopped and unknown.",
+      "docs": "`<KillSwitch state={state} onStop={() => api.stop()} onResume={() => api.resume()} text={{ title, status: { running, sending, unsent, stopping, stopped, unknown }, stop, retry, withdraw, resume, resumeTitle, resumeConfirm }} />`. Resolve `onStop` once the server has the order; `state` is the app's word on the agent. Nothing retries in the background after it unmounts.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/button",
+        "@eskais/confirm-dialog",
+        "@eskais/spinner",
+        "@eskais/action-refusal",
+        "@eskais/announce-change"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/kill-switch-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-network-status.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/kill-switch.tsx",
           "type": "registry:ui"
         }
       ]
