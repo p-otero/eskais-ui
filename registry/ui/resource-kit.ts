@@ -9,6 +9,7 @@ import {
   type ResolvedFilter,
   type Resource,
   type RouterAdapter,
+  type Session,
   type View,
 } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
@@ -38,32 +39,37 @@ import {
 import { Tone, tones } from "@/lib/tone"
 import type { UrlLocation, UrlRouter } from "@/lib/url-router"
 
+function sourceOf<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  session: Session | undefined,
+  fixedKey: string,
+): PageSource<T, FilterValues<FilterSchema>> {
+  const base = resource.sourceFor(session)
+  const parsed: unknown = JSON.parse(fixedKey)
+  const extra: Record<string, unknown> = isRecord(parsed) ? parsed : {}
+  const hasFixed = Object.keys(extra).length > 0
+  return {
+    key: hasFixed ? [...base.key, "fixed", fixedKey] : base.key,
+    getId: (row) => base.getId(row),
+    capabilities: base.capabilities,
+    fetchPage: (request, context) =>
+      base.fetchPage({ ...request, filter: resource.filterOf({ ...request.filter, ...extra }) }, context),
+    ...(base.fetchTotal
+      ? {
+          fetchTotal: (filter: FilterValues<FilterSchema>, context: { signal: AbortSignal }) =>
+            base.fetchTotal!(resource.filterOf({ ...filter, ...extra }), context),
+        }
+      : {}),
+  }
+}
+
 function useResourceSource<T, Id, F>(
   resource: Resource<T, Id, F>,
   fixed?: Partial<F>,
 ): PageSource<T, FilterValues<FilterSchema>> {
   const { session } = useDataLayer()
-  const key = JSON.stringify(fixed ?? {})
-  return useMemo(() => {
-    const base = resource.sourceFor(session)
-    const extra: Record<string, unknown> = isRecord(fixed) ? fixed : {}
-    const hasFixed = Object.keys(extra).length > 0
-    const source: PageSource<T, FilterValues<FilterSchema>> = {
-      key: hasFixed ? [...base.key, "fixed", key] : base.key,
-      getId: (row) => base.getId(row),
-      capabilities: base.capabilities,
-      fetchPage: (request, context) =>
-        base.fetchPage({ ...request, filter: resource.filterOf({ ...request.filter, ...extra }) }, context),
-      ...(base.fetchTotal
-        ? {
-            fetchTotal: (filter: FilterValues<FilterSchema>, context: { signal: AbortSignal }) =>
-              base.fetchTotal!(resource.filterOf({ ...filter, ...extra }), context),
-          }
-        : {}),
-    }
-    return source
-    // oxlint-disable-next-line react/exhaustive-deps -- `fixed` is compared by its JSON, `key`
-  }, [resource, session, key])
+  const fixedKey = JSON.stringify(fixed ?? {})
+  return useMemo(() => sourceOf(resource, session, fixedKey), [resource, session, fixedKey])
 }
 
 function filterSchemaOf(
