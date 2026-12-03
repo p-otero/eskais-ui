@@ -9102,7 +9102,8 @@
         "@eskais/theme",
         "@eskais/combobox",
         "@eskais/page-source",
-        "@eskais/locale"
+        "@eskais/locale",
+        "@eskais/spinner"
       ],
       "files": [
         {

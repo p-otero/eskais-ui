@@ -4,6 +4,7 @@ import {
   Combobox as ComboboxPrimitive,
   ComboboxClear as ComboboxClearPrimitive,
   ComboboxContent as ComboboxContentPrimitive,
+  ComboboxCreate as ComboboxCreatePrimitive,
   ComboboxEmpty as ComboboxEmptyPrimitive,
   ComboboxGroup,
   ComboboxGroupLabel as ComboboxGroupLabelPrimitive,
@@ -133,6 +134,16 @@ function ComboboxItem<T = string>({ className, ...props }: ComponentProps<typeof
   return <ComboboxItemPrimitive<T> className={cnState(listItemClassName, className)} {...props} />
 }
 
+/** The "Create …" option: it shows while the query matches no label, and `onCreate` saves it. */
+function ComboboxCreate({ className, ...props }: ComponentProps<typeof ComboboxCreatePrimitive>) {
+  return (
+    <ComboboxCreatePrimitive
+      className={cnState(cn(listItemClassName, "data-pending:opacity-70 [&_svg]:size-4"), className)}
+      {...props}
+    />
+  )
+}
+
 function ComboboxItemIndicator({
   className,
   children,
@@ -160,6 +171,7 @@ export {
   ComboboxClear,
   ComboboxContent,
   ComboboxControl,
+  ComboboxCreate,
   ComboboxEmpty,
   ComboboxGroup,
   ComboboxGroupLabel,

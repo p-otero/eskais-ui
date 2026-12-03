@@ -143,6 +143,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
       ...(description === undefined ? {} : { description }),
       ...(field.placeholder === undefined ? {} : { placeholder: field.placeholder }),
       ...(field.resource ? { resource: field.resource } : {}),
+      ...(field.create === undefined ? {} : { create: field.create }),
       ...(fieldOptions ? { options: fieldOptions } : {}),
       ...(field.render ? { render: field.render } : {}),
       ...(property?.minimum === undefined ? {} : { min: property.minimum }),
@@ -260,6 +261,9 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     queryKey,
     label,
     title,
+    titleField: firstText?.key,
+    // Workaround: the title field is one of `T`'s text properties, so a text in it is part of a `T`.
+    inputFromText: (text) => (firstText ? assumeType<Partial<T>>({ [firstText.key]: text }) : undefined),
     description: (row) => options.description?.(row),
     idOf,
     idKey,

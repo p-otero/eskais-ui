@@ -27,6 +27,11 @@ import { Form, FormActions, FormRootError, FormServerError, useFormInstance } fr
 import { FormDialog } from "@/components/ui/form-dialog"
 import { LoadingState } from "@/components/ui/loading-state"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import {
+  ResourceQuickCreateContext,
+  type QuickCreateOpener,
+  type QuickCreateRequest,
+} from "@/components/ui/resource-combobox"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { resourceDraft, type ResourceDraftHandle } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
@@ -149,6 +154,48 @@ function DraftControls({ draft, label }: { draft: ReturnType<typeof useDraft<Val
   )
 }
 
+function quickCreateOpener(show: (render: (() => ReactNode) | null) => void): QuickCreateOpener {
+  return function open<T, Id, F>({ resource, defaults, onSaved }: QuickCreateRequest<T, Id, F>) {
+    return new Promise<void>((resolve) => {
+      const close = () => {
+        show(null)
+        resolve()
+      }
+      show(() => (
+        <ResourceForm
+          resource={resource}
+          mode={ResourceFormMode.dialog}
+          open
+          defaults={defaults}
+          draft={false}
+          onSaved={(row) => {
+            onSaved(row)
+            close()
+          }}
+          onOpenChange={(next) => {
+            if (!next) close()
+          }}
+        />
+      ))
+    })
+  }
+}
+
+/**
+ * Lets the `ResourceCombobox`es inside create a record in a quick-create form (`create={CreateMode.form}`). The
+ * form opens as a dialog next to `children`, never inside their `<form>`. `ResourceForm` has one already.
+ */
+function ResourceQuickCreate({ children }: { children: ReactNode }) {
+  const [request, setRequest] = useState<{ render: () => ReactNode } | null>(null)
+  const [open] = useState(() => quickCreateOpener((render) => setRequest(render ? { render } : null)))
+  return (
+    <ResourceQuickCreateContext value={open}>
+      {children}
+      {request?.render() ?? null}
+    </ResourceQuickCreateContext>
+  )
+}
+
 /**
  * Create or edit a record: the fields come from the resource (and its schema), validate with it, take the server's
  * field errors and focus the first error. Editing loads the record first; saving refreshes every list of the
@@ -246,27 +293,29 @@ function ResourceForm<T, Id, F>({
 
   if (mode === ResourceFormMode.dialog)
     return (
-      <FormDialog
-        key={formKey}
-        schema={schema}
-        defaultValues={defaultValues}
-        title={title}
-        trigger={trigger}
-        open={open}
-        onOpenChange={(next) => {
-          onOpenChange?.(next)
-          if (!next) onCancel?.()
-        }}
-        submitLabel={labels.save}
-        cancelLabel={labels.cancel}
-        confirmDiscard={labels.unsavedChanges}
-        discardLabel={labels.discard}
-        keepEditingLabel={labels.keepEditing}
-        onSubmit={submit}
-        label={title}
-      >
-        {body}
-      </FormDialog>
+      <ResourceQuickCreate>
+        <FormDialog
+          key={formKey}
+          schema={schema}
+          defaultValues={defaultValues}
+          title={title}
+          trigger={trigger}
+          open={open}
+          onOpenChange={(next) => {
+            onOpenChange?.(next)
+            if (!next) onCancel?.()
+          }}
+          submitLabel={labels.save}
+          cancelLabel={labels.cancel}
+          confirmDiscard={labels.unsavedChanges}
+          discardLabel={labels.discard}
+          keepEditingLabel={labels.keepEditing}
+          onSubmit={submit}
+          label={title}
+        >
+          {body}
+        </FormDialog>
+      </ResourceQuickCreate>
     )
 
   const form = (
@@ -295,20 +344,22 @@ function ResourceForm<T, Id, F>({
 
   if (mode === ResourceFormMode.drawer)
     return (
-      <Drawer open={open} onOpenChange={(next) => onOpenChange?.(next)}>
-        {trigger === undefined ? null : <DrawerTrigger>{trigger}</DrawerTrigger>}
-        <DrawerBackdrop />
-        <DrawerContent className="flex flex-col gap-group p-inset-surface">
-          <DrawerHeader>
-            <DrawerTitle>{title}</DrawerTitle>
-          </DrawerHeader>
-          {form}
-        </DrawerContent>
-      </Drawer>
+      <ResourceQuickCreate>
+        <Drawer open={open} onOpenChange={(next) => onOpenChange?.(next)}>
+          {trigger === undefined ? null : <DrawerTrigger>{trigger}</DrawerTrigger>}
+          <DrawerBackdrop />
+          <DrawerContent className="flex flex-col gap-group p-inset-surface">
+            <DrawerHeader>
+              <DrawerTitle>{title}</DrawerTitle>
+            </DrawerHeader>
+            {form}
+          </DrawerContent>
+        </Drawer>
+      </ResourceQuickCreate>
     )
 
-  return form
+  return <ResourceQuickCreate>{form}</ResourceQuickCreate>
 }
 
-export { ResourceForm }
+export { ResourceForm, ResourceQuickCreate }
 export type { ResourceFormProps }

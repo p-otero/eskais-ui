@@ -178,6 +178,26 @@ const resourceViewRemove = definePrimitive({
   agent: { actions: ["removeView"] },
 })
 
+type ResourceQuickCreateHandle = {
+  gate(): Gate
+  create(args: unknown): Promise<unknown>
+}
+
+const resourceQuickCreate = definePrimitive({
+  name: "resource-quick-create",
+  options: { handle: "value" },
+  state: (_options: { handle?: ResourceQuickCreateHandle }) => ({}),
+  api: (context) => ({
+    create(args?: unknown) {
+      const handle = context.options().handle
+      if (!handle) return unavailable("create", notReady)
+      return gated("create", handle.gate(), () => handle.create(args))
+    },
+  }),
+  slots: (slot) => ({ root: slot({ role: "group" }) }),
+  agent: { actions: ["create"] },
+})
+
 type ResourceActionHandle = {
   gate(target: unknown): Gate
   run(target: unknown, input: unknown): Promise<unknown>
@@ -225,12 +245,21 @@ const resourceDraft = definePrimitive({
   agent: { actions: ["discard", "restore"] },
 })
 
-export { resourceAction, resourceAgent, resourceDraft, resourceRemove, resourceView, resourceViewRemove }
+export {
+  resourceAction,
+  resourceAgent,
+  resourceDraft,
+  resourceQuickCreate,
+  resourceRemove,
+  resourceView,
+  resourceViewRemove,
+}
 export type {
   Gate,
   ResourceActionHandle,
   ResourceDraftHandle,
   ResourceAgentHandle,
+  ResourceQuickCreateHandle,
   ResourceRemoveHandle,
   ResourceViewHandle,
   ResourceViewRemoveHandle,

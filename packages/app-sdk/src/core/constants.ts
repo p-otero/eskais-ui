@@ -172,6 +172,10 @@ export type ResourceFormMode = (typeof ResourceFormMode)[keyof typeof ResourceFo
 export const ResourceDetailMode = { page: "page", drawer: "drawer" } as const
 export type ResourceDetailMode = (typeof ResourceDetailMode)[keyof typeof ResourceDetailMode]
 
+/** How `ResourceCombobox` creates what's typed: straight from the text, or in a quick-create form. */
+export const CreateMode = { text: "text", form: "form" } as const
+export type CreateMode = (typeof CreateMode)[keyof typeof CreateMode]
+
 export const FormLayout = { stack: "stack", grid: "grid" } as const
 export type FormLayout = (typeof FormLayout)[keyof typeof FormLayout]
 
