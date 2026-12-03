@@ -43,6 +43,11 @@ type ShellRouteGroup = {
   label: string
   /** `muted` quiets the group, like sections on their way out. */
   tone?: "default" | "muted"
+  /** Folds the group's items under its label in the sidebar. Open by default. */
+  collapsible?: boolean
+  /** Whether a collapsible group is open; pair it with `onOpenChange`. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -56,6 +61,9 @@ type ShellRouteSection = {
   label?: string
   tone: "default" | "muted"
   routes: ShellRoute[]
+  collapsible?: boolean
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 type MobileRoutes = { shown: ShellRoute[]; rest: ShellRoute[] }
@@ -73,7 +81,15 @@ function sectionRoutes(
   const ungrouped: ShellRouteSection = { id: "", tone: "default", routes: [] }
   const sections = new Map<string, ShellRouteSection>()
   for (const group of groups ?? []) {
-    sections.set(group.id, { id: group.id, label: group.label, tone: group.tone ?? "default", routes: [] })
+    sections.set(group.id, {
+      id: group.id,
+      label: group.label,
+      tone: group.tone ?? "default",
+      routes: [],
+      ...(group.collapsible === true
+        ? { collapsible: true, open: group.open, onOpenChange: group.onOpenChange }
+        : {}),
+    })
   }
   for (const route of routes) {
     let section = route.group === undefined ? undefined : sections.get(route.group)

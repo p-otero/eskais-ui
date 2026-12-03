@@ -2,7 +2,7 @@ import { dataLabelsEs, type RouterAdapter, type Session } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { createMemoryHistory, createRootRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router"
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
@@ -49,6 +49,24 @@ describe("NavShell", () => {
     expect(within(sidebar).getByRole("link", { name: "Países" })).toBeTruthy()
     expect(within(sidebar).queryByRole("link", { name: "Ajustes" })).toBeNull()
     await waitFor(() => expect(document.title).toBe("Clientes"))
+  })
+
+  test("a collapsible group folds, remembers it, and opens again for its current page", async () => {
+    const office = backoffice()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <NavShell nav={office.nav} />
+      </Layer>,
+    )
+    const sidebar = screen.getAllByRole("navigation", { name: "Main" })[0]!
+    const trigger = within(sidebar).getByRole("button", { name: "Datos maestros" })
+    expect(trigger.getAttribute("aria-expanded")).toBe("true")
+    fireEvent.click(trigger)
+    await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false"))
+    expect(office.nav.isCollapsed("reference")).toBe(true)
+    act(() => office.router.navigate("/countries"))
+    await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("true"))
+    expect(office.nav.isCollapsed("reference")).toBe(false)
   })
 
   test("agents navigate by id, and an unknown or forbidden page fails with why", async () => {

@@ -54,7 +54,14 @@ function ShellSidebarSections({
   intent?: NavigateTo
 }) {
   return sections.map((section) => (
-    <SidebarGroup key={section.id} label={section.label} tone={section.tone}>
+    <SidebarGroup
+      key={section.id}
+      label={section.label}
+      tone={section.tone}
+      collapsible={section.collapsible}
+      open={section.open}
+      onOpenChange={section.onOpenChange ? (open) => section.onOpenChange?.(open) : undefined}
+    >
       {section.routes.map((route) => (
         <ShellSidebarItem
           key={route.id}
