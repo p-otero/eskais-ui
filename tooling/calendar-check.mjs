@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -87,7 +87,7 @@ function band(list, label, rtl) {
   check(`${label}: no gap between days in a week`, gaps.length === 0, gaps.join(", "))
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await page.goto(`${new URL(page.url()).origin}/?demo=calendar-check`)
   await page.getByTestId("calendar-ltr-week").waitFor()
   await page.evaluate(() => document.fonts.ready)

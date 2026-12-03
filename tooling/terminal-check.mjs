@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import { resolve } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
 const shots = shotsArg ? resolve(shotsArg.slice(14)) : undefined
@@ -64,7 +64,7 @@ async function check(page, width, mode) {
   }
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   if (shots) await mkdir(shots, { recursive: true })
   await open(page, 1100)
 

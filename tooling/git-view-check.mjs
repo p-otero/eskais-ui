@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -237,7 +237,7 @@ async function splitAdded(page, width) {
 
 for (const width of [1440, 1920]) {
   // oxlint-disable-next-line eslint/no-await-in-loop -- one browser at a time, each at its own viewport
-  await withShowcase(
+  await withShowcaseDemo(
     async (page) => {
       await open(page)
       if (width === 1440) {

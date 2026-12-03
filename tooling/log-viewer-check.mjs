@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import { resolve } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
 const shots = shotsArg ? resolve(shotsArg.slice(14)) : undefined
@@ -109,7 +109,7 @@ async function setScheme(page, mode, palette) {
 }
 
 const failures = []
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   const url = new URL(page.url())
   await page.goto(`${url.origin}/?demo=log-bench&highlight=full`)
   await page.waitForFunction(() => globalThis.logBench !== undefined)
@@ -159,7 +159,7 @@ if (shots) {
     [1100, 720],
     [390, 760],
   ]) {
-    await withShowcase(
+    await withShowcaseDemo(
       async (page) => {
         const url = new URL(page.url())
         await page.goto(`${url.origin}/?demo=log-viewer`)

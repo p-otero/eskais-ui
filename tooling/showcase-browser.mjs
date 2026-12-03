@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process"
+import { appendFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { resolve } from "node:path"
 
@@ -41,11 +42,11 @@ async function withApp(app, run, pageOptions, launchOptions, path) {
     detached: process.platform !== "win32",
   })
   await new Promise((ready) => server.stdout.on("data", (chunk) => String(chunk).includes(String(port)) && ready()))
-  const browser = await chromium.launch({ channel: "chrome", ...launchOptions })
+  const browser = instrumented(await chromium.launch({ channel: "chrome", ...launchOptions }))
   const errors = []
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2, ...pageOptions })
-    page.setDefaultTimeout(10_000)
+    page.setDefaultTimeout(10_000 * cpuRate)
     page.on("console", (message) => message.type() === "error" && errors.push(message.text()))
     page.on("pageerror", (error) => errors.push(error.message))
     await page.goto(new URL(path, `http://localhost:${String(port)}/`).href)
@@ -61,10 +62,48 @@ async function withApp(app, run, pageOptions, launchOptions, path) {
   if (errors.length > 0) throw new Error(`Console errors:\n${errors.join("\n")}`)
 }
 
+const cpuRate = Math.max(1, Number(process.env.CHECK_CPU_THROTTLE ?? 1))
+const demoLog = process.env.CHECK_DEMO_LOG
+
+/**
+ * Slows the CPU of every page the browser opens by `CHECK_CPU_THROTTLE` (4 reproduces a slow CI runner), and with
+ * `CHECK_DEMO_LOG` appends every address a page opens to that file, which CI compares with `tooling/ci/checks.mjs`.
+ */
+function instrumented(browser) {
+  if (cpuRate === 1 && !demoLog) return browser
+  const instrument = async (page) => {
+    if (demoLog) {
+      page.on("framenavigated", (frame) => {
+        if (frame === page.mainFrame()) appendFileSync(demoLog, `${frame.url()}\n`)
+      })
+    }
+    if (cpuRate > 1) {
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpuRate })
+    }
+  }
+  const newContext = browser.newContext.bind(browser)
+  browser.newContext = async (...args) => {
+    const context = await newContext(...args)
+    const newPage = context.newPage.bind(context)
+    context.newPage = async () => {
+      const page = await newPage()
+      await instrument(page)
+      return page
+    }
+    return context
+  }
+  browser.newPage = async (options) => (await browser.newContext(options)).newPage()
+  return browser
+}
+
 /** Waits for the showcase page to mount (it loads its page module first) and for its fonts. */
 async function rendered(page) {
   // Perf: the home page renders every section, about 4 s on a fast machine and over 30 s with the CPU at a quarter.
-  await page.locator("#root > *").first().waitFor({ state: "attached", timeout: 60_000 })
+  await page
+    .locator("#root > *")
+    .first()
+    .waitFor({ state: "attached", timeout: 60_000 * cpuRate })
   await page.evaluate(() => document.fonts.ready)
 }
 

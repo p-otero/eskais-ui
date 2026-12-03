@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -22,7 +22,7 @@ async function load(page) {
   await page.getByRole("tablist", { name: "Tabs on press" }).waitFor()
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await load(page)
   for (const control of controls) {
     for (const onPress of [true, false]) {

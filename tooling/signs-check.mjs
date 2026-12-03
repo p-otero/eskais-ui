@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 function expect(condition, message) {
   if (!condition) throw new Error(message)
@@ -156,7 +156,7 @@ async function checkTeletextOnTv(page) {
   )
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await checkLedMatrix(page)
   await checkNeonSign(page)
   await checkChalkboard(page)

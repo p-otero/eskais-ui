@@ -1,6 +1,6 @@
 import { createRequire } from "node:module"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 const failures = []
@@ -24,7 +24,7 @@ async function open(page, hash, width = 1280) {
   await page.goto(`${origin}/?demo=backoffice${hash}`)
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await open(page, "#/customers")
   const table = page.getByRole("table", { name: "Clientes" })
   await table.getByRole("row").nth(5).waitFor()

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -259,7 +259,7 @@ async function screenshots(page) {
   }
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await wide(page)
   await narrow(page)
   await phone(page)

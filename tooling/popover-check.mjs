@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -12,7 +12,7 @@ async function center(locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await page.goto(`${new URL(page.url()).origin}/?demo=popover-check`)
   const trigger = page.getByRole("button", { name: "Hover for criteria" })
   const hovered = page.getByRole("dialog", { name: "Hover criteria" })

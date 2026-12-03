@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -16,7 +16,7 @@ async function load(page, reducedMotion = "no-preference") {
 const centre = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
 const fruitOrder = (page) => page.locator('output[aria-label="Fruit order"]').textContent()
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await load(page)
   const fruits = page.getByRole("listbox", { name: "Fruits" })
   const apple = fruits.getByRole("option", { name: "Apple" })
