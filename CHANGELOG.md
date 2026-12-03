@@ -4,6 +4,14 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK (`@eskais/app-sdk`, in `packages/app-sdk`), a declarative layer over Eskais UI; not published to npm yet. The core has no React and no dependencies: the constants as `as const` objects, `ResourceService` with `Query`, `Page` and `Target`, `ServiceError` and `toServiceError` (RFC 9457, Spring and JSON:API field errors), `Session` with `createSession` and `fromCasl`, `hashRouter`, `historyRouter`, `memoryRouter` and `tanstackRouter`, `localPreferences` and `localViews`, `memoryService` (rows generated from a Zod schema, the same for the same seed), `restService`, `fromPageSource`, `defineResource` (columns, fields and filters read from the schema), `defineAction`, `defineView` (URL state, scopes, presets, saved views, selection by ids or by query), `defineNav` (`navItem`, `count`, favourites, recents, `nav.routes()`), `defineDraft`, client CSV export and `dataLabelsEn`/`dataLabelsEs`. `@eskais/app-sdk/react` adds `DataLayer`, `useResourceList`, `useResource`, `useResourceMutations`, `useResourceCount`, `useAction`, `useView`, `useNav` and `useDraft` on TanStack Query, sharing `server-data`'s cache.
+- `resource-page`, `resource-table`, `resource-list`, `resource-form`, `resource-detail`, `resource-combobox`, `resource-actions`, `resource-kit` and `resource-routes`; `nav-shell`, `nav-command` and `nav-breadcrumb`: the App SDK's screens over `ServerDataTable`, `ServerList`, `Form`, `FormDialog`, `ServerCombobox`, `DescriptionList`, `Shell`, `CommandDialog` and `Breadcrumb`. Agents list, read, create, update, restore and export records, remove them with a person's approval, filter, sort, page, save views and select, run each action and navigate, and every refusal says why.
+- The App SDK guide on the docs site, and `?demo=backoffice` in the showcase.
+
 ## 0.2.23 (2026-12-03)
 
 ### Added
