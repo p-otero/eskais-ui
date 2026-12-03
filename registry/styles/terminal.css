@@ -1,0 +1,278 @@
+/*
+ * Terminal: its xterm.js theme from the semantic tokens, and the layout xterm.js needs, scoped to the terminal's
+ * screen so another xterm.js on the page keeps its own. The layout rules are derived from xterm.js's css/xterm.css
+ * (MIT). This comment doesn't reach a consumer's stylesheet, so xterm.js's copyright and permission notice ships in
+ * registry/ui/terminal.tsx, after its imports, and installs with the item.
+ *
+ * Every --terminal-* colour is read into xterm.js when the terminal opens and again when the theme changes; override
+ * any of them on the terminal or an ancestor. Black and white follow the foreground's lightness, so each stays
+ * readable in light and dark: dark grey and mid grey in light mode, a lifted grey and near white in dark mode.
+ */
+[data-slot="terminal"] {
+  --terminal-background: var(--card);
+  --terminal-foreground: var(--card-foreground);
+  --terminal-cursor: var(--foreground);
+  --terminal-cursor-accent: var(--terminal-background);
+  --terminal-selection: color-mix(in oklab, var(--ring) 35%, transparent);
+  --terminal-selection-inactive: color-mix(in oklab, var(--muted-foreground) 25%, transparent);
+  --terminal-scrollbar: color-mix(in oklab, var(--muted-foreground) 25%, transparent);
+  --terminal-scrollbar-hover: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
+  --terminal-scrollbar-active: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  --terminal-black: oklch(from var(--foreground) calc(0.22 + l * 0.2) c h);
+  --terminal-red: var(--destructive);
+  --terminal-green: var(--success);
+  --terminal-yellow: var(--warning);
+  --terminal-blue: var(--info);
+  --terminal-magenta: var(--violet);
+  --terminal-cyan: color-mix(in oklab, var(--info), var(--success));
+  --terminal-white: oklch(from var(--foreground) calc(0.43 + l * 0.42) c h);
+  --terminal-bright-black: var(--muted-foreground);
+  --terminal-bright-red: oklch(from var(--destructive) calc(l + 0.08) c h);
+  --terminal-bright-green: oklch(from var(--success) calc(l + 0.08) c h);
+  --terminal-bright-yellow: oklch(from var(--warning) calc(l + 0.08) c h);
+  --terminal-bright-blue: oklch(from var(--info) calc(l + 0.08) c h);
+  --terminal-bright-magenta: oklch(from var(--violet) calc(l + 0.08) c h);
+  --terminal-bright-cyan: oklch(from var(--terminal-cyan) calc(l + 0.08) c h);
+  --terminal-bright-white: oklch(from var(--foreground) calc(0.56 + l * 0.42) c h);
+}
+
+[data-slot="terminal-screen"] .xterm {
+  position: relative;
+  height: 100%;
+  cursor: text;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[data-slot="terminal-screen"] .xterm:focus,
+[data-slot="terminal-screen"] .xterm.focus {
+  outline: none;
+}
+
+[data-slot="terminal-screen"] .xterm .xterm-helpers {
+  position: absolute;
+  top: 0;
+  z-index: 5;
+}
+
+[data-slot="terminal-screen"] .xterm .xterm-helper-textarea {
+  position: absolute;
+  top: 0;
+  left: -9999em;
+  z-index: -5;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  white-space: nowrap;
+  opacity: 0;
+  resize: none;
+}
+
+[data-slot="terminal-screen"] .xterm .composition-view {
+  position: absolute;
+  z-index: 1;
+  display: none;
+  white-space: nowrap;
+  color: var(--terminal-foreground);
+  background: var(--terminal-background);
+}
+
+[data-slot="terminal-screen"] .xterm .composition-view.active {
+  display: block;
+}
+
+[data-slot="terminal-screen"] .xterm .xterm-viewport {
+  position: absolute;
+  inset: 0;
+  overflow-y: scroll;
+  cursor: default;
+  background-color: var(--terminal-background);
+}
+
+[data-slot="terminal-screen"] .xterm .xterm-screen {
+  position: relative;
+}
+
+[data-slot="terminal-screen"] .xterm .xterm-screen canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+[data-slot="terminal-screen"] .xterm-char-measure-element {
+  position: absolute;
+  top: 0;
+  left: -9999em;
+  display: inline-block;
+  visibility: hidden;
+  line-height: normal;
+}
+
+[data-slot="terminal-screen"] .xterm.enable-mouse-events {
+  cursor: default;
+}
+
+[data-slot="terminal-screen"] .xterm.xterm-cursor-pointer,
+[data-slot="terminal-screen"] .xterm .xterm-cursor-pointer {
+  cursor: pointer;
+}
+
+[data-slot="terminal-screen"] .xterm.column-select.focus {
+  cursor: crosshair;
+}
+
+[data-slot="terminal-screen"] .xterm .xterm-accessibility:not(.debug),
+[data-slot="terminal-screen"] .xterm .xterm-message {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  color: transparent;
+  pointer-events: none;
+}
+
+[data-slot="terminal-screen"] .xterm-accessibility-tree *::selection {
+  color: transparent;
+}
+
+[data-slot="terminal-screen"] .xterm .xterm-accessibility-tree {
+  font-family: inherit;
+  white-space: pre;
+  user-select: text;
+}
+
+[data-slot="terminal-screen"] .xterm .xterm-accessibility-tree > div {
+  width: fit-content;
+  transform-origin: left;
+}
+
+[data-slot="terminal-screen"] .xterm .live-region {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+[data-slot="terminal-screen"] .xterm-dim {
+  opacity: 1 !important;
+}
+
+/* Dim text in the default colour takes the muted foreground, which keeps 4.5:1, instead of half its opacity. */
+[data-slot="terminal-screen"] .xterm-dim:not([style*="color"]) {
+  color: var(--terminal-bright-black) !important;
+}
+
+[data-slot="terminal-screen"] .xterm-underline-1 {
+  text-decoration: underline;
+}
+
+[data-slot="terminal-screen"] .xterm-underline-2 {
+  text-decoration: double underline;
+}
+
+[data-slot="terminal-screen"] .xterm-underline-3 {
+  text-decoration: wavy underline;
+}
+
+[data-slot="terminal-screen"] .xterm-underline-4 {
+  text-decoration: dotted underline;
+}
+
+[data-slot="terminal-screen"] .xterm-underline-5 {
+  text-decoration: dashed underline;
+}
+
+[data-slot="terminal-screen"] .xterm-overline {
+  text-decoration: overline;
+}
+
+[data-slot="terminal-screen"] .xterm-overline.xterm-underline-1 {
+  text-decoration: overline underline;
+}
+
+[data-slot="terminal-screen"] .xterm-overline.xterm-underline-2 {
+  text-decoration: overline double underline;
+}
+
+[data-slot="terminal-screen"] .xterm-overline.xterm-underline-3 {
+  text-decoration: overline wavy underline;
+}
+
+[data-slot="terminal-screen"] .xterm-overline.xterm-underline-4 {
+  text-decoration: overline dotted underline;
+}
+
+[data-slot="terminal-screen"] .xterm-overline.xterm-underline-5 {
+  text-decoration: overline dashed underline;
+}
+
+[data-slot="terminal-screen"] .xterm-strikethrough {
+  text-decoration: line-through;
+}
+
+[data-slot="terminal-screen"] .xterm-decoration-container .xterm-decoration {
+  position: absolute;
+  z-index: 6;
+}
+
+[data-slot="terminal-screen"] .xterm-decoration.xterm-decoration-top-layer {
+  z-index: 7;
+}
+
+[data-slot="terminal-screen"] .xterm-decoration-overview-ruler {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+
+[data-slot="terminal-screen"] .xterm-decoration-top {
+  position: relative;
+  z-index: 2;
+}
+
+[data-slot="terminal-screen"] .xterm-scrollable-element > .scrollbar {
+  cursor: default;
+}
+
+[data-slot="terminal-screen"] .xterm-scrollable-element > .visible {
+  z-index: 11;
+  background: transparent;
+  opacity: 1;
+  transition: opacity var(--transition-duration-micro) linear;
+}
+
+[data-slot="terminal-screen"] .xterm-scrollable-element > .invisible {
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-slot="terminal-screen"] .xterm-scrollable-element > .invisible.fade {
+  transition: opacity var(--transition-duration-panel) linear;
+}
+
+[data-slot="terminal-screen"] .xterm-scrollable-element > .shadow {
+  display: none;
+}
+
+/*
+ * The scrollbar matches ScrollArea's: an 8px track holding a 4px pill. xterm.js sizes it inline (14px), so these win
+ * with !important; it shows while the pointer is over the terminal or it scrolls, and fades after.
+ */
+[data-slot="terminal-screen"] .xterm .scrollbar.vertical {
+  width: 8px !important;
+}
+
+[data-slot="terminal-screen"] .scrollbar.vertical > .slider {
+  left: 2px !important;
+  width: 4px !important;
+  border-radius: 9999px;
+}
+
+[data-slot="terminal-screen"] .xterm .scrollbar.horizontal {
+  display: none;
+}

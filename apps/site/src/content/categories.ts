@@ -237,7 +237,15 @@ const categories = [
   },
   {
     name: "Editor",
-    items: ["code-block", "log-viewer", "ansi", "markdown-editor", "markdown-view", "markdown-editor-languages"],
+    items: [
+      "code-block",
+      "log-viewer",
+      "terminal",
+      "ansi",
+      "markdown-editor",
+      "markdown-view",
+      "markdown-editor-languages",
+    ],
   },
   {
     name: "Diff",

@@ -126,7 +126,7 @@ function summary(controls) {
 
 function desktopSize(control, body) {
   if (control.control.includes("otp-input")) return 16
-  if (control.control.includes("cm-content")) return body
+  if (control.control.includes("cm-content") || control.control.includes("xterm-helper-textarea")) return body
   return 14
 }
 
@@ -144,6 +144,7 @@ const kinds = [
   "input[time-input-segment]",
   "select[native-select]",
   "div[cm-content]",
+  "textarea[xterm-helper-textarea]",
 ]
 
 await withShowcase(async (page) => {

@@ -20,6 +20,7 @@
 @import "../../../registry/styles/teletext.css";
 @import "../../../registry/styles/retro-tv.css";
 @import "../../../registry/styles/pill-dialog.css";
+@import "../../../registry/styles/terminal.css";
 
 /* The fallbacks take Geist's widths and line box, so text stays in place when the fonts arrive. */
 @font-face {

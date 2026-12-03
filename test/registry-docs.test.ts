@@ -40,8 +40,8 @@ for (const source of sources) {
     deprecated.add(name)
 }
 
-const external = new Set(
-  [
+const external = new Set([
+  ...[
     lucide,
     react,
     reactHookForm,
@@ -55,8 +55,9 @@ const external = new Set(
     field,
     triggerMenu,
   ].flatMap((module) => Object.keys(module)),
-)
-const sampleNames = new Set(["AppTopbar", "GlobalSearch", "UserMenu", "ArkType", "createSet"])
+  ...Object.getOwnPropertyNames(globalThis),
+])
+const sampleNames = new Set(["AppTopbar", "GlobalSearch", "UserMenu", "ArkType", "createSet", "WebSocketServer"])
 
 const identifier = /(?<![\w.$-])(?:[A-Z][a-z0-9]+[A-Z]\w*|use[A-Z]\w*|create[A-Z]\w*)\b/g
 

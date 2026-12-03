@@ -207,6 +207,7 @@
         "tooling/find-check.mjs",
         "tooling/log-bench.mjs",
         "tooling/log-viewer-check.mjs",
+        "tooling/terminal-check.mjs",
         "tooling/perf/**"
       ],
       "rules": {

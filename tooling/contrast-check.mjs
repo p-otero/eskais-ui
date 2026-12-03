@@ -40,6 +40,9 @@ async function measure(page, selector) {
   const text = await page.evaluate(async (target) => {
     const element = document.querySelector(target)
     if (!element || !element.textContent?.trim()) return null
+    // Workaround: xterm.js redraws its rows, replacing these spans, when the terminal scrolls into view, so the hidden
+    // text comes back before the screenshot. Its minimumContrastRatio (4.5 in Terminal) adjusts every colour instead.
+    if (element.closest(".xterm-rows")) return null
     element.scrollIntoView({ block: "center" })
     // Spec: `content-visibility: auto` content lays out only once it nears the viewport, a frame after the scroll, and can
     // move everything below it, so boxes read before then point the screenshot at the wrong pixels.
