@@ -59,7 +59,7 @@ jobs:
   consumer:
     needs: registry
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +75,12 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12
-      - name: Install every registry item into a clean app (no Bun)
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: The repository's dependencies, to build and pack App SDK (the test apps still install with npm or pnpm)
+        run: bun install --frozen-lockfile
+      - name: Install every registry item into a clean app
         run: node tooling/consumer-check.mjs "$PACKAGE_MANAGER"
         env:
           PACKAGE_MANAGER: ${{ matrix.package-manager }}
@@ -116,8 +121,8 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
-    # About 40 minutes: the checks 23 to 32 on a slow runner, the compiler build and its checks 14 to 18.
-    timeout-minutes: 75
+    # About 60 minutes: the checks 35 to 45 on a slow runner (terminal, agent chat and App SDK joined them), the compiler build and its checks 18 to 24.
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,7 +135,7 @@ jobs:
           node-version: 24
       - run: bun install --frozen-lockfile
       - name: Contrast and axe in Chrome, default and compact themes in light and dark
-        timeout-minutes: 40
+        timeout-minutes: 60
         run: bun run test:browser:checks
       - name: AgentTaskBoard as one static HTML file, opened from file:// with the network blocked
         timeout-minutes: 5
@@ -146,7 +151,7 @@ jobs:
           path: screenshots
           if-no-files-found: ignore
       - name: The showcase built with React Compiler, then the overlay, fast-link, shell and contrast checks on it
-        timeout-minutes: 26
+        timeout-minutes: 35
         run: bun run test:compiler
 
   perf:
