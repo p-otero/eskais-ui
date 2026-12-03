@@ -38,7 +38,9 @@ const seedCountries: Country[] = [
   { id: 33, code: "FR", name: "Francia" },
 ]
 
-function backoffice(options: { count?: number; path?: string; readOnly?: boolean } = {}) {
+function backoffice(
+  options: { count?: number; path?: string; readOnly?: boolean; statusLabels?: Record<string, string> } = {},
+) {
   const countryService = memoryService(country, { rows: seedCountries })
   const customerService = memoryService(customer, {
     seed: 7,
@@ -65,7 +67,12 @@ function backoffice(options: { count?: number; path?: string; readOnly?: boolean
       { key: "email", mobile: MobileSlot.description },
       { key: "status", as: ColumnKind.status, tones: { active: "success", blocked: "destructive" } },
     ],
-    fields: [{ key: "name" }, { key: "email" }, { key: "countryId", resource: () => countries }, { key: "status" }],
+    fields: [
+      { key: "name" },
+      { key: "email" },
+      { key: "countryId", resource: () => countries },
+      { key: "status", ...(options.statusLabels ? { valueLabels: options.statusLabels } : {}) },
+    ],
     filters: [
       { key: "status", as: FilterKind.select },
       { key: "countryId", as: FilterKind.resource, resource: () => countries },

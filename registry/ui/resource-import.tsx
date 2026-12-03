@@ -10,6 +10,7 @@ import {
   type ImportMapping,
   type ImportPreview,
   type ImportSummary,
+  type ResolvedField,
   type StandardIssue,
 } from "@eskais/app-sdk"
 import { invalidateResource as refresh, useDataLayer } from "@eskais/app-sdk/react"
@@ -47,6 +48,14 @@ type ImportStage = (typeof ImportStage)[keyof typeof ImportStage]
 
 const skip = "$skip"
 const previewRows = 20
+
+/** A value as its field shows it: an enum's `valueLabels` (`active` as "Activo"), each item of a list. */
+function previewText<T>(field: ResolvedField<T>, value: unknown) {
+  if (value === undefined || value === null) return ""
+  const options = typeof field.options === "function" ? undefined : field.options
+  const text = (item: unknown) => options?.find((option) => option.value === String(item))?.label ?? String(item)
+  return Array.isArray(value) ? value.map(text).join(", ") : text(value)
+}
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }))
@@ -258,8 +267,7 @@ function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportP
                         const wrong = row.issues.some((issue) => issue.field === field.key)
                         return (
                           <TableCell key={field.key} className={wrong ? "text-destructive" : undefined}>
-                            {row.titles?.[field.key] ??
-                              (value === undefined ? "" : Array.isArray(value) ? value.join(", ") : String(value))}
+                            {row.titles?.[field.key] ?? previewText(field, value)}
                           </TableCell>
                         )
                       })}
