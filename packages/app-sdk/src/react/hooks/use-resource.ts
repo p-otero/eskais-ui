@@ -3,11 +3,13 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 
-import { ServiceErrorKind, TotalKind } from "../../core/constants.ts"
+import { ResourceAction, ServiceErrorKind, TotalKind } from "../../core/constants.ts"
 import type { Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isRecord } from "../../core/guards.ts"
 import { dependentsOf, searchKey, type Resource } from "../../resource/resource.ts"
+import { includeOf, resolveRelations } from "../../resource/relations.ts"
+import { warnInDevelopment } from "../../navigation/shortcuts.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
@@ -129,14 +131,45 @@ export type ResourceState<T> = {
   refetch(): void
 }
 
-export function useResource<T, Id, F>(resource: Resource<T, Id, F>, id: Id | undefined): ResourceState<T> {
+/**
+ * One record. With `paths` (the fields a record's page shows), its relations come with it: the related records are
+ * read in one request per relation, through the cache, and the plain record stays cached on its own.
+ */
+export function useResource<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id | undefined,
+  options: { paths?: readonly string[] } = {},
+): ResourceState<T> {
   const { session } = useDataLayer()
+  const client = useQueryClient()
   const key = id === undefined ? "" : resource.idKey(id)
+  const include = includeOf(resource.relations, options.paths ?? [])
+  const readPlain = (signal: AbortSignal) =>
+    client.fetchQuery<T>({
+      queryKey: resourceDetailKey(resource, key),
+      queryFn: () => {
+        if (id === undefined) return Promise.reject(new TypeError("No id."))
+        return resource.service.get(id, { signal, session })
+      },
+      staleTime: resource.staleTime,
+    })
   const result = useQuery<T>({
-    queryKey: resourceDetailKey(resource, key),
-    queryFn: ({ signal }) => {
+    queryKey:
+      include.length === 0 ? resourceDetailKey(resource, key) : [...resourceDetailKey(resource, key), "with", include],
+    queryFn: async ({ signal }) => {
       if (id === undefined) return Promise.reject(new TypeError("No id."))
-      return resource.service.get(id, { signal, session })
+      if (include.length === 0) return resource.service.get(id, { signal, session })
+      const [row] = await resolveRelations(resource, [await readPlain(signal)], options.paths ?? [], {
+        signal,
+        session,
+        known: (target, related) => client.getQueryData(resourceDetailKey(target, related)),
+        seed: (target, record) =>
+          client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record))), record),
+        warn: warnInDevelopment,
+        canRead: (target) => target.check(ResourceAction.get, undefined, session) === true,
+      })
+      if (row === undefined) throw new TypeError("No record.")
+      return row
     },
     enabled: id !== undefined,
     staleTime: resource.staleTime,

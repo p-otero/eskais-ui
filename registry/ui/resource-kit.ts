@@ -2,7 +2,9 @@
 
 import {
   FilterKind,
+  ResourceAction,
   searchKey,
+  warnInDevelopment,
   type AnyResource,
   type DataLabels,
   type Refusal,
@@ -12,8 +14,9 @@ import {
   type Session,
   type View,
 } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
-import { useMemo } from "react"
+import { resourceDetailKey, useDataLayer } from "@eskais/app-sdk/react"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useCallback, useMemo } from "react"
 
 import {
   defineFilters,
@@ -39,12 +42,26 @@ import {
 import { Tone, tones } from "@/lib/tone"
 import type { UrlLocation, UrlRouter } from "@/lib/url-router"
 
+function relationContext(client: QueryClient, session: Session | undefined) {
+  return {
+    known: (target: AnyResource, id: string) => client.getQueryData(resourceDetailKey(target, id)),
+    seed: (target: AnyResource, record: unknown) => {
+      client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record))), record)
+    },
+    warn: warnInDevelopment,
+    canRead: (target: AnyResource) => target.check(ResourceAction.get, undefined, session) === true,
+  }
+}
+
 function sourceOf<T, Id, F>(
   resource: Resource<T, Id, F>,
   session: Session | undefined,
   fixedKey: string,
+  reading?: { paths: readonly string[]; client: QueryClient },
 ): PageSource<T, FilterValues<FilterSchema>> {
-  const base = resource.sourceFor(session)
+  const base = reading
+    ? resource.sourceFor(session, { paths: reading.paths, context: relationContext(reading.client, session) })
+    : resource.sourceFor(session)
   const parsed: unknown = JSON.parse(fixedKey)
   const extra: Record<string, unknown> = isRecord(parsed) ? parsed : {}
   const hasFixed = Object.keys(extra).length > 0
@@ -63,13 +80,39 @@ function sourceOf<T, Id, F>(
   }
 }
 
+/**
+ * A resource's source for a block. With `paths` (the columns shown), each page asks the server to embed their
+ * relations and reads the rest in batches, through the query cache: a record already read isn't read again, and
+ * each one read is cached for its page.
+ */
 function useResourceSource<T, Id, F>(
   resource: Resource<T, Id, F>,
   fixed?: Partial<F>,
+  paths?: readonly string[],
 ): PageSource<T, FilterValues<FilterSchema>> {
   const { session } = useDataLayer()
+  const client = useQueryClient()
   const fixedKey = JSON.stringify(fixed ?? {})
-  return useMemo(() => sourceOf(resource, session, fixedKey), [resource, session, fixedKey])
+  const pathsKey = paths === undefined ? "" : paths.join("|")
+  return useMemo(
+    () => sourceOf(resource, session, fixedKey, pathsKey === "" ? undefined : { paths: pathsKey.split("|"), client }),
+    [resource, session, fixedKey, pathsKey, client],
+  )
+}
+
+/** A related record's link through the DataLayer's router: its href, and a navigation without a reload. */
+function useRelationLink(): RelationLinkMaker | undefined {
+  const { router } = useDataLayer()
+  return useMemo(
+    () => (router ? (path: string) => ({ href: router.href(path), follow: () => router.navigate(path) }) : undefined),
+    [router],
+  )
+}
+
+/** Whether the session may read a resource's records, for relation columns and comboboxes. */
+function useCanRead() {
+  const { session } = useDataLayer()
+  return useCallback((target: AnyResource) => target.check(ResourceAction.get, undefined, session) === true, [session])
 }
 
 function filterSchemaOf(
@@ -275,4 +318,16 @@ function viewPageController<T, Id, F>(
   }
 }
 
-export { filterSchemaOf, reasonOf, toneOf, toUrlRouter, useResourceSource, viewPageController }
+type RelationLinkMaker = (path: string) => { href: string; follow: () => void }
+
+export {
+  filterSchemaOf,
+  reasonOf,
+  toneOf,
+  toUrlRouter,
+  useCanRead,
+  useRelationLink,
+  useResourceSource,
+  viewPageController,
+}
+export type { RelationLinkMaker }

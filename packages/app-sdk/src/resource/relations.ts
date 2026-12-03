@@ -77,9 +77,27 @@ export function belongsTo<Row>(
   return { kind: RelationKind.belongsTo, target, ...options }
 }
 
-/** Other records point at this one: `lines: hasMany(() => orderLines, { foreignKey: "orderId" })`. */
-export function hasMany(target: () => AnyResource, options: Omit<HasMany, "kind" | "target">): HasMany {
-  return { kind: RelationKind.hasMany, target, ...options }
+const byKey = new Map<string, AnyResource>()
+
+/** Lets relations name a resource by its `key`; `defineResource` registers each one it makes. */
+export function registerResource(resource: AnyResource) {
+  byKey.set(resource.key, resource)
+}
+
+function resourceNamed(key: string): AnyResource {
+  const found = byKey.get(key)
+  if (!found) throw new Error(`No resource with the key "${key}" has been defined.`)
+  return found
+}
+
+/**
+ * Other records point at this one: `lines: hasMany(() => orderLines, { foreignKey: "orderId" })`. When the two
+ * resources point at each other (customers have orders, an order has a customer), name it by its key,
+ * `hasMany("orders", …)`: TypeScript can't infer two resources' types from each other.
+ */
+export function hasMany(target: (() => AnyResource) | string, options: Omit<HasMany, "kind" | "target">): HasMany {
+  const thunk = isString(target) ? () => resourceNamed(target) : target
+  return { kind: RelationKind.hasMany, target: thunk, ...options }
 }
 
 /** This record keeps a list of ids of others: `tags: manyToMany(() => tags, { key: "tagIds" })`. */

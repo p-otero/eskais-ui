@@ -114,6 +114,8 @@ export type DataLabels = {
   /** The drop zone of a file or image field. */
   dropFile: string
   browseFiles: string
+  addRow: string
+  removeRow: (row: number) => string
   invalidDuration: string
 }
 
@@ -234,6 +236,8 @@ export const dataLabelsEn: DataLabels = {
   notSet: "Not set",
   dropFile: "Drop a file here",
   browseFiles: "Browse files",
+  addRow: "Add row",
+  removeRow: (row) => `Remove row ${String(row)}`,
   invalidDuration: "Enter a duration, like 1:30",
 }
 
@@ -350,5 +354,7 @@ export const dataLabelsEs: DataLabels = {
   notSet: "Sin valor",
   dropFile: "Suelta un archivo aquí",
   browseFiles: "Elegir archivos",
+  addRow: "Añadir fila",
+  removeRow: (row) => `Quitar la fila ${String(row)}`,
   invalidDuration: "Escribe una duración, como 1:30",
 }

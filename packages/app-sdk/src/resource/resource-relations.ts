@@ -92,7 +92,7 @@ export function relationTools<T>({ relations, properties, introspect }: Relation
       const list = isListSchema(named.schema)
       return {
         ...baseField(field, group),
-        label: field.label ?? field.key,
+        label: field.label ?? propertyAt(properties(), field.key)?.title ?? field.key,
         kind: list ? FieldKind.rows : FieldKind.object,
         multiple: list,
         fields: children,
