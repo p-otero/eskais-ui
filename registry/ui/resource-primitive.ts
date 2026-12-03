@@ -79,6 +79,11 @@ type ResourceViewHandle = {
   page(page: unknown): Gate
   applyView(id: unknown): Gate
   saveView(label: unknown): Promise<unknown>
+  /** Why a saved view can't change (unknown, or a preset from the code), or nothing. */
+  checkSaved(id: unknown): Gate
+  updateView(id: unknown): Promise<unknown>
+  renameView(id: unknown, label: unknown): Promise<unknown>
+  setDefaultView(id: unknown): Promise<unknown>
   select(ids: unknown): Gate
   selectAllMatching(): Gate
   clearSelection(): Gate
@@ -111,6 +116,24 @@ const resourceView = definePrimitive({
         if (!current) return unavailable("saveView", notReady)
         return current.saveView(label)
       },
+      updateView(id?: unknown) {
+        const current = handle()
+        if (!current) return unavailable("updateView", notReady)
+        return gated("updateView", current.checkSaved(id), () => current.updateView(id))
+      },
+      renameView(id?: unknown, label?: unknown) {
+        const current = handle()
+        if (!current) return unavailable("renameView", notReady)
+        if (typeof label !== "string" || label.trim() === "")
+          return unavailable("renameView", "isn't available: a view needs a name")
+        return gated("renameView", current.checkSaved(id), () => current.renameView(id, label))
+      },
+      setDefaultView(id?: unknown) {
+        const current = handle()
+        if (!current) return unavailable("setDefaultView", notReady)
+        const gate = id === undefined || id === null ? undefined : current.checkSaved(id)
+        return gated("setDefaultView", gate, () => current.setDefaultView(id))
+      },
       select: (ids?: unknown) => run("select", (current) => current.select(ids)),
       selectAllMatching: () => run("selectAllMatching", (current) => current.selectAllMatching()),
       clearSelection: () => run("clearSelection", (current) => current.clearSelection()),
@@ -125,11 +148,34 @@ const resourceView = definePrimitive({
       "page",
       "applyView",
       "saveView",
+      "updateView",
+      "renameView",
+      "setDefaultView",
       "select",
       "selectAllMatching",
       "clearSelection",
     ],
   },
+})
+
+type ResourceViewRemoveHandle = {
+  gate(id: unknown): Gate
+  removeView(id: unknown): Promise<unknown>
+}
+
+const resourceViewRemove = definePrimitive({
+  name: "resource-view-remove",
+  options: { handle: "value" },
+  state: (_options: { handle?: ResourceViewRemoveHandle }) => ({}),
+  api: (context) => ({
+    removeView(id?: unknown) {
+      const handle = context.options().handle
+      if (!handle) return unavailable("removeView", notReady)
+      return gated("removeView", handle.gate(id), () => handle.removeView(id))
+    },
+  }),
+  slots: (slot) => ({ root: slot({ role: "group" }) }),
+  agent: { actions: ["removeView"] },
 })
 
 type ResourceActionHandle = {
@@ -179,7 +225,7 @@ const resourceDraft = definePrimitive({
   agent: { actions: ["discard", "restore"] },
 })
 
-export { resourceAction, resourceAgent, resourceDraft, resourceRemove, resourceView }
+export { resourceAction, resourceAgent, resourceDraft, resourceRemove, resourceView, resourceViewRemove }
 export type {
   Gate,
   ResourceActionHandle,
@@ -187,4 +233,5 @@ export type {
   ResourceAgentHandle,
   ResourceRemoveHandle,
   ResourceViewHandle,
+  ResourceViewRemoveHandle,
 }

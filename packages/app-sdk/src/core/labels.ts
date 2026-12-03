@@ -45,6 +45,15 @@ export type DataLabels = {
   saveView: string
   viewName: string
   removeView: (label: string) => string
+  removeViews: (other: string) => string
+  confirmRemoveView: (label: string) => string
+  viewOptions: (label: string) => string
+  viewModified: string
+  saveViewChanges: string
+  renameView: string
+  defaultView: string
+  setDefaultView: string
+  unsetDefaultView: string
   onlyThisBrowser: string
   selected: (count: number, locale?: string) => string
   selectAllMatching: (count: number, other: string, locale?: string) => string
@@ -130,6 +139,15 @@ export const dataLabelsEn: DataLabels = {
   saveView: "Save view",
   viewName: "View name",
   removeView: (label) => `Delete view ${label}`,
+  removeViews: (other) => `Delete ${other.toLocaleLowerCase()} views`,
+  confirmRemoveView: (label) => `Delete the view ${label}?`,
+  viewOptions: (label) => `Options for view ${label}`,
+  viewModified: "Modified",
+  saveViewChanges: "Save changes",
+  renameView: "Rename",
+  defaultView: "Default",
+  setDefaultView: "Make default",
+  unsetDefaultView: "Stop using as default",
   onlyThisBrowser: "Only in this browser",
   selected: (value, locale) => `${count(value, locale)} selected`,
   selectAllMatching: (value, other, locale) => `Select all ${count(value, locale)} ${other.toLocaleLowerCase()}`,
@@ -213,6 +231,15 @@ export const dataLabelsEs: DataLabels = {
   saveView: "Guardar vista",
   viewName: "Nombre de la vista",
   removeView: (label) => `Eliminar la vista ${label}`,
+  removeViews: (other) => `Eliminar vistas de ${other.toLocaleLowerCase()}`,
+  confirmRemoveView: (label) => `¿Eliminar la vista ${label}?`,
+  viewOptions: (label) => `Opciones de la vista ${label}`,
+  viewModified: "Modificada",
+  saveViewChanges: "Guardar cambios",
+  renameView: "Cambiar nombre",
+  defaultView: "Por defecto",
+  setDefaultView: "Usar por defecto",
+  unsetDefaultView: "Dejar de usar por defecto",
   onlyThisBrowser: "Solo en este navegador",
   selected: (value, locale) => `${count(value, locale)} seleccionados`,
   selectAllMatching: (value, other, locale) => `Seleccionar los ${count(value, locale)} ${other.toLocaleLowerCase()}`,

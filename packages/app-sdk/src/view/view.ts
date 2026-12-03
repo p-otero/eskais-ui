@@ -4,62 +4,19 @@ import {
   FilterKind,
   SelectionKind,
   SelectionMode,
-  SortDirection,
   TargetKind,
 } from "../core/constants.ts"
-import type { SortSpec } from "../core/contracts.ts"
-import { isBoolean, isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import type { CallContext } from "../core/contracts.ts"
+import { isRecord, isString } from "../core/guards.ts"
 import { isActive } from "../services/memory-query.ts"
-import { localViews } from "./preferences.ts"
+import { localViews, type SavedView } from "./preferences.ts"
+import { compact, decodeSort, encodeSort, encodeValue, parseJson, same } from "./view-url.ts"
 import { refuse } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
 import { joinPath } from "../navigation/router.ts"
 import type { View, ViewOptions, ViewSnapshot, ViewState } from "./view-types.ts"
 
 export type * from "./view-types.ts"
-
-function same(a: unknown, b: unknown) {
-  return a === b || JSON.stringify(a) === JSON.stringify(b)
-}
-
-function compact<F>(filter: Partial<F>): Partial<F> {
-  const entries = Object.entries(filter).filter(([, value]) => isActive(value))
-  // Workaround: dropping unset keys from a `Partial<F>` leaves a `Partial<F>`, which `Object.fromEntries` can't type.
-  return assumeType<Partial<F>>(Object.fromEntries(entries))
-}
-
-const sortDirections = valuesOf(SortDirection)
-
-function encodeSort(sort: readonly SortSpec[]) {
-  return sort.map((spec) => `${spec.field}.${spec.direction}`).join(",")
-}
-
-function decodeSort(raw: string | null): SortSpec[] | undefined {
-  if (raw === null) return undefined
-  return raw
-    .split(",")
-    .map((part) => {
-      const at = part.lastIndexOf(".")
-      const direction = part.slice(at + 1)
-      return at > 0 && isOneOf(sortDirections, direction) ? { field: part.slice(0, at), direction } : undefined
-    })
-    .filter((spec): spec is SortSpec => spec !== undefined)
-}
-
-function encodeValue(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map((entry) => (isString(entry) ? entry : JSON.stringify(entry)))
-  if (isString(value)) return [value]
-  if (isNumber(value) || isBoolean(value)) return [String(value)]
-  return [JSON.stringify(value)]
-}
-
-function parseJson(raw: string): unknown {
-  try {
-    return JSON.parse(raw)
-  } catch {
-    return undefined
-  }
-}
 
 export function defineView<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -109,7 +66,6 @@ export function defineView<T, Id, F>(
       (patch.sort !== undefined && !same(patch.sort, current.sort)) ||
       (patch.size !== undefined && patch.size !== current.size)
     if (resets && patch.page === undefined) next.page = 1
-    if (patch.view === undefined && (resets || patch.columns !== undefined)) next.view = undefined
     if (same(next, current)) return
     const selection =
       narrowed && snapshot.selection.kind === SelectionKind.query
@@ -245,27 +201,62 @@ export function defineView<T, Id, F>(
     },
   }
 
+  const findView = (id: string) =>
+    snapshot.views.find((view) => view.id === id) ?? presets.find((preset) => preset.id === id)
+
+  const viewState = (state: Partial<ViewState<F>>): ViewState<F> => ({
+    ...initial,
+    ...state,
+    filter: compact(state.filter ?? {}),
+    page: 1,
+  })
+
+  const differs = (state: ViewState<F>, from: ViewState<F>) =>
+    !same(compact(state.filter), compact(from.filter)) ||
+    state.search !== from.search ||
+    !same(state.sort, from.sort) ||
+    state.scope !== from.scope ||
+    !same(state.columns ?? null, from.columns ?? null)
+
+  const savedState = () => {
+    const { filter: own, sort, columns, scope, search } = snapshot.state
+    return {
+      filter: own,
+      sort,
+      search,
+      ...(columns ? { columns } : {}),
+      ...(scope === undefined ? {} : { scope }),
+    }
+  }
+
+  const storeView = async (next: SavedView<F>, context: CallContext) => {
+    const saved = await store.save(next, context)
+    write({ views: snapshot.views.map((view) => (view.id === saved.id ? saved : view)) })
+    return saved
+  }
+
+  const savedView = (id: string) => {
+    const found = snapshot.views.find((view) => view.id === id)
+    if (!found) throw new Error(`No saved view named "${id}".`)
+    return found
+  }
+
   const views: View<T, F, Id>["views"] = {
     list: () => snapshot.views,
     async load(context) {
       const loaded = await store.list(resource.key, context)
       write({ views: loaded })
+      const chosen = loaded.find((view) => view.isDefault === true)
+      if (chosen && snapshot.state.view === undefined && !differs(snapshot.state, initial)) views.apply(chosen.id)
       return loaded
     },
     async save(label, context, extra = {}) {
-      const { filter: own, sort, columns, scope, search } = snapshot.state
       const saved = await store.save(
         {
           id: `${resource.key}-${Date.now().toString(36)}`,
           label,
           resource: resource.key,
-          state: {
-            filter: own,
-            sort,
-            search,
-            ...(columns ? { columns } : {}),
-            ...(scope === undefined ? {} : { scope }),
-          },
+          state: savedState(),
           ...extra,
         },
         context,
@@ -275,11 +266,37 @@ export function defineView<T, Id, F>(
       return saved
     },
     apply(id) {
-      const found = snapshot.views.find((view) => view.id === id) ?? presets.find((preset) => preset.id === id)
+      const found = findView(id)
       if (!found) return refuse(`no view named "${id}"`)
-      setState({ ...initial, ...found.state, filter: found.state.filter ?? {}, page: 1, view: id })
+      setState({ ...viewState(found.state), view: id })
       return true
     },
+    current: () => snapshot.state.view,
+    modified() {
+      const id = snapshot.state.view
+      const found = id === undefined ? undefined : findView(id)
+      return found !== undefined && differs(snapshot.state, viewState(found.state))
+    },
+    checkSaved(id) {
+      if (snapshot.views.some((view) => view.id === id)) return true
+      if (presets.some((preset) => preset.id === id)) return refuse(`"${id}" is a preset from the code`)
+      return refuse(`no view named "${id}"`)
+    },
+    async update(id, context) {
+      const saved = await storeView({ ...savedView(id), state: savedState() }, context)
+      setState({ view: saved.id })
+      return saved
+    },
+    rename: (id, label, context) => storeView({ ...savedView(id), label }, context),
+    async setDefault(id, context) {
+      if (id !== undefined) savedView(id)
+      const changed = snapshot.views.filter((view) => (view.isDefault === true) !== (view.id === id))
+      for (const view of changed) {
+        // oxlint-disable-next-line no-await-in-loop -- a store may keep one file per resource, so writes go one by one
+        await storeView({ ...view, isDefault: view.id === id }, context)
+      }
+    },
+    defaultView: () => snapshot.views.find((view) => view.isDefault === true),
     async remove(id, context) {
       await store.remove(id, context)
       write({ views: snapshot.views.filter((view) => view.id !== id) })

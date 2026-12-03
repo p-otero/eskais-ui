@@ -994,6 +994,10 @@ test("App SDK list, draft and navigation: an unknown filter, a missing draft and
     page: () => "there are 4 pages",
     applyView: () => undefined,
     saveView: async () => undefined,
+    checkSaved: (id: unknown) => (id === "es" ? '"es" is a preset from the code' : undefined),
+    updateView: async () => undefined,
+    renameView: async () => undefined,
+    setDefaultView: async () => undefined,
     select: () => undefined,
     selectAllMatching: () => undefined,
     clearSelection: () => undefined,
@@ -1001,6 +1005,7 @@ test("App SDK list, draft and navigation: an unknown filter, a missing draft and
   mounted(mount(resourceView, { handle: view }, `<root aria-label="Customers list"></root>`))
   await failsWith("Customers list", "filter", `filter isn't available: no filter named "color".`, ["color", "red"])
   await failsWith("Customers list", "page", "page isn't available: there are 4 pages.", [9])
+  await failsWith("Customers list", "updateView", `updateView isn't available: "es" is a preset from the code.`, ["es"])
   mounted(
     mount(
       resourceDraft,

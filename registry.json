@@ -11477,6 +11477,7 @@
         "@eskais/resource-kit",
         "@eskais/resource-actions",
         "@eskais/server-data-table",
+        "@eskais/badge",
         "@eskais/server-data",
         "@eskais/dropdown-menu",
         "@eskais/select",
@@ -11497,6 +11498,10 @@
         },
         {
           "path": "registry/ui/resource-view-agent.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-saved-views.tsx",
           "type": "registry:ui"
         },
         {
