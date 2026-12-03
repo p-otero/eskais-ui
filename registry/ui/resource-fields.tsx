@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
+import { kindControl, timeControl } from "@/components/ui/resource-field-controls"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
@@ -48,6 +49,8 @@ function controlFor<T>(field: ResolvedField<T>, readOnly: boolean): ReactElement
       )
     case FieldKind.date:
       return <DatePicker readOnly={readOnly} placeholder={placeholder} />
+    case FieldKind.time:
+      return timeControl(readOnly)
     case FieldKind.select:
       return <Select options={staticOptions(field)} placeholder={placeholder} disabled={readOnly} />
     case FieldKind.radio:
@@ -105,6 +108,11 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
   const readOnly = field.readOnly(context.row) || context.disabled === true
   const render = field.render
   const span = field.colSpan === 2 ? "sm:col-span-2" : undefined
+  const own = render ? undefined : kindControl(field, readOnly)
+  if (own)
+    return (
+      <FormField name={field.key} label={field.label} description={field.description} className={span} render={own} />
+    )
   if (render)
     return (
       <FormField

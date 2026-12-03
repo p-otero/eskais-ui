@@ -1,11 +1,5 @@
 import { assumeType } from "../core/assume.ts"
-import {
-  ActionTargetKind,
-  FilterKind,
-  SelectionKind,
-  SelectionMode,
-  TargetKind,
-} from "../core/constants.ts"
+import { ActionTargetKind, FilterKind, SelectionKind, SelectionMode, TargetKind } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { isActive } from "../services/memory-query.ts"

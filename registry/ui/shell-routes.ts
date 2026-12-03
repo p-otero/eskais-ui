@@ -86,9 +86,7 @@ function sectionRoutes(
       label: group.label,
       tone: group.tone ?? "default",
       routes: [],
-      ...(group.collapsible === true
-        ? { collapsible: true, open: group.open, onOpenChange: group.onOpenChange }
-        : {}),
+      ...(group.collapsible === true ? { collapsible: true, open: group.open, onOpenChange: group.onOpenChange } : {}),
     })
   }
   for (const route of routes) {

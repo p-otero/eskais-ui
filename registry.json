@@ -11334,7 +11334,9 @@
         "@eskais/tone",
         "@eskais/badge",
         "@eskais/status-pill",
-        "@eskais/relative-time"
+        "@eskais/relative-time",
+        "@eskais/avatar",
+        "@eskais/link"
       ],
       "files": [
         {
@@ -11413,9 +11415,17 @@
         "@eskais/switch",
         "@eskais/checkbox",
         "@eskais/date-picker",
+        "@eskais/date-time-picker",
+        "@eskais/duration-input",
+        "@eskais/color-picker",
+        "@eskais/file-input",
         "@eskais/token-input"
       ],
       "files": [
+        {
+          "path": "registry/ui/resource-field-controls.tsx",
+          "type": "registry:ui"
+        },
         {
           "path": "registry/ui/resource-fields.tsx",
           "type": "registry:ui"

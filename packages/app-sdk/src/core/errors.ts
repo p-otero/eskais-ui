@@ -75,7 +75,8 @@ function text(value: unknown) {
 
 function fieldEntry(entry: unknown): ServiceFieldError | undefined {
   if (!isRecord(entry)) return undefined
-  const path = text(entry.field) ??
+  const path =
+    text(entry.field) ??
     text(entry.path) ??
     text(entry.name) ??
     text(entry.pointer) ??

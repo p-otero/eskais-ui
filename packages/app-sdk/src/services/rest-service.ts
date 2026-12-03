@@ -18,13 +18,7 @@ import {
   type Target,
   type Version,
 } from "../core/contracts.ts"
-import {
-  problemDetailError,
-  ServiceFailure,
-  serviceError,
-  toServiceError,
-  type ServiceError,
-} from "../core/errors.ts"
+import { problemDetailError, ServiceFailure, serviceError, toServiceError, type ServiceError } from "../core/errors.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 

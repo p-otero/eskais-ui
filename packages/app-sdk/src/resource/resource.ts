@@ -84,6 +84,14 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
   }
   const auditKeys = new Set<string>(Object.values(options.audit ?? {}).filter(isString))
 
+  function declaredKind(key: string) {
+    const declared = (options.fields ?? []).flatMap((entry) => (isGroup(entry) ? entry.fields : [entry]))
+    const field = declared.find((entry) => entry.key === key)
+    if (field?.as !== undefined) return field.as
+    const property = propertyAt(properties(), key)
+    return property ? fieldKindOf(property) : undefined
+  }
+
   function columns(): ResolvedColumn<T>[] {
     const declared: readonly ColumnDef<T>[] =
       options.columns ??
@@ -99,6 +107,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
       const property = propertyAt(properties(), column.key)
       const sortField = column.sortable === true ? column.key : isString(column.sortable) ? column.sortable : undefined
       const enumOptions = optionsOfEnum(property)
+      const field = declaredKind(column.key)
       return {
         key: column.key,
         label: column.label ?? property?.title ?? column.key,
@@ -111,6 +120,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
         ...(column.align === undefined ? {} : { align: column.align }),
         ...(column.mobile === undefined ? {} : { mobile: column.mobile }),
         ...(enumOptions ? { options: enumOptions } : {}),
+        ...(field === undefined ? {} : { field }),
       }
     })
   }
@@ -137,6 +147,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
       ...(field.render ? { render: field.render } : {}),
       ...(property?.minimum === undefined ? {} : { min: property.minimum }),
       ...(property?.maximum === undefined ? {} : { max: property.maximum }),
+      ...(property?.type === undefined ? {} : { valueType: property.type }),
       ...(group
         ? { group: group.group, ...(group.description === undefined ? {} : { groupDescription: group.description }) }
         : {}),

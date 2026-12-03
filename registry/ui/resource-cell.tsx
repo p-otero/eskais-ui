@@ -1,14 +1,21 @@
 "use client"
 
-import { ColumnKind, valueAt, type DataLabels, type ResolvedColumn } from "@eskais/app-sdk"
+import { ColumnKind, FieldKind, valueAt, type DataLabels, type ResolvedColumn } from "@eskais/app-sdk"
 import { isValidElement, type ReactNode } from "react"
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
+import { Link } from "@/components/ui/link"
 import { RelativeTime } from "@/components/ui/relative-time"
 import { StatusPill } from "@/components/ui/status-pill"
 import { toneOf } from "@/components/ui/resource-kit"
 
-type CellOptions = { labels: DataLabels; locale?: string | undefined; currency?: string | undefined; now?: number }
+type CellOptions = {
+  labels: DataLabels
+  locale?: string | undefined
+  currency?: string | undefined
+  now?: number
+}
 
 const formats = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>()
 
@@ -61,6 +68,94 @@ function dateOf(value: unknown): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date
 }
 
+const pad = (part: number) => String(part).padStart(2, "0")
+
+const isoDuration = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/u
+
+/** Whole seconds, or an ISO 8601 duration (`PT1H30M`), as `1:30:00`. */
+function durationText(value: unknown): string | undefined {
+  let seconds: number | undefined
+  if (typeof value === "number" && Number.isFinite(value)) seconds = Math.round(value)
+  else if (typeof value === "string") {
+    const match = isoDuration.exec(value)
+    if (match)
+      seconds =
+        Number(match[1] ?? 0) * 86_400 +
+        Number(match[2] ?? 0) * 3600 +
+        Number(match[3] ?? 0) * 60 +
+        Math.round(Number(match[4] ?? 0))
+  }
+  if (seconds === undefined) return undefined
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const rest = seconds % 60
+  return hours > 0 ? `${String(hours)}:${pad(minutes)}:${pad(rest)}` : `${String(minutes)}:${pad(rest)}`
+}
+
+function fileOf(value: unknown): { url: string | undefined; name: string } | undefined {
+  if (typeof value === "string")
+    return {
+      url: value,
+      name: decodeURIComponent(value.split(/[/?#]/u).findLast(Boolean) ?? value),
+    }
+  if (typeof File !== "undefined" && value instanceof File) return { url: undefined, name: value.name }
+  if (typeof value === "object" && value !== null) {
+    const url =
+      "url" in value && typeof value.url === "string"
+        ? value.url
+        : "src" in value && typeof value.src === "string"
+          ? value.src
+          : undefined
+    const name = "name" in value && typeof value.name === "string" ? value.name : undefined
+    if (url !== undefined || name !== undefined) return { url, name: name ?? fileOf(url)?.name ?? "" }
+  }
+  return undefined
+}
+
+function byField(field: FieldKind | undefined, value: unknown, label: string): ReactNode {
+  switch (field) {
+    case FieldKind.color:
+      return typeof value === "string" ? (
+        <span data-slot="resource-cell-color" className="inline-flex items-center gap-inline">
+          <span aria-hidden className="size-3.5 shrink-0 rounded-full border" style={{ background: value }} />
+          <span className="font-mono">{value}</span>
+        </span>
+      ) : undefined
+    case FieldKind.duration:
+      return durationText(value) ?? label
+    case FieldKind.password:
+      return "••••••"
+    case FieldKind.image: {
+      const file = fileOf(value)
+      return file?.url === undefined ? (
+        file?.name
+      ) : (
+        <img
+          data-slot="resource-cell-image"
+          src={file.url}
+          alt={file.name}
+          className="size-8 rounded-control object-cover"
+        />
+      )
+    }
+    case FieldKind.file: {
+      const file = fileOf(value)
+      return file?.url === undefined ? (
+        file?.name
+      ) : (
+        <Link href={file.url} fast={false} download={file.name}>
+          {file.name}
+        </Link>
+      )
+    }
+    case FieldKind.markdown:
+    case FieldKind.textarea:
+      return <span className="whitespace-pre-line">{label}</span>
+    default:
+      return undefined
+  }
+}
+
 function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions): ReactNode {
   if (column.cell) {
     const own = column.cell(row)
@@ -79,21 +174,47 @@ function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions):
       return value === true ? options.labels.yes : options.labels.no
     case ColumnKind.currency:
       return typeof value === "number"
-        ? numberFormat(options.locale, { style: "currency", currency: options.currency ?? "EUR" }).format(value)
+        ? numberFormat(options.locale, {
+            style: "currency",
+            currency: options.currency ?? "EUR",
+          }).format(value)
         : label
     case ColumnKind.number:
       return typeof value === "number" ? numberFormat(options.locale, {}).format(value) : label
     case ColumnKind.date: {
       const date = dateOf(value)
-      return date ? dateFormat(options.locale, { dateStyle: "medium", timeZone: "UTC" }).format(date) : label
+      return date
+        ? dateFormat(options.locale, {
+            dateStyle: "medium",
+            timeZone: "UTC",
+          }).format(date)
+        : label
     }
     case ColumnKind.datetime: {
       const date = dateOf(value)
-      return date ? dateFormat(options.locale, { dateStyle: "medium", timeStyle: "short" }).format(date) : label
+      return date
+        ? dateFormat(options.locale, {
+            dateStyle: "medium",
+            timeStyle: "short",
+          }).format(date)
+        : label
     }
     case ColumnKind.relativeTime: {
       const date = dateOf(value)
       return date ? <RelativeTime value={date} now={options.now} locale={options.locale} formatStyle="short" /> : label
+    }
+    case ColumnKind.avatar: {
+      const file = fileOf(value)
+      return (
+        <Avatar size="sm">
+          {file?.url === undefined ? null : <AvatarImage src={file.url} alt="" />}
+          <AvatarFallback>{file?.url === undefined ? label.slice(0, 1).toLocaleUpperCase() : null}</AvatarFallback>
+        </Avatar>
+      )
+    }
+    case ColumnKind.link: {
+      const file = fileOf(value)
+      return file?.url === undefined ? label : <Link href={file.url}>{label}</Link>
     }
     case ColumnKind.tags:
       return Array.isArray(value) ? (
@@ -108,9 +229,9 @@ function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions):
         label
       )
     default:
-      return label
+      return byField(column.field, value, label) ?? label
   }
 }
 
-export { renderCell, textOf }
+export { durationText, renderCell, textOf }
 export type { CellOptions }

@@ -35,7 +35,10 @@ export type BetterAuthSessionOptions<User = BetterAuthUser> = {
    * The person's roles: the admin plugin's `user.role` by default (`"admin,support"` gives two). With the
    * organization plugin, pass the active member's role, which the session doesn't carry.
    */
-  role?: string | readonly string[] | ((data: NonNullable<BetterAuthSessionData<User>>) => string | readonly string[] | undefined)
+  role?:
+    | string
+    | readonly string[]
+    | ((data: NonNullable<BetterAuthSessionData<User>>) => string | readonly string[] | undefined)
   /** The access control roles by name (`{ admin, member }` from `ac.newRole`); a role may grant what's asked. */
   roles?: Record<string, BetterAuthRoleLike>
   /**

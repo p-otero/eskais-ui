@@ -64,7 +64,10 @@ function clauses(path: string, value: unknown): string[] {
     if (lower !== undefined || upper !== undefined) {
       const low = literal(lower)
       const high = literal(upper)
-      return [...(low === undefined ? [] : [`${path} >: ${low}`]), ...(high === undefined ? [] : [`${path} <: ${high}`])]
+      return [
+        ...(low === undefined ? [] : [`${path} >: ${low}`]),
+        ...(high === undefined ? [] : [`${path} <: ${high}`]),
+      ]
     }
     return Object.entries(value).flatMap(([key, entry]) => clauses(`${path}.${key}`, entry))
   }
