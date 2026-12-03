@@ -5,7 +5,7 @@ import { LocateFixedIcon, RefreshCwIcon } from "lucide-react"
 import { memo, useId, useMemo, useRef, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, ButtonLabel } from "@/components/ui/button"
 import { skyConditions } from "@/components/ui/live-sky-conditions"
 import { liveSkyLabels, type LiveSkyLabels } from "@/components/ui/live-sky-labels"
 import type { LiveSkyPhoto, LiveSkyPhotoView } from "@/components/ui/live-sky-photo"
@@ -423,7 +423,9 @@ function LiveSky({
                   onClick={() => locate().catch(() => undefined)}
                 >
                   <LocateFixedIcon />
-                  {locating ? labels.locating : labels.geolocate}
+                  <ButtonLabel alternatives={[locating ? labels.geolocate : labels.locating]}>
+                    {locating ? labels.locating : labels.geolocate}
+                  </ButtonLabel>
                 </Button>
                 {geolocation.access === "denied" ? (
                   <span className="text-caption text-muted-foreground">{labels.locationDenied}</span>

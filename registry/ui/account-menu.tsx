@@ -73,13 +73,23 @@ type AccountMenuProps = {
 
 const noItems: readonly AccountMenuItem[] = []
 
+const nameSuffix = /^(?:jr|sr|i{2,3}|iv|v|phd|md)\.?$/iu
+
+function firstGrapheme(word: string) {
+  if (typeof Intl.Segmenter !== "function") return Array.from(word)[0] ?? ""
+  return (
+    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(word)[Symbol.iterator]().next().value?.segment ??
+    ""
+  )
+}
+
 function initialsOf(name: string) {
-  const words = name.trim().split(/\s+/u).filter(Boolean)
-  const letters = words.length > 1 ? [words[0], words.at(-1)] : [words[0]]
-  return letters
-    .map((word) => (word === undefined ? "" : (Array.from(word)[0] ?? "")))
-    .join("")
-    .toLocaleUpperCase()
+  const words = name
+    .trim()
+    .split(/[\s,]+/u)
+    .filter((word, index) => word !== "" && (index === 0 || !nameSuffix.test(word)))
+  const letters = words.length > 1 ? [words[0]!, words.at(-1)!] : words
+  return letters.map(firstGrapheme).join("").toLocaleUpperCase()
 }
 
 function AccountAvatar({ user, size }: { user: AccountUser; size: "sm" | "default" }) {

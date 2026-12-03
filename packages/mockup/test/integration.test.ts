@@ -259,7 +259,7 @@ describe("inspect", () => {
     expect(result.stdout).toContain("css apps/showcase/src/index.css")
     expect(result.stdout).toContain("themes compact, default, glass")
     expect(result.stdout).toContain("ui (registry/ui)")
-    expect(result.stdout).toContain("  button Button, buttonVariants")
+    expect(result.stdout).toContain("  button Button, ButtonLabel, buttonVariants")
   })
 
   test("prints the compact index as JSON", { timeout: 120_000 }, () => {
