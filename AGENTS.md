@@ -324,11 +324,19 @@ Two packages publish to npm from `.github/workflows/npm.yml` when a release is p
 2. `test/app-sdk-package.test.ts` builds it and reads `npm pack --dry-run`: `dist` with a declaration beside every module, the README and the licence, nothing from `src` or `test`. `node tooling/app-sdk-package-check.mjs <npm|pnpm|bun> [--tarball=…]` installs the packed tarball in a clean project, imports both entries from Node, type-checks them with TypeScript 5.9 under `Bundler` and `NodeNext` resolution and runs the bin; the release runs it on the tarball it publishes.
 3. `consumer-check` installs an own package that isn't on npm yet from a tarball it packs, served as the npm registry of the `@eskais` scope (an `.npmrc` in each scenario app), so `shadcn add` and npm, pnpm or Bun resolve, verify and install it as they will from npm; once the version is published, it installs from npm. Its `app-sdk` scenario renders a `ResourcePage`, and the `lint` scenario takes every item.
 
+## CI
+
+`tooling/ci/README.md` has the design. A pull request runs what its change reaches: `tooling/ci/select.mjs` follows the import graph from the changed files to the registry items, unit tests, browser checks, perf budgets and jobs, and the run's summary lists what it picked and why. Pushes to `main`, the nightly run, `release-*` branches, the `ci:full` label and a global trigger (the theme, dependencies, configs, `tooling/ci`, `.github`, a module most items import) run everything.
+
+1. A new browser check joins `tooling/ci/checks.mjs` with its suites and its minutes on CI; `test:browser:checks` and `test:compiler` run that list. A check that only visits its own `?demo=` pages opens with `withShowcaseDemo`, so it runs only when they change; `withShowcase` opens the home page, which every component reaches.
+2. `CHECK_CPU_THROTTLE=4 node tooling/<name>-check.mjs` runs a check with every page at a quarter of the CPU, as on a slow runner: reproduce a flake there, and loop it to prove a fix.
+
 ## Commands
 
 | Task           | Command                                                                                |
 | -------------- | -------------------------------------------------------------------------------------- |
 | Lint           | `bun run lint`                                                                         |
+| CI plan        | `node tooling/ci/select.mjs`: what this branch runs in CI, and why                     |
 | Format         | `bun run format`                                                                       |
 | Typecheck      | `bun run typecheck`                                                                    |
 | Tests          | `bun run test`                                                                         |

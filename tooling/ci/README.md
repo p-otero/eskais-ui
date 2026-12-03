@@ -1,0 +1,57 @@
+# CI: what runs and where
+
+`.github/workflows/ci.yml` starts with a `plan` job that runs `node tooling/ci/select.mjs`. It decides which unit tests,
+browser checks, perf budgets and jobs a change needs, splits the browser checks into shards, and writes its reasons to
+the run's summary. The required check is `passed`: a job the plan skipped passes, and a job that failed or was cancelled
+fails it.
+
+```sh
+node tooling/ci/select.mjs                  # what a branch would run against origin/main, as the summary shows it
+node tooling/ci/select.mjs --globals        # the global triggers, with the shared modules the graph adds
+node tooling/ci/run-checks.mjs --suite=compiler --checks=shell,overlay
+node tooling/ci/shards.mjs                  # the full matrix
+```
+
+## Full runs
+
+Everything runs on a push to `main`, the nightly run, `workflow_dispatch`, a `release-*` branch, a pull request with the
+`ci:full` label (add it and re-run the jobs: the plan reads the labels again), and when a change touches:
+
+- a global trigger (`globalTriggers` in `select.mjs`): the theme (`registry/styles/**`), `package.json` files and
+  `bun.lock` (so every dependency, UI SDK's included), `tsconfig*.json`, the oxlint and formatter configs, the lint
+  plugin and the shipped rules, the Vite and Vitest configs, the test setup and helpers, the showcase's entry
+  (`main.tsx`, `index.css`, `index.html`), the check harness (`tooling/showcase-browser.mjs`), `tooling/ci/**` and
+  `.github/**`;
+- a shared module: a file under `registry/lib` or `registry/ui` that more than 15% of the registry's items reach
+  through imports and `registryDependencies` (`utils`, `narrow`, `action-refusal`, `button`, `tooltip`, `link`,
+  `scroll-area`, `field`, `dialog`…: `--globals` lists them);
+- a deleted or renamed file;
+- a file no rule covers.
+
+## Narrowed runs
+
+The selector builds the repository's import graph (`graph.mjs`): static and dynamic imports, `new URL(…, import.meta.url)`,
+`import.meta.glob`, CSS `@import`, and the `@/…` and `@eskais/app-sdk` aliases. Then:
+
+- **Items**: the registry items whose files reach a changed file, those whose `registry.json` entry changed, and every
+  item that depends on one of them through `registryDependencies`.
+- **Unit tests**: the test files that reach a changed file (what `vitest related` finds), plus the tests that read the
+  repository's files at run time (`node:fs`, `child_process`, `import.meta.glob`: lint, registry and theme tests),
+  which no import reaches and which always run with a code change.
+- **Browser checks** (`checks.mjs`): a check covers its script and what it imports, the showcase pages its script
+  names (`?demo=` values found in it, with everything those pages import), what every page loads (`main.tsx`'s static
+  imports), and the home page, which imports every section, when it opens with `withShowcase`. `withShowcaseDemo`
+  starts on `?demo=blank` instead, so a check that only visits its own demos runs only for them. `demos` and `paths` in
+  `checks.mjs` add what a script builds at run time. A full run starts the checks with `--record`: each check logs every
+  page it opens, and one that opens a page its entry doesn't cover fails, so the coverage can't drift.
+- **Perf** (`tooling/perf/ci.mjs --select=…`): the key scenarios, layer counts and vitals targets whose fixture reaches a
+  changed file, and the gzip size of every affected item. A change under `tooling/perf/` runs all of it.
+- **Jobs**: `consumer` for the registry, `public/r`, skills and packages; `mockup` (Linux and Windows) for the packages
+  and their checks; `site` for the site, the registry, the packages and docs; `next` for App SDK and the Next example.
+  Docs alone run the site and the formatter.
+
+## Shards
+
+`shards.mjs` packs the selected checks of each suite, longest first, into shards of about six minutes (`minutes` in
+`checks.mjs`, from CI's timings: each shard's summary shows the time each check took, to keep them current). The
+`build` job builds the showcase once, and with React Compiler when a compiler check runs, and the shards download it.

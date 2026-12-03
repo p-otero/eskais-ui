@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    # Nightly, everything, on main.
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -15,21 +18,50 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The browser checks of tooling/ci/checks.mjs in shards of about six minutes.
+  # What this change reaches (tooling/ci/select.mjs): everything on main, nightly, release branches and with the
+  # ci:full label, otherwise the checks, tests, perf budgets and jobs its files reach. The run's summary says why.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      shards: ${{ steps.shards.outputs.shards }}
+      full: ${{ steps.select.outputs.full }}
+      tests: ${{ steps.select.outputs.tests }}
+      shards: ${{ steps.select.outputs.shards }}
+      browser: ${{ steps.select.outputs.browser }}
+      compiler: ${{ steps.select.outputs.compiler }}
+      perf: ${{ steps.select.outputs.perf }}
+      consumer: ${{ steps.select.outputs.run-consumer }}
+      mockup: ${{ steps.select.outputs.run-mockup }}
+      site: ${{ steps.select.outputs.run-site }}
+      next: ${{ steps.select.outputs.run-next }}
+      screenshots: ${{ steps.select.outputs.run-screenshots }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - id: shards
-        run: echo "shards=$(node tooling/ci/shards.mjs)" >> "$GITHUB_OUTPUT"
+      - name: The labels now, so adding ci:full and re-running the jobs runs everything
+        id: labels
+        if: github.event_name == 'pull_request'
+        run: echo "labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '[.[].name]')" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+      - name: Select what to run
+        id: select
+        run: node tooling/ci/select.mjs
+        env:
+          CI_BASE: ${{ github.event.pull_request.base.sha }}
+          CI_LABELS: ${{ steps.labels.outputs.labels }}
 
   lint:
     runs-on: ubuntu-latest
@@ -50,6 +82,8 @@ jobs:
       - run: bun run typecheck
 
   unit:
+    needs: plan
+    if: needs.plan.outputs.tests != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -63,7 +97,11 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-      - run: bun run test
+      - name: Unit tests (all, or the files the change reaches and those that read the repository's files)
+        run: |
+          if [ "$TESTS" = all ]; then bun run test; else read -ra files <<< "$TESTS"; bunx vitest run "${files[@]}"; fi
+        env:
+          TESTS: ${{ needs.plan.outputs.tests }}
 
   registry:
     runs-on: ubuntu-latest
@@ -89,6 +127,8 @@ jobs:
         run: node tooling/check-ref-names.mjs
 
   consumer:
+    needs: plan
+    if: needs.plan.outputs.consumer == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -116,7 +156,10 @@ jobs:
         env:
           PACKAGE_MANAGER: ${{ matrix.package-manager }}
 
+  # The packages on Linux and Windows, only when a package or its checks change (and in every full run).
   mockup:
+    needs: plan
+    if: needs.plan.outputs.mockup == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -153,6 +196,8 @@ jobs:
   # The showcase, built once for every browser shard: normal, and with React Compiler, whose build fails on a
   # diagnostic in a registry component.
   build:
+    needs: plan
+    if: needs.plan.outputs.browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -172,15 +217,18 @@ jobs:
           name: showcase
           path: apps/showcase/dist
           retention-days: 3
-      - name: The showcase built with React Compiler
+      - if: needs.plan.outputs.compiler == 'true'
+        name: The showcase built with React Compiler
         run: REACT_COMPILER=1 SHOWCASE_OUT_DIR=dist-compiler bun run build:showcase
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: needs.plan.outputs.compiler == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: showcase-compiler
           path: apps/showcase/dist-compiler
           retention-days: 3
 
-  # The browser checks (tooling/ci/checks.mjs) in shards of about six minutes, each on the build of its suite.
+  # The browser checks (tooling/ci/checks.mjs) in shards of about six minutes, each on the build of its suite. A full
+  # run also checks that every check opens only the showcase pages its entry covers.
   browser:
     needs: [plan, build]
     runs-on: ubuntu-latest
@@ -205,14 +253,16 @@ jobs:
           name: ${{ matrix.suite == 'compiler' && 'showcase-compiler' || 'showcase' }}
           path: apps/showcase/dist
       - name: Browser checks
-        run: node tooling/ci/run-checks.mjs --suite="$SUITE" --checks="$CHECKS"
+        run: node tooling/ci/run-checks.mjs --suite="$SUITE" --checks="$CHECKS" ${FULL:+--record}
         env:
           SUITE: ${{ matrix.suite }}
           CHECKS: ${{ matrix.checks }}
+          FULL: ${{ needs.plan.outputs.full == 'true' && '1' || '' }}
 
   # Screenshots for review, not a gate.
   screenshots:
-    needs: build
+    needs: [plan, build]
+    if: needs.plan.outputs.screenshots == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
@@ -240,6 +290,8 @@ jobs:
           if-no-files-found: ignore
 
   perf:
+    needs: plan
+    if: needs.plan.outputs.perf != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -255,7 +307,10 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Performance budgets (renders and forced layouts per key press, board layers, gzip per item)
         timeout-minutes: 10
-        run: bun run perf:ci
+        run: |
+          if [ "$PERF" = all ]; then bun run perf:ci; else bun run perf:ci --select="$PERF"; fi
+        env:
+          PERF: ${{ needs.plan.outputs.perf }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -264,6 +319,8 @@ jobs:
           if-no-files-found: ignore
 
   site:
+    needs: plan
+    if: needs.plan.outputs.site == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -281,6 +338,8 @@ jobs:
         run: bun run test:site:pages
 
   next:
+    needs: plan
+    if: needs.plan.outputs.next == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -297,15 +356,18 @@ jobs:
       - name: App SDK on the Next.js App Router (server render, hydration, paths, back and forward, 404, route handlers)
         run: node tooling/next-check.mjs
 
-  # The required check: every job passed.
+  # The required check. A job the plan skipped passes; one that failed, was cancelled or was skipped because a job it
+  # needs failed does not.
   passed:
     if: always()
     needs: [plan, lint, unit, registry, consumer, mockup, build, browser, perf, site, next]
     runs-on: ubuntu-latest
     steps:
-      - name: All required jobs passed
+      - name: All required jobs passed or weren't needed
         run: |
           echo "$RESULTS"
-          if grep -Eq '"result": "(failure|cancelled|skipped)"' <<< "$RESULTS"; then exit 1; fi
+          if [ "$PLAN" != success ]; then exit 1; fi
+          if grep -Eq '"result": "(failure|cancelled)"' <<< "$RESULTS"; then exit 1; fi
         env:
+          PLAN: ${{ needs.plan.result }}
           RESULTS: ${{ toJSON(needs) }}

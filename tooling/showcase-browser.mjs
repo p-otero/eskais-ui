@@ -65,10 +65,6 @@ async function withApp(app, run, pageOptions, launchOptions, path) {
 const cpuRate = Math.max(1, Number(process.env.CHECK_CPU_THROTTLE ?? 1))
 const demoLog = process.env.CHECK_DEMO_LOG
 
-/**
- * Slows the CPU of every page the browser opens by `CHECK_CPU_THROTTLE` (4 reproduces a slow CI runner), and with
- * `CHECK_DEMO_LOG` appends every address a page opens to that file, which CI compares with `tooling/ci/checks.mjs`.
- */
 function instrumented(browser) {
   if (cpuRate === 1 && !demoLog) return browser
   const instrument = async (page) => {

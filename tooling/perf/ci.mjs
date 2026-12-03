@@ -15,6 +15,10 @@ const update = process.argv.includes("--update")
 const dirArg = process.argv.find((arg) => arg.startsWith("--dir="))
 const build = dirArg ? resolve(root, dirArg.slice(6)) : resolve(here, ".builds", "ci")
 
+const selectArg = process.argv.find((arg) => arg.startsWith("--select="))
+const selection = selectArg ? JSON.parse(selectArg.slice("--select=".length)) : undefined
+const selected = (kind, name) => !selection || selection[kind].includes(name)
+
 const labelOf = (definition) => (definition.phase ? `${definition.id}:${definition.phase}` : definition.id)
 
 if (!dirArg) {
@@ -34,7 +38,7 @@ const vitalsRuns = 3
 const server = await serve(build)
 const browser = await launch()
 try {
-  for (const label of Object.keys(budgets.keys)) {
+  for (const label of Object.keys(budgets.keys).filter((name) => selected("labels", name))) {
     const definition = keyScenarios.find((entry) => labelOf(entry) === label)
     if (!definition) throw new Error(`budgets.json names an unknown scenario: ${label}`)
     process.stdout.write(`  ${label}…`)
@@ -43,7 +47,7 @@ try {
       ` ${String(measured.keys[label].rendersMax)} renders, ${String(measured.keys[label].forcedLayoutsPerPress)} forced`,
     )
   }
-  for (const scenario of Object.keys(budgets.layers)) {
+  for (const scenario of Object.keys(budgets.layers).filter((name) => selected("layers", name))) {
     const { page, context, cdp } = await openPage(browser)
     try {
       await page.goto(`${server.origin}?demo=perf&scenario=${scenario}`)
@@ -54,7 +58,7 @@ try {
       await context.close()
     }
   }
-  for (const id of Object.keys(budgets.vitals ?? {})) {
+  for (const id of Object.keys(budgets.vitals ?? {}).filter((name) => selected("vitals", name))) {
     const target = showcaseTargets.find((entry) => entry.id === id)
     if (!target) throw new Error(`budgets.json names an unknown vitals target: ${id}`)
     process.stdout.write(`  vitals ${id}…`)
@@ -72,7 +76,7 @@ try {
 }
 console.log("Measuring bundles…")
 measured.lazyBundles = {}
-for (const row of await measureBundles({ uiSdkShare: false })) {
+for (const row of await measureBundles({ uiSdkShare: false, items: selection?.bundles })) {
   measured.bundles[row.item] = row.gzipKB
   if (row.lazyKB > 0) measured.lazyBundles[row.item] = row.lazyKB
 }
@@ -110,9 +114,9 @@ for (const [id, { cls, lcp, inputShift }] of Object.entries(measured.vitals)) {
   check("LCP ms, slow 4G", id, lcp, budgets.vitals[id].lcp)
 }
 for (const [item, kb] of Object.entries(measured.bundles)) check("gzip KB", item, kb, budgets.bundles[item])
-for (const [item, kb] of Object.entries(budgets.lazyBundles ?? {}))
+for (const [item, kb] of Object.entries(budgets.lazyBundles ?? {}).filter(([name]) => selected("bundles", name)))
   check("lazy gzip KB", item, measured.lazyBundles[item] ?? 0, kb)
-for (const item of Object.keys(budgets.bundles)) {
+for (const item of Object.keys(budgets.bundles).filter((name) => selected("bundles", name))) {
   if (!(item in measured.bundles)) failures.push(`gzip KB ${item}: in budgets.json but no longer a registry item`)
 }
 console.table(rows.filter((row) => row.kind !== "gzip KB" || row.ok !== "ok"))
@@ -121,7 +125,9 @@ console.log(`${String(rows.filter((row) => row.kind === "gzip KB" && row.ok === 
 await mkdir(resolve(here, "results"), { recursive: true })
 await writeFile(resolve(here, "results", "ci.json"), JSON.stringify(measured, null, 2))
 
-if (update) {
+if (update && selection) {
+  throw new Error("--update measures everything: run it without --select")
+} else if (update) {
   for (const [label, counts] of Object.entries(measured.keys)) {
     const { forcedSlack, paintP95 } = budgets.keys[label] ?? {}
     budgets.keys[label] = {
