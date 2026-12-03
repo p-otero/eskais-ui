@@ -1,0 +1,5 @@
+rules:
+  # Workaround: the pinned actionlint (1.7.12) rejects the `$/…` self-repository syntax, so the local setup action
+  # keeps `./.github/actions/setup`.
+  self-repository:
+    disable: true
