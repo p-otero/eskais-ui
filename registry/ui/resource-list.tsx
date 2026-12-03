@@ -7,7 +7,13 @@ import { useMemo, useState, type ReactNode } from "react"
 import { ListItem } from "@/components/ui/list-item"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import { filterSchemaOf, useCanRead, useResourceSource, viewPageController } from "@/components/ui/resource-kit"
+import {
+  filterSchemaOf,
+  rangeLabel,
+  useCanRead,
+  useResourceSource,
+  viewPageController,
+} from "@/components/ui/resource-kit"
 import { ServerList } from "@/components/ui/server-list"
 import { useNow } from "@/components/ui/use-now"
 
@@ -103,6 +109,8 @@ function ResourceList<T, Id, F>({
           emptyTitle: labels.empty(other),
           noResults: labels.empty(other),
           loading: labels.loading,
+          refreshing: labels.controls.refreshing,
+          range: rangeLabel(labels),
           loadMore: labels.loadMore,
           filters: () => labels.filters(other),
           searchPlaceholder: () => `${labels.search(other)}…`,

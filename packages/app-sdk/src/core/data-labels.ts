@@ -1,5 +1,37 @@
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
+/** Text of the Eskais UI controls the blocks render: list status, filters, comboboxes, file and date fields. */
+export type ControlLabels = {
+  refreshing: string
+  filters: {
+    chip: (field: string, summary: string) => string
+    selected: (count: number, locale?: string) => string
+    any: string
+    from: string
+    to: string
+    min: string
+    max: string
+    value: string
+    comparison: string
+    operators: { eq: string; neq: string; lt: string; lte: string; gt: string; gte: string; between: string }
+  }
+  combobox: {
+    trigger: string
+    clear: string
+    remove: (label: string) => string
+    error: string
+    empty: (query: string) => string
+    count: (count: number, hasMore: boolean, locale?: string) => string
+  }
+  files: { list: string; remove: (name: string) => string; rejected: (name: string) => string }
+  date: { clear: string; previousMonth: string; nextMonth: string; start: string; end: string }
+  time: string
+  colorValue: string
+}
+
+/** A schema issue as forms read it: a code (`required`, `email`, `minLength`…) with its params and the field's label. */
+export type IssueText = { code: string; params: Record<string, unknown>; label?: string; message?: string }
+
 export type RowRange = { from: number; to: number; total?: number | undefined; estimate?: boolean | undefined }
 
 /**
@@ -114,6 +146,14 @@ export type DataLabels = {
   /** The drop zone of a file or image field. */
   dropFile: string
   browseFiles: string
+  controls: ControlLabels
+  /**
+   * A schema issue's text in the dictionary's language, for forms (their `messages`) and the importer;
+   * `undefined` keeps the form's own English text.
+   */
+  issues: (issue: IssueText) => string | undefined
+  /** An id that no related record has, in an import. */
+  missingRecord: (id: string) => string
   addRow: string
   removeRow: (row: number) => string
   invalidDuration: string
@@ -236,9 +276,84 @@ export const dataLabelsEn: DataLabels = {
   notSet: "Not set",
   dropFile: "Drop a file here",
   browseFiles: "Browse files",
+  controls: {
+    refreshing: "Refreshing",
+    filters: {
+      chip: (field, summary) => (summary === "" ? field : `${field}: ${summary}`),
+      selected: (value, locale) => `${count(value, locale)} selected`,
+      any: "Any",
+      from: "From",
+      to: "To",
+      min: "Minimum",
+      max: "Maximum",
+      value: "Value",
+      comparison: "Comparison",
+      operators: {
+        eq: "Equals",
+        neq: "Is not",
+        lt: "Less than",
+        lte: "At most",
+        gt: "More than",
+        gte: "At least",
+        between: "Between",
+      },
+    },
+    combobox: {
+      trigger: "Show options",
+      clear: "Clear",
+      remove: (label) => `Remove ${label}`,
+      error: "Couldn't load options",
+      empty: (query) => (query === "" ? "No options" : `Nothing matches “${query}”`),
+      count: (value, hasMore, locale) =>
+        `${count(value, locale)}${hasMore ? "+" : ""} ${value === 1 ? "option" : "options"}`,
+    },
+    files: { list: "Files", remove: (name) => `Remove ${name}`, rejected: (name) => `${name} can't be added` },
+    date: {
+      clear: "Clear date",
+      previousMonth: "Previous month",
+      nextMonth: "Next month",
+      start: "Start date",
+      end: "End date",
+    },
+    time: "Time",
+    colorValue: "Colour value",
+  },
+  issues: () => undefined,
+  missingRecord: (id) => `No record with the id ${id}`,
   addRow: "Add row",
   removeRow: (row) => `Remove row ${String(row)}`,
   invalidDuration: "Enter a duration, like 1:30",
+}
+
+const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
+
+function issueTextEs({ code, params }: IssueText): string | undefined {
+  switch (code) {
+    case "required":
+      return "Este campo es obligatorio."
+    case "minLength":
+      return `Escribe al menos ${String(params.min)} ${several(params.min, "carácter", "caracteres")}.`
+    case "maxLength":
+      return `Escribe como máximo ${String(params.max)} ${several(params.max, "carácter", "caracteres")}.`
+    case "minItems":
+      return `Elige al menos ${String(params.min)}.`
+    case "maxItems":
+      return `Elige como máximo ${String(params.max)}.`
+    case "min":
+      return `Introduce ${String(params.min)} o más.`
+    case "max":
+      return `Introduce ${String(params.max)} o menos.`
+    case "email":
+      return "Introduce un correo electrónico válido."
+    case "url":
+      return "Introduce una URL válida."
+    case "pattern":
+      return "Usa el formato indicado."
+    case "invalid":
+      return "Este valor no es válido."
+    default:
+      return undefined
+  }
 }
 
 export const dataLabelsEs: DataLabels = {
@@ -354,6 +469,50 @@ export const dataLabelsEs: DataLabels = {
   notSet: "Sin valor",
   dropFile: "Suelta un archivo aquí",
   browseFiles: "Elegir archivos",
+  controls: {
+    refreshing: "Actualizando",
+    filters: {
+      chip: (field, summary) => (summary === "" ? field : `${field}: ${summary}`),
+      selected: (value, locale) => `${count(value, locale)} seleccionados`,
+      any: "Cualquiera",
+      from: "Desde",
+      to: "Hasta",
+      min: "Mínimo",
+      max: "Máximo",
+      value: "Valor",
+      comparison: "Comparación",
+      operators: {
+        eq: "Igual a",
+        neq: "Distinto de",
+        lt: "Menos de",
+        lte: "Como mucho",
+        gt: "Más de",
+        gte: "Como mínimo",
+        between: "Entre",
+      },
+    },
+    combobox: {
+      trigger: "Mostrar opciones",
+      clear: "Borrar",
+      remove: (label) => `Quitar ${label}`,
+      error: "No se han podido cargar las opciones",
+      empty: (query) => (query === "" ? "No hay opciones" : `Nada coincide con «${query}»`),
+      count: (value, hasMore, locale) =>
+        `${count(value, locale)}${hasMore ? "+" : ""} ${value === 1 ? "opción" : "opciones"}`,
+    },
+    files: { list: "Archivos", remove: (name) => `Quitar ${name}`, rejected: (name) => `No se puede añadir ${name}` },
+    date: {
+      clear: "Borrar la fecha",
+      previousMonth: "Mes anterior",
+      nextMonth: "Mes siguiente",
+      start: "Fecha de inicio",
+      end: "Fecha de fin",
+    },
+    time: "Hora",
+    colorValue: "Valor del color",
+  },
+  issues: issueTextEs,
+  missingRecord: (id) => `No hay ningún registro con el id ${id}`,
   addRow: "Añadir fila",
   removeRow: (row) => `Quitar la fila ${String(row)}`,
   invalidDuration: "Escribe una duración, como 1:30",

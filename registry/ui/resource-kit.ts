@@ -177,6 +177,47 @@ function toUrlRouter(router: RouterAdapter): UrlRouter {
   }
 }
 
+/** The page-status `range` the server tables and lists take, from the dictionary's `range`. */
+function rangeLabel(labels: DataLabels) {
+  return (range: { from: number; to: number; total: { kind: string; value?: number } }, locale?: string) =>
+    labels.range(
+      {
+        from: range.from,
+        to: range.to,
+        total: range.total.kind === "none" ? undefined : range.total.value,
+        estimate: range.total.kind === "estimate",
+      },
+      locale,
+    )
+}
+
+/** The filter chips' and fields' text, from the dictionary. */
+function chipLabels(labels: DataLabels, other: string) {
+  const { filters } = labels.controls
+  return {
+    addFilter: labels.addFilter,
+    reset: labels.resetFilters,
+    remove: labels.removeFilter,
+    toolbar: labels.filters(other),
+    yes: labels.yes,
+    no: labels.no,
+    chip: filters.chip,
+    selected: filters.selected,
+    field: {
+      any: filters.any,
+      yes: labels.yes,
+      no: labels.no,
+      from: filters.from,
+      to: filters.to,
+      min: filters.min,
+      max: filters.max,
+      value: filters.value,
+      comparison: filters.comparison,
+      operators: filters.operators,
+    },
+  }
+}
+
 function reasonOf(answer: true | Refusal) {
   return answer === true ? undefined : answer.reason
 }
@@ -321,7 +362,10 @@ function viewPageController<T, Id, F>(
 type RelationLinkMaker = (path: string) => { href: string; follow: () => void }
 
 export {
+  chipLabels,
+  relationContext,
   filterSchemaOf,
+  rangeLabel,
   reasonOf,
   toneOf,
   toUrlRouter,

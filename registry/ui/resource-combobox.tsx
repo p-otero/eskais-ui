@@ -182,7 +182,7 @@ function ResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>) {
   const quick = useQuickCreate(resource, props, choose)
   const fetched = useChosenLabels(resource, ids)
   const valueLabels = quick.created === noLabels ? fetched : { ...quick.created, ...fetched }
-  const labels = { create: text.createOption, creating: text.creatingOption, ...own }
+  const labels = { ...text.controls.combobox, create: text.createOption, creating: text.creatingOption, ...own }
   const shared = {
     source,
     getLabel,

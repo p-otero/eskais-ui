@@ -225,7 +225,7 @@
       }
     },
     {
-      "files": ["test/**", "tooling/**", "apps/site/src/content/**", "registry/**/*-labels.ts", "packages/mockup/**"],
+      "files": ["test/**", "tooling/**", "apps/site/src/content/**", "registry/**/*-labels.ts", "packages/app-sdk/src/**/*-labels.ts", "packages/mockup/**"],
       "rules": {
         "max-lines": "off"
       }

@@ -333,6 +333,7 @@ function ResourceForm<T, Id, F>({
     return (
       <ResourceQuickCreate>
         <FormDialog
+          messages={labels.issues}
           key={formKey}
           schema={schema}
           defaultValues={defaultValues}
@@ -358,6 +359,7 @@ function ResourceForm<T, Id, F>({
 
   const form = (
     <Form
+      messages={labels.issues}
       key={formKey}
       schema={schema}
       defaultValues={defaultValues}

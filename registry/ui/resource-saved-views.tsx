@@ -107,6 +107,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
         </Button>
       ) : null}
       <FormDialog
+        messages={labels.issues}
         schema={nameSchema(labels.viewName)}
         defaultValues={{ name: "" }}
         title={labels.saveView}
@@ -143,6 +144,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
       ) : null}
       {dialog?.kind === ViewDialog.rename ? (
         <FormDialog
+          messages={labels.issues}
           key={dialog.view.id}
           schema={nameSchema(labels.viewName)}
           defaultValues={{ name: dialog.view.label }}

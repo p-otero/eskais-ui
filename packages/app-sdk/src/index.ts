@@ -176,7 +176,15 @@ export {
 export { fieldsSchema, formSchemaOf, issueText } from "./resource/form-schema.ts"
 export { schemaFields } from "./resource/resource-schema.ts"
 export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions } from "./export/csv.ts"
-export { dataLabelsEn, dataLabelsEs, type DataLabels, type ImportCounts, type RowRange } from "./core/labels.ts"
+export {
+  dataLabelsEn,
+  dataLabelsEs,
+  type ControlLabels,
+  type DataLabels,
+  type ImportCounts,
+  type IssueText,
+  type RowRange,
+} from "./core/data-labels.ts"
 export { isOneOf, isRecord, valuesOf } from "./core/guards.ts"
 export {
   springFilter,
@@ -201,6 +209,7 @@ export {
   defineImport,
   invalidRowsText,
   type Import,
+  type ImportCheckOptions,
   type ImportChunkResult,
   type ImportIssue,
   type ImportMapping,
