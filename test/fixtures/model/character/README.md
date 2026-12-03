@@ -1,7 +1,7 @@
 # Demo character
 
 A synthetic person (no real person's photo or likeness) scanned by an open-source photo-to-3D engine,
-[eskais-character](https://github.com/p-otero/eskais-character) (MIT). The files here are its demo assets, CC0 1.0: see
+[@eskais/character](https://github.com/p-otero/eskais-character) (MIT). The files here are its demo assets, CC0 1.0: see
 `LICENSE.md` for what they are made from. The ModelViewer and ModelScan demos on the site and in the showcase use them.
 
 | File                        | What it is                                                                   |
@@ -15,7 +15,7 @@ A synthetic person (no real person's photo or likeness) scanned by an open-sourc
 The GLBs need only `KHR_mesh_quantization`, which three.js's `GLTFLoader` reads. One skinned mesh has 23 morph targets
 named in `extras.targetNames` and scaled to fill their quantized range, with the multipliers in `extras.targetScales`:
 ModelViewer multiplies each weight by its target's. The clips are `idle` and `wave`. Each material names its style in
-`extras.eskais`; `styleCharacter` from `eskais-character/three` builds toon materials and outlines from it, in a model's
+`extras.eskais`; `styleCharacter` from `@eskais/character/three` builds toon materials and outlines from it, in a model's
 `onModelLoad`. With no clip playing the skeleton is in its A-pose; both clips start and end on one relaxed stance, so at
 rest the demos hold `idle`'s first frame.
 

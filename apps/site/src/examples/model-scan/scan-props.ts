@@ -1,5 +1,5 @@
-import type { ScanErrorCode, ScanStage } from "eskais-character"
-import type { CharacterScanState } from "eskais-character/react"
+import type { ScanErrorCode, ScanStage } from "@eskais/character"
+import type { CharacterScanState } from "@eskais/character/react"
 
 import type { ModelScanMask, ModelScanPointGroup, ModelScanProps, ModelScanStage } from "@/components/ui/model-scan"
 import { modelViewerLabels } from "@/components/ui/model-viewer-labels"

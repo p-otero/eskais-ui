@@ -12,7 +12,7 @@ import { withSite } from "./site-browser.mjs"
 const repo = resolve(import.meta.dirname, "..")
 const siteRequire = createRequire(join(repo, "apps/site/package.json"))
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
-const { pinnedAssets } = await import(pathToFileURL(siteRequire.resolve("eskais-character")).href)
+const { pinnedAssets } = await import(pathToFileURL(siteRequire.resolve("@eskais/character")).href)
 const cache = join(repo, ".cache", "scan-assets")
 const photo = (kind) => join(repo, "test/fixtures/model/character", `photo-${kind}.png`)
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))

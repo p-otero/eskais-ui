@@ -17,7 +17,7 @@ import { useScanReplay } from "../../../../test/fixtures/model/character/use-sca
 const PhotoScan = lazy(() => import("./model-scan/photo-scan").then((module) => ({ default: module.PhotoScan })))
 
 // The character's materials carry its style; this builds it before the first frame, loaded with the 3D chunk.
-const styleModel = async (scene: Object3D) => (await import("eskais-character/three")).styleCharacter(scene)
+const styleModel = async (scene: Object3D) => (await import("@eskais/character/three")).styleCharacter(scene)
 
 const characters = { soft, cel }
 const styles = [
