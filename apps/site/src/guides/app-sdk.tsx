@@ -116,6 +116,26 @@ export const customerImport = defineImport(customers, {
 
 <ResourcePage resource={customers} importer={customerImport} />`
 
+const relations = `export const orders = defineResource<Order>()({
+  key: "orders",
+  // …
+  relations: {
+    customer: belongsTo(() => customers, { key: "customerId" }),
+    lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
+    tags: manyToMany(() => tags, { key: "tagIds" }),
+    shipping: embeds(address), // a subdocument stored in the record
+  },
+  columns: [{ key: "number" }, { key: "customer" }, { key: "customer.country.name" }, { key: "tags" }],
+})
+
+export const customers = defineResource<Customer>()({
+  // …
+  relations: {
+    country: belongsTo(() => countries, { key: "countryId", snapshot: ["name"] }),
+    orders: hasMany("orders", { foreignKey: "customerId" }), // by key: the two point at each other
+  },
+})`
+
 export default function AppSdk() {
   return (
     <Article>
@@ -202,6 +222,52 @@ export default function AppSdk() {
       </Ul>
       <Pre code={more} />
 
+      <H2 id="relations">Relations</H2>
+      <P>
+        A resource declares how its records join others. Column keys go through them and are typed, so{" "}
+        <Code>&quot;customer.country.name&quot;</Code> checks and a wrong path is a type error. When two resources point
+        at each other, the <Code>hasMany</Code> side names the other by its key.
+      </P>
+      <Pre code={relations} />
+      <Ul>
+        <li>
+          Never one request per row. The relations the screen shows go to the service as <Code>query.include</Code> (
+          <Code>restService</Code> sends <Code>?include=</Code>, <Code>springService</Code> <Code>?projection=</Code>);
+          what the server embeds is used as it is. The rest is read with one <Code>getMany</Code> per relation, in
+          chunks of the service&apos;s <Code>batchSize</Code>, through the query cache, and nested relations the same
+          way. A service without <Code>getMany</Code> gets one <Code>get</Code> per distinct id and a warning in
+          development.
+        </li>
+        <li>
+          A <Code>snapshot</Code> is a copy the record keeps (<Code>customer: {"{ name }"}</Code>): shown without a
+          request, and read only for a field it lacks.
+        </li>
+        <li>
+          A <Code>belongsTo</Code> is a link with a preview in tables and records and a combobox that creates in forms;
+          a <Code>manyToMany</Code> chips; a <Code>hasMany</Code> a tab on a real path (<Code>/customers/7/orders</Code>
+          ) whose New starts with the parent, or with <Code>RowsMode.inline</Code> rows edited and saved with the
+          record; an <Code>embeds</Code> nested fields or rows.
+        </li>
+        <li>
+          Filtering by a relation uses its combobox (<Code>customerId in […]</Code>); sorting by a related field needs{" "}
+          <Code>capabilities.relationSort</Code>. Changing a record refreshes the lists that show it. A relation the
+          session can&apos;t read shows the id, or hides, and its combobox is off.
+        </li>
+      </Ul>
+      <DocTable
+        label="How relations map to a backend"
+        head={["Backend", "Embedded (include)", "Batch (getMany)"]}
+        rows={[
+          ["SQL", "JOIN the included tables", "WHERE id IN (…)"],
+          ["Prisma", "findMany({ include: { customer: true } })", "findMany({ where: { id: { in: ids } } })"],
+          ["Drizzle", "db.query.orders.findMany({ with: { customer: true } })", "inArray(table.id, ids)"],
+          ["JPA / Spring Data", "an @EntityGraph picked by ?projection=", "findAllById(ids)"],
+          ["MongoDB", "$lookup; subdocuments are embeds, copied fields snapshot", "find({ _id: { $in: ids } })"],
+          ["Firestore", "no joins: snapshot copies", 'where(documentId(), "in", chunk), batchSize 30'],
+          ["DynamoDB", "single-table items or snapshot copies", "BatchGetItem, batchSize 100"],
+        ]}
+      />
+
       <H2 id="actions">Actions and permissions</H2>
       <P>
         <Code>can</Code> on the resource and the session&apos;s <Code>can</Code> decide what shows and what runs. A
@@ -228,7 +294,7 @@ export default function AppSdk() {
         rows={[
           [
             <Code key="g">Customer records</Code>,
-            "list, get, create, update, restore, export",
+            "list, get (with related titles), create, update, restore, export, openRelated",
             "create isn't available: <can's reason>.; update was refused: the record changed since it was read.",
           ],
           [<Code key="g">Remove customers</Code>, "remove (needs a person)", "remove isn't available: <can's reason>."],

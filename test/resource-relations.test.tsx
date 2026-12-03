@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceTable } from "@/components/ui/resource-table"
+import { ToastStack } from "@/components/ui/toast"
 
 import { shop } from "./fixtures/shop"
 
@@ -23,6 +24,7 @@ function Layer({ children, router, session }: { children: ReactNode; router: Rou
   return (
     <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
       {children}
+      <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
   )
 }
