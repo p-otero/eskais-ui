@@ -201,7 +201,10 @@ const registryItems = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8
 // Spec: an item that depends on one of this repository's packages (packages/*) installs only once that package is on
 // npm, which happens with the release; until then a clean app can't add it, so the check leaves it out and says so.
 async function unpublishedOwnPackages() {
-  const names = Object.keys(ownPackages)
+  const pinned = new Set(
+    registryItems.flatMap((item) => (item.dependencies ?? []).map((spec) => parseDependency(spec).name)),
+  )
+  const names = Object.keys(ownPackages).filter((name) => pinned.has(name))
   const answers = await Promise.all(
     names.map((name) =>
       fetch(`https://registry.npmjs.org/${name.replace("/", "%2F")}`, { signal: AbortSignal.timeout(20_000) })
