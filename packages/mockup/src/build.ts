@@ -156,7 +156,11 @@ export function workspaceStylesheet(project: MockupProject, id: string, base: st
     (name === "tailwindcss" ? project.runtime.tailwindPackage : null) ??
     locatePackage(project.resolution, name)?.dir ??
     null
-  if (dir === null) return undefined
+  return dir === null ? undefined : packageStylesheet(dir, id, name)
+}
+
+/** The stylesheet a package exports for an import of it, by its style condition, `style` field or file path. */
+export function packageStylesheet(dir: string, id: string, name: string): string | undefined {
   const packageJson = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
     exports?: unknown
     style?: unknown

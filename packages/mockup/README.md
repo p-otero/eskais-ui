@@ -52,8 +52,9 @@ export default function Team() {
 | `validate <name>`       | Builds the page, checks the page and the sources, then prints the install, proposed, sdkParts, gaps and screenshots.            |
 | `gallery [dir]`         | Writes `<dir>/gallery.html` (`.mockups` by default) with every screenshot, and lists them.                                      |
 | `clean [name]`          | Removes one mockup, or the whole `.mockups` folder.                                                                             |
+| `classes [paths…]`      | Compiles every class in the sources with the project's Tailwind and lists each one that generates no CSS, as `file:line:col`.   |
 
-Flags: `--project <dir>`, `--css <file>` (the stylesheet only), `--tsconfig <file>`, `--tailwind <dir>` (a workspace package that installs Tailwind), `--state <name>|all` (`build`, `validate`: a named state from `fixtures.ts`), `--theme <name>`, `--scheme light|dark|system`, `--out <file>`, `--max <n>`, `--json` (`inspect`, `gallery`) and `--gallery` (`build`, `validate`: write the gallery and print its path last). Exit codes: `0` fine, `1` problems to fix, `2` an environment or usage error.
+Flags: `--project <dir>`, `--css <file>` (the stylesheet only), `--tsconfig <file>`, `--tailwind <dir>` (a workspace package that installs Tailwind), `--state <name>|all` (`build`, `validate`: a named state from `fixtures.ts`), `--theme <name>`, `--scheme light|dark|system`, `--out <file>`, `--max <n>`, `--allow <class,…>` (`classes`: names it accepts), `--json` (`inspect`, `gallery`, `classes`) and `--gallery` (`build`, `validate`: write the gallery and print its path last). Exit codes: `0` fine, `1` problems to fix, `2` an environment or usage error.
 
 ## Present every screen
 

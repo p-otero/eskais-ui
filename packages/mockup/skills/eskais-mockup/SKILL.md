@@ -100,8 +100,16 @@ This step is mandatory and finishes every mockup task. The person must see every
 - `fixtures.ts` types the data and exports a sample of it. Reuse the project's own types when they import cleanly through an alias. It may export `states`: an object of named states, each the props the screen gets in it. Names are letters, digits, `-` and `_` (not `all`); they name the files.
 
   ```ts
-  export type Environment = { id: string; name: string; status: "running" | "stopped" }
-  export type ScreenProps = { environments?: Environment[]; loading?: boolean; error?: string }
+  export type Environment = {
+    id: string
+    name: string
+    status: "running" | "stopped"
+  }
+  export type ScreenProps = {
+    environments?: Environment[]
+    loading?: boolean
+    error?: string
+  }
 
   export const sampleEnvironments: Environment[] = [{ id: "web", name: "web", status: "running" }]
 
@@ -137,6 +145,7 @@ The page ships with no network: every font and image is inlined. Set `font-sans`
 - `parts/` use theme tokens and the Tailwind scale: no `bg-white`, `text-[#hex]`, `w-[13px]` or other raw colours and arbitrary sizes (`max-h-[calc(100%-2rem)]` and `w-[calc(100%-2rem)]` are allowed).
 - If a component can't do what the design needs, change the screen or record a gap, not the project: never edit `src/components/`, the theme or installed registry files for a mockup.
 - One page per scheme when the person wants both: `mockup build <name> --scheme light --out .mockups/<name>/out-light.html` and `--scheme dark --out .mockups/<name>/out-dark.html`. `--theme compact` sets `data-theme`, for a stylesheet that has such themes (`mockup inspect` lists them); `--scheme system` (the default) follows the viewer.
+- `mockup classes [paths…]` compiles every class of the sources (the project by default) with the project's own Tailwind and stylesheet, and lists each one that generates no CSS as `file:line:col  class  (did you mean …?)`; exit code 1 when there is one. Tailwind drops an unknown class without a word (`p-inset-item` pads nothing), so run it before handing over a screen or a change. It reads class attributes, `cn()`/`cva()`/`clsx()` arguments and variables or keys named for classes; classes the stylesheet defines in plain CSS, `group` and `peer` count as known, and `--allow a,b` adds more.
 - `mockup clean <name>` removes one mockup; `mockup clean` removes the whole `.mockups` folder, registry cache included.
 - Other flags: `--project <dir>` when the project isn't the current folder, `--css <file>` to use another stylesheet (it chooses only the stylesheet; the tsconfig stays the project's), `--tsconfig <file>` for another tsconfig, `--max <n>` to print more than 20 problems.
 - In a workspace, where `components.json` sits in a package (`packages/ui`) and only an app (`apps/web`) installs Tailwind or React, the CLI finds them from the workspace root, its packages and pnpm's or Bun's store, hoisted or not; never copy stylesheets or link `node_modules` by hand. If it picks the wrong copy, or none, pass `--tailwind apps/web`, the folder of a package that installs Tailwind.
