@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 
 import cel from "./character-cel-outline.glb?url"
 import soft from "./character-soft-toon.glb?url"
@@ -28,6 +29,10 @@ function useScanReplay({ slowdown = 9, mask: withMask = true }: { slowdown?: num
       event === "reset" ? idleScan : event === "start" ? { ...idleScan, started: true } : reduceScan(current, event),
     idleScan,
   )
+  // Spec: an engine's events each reach the page in a task of their own, so every stage renders. After a long task
+  // (CI's software renderer compiling the model's shaders), overdue timers fire back to back and React would batch
+  // them into one render that skips a stage.
+  const emit = (event: ScanEvent) => flushSync(() => dispatch(event))
   const [loaded, setLoaded] = useState<ScanRecording>()
   const run = useRef<AbortController>(undefined)
   useEffect(() => () => run.current?.abort(), [])
@@ -40,7 +45,7 @@ function useScanReplay({ slowdown = 9, mask: withMask = true }: { slowdown?: num
       .then((next) => {
         if (controller.signal.aborted) return
         setLoaded(next)
-        return replayScan(next, dispatch, { glb: (file) => glbs[file] ?? file, slowdown, signal: controller.signal })
+        return replayScan(next, emit, { glb: (file) => glbs[file] ?? file, slowdown, signal: controller.signal })
       })
       .catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === "AbortError")) throw error
