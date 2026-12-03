@@ -307,7 +307,7 @@ function ConversationList({
                 trailing={
                   <>
                     {item.running ? <StatusDot tone="success" pulse label={labels.running} /> : null}
-                    <RelativeTime value={item.updatedAt} now={now} locale={locale} className="tabular-nums" />
+                    <RelativeTime value={item.updatedAt} now={now} locale={locale} />
                   </>
                 }
                 actions={

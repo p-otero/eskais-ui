@@ -9,6 +9,7 @@ import { ConversationList, type ConversationListItem } from "@/components/conver
 
 import { axeViolations } from "./axe"
 
+const renameNothing = (_id: string, _title: string): unknown => undefined
 let allowed = false
 const agent = createAgent({ allow: (step) => !step.confirm || allowed })
 
@@ -29,7 +30,7 @@ const text = {
 }
 
 function Threads({
-  onRename = (_id: string, _title: string) => undefined as unknown,
+  onRename = renameNothing,
   onDelete,
 }: {
   onRename?: (id: string, title: string) => unknown
