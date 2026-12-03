@@ -1,11 +1,11 @@
 import { memo, useDeferredValue, useMemo, useState, type ComponentProps, type ReactNode } from "react"
 
-import {
-  markdownBlocks,
-  type FrontmatterDisplay,
-  type MarkdownBlock,
-  type Parsed,
-  type RenderOptions,
+import { markdownBlocks, type MarkdownBlock, type Parsed } from "@/components/ui/markdown-view-blocks"
+import type {
+  FrontmatterDisplay,
+  MarkdownImage,
+  MarkdownLink,
+  RenderOptions,
 } from "@/components/ui/markdown-view-render"
 import type { CodeBlockLabels } from "@/components/ui/code-block"
 import { parseFrontmatter, type Frontmatter, type FrontmatterProperty } from "@/components/ui/markdown-frontmatter"
@@ -45,6 +45,20 @@ type MarkdownViewProps = Omit<ComponentProps<"div">, "children"> & {
   codeLabels?: Partial<CodeBlockLabels>
   /** Marks each table cell with its offset in `markdown` (`data-source-from`). */
   sourcePositions?: boolean
+  /**
+   * Renders every link in place of the default `Link`, which follows only http(s), mailto and tel. It gets the
+   * destination as written, unchecked: check it yourself. Keep it stable.
+   */
+  renderLink?: (link: MarkdownLink) => ReactNode
+  /** Renders every image in place of the image element, with its source as written, unchecked. Keep it stable. */
+  renderImage?: (image: MarkdownImage) => ReactNode
+  /** `"text"` shows wikilinks and embeds as the text they were written as. */
+  wikilinks?: "link" | "text"
+  /**
+   * The text only grows at its end, like a streamed reply: each block keeps its place as its key, so a growing block
+   * keeps its elements, and list items stay loose so an item that arrives doesn't reflow the ones above.
+   */
+  appendOnly?: boolean
 }
 
 const prose = [
@@ -91,6 +105,10 @@ function MarkdownView({
   taskLabel = "Task done",
   codeLabels,
   sourcePositions,
+  renderLink,
+  renderImage,
+  wikilinks,
+  appendOnly,
   className,
   ...props
 }: MarkdownViewProps) {
@@ -108,6 +126,10 @@ function MarkdownView({
       taskLabel,
       sourcePositions,
       codeLabels,
+      renderLink,
+      renderImage,
+      wikilinks,
+      appendOnly,
     }),
     [
       resolveWikilink,
@@ -121,6 +143,10 @@ function MarkdownView({
       taskLabel,
       sourcePositions,
       codeLabels,
+      renderLink,
+      renderImage,
+      wikilinks,
+      appendOnly,
     ],
   )
   const [instance] = useState(() => ({}))
@@ -139,4 +165,12 @@ function MarkdownView({
 }
 
 export { extractHeadings, MarkdownView, parseFrontmatter }
-export type { Frontmatter, FrontmatterDisplay, FrontmatterProperty, MarkdownHeading, MarkdownViewProps }
+export type {
+  Frontmatter,
+  FrontmatterDisplay,
+  FrontmatterProperty,
+  MarkdownHeading,
+  MarkdownImage,
+  MarkdownLink,
+  MarkdownViewProps,
+}
