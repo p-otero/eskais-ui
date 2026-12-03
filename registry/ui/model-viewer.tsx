@@ -1,7 +1,7 @@
 "use client"
 
 import { createParts, usePart, usePrimitive, type PartProps } from "@ui-sdk/react/primitive"
-import { lazy, Suspense, useId, useImperativeHandle, useMemo, type ReactNode, type Ref } from "react"
+import { useId, useImperativeHandle, useMemo, type ReactNode, type Ref } from "react"
 import { CircleAlertIcon, PlayIcon, RotateCcwIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -31,6 +31,8 @@ import type {
   ModelViewerModelLoad,
   ModelViewerSource,
 } from "@/components/ui/use-model-viewer-scene"
+import type { ModelViewerSceneProps } from "@/components/ui/model-viewer-scene"
+import { loadScene, useModelViewerModule } from "@/components/ui/use-model-viewer-module"
 import { useModelViewerControls } from "@/components/ui/use-model-viewer-controls"
 import { cnState, mergeStyleVars } from "@/lib/utils"
 
@@ -48,13 +50,18 @@ const {
   controls: "div",
 })
 
-const loadScene = () => import("@/components/ui/model-viewer-scene")
-
-const ModelViewerScene = lazy(() => loadScene().then((module) => ({ default: module.ModelViewerScene })))
-
 /** Starts loading the three.js scene before a viewer needs it, like on hover over a link to a page with one. */
 function preloadModelViewer() {
   return loadScene().then(() => undefined)
+}
+
+function ModelViewerSceneSlot(props: ModelViewerSceneProps) {
+  const { handle, onError } = props
+  const loaded = useModelViewerModule((error) => {
+    handle.api.failed()
+    onError?.(error)
+  })
+  return loaded ? <loaded.ModelViewerScene {...props} /> : null
 }
 
 type ModelViewerProps = Omit<PartProps<"div">, "children" | "onLoad" | "onError"> &
@@ -247,27 +254,25 @@ function ModelViewer({
           )}
         </ModelViewerPoster>
         <ModelViewerCanvas className="absolute inset-0">
-          <Suspense fallback={null}>
-            <ModelViewerScene
-              handle={handle}
-              model={model}
-              framing={framing}
-              weights={weights}
-              targetNames={targetNames}
-              expressions={expressions}
-              scaledWeights={scaledWeights}
-              material={material}
-              loop={loop}
-              speed={speed}
-              autoRotate={spin}
-              floor={floor}
-              onLoad={onLoad}
-              onError={onError}
-              onModelLoad={onModelLoad}
-            >
-              {sceneChildren}
-            </ModelViewerScene>
-          </Suspense>
+          <ModelViewerSceneSlot
+            handle={handle}
+            model={model}
+            framing={framing}
+            weights={weights}
+            targetNames={targetNames}
+            expressions={expressions}
+            scaledWeights={scaledWeights}
+            material={material}
+            loop={loop}
+            speed={speed}
+            autoRotate={spin}
+            floor={floor}
+            onLoad={onLoad}
+            onError={onError}
+            onModelLoad={onModelLoad}
+          >
+            {sceneChildren}
+          </ModelViewerSceneSlot>
         </ModelViewerCanvas>
         {overlay}
         <ModelViewerMessage className="absolute inset-x-0 bottom-0 m-0 flex items-center gap-inline bg-background/(--glass-opacity) px-inset-item py-inset-item text-body-sm text-foreground">

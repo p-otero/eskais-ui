@@ -17,7 +17,7 @@ import { onThemeChange, tokenColor } from "@/components/ui/model-viewer-theme"
 import { assumeType } from "@/lib/narrow"
 
 /** A glTF or GLB: its URL, its bytes, or a scene loaded already (a GLTFLoader result works). */
-type ModelViewerSource = string | ArrayBuffer | { scene: Object3D; animations?: readonly AnimationClip[] }
+type ModelViewerSource = string | ArrayBuffer | Uint8Array | { scene: Object3D; animations?: readonly AnimationClip[] }
 
 type ModelViewerLoadInfo = { clips: string[]; morphTargets: string[] }
 
@@ -37,16 +37,25 @@ type ModelViewerModelLoad = (
 const isBytes = (source: unknown): source is ArrayBuffer =>
   source instanceof ArrayBuffer || Object.prototype.toString.call(source) === "[object ArrayBuffer]"
 
+function bytesOf(view: Uint8Array): ArrayBuffer {
+  const { buffer, byteOffset, byteLength } = view
+  if (isBytes(buffer) && byteOffset === 0 && byteLength === buffer.byteLength) return buffer
+  return Uint8Array.from(view).buffer
+}
+
 async function loadModel(source: ModelViewerSource): Promise<LoadedModel> {
-  if (typeof source === "object" && !isBytes(source)) {
+  if (typeof source === "object" && "scene" in source) {
     return { scene: source.scene, animations: source.animations ?? [] }
   }
   const loader = new GLTFLoader()
-  const gltf = typeof source === "string" ? await loader.loadAsync(source) : await loader.parseAsync(source, "")
+  const gltf =
+    typeof source === "string"
+      ? await loader.loadAsync(source)
+      : await loader.parseAsync(ArrayBuffer.isView(source) ? bytesOf(source) : source, "")
   return { scene: gltf.scene, animations: gltf.animations }
 }
 
-const owns = (source: ModelViewerSource) => typeof source === "string" || isBytes(source)
+const owns = (source: ModelViewerSource) => typeof source === "string" || !("scene" in source)
 
 /**
  * Loads the model and builds its rig; the viewer's status follows. A new source loads beside the shown one, takes

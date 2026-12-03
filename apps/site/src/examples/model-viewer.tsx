@@ -16,8 +16,7 @@ const styles = { soft: softUrl, cel: celUrl }
 
 // Builds the style's toon materials and outline before the first frame. Imported on demand, so three.js stays in the
 // viewer's lazy chunk.
-const restyle = async (scene: Object3D) =>
-  (await import("../../../../test/fixtures/model/character/style")).styleCharacter(scene)
+const restyle = async (scene: Object3D) => (await import("eskais-character/three")).styleCharacter(scene)
 
 // The GLB carries the character's own body and face weights; these drive ARKit expressions over them, from 0 to 1.
 const expressions = [

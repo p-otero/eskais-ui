@@ -1,7 +1,7 @@
 import { createElement, Suspense, use, useRef, type RefObject } from "react"
 
 import { Code, CodeBlock } from "@/components/ui/code-block"
-import { CodeTabs } from "@/components/ui/code-tabs"
+import { CodeTabs, type CodeFile } from "@/components/ui/code-tabs"
 import { Link } from "@/components/ui/link"
 import { MarkdownView } from "@/components/ui/markdown-view"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
@@ -11,6 +11,7 @@ import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/
 
 import { categoryOf } from "../content/categories"
 import { clientOnlyExamples } from "../content/client-only"
+import { exampleFiles } from "../content/example-files"
 import { itemNotes } from "../content/items"
 import { adaptersOf, findItem, type RegistryItem } from "../registry"
 import { pageOfItem } from "../pages"
@@ -25,7 +26,10 @@ import { DocTitle, H2, H3, P, Ul } from "./prose"
 
 const exampleSources = import.meta.glob<string>("../examples/*.tsx", { query: "?raw", import: "default" })
 
+const extraSources = import.meta.glob<string>("../examples/*/*.{ts,tsx}", { query: "?raw", import: "default" })
+
 const sourceCache = new Map<string, Promise<string>>()
+const filesCache = new Map<string, Promise<readonly CodeFile[]>>()
 
 const noDetails: ItemDetails = { dependencies: [], registryDependencies: [], modules: [] }
 
@@ -54,7 +58,28 @@ function exampleSource(name: string) {
 
 const consumerSource = (source: string) => source.replace(/\n*$/, "\n")
 
+function exampleFileSources(name: string, files: readonly string[]) {
+  let promise = filesCache.get(name)
+  if (!promise) {
+    promise = Promise.all(
+      [...files, `${name}.tsx`].map(async (file) => {
+        const load = extraSources[`../examples/${name}/${file}`] ?? exampleSources[`../examples/${file}`]
+        if (!load) throw new Error(`${name} has no example file ${file}`)
+        return { title: file, code: consumerSource(await load()), language: "tsx" } as const
+      }),
+    )
+    filesCache.set(name, promise)
+  }
+  return promise
+}
+
+function ExampleFiles({ name, files }: { name: string; files: readonly string[] }) {
+  return <CodeTabs aria-label="Example files" files={use(exampleFileSources(name, files))} maxHeight="28rem" />
+}
+
 function ExampleSource({ name }: { name: string }) {
+  const files = exampleFiles[name]
+  if (files) return <ExampleFiles name={name} files={files} />
   const promise = exampleSource(name)
   if (!promise) return null
   return <CodeBlock code={consumerSource(use(promise))} language="tsx" title={`${name}-demo.tsx`} maxHeight="28rem" />

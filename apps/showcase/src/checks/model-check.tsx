@@ -27,7 +27,7 @@ function ViewerProbe() {
 
 function ModelCheck() {
   const params = new URLSearchParams(location.search)
-  const slowdown = Number(params.get("slowdown") ?? "15")
+  const slowdown = Number(params.get("slowdown") ?? "9")
   const failCode = params.get("fail")
   const failing = params.has("fail")
   const fit = params.get("fit") === "cover" ? "cover" : "contain"
@@ -45,6 +45,7 @@ function ModelCheck() {
   const [expressions, setExpressions] = useState<Record<string, number>>(rest)
   const [style, setStyle] = useState<keyof typeof character>("soft")
   const [scanStyle, setScanStyle] = useState<keyof typeof character>("soft")
+  const [waving, setWaving] = useState(true)
   const [downloads, setDownloads] = useState(0)
   return (
     <main className="flex flex-col items-start gap-section p-group">
@@ -103,11 +104,14 @@ function ModelCheck() {
           {...scan.props}
           model={!failing && scan.props.stage === "ready" ? { glb: character[scanStyle] } : scan.props.model}
           modelAlt="A 3D character"
-          idleClip="wave"
           fit={fit}
           aspectRatio={stageRatio}
           controls={placement}
-          viewer={{ onModelLoad: failing ? undefined : restyle }}
+          viewer={{
+            onModelLoad: failing ? undefined : restyle,
+            clip: waving ? "wave" : "idle",
+            onPlayingChange: (playing) => setWaving(playing !== false),
+          }}
           labels={{ play: "Wave" }}
           styles={characterStyles}
           selectedStyle={scanStyle}

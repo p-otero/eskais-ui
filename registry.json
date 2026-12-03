@@ -9395,6 +9395,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/use-model-viewer-module.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/model-viewer-scene.tsx",
           "type": "registry:ui"
         },
@@ -9451,6 +9455,10 @@
         },
         {
           "path": "registry/ui/use-model-scan-focus.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-model-scan-skip.ts",
           "type": "registry:ui"
         },
         {

@@ -2,7 +2,7 @@
 
 import type { ChangeDetails } from "@ui-sdk/core"
 import { createParts, usePart, usePrimitive, type PartProps } from "@ui-sdk/react/primitive"
-import { lazy, useMemo, useState, type ReactNode } from "react"
+import { lazy, useMemo, useState, type ComponentType, type ReactNode } from "react"
 
 import {
   ModelScanControls,
@@ -10,6 +10,7 @@ import {
   type ModelScanStyle,
 } from "@/components/ui/model-scan-controls"
 import { modelScanLabels, type ModelScanLabels } from "@/components/ui/model-scan-labels"
+import type { ModelScanIntroProps } from "@/components/ui/model-scan-intro"
 import { ModelScanLandmarks } from "@/components/ui/model-scan-landmarks"
 import { maskImages, personMask, type ModelScanMask } from "@/components/ui/model-scan-mask"
 import {
@@ -38,6 +39,7 @@ import {
 } from "@/components/ui/model-viewer"
 import { modelViewerLabels } from "@/components/ui/model-viewer-labels"
 import { useModelScanFocus } from "@/components/ui/use-model-scan-focus"
+import { useModelScanSkip } from "@/components/ui/use-model-scan-skip"
 import { cn, cnState, cssVars } from "@/lib/utils"
 
 const {
@@ -47,9 +49,17 @@ const {
 } = createParts(modelScan, { photo: "div", effect: "div", points: "div" })
 
 // Perf: only ModelScan loads the photo transition, inside the viewer's canvas after its own scene.
-const ModelScanIntro = lazy(() =>
-  import("@/components/ui/model-scan-intro").then((module) => ({ default: module.ModelScanIntro })),
+const ModelScanIntro = lazy<ComponentType<ModelScanIntroProps>>(() =>
+  import("@/components/ui/model-scan-intro").then(
+    (module) => ({ default: module.ModelScanIntro }),
+    () => ({ default: SkippedIntro }),
+  ),
 )
+
+function SkippedIntro(props: ModelScanIntroProps) {
+  useModelScanSkip(props)
+  return null
+}
 
 type ModelScanEventDetails = ChangeDetails<ModelScanActionReason>
 
@@ -57,7 +67,7 @@ type ModelScanEventDetails = ChangeDetails<ModelScanActionReason>
  * A model as an engine sends it: the GLB (bytes or a URL) and its target names. A new one (a refined character) fades
  * in over the last, or replaces it at once when it looks the same, keeping its weights.
  */
-type ModelScanModel = { glb: ArrayBuffer | string; targetNames?: readonly string[] }
+type ModelScanModel = { glb: ArrayBuffer | Uint8Array | string; targetNames?: readonly string[] }
 
 const isScanModel = (model: ModelViewerSource | ModelScanModel): model is ModelScanModel =>
   typeof model === "object" && "glb" in model
@@ -309,7 +319,8 @@ function ModelScan({
     </ModelScanPhoto>
   )
 
-  const ready = stage === "ready" && introDone
+  const no3D = viewerState?.status === "error" || viewerState?.status === "unsupported"
+  const ready = stage === "ready" && (introDone || no3D)
   const stageControls = (
     <ModelScanControls
       stage={stage}
@@ -351,7 +362,7 @@ function ModelScan({
           aspectRatio={stageRatio}
           weights={weights}
           scaledWeights={scaledWeights}
-          load={stage !== "photo"}
+          load={stage !== "photo" && (stage !== "error" || handedOff)}
           controls={stage === "ready" ? "gestures" : false}
           handleRef={setHandle}
           playing={ready ? playing : false}

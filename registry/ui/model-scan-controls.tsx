@@ -205,7 +205,9 @@ function ModelToolbar({
           <PlayIcon />
         </Toggle>
       ) : null}
-      {download || startOver ? <ToolbarSeparator className="mx-inline h-5 w-px shrink-0 bg-border" /> : null}
+      {download || startOver ? (
+        <ToolbarSeparator className="mx-inline h-5 w-px shrink-0 bg-border pointer-coarse:mx-0" />
+      ) : null}
       {download ? (
         <ControlTooltip label={labels.download}>
           <ToolbarButton
