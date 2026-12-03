@@ -7,6 +7,7 @@ import type { FieldValues, UseFormReturn } from "react-hook-form"
 
 import { Button, type buttonVariants } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { frameProps, type DialogFrameProps } from "@/components/ui/dialog-window"
 import {
   Dialog,
   DialogBackdrop,
@@ -90,7 +91,8 @@ type FormDialogProps<Schema extends StandardSchemaV1> = Omit<
   FormProps<Schema>,
   "onPendingChange" | "onDirtyChange" | "className" | "children"
 > &
-  Pick<FormActionsProps, "tone" | "confirm" | "secondaryAction"> & {
+  Pick<FormActionsProps, "tone" | "confirm" | "secondaryAction"> &
+  DialogFrameProps & {
     open?: boolean
     defaultOpen?: boolean
     /** `details.reason` says why: `submit`, `cancel`, `escape`, `outside`, `dismiss`, or `trigger` when it opens. */
@@ -145,6 +147,12 @@ function FormDialog<Schema extends StandardSchemaV1>({
   onSubmit,
   className,
   children,
+  closeButton,
+  maximizable,
+  maximized,
+  defaultMaximized,
+  onMaximizedChange,
+  dialogLabels,
   ...form
 }: FormDialogProps<Schema>) {
   type Output = StandardSchemaV1.InferOutput<Schema>
@@ -272,7 +280,10 @@ function FormDialog<Schema extends StandardSchemaV1>({
       open={open}
       onOpenChange={(next, details) => {
         if (!next && pending) details.cancel()
-        else setOpen(next, { reason: toReason(next, details.reason), dialogReason: details.reason })
+        else if (!next && guarded && details.reason === "close-press") {
+          details.cancel()
+          ask({ reason: "cancel", dialogReason: details.reason })
+        } else setOpen(next, { reason: toReason(next, details.reason), dialogReason: details.reason })
       }}
       onOpenChangeComplete={(next) => {
         const details = lastChange.current
@@ -287,6 +298,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
       {trigger === undefined ? null : <DialogTrigger variant={triggerVariant}>{trigger}</DialogTrigger>}
       <DialogBackdrop />
       <DialogContent
+        {...frameProps({ closeButton, maximizable, maximized, defaultMaximized, onMaximizedChange, dialogLabels })}
         size={size}
         finalFocus={returnFocus}
         aria-busy={pending || undefined}

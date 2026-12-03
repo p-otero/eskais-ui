@@ -4,6 +4,7 @@ import {
   BellIcon,
   CalendarIcon,
   ChartColumnIcon,
+  CommandIcon,
   FolderIcon,
   InboxIcon,
   LayoutDashboardIcon,
@@ -16,11 +17,13 @@ import { AccountMenu } from "@/components/ui/account-menu"
 import { Shell, type ShellRoute, type ShellRouteGroup } from "@/components/ui/shell"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { DropdownMenuGroup, DropdownMenuGroupLabel, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { DocumentWorkspace } from "@/components/ui/document-workspace"
 import { Kbd } from "@/components/ui/kbd"
 import { CommandGroup, CommandGroupLabel, CommandItem, CommandItemIcon } from "@/components/ui/command"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
+import { SidebarBrand } from "@/components/ui/sidebar"
 import { toast, ToastStack } from "@/components/ui/toast"
 
 const params = new URLSearchParams(location.search)
@@ -29,6 +32,7 @@ const fillMode = params.get("main") === "fill"
 const sidebarDensity = (["default", "compact"] as const).find((density) => density === params.get("sidebarDensity"))
 const sidebarGroupGap = params.get("groupGap") ?? undefined
 const sidebarGroupHeaderHeight = params.get("groupHeaderHeight") ?? undefined
+const placement = params.get("sidebarPlacement") === "below-topbar" ? "below-topbar" : "full-height"
 
 const pages: ShellRoute[] = [
   { id: "inbox", label: "Inbox", href: "/inbox", icon: InboxIcon, group: "work", mobile: true, badge: 3 },
@@ -88,22 +92,37 @@ function ShellBlockDemo() {
             </span>
           </>
         }
-        sidebarHeader={<p className="truncate px-inset-item text-caption text-muted-foreground">Acme workspace</p>}
         labels={{ searchPlaceholder: "Pages and commands" }}
-        brand={<span className="text-title-sm narrow:sr-only">Acme</span>}
+        sidebarPlacement={placement}
+        brand={
+          <SidebarBrand
+            icon={<CommandIcon />}
+            title="Acme"
+            subtitle="Enterprise"
+            label="Switch workspace: Acme"
+            menu={
+              <DropdownMenuGroup>
+                <DropdownMenuGroupLabel>Workspaces</DropdownMenuGroupLabel>
+                <DropdownMenuItem value="acme">Acme</DropdownMenuItem>
+                <DropdownMenuItem value="globex">Globex</DropdownMenuItem>
+              </DropdownMenuGroup>
+            }
+          />
+        }
+        sidebarFooter={
+          <AccountMenu
+            placement="sidebar"
+            user={{ name: "Ana Ruiz", email: "ana@acme.example" }}
+            roleLabel="Admin"
+            items={[{ value: "devices", label: "Devices" }]}
+            signOutLabel="Sign out"
+            onSignOut={() => toast("Signed out")}
+          />
+        }
         actions={
-          <>
-            <Button variant="ghost" size="icon" aria-label="Notifications">
-              <BellIcon />
-            </Button>
-            <AccountMenu
-              user={{ name: "Ana Ruiz", email: "ana@acme.example" }}
-              roleLabel="Admin"
-              items={[{ value: "devices", label: "Devices" }]}
-              signOutLabel="Sign out"
-              onSignOut={() => toast("Signed out")}
-            />
-          </>
+          <Button variant="ghost" size="icon" aria-label="Notifications">
+            <BellIcon />
+          </Button>
         }
         commandGroups={
           <CommandGroup>

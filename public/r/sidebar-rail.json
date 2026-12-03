@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "sidebar-rail",
+  "title": "Sidebar Rail",
+  "description": "SidebarRailContext: true inside a Sidebar collapsed to its icon rail, so a part placed in it (SidebarItem, SidebarBrand, AccountMenu placement=\"sidebar\") shows only its icon and names it in a tooltip.",
+  "files": [
+    {
+      "path": "registry/ui/sidebar-rail.ts",
+      "content": "\"use client\"\n\nimport { createContext } from \"react\"\n\n/** True inside a Sidebar collapsed to its icon rail, where parts show only their icon and name it in a tooltip. */\nconst SidebarRailContext = createContext(false)\n\nexport { SidebarRailContext }\n",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

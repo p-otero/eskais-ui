@@ -51,6 +51,7 @@ const guideItems = [
   "nav-command",
   "elapsed-seconds",
   "announce-change",
+  "sidebar-rail",
 ]
 
 const adapterItems = items.filter((item) => item.meta?.adapterOf !== undefined)

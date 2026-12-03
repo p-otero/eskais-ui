@@ -85,7 +85,11 @@ function CommandDialogContent({ className, children, title = "Command palette", 
       <DialogBackdrop />
       <DialogContent
         data-dialog-flush=""
-        className={cnState("max-w-xl gap-0 overflow-hidden p-0", className)}
+        maximizable={false}
+        className={cnState(
+          "max-w-xl gap-0 overflow-hidden p-0 data-[dialog-controls]:**:data-[slot=command-input-wrapper]:pe-control-lg",
+          className,
+        )}
         {...props}
       >
         {(state) => (

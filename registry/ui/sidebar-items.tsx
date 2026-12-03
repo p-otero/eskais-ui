@@ -1,14 +1,13 @@
 "use client"
 
-import { createContext, use, useId, type ComponentProps, type ReactElement, type ReactNode } from "react"
+import { use, useId, type ComponentProps, type ReactElement, type ReactNode } from "react"
 import { ChevronRightIcon } from "lucide-react"
 
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Link, type LinkProps } from "@/components/ui/link"
+import { SidebarRailContext } from "@/components/ui/sidebar-rail"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
-
-const SidebarRailContext = createContext(false)
 
 type CollapsibleProps = ComponentProps<typeof Collapsible>
 

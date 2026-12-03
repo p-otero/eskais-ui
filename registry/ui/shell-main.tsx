@@ -39,7 +39,7 @@ function ShellMainColumn({ id, as: Main, layout, fills, hasMobileNav, children }
     <ScrollArea
       className={cn(
         "flex min-w-0 flex-1 self-stretch",
-        fill ? "h-(--shell-column-height) min-h-0" : "overflow-visible",
+        fill ? "h-(--shell-column-height) min-h-0 in-data-[slot=shell-column]:flex-none" : "overflow-visible",
         fill && hasMobileNav && "narrow:h-(--shell-column-height-above-bar)",
       )}
     >

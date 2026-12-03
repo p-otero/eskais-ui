@@ -19,6 +19,7 @@ import { descriptionValue } from "@/components/ui/description-list-primitive"
 import { deviceApprovalItems, deviceApprovalMarkers } from "@/components/ui/device-approval-items-primitive"
 import { deviceApproval, deviceApprovalApprove } from "@/components/ui/device-approval-primitive"
 import { deviceCodePrompt } from "@/components/ui/device-code-prompt-primitive"
+import { dialogWindow } from "@/components/ui/dialog-window-primitive"
 import { formRoot } from "@/components/ui/form-primitive"
 import { gitTree, type GitTreeLookup } from "@/components/ui/git-tree-primitive"
 import { inlineEdit } from "@/components/ui/inline-edit-primitive"
@@ -610,6 +611,18 @@ test("sidebar: a refused collapse fails the step and keeps it open", async () =>
   await failsWith("Navigation", "collapse", "collapse was refused by the app.")
   expect(view.state.collapsed).toBe(false)
   expect((await agent.act({ steps: [{ ref: "Navigation", action: "expand" }] })).ok).toBe(true)
+})
+
+test("dialog window: a refused maximize fails the step and keeps the size; a narrow screen has none", async () => {
+  const view = mounted(
+    mount(dialogWindow, { onMaximizedChange: refuseAgent }, `<root aria-label="Dialog size"></root>`),
+  )
+  await failsWith("Dialog size", "maximize", "maximize was refused by the app.")
+  expect(view.state.maximized).toBe(false)
+  expect((await agent.act({ steps: [{ ref: "Dialog size", action: "restore" }] })).ok).toBe(true)
+  const narrow = mounted(mount(dialogWindow, { available: false }, `<root aria-label="Phone size"></root>`))
+  await failsWith("Phone size", "maximize", "maximize isn't available while the dialog fills the screen.")
+  expect(narrow.state.maximized).toBe(false)
 })
 
 test("sortable: a refused reorder fails the step and keeps the order", async () => {

@@ -18,6 +18,13 @@ import { buttonVariants, type ButtonLookProps } from "@/components/ui/button"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { ControlTooltip } from "@/components/ui/tooltip"
 import {
+  dialogControlsClearance,
+  dialogLabels,
+  useDialogWindow,
+  type DialogLabels,
+  type DialogWindowProps,
+} from "@/components/ui/dialog-window"
+import {
   focusedElement,
   mayReturnFocus,
   useFocusAboveKeyboard,
@@ -29,6 +36,7 @@ import {
 import { useVisualViewportBox } from "@/components/ui/use-dialog-viewport"
 import { cn, cnState } from "@/lib/utils"
 import { assumeType } from "@/lib/narrow"
+import { createDialogWindowController, type DialogWindowController } from "@/components/ui/dialog-window-primitive"
 
 const backdropClassName =
   "fixed inset-0 z-overlay bg-overlay transition-opacity duration-dialog ease-standard data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0"
@@ -44,6 +52,10 @@ const dialogContentVariants = cva(
     "top-[calc((clamp(0px,var(--dialog-viewport-top,0px),100%-var(--dialog-viewport-height,100%))+min(100%,var(--dialog-viewport-bottom,100%)))/2)] bottom-auto max-h-[min(var(--dialog-max-height),calc(var(--dialog-viewport-height,100%)-2*var(--floating-offset)))]",
     // oxlint-disable-next-line shadcn/no-arbitrary-values -- no token can read the visual viewport, which useVisualViewportBox sets on the content itself
     "data-dialog-keyboard:top-auto data-dialog-keyboard:bottom-[max(0px,100%-var(--dialog-viewport-bottom,100%))] data-dialog-keyboard:mb-floating data-dialog-keyboard:translate-y-0",
+    // oxlint-disable-next-line shadcn/no-arbitrary-values -- where the close and maximize buttons sit: centred on the title's line
+    "[--dialog-controls-inset:calc(var(--spacing-inset-surface)-var(--spacing-inline))] data-dialog-flush:[--dialog-controls-inset:var(--spacing-items)]",
+    // oxlint-disable-next-line shadcn/no-arbitrary-values -- maximized, it fills the visible viewport inside the safe areas
+    "not-narrow:data-maximized:left-[env(safe-area-inset-left)] not-narrow:data-maximized:right-[env(safe-area-inset-right)] not-narrow:data-maximized:top-[max(env(safe-area-inset-top),clamp(0px,var(--dialog-viewport-top,0px),100%-var(--dialog-viewport-height,100%)))] not-narrow:data-maximized:bottom-auto not-narrow:data-maximized:mb-0 not-narrow:data-maximized:h-[calc(var(--dialog-viewport-height,100%)-env(safe-area-inset-top)-env(safe-area-inset-bottom))] not-narrow:data-maximized:max-h-none not-narrow:data-maximized:w-auto not-narrow:data-maximized:max-w-none not-narrow:data-maximized:translate-y-0 not-narrow:data-maximized:rounded-none not-narrow:data-maximized:border-0",
   ],
   {
     variants: {
@@ -95,7 +107,7 @@ type DialogContentProps = ComponentProps<typeof DialogContentPrimitive> & {
   size?: DialogSize
   /** On narrow screens it rises from the bottom as a full-width sheet; `false` keeps it centered. */
   sheet?: boolean
-}
+} & DialogWindowProps
 
 type FinalFocus = ComponentProps<typeof DialogContentPrimitive>["finalFocus"]
 
@@ -195,6 +207,23 @@ function useFocusReturn(
   return { finalFocus: finalFocus === "none" ? finalFocus : guarded, wrap, attach }
 }
 
+function withControls<State>(children: ReactNode | ((state: State) => ReactNode), controls: ReactNode) {
+  if (controls === null) return children
+  return typeof children === "function" ? (
+    (state: State) => (
+      <>
+        {children(state)}
+        {controls}
+      </>
+    )
+  ) : (
+    <>
+      {children}
+      {controls}
+    </>
+  )
+}
+
 function DialogContent({
   className,
   size = "md",
@@ -202,19 +231,36 @@ function DialogContent({
   finalFocus,
   ref,
   children,
+  closeButton,
+  maximizable,
+  maximized,
+  defaultMaximized,
+  onMaximizedChange,
+  windowController,
+  labels,
   ...props
 }: DialogContentProps) {
   const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(finalFocus, ref as Ref<HTMLElement> | undefined)
+  const { controls, attributes } = useDialogWindow({
+    closeButton,
+    maximizable: maximizable ?? size !== "full",
+    maximized,
+    defaultMaximized,
+    onMaximizedChange,
+    windowController,
+    labels,
+  })
   return (
     <DialogContentPrimitive
       ref={attach}
       data-size={size}
       data-sheet={sheet ? "" : undefined}
+      {...attributes}
       className={cnState(dialogContentVariants({ size, sheet }), className)}
       finalFocus={returnFocus}
       {...props}
     >
-      {wrap(children)}
+      {wrap(withControls(children, controls))}
     </DialogContentPrimitive>
   )
 }
@@ -222,7 +268,11 @@ function DialogContent({
 function DialogHeader({ className, render, ...props }: PartProps<"div">) {
   return renderElement(
     "div",
-    { "data-slot": "dialog-header", className: cn("flex shrink-0 flex-col gap-inline", className), ...props },
+    {
+      "data-slot": "dialog-header",
+      className: cn("flex shrink-0 flex-col gap-inline", dialogControlsClearance, className),
+      ...props,
+    },
     render,
   )
 }
@@ -302,7 +352,9 @@ export {
   backdropClassName,
   contentClassName,
   createDialogController,
+  createDialogWindowController,
   dialogContentVariants,
+  dialogLabels,
   useFocusReturn,
 }
-export type { DialogContentProps, DialogSize }
+export type { DialogContentProps, DialogLabels, DialogSize, DialogWindowController }
