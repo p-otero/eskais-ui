@@ -395,3 +395,22 @@ test("visible copy has no default: titles and the retry label are required by ty
   ]
   expect(cases).toHaveLength(3)
 })
+
+test("pending shows placeholder lines a line box high in a panel, as many as loadingRows, and a spinner inline", () => {
+  const { container, rerender } = render(
+    <DataState status="pending" data={undefined} loadingRows={5} labels={labels}>
+      {() => null}
+    </DataState>,
+  )
+  const loading = container.querySelector("[data-slot=loading-state]")!
+  expect(loading.getAttribute("data-variant")).toBe("skeleton")
+  const lines = loading.querySelectorAll("[data-slot=skeleton-line]")
+  expect(lines).toHaveLength(5)
+  expect(lines[0]!.className).toContain("h-lh")
+  rerender(
+    <DataState status="pending" data={undefined} size="inline" labels={labels}>
+      {() => null}
+    </DataState>,
+  )
+  expect(container.querySelector("[data-slot=loading-state]")?.getAttribute("data-variant")).toBe("spinner")
+})

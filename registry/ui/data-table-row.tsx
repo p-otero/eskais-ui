@@ -6,7 +6,7 @@ import { DataTableCheckbox, type DataTableColumn } from "@/components/ui/data-ta
 import { NavigableCell, useCellNavigationActive } from "@/components/ui/cell-navigation"
 import { NavigableRow } from "@/components/ui/row-navigation"
 import { Empty } from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonLine } from "@/components/ui/skeleton"
 import { TableCell, TableRow } from "@/components/ui/table"
 import { assumeType } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
@@ -148,9 +148,7 @@ function DataTableLoadingRows({ rows, columns }: { rows: number; columns: number
     <TableRow key={`loading-${row}`} data-slot="data-table-loading-row" className="hover:bg-transparent">
       {Array.from({ length: columns }, (_cell, column) => (
         <TableCell key={column}>
-          <div className="flex h-lh items-center">
-            <Skeleton className="h-4 w-full max-w-40" />
-          </div>
+          <SkeletonLine className="max-w-40" />
         </TableCell>
       ))}
     </TableRow>

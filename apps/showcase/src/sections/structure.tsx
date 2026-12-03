@@ -9,7 +9,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Skeleton, SkeletonLine } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
@@ -157,8 +157,8 @@ function StructureSection() {
           </TabsPanel>
           <TabsPanel value="loading" aria-busy="true">
             <div className="flex flex-col gap-2">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-4 w-1/2" />
+              <SkeletonLine className="w-3/4" />
+              <SkeletonLine className="w-1/2" />
               <Skeleton className="h-16 w-full" />
             </div>
           </TabsPanel>
@@ -194,7 +194,7 @@ function StructureSection() {
         <Separator orientation="vertical" className="h-6" />
         <div className="flex items-center gap-3">
           <Skeleton className="size-8" />
-          <Skeleton className="h-4 w-24" />
+          <SkeletonLine className="w-24" />
         </div>
         <Separator orientation="vertical" className="h-6" />
         <p className="text-sm text-muted-foreground">

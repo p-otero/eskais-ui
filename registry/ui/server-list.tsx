@@ -7,7 +7,7 @@ import { DataState } from "@/components/ui/data-state"
 import { FilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import { List, type ListProps } from "@/components/ui/list"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonLine } from "@/components/ui/skeleton"
 import { usePageController, useServerInfinite } from "@/components/ui/use-server-data"
 import { useDelayedFlag, useReachEnd } from "@/components/ui/use-server-table"
 import { searchFieldOf, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
@@ -81,8 +81,8 @@ function ServerListLoading({ rows, label }: { rows: number; label: string }) {
       <output className="sr-only">{label}</output>
       {Array.from({ length: rows }, (_, row) => (
         <div key={row} aria-hidden="true" className="flex flex-col gap-inline px-inset-item py-inset-item">
-          <Skeleton className="h-lh w-2/3 max-w-80" />
-          <Skeleton className="h-4 w-1/3 max-w-40" />
+          <SkeletonLine className="w-2/3 max-w-80 text-body" />
+          <SkeletonLine className="w-1/3 max-w-40 text-caption" />
         </div>
       ))}
     </div>
