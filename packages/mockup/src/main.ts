@@ -2,6 +2,7 @@ import { existsSync, rmSync } from "node:fs"
 import { join, resolve } from "node:path"
 
 import { buildMockup, summary, type BuildOutcome, type Scheme } from "./build"
+import { classesText, unknownClasses } from "./classes"
 import { DEFAULT_MAX_PROBLEMS, formatProblems } from "./checks"
 import { setEngine, type Engine } from "./engine"
 import { galleryHeadline, galleryJson, galleryLines, screenshotSummary, writeGallery } from "./gallery"
@@ -13,7 +14,7 @@ import { readStates, selectStates } from "./states"
 import { outFor, partsSummary, validateMockup } from "./validate"
 import { version } from "./version"
 
-const COMMANDS = new Set(["inspect", "build", "validate", "gallery", "clean"])
+const COMMANDS = new Set(["inspect", "build", "validate", "gallery", "clean", "classes"])
 const VALUE_FLAGS = new Set([
   "--project",
   "--css",
@@ -24,6 +25,7 @@ const VALUE_FLAGS = new Set([
   "--out",
   "--max",
   "--state",
+  "--allow",
 ])
 
 const usage = (command: string) => `eskais-mockup ${version}: offline HTML mockups of a project's own components
@@ -33,6 +35,7 @@ const usage = (command: string) => `eskais-mockup ${version}: offline HTML mocku
   ${command} validate <name> [--state <name>|all] [--gallery]
   ${command} gallery [dir] [--json]
   ${command} clean [name]
+  ${command} classes [paths…] [--allow <class,…>] [--json]
   ${command} --version
 
 Every command takes --project <dir>, --css <file> (the stylesheet), --tsconfig <file> and --tailwind <dir>
@@ -40,14 +43,17 @@ Every command takes --project <dir>, --css <file> (the stylesheet), --tsconfig <
 inspect lists the project's components; --registry lists the registry items it has not installed
 (components.json's registries, or shadcn/ui's without any; @shadcn or a namespace picks them),
 --sdk the @ui-sdk subpaths it installs, and --sdk <name> one primitive's parts and props.
+classes compiles every class in the sources (class attributes, cn()/cva() arguments, variables named for
+classes) with the project's Tailwind and stylesheet, and lists each one that generates no CSS with its file:line.
 A mockup lives in <project>/.mockups/<name>/ with screen.tsx, fixtures.ts, parts/ and an optional
 ../wrapper.tsx. fixtures.ts may export states = { empty: {…}, error: {…} }, the screen's props in each named
 state: --state <name> builds out-<name>-<theme>.html, --state all one page per state. Build each state and theme as out-<state>-<theme>.html, capture each as a PNG with the
 same name, and gallery writes <dir>/gallery.html (default .mockups) with every screenshot. Exit codes: 0 ok, 1 problems to fix, 2 environment or usage error.`
 
 type Options = {
-  command: "inspect" | "build" | "validate" | "gallery" | "clean"
+  command: "inspect" | "build" | "validate" | "gallery" | "clean" | "classes"
   names: string[]
+  allow: string[]
   json: boolean
   gallery: boolean
   registry: boolean
@@ -68,11 +74,12 @@ function parseArgs(argv: string[]): Options | "help" | "version" {
   if (command === undefined || command === "help" || command === "--help" || command === "-h") return "help"
   if (command === "version" || command === "--version" || command === "-v") return "version"
   if (!COMMANDS.has(command)) {
-    throw new EnvironmentError(`unknown command "${command}"; use inspect, build, validate, gallery or clean`)
+    throw new EnvironmentError(`unknown command "${command}"; use inspect, build, validate, gallery, clean or classes`)
   }
   const options: Options = {
     command: command as Options["command"],
     names: [],
+    allow: [],
     json: false,
     gallery: false,
     registry: false,
@@ -128,6 +135,7 @@ function applyValue(options: Options, flag: string, value: string) {
     return
   }
   if (flag === "--state" && !/^[\w-]+$/.test(value)) throw new EnvironmentError(`"${value}" is not a state name`)
+  if (flag === "--allow") options.allow.push(...value.split(",").filter(Boolean))
   if (flag === "--project") options.project = value
   if (flag === "--css") options.css = value
   if (flag === "--tsconfig") options.tsconfig = value
@@ -182,6 +190,11 @@ async function run(options: Options, cwd: string): Promise<number> {
   }
   if (options.command === "gallery") return runGallery(options, cwd)
   const project = findProject(projectOptions(options, cwd))
+  if (options.command === "classes") {
+    const outcome = await unknownClasses(project, options.names, cwd, options.allow)
+    console.log(options.json ? JSON.stringify(outcome, null, 2) : classesText(outcome))
+    return outcome.unknown.length === 0 ? 0 : 1
+  }
   if (options.command === "inspect") {
     if (options.registry && options.sdk) {
       throw new EnvironmentError("inspect takes --registry or --sdk, not both")

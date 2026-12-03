@@ -18,10 +18,23 @@ Pick spacing by the relationship between the things it separates, never by a num
 | `p-inset-surface`                 | cards, dialogs, panels, popovers (`p-surface` is an alias)                       |
 | `p-control-inset`                 | the rim of a control-height bar around `-sm` items (tab list, segmented control) |
 
-- `inline`, `items`, `group`, `section` and `inset-surface` work with any spacing utility (`p-inline`, `pb-group`, `-mx-inline`). The chip and item insets are `px-`/`py-` only; otherwise use the variable, as in `-mx-(--item-padding-x)`.
 - Components never set their own outer margin; the parent spaces children with `gap-*`. Pass margin through `className` only when composing.
 - Sizes (`size-*`, `h-*`, `w-*`) aren't spacing; prefer `h-control` and friends.
 - With `@eskais/lint-rules`, `p-otero/spacing-tokens` warns on numeric spacing (`gap-2`, `md:px-1`). The exceptions are `0`, `px`, and a disable comment that gives the reason.
+
+### The exact utilities
+
+Tailwind drops a class it can't generate without a warning, so a token on the wrong utility styles nothing: `p-inset-item` gives a container no padding at all.
+
+| Token                                                                                            | Utilities that exist                                                                                                                                     | Not a class                                                                    |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `inline`, `items`, `group`, `section`, `inset-surface` (`surface`), `control-inset`, `control-x` | every spacing utility (`p-`, `px-`, `pt-`, `m-`, `gap-x-`, `space-y-`, `inset-`, `top-`, `w-`, `size-`…) and negative margins and offsets (`-mx-inline`) | negative padding (`-px-inline`); a radius, colour or shadow (`rounded-inline`) |
+| `inset-item`                                                                                     | `px-inset-item` and `py-inset-item` only                                                                                                                 | `p-inset-item`, `m-`, `gap-`, `inset-`, `pt-`… and every negative              |
+| `inset-chip`                                                                                     | `px-inset-chip` and `py-inset-chip` only                                                                                                                 | `p-inset-chip`, `m-`, `gap-`, `pt-`… and every negative                        |
+
+There is no `p-` shorthand for the item and chip insets: write both axes, `px-inset-item py-inset-item`. For a side, a margin or a negative bleed, use the variable: `ps-(--item-padding-x)`, `-mx-(--item-padding-x)`, `-my-(--chip-padding-y)`.
+
+Two checks catch the rest. With `@eskais/lint-rules`, `eskais/theme-utilities` flags any theme token on a root it has no utility for (any variant, `!` or `-` form) and `--fix` writes both axes of a shorthand, and `shadcn/no-unknown-classes` compiles every class in `className`, `cn()` and `cva()` with your Tailwind. `bun .agents/tools/eskais-mockup/cli.ts classes` (the `eskais-mockup-cli` item) does the same over every source file and lists each class that generates no CSS with its `file:line`; run it before you hand over a screen.
 
 ## Tone
 
