@@ -44,7 +44,7 @@ function ExactArguments({
         <Button
           variant="ghost"
           size="sm"
-          data-slot="tool-approval-copy"
+          render={(part) => <button {...part} data-slot="tool-approval-copy" />}
           onClick={() =>
             navigator.clipboard.writeText(text).then(
               () => {

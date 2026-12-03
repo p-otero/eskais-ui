@@ -46,6 +46,8 @@ type ConfirmDialogProps = ConfirmTone & {
   children?: ReactNode
   /** The callout's tone, when the dialog's doesn't fit. */
   calloutTone?: Tone
+  /** Controls that shape what confirming does, like a switch, between the description and the buttons. */
+  controls?: ReactNode
   confirmLabel: ReactNode
   labels?: ConfirmDialogLabels
   /** @deprecated Use `labels.cancel`. */
@@ -78,6 +80,7 @@ function ConfirmDialog({
   description,
   children,
   calloutTone,
+  controls,
   confirmLabel,
   labels,
   cancelLabel,
@@ -145,6 +148,11 @@ function ConfirmDialog({
                     {callout}
                   </AlertDialogDescription>
                 </DialogBody>
+              )}
+              {controls === undefined || controls === null ? null : (
+                <div data-slot="confirm-dialog-controls" className="flex flex-col gap-items pt-items">
+                  {controls}
+                </div>
               )}
             </div>
             <AlertDialogClose

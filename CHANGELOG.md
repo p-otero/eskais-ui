@@ -65,6 +65,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 - `tool-approval`: `ToolApproval`, a person's approval of one tool call: `request` (`id`, `revision`, `tool`, `risk`, the exact `argumentsJson`, summary `rows`, `retryOf`), `state`, `expiresAt`, `onApprove` and `onReject` with `{ id, revision }`. The arguments show whole and as written, every hidden character drawn; a request that changes on screen needs "review again" before Approve, decisions in flight never land on the new one, and presses within half a second of it appearing, moving or being uncovered are ignored. Agents read it; `agentApproval="confirm"` lets them decide through their person.
 
+- `memory-card`: `MemoryCard`, one memory an agent keeps, with its review status (`proposed`, `unreviewed`, `reviewed`) and `paused` as separate axes, its source and a plain-text quote. `onAccept`, `onReject`, `onEdit`, `onMarkReviewed`, `onPause`, `onResume` and `onForget(id, { deleteConversations })` each show their action only when given, and need their text only then. Forget asks first, with a switch that's off by default and a warning slot, and has no undo; a card that leaves hands focus to the next one. `MemoryForgetResult` shows the related memories forgetting didn't touch, with open, keep and forget actions or `renderRelatedActions`, and takes focus. Agents read memories and can pause or reject; the rest waits for a person.
+- `confirm-dialog`: `controls`, controls between the description and the buttons, like a switch that changes what confirming does.
+
 ### Changed
 
 - `shell`: `main="fill"` scrolls a page taller than its column in a `ScrollArea`, instead of natively. A shell without a filling route renders `<main>` as before. The item now installs `shell-main.tsx`.
