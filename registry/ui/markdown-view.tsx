@@ -90,6 +90,36 @@ const Block = memo(
     previous.options === next.options,
 )
 
+type BlockGroupProps = { blocks: readonly MarkdownBlock[]; references: string; options: RenderOptions }
+
+const sameBlocks = (a: readonly MarkdownBlock[], b: readonly MarkdownBlock[]) =>
+  a.length === b.length &&
+  a.every((block, index) => block.text === b[index]!.text && block.anchors === b[index]!.anchors)
+
+// Perf: a growing text renders its blocks in runs of GROUP, each its own flex column: the runs that didn't change
+// compare their texts and stop, and the browser lays out the run that grew, not every block of a long reply.
+const BlockGroup = memo(
+  ({ blocks, references, options }: BlockGroupProps) => (
+    <div data-slot="markdown-view-run" className="flex flex-col gap-items contain-layout contain-style">
+      {blocks.map((block) => (
+        <Block key={block.key} block={block} references={references} options={options} />
+      ))}
+    </div>
+  ),
+  (previous, next) =>
+    previous.references === next.references &&
+    previous.options === next.options &&
+    sameBlocks(previous.blocks, next.blocks),
+)
+
+const GROUP = 32
+
+function groupsOf(blocks: readonly MarkdownBlock[]) {
+  const groups: MarkdownBlock[][] = []
+  for (let index = 0; index < blocks.length; index += GROUP) groups.push(blocks.slice(index, index + GROUP))
+  return groups
+}
+
 const lastParse = new WeakMap<object, Parsed>()
 
 function MarkdownView({
@@ -157,9 +187,12 @@ function MarkdownView({
   }, [deferred, options, instance])
   return (
     <div data-slot="markdown-view" className={cn(prose, className)} {...props}>
-      {blocks.map((block) => (
-        <Block key={block.key} block={block} references={references} options={options} />
-      ))}
+      {appendOnly
+        ? groupsOf(blocks).map((group, index) => (
+            // oxlint-disable-next-line react/no-array-index-key -- with appendOnly a run's place is its identity
+            <BlockGroup key={index} blocks={group} references={references} options={options} />
+          ))
+        : blocks.map((block) => <Block key={block.key} block={block} references={references} options={options} />)}
     </div>
   )
 }

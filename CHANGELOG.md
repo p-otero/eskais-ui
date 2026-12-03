@@ -75,7 +75,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `list-item`: `ListItem titleEditor`, a field in place of the title while the row is renamed.
 
 - `conversation-markdown`: `ConversationMarkdown`, an agent's reply as untrusted Markdown: nothing loads from elsewhere (an image is its alt text and its address), links show their real destination (the host in full, punycode for look-alike domains, a warning when the link text names another site), only http(s) and mailto follow, in a new tab with no referrer and never on mouse press; raw HTML and wikilinks are text. With `streaming`, Markdown the next token could change waits and open emphasis closes, so nothing flickers, and blocks already shown keep their elements.
-- `markdown-view`: `renderLink`, `renderImage`, `wikilinks="text"` and `appendOnly`, all off by default. Parsing a longer text again reuses the blocks before the first change and walks only block containers for link references, so each token of a streamed reply costs the block it grows.
+- `markdown-view`: `renderLink`, `renderImage`, `wikilinks="text"` and `appendOnly`, all off by default. Parsing a longer text again reuses the blocks before the first change and walks only block containers for link references, so each token of a streamed reply costs the block it grows; with `appendOnly` the blocks render in runs of 32, each laid out apart (`contain: layout style`): a token of a 160 KB reply took 5 ms in Chrome on a desktop, against 12 ms without the runs.
+
+- `?demo=agent-chat` combines the composer, messages, activity, separators, `ConversationMarkdown`, `ToolApproval`, `ConversationList`, `MemoryCard` and `KillSwitch` on a phone, with a pretend streaming agent, a dropped connection and a `MobileNav`. `node tooling/agent-chat-check.mjs` (in `test:browser` and `test:compiler`) measures it at 390 and 320 px with the keyboard models of `live-training`, every theme in light and dark, right to left, the approval's settle time, the kill switch offline, and the cost of a streamed token.
 
 ### Changed
 

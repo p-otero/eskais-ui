@@ -220,7 +220,7 @@ function ToolApproval(props: ToolApprovalProps) {
             data-agent-hidden=""
             data-decision="approve"
             variant={request.risk.tone === "destructive" ? "destructive" : "default"}
-            className="flex-1 pointer-coarse:h-(--control-height-touch)"
+            className="flex-1 narrow:w-full narrow:flex-none pointer-coarse:h-(--control-height-touch)"
             disabled={approveOff}
             focusableWhenDisabled
             loading={state.pending === "approve" || state.sent === "approve"}
@@ -236,7 +236,7 @@ function ToolApproval(props: ToolApprovalProps) {
             data-agent-hidden=""
             data-decision="reject"
             variant="outline"
-            className="flex-1 pointer-coarse:h-(--control-height-touch)"
+            className="flex-1 narrow:w-full narrow:flex-none pointer-coarse:h-(--control-height-touch)"
             disabled={decisionOff}
             focusableWhenDisabled
             loading={state.pending === "reject" || state.sent === "reject"}
@@ -249,7 +249,7 @@ function ToolApproval(props: ToolApprovalProps) {
         )
         return (
           <>
-            <header className="flex min-w-0 flex-col gap-inline">
+            <div data-slot="tool-approval-header" className="flex min-w-0 flex-col gap-inline">
               <div className="flex min-w-0 flex-wrap items-center gap-items">
                 <Heading id={titleId} className="min-w-0 text-title-sm wrap-anywhere">
                   <VisibleText text={request.tool.title} />
@@ -267,7 +267,7 @@ function ToolApproval(props: ToolApprovalProps) {
                 </p>
               )}
               {request.retryOf === undefined ? null : <RetryOf retryOf={request.retryOf} />}
-            </header>
+            </div>
             {state.changed && open ? (
               <Alert
                 data-slot="tool-approval-changed"

@@ -78,7 +78,7 @@ test("images load nothing: their alt text and destination show instead; raw HTML
 })
 
 test("hidden characters in a destination are drawn", () => {
-  const { container } = render(<ConversationMarkdown markdown={"![a](data‮:x)"} />)
+  const { container } = render(<ConversationMarkdown markdown={"![a](data\u202E:x)"} />)
   expect(container.textContent).toContain("U+202E")
 })
 

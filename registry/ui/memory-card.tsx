@@ -121,7 +121,13 @@ function focusNextCardWhenLeaving(node: HTMLElement | null) {
 
 function MemorySource({ source }: { source: NonNullable<Memory["source"]> }) {
   const label = <VisibleText text={source.label} />
-  if (source.href !== undefined) return <Link href={source.href}>{label}</Link>
+  if (source.href !== undefined) {
+    return (
+      <Link href={source.href} variant="standalone" className="text-caption">
+        {label}
+      </Link>
+    )
+  }
   if (source.onSelect) {
     return (
       <Button variant="link" size="sm" className="h-auto px-0" onClick={source.onSelect}>
