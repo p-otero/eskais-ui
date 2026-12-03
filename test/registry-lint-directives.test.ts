@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -104,7 +105,7 @@ function installLikeShadcn() {
   }
   symlinkSync(resolve("node_modules"), join(consumer, "node_modules"), "junction")
   copyFileSync(presetPath, join(consumer, "eskais-ui.oxlintrc.json"))
-  for (const file of ["eskais-oxlint-plugin.js", "eskais-action-rules.js", "eskais-theme-utilities.js"]) {
+  for (const file of readdirSync("registry/rules").filter((name) => name.endsWith(".js"))) {
     copyFileSync(`registry/rules/${file}`, join(consumer, file))
   }
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ type: "module" }))

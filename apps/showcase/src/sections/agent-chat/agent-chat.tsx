@@ -100,7 +100,7 @@ function ChatItemView({ item, agent, now }: { item: ChatItem; agent: FakeAgent; 
         />
         {item.state === "pending" && item.request.revision === "sha256:4f1c" ? (
           <Button variant="link" size="sm" className="self-start" onClick={() => agent.changeApproval(item.id)}>
-            Simulate the agent changing the request
+            Change the request
           </Button>
         ) : null}
       </div>

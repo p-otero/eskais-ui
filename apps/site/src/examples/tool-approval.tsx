@@ -60,7 +60,7 @@ export default function ToolApprovalDemo() {
           setRequest((current) => (current === first ? changed : first))
         }}
       >
-        Let the agent change the request
+        Change the request
       </Button>
     </div>
   )
