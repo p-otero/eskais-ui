@@ -936,14 +936,14 @@ const itemNotes: Record<string, ItemNotes> = {
   },
   "secret-list": {
     usage:
-      "A settings page of stored secrets: rows with a mask and the server's fingerprint, never a value; Replace opens your FormDialog with a sensitive Input, and Delete asks first. Each action shows only with its callback, so selectable with neither is a chooser, like keys to upload.",
+      "A settings page of stored secrets: rows with a mask and the server's fingerprint, never a value; Replace opens your FormDialog with a sensitive Input, and Delete asks first. Each action shows only with its callback, so selectable with neither is a chooser, like keys to upload. A secret can carry a description, chips (meta), its own status ({ label, tone }, like Expired or Revoked) in place of configured or missing, and its own row actions before Replace and Delete.",
     a11y: [
       "The mask is hidden from screen readers, which hear the fingerprint instead (Hidden value ending in a1b2, overridable).",
       "Each row's Replace and Delete are named for the secret, and Delete opens an alert dialog before anything is removed.",
-      "The status is a pill with a dot and its word, so it doesn't rest on colour alone.",
+      "The status is a pill with a dot and its word, so it doesn't rest on colour alone; a secret's own status reads the same way.",
     ],
     agent:
-      "Agents read the secrets as the list's items and call replace(id) and delete(id); delete opens the confirmation, whose button needs a person. With selectable, they call select(nameOrId, checked) and selectAll(checked) and read the selected names; an unknown name, a disabled secret or a list that isn't selectable fails the step with why. An unknown id fails replace and delete with why, and so does a list without onReplace or onDelete.",
+      "Agents read the secrets as the list's items and each one's status by name (statuses: its own label, or the configured or missing text when it is a string), and call replace(id) and delete(id); delete opens the confirmation, whose button needs a person. With selectable, they call select(nameOrId, checked) and selectAll(checked) and read the selected names; an unknown name, a disabled secret or a list that isn't selectable fails the step with why. An unknown id fails replace and delete with why, and so does a list without onReplace or onDelete.",
     related: [
       "input",
       "form-dialog",
@@ -1167,7 +1167,8 @@ const itemNotes: Record<string, ItemNotes> = {
     a11y: [
       "The lines are a named role=log that takes focus: arrows scroll a line, PageUp and PageDown a page, Home and End the edges, F8 and Shift+F8 step through errors.",
       'The log is aria-live off, since rows come and go as it scrolls; a polite status announces new errors at most every 5 seconds (announce="lines" counts every line, "off" stays quiet).',
-      "Terminal colours keep their hue with their lightness clamped by theme tokens, so text holds 4.5:1 in light and dark; error lines carry a tinted fill and are counted, not marked by colour alone.",
+      'By default only the level is coloured: a WARN or ERROR word near the start takes the warning or destructive colour and debug and trace lines are muted, all at 4.5:1; the rest of the text keeps the foreground colour. highlight="full" keeps terminal colours, their lightness clamped by theme tokens so text holds 4.5:1 in light and dark, and highlight="none" shows plain text.',
+      "Error lines carry a faint tint and a start border, the current one a stronger fill, and are counted, not marked by colour alone. Source dots are filled while the source is shown and hollow while it is hidden, each 3:1 on the log.",
       "Scrolling up stops following; Jump to end shows how many lines arrived and moves focus back to the log.",
     ],
     agent:

@@ -18,6 +18,8 @@ type SecretListOptions = {
   secrets?: readonly SecretListItem[]
   /** The ids of secrets with no stored value, which have nothing to delete. */
   missing?: readonly string[]
+  /** Each secret's status as agents read it, by name, like `{ "OpenAI key": "Expired" }`. */
+  statuses?: Readonly<Record<string, string>>
   /** Whether each secret has a checkbox, and `select` and `selectAll` run. */
   selectable?: boolean
   unselectable?: readonly SecretListUnselectable[]
@@ -33,12 +35,16 @@ type SecretListState = {
   selectedIds: readonly string[]
   /** The names of the selected secrets, for agents. */
   selected: readonly string[]
+  /** Each secret's status by name, for agents. */
+  statuses: Readonly<Record<string, string>>
 }
 
 type SelectionCall = { reason?: SecretListSelectionChangeReason; event?: Event }
 
 const unknownId = (action: string, id: unknown, event: Event | undefined) =>
   unavailable(action, `has no secret with the id ${JSON.stringify(id)}`, { event })
+
+const noStatuses: Readonly<Record<string, string>> = {}
 
 const namesOf = (secrets: readonly SecretListItem[] | undefined, ids: readonly string[]) =>
   (secrets ?? []).filter((secret) => ids.includes(secret.value)).map((secret) => secret.label)
@@ -50,6 +56,7 @@ const secretList = definePrimitive({
     onDelete: "callback",
     secrets: "value",
     missing: "value",
+    statuses: "value",
     selectable: "boolean",
     unselectable: "value",
     selectedIds: "list",
@@ -58,13 +65,21 @@ const secretList = definePrimitive({
   },
   state: (options: SecretListOptions): SecretListState => {
     const selectedIds = options.selectedIds ?? options.defaultSelectedIds ?? []
-    return { deleting: null, confirming: null, selectedIds, selected: namesOf(options.secrets, selectedIds) }
+    return {
+      deleting: null,
+      confirming: null,
+      selectedIds,
+      selected: namesOf(options.secrets, selectedIds),
+      statuses: options.statuses ?? noStatuses,
+    }
   },
-  sync: (options) =>
-    options.selectedIds === undefined
+  sync: (options) => ({
+    statuses: options.statuses ?? noStatuses,
+    ...(options.selectedIds === undefined
       ? {}
-      : { selectedIds: options.selectedIds, selected: namesOf(options.secrets, options.selectedIds) },
-  controlled: ["selectedIds", "selected"],
+      : { selectedIds: options.selectedIds, selected: namesOf(options.secrets, options.selectedIds) }),
+  }),
+  controlled: ["selectedIds", "selected", "statuses"],
   api: (context) => {
     const change = createChange(context)
     const secrets = () => context.options().secrets ?? []
