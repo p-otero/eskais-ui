@@ -1,6 +1,6 @@
 "use client"
 
-import { ResourceFormMode, type AnyResource, type Nav, type NavRouteBuilder } from "@eskais/app-sdk"
+import { RelationKind, ResourceFormMode, type AnyResource, type Nav, type NavRouteBuilder } from "@eskais/app-sdk"
 import { resourceDetailKey, useDataLayer } from "@eskais/app-sdk/react"
 import type { QueryClient } from "@tanstack/react-query"
 import { createRoute, useParams, type AnyRoute } from "@tanstack/react-router"
@@ -99,8 +99,9 @@ const resourceRoute = {
 }
 
 /**
- * A resource's four code-based routes under `parent`, with real paths: `/customers`, `/customers/new`,
- * `/customers/$id` and `/customers/$id/edit` (the segments come from the resource's `routes`).
+ * A resource's code-based routes under `parent`, with real paths: `/customers`, `/customers/new`,
+ * `/customers/$id` and `/customers/$id/edit` (the segments come from the resource's `routes`), and a record's tab
+ * for each `hasMany` it shows as one, `/customers/$id/orders`.
  */
 function resourceRoutes(resource: AnyResource, options: ResourceRouteOptions & { parent: AnyRoute }): AnyRoute[] {
   const { base, create, edit } = resource.routes
@@ -110,6 +111,11 @@ function resourceRoutes(resource: AnyResource, options: ResourceRouteOptions & {
     createRoute({ getParentRoute, path: `/${base}/${create}`, ...resourceRoute.create(resource) }),
     createRoute({ getParentRoute, path: `/${base}/$id`, ...resourceRoute.detail(resource, options) }),
     createRoute({ getParentRoute, path: `/${base}/$id/${edit}`, ...resourceRoute.edit(resource, options) }),
+    ...Object.entries(resource.relations).flatMap(([name, relation]) =>
+      relation.kind === RelationKind.hasMany
+        ? [createRoute({ getParentRoute, path: `/${base}/$id/${name}`, ...resourceRoute.detail(resource, options) })]
+        : [],
+    ),
   ]
 }
 
