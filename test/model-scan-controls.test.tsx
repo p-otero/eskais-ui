@@ -7,7 +7,12 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 import { ModelScan, type ModelScanProps } from "@/components/ui/model-scan"
 import { landmarkHull, personCells, personMask, sampleMask, type ModelScanMask } from "@/components/ui/model-scan-mask"
 import { pointGroups, poseEdges } from "@/components/ui/model-scan-points"
-import { ModelViewer, useModelViewerControls, type ModelViewerHandle } from "@/components/ui/model-viewer"
+import {
+  ModelViewer,
+  preloadModelViewer,
+  useModelViewerControls,
+  type ModelViewerHandle,
+} from "@/components/ui/model-viewer"
 
 import { axeViolations } from "./axe"
 import { fakeIntro } from "./fixtures/model/fake-intro"
@@ -17,8 +22,11 @@ vi.mock("@/components/ui/model-scan-intro", () => import("./fixtures/model/fake-
 
 const agent = createAgent()
 
-beforeAll(() => {
+// Spec: the viewer imports its scene and ModelScan its intro on first use; a cold import can outlast a tick, and a
+// render that suspends on one keeps the last stage on screen. Load both before any test renders.
+beforeAll(async () => {
   HTMLCanvasElement.prototype.getContext = (() => ({ getExtension: () => null })) as never
+  await Promise.all([preloadModelViewer(), import("@/components/ui/model-scan-intro")])
 })
 
 afterEach(() => {
@@ -107,11 +115,26 @@ describe("controls", () => {
     const user = userEvent.setup()
     const onStart = vi.fn()
     const onStyleChange = vi.fn()
-    render(<Scan onStart={onStart} styles={styles} selectedStyle="soft" onStyleChange={onStyleChange} />)
+    function Styled() {
+      const [style, setStyle] = useState("soft")
+      return (
+        <Scan
+          onStart={onStart}
+          styles={styles}
+          selectedStyle={style}
+          onStyleChange={(next, details) => {
+            setStyle(next)
+            onStyleChange(next, details)
+          }}
+        />
+      )
+    }
+    render(<Styled />)
     await tick()
     const picker = screen.getByRole("radiogroup", { name: "Style" })
     await user.click(within(picker).getByRole("radio", { name: "Cel outline" }))
     expect(onStyleChange).toHaveBeenCalledWith("cel", expect.objectContaining({ reason: expect.any(String) as string }))
+    expect(within(picker).getByRole("radio", { name: "Cel outline" }).getAttribute("aria-checked")).toBe("true")
     await user.click(screen.getByRole("button", { name: "Make 3D" }))
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ reason: "trigger-press" }))
     expect(await axeViolations(document.body)).toEqual([])

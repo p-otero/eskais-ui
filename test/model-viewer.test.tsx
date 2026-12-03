@@ -5,7 +5,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 
-import { ModelViewer, type ModelViewerProps } from "@/components/ui/model-viewer"
+import { ModelViewer, preloadModelViewer, type ModelViewerProps } from "@/components/ui/model-viewer"
 import { modelViewer } from "@/components/ui/model-viewer-primitive"
 
 import { axeViolations } from "./axe"
@@ -16,8 +16,10 @@ vi.mock("@/components/ui/model-viewer-scene", () => import("./fixtures/model/fak
 const agent = createAgent()
 
 // Workaround: jsdom has no WebGL: report a context so the viewer takes its WebGL path, with the scene stubbed out.
-beforeAll(() => {
+// Spec: the viewer imports its scene on first use, and a cold import can outlast a tick: load it before any test renders.
+beforeAll(async () => {
   HTMLCanvasElement.prototype.getContext = (() => ({ getExtension: () => null })) as never
+  await preloadModelViewer()
 })
 
 function setReducedMotion(reduced: boolean) {
