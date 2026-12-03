@@ -77,6 +77,7 @@ export function relationTools<T>({ relations, properties, introspect }: Relation
       readOnly: isFunction(readOnly) ? readOnly : readOnly === true || property?.readOnly === true ? always : never,
       hidden: isFunction(hidden) ? hidden : hidden === true ? always : never,
       colSpan: field.colSpan ?? 1,
+      ...(property?.type === undefined ? {} : { valueType: property.type }),
       ...(field.description === undefined ? {} : { description: field.description }),
       ...(field.placeholder === undefined ? {} : { placeholder: field.placeholder }),
       ...(group

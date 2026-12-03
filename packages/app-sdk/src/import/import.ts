@@ -99,6 +99,7 @@ function convert<T>(field: ResolvedField<T>, text: string): unknown {
       .filter((entry) => entry !== "")
   const numeric =
     field.valueType === JsonType.number ||
+    (field.kind === FieldKind.resource && /^-?\d+$/u.test(value)) ||
     field.valueType === JsonType.integer ||
     field.kind === FieldKind.number ||
     field.kind === FieldKind.currency

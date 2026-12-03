@@ -7,7 +7,6 @@ import {
   ColumnKind,
   RelationKind,
   ResourceAction,
-  RowsMode,
   ServiceErrorKind,
   TargetKind,
   type AnyResource,
@@ -122,7 +121,7 @@ function ResourceDetail<T, Id, F>({
   }
   const cell = (column: ResolvedColumn<T>) => renderCell(column, row, { labels, locale, now, link, canRead })
   const relatedTabs: DetailTab<T>[] = Object.entries(resource.relations).flatMap(([name, relation]) => {
-    if (relation.kind !== RelationKind.hasMany || relation.mode === RowsMode.inline) return []
+    if (relation.kind !== RelationKind.hasMany) return []
     const related = relation.target()
     if (!canRead(related)) return []
     return [relatedTab<T>(name, relation.label ?? related.label(2), related, relation.foreignKey, id)]

@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import { ListItem } from "@/components/ui/list-item"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import { filterSchemaOf, useResourceSource, viewPageController } from "@/components/ui/resource-kit"
+import { filterSchemaOf, useCanRead, useResourceSource, viewPageController } from "@/components/ui/resource-kit"
 import { ServerList } from "@/components/ui/server-list"
 import { useNow } from "@/components/ui/use-now"
 
@@ -45,17 +45,22 @@ function ResourceList<T, Id, F>({
   const { view, snapshot } = useView(resource, viewProp)
   const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
   const fixed = useMemo(() => ({ ...view.options.baseFilter, ...scopeFilter, ...filter }), [view, scopeFilter, filter])
-  const source = useResourceSource(resource, fixed)
+  const columns = resource.columns()
+  const source = useResourceSource(
+    resource,
+    fixed,
+    columns.flatMap((column) => (column.mobile === undefined || column.mobile === false ? [] : [column.key])),
+  )
+  const canRead = useCanRead()
   const schema = useMemo(() => filterSchemaOf(resource, labels, session), [resource, labels, session])
   const [controller] = useState(() => viewPageController(view, source))
   const now = useNow()
-  const columns = resource.columns()
   const other = resource.label(2)
   const open =
     onItemOpen ?? (router ? (row: T) => router.navigate(resource.paths.detail(resource.idOf(row))) : undefined)
   const slot = (row: T, name: MobileSlot) => {
     const column = columns.find((entry) => entry.mobile === name)
-    return column ? renderCell(column, row, { labels, locale, now }) : undefined
+    return column ? renderCell(column, row, { labels, locale, now, canRead }) : undefined
   }
   const status = (row: T) => {
     const column = columns.find((entry) => entry.kind === ColumnKind.status)

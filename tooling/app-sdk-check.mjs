@@ -41,10 +41,10 @@ await withShowcase(async (page) => {
   const violations = await axe(page)
   check("axe finds nothing on the list", violations.length === 0, violations.join(", "))
 
-  await open(page, "#/customers?status=blocked")
+  await open(page, "#/customers?status=bloqueado")
   const onlyBlocked = async () => {
     const statuses = await table.locator("[data-slot=status-pill]").allTextContents()
-    return statuses.length > 0 && statuses.every((text) => text === "blocked")
+    return statuses.length > 0 && statuses.every((text) => text === "bloqueado")
   }
   let filtered = false
   for (let attempt = 0; attempt < 50 && !filtered; attempt++) {
