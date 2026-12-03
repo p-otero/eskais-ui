@@ -91,6 +91,7 @@ const pages: Record<string, Page> = {
   "dashboard-grid": () => import("./sections/layout-blocks/dashboard-grid").then((module) => module.DashboardGridDemo),
   "settings-page": () => import("./sections/layout-blocks/settings-page").then((module) => module.SettingsPageDemo),
   "settings-page-check": () => import("./checks/settings-page-check").then((module) => module.SettingsPageCheck),
+  backoffice: () => import("./backoffice/backoffice").then((module) => module.BackofficeDemo),
   "shell-block": () => import("./shell/shell-block-demo").then((module) => module.ShellBlockDemo),
   "auth-page": () => import("./sections/auth/auth-page").then((module) => module.AuthPageDemo),
   "account-menu": () => import("./sections/auth/account-menu").then((module) => module.AccountMenuDemo),

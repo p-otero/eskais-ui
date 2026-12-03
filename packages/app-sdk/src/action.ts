@@ -2,7 +2,7 @@ import { assumeType } from "./assume.ts"
 import { ActionScope, ActionTargetKind, Concurrency, ServiceErrorKind } from "./constants.ts"
 import type { CallContext } from "./contracts.ts"
 import { ServiceFailure, serviceError, type ServiceError } from "./errors.ts"
-import { isFunction, isString } from "./guards.ts"
+import { isFunction, isRecord, isString } from "./guards.ts"
 import { firstRefusal, toAllowed, type Allowed, type Refusal } from "./refusal.ts"
 import type { AnyResource, ToneName } from "./resource.ts"
 import { isValidationFailure, issuePath, validate, type StandardSchema } from "./schema.ts"
@@ -179,6 +179,16 @@ export function defineAction<T = unknown, I = void, R = unknown>(options: Action
     },
     rowsOf,
   }
+}
+
+/** Whether a value is an action from `defineAction`. */
+export function isAction(value: unknown): value is AnyAction {
+  return isRecord(value) && isString(value.id) && isFunction(value.execute) && Array.isArray(value.scopes)
+}
+
+/** A resource's own actions, as `defineAction` made them. */
+export function actionsOf(resource: { actions(): readonly unknown[] }): AnyAction[] {
+  return resource.actions().filter(isAction)
 }
 
 /** A success or failure text: the option's string, its function's answer, or nothing. */

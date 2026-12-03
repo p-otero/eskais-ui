@@ -123,7 +123,8 @@ export type ResourceOptions<T, Id, F> = {
   searchable?: boolean
   defaultSort?: readonly SortSpec[]
   can?: (action: ResourceAction, row?: T) => boolean | Refusal
-  actions?: readonly unknown[]
+  /** Its own actions, in its rows, records and routes; a function when they refer back to the resource. */
+  actions?: readonly unknown[] | (() => readonly unknown[])
   routes?: ResourceRoutes<Id>
   /** How long data counts as fresh, in ms. Default 30 000. */
   staleTime?: number
@@ -235,6 +236,7 @@ export type Resource<T, Id = string, F = Record<string, unknown>> = {
   }
   /** Which screen a pathname shows: `/customers/new` → create, `/customers/7/edit` → edit 7. */
   match(pathname: string): ResourceMatch | undefined
-  readonly actions: readonly unknown[]
+  /** Its own actions (`defineAction`), as declared. */
+  actions(): readonly unknown[]
   readonly audit: ResourceAudit<T> | undefined
 }

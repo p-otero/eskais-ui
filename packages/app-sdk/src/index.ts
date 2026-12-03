@@ -112,7 +112,9 @@ export {
   type ToneName,
 } from "./resource.ts"
 export {
+  actionsOf,
   defineAction,
+  isAction,
   messageOf,
   type Action,
   type ActionConfirm,

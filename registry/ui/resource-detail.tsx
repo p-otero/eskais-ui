@@ -3,6 +3,7 @@
 import {
   ActionScope,
   ActionTargetKind,
+  actionsOf,
   ColumnKind,
   ResourceAction,
   ServiceErrorKind,
@@ -28,7 +29,6 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 import { useNow } from "@/components/ui/use-now"
 
-const noActions: readonly AnyAction[] = []
 const noTabs: readonly never[] = []
 
 type DetailSection = { id: string; title?: string; fields: readonly string[] }
@@ -58,7 +58,7 @@ type ResourceDetailProps<T, Id, F> = {
 function ResourceDetail<T, Id, F>({
   resource,
   id,
-  actions = noActions,
+  actions: actionsProp,
   sections,
   tabs = noTabs,
   onEdit,
@@ -68,6 +68,7 @@ function ResourceDetail<T, Id, F>({
 }: ResourceDetailProps<T, Id, F>) {
   const { labels, locale, session, router } = useDataLayer()
   const record = useResource(resource, id)
+  const actions = actionsProp ?? actionsOf(resource)
   const mutations = useResourceMutations(resource)
   const now = useNow()
   const one = resource.label(1)
