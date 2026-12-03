@@ -204,7 +204,7 @@ function Sidebar({
       }}
       className={cn(
         surfaceClassName,
-        // oxlint-disable-next-line shadcn/no-arbitrary-values -- transitions only the properties that move; transition-all also eased every colour and shadow change
+        // oxlint-disable-next-line shadcn/no-arbitrary-values, eskais/no-layout-transition -- the rail narrows on a press, and the main column follows it by design
         "h-full w-(--sidebar-width) shrink-0 overflow-hidden border-e bg-muted/(--glass-opacity) p-items backdrop-surface transition-[width] duration-panel ease-standard data-collapsed:w-(--sidebar-rail-width) motion-reduce:transition-none",
         collapse === "hide" &&
           "data-collapsed:invisible data-collapsed:w-0 data-collapsed:border-e-0 data-collapsed:px-0",

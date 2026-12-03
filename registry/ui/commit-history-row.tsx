@@ -247,7 +247,7 @@ const lineIndent = "ps-[calc(var(--commit-lane)*var(--indent)+var(--gap-inline))
 const detailsIndent = "ps-[calc(var(--commit-lane)*var(--indent-below)+var(--gap-inline))]"
 // oxlint-disable-next-line shadcn/no-arbitrary-values -- the details' height animates as a grid row, 0fr to 1fr
 const detailsRows = "grid-rows-[0fr] data-open:grid-rows-[1fr] data-open:starting:grid-rows-[0fr]"
-// oxlint-disable-next-line shadcn/no-arbitrary-values -- grid-template-rows isn't in the transition utilities
+// oxlint-disable-next-line shadcn/no-arbitrary-values, eskais/no-layout-transition -- the details open on a press, moving the rows below by design; grid-template-rows isn't in the transition utilities
 const detailsTransition = "transition-[grid-template-rows]"
 const focusModeQuietRow =
   "group-data-focus-mode/history:not-data-details-open:not-data-selected:not-hover:not-focus-within:text-muted-foreground"
