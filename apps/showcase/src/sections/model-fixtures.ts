@@ -17,8 +17,7 @@ const character = { soft: softUrl, cel: celUrl }
 const photo = { src: photoUrl, width: 540, height: 960 }
 const characterFace = { center: [0, 0.84, 0.04] as [number, number, number], radius: 0.16 }
 
-const restyle = async (scene: Object3D) =>
-  (await import("eskais-character/three")).styleCharacter(scene)
+const restyle = async (scene: Object3D) => (await import("eskais-character/three")).styleCharacter(scene)
 
 const characterStyles = [
   { value: "soft", label: "Soft toon" },

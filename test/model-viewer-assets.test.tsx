@@ -161,32 +161,32 @@ function hookHandle() {
   return { handle: { api, get: () => ({}), subscribe: () => () => {} } as unknown as ModelViewerHandle, api }
 }
 
-describe("clips at rest", () => {
-  const upperArm = (scene: Object3D) => scene.getObjectByName("upperarm01R")?.quaternion.toArray() ?? []
+const upperArm = (scene: Object3D) => scene.getObjectByName("upperarm01R")?.quaternion.toArray() ?? []
 
-  async function pausedRig() {
-    const model = await loadCharacter()
-    const state = { yaw: 0, pitch: 0, zoom: 1, turn: 0, motion: "jump", reducedMotion: false, dragging: false }
-    const clip = { name: "wave", playing: false }
-    const handle = {
-      get: () => ({ ...state, status: "ready" }),
-      api: { currentClip: () => clip.name, isPlaying: () => clip.playing, spin() {} },
-    } as unknown as ModelViewerHandle
-    const rig = createModelRig(model)
-    const input = {
-      handle,
-      camera: new PerspectiveCamera(),
-      framing: "full" as const,
-      loop: true,
-      speed: 1,
-      autoRotate: 0,
-    }
-    const frames = (count: number) => {
-      for (let i = 0; i < count; i += 1) rig.update(1 / 60, input)
-    }
-    return { model, clip, frames }
+async function pausedRig() {
+  const model = await loadCharacter()
+  const state = { yaw: 0, pitch: 0, zoom: 1, turn: 0, motion: "jump", reducedMotion: false, dragging: false }
+  const clip = { name: "wave", playing: false }
+  const handle = {
+    get: () => ({ ...state, status: "ready" }),
+    api: { currentClip: () => clip.name, isPlaying: () => clip.playing, spin() {} },
+  } as unknown as ModelViewerHandle
+  const rig = createModelRig(model)
+  const input = {
+    handle,
+    camera: new PerspectiveCamera(),
+    framing: "full" as const,
+    loop: true,
+    speed: 1,
+    autoRotate: 0,
   }
+  const frames = (count: number) => {
+    for (let i = 0; i < count; i += 1) rig.update(1 / 60, input)
+  }
+  return { model, clip, frames }
+}
 
+describe("clips at rest", () => {
   test("paused, a clip shows its first frame, never the A-pose; both clips start on the same stance", async () => {
     const { model, clip, frames } = await pausedRig()
     const rest = upperArm(model.scene)
