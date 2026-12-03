@@ -234,7 +234,12 @@ function returnFocusToMessage(node: HTMLElement | null) {
 function RetryButton({ label, onRetry }: { label: string; onRetry: () => Promise<unknown> }) {
   return (
     <span ref={returnFocusToMessage} className="contents">
-      <Button variant="outline" size="sm" data-slot="conversation-message-retry" onClick={onRetry}>
+      <Button
+        variant="outline"
+        size="sm"
+        render={(part) => <button {...part} data-slot="conversation-message-retry" />}
+        onClick={onRetry}
+      >
         <RotateCcwIcon />
         {label}
       </Button>
