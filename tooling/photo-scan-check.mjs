@@ -1,6 +1,6 @@
 /* oxlint-disable no-await-in-loop -- each case is driven step by step on its own page */
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -45,7 +45,14 @@ async function localCopy({ url, sha256 }) {
 const typeOf = (url) =>
   url.endsWith(".wasm") ? "application/wasm" : url.endsWith(".js") ? "text/javascript" : "application/octet-stream"
 
-const engineFile = /eskais-character|worker-|\.bin$|\.task$|\.wasm$/
+const assets = join(repo, "apps/site/dist/assets")
+const engineChunks = readdirSync(assets).filter(
+  (file) => file.endsWith(".js") && readFileSync(join(assets, file), "utf8").includes("eskais-character-scan"),
+)
+if (engineChunks.length === 0) throw new Error("No chunk of the site starts the engine's worker: build the site first.")
+const engineFile = {
+  test: (url) => engineChunks.some((file) => url.endsWith(`/${file}`)) || /worker-|\.bin$|\.task$|\.wasm$/.test(url),
+}
 
 const countUrls = () => {
   globalThis.liveUrls = new Set()
