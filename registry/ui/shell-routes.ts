@@ -34,6 +34,8 @@ type ShellRoute = {
   main?: ShellMain
   /** More words the palette matches, like synonyms. */
   keywords?: readonly string[]
+  /** Keys shown beside it in the palette, like `"g c"`; the Shell doesn't bind them. */
+  shortcut?: string
   /** A short count or mark beside the label, like 3. It joins the link's name. */
   badge?: ReactNode
 }

@@ -255,6 +255,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     icon: options.icon,
     staleTime: options.staleTime ?? 30_000,
     exportLimit: options.exportLimit ?? 10_000,
+    shortcuts: options.shortcuts ?? {},
     searchable: options.searchable ?? true,
     softDelete,
     defaultSort: options.defaultSort ?? [],

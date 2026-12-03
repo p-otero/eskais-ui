@@ -10334,7 +10334,8 @@
         "@eskais/scroll-area",
         "@eskais/sidebar",
         "@eskais/skip-link",
-        "@eskais/topbar"
+        "@eskais/topbar",
+        "@eskais/shortcuts"
       ],
       "files": [
         {
@@ -11337,7 +11338,8 @@
         "@eskais/status-pill",
         "@eskais/relative-time",
         "@eskais/avatar",
-        "@eskais/link"
+        "@eskais/link",
+        "@eskais/shortcuts"
       ],
       "files": [
         {
@@ -11354,6 +11356,10 @@
         },
         {
           "path": "registry/ui/resource-agent.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-app-shortcut.ts",
           "type": "registry:ui"
         }
       ]

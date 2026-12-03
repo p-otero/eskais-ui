@@ -12,6 +12,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
@@ -27,6 +28,8 @@ type ResourceRowActionsProps<T, Id, F> = {
   onOpen?: (row: T) => void
   onEdit?: (row: T) => void
 }
+
+const singleStep = (keys: string | undefined) => (keys === undefined || /\s/u.test(keys.trim()) ? undefined : keys)
 
 const openValue = "$open"
 const editValue = "$edit"
@@ -80,9 +83,11 @@ function ResourceRowActions<T, Id, F>({
             <DropdownMenuItem
               key={action.id}
               value={action.id}
+              shortcut={singleStep(action.options.shortcut)}
               disabled={reasonOf(action.check(target, session, labels.notAllowed)) !== undefined}
             >
               {action.label}
+              {singleStep(action.options.shortcut) === undefined ? null : <DropdownMenuShortcut />}
             </DropdownMenuItem>
           ))}
           {canRemove === undefined ? (

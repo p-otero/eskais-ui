@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, type ComponentProps, type ComponentType, type ReactNode } from "react"
 
-import { NavCommandGroups, useNavCommand } from "@/components/ui/nav-command"
+import { NavCommandGroups, NavShortcuts, useNavCommand } from "@/components/ui/nav-command"
 import { navAgent, type NavHandle, type NavPage } from "@/components/ui/nav-primitive"
 import type { AnyAction } from "@/components/ui/resource-actions"
 import { reasonOf } from "@/components/ui/resource-kit"
@@ -106,6 +106,7 @@ function NavShell<Route>({
     ...(isIcon(item.icon) ? { icon: item.icon } : {}),
     ...(item.mobile === undefined ? {} : { mobile: item.mobile }),
     ...(item.keywords ? { keywords: item.keywords } : {}),
+    ...(item.shortcut === undefined ? {} : { shortcut: item.shortcut }),
     ...(item.placements ? { placements: item.placements.filter(isPlacement) } : {}),
     ...(item.badge === undefined ? {} : { badge: <CountBadge badge={item.badge} locale={locale} /> }),
   })
@@ -164,6 +165,7 @@ function NavShell<Route>({
       <NavRoot handle={handle} aria-label={text.pages} data-slot="nav-agent" className="sr-only" />
       {children}
       {command.dialogs}
+      <NavShortcuts nav={nav} actions={commands} run={command.run} />
     </Shell>
   )
 }

@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  appShortcuts,
   ActionScope,
   actionsOf,
   defineView,
@@ -19,6 +20,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { useShortcutOwner } from "@/components/ui/use-app-shortcut"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import type { AnyAction } from "@/components/ui/resource-actions"
@@ -48,6 +50,11 @@ type ResourcePageProps<T, Id, F> = {
 }
 
 const narrowQuery = "(width <= 47.5rem)"
+
+function ShortcutOwner({ keys, id }: { keys: string | undefined; id: string }) {
+  useShortcutOwner(keys, { id, tracker: appShortcuts })
+  return null
+}
 
 function subscribeNarrow(notify: () => void) {
   if (typeof matchMedia !== "function") return () => {}
@@ -160,14 +167,19 @@ function ResourcePage<T, Id, F>({
   const pageForms = form === ResourceFormMode.page
   const createButton =
     form === false || !canCreate ? null : pageForms || !router ? (
-      <Button onClick={() => (router ? router.navigate(resource.paths.create()) : setCreating(true))}>
+      <Button
+        shortcut={resource.shortcuts.create}
+        onClick={() => (router ? router.navigate(resource.paths.create()) : setCreating(true))}
+      >
         <PlusIcon />
         {labels.create(resource.label(1))}
+        <ShortcutOwner keys={resource.shortcuts.create} id={`${resource.key}.create`} />
       </Button>
     ) : (
-      <Button onClick={() => setCreating(true)}>
+      <Button shortcut={resource.shortcuts.create} onClick={() => setCreating(true)}>
         <PlusIcon />
         {labels.create(resource.label(1))}
+        <ShortcutOwner keys={resource.shortcuts.create} id={`${resource.key}.create`} />
       </Button>
     )
   const editRow =

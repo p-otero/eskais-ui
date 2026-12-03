@@ -122,6 +122,7 @@ export {
   type ResourceMatch,
   type ResourceOptions,
   type ResourceRoutes,
+  type ResourceShortcuts,
   type ToneName,
 } from "./resource/resource.ts"
 export {
@@ -181,3 +182,13 @@ export {
   type SpringPage,
   type SpringServiceOptions,
 } from "./services/spring-service.ts"
+export {
+  appShortcuts,
+  createShortcutRegistry,
+  normalizeShortcut,
+  shortcutConflicts,
+  warnShortcutConflict,
+  type ShortcutConflict,
+  type ShortcutEntry,
+  type ShortcutRegistry,
+} from "./navigation/shortcuts.ts"

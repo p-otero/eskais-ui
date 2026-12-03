@@ -82,6 +82,8 @@ export type FilterDef<F> = {
   default?: F[keyof F]
 }
 
+export type ResourceShortcuts = { list?: string; create?: string }
+
 export type ResourceLabel = { one: string; other: string } | ((count: number) => string)
 
 export type ResourceRoutes<Id> = {
@@ -129,6 +131,8 @@ export type ResourceOptions<T, Id, F> = {
   search?: false | { to?: (row: T) => string }
   /** The most rows a browser export reads. Default 10 000. */
   exportLimit?: number
+  /** Keys that go to the list (`navItem` uses it, `"g c"`) and open a new record on its page (`"n"`). */
+  shortcuts?: ResourceShortcuts
   labels?: ResourceLabels
   /** Reads the schema's properties; Zod 4 by default. */
   introspect?: Introspect
@@ -192,6 +196,7 @@ export type Resource<T, Id = string, F = Record<string, unknown>> = {
   readonly icon: unknown
   readonly staleTime: number
   readonly exportLimit: number
+  readonly shortcuts: ResourceShortcuts
   readonly searchable: boolean
   readonly softDelete: boolean
   readonly defaultSort: readonly SortSpec[]
