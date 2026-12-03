@@ -195,14 +195,23 @@ async function checkHydration(browser, origin) {
     for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
       const page = await context.newPage()
       const errors = []
+      const loaded = []
       page.on("console", (message) => message.type() === "error" && errors.push(message.text()))
       page.on("pageerror", (error) => errors.push(error.message))
+      page.on("request", (request) => loaded.push(request.url()))
       const response = await page.goto(origin + path.slice(1))
       if (response.status() !== 200) fail(path, `status ${response.status()}`)
       await page.waitForLoadState("load")
       await page.waitForFunction(() => !document.querySelector("[data-prerendered], [data-slot=client-only]"))
       await page.waitForTimeout(250)
       for (const error of errors) fail(path, `console ${error}`)
+      // Security: the site sets no cookies, has no analytics and asks no third party; the photo scanner's models load
+      // only once a person starts a scan.
+      for (const url of loaded) {
+        if (!url.startsWith(origin) && !/^(data|blob):/.test(url)) fail(path, `asks ${url} on load`)
+        else if (/\.(bin|task|wasm)$|\/worker-[^/]*\.js$/.test(url)) fail(path, `loads the scanner's ${url} on load`)
+      }
+      if ((await context.cookies()).length > 0) fail(path, "sets a cookie")
       if (!(await page.locator("main h1").first().isVisible())) fail(path, "the h1 isn't visible once hydrated")
       await page.close()
     }

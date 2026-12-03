@@ -287,7 +287,7 @@ const metaDescriptions: Record<string, string> = {
   "model-viewer":
     "A React 3D model viewer for glTF and GLB: drag, wheel, pinch and keys, views, animation clips, morph weights and a poster.",
   "model-scan":
-    "A photo becoming a 3D character in React, driven by your engine's events: landmarks, a point cloud, a reveal and an orbit.",
+    "A photo becoming a 3D character in React, from your engine's events. Try it on your own photo, scanned in your browser and never uploaded.",
   attachments:
     "A React strip of image thumbnails and file chips: images open a lightbox, files open their link, and the rest fold into +N.",
   "file-input":
