@@ -98,8 +98,8 @@ function NavShell<Route>({
     const item = state.items.find((entry) => entry.id === id)
     return item ? [item] : []
   })
-  const route = (item: NavItem, group: string, id = item.id): ShellRoute => ({
-    id,
+  const route = (item: NavItem, group: string, id?: string): ShellRoute => ({
+    id: id ?? item.id,
     label: item.label,
     href: nav.router.href(item.to),
     group,
