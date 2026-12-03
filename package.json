@@ -42,7 +42,7 @@
     "typecheck": "tsc -b && tsc -p packages/app-sdk/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "registry:build": "bun tooling/sync-theme.ts && bun tooling/sync-mockup-version.ts && shadcn build",
+    "registry:build": "bun tooling/sync-theme.ts && bun tooling/sync-theme-utilities.ts && bun tooling/sync-mockup-version.ts && shadcn build",
     "version": "bun run registry:build && bun install --lockfile-only && git add packages/mockup/src/version.ts packages/mockup/package.json bun.lock public/r",
     "registry:validate": "shadcn registry validate",
     "test:browser": "bun run test:browser:checks && node tooling/perf/ci.mjs --dir=apps/showcase/dist",

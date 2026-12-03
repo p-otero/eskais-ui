@@ -5,6 +5,7 @@
   "ignorePatterns": [
     "public/r/**",
     "registry.json",
+    "registry/rules/eskais-theme-utilities.js",
     "bun.lock",
     ".agents/**",
     "skills-lock.json",

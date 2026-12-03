@@ -128,8 +128,8 @@ export default function Agents() {
         </li>
       </Ol>
       <P>
-        Every component page on this site has a <strong>Read the preview as an agent</strong> button that runs a real
-        snapshot of its example. The landing page lets an agent archive a workspace while you approve.
+        Every component page on this site has a <strong>Read as agent</strong> button that runs a real snapshot of its
+        example. The landing page lets an agent archive a workspace while you approve.
       </P>
 
       <H2 id="bridge">Create one bridge</H2>

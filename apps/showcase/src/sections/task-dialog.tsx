@@ -63,16 +63,16 @@ function TaskDialogSection() {
     >
       <div className="flex flex-wrap gap-items">
         <Button variant="outline" onClick={() => setOpen({ id: "T-121" })}>
-          Task with a branch
+          With branch
         </Button>
         <Button variant="outline" onClick={() => setOpen({ id: "T-121", changes: true })}>
-          Task with changes open
+          Changes open
         </Button>
         <Button variant="outline" onClick={() => setOpen({ id: "T-121", acceptance: true })}>
-          Task with acceptance open
+          Acceptance open
         </Button>
         <Button variant="outline" onClick={() => setOpen({ id: "T-126" })}>
-          Task without a branch
+          Without branch
         </Button>
       </div>
       <p className="text-sm text-muted-foreground" aria-live="polite">

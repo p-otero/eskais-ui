@@ -230,7 +230,7 @@ function AgentPanel() {
           ])
         }
       >
-        Agent: search for atlas
+        Search atlas
       </Button>
       <Button
         variant="secondary"

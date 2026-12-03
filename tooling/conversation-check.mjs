@@ -45,7 +45,7 @@ async function thread(page) {
   await open(page)
   check("the thread opens at its newest message", (await gap(page)) <= 1, `${await gap(page)}px from the end`)
 
-  await page.getByRole("button", { name: "Let the agent work" }).click()
+  await page.getByRole("button", { name: "Run agent" }).click()
   await page.waitForFunction(() => document.querySelector("[data-slot=conversation-message][aria-busy=true]") !== null)
   const gaps = await log(page).evaluate(
     (el) =>
@@ -70,7 +70,7 @@ async function thread(page) {
   await scrollUp(page)
   const before = await top(page)
   check("scrolling up shows Jump to latest", (await pill(page).textContent())?.includes("Jump to latest") === true)
-  await page.getByRole("button", { name: "Let the agent work" }).click()
+  await page.getByRole("button", { name: "Run agent" }).click()
   await untilStreamed(page)
   await page.waitForTimeout(150)
   check(
@@ -102,7 +102,7 @@ async function reducedMotion(page) {
 async function activity(page) {
   await open(page)
   const activityLog = page.getByRole("group", { name: "Activity" })
-  await page.getByRole("button", { name: "Let the agent work" }).click()
+  await page.getByRole("button", { name: "Run agent" }).click()
   await activityLog.getByRole("button", { name: /Agent moved T-014 to review/ }).waitFor()
   check(
     "the agent's move is recorded as the agent's",

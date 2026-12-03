@@ -38,7 +38,7 @@ function AgentPanel({ preview }: { preview: RefObject<HTMLElement | null> }) {
             if (preview.current) setEntries(previewSnapshot(preview.current))
           }}
         >
-          Read the preview as an agent
+          Read as agent
         </Button>
         <p className="text-body-sm text-muted-foreground" aria-live="polite">
           {entries === undefined

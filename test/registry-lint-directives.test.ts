@@ -104,7 +104,9 @@ function installLikeShadcn() {
   }
   symlinkSync(resolve("node_modules"), join(consumer, "node_modules"), "junction")
   copyFileSync(presetPath, join(consumer, "eskais-ui.oxlintrc.json"))
-  copyFileSync("registry/rules/eskais-oxlint-plugin.js", join(consumer, "eskais-oxlint-plugin.js"))
+  for (const file of ["eskais-oxlint-plugin.js", "eskais-action-rules.js", "eskais-theme-utilities.js"]) {
+    copyFileSync(`registry/rules/${file}`, join(consumer, file))
+  }
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ type: "module" }))
   writeFileSync(
     join(consumer, "components.json"),
