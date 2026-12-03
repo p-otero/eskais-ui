@@ -9,6 +9,7 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 import { ModelScan, type ModelScanProps } from "@/components/ui/model-scan"
 import { pointGroups, pointsAspect } from "@/components/ui/model-scan-points"
 import { modelScan } from "@/components/ui/model-scan-primitive"
+import { preloadModelViewer } from "@/components/ui/model-viewer"
 import { modelViewerLabels } from "@/components/ui/model-viewer-labels"
 import { readAnnouncements } from "@/lib/test-utils"
 
@@ -42,8 +43,11 @@ vi.mock("@/components/ui/model-scan-intro", () => import("./fixtures/model/fake-
 
 const agent = createAgent()
 
-beforeAll(() => {
+// Spec: the viewer imports its scene and ModelScan its intro on first use; a cold import can outlast a tick, and a
+// render that suspends on one keeps the last stage on screen. Load both before any test renders.
+beforeAll(async () => {
   HTMLCanvasElement.prototype.getContext = (() => ({ getExtension: () => null })) as never
+  await Promise.all([preloadModelViewer(), import("@/components/ui/model-scan-intro")])
 })
 
 afterEach(() => {
