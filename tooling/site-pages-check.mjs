@@ -283,6 +283,7 @@ const painted = (page) =>
       hydrated: document.querySelector("[data-prerendered]") === null,
       scheme: document.documentElement.dataset.colorScheme,
       theme: document.documentElement.dataset.theme ?? "default",
+      density: document.documentElement.dataset.density ?? "default",
       background: `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`,
       color: document.querySelector(
         `meta[name=theme-color][media*=${document.documentElement.classList.contains("dark") ? "dark" : "light"}]`,
@@ -296,6 +297,7 @@ async function checkFirstPaint(browser, origin) {
     [{}, "dark", true],
     [{ "eskais-site-scheme": "dark", "eskais-site-theme": "glass" }, "light", true],
     [{ "eskais-site-scheme": "light" }, "dark", false],
+    [{ "eskais-site-density": "compact" }, "light", false],
   ]) {
     const context = await browser.newContext({ colorScheme: system })
     await context.addInitScript((values) => {
@@ -309,11 +311,50 @@ async function checkFirstPaint(browser, origin) {
     if (first.hydrated) fail(scope, "measured after hydration")
     if (first.scheme !== (saved["eskais-site-scheme"] ?? "system")) fail(scope, `scheme ${first.scheme}`)
     if (first.theme !== (saved["eskais-site-theme"] ?? "default")) fail(scope, `theme ${first.theme}`)
+    if (first.density !== (saved["eskais-site-density"] ?? "default")) fail(scope, `density ${first.density}`)
     if (first.background !== first.color) fail(scope, `background ${first.background}, theme-color ${first.color}`)
     if (dark !== (first.background !== "#ffffff")) fail(scope, `background ${first.background}`)
     await context.close()
   }
   console.log("first paint follows the saved and the system appearance")
+}
+
+const savedLayout = {
+  "eskais-site-density": "compact",
+  "eskais-site-radius": "sm",
+  "eskais-site-sidebar": "collapsed",
+}
+
+async function checkSavedLayout(browser, origin) {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    const scope = `saved compact layout at ${viewport.width}px`
+    const context = await browser.newContext({ viewport })
+    await context.addInitScript((values) => {
+      for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value)
+      globalThis.loadShifts = []
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (!entry.hadRecentInput) globalThis.loadShifts.push(entry.value)
+        }
+      }).observe({ type: "layout-shift", buffered: true })
+    }, savedLayout)
+    const page = await context.newPage()
+    await page.goto(`${origin}docs/components/data-table/`)
+    await page.waitForLoadState("networkidle")
+    await page.waitForTimeout(1000)
+    const { density, radius, shift } = await page.evaluate(() => ({
+      density: document.documentElement.dataset.density,
+      radius: document.documentElement.dataset.radius,
+      shift: globalThis.loadShifts.reduce((sum, value) => sum + value, 0),
+    }))
+    if (density !== "compact" || radius !== "sm") fail(scope, `density ${density}, radius ${radius}`)
+    if (shift > 0.01) fail(scope, `the page shifted by ${shift.toFixed(4)} while it loaded`)
+    await context.close()
+  }
+  console.log("a saved density, radius and sidebar don't move the prerendered page")
 }
 
 async function checkNavigation(browser, origin) {
@@ -363,6 +404,7 @@ await withSite(async ({ browser, origin }) => {
   await checkCheckedItem(browser, origin)
   await checkNotFound(browser, origin)
   await checkFirstPaint(browser, origin)
+  await checkSavedLayout(browser, origin)
   await checkNavigation(browser, origin)
   await checkHydration(browser, origin)
 })

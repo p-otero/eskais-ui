@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
+import { appearanceScript } from "../registry/lib/appearance-state"
 import { applyEarlyAppearance } from "../apps/site/src/early-appearance"
 import { storageKeys } from "../apps/site/src/appearance-settings"
 
@@ -24,6 +25,13 @@ window.matchMedia = ((media: string) => ({
 function shown() {
   const attributes = Object.fromEntries([...html.attributes].map(({ name, value }) => [name, value]))
   return { ...attributes, glass: document.getElementById("theme-editor-glass")?.textContent }
+}
+
+async function earlyHead() {
+  vi.resetModules()
+  const { appearance } = await import("../apps/site/src/appearance")
+  new Function(appearanceScript(appearance))()
+  applyEarlyAppearance()
 }
 
 async function applied() {
@@ -60,7 +68,7 @@ for (const dark of [false, true]) {
     for (const [axis, value] of Object.entries(saved)) {
       localStorage.setItem(storageKeys[axis as keyof typeof storageKeys], value)
     }
-    applyEarlyAppearance()
+    await earlyHead()
     const early = shown()
     reset()
     await applied()

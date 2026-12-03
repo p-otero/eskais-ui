@@ -19,7 +19,7 @@ function fill(shell: string, slot: string, content: string) {
   return parts.join(content)
 }
 
-async function earlyScript(root: string) {
+async function earlyScript(root: string, appearance: string) {
   const result = await build({
     configFile: false,
     root,
@@ -29,8 +29,10 @@ async function earlyScript(root: string) {
   })
   const [bundle] = Array.isArray(result) ? result : []
   const code = bundle?.output[0].code
-  if (!code || code.includes("</script")) throw new Error("The early appearance script can't be inlined")
-  return `<script>${code.trim()}</script>`
+  const inline = `${appearance};
+${code?.trim() ?? ""}`
+  if (!code || inline.includes("</script")) throw new Error("The early appearance script can't be inlined")
+  return `<script>${inline}</script>`
 }
 
 // Perf: every page shows both families above the fold; their Latin files keep the fallback off the first paint.
@@ -46,7 +48,7 @@ async function prerenderSite(root: string, outDir: string, serverDir: string) {
   const entry: ServerEntry = await import(pathToFileURL(join(serverDir, "entry-server.js")).href)
   const shell = readFileSync(join(outDir, "index.html"), "utf8")
   const manifest = readManifest(outDir)
-  const early = await earlyScript(root)
+  const early = await earlyScript(root, entry.appearanceHead())
   const fonts = fontPreloads(outDir)
   const write = (path: string, content: string) => {
     const file = join(outDir, path)

@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react"
+import type { ValueStorage } from "@ui-sdk/core"
 import { SearchIcon } from "lucide-react"
 
 import { ShellMainColumn } from "@/components/ui/shell-main"
@@ -116,6 +117,11 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
   labels?: Partial<ShellLabels>
   /** Remembers whether the sidebar is collapsed in localStorage under this key. */
   storageKey?: string
+  /**
+   * Where the sidebar's collapsed state is kept: a `createCookieStorage` made with the request's `Cookie` header renders
+   * it on the server, so the page doesn't change width after hydration. Wins over `storageKey`.
+   */
+  sidebarStorage?: ValueStorage
   defaultCollapsed?: boolean
   /**
    * The sidebar's state, from your own `useSidebarState()`, to read or toggle it outside the Shell. Then `storageKey`
@@ -185,6 +191,7 @@ function Shell<Route extends ShellRoute>({
   sidebarFooter,
   labels: overrides,
   storageKey,
+  sidebarStorage,
   defaultCollapsed,
   sidebar: sidebarState,
   sidebarShortcut,
@@ -214,7 +221,7 @@ function Shell<Route extends ShellRoute>({
     collapse: labels.collapseSidebar,
     expand: labels.expandSidebar,
   }
-  const ownSidebar = useSidebarState({ storageKey, defaultCollapsed })
+  const ownSidebar = useSidebarState({ storageKey, storage: sidebarStorage, defaultCollapsed })
   const sidebar = sidebarState ?? ownSidebar
   const [search] = useState(() => createCommandDialogController())
   const { sections, paletteSections, mobile, currentId } = useShellRoutes(routes, groups, currentHref)
