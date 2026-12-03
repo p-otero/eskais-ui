@@ -173,7 +173,7 @@ export {
 export { fieldsSchema, formSchemaOf, issueText } from "./resource/form-schema.ts"
 export { schemaFields } from "./resource/resource-schema.ts"
 export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions } from "./export/csv.ts"
-export { dataLabelsEn, dataLabelsEs, type DataLabels, type RowRange } from "./core/labels.ts"
+export { dataLabelsEn, dataLabelsEs, type DataLabels, type ImportCounts, type RowRange } from "./core/labels.ts"
 export { isOneOf, isRecord, valuesOf } from "./core/guards.ts"
 export {
   springFilter,
@@ -192,3 +192,17 @@ export {
   type ShortcutEntry,
   type ShortcutRegistry,
 } from "./navigation/shortcuts.ts"
+export { parseCsv, type CsvTable } from "./import/csv-parse.ts"
+export {
+  defineImport,
+  invalidRowsText,
+  type Import,
+  type ImportChunkResult,
+  type ImportIssue,
+  type ImportMapping,
+  type ImportOptions,
+  type ImportPreview,
+  type ImportRow,
+  type ImportRunOptions,
+  type ImportSummary,
+} from "./import/import.ts"

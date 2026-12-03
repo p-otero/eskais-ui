@@ -38,6 +38,7 @@ export function defineView<T, Id, F>(
     scope: scopes[0]?.id,
   }
   let snapshot: ViewSnapshot<F> = { state: initial, selection: { kind: SelectionKind.ids, ids: [] }, views: [] }
+  let saves = 0
   const listeners = new Set<() => void>()
   const emit = () => {
     for (const listener of listeners) listener()
@@ -247,7 +248,7 @@ export function defineView<T, Id, F>(
     async save(label, context, extra = {}) {
       const saved = await store.save(
         {
-          id: `${resource.key}-${Date.now().toString(36)}`,
+          id: `${resource.key}-${Date.now().toString(36)}${(saves++).toString(36)}`,
           label,
           resource: resource.key,
           state: savedState(),

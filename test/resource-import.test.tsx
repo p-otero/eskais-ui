@@ -1,0 +1,105 @@
+import { dataLabelsEs, defineImport, memoryRouter, type Session } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { QueryClient } from "@tanstack/react-query"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { createAgent } from "@ui-sdk/react/agent"
+import type { ReactNode } from "react"
+import { afterEach, describe, expect, test } from "vitest"
+
+import { ResourcePage } from "@/components/ui/resource-page"
+import { parseActionRefusal } from "@/lib/action-refusal"
+
+import { backoffice, CustomerStatus } from "./fixtures/backoffice"
+
+const agent = createAgent()
+
+afterEach(cleanup)
+
+function Layer({ children, session }: { children: ReactNode; session?: Session }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return (
+    <DataLayer client={client} router={memoryRouter("/customers")} session={session} labels={dataLabelsEs} locale="es">
+      {children}
+    </DataLayer>
+  )
+}
+
+function refOf(component: string) {
+  const entry = agent.snapshot().find((item) => item.component === component && !item.offPage)
+  if (!entry) throw new Error(`No ${component} on the page.`)
+  return entry.ref
+}
+
+const csv = [
+  "Nombre,E-mail,País,Estado",
+  "Atlas S.L.,hola@atlas.test,34,active",
+  "Bravo,no-es-email,33,active",
+  "Cielo,cielo@cielo.test,33,blocked",
+].join("\n")
+
+describe("ResourceImport", () => {
+  test("pairs the columns, previews the errors and creates the valid rows", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    const office = backoffice({ count: 2 })
+    const importer = defineImport(office.customers, { match: { "E-mail": "email", País: "countryId" } })
+    render(
+      <Layer session={office.session}>
+        <ResourcePage resource={office.customers} importer={importer} />
+      </Layer>,
+    )
+    await user.click(await screen.findByRole("button", { name: "Importar CSV" }))
+    const dialog = await screen.findByRole("dialog", { name: "Importar clientes" })
+    const input = dialog.querySelector<HTMLInputElement>('input[type="file"]')!
+    await user.upload(input, new File([csv], "clientes.csv", { type: "text/csv" }))
+    const email = await within(dialog).findByRole("combobox", { name: "Campo para E-mail" })
+    expect(email.textContent).toContain("Email")
+    await user.click(within(dialog).getByRole("button", { name: "Siguiente" }))
+    expect(await within(dialog).findByText("2 filas listas, 1 con errores")).toBeTruthy()
+    expect(within(dialog).getByRole("button", { name: "Descargar las filas con errores" })).toBeTruthy()
+    await user.click(within(dialog).getByRole("button", { name: "Importar 2 filas" }))
+    expect(await within(dialog).findByText("2 creadas, 0 actualizadas, 0 con error.")).toBeTruthy()
+    expect(office.customerService.rows().map((row) => row.name)).toEqual(
+      expect.arrayContaining(["Atlas S.L.", "Cielo"]),
+    )
+  })
+
+  test("agents import valid rows, and invalid ones fail with how many and which", async () => {
+    const office = backoffice({ count: 1 })
+    const importer = defineImport(office.customers)
+    render(
+      <Layer session={office.session}>
+        <ResourcePage resource={office.customers} importer={importer} />
+      </Layer>,
+    )
+    await screen.findByRole("heading", { name: "Clientes" })
+    const ref = refOf("resource-import")
+    const row = { name: "Delta", email: "hola@delta.test", countryId: 34, status: CustomerStatus.active }
+    const invalid = await agent.act({
+      steps: [{ ref, action: "import", args: [{ rows: [row, { ...row, email: "x" }, { name: "" }] }] }],
+    })
+    expect(invalid.ok).toBe(false)
+    expect(invalid.error?.message).toMatch(/import isn't valid: 2 rows aren't valid: row 2 \(email: .*\); row 3 \(/u)
+    expect(office.customerService.rows()).toHaveLength(1)
+    const done = await agent.act({ steps: [{ ref, action: "import", args: [{ rows: [row] }] }] })
+    expect(done.ok).toBe(true)
+    expect(office.customerService.rows().some((entry) => entry.name === "Delta")).toBe(true)
+  })
+
+  test("a read-only session can't open it, and agents get why", async () => {
+    const office = backoffice({ count: 1, readOnly: true })
+    render(
+      <Layer session={office.session}>
+        <ResourcePage resource={office.customers} importer={defineImport(office.customers)} />
+      </Layer>,
+    )
+    const button = await screen.findByRole("button", { name: "Importar CSV" })
+    expect(button.getAttribute("aria-disabled") ?? button.getAttribute("disabled")).not.toBeNull()
+    const refused = await agent.act({
+      steps: [{ ref: refOf("resource-import"), action: "import", args: [{ rows: [] }] }],
+    })
+    expect(parseActionRefusal(refused.error)).toMatchObject({ action: "import", kind: "unavailable" })
+    expect(refused.error?.message).toContain("Solo lectura")
+    await waitFor(() => expect(office.customerService.rows()).toHaveLength(1))
+  })
+})
