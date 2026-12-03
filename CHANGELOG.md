@@ -71,6 +71,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `kill-switch`: `KillSwitch`, one stop for everything an agent does: `state` (`running`, `unsent`, `stopping`, `stopped`, `unknown`), `onStop`, `onResume`, `onWithdraw`, `text`. The first press sends the order without confirming, never twice at once; offline or when `onStop` rejects it says the order has not arrived, sends it again when the network returns while it's mounted, and offers retry and withdraw. It shows stopped only when the app says so. Resume asks first and agents can't reach it; agents can stop.
 - `announce-change`: `useAnnounceChange`, an announcement once per change of a key.
 
+- `conversation-list`: a block listing conversations with title, last change, running and unread, the current one marked; a row's menu renames it in place or deletes it after a confirmation, with no swipe or long press. Agents select, rename by id, and delete once a person confirms.
+- `list-item`: `ListItem titleEditor`, a field in place of the title while the row is renamed.
+
 ### Changed
 
 - `shell`: `main="fill"` scrolls a page taller than its column in a `ScrollArea`, instead of natively. A shell without a filling route renders `<main>` as before. The item now installs `shell-main.tsx`.

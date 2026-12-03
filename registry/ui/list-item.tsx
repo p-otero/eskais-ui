@@ -106,6 +106,8 @@ function followWithoutSelectingAgain(primary: HTMLElement) {
 type ListItemProps = {
   id: string
   title: string
+  /** Replaces the title while it's edited in place, like a field to rename the row; the row isn't pressable then. */
+  titleEditor?: ReactNode
   /** A control before the content, like a checkbox that selects the row; ignored in a selectable List. */
   control?: ReactNode
   leading?: ReactNode
@@ -136,6 +138,7 @@ type ListItemProps = {
 function ListItem({
   id,
   title,
+  titleEditor,
   control,
   leading,
   subtitle,
@@ -209,7 +212,13 @@ function ListItem({
         render: (props: ComponentProps<"button">) => <button {...props} data-slot="list-item-primary" />,
       } as Record<string, unknown>)
   let heading: ReactNode = titleText
-  if (pressable) {
+  if (titleEditor !== undefined && titleEditor !== null) {
+    heading = (
+      <div data-slot="list-item-title-editor" className="relative z-10 flex min-w-0 flex-1">
+        {titleEditor}
+      </div>
+    )
+  } else if (pressable) {
     // Perf: tooltip content mounts only while the title is cut off.
     heading = (
       <Tooltip type="label" disabled={!truncated}>
