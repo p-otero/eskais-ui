@@ -59,7 +59,9 @@ try {
             try {
               const run = await measure(browser, source.url(server.origin, target), target, { cpu, network })
               ;(raw[key] ??= []).push(run)
-              console.log(` LCP ${String(round(run.lcp))} ms, CLS ${String(round(run.cls, 4))}`)
+              console.log(
+                ` LCP ${String(round(run.lcp))} ms, CLS ${String(round(run.cls, 4))}, after input ${String(round(run.inputShift, 4))}`,
+              )
             } catch (error) {
               console.log(` failed: ${String(error.message ?? error).split("\n")[0]}`)
             }

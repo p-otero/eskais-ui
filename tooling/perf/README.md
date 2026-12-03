@@ -32,7 +32,7 @@ MasterDetail, the combobox and the board's Tab, whose counts varied by that much
 
 It also loads each showcase fixture under `vitals` in `budgets.json` cold three times on the slow 4G profile at 1×
 and holds the median CLS at 0.01 or less and LCP under its budget, 15% over the value it was written with (LCP there
-is mostly the transfer, so it moves less between machines than render-bound times).
+is mostly the transfer, so it moves less between machines than render-bound times). The shell loads three ways: at 1280px, on a 390px phone (`shell-phone`), and with a compact theme and a collapsed sidebar saved (`shell-compact-collapsed`). A fixture with `interactions` (the shell opens its search with Ctrl/Cmd+K and closes it) also holds `inputShift`, the shifts within 500 ms of those presses, which CLS leaves out, at 0.01: opening an overlay mustn't move the page.
 
 - Over budget: make the change fit, or raise the number in `budgets.json` and say why in the commit.
 - A new registry item or scenario: `bun run perf:ci --update` writes today's values; commit them.
@@ -56,9 +56,9 @@ bun run perf:vitals --builds=normal --sites=current --cpu=1,4 --repeat=3   # sho
 bun run perf:vitals --builds=normal@before,normal@after --sites=before:<dist>,after:apps/site/dist --name=vitals-ab
 ```
 
-Showcase targets: `shell`, `dashboard-grid`, `settings-page`, `document-workspace`, `master-detail`, and the
+Showcase targets: `shell` (also `shell-phone` and `shell-compact-collapsed`), `dashboard-grid`, `settings-page`, `document-workspace`, `master-detail`, and the
 ServerDataTable and ServerList fixtures with an 800 ms server delay (`?delay=`), from loading to data. Site targets:
-the landing page, the DataTable page and the Server data guide. `--network=none` drops the 4G profile, `--only=` picks
+the landing page, the DataTable page and the Server data guide, and the DataTable page on a 390px phone and with a compact density, a small radius and a collapsed sidebar saved. `--network=none` drops the 4G profile, `--only=` picks
 targets, `--name=` names `results/<name>.json`.
 
 ## Comparing two versions

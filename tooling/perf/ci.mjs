@@ -62,9 +62,9 @@ try {
     for (let run = 0; run < vitalsRuns; run += 1) {
       runs.push(await measureVitals(browser, `${server.origin}${target.query}`, target, { cpu: 1, network: "4g" }))
     }
-    const { cls, lcp } = summarize(runs)
-    measured.vitals[id] = { cls, lcp }
-    console.log(` CLS ${String(cls)}, LCP ${String(lcp)} ms`)
+    const { cls, lcp, inputShift } = summarize(runs)
+    measured.vitals[id] = { cls, lcp, inputShift }
+    console.log(` CLS ${String(cls)}, after input ${String(inputShift)}, LCP ${String(lcp)} ms`)
   }
 } finally {
   await browser.close()
@@ -103,8 +103,10 @@ for (const [label, counts] of Object.entries(measured.keys)) {
 }
 for (const [scenario, count] of Object.entries(measured.layers))
   check("layers", scenario, count, budgets.layers[scenario])
-for (const [id, { cls, lcp }] of Object.entries(measured.vitals)) {
+for (const [id, { cls, lcp, inputShift }] of Object.entries(measured.vitals)) {
   check("CLS", id, cls, budgets.vitals[id].cls)
+  if (budgets.vitals[id].inputShift !== undefined)
+    check("layout shift after input", id, inputShift, budgets.vitals[id].inputShift)
   check("LCP ms, slow 4G", id, lcp, budgets.vitals[id].lcp)
 }
 for (const [item, kb] of Object.entries(measured.bundles)) check("gzip KB", item, kb, budgets.bundles[item])
@@ -131,7 +133,12 @@ if (update) {
   }
   for (const [scenario, count] of Object.entries(measured.layers)) budgets.layers[scenario] = count
   for (const [id, { lcp }] of Object.entries(measured.vitals)) {
-    budgets.vitals[id] = { cls: 0.01, lcp: Math.ceil((lcp * 1.15) / 100) * 100 }
+    const target = showcaseTargets.find((entry) => entry.id === id)
+    budgets.vitals[id] = {
+      cls: 0.01,
+      ...(target?.interactions ? { inputShift: 0.01 } : {}),
+      lcp: Math.ceil((lcp * 1.15) / 100) * 100,
+    }
   }
   budgets.bundles = Object.fromEntries(
     Object.entries(measured.bundles)
