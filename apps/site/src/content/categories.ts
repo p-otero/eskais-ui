@@ -154,6 +154,19 @@ const categories = [
     ],
   },
   {
+    name: "App SDK",
+    items: [
+      "resource-page",
+      "resource-table",
+      "resource-list",
+      "resource-form",
+      "resource-detail",
+      "resource-combobox",
+      "nav-shell",
+      "nav-breadcrumb",
+    ],
+  },
+  {
     name: "Git",
     items: ["commit-history", "server-commit-history", "git-tree", "repository-select", "git-chip", "commit-graph"],
   },

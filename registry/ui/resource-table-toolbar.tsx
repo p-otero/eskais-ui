@@ -35,7 +35,6 @@ import { reasonOf } from "@/components/ui/resource-kit"
 import { textOf } from "@/components/ui/resource-cell"
 import { Select } from "@/components/ui/select"
 import { toast } from "@/components/ui/toast"
-import { assumeType } from "@/lib/narrow"
 
 type SaveViewValues = { name: string }
 
@@ -68,8 +67,7 @@ function removalOf<T, Id, F>(resource: Resource<T, Id, F>, selected: Target<stri
     return { kind: TargetKind.ids, ids: selected.ids.map((id) => resource.parseId(id)) }
   return {
     kind: TargetKind.query,
-    // Workaround: the view's filter is the resource's, as the service reads it.
-    filter: assumeType<F>(selected.filter),
+    filter: resource.filterOf(selected.filter),
     search: selected.search,
     except: selected.except.map((id) => resource.parseId(id)),
   }
@@ -111,8 +109,7 @@ function ResourceTableToolbar<T, Id, F>({
     const query = view.query()
     const csv = await exportCsv(
       resource,
-      // Workaround: the view's filter is the resource's, as the service reads it.
-      { filter: assumeType<F>(query.filter), search: query.search, sort: query.sort },
+      { filter: resource.filterOf(query.filter), search: query.search, sort: query.sort },
       {
         columns: columns
           .filter((column) => visible.includes(column.key))

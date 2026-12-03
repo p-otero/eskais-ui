@@ -26,7 +26,6 @@ import { reasonOf } from "@/components/ui/resource-kit"
 import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
-import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
 
 const noActions: readonly AnyAction[] = []
 
@@ -48,6 +47,19 @@ type ResourcePageProps<T, Id, F> = {
   title?: ReactNode
   description?: ReactNode
   eyebrow?: ReactNode
+}
+
+const narrowQuery = "(width <= 47.5rem)"
+
+function subscribeNarrow(notify: () => void) {
+  if (typeof matchMedia !== "function") return () => {}
+  const list = matchMedia(narrowQuery)
+  list.addEventListener("change", notify)
+  return () => list.removeEventListener("change", notify)
+}
+
+function isNarrow() {
+  return typeof matchMedia === "function" && matchMedia(narrowQuery).matches
 }
 
 function isView<T, F, Id>(value: View<T, F, Id> | ViewOptions<F> | undefined): value is View<T, F, Id> {
@@ -106,7 +118,7 @@ function ResourcePage<T, Id, F>({
         }),
   )
   const { view, snapshot } = useView(resource, own)
-  const narrow = useMediaQuery(narrowQuery)
+  const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false)
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<T | null>(null)
   const location = useSyncExternalStore(

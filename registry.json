@@ -11310,6 +11310,395 @@
           "type": "registry:ui"
         }
       ]
+    },
+    {
+      "name": "resource-kit",
+      "type": "registry:ui",
+      "title": "Resource kit",
+      "description": "What the App SDK's resource blocks share: a resource's PageSource with the DataLayer's session, its filters as a defineFilters schema, a view as the PageController ServerDataTable takes, cells by column kind (status pills, badges, dates, money, tags), and ResourceAgent, the group agents use to list, read, create, update, restore and export records, with remove behind a person's approval.",
+      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })`, `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format })`, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/narrow",
+        "@eskais/action-refusal",
+        "@eskais/filter-schema",
+        "@eskais/page-source",
+        "@eskais/url-router",
+        "@eskais/tone",
+        "@eskais/badge",
+        "@eskais/status-pill",
+        "@eskais/relative-time"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-kit.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-cell.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-agent.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-combobox",
+      "type": "registry:ui",
+      "title": "Resource Combobox",
+      "description": "A ServerCombobox over an App SDK resource: searched on the server as you type, each option the record's title, and the chosen records named although they aren't in the loaded page (getMany, or get). Works in a FormField.",
+      "docs": "`<ResourceCombobox resource={countries} value={countryId} onValueChange={setCountryId} aria-label=\"Country\" />`, or `multiple` with an array of ids. `filter` fixes part of the query. Inside a `FormField` it binds `value`/`onValueChange` like any control; `ResourceForm` uses it for a `FieldKind.resource` field.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/server-combobox",
+        "@eskais/form"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-combobox.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-form",
+      "type": "registry:ui",
+      "title": "Resource Form",
+      "description": "Create or edit an App SDK resource's record inline, in a dialog or in a drawer: fields from the resource and its schema (text, email, number, select, radio, switch, date, tags, a ResourceCombobox for references), validation with the schema, the server's field errors on their fields, a draft that warns before changes are lost and can come back, and a toast with Undo after an edit.",
+      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1",
+        "@standard-schema/spec@1.1.0"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/resource-combobox",
+        "@eskais/form",
+        "@eskais/form-dialog",
+        "@eskais/field",
+        "@eskais/drawer",
+        "@eskais/states",
+        "@eskais/empty",
+        "@eskais/alert",
+        "@eskais/button",
+        "@eskais/toast",
+        "@eskais/input",
+        "@eskais/textarea",
+        "@eskais/number-input",
+        "@eskais/select",
+        "@eskais/radio-group",
+        "@eskais/label",
+        "@eskais/switch",
+        "@eskais/checkbox",
+        "@eskais/date-picker",
+        "@eskais/token-input"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-fields.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-resource-draft.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-form.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-actions",
+      "type": "registry:ui",
+      "title": "Resource Actions",
+      "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or a FormDialog for its input, off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
+      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />`. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1",
+        "@standard-schema/spec@1.1.0"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/resource-form",
+        "@eskais/button",
+        "@eskais/confirm-dialog",
+        "@eskais/form-dialog",
+        "@eskais/toast",
+        "@eskais/narrow"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-actions.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-table",
+      "type": "registry:ui",
+      "title": "Resource Table",
+      "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.`",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1",
+        "@standard-schema/spec@1.1.0",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/resource-actions",
+        "@eskais/server-data-table",
+        "@eskais/server-data",
+        "@eskais/dropdown-menu",
+        "@eskais/select",
+        "@eskais/confirm-dialog",
+        "@eskais/form",
+        "@eskais/form-dialog",
+        "@eskais/input",
+        "@eskais/button",
+        "@eskais/toast",
+        "@eskais/relative-time",
+        "@eskais/narrow",
+        "@eskais/page-source"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-row-actions.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-view-agent.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-table-toolbar.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-table.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-list",
+      "type": "registry:ui",
+      "title": "Resource List",
+      "description": "An App SDK resource as a ServerList of ListItem cards that loads as it scrolls, each from the columns' mobile slots (title, description, meta) and its status, for narrow screens and side panels.",
+      "docs": "`<ResourceList resource={customers} item={(c) => ({ title: c.name, description: c.email, meta: c.country })} onItemOpen={(c) => nav.navigate(customers.paths.detail(c.id))} />`. Without `item`, the card comes from the columns with `mobile`. `ResourcePage` shows it on narrow screens.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/server-list",
+        "@eskais/list-item",
+        "@eskais/relative-time"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-list.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-detail",
+      "type": "registry:ui",
+      "title": "Resource Detail",
+      "description": "An App SDK record's page: its title and status, edit, its own actions and delete behind a destructive confirmation, its properties in DescriptionLists by section, tabs, and when it was created and changed; a missing record and a forbidden one get states of their own.",
+      "docs": "`<ResourceDetail resource={customers} id={id} actions={[blockCustomer]} sections={[{ id: \"main\", fields: [\"email\", \"status\"] }]} tabs={[{ id: \"orders\", label: \"Orders\", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} /> }]} />`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/resource-actions",
+        "@eskais/page-header",
+        "@eskais/card",
+        "@eskais/description-list",
+        "@eskais/tabs",
+        "@eskais/confirm-dialog",
+        "@eskais/button",
+        "@eskais/empty",
+        "@eskais/states",
+        "@eskais/toast",
+        "@eskais/relative-time"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-detail.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-page",
+      "type": "registry:block",
+      "title": "Resource Page",
+      "description": "An App SDK resource's whole screen: a header with New, scopes as tabs with counts, the ResourceTable (ResourceList on narrow screens), and create, edit and the record's page as a dialog, a drawer or pages of their own; with a router in the DataLayer it resolves /x/new, /x/:id and /x/:id/edit itself.",
+      "docs": "`<ResourcePage resource={customers} />`. `form={ResourceFormMode.drawer}` or `ResourceFormMode.page`, `detail={false}` to edit on open, `baseFilter`, `scopes={[{ id, label, filter, count: true }]}`, `rowActions`, `bulkActions`, `headerActions`, `exporter={false}`, `title`, `description`, `eyebrow`. Dialog and drawer modes keep the URL; page mode goes to `/customers/new` and `/customers/7/edit`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-table",
+        "@eskais/resource-list",
+        "@eskais/resource-form",
+        "@eskais/resource-detail",
+        "@eskais/page-layout",
+        "@eskais/page-header",
+        "@eskais/tabs",
+        "@eskais/badge",
+        "@eskais/button"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-page.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-routes",
+      "type": "registry:ui",
+      "title": "Resource Routes",
+      "description": "TanStack Router routes for App SDK resources with real paths (/customers, /customers/new, /customers/$id, /customers/$id/edit): resourceRoutes for code-based routes, tanstackRoutes as defineNav's route builder for nav.routes(), and resourceRoute.list, create, detail and edit for file-based routes, each with a loader that preloads the record.",
+      "docs": "`defineNav({ router: tanstackRouter(() => router), items, routes: tanstackRoutes({ parent: () => rootRoute, client }) })`, then `rootRoute.addChildren([...nav.routes()])`. A resource outside the menu: `resourceRoutes(auditLog, { parent: rootRoute })`. File routes: `export const Route = createFileRoute(\"/customers/$id/edit\")(resourceRoute.edit(customers))`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1",
+        "@tanstack/react-router@1.170.46"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-page",
+        "@eskais/resource-detail",
+        "@eskais/resource-form",
+        "@eskais/page-layout",
+        "@eskais/page-header",
+        "@eskais/narrow"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-routes.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-command",
+      "type": "registry:ui",
+      "title": "Nav Command",
+      "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page and the global actions (one that confirms or takes input opens its dialog); NavCommandGroups puts the same groups in Shell's palette.",
+      "docs": "`<NavCommand nav={nav} actions={[newCustomer]} trigger=\"Search\" shortcut=\"mod+k\" />`. `NavShell` uses `NavCommandGroups` in the Shell's palette instead.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/command",
+        "@eskais/resource-actions"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-command.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-shell",
+      "type": "registry:block",
+      "title": "Nav Shell",
+      "description": "The app's frame from an App SDK navigation manifest: Shell with the sidebar's groups, favourites first, live counts beside items, the bottom bar, document.title and the palette's favourites, recents and actions; items the session can't see are left out. Agents navigate, pin and unpin by id and read the pages.",
+      "docs": "`<NavShell nav={nav} brand={<Logo />} account={<AccountMenu … />} commands={[newCustomer]}>{children}</NavShell>` takes any other Shell prop. Agents use the \"Pages\" group: `navigate(\"customers\")`, `pin`, `unpin`, `pages()`; an unknown or forbidden page fails with why (`navigate isn't available: no page named \"x\".`).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/shell",
+        "@eskais/nav-command",
+        "@eskais/resource-kit",
+        "@eskais/action-refusal"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-shell.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-breadcrumb",
+      "type": "registry:ui",
+      "title": "Nav Breadcrumb",
+      "description": "The breadcrumb to the current page from an App SDK navigation manifest, with a record's name where the path has its id: Customers › Acme S.L. › Edit.",
+      "docs": "`<NavBreadcrumb nav={nav} />`. Each step but the last is a link that goes through the manifest's router; a record's title loads through the resource's cache.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/breadcrumb"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-breadcrumb.tsx",
+          "type": "registry:ui"
+        }
+      ]
     }
   ]
 }

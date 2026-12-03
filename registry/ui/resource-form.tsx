@@ -32,7 +32,7 @@ import { resourceDraft, type ResourceDraftHandle } from "@/components/ui/resourc
 import { reasonOf } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
 import { useResourceDraftSync } from "@/components/ui/use-resource-draft"
-import { assumeType, isRecord } from "@/lib/narrow"
+import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const { Root: DraftRoot } = createParts(resourceDraft, { root: "div" })
@@ -205,8 +205,7 @@ function ResourceForm<T, Id, F>({
   )
 
   const submit = async (values: Values) => {
-    // Workaround: the values passed the resource's form schema, so they are fields of `T`.
-    const input = assumeType<Partial<T>>(values)
+    const input = resource.inputOf(values)
     const saved = await save(
       id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: record.version }),
       labels.failed,
@@ -231,7 +230,7 @@ function ResourceForm<T, Id, F>({
       {draft.draft ? <DraftControls draft={draft} label={draftLabel} /> : null}
       <ResourceFields
         fields={shown}
-        context={{ row, values: assumeType<Partial<T>>(defaultValues), disabled: allowed !== undefined }}
+        context={{ row, values: resource.inputOf(defaultValues), disabled: allowed !== undefined }}
         grid={layout === "grid"}
       />
     </>

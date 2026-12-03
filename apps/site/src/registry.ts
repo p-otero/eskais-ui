@@ -45,6 +45,10 @@ const guideItems = [
   "number-text",
   "visual-viewport",
   "mobile-nav-height",
+  "resource-kit",
+  "resource-actions",
+  "resource-routes",
+  "nav-command",
 ]
 
 const adapterItems = items.filter((item) => item.meta?.adapterOf !== undefined)

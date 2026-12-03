@@ -66,6 +66,7 @@ function defaultRead<T>(raw: unknown): Page<T> {
         ? raw.content
         : []
   return {
+    // Workaround: as above, the rows of a JSON body can't be checked against `T` here.
     items: assumeType<T[]>(items),
     ...(isNumber(raw.total) ? { total: raw.total } : isNumber(raw.totalElements) ? { total: raw.totalElements } : {}),
     ...(isBoolean(raw.hasMore) ? { hasMore: raw.hasMore } : {}),

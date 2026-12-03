@@ -217,6 +217,13 @@ export type Resource<T, Id = string, F = Record<string, unknown>> = {
   fields(stage: FormStage): ResolvedField<T>[]
   filters(): ResolvedFilter[]
   properties(): readonly SchemaProperty[]
+  /**
+   * Reads a filter from outside TypeScript (the URL, an agent, a form) as the service's: a record keeps its keys and
+   * the service checks them, anything else is no filter. `q` stays, as the search text.
+   */
+  filterOf(value: unknown): F & { q?: string | undefined }
+  /** Reads values a form or an agent sent as a record's fields; the schema has already checked them. */
+  inputOf(value: unknown): Partial<T>
   /** Whether `action` may run, here and in the session: `true`, or a refusal with its reason. */
   check(action: ResourceAction, row?: T, session?: Session, notAllowed?: string): Allowed
   readonly routes: { base: string; create: string; edit: string }
