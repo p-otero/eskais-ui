@@ -1,8 +1,9 @@
 import { spawn, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
-import { dirname, extname, join, normalize, resolve } from "node:path"
+import { basename, dirname, extname, join, normalize, resolve } from "node:path"
 
 import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
@@ -198,8 +199,9 @@ const pick = (names) => Object.fromEntries(names.map((name) => [name, versions[n
 const installedTypes = new Set(["registry:ui", "registry:lib", "registry:hook", "registry:component"])
 const registryItems = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).items
 
-// Spec: an item that depends on one of this repository's packages (packages/*) installs only once that package is on
-// npm, which happens with the release; until then a clean app can't add it, so the check leaves it out and says so.
+// Spec: an item that depends on one of this repository's packages (packages/*) pins the version the release publishes.
+// Until that version is on npm, the scenarios install it from a tarball packed here, served as an npm registry for the
+// @eskais scope: shadcn and the package manager resolve, verify and install it exactly as they will from npm.
 async function unpublishedOwnPackages() {
   const pinned = new Set(
     registryItems.flatMap((item) => (item.dependencies ?? []).map((spec) => parseDependency(spec).name)),
@@ -207,36 +209,91 @@ async function unpublishedOwnPackages() {
   const names = Object.keys(ownPackages).filter((name) => pinned.has(name))
   const answers = await Promise.all(
     names.map((name) =>
-      fetch(`https://registry.npmjs.org/${name.replace("/", "%2F")}`, { signal: AbortSignal.timeout(20_000) })
+      fetch(`https://registry.npmjs.org/${name.replace("/", "%2F")}/${ownPackages[name]}`, {
+        signal: AbortSignal.timeout(20_000),
+      })
         .then((response) => (response.status === 404 ? name : undefined))
         .catch(() => name),
     ),
   )
-  return new Set(answers.filter(Boolean))
+  return answers.filter(Boolean)
 }
 
-const pending = await unpublishedOwnPackages()
-const byName = new Map(registryItems.map((item) => [item.name, item]))
-const needsPending = (name, seen = new Set()) => {
-  if (seen.has(name)) return false
-  seen.add(name)
-  const item = byName.get(name)
-  if (!item) return false
-  if ((item.dependencies ?? []).some((spec) => pending.has(parseDependency(spec).name))) return true
-  return (item.registryDependencies ?? []).some((dependency) =>
-    needsPending(dependency.replace(/^@eskais\//, ""), seen),
-  )
+function packOwnPackage(name, destination) {
+  const dir = join(repo, "packages", name.replace(/^@eskais\//, ""))
+  if (existsSync(join(dir, "build.mjs"))) {
+    const built = spawnSync(process.execPath, [join(dir, "build.mjs")], { stdio: "inherit" })
+    if (built.status !== 0) throw new Error(`Building ${name} failed`)
+  }
+  const packed = spawnSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", destination], {
+    cwd: dir,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  })
+  if (packed.status !== 0) throw new Error(`npm pack of ${name} failed\n${packed.stderr}`)
+  const [{ filename }] = JSON.parse(packed.stdout)
+  const file = join(destination, filename.replace(/^.*\//, ""))
+  const bytes = readFileSync(file)
+  const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))
+  return {
+    file,
+    tarball: basename(file),
+    manifest,
+    integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+    shasum: createHash("sha1").update(bytes).digest("hex"),
+  }
 }
-const waiting = registryItems.filter((item) => needsPending(item.name)).map((item) => item.name)
-if (waiting.length > 0) console.log(`Left out until ${[...pending].join(", ")} is on npm: ${waiting.join(", ")}`)
+
+const unpublished = await unpublishedOwnPackages()
+const packedDir = mkdtempSync(join(tmpdir(), "eskais-consumer-packages-"))
+const localPackages = new Map(unpublished.map((name) => [name, packOwnPackage(name, packedDir)]))
+for (const [name, { manifest }] of localPackages)
+  console.log(`${name}@${String(manifest.version)} isn't on npm yet: installing the tarball packed from packages/`)
 
 const itemsWithCode = registryItems
   .filter((item) => (item.files ?? []).some((file) => installedTypes.has(file.type)))
   .map((item) => item.name)
-  .filter((name) => !waiting.includes(name))
+
+function packument(name, origin) {
+  const { manifest, tarball, integrity, shasum } = localPackages.get(name)
+  const published = new Date().toISOString()
+  const meta = { ...manifest }
+  delete meta.scripts
+  return {
+    name,
+    "dist-tags": { latest: manifest.version },
+    versions: {
+      [manifest.version]: { ...meta, dist: { tarball: `${origin}/npm/-/${tarball}`, integrity, shasum } },
+    },
+    time: { created: published, modified: published, [manifest.version]: published },
+  }
+}
+
+// Spec: npm, pnpm and Bun ask for `<registry>/@scope%2fname` and then the tarball's URL from its packument; any other
+// @eskais package goes on to npm.
+function serveNpm(path, response, origin) {
+  const tarball = [...localPackages.values()].find((entry) => path === `/npm/-/${entry.tarball}`)
+  if (tarball) {
+    response.writeHead(200, { "content-type": "application/octet-stream" })
+    createReadStream(tarball.file).pipe(response)
+    return
+  }
+  const name = path.slice("/npm/".length)
+  if (localPackages.has(name)) {
+    response.writeHead(200, { "content-type": "application/json" })
+    response.end(JSON.stringify(packument(name, origin)))
+    return
+  }
+  response.writeHead(302, { location: `https://registry.npmjs.org/${name.replace("/", "%2F")}` }).end()
+}
 
 const server = createServer((request, response) => {
-  const file = normalize(join(registryDir, decodeURIComponent(new URL(request.url, "http://x").pathname)))
+  const path = decodeURIComponent(new URL(request.url, "http://x").pathname)
+  if (path.startsWith("/npm/")) {
+    serveNpm(path, response, `http://${request.headers.host}`)
+    return
+  }
+  const file = normalize(join(registryDir, path))
   if (!file.startsWith(registryDir) || !existsSync(file)) {
     response.writeHead(404).end()
     return
@@ -1151,6 +1208,46 @@ async function checkServerData(page) {
   await page.locator('[data-slot="server-list-footer"] output').filter({ hasText: "Showing 1–10 of 12" }).waitFor()
 }
 
+const appSdkMain = `import { createRoot } from "react-dom/client"
+import { dataLabelsEn, defineResource, hashRouter, memoryService } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { z } from "zod"
+import { ResourcePage } from "@/components/ui/resource-page"
+import { createDataClient } from "@/components/ui/server-data"
+import { cn } from "@/lib/utils"
+import "./index.css"
+${probes}
+const customer = z.object({ id: z.number(), name: z.string().min(1).meta({ title: "Name" }) })
+const customers = defineResource<z.infer<typeof customer>>()({
+  key: "customers",
+  label: { one: "Customer", other: "Customers" },
+  schema: customer,
+  service: memoryService(customer, { seed: 7, count: 12 }),
+  title: (row) => row.name,
+})
+
+function App() {
+  return (
+    <DataLayer client={createDataClient()} router={hashRouter()} labels={dataLabelsEn}>
+      <main className="flex flex-col gap-items p-inset-surface">
+        <ResourcePage resource={customers} />
+        <Probes />
+      </main>
+    </DataLayer>
+  )
+}
+
+createRoot(document.getElementById("root")!).render(<App />)
+`
+
+async function checkAppSdk(page) {
+  const table = page.getByRole("table", { name: "Customers" })
+  await table.getByRole("row").nth(5).waitFor()
+  const rows = await table.locator("tbody tr").count()
+  if (rows < 5) throw new Error(`ResourcePage showed ${String(rows)} rows of 12`)
+  console.log("app-sdk: ResourcePage lists the resource from the installed @eskais/app-sdk")
+}
+
 const mockupCliMain = `import { createRoot } from "react-dom/client"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -1426,6 +1523,18 @@ const scenarios = {
     literals: ["@", "#components", "#ui", "#lib"],
     files: ["src/components/ui/form-context.ts"],
   },
+  "app-sdk": {
+    css: `@layer ui-sdk;
+@import "tailwindcss";
+`,
+    items: ["theme", "resource-page"],
+    dependencies: ["zod"],
+    main: appSdkMain,
+    builtCss: ["--brand"],
+    check: checkAppSdk,
+    literals: ["@"],
+    files: ["src/components/ui/resource-page.tsx", "src/components/ui/resource-kit.ts"],
+  },
   "server-data": {
     css: `@layer ui-sdk;
 @import "tailwindcss";
@@ -1552,6 +1661,25 @@ function checkPins(app, scenario) {
   }
   const shown = ["@ui-sdk/core", "@ui-sdk/react", ...Object.keys(scenario.dependencySpecs ?? {})]
   console.log(`pins: ${shown.map((name) => `${name} ${String(specs[name])}`).join(", ")}`)
+}
+
+// Spec: an own package an item pins installs at that version, with the built entries its exports name.
+function checkOwnPackages(app) {
+  const specs = JSON.parse(readFileSync(join(app, "package.json"), "utf8")).dependencies ?? {}
+  for (const [name, version] of Object.entries(ownPackages)) {
+    if (!(name in specs)) continue
+    const dir = join(app, "node_modules", ...name.split("/"))
+    const installed = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))
+    if (installed.version !== version) throw new Error(`${name} ${String(installed.version)} installed, not ${version}`)
+    const targets = Object.values(installed.exports ?? {}).flatMap((target) =>
+      typeof target === "string" ? [target] : Object.values(target),
+    )
+    for (const target of targets)
+      if (!existsSync(join(dir, target))) throw new Error(`${name} names ${target} in its exports, and lacks it`)
+    console.log(
+      `${name}: ${String(specs[name])} in package.json, ${version} installed${localPackages.has(name) ? " from the local tarball" : ""}`,
+    )
+  }
 }
 
 function checkPlacement(app, scenario) {
@@ -1743,12 +1871,14 @@ export default defineConfig({
       `[install]\nminimumReleaseAge = ${String(releaseAge.minutes * 60)}\nminimumReleaseAgeExcludes = ${JSON.stringify(names)}\n`,
     )
   }
+  if (localPackages.size > 0) write(".npmrc", `@eskais:registry=http://127.0.0.1:${String(port)}/npm/\n`)
   await run(pm, ["install"])
   const items = [...scenario.items, ...(scenario.skills ?? [])]
   const add = () => exec(["shadcn", "add", ...items.map((item) => `@eskais/${item}`), "--yes", "--overwrite"])
   await add()
   checkLucideDependency(app, scenario)
   checkPins(app, scenario)
+  checkOwnPackages(app)
   const readStylesheet = () => readFileSync(join(app, "src", "index.css"), "utf8")
   checkStylesheet(readStylesheet())
   const addAgain = async (message, format = async () => {}) => {

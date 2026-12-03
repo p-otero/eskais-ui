@@ -313,6 +313,14 @@ The `lint-rules` item ships consumers the `react` and `ui-tailwind` presets with
 2. shadcn never deletes files, so an item that stops installing one (a rename, a split into its own item, a removal) leaves it in every project that added the item before. `node tooling/removed-files.mjs <previous tag>` compares the paths each item installs, itself and through its dependencies, between the tag and `HEAD`, and writes the `### Removed files` section: each file is either deleted from the registry or moved to the item that ships it now ("add @eskais/page-source-rest if you use it, otherwise delete it"). Paste it into the version and its release; it prints "No removed files." when there are none.
 3. It tracks files, not exports: a function that moved between files that both still ship goes under `### Changed`, with the new import.
 
+## npm packages
+
+Two packages publish to npm from `.github/workflows/npm.yml` when a release is published, each with provenance and only when npm lacks its version (`tooling/mockup-release.mjs`, `tooling/app-sdk-release.mjs`): `@eskais/mockup` at the release's version, and `@eskais/app-sdk` at its own (`packages/app-sdk/package.json`), which every `resource-*` and `nav-*` item pins exactly. Bump the package and the pins in `registry.json` together; a test fails when they differ.
+
+1. `node packages/app-sdk/build.mjs` writes `dist/`: ESM and `.d.ts` per module from `tsc -p tsconfig.build.json`. The `exports` (`.`, `./react`) and the `app-sdk` bin point there. In this repository `@eskais/app-sdk` resolves to `src` through the `paths` in `tsconfig.json` and the aliases of Vitest, the showcase, the site and `tooling/perf/bundle.mjs`, so nothing needs a build first.
+2. `test/app-sdk-package.test.ts` builds it and reads `npm pack --dry-run`: `dist` with a declaration beside every module, the README and the licence, nothing from `src` or `test`. `node tooling/app-sdk-package-check.mjs <npm|pnpm|bun> [--tarball=…]` installs the packed tarball in a clean project, imports both entries from Node, type-checks them with TypeScript 5.9 under `Bundler` and `NodeNext` resolution and runs the bin; the release runs it on the tarball it publishes.
+3. `consumer-check` installs an own package that isn't on npm yet from a tarball it packs, served as the npm registry of the `@eskais` scope (an `.npmrc` in each scenario app), so `shadcn add` and npm, pnpm or Bun resolve, verify and install it as they will from npm; once the version is published, it installs from npm. Its `app-sdk` scenario renders a `ResourcePage`, and the `lint` scenario takes every item.
+
 ## Commands
 
 | Task           | Command                                                                                |

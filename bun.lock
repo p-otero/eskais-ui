@@ -159,15 +159,19 @@
       "name": "@eskais/app-sdk",
       "version": "0.1.0",
       "bin": {
-        "app-sdk": "./src/cli/cli.ts",
+        "app-sdk": "dist/cli/cli.js",
       },
       "peerDependencies": {
         "@tanstack/react-query": "^5.0.0",
+        "@tanstack/react-router": "^1.0.0",
         "react": "^19.0.0",
+        "zod": "^4.0.0",
       },
       "optionalPeers": [
         "@tanstack/react-query",
+        "@tanstack/react-router",
         "react",
+        "zod",
       ],
     },
     "packages/mockup": {

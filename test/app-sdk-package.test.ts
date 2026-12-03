@@ -1,0 +1,89 @@
+import { execFileSync } from "node:child_process"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
+import { beforeAll, describe, expect, it } from "vitest"
+
+import { appSdkVersion, pinsOf } from "../tooling/app-sdk-release.mjs"
+
+const repo = join(import.meta.dirname, "..")
+const packageDir = join(repo, "packages", "app-sdk")
+const manifest = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8")) as {
+  version: string
+  private?: boolean
+  bin: Record<string, string>
+  exports: Record<string, string | Record<string, string>>
+  publishConfig: Record<string, unknown>
+  sideEffects: boolean
+}
+const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")) as Parameters<typeof pinsOf>[0]
+const workflow = readFileSync(join(repo, ".github", "workflows", "npm.yml"), "utf8")
+
+type Packed = { files: { path: string }[] }
+let packed: string[] = []
+
+beforeAll(() => {
+  execFileSync(process.execPath, [join(packageDir, "build.mjs")], { cwd: repo, stdio: "pipe" })
+  const output = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+    cwd: packageDir,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  })
+  const [result] = JSON.parse(output) as Packed[]
+  packed = (result?.files ?? []).map((file) => file.path.replaceAll("\\", "/"))
+}, 180_000)
+
+describe("the @eskais/app-sdk package", () => {
+  it("packs the build and its types, and no source or tests", () => {
+    for (const file of [
+      "package.json",
+      "README.md",
+      "LICENSE",
+      "dist/index.js",
+      "dist/index.d.ts",
+      "dist/react/index.js",
+      "dist/react/index.d.ts",
+      "dist/cli/cli.js",
+    ])
+      expect(packed).toContain(file)
+    expect(packed.filter((file) => !/^(dist\/|package\.json$|README\.md$|LICENSE$)/.test(file))).toEqual([])
+    expect(packed.filter((file) => /\.test\.|(^|\/)test\/|\.tsx?$/.test(file) && !file.endsWith(".d.ts"))).toEqual([])
+    for (const file of packed.filter((path) => path.endsWith(".js")))
+      expect(packed, `${file} has no declarations`).toContain(file.replace(/\.js$/, ".d.ts"))
+  })
+
+  it("points every entry and the bin at packed files", () => {
+    const targets = Object.values(manifest.exports).flatMap((target) =>
+      typeof target === "string" ? [target] : Object.values(target),
+    )
+    for (const target of [...targets, ...Object.values(manifest.bin)])
+      expect(packed).toContain(target.replace(/^\.\//, ""))
+    expect(Object.keys(manifest.exports)).toEqual([".", "./react", "./package.json"])
+  })
+
+  it("declarations import the built JavaScript, not the source", () => {
+    for (const file of packed.filter((path) => path.endsWith(".d.ts"))) {
+      expect(readFileSync(join(packageDir, file), "utf8"), file).not.toMatch(/from "\.{1,2}\/[^"]+\.tsx?"/)
+    }
+  })
+
+  it("is public, tree-shakeable and published with provenance", () => {
+    expect(manifest.private).toBeUndefined()
+    expect(manifest.sideEffects).toBe(false)
+    expect(manifest.publishConfig).toEqual({ access: "public", provenance: true })
+  })
+
+  it("is the version the registry items pin", () => {
+    expect(appSdkVersion({ version: manifest.version, pins: pinsOf(registry) })).toBe(manifest.version)
+    expect(pinsOf(registry).length).toBeGreaterThan(0)
+    expect(() => appSdkVersion({ version: "0.2.0", pins: ["0.1.0"] })).toThrow(/0\.1\.0/)
+  })
+
+  it("the release builds, checks and publishes it when npm lacks its version", () => {
+    expect(workflow).toContain("node tooling/app-sdk-release.mjs")
+    expect(workflow).toContain("node packages/app-sdk/build.mjs")
+    expect(workflow).toContain(
+      'node tooling/app-sdk-package-check.mjs npm --tarball="packed/eskais-app-sdk-$VERSION.tgz"',
+    )
+  })
+})

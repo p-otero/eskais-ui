@@ -18,8 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
-      version: ${{ steps.version.outputs.version }}
-      published: ${{ steps.version.outputs.published }}
+      publish: ${{ steps.version.outputs.published == 'false' || steps.appsdk.outputs.published == 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,19 +30,23 @@ jobs:
       - id: version
         name: The tag is this version, and whether npm has it already
         run: node tooling/mockup-release.mjs >> "$GITHUB_OUTPUT"
-      - if: steps.version.outputs.published == 'false'
+      - id: appsdk
+        name: The App SDK's own version, and whether npm has it already
+        run: node tooling/app-sdk-release.mjs >> "$GITHUB_OUTPUT"
+      - if: steps.version.outputs.published == 'false' || steps.appsdk.outputs.published == 'false'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
           # Security: a publishing workflow must not restore a cache other runs could have written.
           no-cache: true
+      - if: steps.version.outputs.published == 'false' || steps.appsdk.outputs.published == 'false'
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          mkdir packed
       - if: steps.version.outputs.published == 'false'
-        run: bun install --frozen-lockfile --ignore-scripts
-      - if: steps.version.outputs.published == 'false'
-        name: Build and pack
+        name: Build and pack @eskais/mockup
         run: |
           node packages/mockup/build.mjs
-          mkdir packed
           cd packages/mockup
           npm pack --ignore-scripts --pack-destination ../../packed
       - if: steps.version.outputs.published == 'false'
@@ -51,7 +54,18 @@ jobs:
         run: node tooling/mockup-package-check.mjs npm --tarball="packed/eskais-mockup-$VERSION.tgz"
         env:
           VERSION: ${{ steps.version.outputs.version }}
-      - if: steps.version.outputs.published == 'false'
+      - if: steps.appsdk.outputs.published == 'false'
+        name: Build and pack @eskais/app-sdk
+        run: |
+          node packages/app-sdk/build.mjs
+          cd packages/app-sdk
+          npm pack --ignore-scripts --pack-destination ../../packed
+      - if: steps.appsdk.outputs.published == 'false'
+        name: The packed App SDK, installed, imported, type-checked and its bin run in a clean project
+        run: node tooling/app-sdk-package-check.mjs npm --tarball="packed/eskais-app-sdk-$VERSION.tgz"
+        env:
+          VERSION: ${{ steps.appsdk.outputs.version }}
+      - if: steps.version.outputs.published == 'false' || steps.appsdk.outputs.published == 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package
@@ -60,7 +74,7 @@ jobs:
 
   publish:
     needs: pack
-    if: needs.pack.outputs.published == 'false'
+    if: needs.pack.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -75,8 +89,9 @@ jobs:
         with:
           name: package
           path: packed
+      # Spec: the artifact holds only the packages npm lacks: @eskais/mockup at the release's version, and
+      # @eskais/app-sdk when its own version is new.
       - name: Publish with provenance
-        run: npm publish "./packed/eskais-mockup-$VERSION.tgz" --provenance --access public --ignore-scripts
+        run: for tarball in packed/*.tgz; do npm publish "./$tarball" --provenance --access public --ignore-scripts; done
         env:
-          VERSION: ${{ needs.pack.outputs.version }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

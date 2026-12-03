@@ -9,6 +9,8 @@ export default defineConfig({
       "@/lib": root("./registry/lib"),
       "@/components/ui": root("./registry/ui"),
       "@/components": root("./registry/blocks"),
+      "@eskais/app-sdk/react": root("./packages/app-sdk/src/react/index.ts"),
+      "@eskais/app-sdk": root("./packages/app-sdk/src/index.ts"),
     },
   },
   test: {
