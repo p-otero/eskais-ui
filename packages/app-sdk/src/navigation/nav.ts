@@ -107,6 +107,7 @@ export function navItem(resource: AnyResource, overrides: Partial<NavItem> = {})
     icon: resource.icon,
     can: ResourceAction.list,
     resource,
+    ...(resource.shortcuts.list === undefined ? {} : { shortcut: resource.shortcuts.list }),
     ...overrides,
   }
 }

@@ -2,6 +2,7 @@
 
 import {
   ActionTargetKind,
+  appShortcuts,
   isRefusal,
   messageOf,
   schemaFields,
@@ -14,7 +15,7 @@ import {
 import { invalidateResource, resourceDetailKey, useAction, useDataLayer } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
-import { useMemo, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -22,6 +23,8 @@ import { FormDialog } from "@/components/ui/form-dialog"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { resourceAction, type ResourceActionHandle } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
+import { ShortcutHint } from "@/components/ui/shortcuts"
+import { useAppShortcut, useShortcutOwner } from "@/components/ui/use-app-shortcut"
 import { toast } from "@/components/ui/toast"
 import { isRecord } from "@/lib/narrow"
 import type { StandardSchemaV1 } from "@standard-schema/spec"
@@ -127,7 +130,35 @@ function ResourceActionButton({
   const content = children ?? action.label
   const input = action.options.input
   const confirm = action.confirm
-  const trigger = hideTrigger ? undefined : content
+  const shortcut = action.options.shortcut
+  const opens = input !== undefined || confirm !== undefined
+  const [ownOpen, setOwnOpen] = useState(false)
+  const dialogOpen = open ?? (shortcut === undefined ? undefined : ownOpen)
+  const setDialogOpen = (next: boolean) => {
+    setOwnOpen(next)
+    onOpenChange?.(next)
+  }
+  const keyed = shortcut !== undefined && !hideTrigger && reason === undefined
+  useAppShortcut(shortcut, () => setDialogOpen(true), {
+    id: action.id,
+    tracker: appShortcuts,
+    description: action.label,
+    enabled: keyed && opens,
+  })
+  useShortcutOwner(shortcut, {
+    id: action.id,
+    tracker: appShortcuts,
+    description: action.label,
+    enabled: keyed && !opens,
+  })
+  const trigger = hideTrigger ? undefined : shortcut === undefined ? (
+    content
+  ) : (
+    <>
+      {content}
+      <ShortcutHint keys={shortcut} className="ms-auto" />
+    </>
+  )
   if (input && isStandard(input)) {
     const fields = schemaFields(input)
     return (
@@ -137,8 +168,8 @@ function ResourceActionButton({
         description={confirm?.description ?? action.options.description}
         trigger={trigger}
         triggerVariant={variant ?? "outline"}
-        open={open}
-        onOpenChange={(next) => onOpenChange?.(next)}
+        open={dialogOpen}
+        onOpenChange={(next) => setDialogOpen(next)}
         submitLabel={confirm?.confirmLabel ?? action.label}
         cancelLabel={labels.cancel}
         onSubmit={async (values) => onDone?.(await state.run(values))}
@@ -163,8 +194,8 @@ function ResourceActionButton({
         triggerVariant={variant}
         triggerDisabled={reason !== undefined}
         triggerPending={state.pending}
-        open={open}
-        onOpenChange={(next) => onOpenChange?.(next)}
+        open={dialogOpen}
+        onOpenChange={(next) => setDialogOpen(next)}
         onConfirm={async () => onDone?.(await state.run())}
       />
     )

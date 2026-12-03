@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 
 import { RouteIcon, type NavigateTo } from "@/components/ui/shell-nav"
 import type { ShellRouteSection } from "@/components/ui/shell-routes"
+import { ShortcutHint } from "@/components/ui/shortcuts"
 import {
   Command,
   CommandEmpty,
@@ -90,6 +91,7 @@ function ShellSearch({
                         </CommandItemIcon>
                       )}
                       <span className="min-w-0 flex-1 truncate">{route.label}</span>
+                      {route.shortcut === undefined ? null : <ShortcutHint keys={route.shortcut} />}
                       <span
                         aria-hidden="true"
                         data-slot="shell-command-current"

@@ -1,6 +1,6 @@
 "use client"
 
-import { ActionTargetKind, type Nav, type NavItem } from "@eskais/app-sdk"
+import { ActionTargetKind, appShortcuts, type Nav, type NavItem } from "@eskais/app-sdk"
 import { useDataLayer, useNav } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState, type ComponentType, type ReactNode } from "react"
@@ -23,6 +23,8 @@ import {
   createCommandDialogController,
 } from "@/components/ui/command-dialog"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
+import { ShortcutHint } from "@/components/ui/shortcuts"
+import { useAppShortcut } from "@/components/ui/use-app-shortcut"
 
 const pagePrefix = "nav:page:"
 const favoritePrefix = "nav:favorite:"
@@ -57,6 +59,7 @@ function PaletteEntry({ prefix, item }: { prefix: string; item: NavItem }) {
       {typeof badge === "string" || typeof badge === "number" ? (
         <span className="text-caption text-muted-foreground">{badge}</span>
       ) : null}
+      {item.shortcut === undefined ? null : <ShortcutHint keys={item.shortcut} />}
     </CommandItem>
   )
 }
@@ -110,12 +113,61 @@ function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: Nav
         <CommandGroup>
           <CommandGroupLabel>{labels.actions}</CommandGroupLabel>
           {actions.map((action) => (
-            <CommandItem key={action.id} value={`${actionPrefix}${action.id}`} label={action.label}>
+            <CommandItem
+              key={action.id}
+              value={`${actionPrefix}${action.id}`}
+              label={action.label}
+              keywords={action.options.shortcut === undefined ? undefined : [action.options.shortcut]}
+            >
               <span className="min-w-0 flex-1 truncate">{action.label}</span>
+              {action.options.shortcut === undefined ? null : <ShortcutHint keys={action.options.shortcut} />}
             </CommandItem>
           ))}
         </CommandGroup>
       ) : null}
+    </>
+  )
+}
+
+function PageShortcut<Route>({ nav, item }: { nav: Nav<Route>; item: NavItem }) {
+  useAppShortcut(item.shortcut, () => nav.navigate(item.id), {
+    id: item.id,
+    tracker: appShortcuts,
+    description: item.label,
+  })
+  return null
+}
+
+function ActionShortcut({ action, run }: { action: AnyAction; run: (value: string) => boolean }) {
+  useAppShortcut(action.options.shortcut, () => run(`${actionPrefix}${action.id}`), {
+    id: action.id,
+    tracker: appShortcuts,
+    description: action.label,
+  })
+  return null
+}
+
+/**
+ * The manifest's page shortcuts (`navItem(customers, { shortcut: "g c" })`) and the global actions' ones, while
+ * mounted: they never fire while typing in a field, `ShortcutsDialog` lists them, and a collision is reported in
+ * development. `NavShell` and `NavCommand` mount it.
+ */
+function NavShortcuts<Route>({
+  nav,
+  actions = noActions,
+  run,
+}: {
+  nav: Nav<Route>
+  actions?: readonly AnyAction[]
+  run: (value: string) => boolean
+}) {
+  const { items } = useNav(nav)
+  return (
+    <>
+      {items.map((item) => (item.shortcut === undefined ? null : <PageShortcut key={item.id} nav={nav} item={item} />))}
+      {actions.map((action) =>
+        action.options.shortcut === undefined ? null : <ActionShortcut key={action.id} action={action} run={run} />,
+      )}
     </>
   )
 }
@@ -156,6 +208,8 @@ function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = [
 }
 
 type NavCommandProps<Route> = NavCommandGroupsProps<Route> & {
+  /** Registers the pages' and actions' shortcuts. Default true; leave it off beside a `NavShell`, which does. */
+  shortcuts?: boolean
   trigger: ReactNode
   shortcut?: string
   title?: string
@@ -170,6 +224,7 @@ function NavCommand<Route>({
   shortcut,
   title,
   placeholder,
+  shortcuts = true,
 }: NavCommandProps<Route>) {
   const { labels } = useDataLayer()
   const [controller] = useState(createCommandDialogController)
@@ -197,9 +252,10 @@ function NavCommand<Route>({
         </CommandDialogContent>
       </CommandDialog>
       {command.dialogs}
+      {shortcuts ? <NavShortcuts nav={nav} actions={actions} run={command.run} /> : null}
     </>
   )
 }
 
-export { NavCommand, NavCommandGroups, useNavCommand }
+export { NavCommand, NavCommandGroups, NavShortcuts, useNavCommand }
 export type { NavCommandGroupsProps, NavCommandProps }
