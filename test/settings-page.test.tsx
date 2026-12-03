@@ -118,6 +118,27 @@ test("SettingsPage: the nav lists the sections, marks the one being read and jum
   expect(await axeViolations(container)).toEqual([])
 })
 
+test("SettingsPage: unmounting during a jump stops its timer and its listeners", async () => {
+  const user = userEvent.setup()
+  const { unmount } = render(<Settings />)
+  await user.click(
+    within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("link", { name: "Security" }),
+  )
+  vi.useFakeTimers()
+  try {
+    const removed = vi.spyOn(globalThis, "removeEventListener")
+    unmount()
+    expect(removed.mock.calls.map(([type]) => type)).toEqual(
+      expect.arrayContaining(["scrollend", "wheel", "touchstart", "keydown"]),
+    )
+    removed.mockClear()
+    vi.runAllTimers()
+    expect(removed).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test("SettingsPage: rows name their control, and the danger zone is a destructive section", () => {
   render(<Settings />)
   const toggle = screen.getByRole("switch", { name: "Email updates" })

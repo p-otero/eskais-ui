@@ -92,6 +92,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `account-menu`: initials skip a suffix (Jr., III) and keep a letter with its accent mark.
 - `model-viewer`: a three.js chunk that doesn't load (offline, a blocked request) fails the viewer with its message instead of the whole page; the next mount tries again. `model-viewer` now installs `use-model-viewer-module.ts`.
 - `model-scan`: without 3D (no WebGL, or its chunk didn't load) the toolbar shows at `ready`, so Download and Start over stay reachable, and an error before the photo hands off unloads the scene, so Try again loads it again. A transition chunk that doesn't load skips the transition. `model-scan` now installs `use-model-scan-skip.ts`.
+- `settings-page`: unmounting the page during a jump clears the jump's timer and listeners, which used to run a second later on a page that was gone.
 
 ## 0.2.23 (2026-12-03)
 

@@ -62,6 +62,7 @@ function useObservedSection(ids: string, onChange: (id: string) => void) {
       observer.disconnect()
     }
   }, [ids])
+  useEffect(() => () => stopPin.current?.(), [])
   return {
     observed,
     pin: (id: string) => {
