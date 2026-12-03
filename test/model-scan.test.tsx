@@ -339,7 +339,7 @@ test("building and refining hand the model and the weights to the viewer; ready 
   expect(screen.getByRole("progressbar", { name: "Building the 3D model" }).getAttribute("aria-valuenow")).toBeNull()
   rerender(<Scan stage="refining" model="figure.glb" weights={{ Smile: 0.5 }} progress={0.25} statusText="Fitting" />)
   expect(fakeScene.props?.weights).toEqual({ Smile: 0.5 })
-  expect(screen.getByRole("progressbar", { name: "Fitting" }).getAttribute("aria-valuenow")).toBe("25")
+  expect((await screen.findByRole("progressbar", { name: "Fitting" })).getAttribute("aria-valuenow")).toBe("25")
   expect(screen.queryByRole("group", { name: "3D view controls" })).toBeNull()
   rerender(<Scan stage="ready" model="figure.glb" weights={{ Smile: 1 }} modelAlt="A 3D figure" />)
   await tick()
