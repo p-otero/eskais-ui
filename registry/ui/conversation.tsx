@@ -1,10 +1,10 @@
 "use client"
 
 import { createParts, usePart, usePrimitive, type PartProps } from "@ui-sdk/react/primitive"
-import { createContext, use, useId, type ComponentProps, type ReactNode } from "react"
-import { ArrowDownIcon } from "lucide-react"
+import { createContext, use, useId, useState, type ComponentProps, type ReactNode } from "react"
+import { ArrowDownIcon, CircleAlertIcon, CircleSlashIcon, RotateCcwIcon } from "lucide-react"
 
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { conversation, type ConversationOptions } from "@/components/ui/conversation-primitive"
 import { RelativeTime } from "@/components/ui/relative-time"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
@@ -171,26 +171,75 @@ const conversationMessageLabels: ConversationMessageLabels = {
   tool: "Tool",
 }
 
-type ConversationMessageProps = Omit<ComponentProps<"article">, "role"> & {
-  /** Who sent it; styles it and becomes `data-from`. */
-  from: ConversationRole
-  /** The sender's name, shown above the message and naming it. */
-  author?: ReactNode
-  /** An `Avatar` or `AgentAvatar`, beside the message. */
-  avatar?: ReactNode
-  /** When it was sent, shown as a `RelativeTime`. */
-  time?: Instant
-  /** Pass one `useNow()` per screen to every message's `now`. */
-  now?: Instant
-  locale?: string
-  /** Still arriving: `aria-busy`, so screen readers wait for the whole message. */
-  streaming?: boolean
-  /** Buttons under the message, like Copy or Retry. */
-  actions?: ReactNode
-  /** Identifies it to agents reading the log. */
-  messageId?: string
-  /** A screen-reader name per role, used when there is no `author`. */
-  labels?: Partial<ConversationMessageLabels>
+/** `pending`: sent, not yet taken; `interrupted`: stopped part way, its text kept; `failed`: it didn't arrive. */
+type ConversationMessageStatus = "pending" | "streaming" | "complete" | "interrupted" | "failed"
+
+type ConversationMessageRetry =
+  | { onRetry?: undefined; retryLabel?: undefined }
+  | {
+      /** Offered on an interrupted or failed message; the button stays busy until a returned Promise settles. */
+      onRetry: () => unknown
+      /** The retry button's text, which names it. */
+      retryLabel: string
+    }
+
+type ConversationMessageProps = Omit<ComponentProps<"article">, "role"> &
+  ConversationMessageRetry & {
+    /** Who sent it; styles it and becomes `data-from`. */
+    from: ConversationRole
+    /** The sender's name, shown above the message and naming it. */
+    author?: ReactNode
+    /** An `Avatar` or `AgentAvatar`, beside the message. */
+    avatar?: ReactNode
+    /** When it was sent, shown as a `RelativeTime`. */
+    time?: Instant
+    /** Pass one `useNow()` per screen to every message's `now`. */
+    now?: Instant
+    locale?: string
+    /** Where the message is: `streaming` sets `aria-busy`, so screen readers wait for the whole message. */
+    status?: ConversationMessageStatus
+    /** A line under the message about its status, like why it failed. */
+    statusText?: ReactNode
+    /** The same as `status="streaming"`. */
+    streaming?: boolean
+    /** Buttons under the message, like Copy. */
+    actions?: ReactNode
+    /** Identifies it to agents reading the log. */
+    messageId?: string
+    /** A screen-reader name per role, used when there is no `author`. */
+    labels?: Partial<ConversationMessageLabels>
+  }
+
+const statusLineClassNames = {
+  pending: "text-muted-foreground",
+  streaming: "text-muted-foreground",
+  complete: "text-muted-foreground",
+  interrupted: "text-muted-foreground",
+  failed: "text-destructive",
+} satisfies Record<ConversationMessageStatus, string>
+
+const statusIcons = {
+  interrupted: <CircleSlashIcon />,
+  failed: <CircleAlertIcon />,
+} satisfies Partial<Record<ConversationMessageStatus, ReactNode>>
+
+function returnFocusToMessage(node: HTMLElement | null) {
+  if (!node) return undefined
+  const message = node.closest<HTMLElement>('[data-slot="conversation-message"]')
+  return () => {
+    if (node.contains(node.ownerDocument.activeElement)) message?.focus({ preventScroll: true })
+  }
+}
+
+function RetryButton({ label, onRetry }: { label: string; onRetry: () => Promise<unknown> }) {
+  return (
+    <span ref={returnFocusToMessage} className="contents">
+      <Button variant="outline" size="sm" data-slot="conversation-message-retry" onClick={onRetry}>
+        <RotateCcwIcon />
+        {label}
+      </Button>
+    </span>
+  )
 }
 
 const bubbleClassName =
@@ -204,7 +253,11 @@ function ConversationMessage({
   time,
   now,
   locale,
+  status: statusProp,
+  statusText,
   streaming,
+  onRetry,
+  retryLabel,
   actions,
   messageId,
   labels: labelsProp,
@@ -214,16 +267,29 @@ function ConversationMessage({
 }: ConversationMessageProps) {
   const headerId = useId()
   const labels = { ...conversationMessageLabels, ...labelsProp }
+  const status = statusProp ?? (streaming ? "streaming" : undefined)
+  const [retrying, setRetrying] = useState(false)
+  const retryable = onRetry !== undefined && (retrying || status === "interrupted" || status === "failed")
+  const retry = () => {
+    setRetrying(true)
+    const done = () => setRetrying(false)
+    const run = new Promise<unknown>((resolve) => resolve(onRetry?.()))
+    run.then(done, done)
+    return run
+  }
+  const hasStatusLine = statusText !== undefined && statusText !== null && statusText !== false
   return (
     <article
       data-slot="conversation-message"
       data-from={from}
       data-message-id={messageId}
-      data-streaming={streaming ? "" : undefined}
+      data-streaming={status === "streaming" ? "" : undefined}
+      data-status={status}
+      tabIndex={onRetry === undefined ? undefined : -1}
       aria-labelledby={headerId}
-      aria-busy={streaming || undefined}
+      aria-busy={status === "streaming" || undefined}
       className={cn(
-        "group/message flex min-w-0 shrink-0 items-start gap-items text-body data-[from=system]:justify-center data-[from=system]:text-caption data-[from=system]:text-muted-foreground data-[from=user]:flex-row-reverse",
+        "group/message flex min-w-0 shrink-0 items-start gap-items text-body outline-none data-[from=system]:justify-center data-[from=system]:text-caption data-[from=system]:text-muted-foreground data-[from=user]:flex-row-reverse",
         className,
       )}
       {...props}
@@ -256,8 +322,21 @@ function ConversationMessage({
         <div data-slot="conversation-message-content" className={cn("min-w-0 break-words", bubbleClassName)}>
           {children}
         </div>
-        {actions !== undefined && (
-          <div data-slot="conversation-message-actions" className="flex items-center gap-inline">
+        {hasStatusLine && (
+          <p
+            data-slot="conversation-message-status"
+            className={cn(
+              "flex items-center gap-inline text-caption [&_svg]:size-3.5 [&_svg]:shrink-0",
+              statusLineClassNames[status ?? "complete"],
+            )}
+          >
+            {status === "interrupted" || status === "failed" ? statusIcons[status] : null}
+            {statusText}
+          </p>
+        )}
+        {(actions !== undefined || retryable) && (
+          <div data-slot="conversation-message-actions" className="flex flex-wrap items-center gap-inline">
+            {retryable && <RetryButton label={retryLabel ?? ""} onRetry={retry} />}
             {actions}
           </div>
         )}
@@ -283,6 +362,7 @@ export type {
   ConversationLabels,
   ConversationMessageLabels,
   ConversationMessageProps,
+  ConversationMessageStatus,
   ConversationProps,
   ConversationRole,
   ConversationRootProps,

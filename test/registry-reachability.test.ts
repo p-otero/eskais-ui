@@ -21,7 +21,7 @@ const publicEntries: Record<string, string[]> = {
   "page-source": ["array-source.ts"],
   "server-data": ["use-server-query.ts"],
   "code-block": ["code-tabs.tsx"],
-  conversation: ["conversation-composer.tsx"],
+  conversation: ["conversation-composer.tsx", "conversation-activity.tsx", "conversation-separator.tsx"],
 }
 
 function moduleOf(path: string) {

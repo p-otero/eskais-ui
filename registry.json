@@ -1815,7 +1815,8 @@
         "@eskais/button",
         "@eskais/toggle",
         "@eskais/spinner",
-        "@eskais/action-refusal"
+        "@eskais/action-refusal",
+        "@eskais/elapsed-seconds"
       ],
       "files": [
         {
@@ -1839,11 +1840,19 @@
           "type": "registry:ui"
         },
         {
-          "path": "registry/ui/use-elapsed-seconds.ts",
-          "type": "registry:ui"
-        },
-        {
           "path": "registry/ui/voice-input.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "elapsed-seconds",
+      "type": "registry:ui",
+      "title": "Elapsed Seconds",
+      "description": "useElapsedSeconds(startedAt, running): whole seconds since an epoch time, one timeout per second while running, 0 on the server so hydration matches.",
+      "files": [
+        {
+          "path": "registry/ui/use-elapsed-seconds.ts",
           "type": "registry:ui"
         }
       ]
@@ -10437,8 +10446,8 @@
       "name": "conversation",
       "type": "registry:ui",
       "title": "Conversation",
-      "description": "A chat or agent thread: a role=\"log\" that follows new messages while the reader is at the end, stops when they scroll up and shows a \"new below\" pill that jumps back (smooth unless reduced motion), keeps a streaming message in view, loads older messages above without moving the view, and server renders. ConversationMessage is an article named by its author, with avatar, relative time and data-from (user, assistant, agent, system, tool); ConversationComposer composes Textarea and Button. Agents read messages and call jumpToLatest.",
-      "docs": "`<Conversation label=\"Thread with Atlas\" composer={<ConversationComposer onSend={send} />}>{messages.map((m) => <ConversationMessage key={m.id} messageId={m.id} from={m.from} author={m.author} avatar={…} time={m.at} now={now} streaming={m.streaming}>{m.text}</ConversationMessage>)}</Conversation>`. Give it a bounded height (it fills its parent). It renders every message: keep a window of the newest few hundred in state and pass `hasOlder` and `onLoadOlder` (add the older ones in one update) for longer threads. A streaming message sets `aria-busy`, so screen readers read it once it is whole. `useConversation()` inside it returns `jumpToLatest`, `release` and `loadOlder`. Labels (`newBelow(count)`, `jumpToLatest`, `loadOlder`, the composer's `message` and `send`, and the screen-reader names per role) are overridable.",
+      "description": "A chat or agent thread: a role=\"log\" that follows new messages while the reader is at the end, stops when they scroll up and shows a \"new below\" pill that jumps back (smooth unless reduced motion), keeps a streaming message in view, loads older messages above without moving the view, and server renders. ConversationMessage is an article named by its author, with avatar, relative time, data-from (user, assistant, agent, system, tool) and a status (pending, streaming, complete, interrupted, failed) with a status line and a Retry that stays busy until it settles. ConversationActivity is one row per thinking step or tool call, announced when it starts and ends; ConversationSeparator marks a day or the connection's state. ConversationComposer composes Textarea and Button: Send becomes Stop while a reply arrives, a draft that survives unmounting, Enter that starts a line on touch keyboards, and a bottom placement above the iOS keyboard. Agents read messages, call jumpToLatest and press Stop.",
+      "docs": "`<Conversation label=\"Thread with Atlas\" composer={<ConversationComposer onSend={send} />}>{messages.map((m) => <ConversationMessage key={m.id} messageId={m.id} from={m.from} author={m.author} avatar={…} time={m.at} now={now} streaming={m.streaming}>{m.text}</ConversationMessage>)}</Conversation>`. Give it a bounded height (it fills its parent). It renders every message: keep a window of the newest few hundred in state and pass `hasOlder` and `onLoadOlder` (add the older ones in one update) for longer threads. A streaming message sets `aria-busy`, so screen readers read it once it is whole. `useConversation()` inside it returns `jumpToLatest`, `release` and `loadOlder`. `ConversationComposer status onStop value onValueChange submitShortcut=\"auto\" placement=\"bottom\" text={{ error }}`: while `status` isn't `ready` the field takes text but nothing sends, and Send becomes Stop (same element, focus stays; Escape doesn't stop); a rejected `onSend` keeps the text and shows `text.error(error, \"send\")`. `ConversationMessage status statusText onRetry retryLabel`: `interrupted` keeps the partial text. `<ConversationActivity kind=\"tool\" state=\"running\" title startedAt>{details}</ConversationActivity>` and `<ConversationSeparator kind=\"connection\" state=\"reconnecting\" action={…}>…</ConversationSeparator>` go between messages in the log. Labels (`newBelow(count)`, `jumpToLatest`, `loadOlder`, the composer's `message` and `send`, and the screen-reader names per role) are overridable.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -10451,7 +10460,12 @@
         "@eskais/textarea",
         "@eskais/relative-time",
         "@eskais/scroll-area",
-        "@eskais/action-refusal"
+        "@eskais/action-refusal",
+        "@eskais/action-bar",
+        "@eskais/collapsible",
+        "@eskais/spinner",
+        "@eskais/duration-text",
+        "@eskais/elapsed-seconds"
       ],
       "files": [
         {
@@ -10464,6 +10478,39 @@
         },
         {
           "path": "registry/ui/conversation-composer.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/conversation-activity.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/conversation-separator.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-composer-draft.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-announce-change.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "visible-text",
+      "type": "registry:ui",
+      "title": "Visible Text",
+      "description": "VisibleText: untrusted text shown character for character. Bidi overrides and isolates, zero-width, control and other invisible characters, and spaces that pass for an ordinary one, show as a marked code (U+202E), read out the same way; right-to-left runs keep their logical place; copying a selection copies the characters themselves. visibleSegments and hasHiddenCharacters from @/lib/invisible-characters do the same work without React.",
+      "docs": "`<VisibleText text={untrusted} />` inside any text: it renders a `<bdi dir=\"ltr\">`. Use it wherever a person decides from text an agent or another person wrote: a tool's arguments, a link's destination, a memory.",
+      "files": [
+        {
+          "path": "registry/lib/invisible-characters.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/ui/visible-text.tsx",
           "type": "registry:ui"
         }
       ]
