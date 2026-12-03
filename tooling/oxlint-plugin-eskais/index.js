@@ -1,6 +1,7 @@
 import {
   actionLabel,
   actionOrder,
+  floatingElevation,
   iconButtonNeedsLabel,
   imageSize,
   noHoverFontWeight,
@@ -20,6 +21,7 @@ export default {
     "action-label": actionLabel,
     "action-order": actionOrder,
     "comment-tags": commentTags,
+    "floating-elevation": floatingElevation,
     "icon-button-needs-label": iconButtonNeedsLabel,
     "image-size": imageSize,
     "no-hover-font-weight": noHoverFontWeight,

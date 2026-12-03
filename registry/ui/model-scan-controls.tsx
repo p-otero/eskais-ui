@@ -308,6 +308,7 @@ function ModelScanControls(props: ModelScanControlsProps) {
               size={overlay ? "lg" : "default"}
               data-model-scan-primary=""
               onClick={(event) => start(event.nativeEvent)}
+              // oxlint-disable-next-line eskais/floating-elevation -- over the 3D stage, in its absolutely placed overlay bar
               className={overlay ? "rounded-full shadow-floating ring-2 ring-floating-border" : undefined}
             >
               <SparklesIcon />

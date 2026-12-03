@@ -165,7 +165,8 @@
         "eskais/no-hover-font-weight": "error",
         "eskais/skeleton-line-height": "error",
         "eskais/image-size": "error",
-        "eskais/no-mount-gate": "error"
+        "eskais/no-mount-gate": "error",
+        "eskais/floating-elevation": "error"
       }
     },
     {
@@ -203,7 +204,8 @@
         "eskais/no-hover-font-weight": "error",
         "eskais/skeleton-line-height": "error",
         "eskais/image-size": "error",
-        "eskais/no-mount-gate": "error"
+        "eskais/no-mount-gate": "error",
+        "eskais/floating-elevation": "error"
       }
     },
     {

@@ -34,10 +34,10 @@ export function eskaisLinter(prefix: string) {
     }
   }
 
-  function lint(rules: Record<string, unknown>, source: string): Diagnostic[] {
+  function lint(rules: Record<string, unknown>, source: string, file = "fixture.tsx"): Diagnostic[] {
     configure(rules)
-    writeFileSync(join(dir, "fixture.tsx"), source)
-    const { diagnostics } = JSON.parse(run(["--format", "json", "fixture.tsx"])) as {
+    writeFileSync(join(dir, file), source)
+    const { diagnostics } = JSON.parse(run(["--format", "json", file])) as {
       diagnostics: { message: string; labels: { span: { line: number } }[] }[]
     }
     return diagnostics

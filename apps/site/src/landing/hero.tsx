@@ -42,7 +42,7 @@ function CardStack() {
       >
         <StageTrack aria-label="Stage" stages={sampleStages} current="staging" size="sm" />
       </div>
-      <div className="relative flex flex-col gap-items rounded-surface border bg-card p-inline shadow-floating">
+      <div className="relative flex flex-col gap-items rounded-surface border bg-card p-inline shadow-surface">
         <TaskCard
           task={task}
           mode="live"

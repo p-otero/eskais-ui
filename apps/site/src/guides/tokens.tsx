@@ -107,6 +107,7 @@ export default function Tokens() {
       </P>
       <div className="grid grid-cols-2 gap-section max-sm:grid-cols-1">
         <div className="rounded-surface border bg-card p-inset-surface text-body-sm shadow-surface">shadow-surface</div>
+        {/* oxlint-disable-next-line eskais/floating-elevation -- a sample of the token this section documents */}
         <div className="surface-floating p-inset-surface text-body-sm">surface-floating</div>
       </div>
 

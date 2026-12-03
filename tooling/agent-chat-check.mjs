@@ -278,7 +278,7 @@ async function checkApproval(page) {
     "a press as the request appears is ignored",
     (await approve.getAttribute("aria-busy")) === null && (await approve.count()) === 1,
   )
-  await page.getByRole("button", { name: "Simulate the agent changing the request" }).tap()
+  await page.getByRole("button", { name: "Change the request" }).tap()
   await page.waitForTimeout(700)
   check("a changed request turns Approve off", (await approve.getAttribute("aria-disabled")) === "true")
   await approve.tap({ force: true })

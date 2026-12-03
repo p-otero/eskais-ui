@@ -49,7 +49,6 @@ type ImportStage = (typeof ImportStage)[keyof typeof ImportStage]
 const skip = "$skip"
 const previewRows = 20
 
-/** A value as its field shows it: an enum's `valueLabels` (`active` as "Activo"), each item of a list. */
 function previewText<T>(field: ResolvedField<T>, value: unknown) {
   if (value === undefined || value === null) return ""
   const options = typeof field.options === "function" ? undefined : field.options

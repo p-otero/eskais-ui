@@ -46,6 +46,7 @@
     "eskais/skeleton-line-height": "warn",
     "eskais/image-size": "warn",
     "eskais/no-mount-gate": "warn",
+    "eskais/floating-elevation": "warn",
     "eskais/theme-utilities": "error",
     "eskais/action-label": "warn",
     "eskais/action-order": "warn",
