@@ -25,7 +25,7 @@ describe("the npm release", () => {
   it("gives the token to the publishing step alone", () => {
     expect(workflow.match(/secrets\./g)).toHaveLength(1)
     expect(workflow).toMatch(
-      /npm publish .* --provenance --access public --ignore-scripts\n {8}env:\n.*\n {10}NODE_AUTH_TOKEN/,
+      /npm publish .* --provenance --access public --ignore-scripts; done\n {8}env:\n {10}NODE_AUTH_TOKEN/,
     )
   })
 })

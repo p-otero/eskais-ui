@@ -25,6 +25,11 @@ async function bundle(name, files, external) {
       alias: [
         { find: /^@\/components\/ui\/(.*)$/, replacement: `${resolve(root, "registry", "ui")}/$1` },
         { find: /^@\/lib\/(.*)$/, replacement: `${resolve(root, "registry", "lib")}/$1` },
+        { find: /^@eskais\/app-sdk$/, replacement: resolve(root, "packages", "app-sdk", "src", "index.ts") },
+        {
+          find: /^@eskais\/app-sdk\/react$/,
+          replacement: resolve(root, "packages", "app-sdk", "src", "react", "index.ts"),
+        },
       ],
     },
     build: {
