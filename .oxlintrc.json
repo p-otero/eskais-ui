@@ -227,6 +227,7 @@
         "tooling/log-bench.mjs",
         "tooling/log-viewer-check.mjs",
         "tooling/terminal-check.mjs",
+        "tooling/agent-chat-check.mjs",
         "tooling/perf/**"
       ],
       "rules": {

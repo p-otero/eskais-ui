@@ -1,0 +1,375 @@
+import { mkdirSync } from "node:fs"
+import { createRequire } from "node:module"
+import { join, resolve } from "node:path"
+
+import { withShowcase } from "./showcase-browser.mjs"
+
+const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
+const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
+const shots = shotsArg ? resolve(shotsArg.slice("--screenshots=".length)) : undefined
+if (shots) mkdirSync(shots, { recursive: true })
+const failures = []
+
+function check(label, ok, detail = "") {
+  console.log(`${ok ? "ok  " : "FAIL"} ${label}${detail ? `: ${detail}` : ""}`)
+  if (!ok) failures.push(label)
+}
+
+const phones = [
+  { name: "390", viewport: { width: 390, height: 844 } },
+  { name: "320", viewport: { width: 320, height: 568 } },
+]
+
+function simulateViewport({ height, offsetTop = 0 }) {
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- runs in the page, which can't see module scope
+  const define = (target, key, value) => Object.defineProperty(target, key, { configurable: true, get: () => value })
+  globalThis.restoreSimulatedViewport = () => {
+    for (const key of ["height", "offsetTop"]) delete visualViewport[key]
+    visualViewport.dispatchEvent(new Event("resize"))
+    dispatchEvent(new Event("resize"))
+  }
+  define(visualViewport, "height", height)
+  define(visualViewport, "offsetTop", offsetTop)
+  visualViewport.dispatchEvent(new Event("resize"))
+  visualViewport.dispatchEvent(new Event("scroll"))
+}
+
+const frames = (page, count = 4) =>
+  page.evaluate(async (n) => {
+    for (let frame = 0; frame < n; frame += 1) await new Promise(requestAnimationFrame)
+  }, count)
+
+async function open(page, query = "") {
+  const origin = new URL(page.url()).origin
+  await page.goto(`${origin}/?demo=agent-chat&fast${query}`)
+  await page.locator("[data-slot=mobile-nav]").waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  await frames(page)
+}
+
+async function shot(page, name) {
+  if (!shots) return
+  await page.screenshot({ path: join(shots, name) })
+  console.log(`     ${join(shots, name)}`)
+}
+
+async function axeClean(page, label) {
+  if (!(await page.evaluate(() => "axe" in window))) await page.addScriptTag({ path: axePath })
+  const violations = await page.evaluate(async () => {
+    const result = await window.axe.run(document, {
+      runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"],
+    })
+    return result.violations.map((v) => `${v.id}: ${v.nodes.map((node) => node.target.join(" ")).join(" | ")}`)
+  })
+  check(`${label}: 0 axe violations`, violations.length === 0, violations.join("; "))
+}
+
+const geometry = () => {
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- runs in the page, which can't see module scope
+  const box = (selector) => document.querySelector(selector)?.getBoundingClientRect()
+  const log = document.querySelector("[role=log]")
+  const last = [
+    ...(log?.querySelectorAll(
+      "[data-slot=conversation-message], [data-slot=conversation-activity], [data-slot=tool-approval]",
+    ) ?? []),
+  ].at(-1)
+  return {
+    bar: box("[data-slot=mobile-action-bar]"),
+    nav: box("[data-slot=mobile-nav]"),
+    log: log?.getBoundingClientRect(),
+    lastBottom: last?.getBoundingClientRect().bottom,
+    gap: log ? Math.round(log.scrollHeight - log.clientHeight - log.scrollTop) : null,
+    scrollTop: log?.scrollTop,
+    sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    viewportBottom: visualViewport.offsetTop + visualViewport.height,
+  }
+}
+
+const smallTargets = () =>
+  [
+    ...document.querySelectorAll(
+      "main button, main a, [data-slot=conversation-composer] button, [data-slot=mobile-nav] a",
+    ),
+  ]
+    .filter((control) => control.checkVisibility() && control.getBoundingClientRect().width > 1)
+    .flatMap((control) => {
+      const row = control.matches("[data-slot=list-item-primary]") ? control.closest("[data-slot=list-item]") : null
+      const box = (row ?? control).getBoundingClientRect()
+      const hit = getComputedStyle(control, "::before")
+      const pseudo = control.classList.contains("touch-target")
+      const width = Math.max(box.width, pseudo ? Number.parseFloat(hit.width) || 0 : 0)
+      const height = Math.max(box.height, pseudo ? Number.parseFloat(hit.height) || 0 : 0)
+      if (control.closest("[data-slot=conversation-markdown]") && control.tagName === "A") return []
+      const name = control.getAttribute("aria-label") ?? control.textContent?.trim()
+      return width < 44 || height < 44 ? [`${name} ${String(Math.round(width))}×${String(Math.round(height))}`] : []
+    })
+
+async function send(page, text) {
+  await page.getByRole("textbox", { name: "Message" }).tap()
+  await page.keyboard.type(text)
+  await page.getByRole("button", { name: "Send" }).tap()
+}
+
+async function untilReady(page) {
+  await page.waitForFunction(
+    () => document.querySelector("[data-slot=conversation-composer]")?.dataset.status === "ready",
+  )
+}
+
+async function checkLayout(page, phone) {
+  const { name } = phone
+  for (const view of ["chat", "threads", "memory", "stop"]) {
+    await open(page, `&view=${view}`)
+    const at = await page.evaluate(geometry)
+    check(`${name} ${view}: nothing overflows sideways`, at.sideways <= 0, `${String(at.sideways)}px`)
+    const small = await page.evaluate(smallTargets)
+    check(`${name} ${view}: every target is at least 44px`, small.length === 0, small.join(", "))
+  }
+  await open(page)
+  const at = await page.evaluate(geometry)
+  check(
+    `${name}: the composer sits on the MobileNav`,
+    Math.abs(at.bar.bottom - at.nav.top) < 1,
+    `${at.bar.bottom} / ${at.nav.top}`,
+  )
+  check(`${name}: the log ends above the composer`, at.log.bottom <= at.bar.top + 1, `${at.log.bottom} / ${at.bar.top}`)
+  const size = await page
+    .getByRole("textbox", { name: "Message" })
+    .evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize))
+  check(`${name}: the message field is at least 16px`, size >= 16, String(size))
+}
+
+async function checkKeyboard(page, phone) {
+  const { height } = phone.viewport
+  await open(page)
+  await send(page, "Fix it")
+  await untilReady(page)
+  await page.getByRole("textbox", { name: "Message" }).tap()
+  await page.evaluate(simulateViewport, { height: Math.round(height * 0.55) })
+  await frames(page, 6)
+  let at = await page.evaluate(geometry)
+  check(
+    `${phone.name} keyboard: the composer ends where the keyboard starts`,
+    Math.abs(at.bar.bottom - at.viewportBottom) < 1,
+    JSON.stringify({ bar: at.bar.bottom, kb: at.viewportBottom }),
+  )
+  check(
+    `${phone.name} keyboard: the log keeps its end in view`,
+    at.gap <= 2 && at.lastBottom <= at.bar.top + 1,
+    `gap ${at.gap}, last ${at.lastBottom}, bar ${at.bar.top}`,
+  )
+  await shot(page, `agent-chat-${phone.name}-keyboard.png`)
+
+  await page.keyboard.type("One")
+  for (let line = 0; line < 4; line += 1) await page.keyboard.press("Shift+Enter")
+  await page.keyboard.type("Five")
+  await frames(page, 6)
+  at = await page.evaluate(geometry)
+  check(
+    `${phone.name} keyboard: a growing composer keeps the end in view`,
+    at.gap <= 2 && at.lastBottom <= at.bar.top + 1,
+    `gap ${at.gap}`,
+  )
+
+  await page.evaluate(() => globalThis.restoreSimulatedViewport())
+  await frames(page, 6)
+  await page.locator("[role=log]").evaluate((log) => (log.scrollTop = 0))
+  await page.locator("[role=log]").dispatchEvent("wheel", { deltaY: -200 })
+  await frames(page, 4)
+  const before = (await page.evaluate(geometry)).scrollTop
+  await page.getByRole("textbox", { name: "Message" }).tap()
+  await page.evaluate(simulateViewport, { height: Math.round(height * 0.55) })
+  await frames(page, 6)
+  const after = (await page.evaluate(geometry)).scrollTop
+  check(
+    `${phone.name} keyboard: a reader scrolled up stays where they are`,
+    Math.abs(after - before) <= 1,
+    `${before} → ${after}`,
+  )
+  await page.evaluate(() => globalThis.restoreSimulatedViewport())
+}
+
+async function checkEnter(page, phone) {
+  const { height } = phone.viewport
+  await open(page)
+  const field = page.getByRole("textbox", { name: "Message" })
+  await field.tap()
+  await page.evaluate(simulateViewport, { height: Math.round(height * 0.5) })
+  await page.keyboard.type("Line")
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("two")
+  check(
+    `${phone.name}: Enter on a touch keyboard starts a line`,
+    (await field.inputValue()) === "Line\ntwo",
+    JSON.stringify(await field.inputValue()),
+  )
+  await page.evaluate(() => globalThis.restoreSimulatedViewport())
+  await frames(page)
+  await page.keyboard.press("Enter")
+  await page.waitForFunction(
+    () => document.querySelector("[data-slot=conversation-composer]")?.dataset.status !== "ready",
+  )
+  check(`${phone.name}: Enter from a hardware keyboard sends`, (await field.inputValue()) === "")
+  await untilReady(page)
+}
+
+async function checkStop(page) {
+  await open(page, "&slow")
+  const origin = new URL(page.url()).origin
+  await page.goto(`${origin}/?demo=agent-chat`)
+  await page.locator("[data-slot=mobile-nav]").waitFor()
+  await page.getByRole("textbox", { name: "Message" }).click()
+  await page.keyboard.type("Fix it")
+  await page.keyboard.press("Control+Enter")
+  const button = page.locator("[data-slot=conversation-composer] button[data-action]")
+  await page.waitForFunction(() => document.querySelector("[data-slot=conversation-message][aria-busy=true]") !== null)
+  const handle = await button.elementHandle()
+  check("Send became Stop", (await button.getAttribute("aria-label")) === "Stop")
+  await button.focus()
+  await page.keyboard.press("Escape")
+  check(
+    "Escape doesn't stop",
+    (await page.locator("[data-slot=conversation-composer]").getAttribute("data-status")) === "streaming",
+  )
+  const marked = await page.locator("[data-slot=conversation-message][aria-busy=true] h2").first().elementHandle()
+  await page.waitForTimeout(400)
+  const stillMarked = await page.evaluate((node) => node?.isConnected ?? false, marked)
+  check("a streaming reply keeps the elements it already showed", stillMarked)
+  await page.keyboard.press("Enter")
+  await untilReady(page)
+  check("Stop kept its element and focus", await page.evaluate((node) => document.activeElement === node, handle))
+  const interrupted = page.locator("[data-slot=conversation-message][data-status=interrupted]")
+  check("the interrupted reply keeps its text", ((await interrupted.textContent()) ?? "").includes("What I changed"))
+  check("and offers to try again", (await interrupted.getByRole("button", { name: "Try again" }).count()) === 1)
+}
+
+async function checkStreamingCost(page) {
+  const origin = new URL(page.url()).origin
+  await page.goto(`${origin}/?demo=markdown-stream-bench`)
+  await page.waitForFunction(() => typeof globalThis.streamBench === "function")
+  const small = await page.evaluate(() => globalThis.streamBench(4, 80))
+  const large = await page.evaluate(() => globalThis.streamBench(160, 80))
+  console.log(`     ms per token: ${small.msPerToken.toFixed(2)} at 4 KB, ${large.msPerToken.toFixed(2)} at 160 KB`)
+  check("streaming a 160 KB reply keeps earlier blocks' elements", large.blocksKept && small.blocksKept)
+  check("a token at 160 KB costs at most 12 ms", large.msPerToken <= 12, `${large.msPerToken.toFixed(2)} ms`)
+}
+
+async function checkApproval(page) {
+  await open(page)
+  await send(page, "Please send the email")
+  const approve = page.getByRole("button", { name: "Approve" })
+  await approve.waitFor()
+  await approve.tap()
+  await page.waitForTimeout(700)
+  check(
+    "a press as the request appears is ignored",
+    (await approve.getAttribute("aria-busy")) === null && (await approve.count()) === 1,
+  )
+  await page.getByRole("button", { name: "Simulate the agent changing the request" }).tap()
+  await page.waitForTimeout(700)
+  check("a changed request turns Approve off", (await approve.getAttribute("aria-disabled")) === "true")
+  await approve.tap({ force: true })
+  check("and Approve does nothing", (await page.getByText("Approved: the email is on its way.").count()) === 0)
+  await page.getByRole("button", { name: "Review again" }).tap()
+  await page.waitForTimeout(700)
+  await approve.tap()
+  await page.getByText("Approved: the email is on its way.").waitFor()
+  check("reviewed again, Approve sends", true)
+}
+
+async function checkConnection(page) {
+  await open(page)
+  await page.getByRole("button", { name: "Drop connection" }).tap()
+  const separator = page.locator("[data-slot=conversation-separator][data-kind=connection]")
+  check("offline shows in the thread", (await separator.getAttribute("data-state")) === "offline")
+  await page.getByRole("button", { name: "Reconnect" }).tap()
+  check("and back online", (await separator.getAttribute("data-state")) === "reconnected")
+  check("one separator for the connection", (await separator.count()) === 1)
+}
+
+async function checkKillSwitch(page) {
+  await open(page, "&view=stop")
+  await page.context().setOffline(true)
+  await page.getByRole("button", { name: "Stop everything" }).tap()
+  const status = page.locator("[data-slot=kill-switch-status]")
+  await page.waitForFunction(() => document.querySelector("[data-slot=kill-switch]")?.dataset.state === "unsent")
+  check("offline, the stop says it has NOT arrived", ((await status.textContent()) ?? "").includes("NOT arrived"))
+  await page.context().setOffline(false)
+  await page.waitForFunction(
+    () => document.querySelector("[data-slot=kill-switch]")?.dataset.state === "stopped",
+    undefined,
+    { timeout: 5000 },
+  )
+  check("back online, it goes again and the app says stopped", true)
+}
+
+async function checkLooks(page, phone) {
+  for (const theme of [undefined, "glass", "liquid"]) {
+    for (const mode of ["light", "dark"]) {
+      for (const view of ["chat", "memory", "stop"]) {
+        await open(page, `&view=${view}`)
+        await page.evaluate(
+          (look) => {
+            const html = document.documentElement
+            html.classList.toggle("dark", look.mode === "dark")
+            html.classList.toggle("light", look.mode !== "dark")
+            html.dataset.colorScheme = look.mode
+            if (look.theme) html.dataset.theme = look.theme
+            else delete html.dataset.theme
+          },
+          { theme, mode },
+        )
+        await page.waitForTimeout(250)
+        if (view === "chat") {
+          await send(page, "Please send the email")
+          await page.getByRole("button", { name: "Approve" }).waitFor()
+          await page.waitForTimeout(300)
+        }
+        await axeClean(page, `${phone.name} ${theme ?? "default"} ${mode} ${view}`)
+        if (view === "chat" && phone.name === "390" && theme === undefined)
+          await shot(page, `agent-chat-390-${mode}.png`)
+      }
+    }
+  }
+  await open(page)
+  await page.evaluate(() => (document.documentElement.dir = "rtl"))
+  await frames(page)
+  check(`${phone.name} rtl: nothing overflows sideways`, (await page.evaluate(geometry)).sideways <= 0)
+}
+
+await withShowcase(async (page) => {
+  const browser = page.context().browser()
+  for (const phone of phones) {
+    const context = await browser.newContext({
+      viewport: phone.viewport,
+      deviceScaleFactor: 3,
+      hasTouch: true,
+      isMobile: true,
+    })
+    const touch = await context.newPage()
+    touch.setDefaultTimeout(15_000)
+    const errors = []
+    touch.on("pageerror", (error) => errors.push(error.message))
+    touch.on("console", (message) => message.type() === "error" && errors.push(message.text()))
+    await touch.goto(page.url())
+    await checkLayout(touch, phone)
+    await checkKeyboard(touch, phone)
+    await checkEnter(touch, phone)
+    if (phone.name === "390") {
+      await checkApproval(touch)
+      await checkConnection(touch)
+      await checkKillSwitch(touch)
+    }
+    await checkLooks(touch, phone)
+    check(`${phone.name}: no console errors`, errors.length === 0, errors.join("; "))
+    await context.close()
+  }
+  await checkStop(page)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await checkStreamingCost(page)
+})
+
+if (failures.length > 0) {
+  console.error(`\n${String(failures.length)} agent chat check(s) failed`)
+  process.exit(1)
+}

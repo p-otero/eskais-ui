@@ -28,7 +28,7 @@ const later = (ms = 600) => {
   clock += ms
 }
 
-const argumentsJson = '{\n  "to": "ops@example.com",\n  "note": "pay ‮eulav‬ now",\n  "שם": "ok"\n}'
+const argumentsJson = '{\n  "to": "ops@example.com",\n  "note": "pay \u202Eeulav\u202C now",\n  "שם": "ok"\n}'
 
 const request: ToolApprovalRequest = {
   id: "req-1",
