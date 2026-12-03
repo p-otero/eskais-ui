@@ -16,12 +16,15 @@ import { useMemo } from "react"
 
 import {
   defineFilters,
+  isDateInput,
+  isDateRange,
+  isNumberFilter,
   remoteOption,
   type FilterField,
   type FilterSchema,
   type FilterValues,
 } from "@/lib/filter-schema"
-import { assumeType, isOneOf, isRecord } from "@/lib/narrow"
+import { isOneOf, isRecord, isStringArray } from "@/lib/narrow"
 import type { PageController, PageControllerState } from "@/lib/page-controller"
 import {
   pageRange,
@@ -51,16 +54,11 @@ function useResourceSource<T, Id, F>(
       getId: (row) => base.getId(row),
       capabilities: base.capabilities,
       fetchPage: (request, context) =>
-        // Workaround: the table's filter values are the resource's filter, keyed by the same names.
-        base.fetchPage(
-          { ...request, filter: assumeType<F & { q?: string }>({ ...request.filter, ...extra }) },
-          context,
-        ),
+        base.fetchPage({ ...request, filter: resource.filterOf({ ...request.filter, ...extra }) }, context),
       ...(base.fetchTotal
         ? {
             fetchTotal: (filter: FilterValues<FilterSchema>, context: { signal: AbortSignal }) =>
-              // Workaround: as above, the table's filter values are the resource's filter.
-              base.fetchTotal!(assumeType<F & { q?: string }>({ ...filter, ...extra }), context),
+              base.fetchTotal!(resource.filterOf({ ...filter, ...extra }), context),
           }
         : {}),
     }
@@ -143,6 +141,17 @@ type Values = FilterValues<FilterSchema>
 
 const searchDelay = 250
 
+function isFilterValue(value: unknown): value is NonNullable<Values[string]> {
+  return (
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    isStringArray(value) ||
+    isNumberFilter(value) ||
+    isDateRange(value) ||
+    isDateInput(value)
+  )
+}
+
 /**
  * A view as the `PageController` `ServerDataTable` and `ServerList` take: the view keeps the state and the URL, the
  * table drives it. Search text waits for typing to pause before it reaches the view.
@@ -156,10 +165,12 @@ function viewPageController<T, Id, F>(
   let cached: { from: unknown; text: string | undefined; state: PageControllerState<Values> } | undefined
 
   const filterOf = (filter: Partial<F>, search: string): Values => {
-    const values: Record<string, unknown> = { ...(isRecord(filter) ? filter : {}) }
+    const values: Values = {}
+    for (const [key, value] of Object.entries(isRecord(filter) ? filter : {})) {
+      if (isFilterValue(value)) values[key] = value
+    }
     if (search !== "") values[searchKey] = search
-    // Workaround: a view's filter is keyed by the resource's filter names, which the schema declares.
-    return assumeType<Values>(values)
+    return values
   }
 
   const getState = (): PageControllerState<Values> => {
@@ -193,8 +204,7 @@ function viewPageController<T, Id, F>(
 
   const split = (values: Values) => {
     const { [searchKey]: search, ...rest } = isRecord(values) ? values : {}
-    // Workaround: the table's values without the search text are the resource's filter.
-    return { filter: assumeType<Partial<F>>(rest), search: typeof search === "string" ? search : "" }
+    return { filter: view.resource.filterOf(rest), search: typeof search === "string" ? search : "" }
   }
 
   const listeners = new Set<() => void>()

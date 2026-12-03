@@ -102,6 +102,15 @@ const guides: GuideMeta[] = [
       "Tables, lists and comboboxes over any backend: pagination styles, wire formats, adapters, serializers and the URL.",
   },
   {
+    slug: "app-sdk",
+    group: "Guides",
+    title: "App SDK",
+    metaTitle: "App SDK: React screens from your data",
+    description:
+      "Declare resources, actions and navigation once; get tables, forms, records, a shell and agent tools over any backend.",
+    covers: ["resource-kit", "resource-actions", "resource-routes", "nav-command"],
+  },
+  {
     slug: "git-views",
     group: "Guides",
     title: "Git views",

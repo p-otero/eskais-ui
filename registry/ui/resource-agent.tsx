@@ -29,7 +29,7 @@ import {
   type ResourceRemoveHandle,
 } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
-import { assumeType, isOneOf, isRecord } from "@/lib/narrow"
+import { isOneOf, isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const { Root: AgentRoot } = createParts(resourceAgent, { root: "div" })
@@ -96,8 +96,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
       const size = typeof options.size === "number" ? Math.min(options.size, 100) : 25
       const result = await resource.service.list(
         {
-          // Workaround: an agent's filter is checked by the service against its own fields.
-          filter: assumeType<F>(isRecord(options.filter) ? options.filter : {}),
+          filter: resource.filterOf(options.filter),
           search: typeof options.search === "string" ? options.search : undefined,
           sort: Array.isArray(options.sort) ? options.sort : resource.defaultSort,
           size,
@@ -114,8 +113,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
     },
     async create(args) {
       const values = await checked(resource, FormStage.create, isRecord(args) ? args.values : undefined)
-      // Workaround: the values passed the resource's create schema.
-      const row = await resource.service.create(assumeType<Partial<T>>(values), call())
+      const row = await resource.service.create(resource.inputOf(values), call())
       void invalidateResource(context.client, resource)
       return row
     },
@@ -131,8 +129,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
       })
       const version = resource.service.versionOf?.(current)
       try {
-        // Workaround: the values passed the resource's update schema.
-        const row = await resource.service.update(id, assumeType<Partial<T>>(values), { ...call(), version })
+        const row = await resource.service.update(id, resource.inputOf(values), { ...call(), version })
         writeRow(context.client, resource, row)
         void invalidateResource(context.client, resource)
         return row
@@ -156,8 +153,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
         throw unavailableError("export", "only CSV exports in the browser")
       const csv = await exportCsv(
         resource,
-        // Workaround: an agent's filter is checked by the service against its own fields.
-        { filter: assumeType<F>(isRecord(options.filter) ? options.filter : {}), sort: resource.defaultSort },
+        { filter: resource.filterOf(options.filter), sort: resource.defaultSort },
         {
           columns: resource
             .columns()
@@ -189,8 +185,7 @@ function removeHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context):
       } else if (isRecord(args) && isRecord(args.query)) {
         const allowed = resource.check(ResourceAction.remove, undefined, context.session, context.notAllowed)
         if (allowed !== true) throw unavailableError("remove", allowed.reason)
-        // Workaround: an agent's filter is checked by the service against its own fields.
-        target = { kind: TargetKind.query, filter: assumeType<F>(args.query), except: [] }
+        target = { kind: TargetKind.query, filter: resource.filterOf(args.query), except: [] }
       } else throw failedError("remove", "it needs an id, ids or a query")
       await resource.service.remove(target, { signal: signal(), session: context.session })
       for (const id of ids ?? [])

@@ -3,7 +3,6 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 
-import { assumeType } from "../assume.ts"
 import { ServiceErrorKind, TotalKind } from "../constants.ts"
 import type { Page, Query, Target, Version } from "../contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../errors.ts"
@@ -87,8 +86,7 @@ export function useResourceList<T, Id, F>(
   const fixed = options.filter ?? emptyFilter
   const query: Query<F> = useMemo(() => {
     const base = view ? view.filter() : state.filter
-    // Workaround: the view's filter and the fixed one are both `Partial<F>`; the service reads them as its `F`.
-    const filter = assumeType<F>({ ...base, ...fixed })
+    const filter = resource.filterOf({ ...base, ...fixed })
     return {
       filter,
       search: state.search === "" ? undefined : state.search,
@@ -96,7 +94,7 @@ export function useResourceList<T, Id, F>(
       size: state.size,
       position: { page: state.page },
     }
-  }, [view, state, fixed])
+  }, [resource, view, state, fixed])
   const result = useQuery<Page<T>>({
     queryKey: resourcePageKey(resource, query),
     queryFn: ({ signal }) => resource.service.list(query, { signal, session }),
@@ -225,8 +223,7 @@ export function useResourceCount<T, Id, F>(
   const result = useQuery<number>({
     queryKey: resourceCountKey(resource, filter),
     queryFn: async ({ signal }) => {
-      // Workaround: a count's filter is a `Partial<F>`, which the service reads as its `F`.
-      const full = assumeType<F>(filter)
+      const full = resource.filterOf(filter)
       if (resource.service.count) return resource.service.count(full, { signal, session })
       const page = await resource.service.list(
         { filter: full, sort: [], size: 1, position: { page: 1 } },

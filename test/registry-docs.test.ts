@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
+import * as appSdk from "@eskais/app-sdk"
+import * as appSdkReact from "@eskais/app-sdk/react"
 import * as reactQuery from "@tanstack/react-query"
+import * as tanstackRouter from "@tanstack/react-router"
 import * as agent from "@ui-sdk/react/agent"
 import * as alertDialog from "@ui-sdk/react/alert-dialog"
 import * as asyncOptions from "@ui-sdk/react/async-options"
@@ -38,9 +41,20 @@ for (const source of sources) {
 }
 
 const external = new Set(
-  [lucide, react, reactHookForm, reactQuery, agent, alertDialog, asyncOptions, field, triggerMenu].flatMap((module) =>
-    Object.keys(module),
-  ),
+  [
+    lucide,
+    react,
+    reactHookForm,
+    reactQuery,
+    tanstackRouter,
+    appSdk,
+    appSdkReact,
+    agent,
+    alertDialog,
+    asyncOptions,
+    field,
+    triggerMenu,
+  ].flatMap((module) => Object.keys(module)),
 )
 const sampleNames = new Set(["AppTopbar", "GlobalSearch", "UserMenu", "ArkType", "createSet"])
 

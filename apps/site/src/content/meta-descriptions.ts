@@ -254,6 +254,22 @@ const metaDescriptions: Record<string, string> = {
     "Every filter of a schema in one React form, applied together: a side panel on wide screens, a bottom sheet on phones.",
   "filter-field":
     "The React control for one filter schema field: text, options, booleans, number comparisons, dates or remote options.",
+  "resource-page":
+    "A React screen for a resource from App SDK: header, scopes with counts, table, list on phones, and create, edit and detail views.",
+  "resource-table":
+    "A React table for an App SDK resource: server search and filters, saved views, columns, CSV export, row menus and bulk actions.",
+  "resource-list":
+    "A React card list for an App SDK resource that loads as you scroll, each card from the columns' mobile slots and its status.",
+  "resource-form":
+    "A React form for an App SDK resource: fields from its Zod schema, server errors on their fields, drafts, dialogs and drawers.",
+  "resource-detail":
+    "A React record page for an App SDK resource: title, status, actions, properties in description lists, tabs and audit dates.",
+  "resource-combobox":
+    "A React combobox over an App SDK resource: searched on the server as you type, with chosen records named before they load.",
+  "nav-shell":
+    "A React app frame from an App SDK navigation manifest: sidebar groups, favourites, live counts, the palette and the page title.",
+  "nav-breadcrumb":
+    "A React breadcrumb from an App SDK navigation manifest, with the record's name in place of its id: Customers › Acme › Edit.",
   "server-combobox":
     "A React combobox searched on the server as you type: debounced, aborted when replaced, paged as you scroll, single or multiple.",
   chart:

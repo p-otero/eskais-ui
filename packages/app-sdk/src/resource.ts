@@ -185,6 +185,8 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     })
   }
 
+  // Workaround: a filter that crossed a boundary (URL, agent, table) is a record the service validates as its `F`.
+  const filterOf = (value: unknown) => assumeType<F & { q?: string | undefined }>(isRecord(value) ? value : {})
   const softDelete = options.softDelete ?? options.service.capabilities.restore === true
   const queryKey = ["app-sdk", options.key] as const
   const sources = new WeakMap<Session, PageSourceLike<T, F & { q?: string | undefined }>>()
@@ -201,8 +203,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
       capabilities: options.service.capabilities,
       fetchPage(request, { signal }) {
         const { [searchKey]: search, ...rest } = isRecord(request.filter) ? request.filter : {}
-        // Workaround: the request's filter is `F` plus `q`; without `q` it is the resource's own `F` again.
-        const filter = assumeType<F>(rest)
+        const filter = filterOf(rest)
         return options.service.list(
           {
             filter,
@@ -218,8 +219,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
         ? {
             fetchTotal(filter: F & { q?: string | undefined }, { signal }: { signal: AbortSignal }) {
               const { [searchKey]: _search, ...rest } = isRecord(filter) ? filter : {}
-              // Workaround: as in `fetchPage`, the filter without `q` is the resource's `F`.
-              return options.service.count!(assumeType<F>(rest), context(signal))
+              return options.service.count!(filterOf(rest), context(signal))
             },
           }
         : {}),
@@ -252,6 +252,9 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     fields,
     filters,
     properties,
+    filterOf,
+    // Workaround: as above, the values passed the resource's schema before they reach here.
+    inputOf: (value) => assumeType<Partial<T>>(isRecord(value) ? value : {}),
     check(action, row, session, notAllowed = "") {
       if (action === ResourceAction.restore && !softDelete)
         return { allowed: false, reason: "this resource has no soft delete" }

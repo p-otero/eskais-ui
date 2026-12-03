@@ -5,6 +5,14 @@
  */
 const clientOnlyExamples: Record<string, { wide: number; narrow: number }> = {
   "docs-layout": { wide: 480, narrow: 480 },
+  "nav-breadcrumb": { wide: 20, narrow: 20 },
+  "nav-shell": { wide: 578, narrow: 578 },
+  "resource-combobox": { wide: 64, narrow: 64 },
+  "resource-detail": { wide: 420, narrow: 560 },
+  "resource-form": { wide: 360, narrow: 420 },
+  "resource-list": { wide: 384, narrow: 384 },
+  "resource-page": { wide: 900, narrow: 900 },
+  "resource-table": { wide: 820, narrow: 900 },
   "invitation-panel": { wide: 403, narrow: 617 },
   "log-viewer": { wide: 384, narrow: 384 },
   shell: { wide: 646, narrow: 646 },
