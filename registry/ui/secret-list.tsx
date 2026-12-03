@@ -2,7 +2,7 @@
 
 import type { ChangeDetails } from "@ui-sdk/core"
 import { usePart, usePrimitive } from "@ui-sdk/react/primitive"
-import { useId, type ReactNode } from "react"
+import { Children, useId, useMemo, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox, CheckboxIndicator, type CheckedState } from "@/components/ui/checkbox"
@@ -17,7 +17,7 @@ import {
   type SecretListSelectionChangeReason,
   type SecretListState,
 } from "@/components/ui/secret-list-primitive"
-import { StatusPill } from "@/components/ui/status-pill"
+import { StatusPill, type StatusTone } from "@/components/ui/status-pill"
 import type { Instant } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
@@ -29,7 +29,17 @@ type StoredSecret = {
   configured: boolean
   /** A few characters the server derives, like the last four, shown after the mask. */
   fingerprint?: string
+  /** A line under the name, like what uses it. */
   description?: ReactNode
+  /** Chips after the row's text, like Badges for its scope or environment. */
+  meta?: readonly ReactNode[]
+  /**
+   * The status pill in place of configured or missing, like `{ label: "Expired", tone: "destructive" }`; agents read
+   * the label. Replace, Set and Delete still follow `configured`.
+   */
+  status?: SecretStatus
+  /** More buttons for the row, before Replace and Delete, like Rotate or Test. */
+  actions?: ReactNode
   createdAt?: Instant
   updatedAt?: Instant
   /** `null` when it was never used. */
@@ -37,6 +47,9 @@ type StoredSecret = {
   /** In a `selectable` list, turns its checkbox off; `{ reason }` shows why and describes the checkbox with it. */
   disabled?: boolean | { reason: string }
 }
+
+/** A secret's own status, like valid, expired, revoked or missing. */
+type SecretStatus = { label: string; tone: StatusTone }
 
 /** Text that can name the secret it's about: a node, or a function of the secret. */
 type SecretText<Value extends ReactNode = ReactNode> = Value | ((secret: StoredSecret) => Value)
@@ -159,6 +172,22 @@ function forSecret<Value extends ReactNode>(text: SecretText<Value>, secret: Sto
   return secret === undefined ? undefined : text(secret)
 }
 
+const statusLabel = (secret: StoredSecret, text: ResolvedText) => {
+  if (secret.status) return secret.status.label
+  const shown = secret.configured ? text.configured : text.missing
+  return typeof shown === "string" ? shown : null
+}
+
+function parseStatuses(json: string) {
+  const statuses: Record<string, string> = {}
+  const pairs: unknown = JSON.parse(json)
+  if (!Array.isArray(pairs)) return statuses
+  for (const pair of pairs) {
+    if (Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string") statuses[pair[0]] = pair[1]
+  }
+  return statuses
+}
+
 const disabledReason = (secret: StoredSecret) => (typeof secret.disabled === "object" ? secret.disabled.reason : null)
 
 const isUnselectable = (secret: StoredSecret) => secret.disabled !== undefined && secret.disabled !== false
@@ -220,9 +249,15 @@ function SecretRow({ secret, text, labels, locale, selection, onReplace, onDelet
         ) : undefined
       }
       status={
-        <StatusPill tone={secret.configured ? "success" : "warning"} dot>
-          {secret.configured ? text.configured : text.missing}
-        </StatusPill>
+        secret.status ? (
+          <StatusPill tone={secret.status.tone} dot>
+            {secret.status.label}
+          </StatusPill>
+        ) : (
+          <StatusPill tone={secret.configured ? "success" : "warning"} dot>
+            {secret.configured ? text.configured : text.missing}
+          </StatusPill>
+        )
       }
       subtitle={
         <span className="flex flex-col gap-inline">
@@ -241,15 +276,23 @@ function SecretRow({ secret, text, labels, locale, selection, onReplace, onDelet
         </span>
       }
       meta={
-        reason === null ? undefined : (
-          <span id={reasonId} data-slot="secret-list-disabled-reason">
-            {reason}
-          </span>
+        reason === null && !secret.meta?.length ? undefined : (
+          <>
+            {Children.toArray(secret.meta)}
+            {reason === null ? null : (
+              <span id={reasonId} data-slot="secret-list-disabled-reason">
+                {reason}
+              </span>
+            )}
+          </>
         )
       }
       actions={
-        onReplace === undefined && (onDelete === undefined || !secret.configured) ? undefined : (
+        secret.actions === undefined &&
+        onReplace === undefined &&
+        (onDelete === undefined || !secret.configured) ? undefined : (
           <>
+            {secret.actions}
             {onReplace === undefined ? null : (
               <Button
                 size="sm"
@@ -296,11 +339,14 @@ function SecretList(props: SecretListProps) {
   } = props
   const text: ResolvedText = props.text
   const labels = { ...secretListLabels, ...overrides }
+  const statusKey = JSON.stringify(secrets.map((secret) => [secret.name, statusLabel(secret, text)]))
+  const statuses = useMemo(() => parseStatuses(statusKey), [statusKey])
   const handle = usePrimitive(secretList, {
     onReplace,
     onDelete,
     secrets: secrets.map((secret) => ({ value: secret.id, label: secret.name })),
     missing: secrets.filter((secret) => !secret.configured).map((secret) => secret.id),
+    statuses,
     selectable,
     unselectable: secrets.filter(isUnselectable).map((secret) => ({ id: secret.id, reason: disabledReason(secret) })),
     selectedIds: selected,
@@ -411,6 +457,7 @@ export type {
   SecretListProps,
   SecretListReplaceText,
   SecretListText,
+  SecretStatus,
   SecretText,
   StoredSecret,
 }

@@ -7,7 +7,7 @@ import { ArrowDownIcon } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { logViewerLabels, type LogViewerLabels } from "@/components/ui/log-viewer-labels"
 import { formatLine, logViewer, type LogViewerOptions } from "@/components/ui/log-viewer-primitive"
-import { LogRows, sourceStyles, type LogSource } from "@/components/ui/log-viewer-rows"
+import { LogRows, sourceStyles, type LogHighlight, type LogSource } from "@/components/ui/log-viewer-rows"
 import type { LogStore } from "@/components/ui/log-viewer-store"
 import { LogViewerToolbar } from "@/components/ui/log-viewer-toolbar"
 import { ScrollArea, ScrollAreaCorner, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
@@ -37,6 +37,11 @@ type LogViewerProps = Omit<ComponentProps<"div">, "children" | "onCopy"> &
     label?: string
     /** The sources the filter offers, in order, with their names and colours; others join as they write. */
     sources?: readonly (string | LogSource)[]
+    /**
+     * What the text colours: `levels` colours only a WARN or ERROR word and mutes debug and trace lines, `full` keeps
+     * every ANSI colour, `none` shows plain text. Error lines are marked in each. @defaultValue "levels"
+     */
+    highlight?: LogHighlight
     /** Shows each line's time, when it has one. */
     timestamps?: boolean
     /** Shows the search field. @defaultValue true */
@@ -50,10 +55,10 @@ type LogViewerProps = Omit<ComponentProps<"div">, "children" | "onCopy"> &
   }
 
 /**
- * A live log: lines streamed into a `createLogStore()` render as they arrive, only those in view, with ANSI colours
- * mapped to the theme. It follows the end until the reader scrolls up, then offers a button with the count of new
- * lines; End or the button follows again. Lines can be filtered by source and searched, errors are marked and
- * stepped through (F8, Shift+F8), and Copy writes the shown lines as plain text.
+ * A live log: lines streamed into a `createLogStore()` render as they arrive, only those in view. It follows the end
+ * until the reader scrolls up, then offers a button with the count of new lines; End or the button follows again. By
+ * default only a line's level is coloured (`highlight`). Lines can be filtered by source and searched, errors are
+ * marked and stepped through (F8, Shift+F8), and Copy writes the shown lines as plain text.
  */
 function LogViewer({
   store,
@@ -74,6 +79,7 @@ function LogViewer({
   announce,
   announceDelay,
   timestamps = false,
+  highlight = "levels",
   search = true,
   toolbar = true,
   actions,
@@ -153,7 +159,10 @@ function LogViewer({
               />
             )}
             <ScrollArea
-              style={cssVars({ "--log-source-width": `${String(widest + 2)}ch` })}
+              style={cssVars({
+                "--log-source-width": `${String(widest + 2)}ch`,
+                "--log-error-fill": "color-mix(in oklab, var(--destructive-soft) 45%, var(--muted))",
+              })}
               className="flex min-h-0 flex-1 flex-col font-mono text-caption leading-relaxed"
             >
               <ScrollAreaViewport
@@ -170,6 +179,7 @@ function LogViewer({
                   timestamps={timestamps}
                   locale={locale}
                   query={root.query}
+                  highlight={highlight}
                   currentError={root.currentError}
                 />
               </ScrollAreaViewport>
@@ -224,4 +234,4 @@ function LogViewer({
 }
 
 export { formatLine, LogViewer, logViewerLabels }
-export type { LogSource, LogViewerLabels, LogViewerProps }
+export type { LogHighlight, LogSource, LogViewerLabels, LogViewerProps }

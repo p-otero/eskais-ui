@@ -52,16 +52,20 @@ const LogViewerToolbar = memo(function LogViewerToolbar({
               { reason: "toggle-press", event: details.event },
             )
           }
-          className="flex-wrap"
+          className="flex-wrap gap-inline pointer-coarse:gap-y-group"
         >
           {sources.map((source) => {
             const style = styles.get(source)
             return (
-              <Toggle key={source} value={source} variant="outline" size="sm" className="h-control-sm">
+              <Toggle
+                key={source}
+                value={source}
+                className="h-6 rounded-full px-inset-chip text-caption font-normal text-muted-foreground hover:text-foreground data-pressed:bg-background data-pressed:text-foreground data-pressed:inset-ring data-pressed:inset-ring-border data-pressed:hover:bg-background"
+              >
                 <span
                   aria-hidden="true"
                   style={cssVars({ "--log-source": style?.color })}
-                  className="size-2 rounded-full bg-(--log-source) ring-1 ring-background"
+                  className="size-2 shrink-0 rounded-full border-2 border-(--log-source) in-data-pressed:bg-(--log-source)"
                 />
                 {style?.label ?? source}
               </Toggle>
@@ -82,7 +86,7 @@ const LogViewerToolbar = memo(function LogViewerToolbar({
         {errors > 0 && (
           <span
             data-slot="log-viewer-errors"
-            className="inline-flex h-control-sm items-center rounded-full bg-destructive-soft px-inset-chip text-caption font-medium text-destructive-soft-foreground tabular-nums"
+            className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive-soft px-inset-chip text-caption font-medium text-destructive-soft-foreground tabular-nums"
           >
             <span aria-hidden="true">{errors}</span>
             <span className="sr-only">{labels.errors(errors)}</span>
