@@ -228,6 +228,55 @@
       "rules": {
         "max-lines": "off"
       }
+    },
+    {
+      "files": ["packages/app-sdk/**"],
+      "rules": {
+        "p-otero/no-loose-semantic-literals": [
+          "error",
+          {
+            "roots": ["packages/app-sdk"]
+          }
+        ],
+        "typescript/no-explicit-any": "error",
+        "typescript/no-non-null-assertion": "off",
+        "no-console": "error",
+        "eskais/comment-tags": "error"
+      }
+    },
+    {
+      "files": ["packages/app-sdk/**", "registry/**"],
+      "rules": {
+        "p-otero/import-boundaries": [
+          "error",
+          {
+            "workspacePackages": {
+              "@eskais/app-sdk": "packages/app-sdk/src"
+            },
+            "boundaries": [
+              {
+                "id": "app-sdk-core",
+                "from": "^packages/app-sdk/src/(?!react/)",
+                "to": "^(react|react-dom|react/.*|@tanstack/.*|@ui-sdk/.*|@/.*|@eskais/app-sdk/react)$|^registry/|^packages/app-sdk/src/react/",
+                "message": "The App SDK core is framework-free: no React, TanStack, UI SDK, registry code or its React bindings."
+              },
+              {
+                "id": "app-sdk-react",
+                "from": "^packages/app-sdk/src/react/",
+                "to": "^(@ui-sdk/.*|@/.*|@tanstack/react-router)$|^registry/",
+                "message": "The App SDK's React bindings stay below the registry: no registry code or UI SDK."
+              },
+              {
+                "id": "eskais-ui-below-app-sdk",
+                "from": "^registry/",
+                "fromNot": "^registry/ui/(resource|nav)-[^/]+$",
+                "to": "^@eskais/app-sdk(/.*)?$|^packages/app-sdk/",
+                "message": "Eskais UI never imports App SDK; only the resource-* and nav-* blocks build on it."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

@@ -36,10 +36,10 @@
     "build:site": "bun run --filter site build",
     "test:site": "bun run test:site:pages && node tooling/site-check.mjs",
     "test:site:pages": "bun run build:site && node tooling/site-pages-check.mjs",
-    "lint": "oxlint --deny-warnings && oxlint --type-aware --deny-warnings -c tooling/oxlint-type-aware.json registry",
+    "lint": "oxlint --deny-warnings && oxlint --type-aware --deny-warnings -c tooling/oxlint-type-aware.json registry && bun run lint:app-sdk",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && tsc -p packages/app-sdk/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "registry:build": "bun tooling/sync-theme.ts && bun tooling/sync-mockup-version.ts && shadcn build",
@@ -53,7 +53,8 @@
     "perf": "node tooling/perf/run.mjs",
     "perf:vitals": "node tooling/perf/vitals.mjs",
     "perf:ci": "node tooling/perf/ci.mjs",
-    "verify": "bun run lint && bun run format:check && bun run typecheck && bun run test && bun run registry:build"
+    "verify": "bun run lint && bun run format:check && bun run typecheck && bun run test && bun run registry:build",
+    "lint:app-sdk": "oxlint --type-aware --deny-warnings -c tooling/oxlint-type-aware-app-sdk.json packages/app-sdk"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.1",
@@ -74,6 +75,7 @@
     "@react-three/fiber": "9.8.0",
     "@standard-schema/spec": "1.1.0",
     "@tanstack/react-query": "5.107.1",
+    "@tanstack/react-router": "1.170.46",
     "@ui-sdk/core": "0.1.0-beta.12",
     "@ui-sdk/react": "0.1.0-beta.12",
     "class-variance-authority": "0.7.1",

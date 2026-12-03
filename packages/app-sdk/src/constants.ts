@@ -1,0 +1,224 @@
+export const SortDirection = { asc: "asc", desc: "desc" } as const
+export type SortDirection = (typeof SortDirection)[keyof typeof SortDirection]
+
+export const CursorDirection = { forward: "forward", backward: "backward" } as const
+export type CursorDirection = (typeof CursorDirection)[keyof typeof CursorDirection]
+
+export const PagePositionKind = { page: "page", cursor: "cursor" } as const
+export type PagePositionKind = (typeof PagePositionKind)[keyof typeof PagePositionKind]
+
+export const TotalKind = { exact: "exact", estimate: "estimate", none: "none" } as const
+export type TotalKind = (typeof TotalKind)[keyof typeof TotalKind]
+
+export const ServiceErrorKind = {
+  validation: "validation",
+  conflict: "conflict",
+  forbidden: "forbidden",
+  notFound: "not-found",
+  network: "network",
+  server: "server",
+  aborted: "aborted",
+} as const
+export type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErrorKind]
+
+export const TargetKind = { ids: "ids", query: "query" } as const
+export type TargetKind = (typeof TargetKind)[keyof typeof TargetKind]
+
+export const ActionTargetKind = { none: "none", row: "row", rows: "rows", query: "query" } as const
+export type ActionTargetKind = (typeof ActionTargetKind)[keyof typeof ActionTargetKind]
+
+export const ResourceAction = {
+  list: "list",
+  get: "get",
+  create: "create",
+  update: "update",
+  remove: "remove",
+  restore: "restore",
+  export: "export",
+  import: "import",
+} as const
+export type ResourceAction = (typeof ResourceAction)[keyof typeof ResourceAction]
+
+export const ColumnKind = {
+  text: "text",
+  number: "number",
+  currency: "currency",
+  date: "date",
+  datetime: "datetime",
+  relativeTime: "relativeTime",
+  boolean: "boolean",
+  status: "status",
+  badge: "badge",
+  avatar: "avatar",
+  link: "link",
+  tags: "tags",
+} as const
+export type ColumnKind = (typeof ColumnKind)[keyof typeof ColumnKind]
+
+export const FieldKind = {
+  text: "text",
+  textarea: "textarea",
+  email: "email",
+  password: "password",
+  number: "number",
+  currency: "currency",
+  date: "date",
+  datetime: "datetime",
+  time: "time",
+  duration: "duration",
+  select: "select",
+  radio: "radio",
+  checkbox: "checkbox",
+  switch: "switch",
+  tags: "tags",
+  color: "color",
+  file: "file",
+  image: "image",
+  markdown: "markdown",
+  resource: "resource",
+} as const
+export type FieldKind = (typeof FieldKind)[keyof typeof FieldKind]
+
+export const FilterKind = {
+  select: "select",
+  multiSelect: "multiSelect",
+  resource: "resource",
+  dateRange: "dateRange",
+  numberRange: "numberRange",
+  boolean: "boolean",
+  search: "search",
+} as const
+export type FilterKind = (typeof FilterKind)[keyof typeof FilterKind]
+
+export const Align = { start: "start", end: "end" } as const
+export type Align = (typeof Align)[keyof typeof Align]
+
+export const MobileSlot = { title: "title", description: "description", meta: "meta" } as const
+export type MobileSlot = (typeof MobileSlot)[keyof typeof MobileSlot]
+
+export const FormStage = { create: "create", edit: "edit" } as const
+export type FormStage = (typeof FormStage)[keyof typeof FormStage]
+
+export const ActionScope = { row: "row", bulk: "bulk", global: "global" } as const
+export type ActionScope = (typeof ActionScope)[keyof typeof ActionScope]
+
+export const Concurrency = { block: "block", switch: "switch", queue: "queue" } as const
+export type Concurrency = (typeof Concurrency)[keyof typeof Concurrency]
+
+export const SelectionMode = { none: "none", single: "single", multiple: "multiple" } as const
+export type SelectionMode = (typeof SelectionMode)[keyof typeof SelectionMode]
+
+export const SelectionKind = { ids: "ids", query: "query" } as const
+export type SelectionKind = (typeof SelectionKind)[keyof typeof SelectionKind]
+
+export const DraftPersist = { memory: "memory", local: "local" } as const
+export type DraftPersist = (typeof DraftPersist)[keyof typeof DraftPersist]
+
+export const FlowPersist = { url: "url", local: "local" } as const
+export type FlowPersist = (typeof FlowPersist)[keyof typeof FlowPersist]
+
+export const FileFormat = { csv: "csv", xlsx: "xlsx" } as const
+export type FileFormat = (typeof FileFormat)[keyof typeof FileFormat]
+
+export const ImportMode = { create: "create", upsert: "upsert" } as const
+export type ImportMode = (typeof ImportMode)[keyof typeof ImportMode]
+
+export const JobState = {
+  queued: "queued",
+  running: "running",
+  done: "done",
+  failed: "failed",
+  cancelled: "cancelled",
+} as const
+export type JobState = (typeof JobState)[keyof typeof JobState]
+
+export const LiveEventType = {
+  created: "created",
+  updated: "updated",
+  removed: "removed",
+  restored: "restored",
+  invalidate: "invalidate",
+} as const
+export type LiveEventType = (typeof LiveEventType)[keyof typeof LiveEventType]
+
+export const MetricCompare = { previous: "previous", year: "year" } as const
+export type MetricCompare = (typeof MetricCompare)[keyof typeof MetricCompare]
+
+export const SettingsSave = { section: "section", field: "field" } as const
+export type SettingsSave = (typeof SettingsSave)[keyof typeof SettingsSave]
+
+export const NavMatch = { exact: "exact", prefix: "prefix" } as const
+export type NavMatch = (typeof NavMatch)[keyof typeof NavMatch]
+
+export const RouterKind = {
+  tanstack: "tanstack",
+  hash: "hash",
+  history: "history",
+  memory: "memory",
+  react: "react",
+  next: "next",
+} as const
+export type RouterKind = (typeof RouterKind)[keyof typeof RouterKind]
+
+export const VersionRead = { etag: "etag", field: "field" } as const
+export type VersionRead = (typeof VersionRead)[keyof typeof VersionRead]
+
+export const VersionSend = { ifMatch: "ifMatch", field: "field" } as const
+export type VersionSend = (typeof VersionSend)[keyof typeof VersionSend]
+
+export const ResourceFormMode = { inline: "inline", dialog: "dialog", drawer: "drawer", page: "page" } as const
+export type ResourceFormMode = (typeof ResourceFormMode)[keyof typeof ResourceFormMode]
+
+export const ResourceDetailMode = { page: "page", drawer: "drawer" } as const
+export type ResourceDetailMode = (typeof ResourceDetailMode)[keyof typeof ResourceDetailMode]
+
+export const FormLayout = { stack: "stack", grid: "grid" } as const
+export type FormLayout = (typeof FormLayout)[keyof typeof FormLayout]
+
+export const ReadAll = { all: "all" } as const
+export type ReadAll = (typeof ReadAll)[keyof typeof ReadAll]
+
+/** Which screen of a resource a location shows: its list, the create form, a record, or a record's edit form. */
+export const ResourceScreen = { list: "list", create: "create", detail: "detail", edit: "edit" } as const
+export type ResourceScreen = (typeof ResourceScreen)[keyof typeof ResourceScreen]
+
+/** What `typeof` returns, for comparisons the semantic-literal rule can check. */
+export const ValueType = {
+  string: "string",
+  number: "number",
+  boolean: "boolean",
+  object: "object",
+  function: "function",
+  undefined: "undefined",
+  bigint: "bigint",
+} as const
+export type ValueType = (typeof ValueType)[keyof typeof ValueType]
+
+/** The JSON Schema `type` keywords the introspection reads. */
+export const JsonType = {
+  string: "string",
+  number: "number",
+  integer: "integer",
+  boolean: "boolean",
+  array: "array",
+  object: "object",
+  null: "null",
+} as const
+export type JsonType = (typeof JsonType)[keyof typeof JsonType]
+
+/** The JSON Schema `format` values the introspection maps to a field or column kind. */
+export const JsonFormat = {
+  email: "email",
+  uri: "uri",
+  url: "url",
+  uuid: "uuid",
+  date: "date",
+  dateTime: "date-time",
+  time: "time",
+  duration: "duration",
+} as const
+export type JsonFormat = (typeof JsonFormat)[keyof typeof JsonFormat]
+
+/** Why an action didn't run: the app (or a person) refused it, or the current state doesn't offer it. */
+export const RefusalKind = { refused: "refused", unavailable: "unavailable" } as const
+export type RefusalKind = (typeof RefusalKind)[keyof typeof RefusalKind]
