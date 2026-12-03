@@ -250,6 +250,14 @@ export type TanstackRouterLike = {
   navigate?(options: { href: string; replace?: boolean }): Promise<void> | void
 }
 
+// Workaround: TanStack's hash history (1.170) appends the page's real query to the route's, so `#/x?a=1` under
+// `/?demo=y` reads `?a=1?demo=y`; the route's own query is what comes before the page's.
+function ownSearch(search: string) {
+  const page = typeof window === ValueType.undefined ? "" : window.location.search
+  if (page === "" || search === page || !search.endsWith(page)) return search
+  return search.slice(0, -page.length)
+}
+
 /**
  * TanStack Router as a `RouterAdapter`. Pass the router, or a function that returns it when the router is created
  * after the navigation manifest (its route tree comes from `nav.routes()`).
@@ -258,7 +266,7 @@ export function tanstackRouter(router: TanstackRouterLike | (() => TanstackRoute
   const get = isFunction(router) ? router : () => router
   const location = cachedLocation(() => {
     const current = get().history.location
-    return `${current.pathname}${current.search}${current.hash}`
+    return `${current.pathname}${ownSearch(current.search)}${current.hash}`
   })
   return {
     kind: RouterKind.tanstack,

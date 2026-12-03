@@ -282,7 +282,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
       if (second === routes.edit) return { screen: ResourceScreen.edit, id: decodeURIComponent(first) }
       return undefined
     },
-    actions: options.actions ?? [],
+    actions: () => (isFunction(options.actions) ? options.actions() : (options.actions ?? [])),
     audit: options.audit,
   }
   return resource

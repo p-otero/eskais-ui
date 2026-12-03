@@ -1,6 +1,8 @@
 "use client"
 
 import {
+  ActionScope,
+  actionsOf,
   defineView,
   FileFormat,
   ResourceAction,
@@ -27,7 +29,6 @@ import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
 
-const noActions: readonly AnyAction[] = []
 
 type ResourcePageProps<T, Id, F> = {
   resource: Resource<T, Id, F>
@@ -99,8 +100,8 @@ function ResourcePage<T, Id, F>({
   detail = ResourceDetailMode.page,
   baseFilter,
   scopes,
-  rowActions = noActions,
-  bulkActions = noActions,
+  rowActions: rowActionsProp,
+  bulkActions: bulkActionsProp,
   headerActions,
   exporter = true,
   title,
@@ -108,6 +109,9 @@ function ResourcePage<T, Id, F>({
   eyebrow,
 }: ResourcePageProps<T, Id, F>) {
   const { labels, session, router } = useDataLayer()
+  const ownActions = actionsOf(resource)
+  const rowActions = rowActionsProp ?? ownActions.filter((action) => action.scopes.includes(ActionScope.row))
+  const bulkActions = bulkActionsProp ?? ownActions.filter((action) => action.scopes.includes(ActionScope.bulk))
   const [own] = useState(() =>
     isView(viewProp)
       ? viewProp
