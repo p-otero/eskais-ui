@@ -108,6 +108,11 @@ jobs:
         shell: bash
         env:
           PACKAGE_MANAGER: ${{ matrix.package-manager }}
+      - name: The @eskais/app-sdk npm package, packed, imported, type-checked and its bin run in a clean project
+        run: node tooling/app-sdk-package-check.mjs "$PACKAGE_MANAGER"
+        shell: bash
+        env:
+          PACKAGE_MANAGER: ${{ matrix.package-manager }}
 
   browser:
     runs-on: ubuntu-latest
