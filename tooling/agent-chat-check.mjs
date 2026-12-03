@@ -104,6 +104,15 @@ const smallTargets = () =>
       return width < 44 || height < 44 ? [`${name} ${String(Math.round(width))}×${String(Math.round(height))}`] : []
     })
 
+const wrappedRows = () =>
+  [...document.querySelectorAll("[data-slot=conversation-list] [data-slot=list-item]")].flatMap((row) => {
+    const title = row.querySelector("[data-slot=list-item-primary]")?.getBoundingClientRect()
+    const menu = row.querySelector("[data-slot=conversation-list-menu]")?.getBoundingClientRect()
+    if (!title || !menu) return [`${row.textContent?.trim() ?? ""}: no title or menu`]
+    const middle = menu.top + menu.height / 2
+    return middle >= title.top && middle <= title.bottom ? [] : [`${row.textContent?.trim() ?? ""}`]
+  })
+
 async function send(page, text) {
   await page.getByRole("textbox", { name: "Message" }).tap()
   await page.keyboard.type(text)
@@ -124,6 +133,10 @@ async function checkLayout(page, phone) {
     check(`${name} ${view}: nothing overflows sideways`, at.sideways <= 0, `${String(at.sideways)}px`)
     const small = await page.evaluate(smallTargets)
     check(`${name} ${view}: every target is at least 44px`, small.length === 0, small.join(", "))
+    if (view === "threads") {
+      const wrapped = await page.evaluate(wrappedRows)
+      check(`${name} threads: each row keeps its menu on the title's line`, wrapped.length === 0, wrapped.join(", "))
+    }
   }
   await open(page)
   const at = await page.evaluate(geometry)

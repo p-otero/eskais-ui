@@ -286,7 +286,7 @@ function ConversationList({
                 onSelect={item.href === undefined && onSelect ? () => onSelect(item.id) : undefined}
                 selected={item.id === currentId}
                 emphasis={item.unread ? "strong" : undefined}
-                className="pointer-coarse:min-h-(--control-height-touch)"
+                className="flex-nowrap items-center pointer-coarse:min-h-(--control-height-touch)"
                 titleEditor={
                   editingThis ? (
                     <TitleEditor
