@@ -270,7 +270,7 @@ function ImageScan({
               tone={region.tone}
               className={cn(
                 regionColor,
-                "flex min-w-0 cursor-pointer items-center gap-inline rounded-full border px-inset-chip py-inset-chip text-caption transition-colors duration-micro hover:bg-accent hover:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:border-(--region-color) data-selected:font-medium",
+                "flex min-w-0 cursor-pointer items-center gap-inline rounded-full border px-inset-chip py-inset-chip text-caption transition-colors duration-micro hover:item-highlight data-highlighted:item-highlight data-selected:border-(--region-color) data-selected:font-medium",
               )}
             >
               <span className="size-2 shrink-0 rounded-full bg-(--region-color)" />

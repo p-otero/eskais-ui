@@ -69,11 +69,11 @@ type MobileNavProps = Omit<ComponentProps<"nav">, "children" | "defaultValue"> &
 const maxSlots = 5
 
 const slotClassName =
-  "@container/mobile-nav-item group/mobile-nav-item relative flex h-(--mobile-nav-height) min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-px rounded-control px-px py-0 text-caption data-has-icon:flex-col data-has-icon:items-center font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-current:text-foreground data-open:text-foreground"
+  "@container/mobile-nav-item group/mobile-nav-item relative flex h-(--mobile-nav-height) min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-px rounded-control px-px py-0 text-caption data-has-icon:flex-col data-has-icon:items-center font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:item-highlight data-current:text-foreground data-open:text-foreground"
 
 const floatingSlotClassName =
   // oxlint-disable-next-line shadcn/no-arbitrary-values -- the current icon's heavier stroke, as in small indicators
-  "text-popover-foreground/80 hover:text-popover-foreground focus-visible:ring-popover-foreground data-current:text-popover-foreground data-open:text-popover-foreground data-current:[&_svg]:stroke-[2.5]"
+  "text-popover-foreground/80 hover:text-popover-foreground data-current:text-popover-foreground data-open:text-popover-foreground data-current:[&_svg]:stroke-[2.5]"
 
 const labelClassName =
   "max-w-full text-center leading-none text-balance wrap-break-word @max-[4.5rem]/mobile-nav-item:text-meta @max-[4.5rem]/mobile-nav-item:leading-none"
@@ -162,7 +162,7 @@ function GlassSurface() {
 }
 
 const actionClassName =
-  "size-full rounded-control text-popover-foreground hover:bg-popover-foreground/10 hover:text-popover-foreground focus-visible:ring-popover-foreground focus-visible:ring-inset focus-visible:ring-offset-0 [&_svg]:size-5"
+  "size-full rounded-control text-popover-foreground hover:bg-popover-foreground/10 hover:text-popover-foreground focus-visible:ring-inset focus-visible:ring-offset-0 [&_svg]:size-5"
 
 function FloatingAction({ action, renderLink }: { action: MobileNavAction; renderLink: MobileNavProps["renderLink"] }) {
   const { label, icon, href, onClick } = action
@@ -247,7 +247,7 @@ function MobileNav({
                   <NavigationMenuLink
                     {...target(item, renderLink)}
                     current={item.current}
-                    className="pointer-coarse:min-h-(--control-height-touch) data-current:bg-accent data-current:text-accent-foreground"
+                    className="pointer-coarse:min-h-(--control-height-touch) data-current:nav-current"
                   >
                     <NavigationMenuLinkIcon className={floating ? "text-current" : undefined}>
                       {item.icon}

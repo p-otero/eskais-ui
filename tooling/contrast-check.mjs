@@ -173,6 +173,10 @@ const tokenPairs = [
   ["skeleton", "background", 1.15],
   ["skeleton", "card", 1.15],
   ...["muted", "background", "card"].map((surface) => ["nav-current", surface, 1.08]),
+  ...["muted", "background", "card", "popover"].flatMap((surface) => [
+    ["item-highlight", surface, 1.12],
+    ["item-highlight-border", surface, 1.25],
+  ]),
   ...["keyword", "string", "number", "comment", "function", "type", "property", "tag", "punctuation"].flatMap(
     (tone) => [
       [`syntax-${tone}`, "muted", 4.5],
@@ -200,7 +204,11 @@ const tokenPairs = [
   ]),
 ]
 
-const layeredPairs = ["muted", "background", "card"].map((surface) => ["foreground", "nav-current", surface, 4.5])
+const layeredPairs = [
+  ...["muted", "background", "card"].map((surface) => ["foreground", "nav-current", surface, 4.5]),
+  ...["muted", "background", "card", "popover"].map((surface) => ["foreground", "item-highlight", surface, 4.5]),
+  ["muted-foreground", "item-highlight", "popover", 4.5],
+]
 
 function over([r, g, b, alpha], back) {
   return [r, g, b].map((value, index) => (value * alpha + back[index] * (255 - alpha)) / 255)

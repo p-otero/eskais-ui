@@ -31,6 +31,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
+- `theme`: `item-highlight`, with `--item-highlight` and `--item-highlight-border`, a soft tint and a hairline for the highlighted item of a list, menu, tree or grid, layered over the item's own fill. Select, Combobox, Autocomplete and ServerCombobox options and chips, dropdown, context and menubar menus and the menubar's triggers, Command, the markdown editor's menus, `NavigationMenuLink variant="panel"`, MobileNav, TokenInput's selected tokens, ImageScan's region chips, Tree, ListItem rows, GitTree, GitDiffTree, the commit rows and TaskCard use it in place of the 2px `ring-ring` or the `bg-accent` fill, and keep their text colour (a destructive menu item stays red). A selected TaskCard keeps its `border-primary` without the extra ring, and MobileNav's overflow list marks the current page with `nav-current`. Standalone controls keep their focus ring.
 - `server-data`: `isTransientError` follows an error's own `retryable` when it has one, as App SDK's `ServiceError` does.
 
 ## 0.2.23 (2026-12-03)

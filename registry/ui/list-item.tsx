@@ -23,9 +23,14 @@ const rowClassNames = {
   card: "rounded-lg border bg-card/(--glass-opacity) text-card-foreground shadow-surface backdrop-surface hover:border-ring data-selected:border-ring data-selected:bg-accent data-selected:text-accent-foreground data-selected:ring-3 data-selected:ring-ring/25",
 } satisfies Record<ListVariant, string>
 
+const optionFocusClassNames = {
+  row: "focus-visible:item-highlight",
+  card: "focus-visible:ring-2 focus-visible:ring-ring",
+} satisfies Record<ListVariant, string>
+
 const stretchedClassNames = {
-  row: "after:rounded-control focus-visible:after:ring-inset",
-  card: "after:rounded-lg",
+  row: "after:rounded-control focus-visible:after:item-highlight",
+  card: "after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring",
 } satisfies Record<ListVariant, string>
 
 type ListItemEmphasis = "muted" | "strong"
@@ -179,7 +184,7 @@ function ListItem({
     "data-slot": "list-item-primary",
     "aria-current": selected && !gridSelects ? (href ? ("page" as const) : ("true" as const)) : undefined,
     className: cn(
-      "min-w-0 cursor-pointer text-start outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring",
+      "min-w-0 cursor-pointer text-start outline-none after:absolute after:inset-0",
       stretchedClassNames[variant],
     ),
     onClick: (event: React.MouseEvent<HTMLElement>) => {
@@ -323,7 +328,7 @@ function ListItem({
         data-index={position?.index}
         data-item-id={id}
         data-variant={variant}
-        className={cn(rowClassName, "cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+        className={cn(rowClassName, "cursor-pointer outline-none", optionFocusClassNames[variant])}
       >
         {body}
       </ListboxItem>

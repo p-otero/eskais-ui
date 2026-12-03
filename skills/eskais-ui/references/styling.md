@@ -39,6 +39,8 @@ Two separate axes, each an attribute on `<html>` or any element: `data-density="
 
 The current page in a sidebar or a navigation menu uses `nav-current` (`aria-[current=page]:nav-current`): a soft translucent fill (`--nav-current`, the foreground at 6%, 9% in dark mode), a hairline inside its edge (`--nav-current-border`), the foreground text and a medium weight over the items' normal one, so it never rests on colour alone. `SidebarItem` (and so `Shell` and `DocsLayout`) and `NavigationMenuLink variant="top"` use it; reuse it for your own nav rather than a solid `bg-primary` pill.
 
+The highlighted item of a list, menu, tree or grid (`data-highlighted:item-highlight`, or `[:focus-visible>&]:item-highlight` for a roving focus) uses `item-highlight`: a soft tint (`--item-highlight`) layered over the item's own fill, so a selected or chip fill stays under it, and a hairline inside its edge (`--item-highlight-border`). It keeps the text colour. Use it rather than a `ring-2` for your own list items; keep the ring on standalone controls.
+
 ## Layers and motion
 
 Stack with `z-sticky` < `z-overlay` (dialogs) < `z-popover` < `z-toast`, never a number. Time transitions with `duration-micro` (140ms: hover, popovers, tooltips), `duration-panel` (180ms: accordion, sidebar, toasts) or `duration-dialog` (200ms), with `ease-standard`. Reduced motion is handled globally by the theme.

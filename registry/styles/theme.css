@@ -290,6 +290,8 @@
   --skeleton: color-mix(in oklab, var(--foreground) 10%, transparent);
   --nav-current: color-mix(in oklab, var(--foreground) 6%, transparent);
   --nav-current-border: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --item-highlight: color-mix(in oklab, var(--foreground) 7%, transparent);
+  --item-highlight-border: color-mix(in oklab, var(--foreground) 12%, transparent);
   --code-highlight: color-mix(in oklab, var(--foreground) 6%, var(--muted));
   /* Spec: diff lines: opaque tints of the success and destructive tones over the page, so the syntax colours keep
      4.5:1 on a changed line and on its changed words (-strong); -foreground is the +/- sign and the counts. */
@@ -349,6 +351,8 @@
   --skeleton: color-mix(in oklab, var(--foreground) 14%, transparent);
   --nav-current: color-mix(in oklab, var(--foreground) 9%, transparent);
   --nav-current-border: color-mix(in oklab, var(--foreground) 12%, transparent);
+  --item-highlight: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --item-highlight-border: color-mix(in oklab, var(--foreground) 15%, transparent);
   --code-highlight: color-mix(in oklab, var(--foreground) 8%, var(--muted));
   --diff-added: color-mix(in oklab, var(--success) 14%, var(--background));
   --diff-added-strong: color-mix(in oklab, var(--success) 30%, var(--background));
@@ -460,6 +464,8 @@
     --skeleton: color-mix(in oklab, var(--foreground) 14%, transparent);
     --nav-current: color-mix(in oklab, var(--foreground) 9%, transparent);
     --nav-current-border: color-mix(in oklab, var(--foreground) 12%, transparent);
+    --item-highlight: color-mix(in oklab, var(--foreground) 10%, transparent);
+    --item-highlight-border: color-mix(in oklab, var(--foreground) 15%, transparent);
     --code-highlight: color-mix(in oklab, var(--foreground) 8%, var(--muted));
     --diff-added: color-mix(in oklab, var(--success) 14%, var(--background));
     --diff-added-strong: color-mix(in oklab, var(--success) 30%, var(--background));
@@ -659,6 +665,8 @@
   --color-skeleton: var(--skeleton);
   --color-nav-current: var(--nav-current);
   --color-nav-current-border: var(--nav-current-border);
+  --color-item-highlight: var(--item-highlight);
+  --color-item-highlight-border: var(--item-highlight-border);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-input-strong: var(--input-strong);
@@ -795,6 +803,16 @@
   color: var(--foreground);
   font-weight: var(--font-weight-medium, 500);
   --tw-inset-ring-shadow: inset 0 0 0 1px var(--nav-current-border);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
+}
+
+/* Spec: the highlighted item of a list, menu or grid (data-highlighted, a roving focus): a tint layered as an image
+   over whatever fill the item has (selected, chip, card) and a hairline inside its edge, so neither replaces the other. */
+@utility item-highlight {
+  background-image: linear-gradient(var(--item-highlight), var(--item-highlight));
+  --tw-inset-ring-shadow: inset 0 0 0 1px var(--item-highlight-border);
   box-shadow:
     var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow, 0 0 #0000),
     var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
