@@ -1,0 +1,114 @@
+"use client"
+
+import { ColumnKind, MobileSlot, type Resource, type View } from "@eskais/app-sdk"
+import { useDataLayer, useView } from "@eskais/app-sdk/react"
+import { useMemo, useState, type ReactNode } from "react"
+
+import { ListItem } from "@/components/ui/list-item"
+import { ResourceAgent } from "@/components/ui/resource-agent"
+import { renderCell } from "@/components/ui/resource-cell"
+import { filterSchemaOf, useResourceSource, viewPageController } from "@/components/ui/resource-kit"
+import { ServerList } from "@/components/ui/server-list"
+import { useNow } from "@/components/ui/use-now"
+
+type ResourceListItem = {
+  title: string
+  description?: ReactNode
+  meta?: ReactNode
+  status?: ReactNode
+  /** An avatar or an image, before the text. */
+  avatar?: ReactNode
+}
+
+type ResourceListProps<T, Id, F> = {
+  resource: Resource<T, Id, F>
+  view?: View<T, F, Id>
+  /** A fixed filter that doesn't show. */
+  filter?: Partial<F>
+  /** A row's card; from the columns' `mobile` slots by default. */
+  item?: (row: T) => ResourceListItem
+  /** Opening a row: the record's page by default. */
+  onItemOpen?: (row: T) => void
+  className?: string
+}
+
+/**
+ * A resource as a list of cards (`ServerList` of `ListItem`s) that loads as it scrolls, for narrow screens and side
+ * panels. Each card comes from the columns' `mobile` slots (title, description, meta) unless `item` says otherwise.
+ */
+function ResourceList<T, Id, F>({
+  resource,
+  view: viewProp,
+  filter,
+  item,
+  onItemOpen,
+  className,
+}: ResourceListProps<T, Id, F>) {
+  const { labels, locale, session, router } = useDataLayer()
+  const { view, snapshot } = useView(resource, viewProp)
+  const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
+  const fixed = useMemo(() => ({ ...view.options.baseFilter, ...scopeFilter, ...filter }), [view, scopeFilter, filter])
+  const source = useResourceSource(resource, fixed)
+  const schema = useMemo(() => filterSchemaOf(resource, labels, session), [resource, labels, session])
+  const [controller] = useState(() => viewPageController(view, source))
+  const now = useNow()
+  const columns = resource.columns()
+  const other = resource.label(2)
+  const open =
+    onItemOpen ?? (router ? (row: T) => router.navigate(resource.paths.detail(resource.idOf(row))) : undefined)
+  const slot = (row: T, name: MobileSlot) => {
+    const column = columns.find((entry) => entry.mobile === name)
+    return column ? renderCell(column, row, { labels, locale, now }) : undefined
+  }
+  const status = (row: T) => {
+    const column = columns.find((entry) => entry.kind === ColumnKind.status)
+    return column ? renderCell(column, row, { labels, locale, now }) : undefined
+  }
+  const card = (row: T): ResourceListItem =>
+    item?.(row) ?? {
+      title: resource.title(row),
+      description: slot(row, MobileSlot.description) ?? resource.description(row),
+      meta: slot(row, MobileSlot.meta),
+      status: status(row),
+    }
+  return (
+    <ResourceAgent resource={resource} className={className}>
+      <ServerList
+        aria-label={other}
+        source={source}
+        filters={schema}
+        controller={controller}
+        itemText={(row) => [resource.title(row), resource.description(row) ?? ""].join(" ").trim()}
+        renderItem={(row) => {
+          const shown = card(row)
+          const id = resource.idKey(resource.idOf(row))
+          return (
+            <ListItem
+              id={id}
+              title={shown.title}
+              subtitle={shown.description}
+              meta={shown.meta}
+              status={shown.status}
+              leading={shown.avatar}
+              {...(open ? { onSelect: () => open(row) } : {})}
+            />
+          )
+        }}
+        locale={locale}
+        labels={{
+          errorTitle: labels.errorTitle(other),
+          retry: labels.retry,
+          emptyTitle: labels.empty(other),
+          noResults: labels.empty(other),
+          loading: labels.loading,
+          loadMore: labels.loadMore,
+          filters: () => labels.filters(other),
+          searchPlaceholder: () => `${labels.search(other)}…`,
+        }}
+      />
+    </ResourceAgent>
+  )
+}
+
+export { ResourceList }
+export type { ResourceListItem, ResourceListProps }

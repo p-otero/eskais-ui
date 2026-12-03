@@ -1,0 +1,242 @@
+"use client"
+
+import {
+  defineView,
+  FileFormat,
+  ResourceAction,
+  ResourceDetailMode,
+  ResourceFormMode,
+  ResourceScreen,
+  type Resource,
+  type View,
+  type ViewOptions,
+} from "@eskais/app-sdk"
+import { useDataLayer, useResourceCount, useView } from "@eskais/app-sdk/react"
+import { PlusIcon } from "lucide-react"
+import { useState, useSyncExternalStore, type ReactNode } from "react"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { PageHeader } from "@/components/ui/page-header"
+import { PageLayout } from "@/components/ui/page-layout"
+import type { AnyAction } from "@/components/ui/resource-actions"
+import { ResourceDetail } from "@/components/ui/resource-detail"
+import { ResourceForm } from "@/components/ui/resource-form"
+import { reasonOf } from "@/components/ui/resource-kit"
+import { ResourceList } from "@/components/ui/resource-list"
+import { ResourceTable } from "@/components/ui/resource-table"
+import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
+import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
+
+const noActions: readonly AnyAction[] = []
+
+type ResourcePageProps<T, Id, F> = {
+  resource: Resource<T, Id, F>
+  /** The list's state, or options for one of its own. */
+  view?: View<T, F, Id> | ViewOptions<F>
+  /** Where create and edit happen: a dialog (default), a drawer, a page of their own, or `false` for none. */
+  form?: ResourceFormMode | false
+  /** Opening a row shows the record's page (default) or `false` edits it. */
+  detail?: ResourceDetailMode | false
+  /** A filter that always applies and never shows, like a tenant. */
+  baseFilter?: Partial<F>
+  scopes?: ViewOptions<F>["scopes"]
+  rowActions?: readonly AnyAction[]
+  bulkActions?: readonly AnyAction[]
+  headerActions?: ReactNode
+  exporter?: boolean | { formats: readonly FileFormat[] }
+  title?: ReactNode
+  description?: ReactNode
+  eyebrow?: ReactNode
+}
+
+function isView<T, F, Id>(value: View<T, F, Id> | ViewOptions<F> | undefined): value is View<T, F, Id> {
+  return value !== undefined && "getSnapshot" in value
+}
+
+function ScopeTab<T, Id, F>({
+  resource,
+  view,
+  scope,
+}: {
+  resource: Resource<T, Id, F>
+  view: View<T, F, Id>
+  scope: NonNullable<ViewOptions<F>["scopes"]>[number]
+}) {
+  const { locale } = useDataLayer()
+  const count = useResourceCount(resource, { ...view.options.baseFilter, ...scope.filter }, {}).count
+  return (
+    <TabsTab value={scope.id}>
+      {scope.label}
+      {scope.count === true && count !== undefined ? (
+        <Badge variant="secondary">{new Intl.NumberFormat(locale).format(count)}</Badge>
+      ) : null}
+    </TabsTab>
+  )
+}
+
+/**
+ * A resource's whole screen: its header with "New", scopes as tabs with counts, the table (a list of cards on narrow
+ * screens), and create, edit and detail as a dialog, a drawer or pages of their own. With a router in the
+ * `DataLayer` it resolves `/customers/new`, `/customers/7` and `/customers/7/edit` itself.
+ */
+function ResourcePage<T, Id, F>({
+  resource,
+  view: viewProp,
+  form = ResourceFormMode.dialog,
+  detail = ResourceDetailMode.page,
+  baseFilter,
+  scopes,
+  rowActions = noActions,
+  bulkActions = noActions,
+  headerActions,
+  exporter = true,
+  title,
+  description,
+  eyebrow,
+}: ResourcePageProps<T, Id, F>) {
+  const { labels, session, router } = useDataLayer()
+  const [own] = useState(() =>
+    isView(viewProp)
+      ? viewProp
+      : defineView(resource, {
+          ...viewProp,
+          ...(scopes ? { scopes } : {}),
+          ...(baseFilter ? { baseFilter } : {}),
+        }),
+  )
+  const { view, snapshot } = useView(resource, own)
+  const narrow = useMediaQuery(narrowQuery)
+  const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<T | null>(null)
+  const location = useSyncExternalStore(
+    (listener) => router?.subscribe(listener) ?? (() => {}),
+    () => router?.location().pathname,
+    () => router?.location().pathname,
+  )
+  const other = resource.label(2)
+  const match = location === undefined ? undefined : resource.match(location)
+  const canCreate = reasonOf(resource.check(ResourceAction.create, undefined, session, labels.notAllowed)) === undefined
+  const actions = [...rowActions, ...bulkActions.filter((action) => !rowActions.includes(action))]
+  const toList = () => router?.navigate(resource.paths.list())
+
+  if (match?.screen === ResourceScreen.create)
+    return (
+      <PageLayout header={<PageHeader title={labels.create(resource.label(1))} eyebrow={other} />}>
+        <ResourceForm resource={resource} onSaved={toList} onCancel={toList} />
+      </PageLayout>
+    )
+  if (match?.screen === ResourceScreen.edit && match.id !== undefined)
+    return (
+      <PageLayout>
+        <ResourceForm
+          resource={resource}
+          id={resource.parseId(match.id)}
+          onSaved={(row) => router?.navigate(resource.paths.detail(resource.idOf(row)))}
+          onCancel={() => router?.navigate(resource.paths.detail(resource.parseId(match.id ?? "")))}
+        />
+      </PageLayout>
+    )
+  if (match?.screen === ResourceScreen.detail && match.id !== undefined)
+    return (
+      <PageLayout>
+        <ResourceDetail resource={resource} id={resource.parseId(match.id)} actions={rowActions} />
+      </PageLayout>
+    )
+
+  const pageForms = form === ResourceFormMode.page
+  const createButton =
+    form === false || !canCreate ? null : pageForms || !router ? (
+      <Button onClick={() => (router ? router.navigate(resource.paths.create()) : setCreating(true))}>
+        <PlusIcon />
+        {labels.create(resource.label(1))}
+      </Button>
+    ) : (
+      <Button onClick={() => setCreating(true)}>
+        <PlusIcon />
+        {labels.create(resource.label(1))}
+      </Button>
+    )
+  const editRow =
+    form === false
+      ? undefined
+      : pageForms
+        ? (row: T) => router?.navigate(resource.paths.edit(resource.idOf(row)))
+        : (row: T) => setEditing(row)
+  const openRow = detail === false ? editRow : undefined
+  const overlay = form === ResourceFormMode.drawer ? ResourceFormMode.drawer : ResourceFormMode.dialog
+  const tabs =
+    view.scopes.length > 0 ? (
+      <TabsList>
+        {view.scopes.map((scope) => (
+          <ScopeTab key={scope.id} resource={resource} view={view} scope={scope} />
+        ))}
+      </TabsList>
+    ) : undefined
+
+  const content = (
+    <PageLayout
+      variant="workspace"
+      header={
+        <PageHeader
+          title={title ?? other}
+          eyebrow={eyebrow}
+          description={description}
+          actions={
+            <div className="flex flex-wrap items-center gap-items">
+              {headerActions}
+              {createButton}
+            </div>
+          }
+          tabs={tabs}
+        />
+      }
+    >
+      {narrow ? (
+        <ResourceList resource={resource} view={view} {...(openRow ? { onItemOpen: openRow } : {})} />
+      ) : (
+        <ResourceTable
+          resource={resource}
+          view={view}
+          actions={actions}
+          exporter={exporter !== false}
+          {...(openRow ? { onRowOpen: openRow } : {})}
+          {...(editRow ? { onRowEdit: editRow } : {})}
+        />
+      )}
+      {form !== false && !pageForms ? (
+        <>
+          <ResourceForm
+            resource={resource}
+            mode={overlay}
+            open={creating}
+            onOpenChange={setCreating}
+            onSaved={() => setCreating(false)}
+          />
+          {editing === null ? null : (
+            <ResourceForm
+              resource={resource}
+              id={resource.idOf(editing)}
+              mode={overlay}
+              open
+              onOpenChange={(open) => {
+                if (!open) setEditing(null)
+              }}
+              onSaved={() => setEditing(null)}
+            />
+          )}
+        </>
+      ) : null}
+    </PageLayout>
+  )
+  return tabs ? (
+    <Tabs value={snapshot.state.scope ?? null} onValueChange={(scope) => view.setScope(scope ?? undefined)}>
+      {content}
+    </Tabs>
+  ) : (
+    content
+  )
+}
+
+export { ResourcePage }
+export type { ResourcePageProps }

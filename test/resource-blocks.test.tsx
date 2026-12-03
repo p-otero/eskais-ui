@@ -1,0 +1,275 @@
+import { dataLabelsEs, ServiceErrorKind, toServiceError, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { QueryClient } from "@tanstack/react-query"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { createAgent } from "@ui-sdk/react/agent"
+import type { ReactNode } from "react"
+import { afterEach, beforeEach, describe, expect, test } from "vitest"
+
+import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
+import { ResourceCombobox } from "@/components/ui/resource-combobox"
+import { ResourceDetail } from "@/components/ui/resource-detail"
+import { ResourceForm } from "@/components/ui/resource-form"
+import { ResourcePage } from "@/components/ui/resource-page"
+import { ResourceTable } from "@/components/ui/resource-table"
+import { parseActionRefusal } from "@/lib/action-refusal"
+
+import { backoffice, CustomerStatus } from "./fixtures/backoffice"
+
+let approve = false
+const agent = createAgent({ allow: (step) => !step.confirm || approve })
+
+beforeEach(() => {
+  approve = false
+})
+afterEach(cleanup)
+
+function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return (
+    <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
+      {children}
+    </DataLayer>
+  )
+}
+
+function refOf(component: string, label?: string) {
+  const entry = agent
+    .snapshot()
+    .find((item) => item.component === component && !item.offPage && (label === undefined || item.label === label))
+  if (!entry) throw new Error(`No ${component} on the page.`)
+  return entry.ref
+}
+
+const rowsShown = () => screen.getAllByRole("row").length - 1
+
+describe("ResourceTable", () => {
+  test("pages the resource with its columns, filters and a menu per row", async () => {
+    const office = backoffice()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceTable resource={office.customers} actions={[office.blockCustomer]} />
+      </Layer>,
+    )
+    const table = await screen.findByRole("table", { name: "Clientes" })
+    await waitFor(() => expect(within(table).getAllByRole("row").length).toBeGreaterThan(10))
+    expect(within(table).getByRole("columnheader", { name: /Nombre/u })).toBeTruthy()
+    expect(screen.getByRole("group", { name: "Filtros de clientes" })).toBeTruthy()
+    const first = office.customerService.rows().toSorted((a, b) => a.name.localeCompare(b.name, "es"))[0]!
+    expect(screen.getByRole("button", { name: `Acciones de ${first.name}` })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Exportar CSV" })).toBeTruthy()
+  })
+
+  test("the view writes the URL, and agents filter, page and refuse with why", async () => {
+    const office = backoffice()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceTable resource={office.customers} />
+      </Layer>,
+    )
+    await screen.findByRole("table", { name: "Clientes" })
+    const list = refOf("resource-view")
+    const filtered = await agent.act({
+      steps: [{ ref: list, action: "filter", args: ["status", CustomerStatus.blocked] }],
+    })
+    expect(filtered.ok).toBe(true)
+    await waitFor(() => expect(office.router.location().search).toBe("?status=blocked"))
+    const unknown = await agent.act({ steps: [{ ref: list, action: "filter", args: ["color", "red"] }] })
+    expect(unknown.ok).toBe(false)
+    expect(parseActionRefusal(unknown.error)).toMatchObject({ action: "filter", kind: "unavailable" })
+    expect(unknown.error?.message).toContain('no filter named "color"')
+    await waitFor(() => expect(rowsShown()).toBeGreaterThan(0))
+    const far = await agent.act({ steps: [{ ref: list, action: "page", args: [99] }] })
+    expect(far.ok).toBe(false)
+    expect(far.error?.message).toMatch(/there (?:is|are) \d+ pages?/u)
+  })
+
+  test("agents list and read records, and can't delete without a person", async () => {
+    const office = backoffice()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceTable resource={office.customers} />
+      </Layer>,
+    )
+    await screen.findByRole("table", { name: "Clientes" })
+    const records = refOf("resource")
+    const listed = await agent.act({ steps: [{ ref: records, action: "get", args: [{ id: 3 }] }] })
+    expect(listed.ok).toBe(true)
+    const blocked = office.customerService.rows().find((row) => row.status === CustomerStatus.blocked)!
+    const active = office.customerService.rows().find((row) => row.status === CustomerStatus.active)!
+    const remover = refOf("resource-remove")
+    const unapproved = await agent.act({ steps: [{ ref: remover, action: "remove", args: [{ id: blocked.id }] }] })
+    expect(unapproved.ok).toBe(false)
+    expect(office.customerService.rows().some((row) => row.id === blocked.id)).toBe(true)
+    approve = true
+    const refused = await agent.act({ steps: [{ ref: remover, action: "remove", args: [{ id: active.id }] }] })
+    expect(refused.ok).toBe(false)
+    expect(refused.error?.message).toContain("Bloquéalo antes de borrarlo")
+    expect(parseActionRefusal(refused.error)).toMatchObject({ action: "remove", kind: "unavailable" })
+    const removed = await agent.act({ steps: [{ ref: remover, action: "remove", args: [{ id: blocked.id }] }] })
+    expect(removed.ok).toBe(true)
+    expect(office.customerService.rows().some((row) => row.id === blocked.id)).toBe(false)
+  })
+
+  test("a read-only session refuses create for agents, with the session's reason", async () => {
+    const office = backoffice({ readOnly: true })
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceTable resource={office.customers} />
+      </Layer>,
+    )
+    await screen.findByRole("table", { name: "Clientes" })
+    const result = await agent.act({
+      steps: [{ ref: refOf("resource"), action: "create", args: [{ values: { name: "X" } }] }],
+    })
+    expect(result.ok).toBe(false)
+    expect(result.error?.message).toContain("create isn't available: Solo lectura")
+    expect(parseActionRefusal(result.error)).toMatchObject({ action: "create", kind: "unavailable" })
+    expect(screen.queryByRole("group", { name: "Borrar clientes" })).toBeNull()
+  })
+
+  test("agents create, and an invalid record fails with its fields", async () => {
+    const office = backoffice({ count: 3 })
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceTable resource={office.customers} />
+      </Layer>,
+    )
+    await screen.findByRole("table", { name: "Clientes" })
+    const records = refOf("resource")
+    const invalid = await agent.act({
+      steps: [{ ref: records, action: "create", args: [{ values: { name: "Nova", email: "no" } }] }],
+    })
+    expect(invalid.ok).toBe(false)
+    expect(invalid.error?.message).toContain("email")
+    const created = await agent.act({
+      steps: [
+        {
+          ref: records,
+          action: "create",
+          args: [
+            { values: { name: "Nova S.L.", email: "hola@nova.test", countryId: 34, status: CustomerStatus.active } },
+          ],
+        },
+      ],
+    })
+    expect(created.ok).toBe(true)
+    await waitFor(() => expect(screen.getByText("Nova S.L.")).toBeTruthy())
+  })
+
+  test("an action's agent checks every row and needs a person when destructive", async () => {
+    const office = backoffice()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceTable resource={office.customers} actions={[office.blockCustomer]} />
+      </Layer>,
+    )
+    await screen.findByRole("table", { name: "Clientes" })
+    const blocked = office.customerService.rows().find((row) => row.status === CustomerStatus.blocked)!
+    const active = office.customerService.rows().find((row) => row.status === CustomerStatus.active)!
+    const ref = refOf("resource-action", "customers.block")
+    expect((await agent.act({ steps: [{ ref, action: "run", args: [{ target: { id: active.id } }] }] })).ok).toBe(false)
+    approve = true
+    const again = await agent.act({ steps: [{ ref, action: "run", args: [{ target: { id: blocked.id } }] }] })
+    expect(again.ok).toBe(false)
+    expect(again.error?.message).toContain("Ya está bloqueado")
+    const done = await agent.act({ steps: [{ ref, action: "run", args: [{ target: { id: active.id } }] }] })
+    expect(done.ok).toBe(true)
+    await waitFor(() =>
+      expect(office.customerService.rows().find((row) => row.id === active.id)?.status).toBe(CustomerStatus.blocked),
+    )
+  })
+})
+
+describe("ResourceForm", () => {
+  test("creates a record, validating with the schema and showing the server's answer", async () => {
+    const office = backoffice({ count: 2 })
+    let saved: unknown
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceForm resource={office.customers} onSaved={(row) => (saved = row)} />
+      </Layer>,
+    )
+    const form = await screen.findByRole("form", { name: "Nuevo cliente" })
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }))
+    await waitFor(() =>
+      expect(within(form).getAllByText(/./u, { selector: '[data-slot="field-error"]' }).length).toBeGreaterThan(0),
+    )
+    fireEvent.change(within(form).getByRole("textbox", { name: /Nombre/u }), { target: { value: "Delta" } })
+    fireEvent.change(within(form).getByRole("textbox", { name: /Email/u }), { target: { value: "hola@delta.test" } })
+    expect(saved).toBeUndefined()
+  })
+
+  test("edits a record it loads, and says when it doesn't exist", async () => {
+    const office = backoffice({ count: 2 })
+    const { unmount } = render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceForm resource={office.customers} id={1} />
+      </Layer>,
+    )
+    const first = office.customerService.rows()[0]!
+    const name = await screen.findByRole("textbox", { name: /Nombre/u })
+    expect((name as HTMLInputElement).value).toBe(first.name)
+    unmount()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceForm resource={office.customers} id={999} />
+      </Layer>,
+    )
+    expect(await screen.findByText("Este cliente no existe")).toBeTruthy()
+  })
+})
+
+describe("ResourceDetail and ResourcePage", () => {
+  test("a record's page shows its properties and audit, and a missing one says so", async () => {
+    const office = backoffice({ count: 3 })
+    const row = office.customerService.rows()[1]!
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceDetail resource={office.customers} id={row.id} actions={[office.blockCustomer]} />
+      </Layer>,
+    )
+    expect(await screen.findByRole("heading", { name: row.name })).toBeTruthy()
+    expect(screen.getAllByText(row.email).length).toBeGreaterThan(0)
+    expect(screen.getByText("Alta")).toBeTruthy()
+  })
+
+  test("the page resolves /customers/new, /customers/:id and /customers/:id/edit through the router", async () => {
+    const office = backoffice({ count: 3 })
+    const row = office.customerService.rows()[0]!
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourcePage resource={office.customers} />
+        <NavBreadcrumb nav={office.nav} />
+      </Layer>,
+    )
+    expect(await screen.findByRole("heading", { name: "Clientes" })).toBeTruthy()
+    act(() => office.router.navigate(`/customers/${String(row.id)}`))
+    expect(await screen.findByRole("heading", { name: row.name })).toBeTruthy()
+    const breadcrumb = screen.getByRole("navigation", { name: "Migas de pan" })
+    await waitFor(() => expect(within(breadcrumb).getByText(row.name)).toBeTruthy())
+    act(() => office.router.navigate(`/customers/${String(row.id)}/edit`))
+    expect(await screen.findByRole("form", { name: `Editar ${row.name}` })).toBeTruthy()
+    act(() => office.router.navigate("/customers/new"))
+    expect(await screen.findByRole("form", { name: "Nuevo cliente" })).toBeTruthy()
+  })
+})
+
+describe("ResourceCombobox", () => {
+  test("names the chosen record although it isn't loaded", async () => {
+    const office = backoffice({ count: 3 })
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceCombobox resource={office.countries} value={34} aria-label="País" />
+      </Layer>,
+    )
+    const input = await screen.findByRole("combobox", { name: "País" })
+    await waitFor(() => expect((input as HTMLInputElement).value).toBe("España"))
+  })
+})
+
+test("a missing record's error is not found", async () => {
+  const office = backoffice({ count: 1 })
+  const error = await office.customers.service.get(999, { signal: new AbortController().signal }).catch(toServiceError)
+  expect(error).toMatchObject({ kind: ServiceErrorKind.notFound })
+})

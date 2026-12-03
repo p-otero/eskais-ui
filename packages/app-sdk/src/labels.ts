@@ -17,6 +17,12 @@ export type DataLabels = {
   open: string
   back: string
   retry: string
+  /** Names the group agents use to read and write the resource's records. */
+  records: (other: string) => string
+  /** Names the group agents use to filter, sort, page and select the list. */
+  listTool: (other: string) => string
+  /** Names the group agents use to delete records; it needs a person's approval. */
+  removeRecords: (other: string) => string
   /** Names a row's actions menu. */
   rowActions: (title: string) => string
   empty: (other: string) => string
@@ -30,6 +36,9 @@ export type DataLabels = {
   search: (other: string) => string
   filters: (other: string) => string
   pageSize: string
+  addFilter: string
+  resetFilters: string
+  removeFilter: (field: string) => string
   previousPage: string
   nextPage: string
   page: (page: number) => string
@@ -62,6 +71,8 @@ export type DataLabels = {
   discard: string
   keepEditing: string
   draftFound: (date: Date, locale?: string) => string
+  /** Names the group agents use to restore or discard a form's draft. */
+  draft: (title: string) => string
   restoreDraft: string
   discardDraft: string
   /** Names the navigation's favourites group. */
@@ -70,6 +81,8 @@ export type DataLabels = {
   pin: (label: string) => string
   unpin: (label: string) => string
   goTo: string
+  /** Names the group agents use to navigate and pin pages. */
+  pages: string
   actions: string
   breadcrumb: string
   audit: { createdAt: string; createdBy: string; updatedAt: string; updatedBy: string }
@@ -95,6 +108,9 @@ export const dataLabelsEn: DataLabels = {
   open: "Open",
   back: "Back",
   retry: "Try again",
+  records: (other) => `${other} records`,
+  listTool: (other) => `${other} list`,
+  removeRecords: (other) => `Remove ${other.toLocaleLowerCase()}`,
   rowActions: (title) => `Actions for ${title}`,
   empty: (other) => `No ${other.toLocaleLowerCase()}`,
   errorTitle: (other) => `Couldn't load ${other.toLocaleLowerCase()}`,
@@ -110,6 +126,9 @@ export const dataLabelsEn: DataLabels = {
   search: (other) => `Search ${other.toLocaleLowerCase()}`,
   filters: (other) => `${other} filters`,
   pageSize: "Rows per page",
+  addFilter: "Add filter",
+  resetFilters: "Reset filters",
+  removeFilter: (field) => `Remove ${field} filter`,
   previousPage: "Previous page",
   nextPage: "Next page",
   page: (page) => `Page ${String(page)}`,
@@ -143,6 +162,7 @@ export const dataLabelsEn: DataLabels = {
   discard: "Discard",
   keepEditing: "Keep editing",
   draftFound: (date, locale) => `You have unsaved changes from ${day(date, locale)}.`,
+  draft: (title) => `${title} draft`,
   restoreDraft: "Restore",
   discardDraft: "Discard",
   favorites: "Favorites",
@@ -150,6 +170,7 @@ export const dataLabelsEn: DataLabels = {
   pin: (label) => `Pin ${label}`,
   unpin: (label) => `Unpin ${label}`,
   goTo: "Go to",
+  pages: "Pages",
   actions: "Actions",
   breadcrumb: "Breadcrumb",
   audit: { createdAt: "Created", createdBy: "Created by", updatedAt: "Updated", updatedBy: "Updated by" },
@@ -170,6 +191,9 @@ export const dataLabelsEs: DataLabels = {
   open: "Abrir",
   back: "Volver",
   retry: "Reintentar",
+  records: (other) => `Registros de ${other.toLocaleLowerCase()}`,
+  listTool: (other) => `Lista de ${other.toLocaleLowerCase()}`,
+  removeRecords: (other) => `Borrar ${other.toLocaleLowerCase()}`,
   rowActions: (title) => `Acciones de ${title}`,
   empty: (other) => `No hay ${other.toLocaleLowerCase()}`,
   errorTitle: (other) => `No se han podido cargar los ${other.toLocaleLowerCase()}`,
@@ -185,6 +209,9 @@ export const dataLabelsEs: DataLabels = {
   search: (other) => `Buscar ${other.toLocaleLowerCase()}`,
   filters: (other) => `Filtros de ${other.toLocaleLowerCase()}`,
   pageSize: "Filas por página",
+  addFilter: "Añadir filtro",
+  resetFilters: "Quitar filtros",
+  removeFilter: (field) => `Quitar el filtro ${field}`,
   previousPage: "Página anterior",
   nextPage: "Página siguiente",
   page: (page) => `Página ${String(page)}`,
@@ -218,6 +245,7 @@ export const dataLabelsEs: DataLabels = {
   discard: "Descartar",
   keepEditing: "Seguir editando",
   draftFound: (date, locale) => `Tienes cambios sin guardar del ${day(date, locale)}.`,
+  draft: (title) => `Borrador de ${title.toLocaleLowerCase()}`,
   restoreDraft: "Recuperar",
   discardDraft: "Descartar",
   favorites: "Favoritos",
@@ -225,6 +253,7 @@ export const dataLabelsEs: DataLabels = {
   pin: (label) => `Fijar ${label}`,
   unpin: (label) => `Quitar ${label} de favoritos`,
   goTo: "Ir a",
+  pages: "Páginas",
   actions: "Acciones",
   breadcrumb: "Migas de pan",
   audit: { createdAt: "Alta", createdBy: "Creado por", updatedAt: "Modificado", updatedBy: "Modificado por" },

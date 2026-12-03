@@ -258,7 +258,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     if (match.screen === ResourceScreen.create)
       return [
         ...entries,
-        { id: `${item.id}:new`, label: "", to: resource.paths.create(), screen: ResourceScreen.create },
+        { id: `${item.id}:new`, label: "", to: resource.paths.create(), item, screen: ResourceScreen.create },
       ]
     const id = match.id ?? ""
     const parsed: unknown = resource.parseId(id)
@@ -272,7 +272,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       return [
         ...entries,
         record,
-        { id: `${item.id}:${id}:edit`, label: "", to: resource.paths.edit(parsed), screen: ResourceScreen.edit },
+        { id: `${item.id}:${id}:edit`, label: "", to: resource.paths.edit(parsed), item, screen: ResourceScreen.edit },
       ]
     return [...entries, record]
   }

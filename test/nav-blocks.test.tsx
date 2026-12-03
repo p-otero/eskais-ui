@@ -1,0 +1,110 @@
+import { dataLabelsEs, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { QueryClient } from "@tanstack/react-query"
+import { createMemoryHistory, createRootRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router"
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { createAgent } from "@ui-sdk/react/agent"
+import type { ReactNode } from "react"
+import { afterEach, describe, expect, test } from "vitest"
+
+import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
+import { NavShell } from "@/components/ui/nav-shell"
+import { ResourceList } from "@/components/ui/resource-list"
+import { resourceRoutes } from "@/components/ui/resource-routes"
+import { parseActionRefusal } from "@/lib/action-refusal"
+
+import { backoffice } from "./fixtures/backoffice"
+
+const agent = createAgent()
+
+afterEach(cleanup)
+
+function Layer({ children, router, session }: { children: ReactNode; router?: RouterAdapter; session?: Session }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return (
+    <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
+      {children}
+    </DataLayer>
+  )
+}
+
+function refOf(component: string) {
+  const entry = agent.snapshot().find((item) => item.component === component && !item.offPage)
+  if (!entry) throw new Error(`No ${component} on the page.`)
+  return entry.ref
+}
+
+describe("NavShell", () => {
+  test("the sidebar lists what the session may see, marks the current page and sets the title", async () => {
+    const office = backoffice()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <NavShell nav={office.nav} brand="Backoffice">
+          <NavBreadcrumb nav={office.nav} />
+        </NavShell>
+      </Layer>,
+    )
+    const sidebar = screen.getAllByRole("navigation", { name: "Main" })[0]!
+    expect(within(sidebar).getByRole("link", { name: "Clientes" }).getAttribute("aria-current")).toBe("page")
+    expect(within(sidebar).getByRole("link", { name: "Países" })).toBeTruthy()
+    expect(within(sidebar).queryByRole("link", { name: "Ajustes" })).toBeNull()
+    await waitFor(() => expect(document.title).toBe("Clientes"))
+  })
+
+  test("agents navigate by id, and an unknown or forbidden page fails with why", async () => {
+    const office = backoffice()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <NavShell nav={office.nav} />
+      </Layer>,
+    )
+    const pages = refOf("nav")
+    const went = await agent.act({ steps: [{ ref: pages, action: "navigate", args: ["countries"] }] })
+    expect(went.ok).toBe(true)
+    expect(office.router.location().pathname).toBe("/countries")
+    const unknown = await agent.act({ steps: [{ ref: pages, action: "navigate", args: ["x"] }] })
+    expect(unknown.error?.message).toContain('navigate isn\'t available: no page named "x"')
+    const forbidden = await agent.act({ steps: [{ ref: pages, action: "navigate", args: ["settings"] }] })
+    expect(parseActionRefusal(forbidden.error)).toMatchObject({ action: "navigate", kind: "unavailable" })
+    expect(forbidden.error?.message).toContain("Solo administración")
+    expect((await agent.act({ steps: [{ ref: pages, action: "pin", args: ["countries"] }] })).ok).toBe(true)
+    expect(office.nav.getSnapshot().favorites).toEqual(["countries"])
+  })
+})
+
+describe("ResourceList", () => {
+  test("cards from the columns' mobile slots, loading as it scrolls", async () => {
+    const office = backoffice({ count: 5 })
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceList resource={office.customers} />
+      </Layer>,
+    )
+    const first = office.customerService.rows().toSorted((a, b) => a.name.localeCompare(b.name, "es"))[0]!
+    expect(await screen.findByText(first.name)).toBeTruthy()
+    expect(screen.getAllByText(first.email).length).toBeGreaterThan(0)
+  })
+})
+
+describe("resourceRoutes", () => {
+  test("gives TanStack Router real paths for the list, a record and its edit form", async () => {
+    const office = backoffice({ count: 3 })
+    const row = office.customerService.rows()[0]!
+    const rootRoute = createRootRoute({ component: () => <Outlet /> })
+    const routeTree = rootRoute.addChildren(resourceRoutes(office.customers, { parent: rootRoute }))
+    const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/customers"] }) })
+    const { tanstackRouter } = await import("@eskais/app-sdk")
+    render(
+      <Layer router={tanstackRouter(router)} session={office.session}>
+        <RouterProvider router={router} />
+      </Layer>,
+    )
+    expect(await screen.findByRole("heading", { name: "Clientes" })).toBeTruthy()
+    await act(() => router.navigate({ to: `/customers/${String(row.id)}` }))
+    expect(await screen.findByRole("heading", { name: row.name })).toBeTruthy()
+    await act(() => router.navigate({ to: `/customers/${String(row.id)}/edit` }))
+    expect(await screen.findByRole("form", { name: `Editar ${row.name}` })).toBeTruthy()
+    await act(() => router.navigate({ to: "/customers/new" }))
+    expect(await screen.findByRole("form", { name: "Nuevo cliente" })).toBeTruthy()
+  })
+})

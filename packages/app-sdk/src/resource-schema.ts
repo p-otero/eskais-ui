@@ -1,6 +1,6 @@
 import { ColumnKind, FieldKind, JsonFormat, JsonType } from "./constants.ts"
-import type { FieldDef, FieldGroup, Option } from "./resource-types.ts"
-import type { SchemaProperty } from "./schema.ts"
+import type { FieldDef, FieldGroup, Option, ResolvedField } from "./resource-types.ts"
+import { zodIntrospect, type Introspect, type SchemaProperty } from "./schema.ts"
 
 export const optionsOfEnum = (property: SchemaProperty | undefined): Option[] | undefined =>
   property?.enum?.map((value) => ({ value, label: value }))
@@ -42,4 +42,31 @@ export function propertyAt(properties: readonly SchemaProperty[], path: string):
 
 export function isGroup<T>(entry: FieldDef<T> | FieldGroup<T>): entry is FieldGroup<T> {
   return "group" in entry
+}
+
+const always = () => true
+const never = () => false
+
+/** The fields of an object schema, for a form that isn't a resource's, like an action's input. */
+export function schemaFields(
+  schema: unknown,
+  introspect: Introspect = zodIntrospect,
+): ResolvedField<Record<string, unknown>>[] {
+  return (introspect(schema) ?? []).map((property) => {
+    const options = optionsOfEnum(property)
+    return {
+      key: property.key,
+      label: property.title ?? property.key,
+      kind: fieldKindOf(property),
+      required: property.required,
+      multiple: property.type === JsonType.array,
+      readOnly: property.readOnly ? always : never,
+      hidden: never,
+      colSpan: 1,
+      ...(property.description === undefined ? {} : { description: property.description }),
+      ...(options ? { options } : {}),
+      ...(property.minimum === undefined ? {} : { min: property.minimum }),
+      ...(property.maximum === undefined ? {} : { max: property.maximum }),
+    }
+  })
 }
