@@ -68,6 +68,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `memory-card`: `MemoryCard`, one memory an agent keeps, with its review status (`proposed`, `unreviewed`, `reviewed`) and `paused` as separate axes, its source and a plain-text quote. `onAccept`, `onReject`, `onEdit`, `onMarkReviewed`, `onPause`, `onResume` and `onForget(id, { deleteConversations })` each show their action only when given, and need their text only then. Forget asks first, with a switch that's off by default and a warning slot, and has no undo; a card that leaves hands focus to the next one. `MemoryForgetResult` shows the related memories forgetting didn't touch, with open, keep and forget actions or `renderRelatedActions`, and takes focus. Agents read memories and can pause or reject; the rest waits for a person.
 - `confirm-dialog`: `controls`, controls between the description and the buttons, like a switch that changes what confirming does.
 
+- `kill-switch`: `KillSwitch`, one stop for everything an agent does: `state` (`running`, `unsent`, `stopping`, `stopped`, `unknown`), `onStop`, `onResume`, `onWithdraw`, `text`. The first press sends the order without confirming, never twice at once; offline or when `onStop` rejects it says the order has not arrived, sends it again when the network returns while it's mounted, and offers retry and withdraw. It shows stopped only when the app says so. Resume asks first and agents can't reach it; agents can stop.
+- `announce-change`: `useAnnounceChange`, an announcement once per change of a key.
+
 ### Changed
 
 - `shell`: `main="fill"` scrolls a page taller than its column in a `ScrollArea`, instead of natively. A shell without a filling route renders `<main>` as before. The item now installs `shell-main.tsx`.

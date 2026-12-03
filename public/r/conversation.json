@@ -20,7 +20,8 @@
     "@eskais/collapsible",
     "@eskais/spinner",
     "@eskais/duration-text",
-    "@eskais/elapsed-seconds"
+    "@eskais/elapsed-seconds",
+    "@eskais/announce-change"
   ],
   "files": [
     {
@@ -51,11 +52,6 @@
     {
       "path": "registry/ui/use-composer-draft.ts",
       "content": "\"use client\"\n\nimport { useEffect, useEffectEvent, useLayoutEffect } from \"react\"\n\n/**\n * Reports the field's text once more when the page hides and when the composer unmounts, if it differs from what\n * `report` last saw: a dictation or autocorrection that lands without an input event still reaches the draft.\n */\nfunction useComposerDraft(read: () => string | undefined, reported: () => string, report: (text: string) => void) {\n  const flush = useEffectEvent(() => {\n    const text = read()\n    if (text !== undefined && text !== reported()) report(text)\n  })\n\n  useEffect(() => {\n    const onHide = () => flush()\n    const onVisibility = () => {\n      if (document.visibilityState === \"hidden\") flush()\n    }\n    window.addEventListener(\"pagehide\", onHide)\n    document.addEventListener(\"visibilitychange\", onVisibility)\n    return () => {\n      window.removeEventListener(\"pagehide\", onHide)\n      document.removeEventListener(\"visibilitychange\", onVisibility)\n    }\n  }, [])\n\n  useLayoutEffect(() => () => flush(), [])\n}\n\nexport { useComposerDraft }\n",
-      "type": "registry:ui"
-    },
-    {
-      "path": "registry/ui/use-announce-change.ts",
-      "content": "\"use client\"\n\nimport { announce } from \"@ui-sdk/core\"\nimport { useEffect, useEffectEvent, useRef } from \"react\"\n\n/**\n * Announces once each time `key` changes, and on mount when `onMount` says so; the message is read when it's said,\n * so it can come from the rendered text. A remount with the same key in Strict Mode says nothing twice.\n */\nfunction useAnnounceChange(\n  key: string,\n  message: () => string | undefined,\n  { onMount = false, assertive = false }: { onMount?: boolean; assertive?: boolean } = {},\n) {\n  const said = useRef<string | null>(null)\n  const say = useEffectEvent(() => {\n    const text = message()?.replace(/\\s+/g, \" \").trim()\n    if (text) announce(text, assertive ? { priority: \"assertive\" } : undefined)\n  })\n\n  useEffect(() => {\n    const previous = said.current\n    said.current = key\n    if (previous === key || (previous === null && !onMount)) return\n    say()\n  }, [key, onMount])\n}\n\nexport { useAnnounceChange }\n",
       "type": "registry:ui"
     }
   ],
