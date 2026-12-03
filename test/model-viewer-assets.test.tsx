@@ -8,6 +8,7 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
+  PerspectiveCamera,
   type Object3D,
   type SkinnedMesh,
 } from "three"
@@ -17,7 +18,7 @@ import { describe, expect, test, vi } from "vitest"
 import { writeTargets } from "@/components/ui/model-viewer-math"
 import type { ModelViewerHandle } from "@/components/ui/model-viewer-primitive"
 import { createModelRig } from "@/components/ui/model-viewer-rig"
-import { useModelRig } from "@/components/ui/use-model-viewer-scene"
+import { loadModel, useModelRig } from "@/components/ui/use-model-viewer-scene"
 
 import {
   idleScan,
@@ -160,6 +161,58 @@ function hookHandle() {
   return { handle: { api, get: () => ({}), subscribe: () => () => {} } as unknown as ModelViewerHandle, api }
 }
 
+describe("clips at rest", () => {
+  const upperArm = (scene: Object3D) => scene.getObjectByName("upperarm01R")?.quaternion.toArray() ?? []
+
+  async function pausedRig() {
+    const model = await loadCharacter()
+    const state = { yaw: 0, pitch: 0, zoom: 1, turn: 0, motion: "jump", reducedMotion: false, dragging: false }
+    const clip = { name: "wave", playing: false }
+    const handle = {
+      get: () => ({ ...state, status: "ready" }),
+      api: { currentClip: () => clip.name, isPlaying: () => clip.playing, spin() {} },
+    } as unknown as ModelViewerHandle
+    const rig = createModelRig(model)
+    const input = {
+      handle,
+      camera: new PerspectiveCamera(),
+      framing: "full" as const,
+      loop: true,
+      speed: 1,
+      autoRotate: 0,
+    }
+    const frames = (count: number) => {
+      for (let i = 0; i < count; i += 1) rig.update(1 / 60, input)
+    }
+    return { model, clip, frames }
+  }
+
+  test("paused, a clip shows its first frame, never the A-pose; both clips start on the same stance", async () => {
+    const { model, clip, frames } = await pausedRig()
+    const rest = upperArm(model.scene)
+    frames(2)
+    const wave = upperArm(model.scene)
+    expect(wave).not.toEqual(rest)
+    clip.name = "idle"
+    frames(30)
+    upperArm(model.scene).forEach((value, i) => expect(value).toBeCloseTo(wave[i] ?? 0, 3))
+  })
+
+  test("a clip chosen while paused fades in to its first frame instead of keeping the last pose", async () => {
+    const { model, clip, frames } = await pausedRig()
+    frames(1)
+    const stance = upperArm(model.scene)
+    clip.playing = true
+    frames(60)
+    clip.playing = false
+    frames(1)
+    expect(upperArm(model.scene)).not.toEqual(stance)
+    clip.name = "idle"
+    frames(30)
+    upperArm(model.scene).forEach((value, i) => expect(value).toBeCloseTo(stance[i] ?? 0, 3))
+  })
+})
+
 describe("onModelLoad", () => {
   test("runs once per model, before its rig exists, and what it returns runs when the model goes", async () => {
     const { handle, api } = hookHandle()
@@ -225,6 +278,16 @@ describe("onModelLoad", () => {
   })
 })
 
+test("a model as a Uint8Array loads, also a view into a larger buffer", async () => {
+  const bytes = readFileSync(join(character, "character-soft-toon.glb"))
+  const padded = new Uint8Array(bytes.byteLength + 8)
+  padded.set(bytes, 4)
+  for (const view of [Uint8Array.from(bytes), padded.subarray(4, 4 + bytes.byteLength)]) {
+    const model = await loadModel(view)
+    expect(model.animations.map((clip) => clip.name)).toEqual(["idle", "wave"])
+  }
+})
+
 describe("the scan replay", () => {
   test("replays the recorded events at their times, slowed down, and stops on abort", async () => {
     vi.useFakeTimers()
@@ -284,6 +347,11 @@ describe("the scan replay", () => {
       ["face", 956],
       ["body", 66],
     ])
+    expect(state.masks.map((mask) => [mask.source, mask.width, mask.height, mask.data.length])).toEqual([
+      ["face", 256, 256, 65_536],
+      ["body", 144, 256, 36_864],
+    ])
+    expect(props.masks).toBe(state.masks)
     const refining = reduceScan(reduceScan(idleScan, { type: "model", glb: "a.glb", targetNames: [] }), {
       type: "progress",
       value: 0.5,

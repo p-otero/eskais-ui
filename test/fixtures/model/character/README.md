@@ -9,20 +9,18 @@ A synthetic person (no real person's photo or likeness) scanned by an open-sourc
 | `character-soft-toon.glb`   | The scanned character, its materials tagged with the soft toon style         |
 | `character-cel-outline.glb` | The same character tagged with the cel style with an outline                 |
 | `photo-body.png`            | The synthetic body photo the scan used (540 × 960)                           |
-| `photo-body-mask.png`       | The body photo's person mask, 0–255 confidence, 144 × 256                    |
 | `photo-face.png`            | The synthetic face photo the scan used (640 × 640)                           |
 | `scan-replay.json`          | The scan's recorded event stream, each event with `at`, in ms from the start |
 
 The GLBs need only `KHR_mesh_quantization`, which three.js's `GLTFLoader` reads. One skinned mesh has 23 morph targets
 named in `extras.targetNames` and scaled to fill their quantized range, with the multipliers in `extras.targetScales`:
 ModelViewer multiplies each weight by its target's. The clips are `idle` and `wave`. Each material names its style in
-`extras.eskais`; `style.ts` here builds toon materials and outlines from it, in a model's `onModelLoad`.
+`extras.eskais`; `styleCharacter` from `eskais-character/three` builds toon materials and outlines from it, in a model's
+`onModelLoad`. With no clip playing the skeleton is in its A-pose; both clips start and end on one relaxed stance, so at
+rest the demos hold `idle`'s first frame.
 
 `scan-replay.ts` replays `scan-replay.json` by its `at` times, slowed down so a person can follow it: the engine ran the
-whole scan in 340 ms. Its weights are already multiplied by `targetScales`, so the replay divides them back before
-ModelViewer multiplies them again.
-
-`photo-body-mask.png` stands in for the engine's `mask` event until the recording carries one: `use-scan-replay.ts`
-passes it to ModelScan's `masks` when the body's landmarks arrive (`mask: false` leaves it out, to show the fallback
-from the landmarks). `tooling/demo-photo-mask.py` makes it from the render's background gradient. The face group's
-`edges` (`faceContourEdges` in `scan-replay.ts`) join the contour sample the replay draws.
+whole scan in 600 ms. Its weights are already multiplied by `targetScales`, so the replay divides them back before
+ModelViewer multiplies them again. The recording holds each `mask` event's bytes as base64; `useScanReplay({ mask: false
+})` leaves the masks out, to show the fallback from the landmarks. The face group's `edges` (`faceContourEdges`) join the
+contour sample the replay draws.

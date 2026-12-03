@@ -147,6 +147,8 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
   const goalCenter = new Vector3()
   let settled = false
   let activeClip: string | null = null
+  let fadingFrom: AnimationAction | undefined
+  let fadeLeft = 0
   let wasPlaying = false
 
   const applyWeights = () => {
@@ -329,12 +331,15 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
       if (clip !== activeClip) {
         const previous = activeClip ? actions.get(activeClip) : undefined
         const next = clip ? actions.get(clip) : undefined
-        const fade = state.reducedMotion || !previous ? 0 : clipFadeSeconds
+        const fade = state.reducedMotion || !previous || input.speed <= 0 ? 0 : clipFadeSeconds
         if (previous) previous.fadeOut(fade)
         if (next) next.reset().fadeIn(fade).play()
         activeClip = clip
+        fadingFrom = previous
+        fadeLeft = fade
         mixer.update(0)
       }
+      if (fadingFrom) fadingFrom.paused = !playing
       const action = activeClip ? actions.get(activeClip) : undefined
       if (action) {
         action.setLoop(input.loop ? LoopRepeat : LoopOnce, Number.POSITIVE_INFINITY)
@@ -342,9 +347,17 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
         action.paused = !playing
         if (playing && !wasPlaying && !action.isRunning() && action.time >= action.getClip().duration) action.reset()
         mixer.timeScale = input.speed
-        if (playing && (action.isRunning() || action.getEffectiveWeight() < 1)) {
+        if (fadeLeft > 0 || (playing && action.isRunning())) {
           mixer.update(dt)
           moving = true
+        }
+      }
+      // Spec: a clip chosen while paused still fades in, so its first frame shows instead of the last clip's pose.
+      if (fadeLeft > 0) {
+        fadeLeft -= dt * input.speed
+        if (fadeLeft <= 0) {
+          fadingFrom?.stop()
+          fadingFrom = undefined
         }
       }
       wasPlaying = playing

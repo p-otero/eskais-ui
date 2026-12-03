@@ -370,6 +370,17 @@ await withShowcase(
     await page.waitForTimeout(600)
     const idle = await drawsDuring(page, 1000)
     check("paused and still, the canvas draws nothing", idle.all === 0, JSON.stringify(idle))
+    {
+      await page.getByTestId("viewer").getByRole("combobox", { name: "Animation" }).selectOption("idle")
+      await untilStill(page)
+      const rest = await probe(page, "expr.jawOpen")
+      check(
+        "a clip chosen while paused shows its first frame",
+        rest?.clip === "idle" && rest.time === 0,
+        JSON.stringify(rest),
+      )
+      if (shots) await page.getByTestId("viewer").screenshot({ path: join(shots, "model-viewer-paused-idle.png") })
+    }
     const commitsBefore = await page.evaluate(() => globalThis.reactCommits)
     const drawsBefore = await draws(page)
     await page.getByRole("button", { name: "Morph", exact: true }).click()
@@ -571,7 +582,6 @@ await withShowcase(
     {
       let photos = 0
       const hold = async (route) => {
-        if (route.request().url().includes("photo-body-mask")) return route.continue()
         photos += 1
         if (photos >= 2) await new Promise((done) => setTimeout(done, 6000))
         await route.continue()
