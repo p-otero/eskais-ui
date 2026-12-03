@@ -1,0 +1,1471 @@
+# App SDK: diseño de la API
+
+> Estado: **propuesta para revisión**. No hay código todavía. Los nombres de código van en inglés; el texto, en español.
+
+App SDK (`@eskais/app-sdk`) es una capa declarativa sobre Eskais UI. Describes **qué datos** tiene tu aplicación y **qué se puede hacer con ellos**, y la capa te da pantallas completas: listas, formularios, fichas, navegación, acciones, permisos, importaciones o ajustes. Esas pantallas ya resuelven lo que todas las aplicaciones acaban resolviendo a mano.
+
+```tsx
+<ResourcePage resource={customers} />
+```
+
+---
+
+## 1. Propósito y capas
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Tu aplicación                                                │
+├──────────────────────────────────────────────────────────────┤
+│ App SDK            qué datos y qué hacer con ellos           │
+│   núcleo (npm)     define*, contratos, servicios, errores    │
+│   React (npm)      hooks: useResourceList, useAction…        │
+│   bloques (shadcn) Resource…, Nav…                           │
+├──────────────────────────────────────────────────────────────┤
+│ Eskais UI          cómo se ve: ServerDataTable, FormDialog…  │
+├──────────────────────────────────────────────────────────────┤
+│ UI SDK             cómo se comporta: foco, teclado, ARIA,    │
+│                    acciones para agentes                     │
+└──────────────────────────────────────────────────────────────┘
+```
+
+La relación es la misma que entre UI SDK y Eskais UI. UI SDK resuelve una vez el comportamiento accesible y Eskais UI solo lo viste. App SDK resuelve una vez el comportamiento de la aplicación: cargar, filtrar, guardar, confirmar, deshacer, permisos o navegación. Eskais UI lo pinta.
+
+De ahí el nombre:
+- **UI SDK** es el SDK para construir la **interfaz**: componentes accesibles, teclado y agentes.
+- **App SDK** es el SDK para construir la **aplicación**: datos, acciones, permisos y navegación.
+
+Eskais UI está entre los dos.
+
+### Reglas
+
+1. **Las dependencias solo bajan.** Eskais UI nunca importa App SDK. `ServerDataTable`, `FormDialog` o `Shell` siguen funcionando sin la capa, con su `PageSource` y sus props de hoy.
+2. **Un prefijo por capa:**
+   - **`Server…`** (Eskais UI): recibe una **fuente** (`PageSource`) y no sabe nada de recursos.
+   - **`Resource…`** (App SDK): recibe un **recurso** y envuelve un componente de Eskais UI.
+   - **`Nav…`** (App SDK): recibe el **manifiesto de navegación**.
+   - **`define…`**: declara un comportamiento. Devuelve un controlador sin interfaz, sus acciones para agentes y un hook.
+3. **Una salida en cada nivel.** Una pantalla puede usar `ResourcePage`, piezas sueltas (`ResourceTable`, `ResourceForm`), solo los hooks (`useResourceList`) o el contrato (`ResourceService`) directamente. Nada obliga a subir un nivel.
+4. **Sin backend fijo.** El contrato es genérico. REST y Spring son adaptadores, igual que lo son hoy `page-source-rest` y `page-source-spring`.
+5. **Sin esquema fijo y sin Effect.** Valida con [Standard Schema](https://standardschema.dev) (Zod, Valibot, ArkType o Effect Schema). Quien use Effect implementa un servicio con el adaptador opcional `fromEffect`.
+6. **Preparada para agentes.** Cada `define…` expone sus acciones al puente de UI SDK. Una acción que no se ejecuta lanza el motivo con `action-refusal` (`unavailable` y `settled`), igual que los componentes de hoy.
+7. **Sin literales semánticos sueltos.** App SDK activa `p-otero/no-loose-semantic-literals` (de `@p-otero/oxlint-rules`): "Semantic strings come from exported `as const` objects, not literals or literal unions."
+   - Cada conjunto de valores con significado (tipos de error, modos, tipos de columna, acciones) se exporta como un objeto `as const` y un tipo con el mismo nombre (§2.0).
+   - Los miembros de las uniones discriminadas se tipan con `typeof X.member`.
+   - El código, incluidos los ejemplos de este documento, compara con `X.member` y nunca con `"member"`.
+
+### Distribución
+
+| Paquete | Dónde | Qué lleva |
+|---|---|---|
+| `@eskais/app-sdk` | npm (organización `eskais`), desde `packages/app-sdk`; se publica en cada release, como `eskais-mockup` | Núcleo en TypeScript, sin React y sin dependencias: `define*`, contratos, constantes, adaptadores (`restService`, `springService`, `memoryService`, `fromEffect`), errores y consultas. Su `bin` es el comando `app-sdk` (`app-sdk routes`) |
+| `@eskais/app-sdk/react` | El mismo paquete, entrada `react` | Hooks y proveedor, sobre TanStack Query (dependencia fija, §8). Reutiliza `server-data` (`DataProvider`, `createDataClient`) |
+| Bloques | Items del registry (`resource-page`, `resource-table`, `resource-form`, `resource-combobox`, `resource-list`, `resource-detail`, `nav-shell`, `nav-command`, `nav-breadcrumb`) | Componentes de interfaz copiados al proyecto con `shadcn add`. Cada proyecto los puede modificar |
+
+¿Por qué separarlo así? El núcleo es lógica que no se toca en cada proyecto: contratos, caché, consultas y errores, y se actualiza con una versión. Los bloques son interfaz y cada aplicación acaba ajustándolos, así que se copian como el resto de Eskais UI.
+
+### Ideas tomadas de Effect UI
+
+- **Servicios con esquema:** argumentos, respuesta y **error tipado** se declaran una vez.
+- **Cancelación:** toda llamada recibe un `AbortSignal`. Una petición que queda obsoleta, por ejemplo al seguir escribiendo en un filtro, se aborta.
+- **`staleTime` por recurso:** cuánto tiempo se consideran frescos los datos.
+- **Servicio en memoria de serie:** sirve para tests, documentación, el CLI de mockup y prototipos sin backend.
+
+---
+
+## 2. Contratos
+
+Son los tipos que implementas tú, o que implementa un adaptador. Todos son promesas con un `CallContext`.
+
+### 2.0 Constantes
+
+Todas siguen el mismo patrón: un objeto `as const` y un tipo con el mismo nombre.
+
+```ts
+export const ServiceErrorKind = {
+  validation: "validation", conflict: "conflict", forbidden: "forbidden", notFound: "not-found",
+  network: "network", server: "server", aborted: "aborted",
+} as const
+export type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErrorKind]
+```
+
+| Constante | Valores |
+|---|---|
+| `SortDirection` | `asc`, `desc` (las mismas cadenas que `page-source`; App SDK las exporta como constante) |
+| `CursorDirection` | `forward`, `backward` |
+| `PagePositionKind` | `page`, `cursor` (para `capabilities.position`) |
+| `TotalKind` | `exact`, `estimate`, `none` (para `capabilities.total`) |
+| `ServiceErrorKind` | `validation`, `conflict`, `forbidden`, `notFound`, `network`, `server`, `aborted` |
+| `TargetKind` | `ids`, `query` |
+| `ActionTargetKind` | `none`, `row`, `rows`, `query` |
+| `ResourceAction` | `list`, `get`, `create`, `update`, `remove`, `restore`, `export`, `import` (las acciones que reciben `can`) |
+| `ColumnKind` | `text`, `number`, `currency`, `date`, `datetime`, `relativeTime`, `boolean`, `status`, `badge`, `avatar`, `link`, `tags` |
+| `FieldKind` | `text`, `textarea`, `email`, `password`, `number`, `currency`, `date`, `datetime`, `time`, `duration`, `select`, `radio`, `checkbox`, `switch`, `tags`, `color`, `file`, `image`, `markdown`, `resource` |
+| `FilterKind` | `select`, `multiSelect`, `resource`, `dateRange`, `numberRange`, `boolean`, `search` |
+| `Align` | `start`, `end` |
+| `MobileSlot` | `title`, `description`, `meta` |
+| `FormStage` | `create`, `edit` |
+| `ActionScope` | `row`, `bulk`, `global` |
+| `Concurrency` | `block`, `switch`, `queue` |
+| `SelectionMode` | `none`, `single`, `multiple` |
+| `SelectionKind` | `ids`, `query` |
+| `DraftPersist` | `memory`, `local` |
+| `FlowPersist` | `url`, `local` |
+| `FileFormat` | `csv`, `xlsx` |
+| `ImportMode` | `create`, `upsert` |
+| `JobState` | `queued`, `running`, `done`, `failed`, `cancelled` |
+| `LiveEventType` | `created`, `updated`, `removed`, `restored`, `invalidate` |
+| `MetricCompare` | `previous`, `year` |
+| `SettingsSave` | `section`, `field` |
+| `NavMatch` | `exact`, `prefix` |
+| `RouterKind` | `tanstack`, `hash`, `history`, `react`, `next` |
+| `VersionRead` | `etag`, `field` |
+| `VersionSend` | `ifMatch`, `field` |
+| `ResourceFormMode` | `inline`, `dialog`, `drawer`, `page` |
+| `ResourceDetailMode` | `page`, `drawer` |
+| `FormLayout` | `stack`, `grid` |
+| `ReadAll` | `all` (para `FeedService.markRead`) |
+
+`Tone` ya existe en `@/lib/tone` y se usa igual (`Tone.success`).
+
+### 2.1 Contexto de cada llamada: `CallContext`
+
+```ts
+type CallContext = {
+  signal: AbortSignal
+  session?: Session
+}
+```
+
+Es un **parámetro explícito** que recibe cada método del servicio. Funciona como el `context.Context` de Go o la opción `signal` de `fetch`. No es estado global ni `AsyncLocalStorage`, porque este último no existe en el navegador y oculta de dónde vienen los datos.
+
+- **`signal`:** cancela las peticiones que quedan obsoletas: escribir en un filtro, cambiar de página antes de que llegue la anterior o cerrar un diálogo. TanStack Query ya pasa un `signal` a cada `queryFn`, y la capa lo reenvía. Un servicio que lo pasa a `fetch` aborta la petición de red de verdad.
+- **`session`:** el servicio lee el usuario, la organización o el token **sin variables globales**. Esto lo hace:
+  - **compatible con el renderizado en servidor,** porque cada petición tiene su sesión y no se mezclan usuarios;
+  - **fácil de probar,** porque un test pasa la sesión que quiera sin tocar módulos.
+
+```ts
+class InvoiceService implements ResourceService<Invoice, string> {
+  capabilities = { position: PagePositionKind.page }
+
+  async list(query: Query<InvoiceFilter>, { signal, session }: CallContext) {
+    const response = await fetch(`/api/orgs/${session?.organization ?? ""}/invoices?${toParams(query)}`, {
+      signal,
+      headers: { authorization: `Bearer ${await session?.token()}` },
+    })
+    if (!response.ok) throw await problemDetailError(response)       // → ServiceError
+    return (await response.json()) as Page<Invoice>
+  }
+  // get, create, update, remove…
+}
+```
+
+### 2.2 Consultas y páginas
+
+Se apoyan en `PageSource` (item `page-source`), así que todo `ResourceService` también sirve como fuente para `ServerDataTable`, `ServerList` y `ServerCombobox`.
+
+```ts
+type SortSpec = { field: string; direction: SortDirection }
+type PagePosition = { page: number } | { cursor: string | null; direction: CursorDirection }
+
+type Query<F = Record<string, unknown>> = {
+  filter: F                         // valores de filtro, tipados por el recurso
+  search?: string                   // búsqueda libre
+  sort: readonly SortSpec[]
+  size: number
+  position: PagePosition
+}
+
+type Page<T> = PageResult<T>        // items, total | totalEstimate, hasMore, next/prevCursor
+
+type Version = string | number      // etag, columna version, updatedAt…
+```
+
+### 2.3 `ResourceService<T, Id, F>`
+
+```ts
+interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>> {
+  capabilities: SourceCapabilities & {
+    restore?: boolean               // borrado lógico con restaurar
+    versioned?: boolean             // envía y comprueba la versión (conflictos)
+    bulkByQuery?: boolean           // acciones masivas sobre una consulta, no sobre ids
+  }
+  list(query: Query<F>, ctx: CallContext): Promise<Page<T>>
+  count?(filter: F, ctx: CallContext): Promise<number>
+  get(id: Id, ctx: CallContext): Promise<T>
+  getMany?(ids: readonly Id[], ctx: CallContext): Promise<T[]>    // combobox: cargar lo elegido
+  create(input: Create, ctx: CallContext): Promise<T>
+  update(id: Id, patch: Update, ctx: CallContext & { version?: Version }): Promise<T>
+  remove(target: Target<Id, F>, ctx: CallContext): Promise<void>
+  restore?(target: Target<Id, F>, ctx: CallContext): Promise<void>
+  export?(query: Query<F>, format: FileFormat, ctx: CallContext): Promise<{ download: string } | { job: string }>
+  versionOf?(row: T): Version
+}
+
+type Target<Id, F> =
+  | { kind: typeof TargetKind.ids; ids: readonly Id[] }
+  | { kind: typeof TargetKind.query; filter: F; search?: string; except: readonly Id[] }   // "todos los que cumplen el filtro"
+```
+
+Si el servicio no tiene `bulkByQuery`, la capa recorre las páginas y envía los ids por lotes. Esa operación va como tarea, con progreso (ver `JobService`).
+
+### 2.4 `ServiceError`: errores normalizados
+
+Cualquier error de un servicio se convierte en esto. Los adaptadores traducen el formato de su backend: Spring Validation, `ProblemDetail` (RFC 9457), JSON:API o GraphQL.
+
+```ts
+type ServiceError = {
+  kind: ServiceErrorKind
+  message: string                   // para la persona; puede venir del servidor
+  retryable: boolean                // network y 5xx sí; validation, forbidden o conflict no
+  fields?: readonly { path: string; message: string; code?: string }[]   // para FormServerError / toFormErrors
+  current?: unknown                 // en un conflict: la fila del servidor
+  cause?: unknown
+}
+
+function toServiceError(error: unknown): ServiceError
+
+if (error.kind === ServiceErrorKind.conflict) showConflict(error.current)
+```
+
+Los formularios colocan `fields` en su campo, con el `FormServerError` y el `toFormErrors` que ya tiene `form`. Las acciones ofrecen reintentar cuando `retryable` es verdadero. `isTransientError` de `server-data` lee `retryable`.
+
+**¿Por qué no existe ya?**
+- RFC 9457 (`ProblemDetail`) solo define cómo viaja el error por la red, no cómo se usa en la interfaz.
+- TanStack Query entrega los errores como `unknown`.
+- React Hook Form tiene `setError`, pero nadie traduce la respuesta del servidor a campos.
+
+Cada aplicación acaba escribiendo ese puente a mano. Aquí es un tipo más un traductor por backend, y reutiliza `FormServerError` y `toFormErrors` de `form`.
+
+### 2.5 `Session` y permisos
+
+```ts
+interface Session<User = unknown> {
+  user: User | null
+  organization?: string
+  token?(): Promise<string | undefined>
+  can(action: ResourceAction | string, subject?: { resource: string; row?: unknown }): boolean | Refusal
+  subscribe?(listener: () => void): () => void     // cambia al iniciar o cerrar sesión, o al cambiar de organización
+}
+
+type Refusal = { allowed: false; reason: string }  // el motivo llega a la persona (tooltip) y al agente (throw)
+```
+
+`can` es el único sitio donde viven los permisos. Lo consultan tablas, formularios, acciones, navegación y agentes. Devolver un `Refusal` en lugar de `false` da el motivo.
+
+**La `Session` solo lee.** Iniciar sesión, cerrarla o refrescar el token se quedan en la librería de autenticación. La capa solo pregunta quién eres y qué puedes hacer.
+
+#### Adaptadores
+
+| Adaptador | Para | Cómo traduce `can` |
+|---|---|---|
+| `betterAuthSession(authClient)` | Better Auth | Lee el usuario y la organización activa de su `useSession` o de su store de sesión. Comprueba los permisos con el control de acceso de su plugin de organizaciones |
+| `fromCasl(ability)` | CASL | `can(action, subject)` encaja uno a uno con `ability.can(action, subject)`; la fila se pasa como sujeto |
+| `clerkSession(clerk)` | Clerk | Usuario y organización de Clerk; `can` usa `has({ permission })` |
+| `createSession({ user, can, subscribe })` | Genérico | Para auth propia: tú das el usuario y la función `can` |
+
+Los nombres exactos de las APIs de cada librería se verificarán al implementarlo; esta tabla describe la correspondencia, no firmas definitivas.
+
+```ts
+const session = fromCasl(ability, { user: currentUser })
+session.can(ResourceAction.remove, { resource: "customers", row })    // → ability.can("remove", subject("customers", row))
+```
+
+### 2.6 `RouterAdapter`
+
+```ts
+interface RouterAdapter {
+  kind: RouterKind
+  location(): { pathname: string; search: string; hash: string }
+  subscribe(listener: () => void): () => void
+  navigate(to: string, options?: { replace?: boolean }): void
+  href(to: string): string
+  block?(when: () => boolean, ask: () => Promise<boolean>): () => void    // cambios sin guardar
+}
+
+function tanstackRouter(router: AnyRouter): RouterAdapter    // fase 1
+function hashRouter(options?: { prefix?: string }): RouterAdapter          // fase 1; "#/…", como Shell hoy
+function historyRouter(options?: { base?: string }): RouterAdapter   // fase 1; pushState sin librería
+function reactRouter(): RouterAdapter            // fase 2
+function nextRouter(): RouterAdapter              // fase 2
+```
+
+#### ¿Qué router elegir?
+
+| Router | Cuándo | A favor | En contra |
+|---|---|---|---|
+| `hashRouter` (`/#/customers/7`) | Hosting estático sin configurar, Electron, `file://` | Sin configuración en el servidor. Recargar, atrás y los enlaces directos funcionan | Sin renderizado en servidor ni precarga: el servidor nunca ve la ruta. La analítica tiene que leer el fragmento. Choca con el flujo implícito de OAuth, que devuelve el token en el fragmento. Las URLs son más feas |
+| `historyRouter` (`/customers/7`) | Una SPA sin librería de rutas | URLs limpias, sin dependencias | El servidor tiene que devolver `index.html` para cualquier ruta (reescritura de SPA). Sin ella, recargar en `/customers/7` da un 404 |
+| `tanstackRouter` / `nextRouter` | Aplicaciones que ya usan uno | Renderizado en servidor, precarga con loaders, rutas y enlaces tipados | Hay que adoptar la librería y su estructura de rutas |
+
+### 2.7 Almacenes
+
+```ts
+interface PreferencesStore {                       // favoritos, recientes, columnas, grupos plegados
+  get<T>(key: string): Promise<T | undefined> | T | undefined
+  set<T>(key: string, value: T): Promise<void> | void
+}
+function localPreferences(prefix?: string): PreferencesStore              // por defecto
+function remotePreferences(service: { get; set }): PreferencesStore
+
+interface ViewStore<F> {                           // vistas guardadas
+  list(resource: string, ctx: CallContext): Promise<SavedView<F>[]>
+  save(view: SavedView<F>, ctx: CallContext): Promise<SavedView<F>>
+  remove(id: string, ctx: CallContext): Promise<void>
+}
+type SavedView<F> = {
+  id: string; label: string; resource: string
+  state: ViewState<F>; shared?: boolean; isDefault?: boolean
+}
+```
+
+**¿Por qué no Zustand?** Estos tipos son **contratos de persistencia**: dicen dónde se guardan los favoritos o las vistas, no cómo se maneja el estado en el cliente. El estado ya tiene su sitio:
+
+| Estado | Dónde vive |
+|---|---|
+| Del servidor (filas, contadores) | La caché de TanStack Query |
+| De la vista (filtros, orden, página) | La URL |
+| De la interfaz (abierto o cerrado, foco) | React |
+
+No queda un estado global que justifique otra librería. Quien ya use Zustand puede implementar `PreferencesStore` sobre su middleware `persist` en pocas líneas.
+
+### 2.8 Servicios de la segunda fase
+
+```ts
+interface FeedService<E = FeedEntry> {             // notificaciones e historial de un registro
+  list(query: { subject?: { resource: string; id: unknown }; unread?: boolean; cursor?: string }, ctx: CallContext): Promise<Page<E>>
+  markRead?(ids: readonly string[] | typeof ReadAll.all, ctx: CallContext): Promise<void>
+  subscribe?(listener: (entry: E) => void): () => void
+}
+type FeedEntry = {
+  id: string; at: string; actor?: { id: string; name: string }; title: string
+  subject?: { resource: string; id: unknown }
+  changes?: { field: string; from: unknown; to: unknown }[]; read?: boolean
+}
+
+interface JobService {                             // tareas largas: exportar, importar, masivas
+  start(kind: string, input: unknown, ctx: CallContext): Promise<{ id: string }>
+  status(id: string, ctx: CallContext): Promise<JobStatus>
+  watch?(id: string, listener: (status: JobStatus) => void): () => void   // SSE o WebSocket, en vez de sondeo
+  cancel?(id: string, ctx: CallContext): Promise<void>
+}
+type JobStatus =
+  | { state: typeof JobState.queued | typeof JobState.running; progress?: { done: number; total?: number }; message?: string }
+  | { state: typeof JobState.done; result?: unknown; download?: string }
+  | { state: typeof JobState.failed; error: ServiceError }
+  | { state: typeof JobState.cancelled }
+
+interface UploadService {
+  upload(file: File, ctx: CallContext & { onProgress?(loaded: number, total: number): void }): Promise<{ id: string; url?: string; name: string; size: number; type: string }>
+  remove?(id: string, ctx: CallContext): Promise<void>
+}
+
+interface SearchProvider {                         // búsqueda global en NavCommand
+  id: string; label: string
+  search(text: string, ctx: CallContext): Promise<{ id: string; title: string; description?: string; to: string; icon?: Icon }[]>
+}
+
+interface MetricSource<P = unknown> {              // paneles
+  query(params: { range: DateRange; compare?: MetricCompare; params?: P }, ctx: CallContext): Promise<MetricResult>
+}
+type MetricResult = {
+  value: number; previous?: number; unit?: string
+  series?: { at: string; value: number; previous?: number }[]
+}
+
+interface SettingsService<S> {
+  get(ctx: CallContext): Promise<S>
+  patch(section: string, values: Partial<S>, ctx: CallContext & { version?: Version }): Promise<S>
+}
+
+interface LiveSource {                             // tiempo real y presencia
+  subscribe(topic: LiveTopic, listener: (event: LiveEvent) => void): () => void
+  presence?(subject: { resource: string; id: unknown }, me: { id: string; name: string; editing?: boolean }): {
+    others(): readonly PresenceEntry[]; subscribe(listener: () => void): () => void; leave(): void
+  }
+}
+type LiveTopic = { resource: string; id?: unknown }
+type LiveEvent =
+  | { type: typeof LiveEventType.created | typeof LiveEventType.updated; id: unknown; row?: unknown }
+  | { type: typeof LiveEventType.removed | typeof LiveEventType.restored; id: unknown }
+  | { type: typeof LiveEventType.invalidate }
+type PresenceEntry = { id: string; name: string; editing: boolean; since: string }
+
+// uso
+live.subscribe({ resource: "orders" }, (event) => {
+  if (event.type === LiveEventType.updated) patchRow(event.id, event.row)
+})
+```
+
+### 2.9 Adaptadores incluidos
+
+| Adaptador | Para |
+|---|---|
+| `restService(base, options)` | REST genérico: `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST`, `PATCH`/`PUT`, `DELETE`. Paginación por página, offset o cursor; nombres de parámetros configurables; reutiliza `page-source-rest` y `page-source-cursor` |
+| `springService(base, options)` | Spring Data `Page`/`Slice`, `filter=` de spring-filter, `ProblemDetail` y errores de validación de Spring; reutiliza `page-source-spring` |
+| `memoryService(resource, options)` | En memoria, con datos generados desde el esquema (ver 3.12) |
+| `fromEffect(effects, runtime)` | Implementa el contrato con programas de Effect; el error tipado de Effect se convierte en `ServiceError` |
+| `fromPageSource(source, crud)` | Convierte una `PageSource` existente en un `ResourceService`, añadiendo `get`, `create`… |
+
+---
+
+## 3. Los `define…`
+
+Cada `define…` funciona igual que `definePrimitive`: declara estado y acciones, da un controlador sin interfaz y un hook, y expone acciones a los agentes. Los componentes `Resource…` y `Nav…` solo lo pintan.
+
+Las acciones para agentes siguen `action-refusal`:
+- Una acción que el estado actual no permite lanza `unavailable` con el motivo.
+- Una acción que la app o un permiso rechaza lanza `settled` con el motivo.
+- Una pulsación de una persona que no aplica devuelve `false`, sin lanzar.
+
+Las acciones que nombran un estado final (`open`, `select`) devuelven `true` si ya están en él.
+
+### 3.1 `defineResource`
+
+```ts
+function defineResource<T>(): <Id, F, const C extends ColumnDef<T>[], const Fi extends FieldDef<T>[]>(
+  options: ResourceOptions<T, Id, F, C, Fi>,
+) => Resource<T, Id, F>
+```
+
+Se invoca dos veces (`defineResource<T>()({ … })`) para poder dar `T` a mano e inferir lo demás.
+
+| Opción | Tipo | Por defecto | Qué hace |
+|---|---|---|---|
+| `key` | `string` | requerido | Nombre estable: clave de caché, ids de agente, URL de vistas guardadas |
+| `service` | `ResourceService<T, Id, F>` | requerido | De dónde salen y adónde van los datos |
+| `schema` | Standard Schema de `T` | opcional | Valida formularios, deduce etiquetas y tipos de campo (ver §6) |
+| `createSchema`, `updateSchema` | Standard Schema | `schema` sin `id` ni campos de solo lectura | Cuando alta y edición validan distinto |
+| `id` | `(row: T) => Id` | `row.id` | |
+| `label` | `{ one: string; other: string }` o `(count) => string` | requerido | Nombre del recurso; no hay texto por defecto en ningún idioma |
+| `icon` | `Icon` | — | En navegación, ⌘K y cabeceras |
+| `title` | `(row: T) => string` | primer campo de texto | Cómo se nombra una fila: migas, combobox, confirmaciones, toasts |
+| `description` | `(row: T) => string` | — | Segunda línea en combobox, listas y búsqueda |
+| `columns` | `ColumnDef<T>[]` | todos los campos del esquema | Columnas de la tabla |
+| `fields` | `FieldDef<T>[]` o `FieldGroup<T>[]` | todos los editables del esquema | Campos del formulario |
+| `filters` | `FilterDef<T, F>[]` | — | Filtros; se convierten en el `filter` de `Query` |
+| `searchable` | `boolean` | `true` | Caja de búsqueda; el texto llega como `query.search` |
+| `defaultSort` | `SortSpec[]` | — | |
+| `can` | `(action: ResourceAction, row?) => boolean \| Refusal` | — | Se combina con `Session.can(action, { resource: key, row })` |
+| `actions` | `Action<T>[]` | — | Acciones propias (ver `defineAction`) |
+| `routes` | `{ base?: string; create?: string; edit?: string; detail?: ComponentType<{ id: Id }> }` | `base: key`, `create: "new"`, `edit: "edit"` | Segmentos de ruta: `/customers`, `/customers/new`, `/customers/$id`, `/customers/$id/edit`. Los usan `nav.routes()`, `resourceRoutes`, `resourceRoute.*`, `ResourcePage` con `ResourceFormMode.page`, `navItem` y la búsqueda. `resource.paths.edit(id)` da la URL |
+| `staleTime` | `number` (ms) | 30 000 | Cuánto se consideran frescos los datos |
+| `softDelete` | `boolean` | `capabilities.restore` | Muestra el filtro "ver eliminados" y la acción restaurar |
+| `audit` | `{ createdAt?; createdBy?; updatedAt?; updatedBy? }` (claves de `T`) | — | Columnas de auditoría, ocultas por defecto, y el pie de `ResourceDetail` |
+| `search` | `false` o `{ to?: (row) => string }` | `{}` | Aporta un `SearchProvider` a `NavCommand` |
+| `exportLimit` | `number` | 10 000 | Máximo de filas que se exportan en el cliente (§8, decisión 7) |
+| `labels` | `ResourceLabels` | — | Textos accesibles y de interfaz que se pueden sobrescribir (ver §6.3) |
+
+```ts
+type ColumnDef<T> = {
+  key: Path<T>                                     // tipado: "name", "country.name"…
+  label?: string                                   // si no, del esquema o de labels
+  as?: ColumnKind
+  tones?: Partial<Record<string, Tone>>            // para ColumnKind.status/badge, con claves de un as const del dominio
+  cell?: (row: T) => ReactNode                     // salida: celda propia
+  sortable?: boolean | string                      // string: el campo de orden en el servidor
+  hidden?: boolean                                 // oculta por defecto, se puede activar
+  width?: string; align?: Align
+  mobile?: MobileSlot | false                      // cómo se ve en ResourceList y en pantallas estrechas
+}
+
+type FieldDef<T> = {
+  key: Path<T>
+  label?: string; description?: string; placeholder?: string
+  as?: FieldKind
+  resource?: () => Resource<any, any>             // FieldKind.resource → ResourceCombobox (función: permite ciclos)
+  multiple?: boolean
+  options?: readonly { value: string; label: string }[] | (() => Promise<…>)
+  readOnly?: boolean | ((row: T | undefined) => boolean)
+  hidden?: boolean | ((values: Partial<T>) => boolean)   // condicional
+  only?: FormStage
+  render?: (field: FormFieldState) => ReactNode   // salida: control propio dentro de FormField
+  colSpan?: 1 | 2
+}
+type FieldGroup<T> = { group: string; description?: string; fields: FieldDef<T>[] }   // FieldSet
+
+type FilterDef<T, F> = {
+  key: keyof F & string
+  label?: string
+  as?: FilterKind
+  resource?: () => Resource<any, any>
+  options?: readonly { value: string; label: string }[]
+  default?: F[keyof F]
+}
+```
+
+**Qué da:**
+- **Una `PageSource` del recurso** (`resource.source`), para cualquier componente `Server…`.
+- **Hooks:** `useResourceList`, `useResource`, `useResourceMutations` (§4.10).
+- **Invalidación cruzada:** guardar en un formulario refresca toda tabla, lista o combobox del mismo recurso.
+- **Una actualización optimista** al editar, con deshacer en el toast.
+- **Acciones estándar** (`ResourceAction.create`, `update`, `remove`, `restore`, `export`) ya construidas con `defineAction`, que respetan `can`.
+
+**Acciones para agentes** (herramienta `resource.<key>`):
+
+| Acción | Argumentos | Rechazo |
+|---|---|---|
+| `list` | `{ filter?, search?, sort?, page? }` | `` `list` isn't available: <motivo de can>. `` |
+| `get` | `{ id }` | `` `get` failed: <mensaje del ServiceError>. `` |
+| `create` | `{ values }` | validación: lanza con los campos y sus mensajes; permiso: `unavailable` con el motivo |
+| `update` | `{ id, values }` | igual; conflicto: `` `update` was refused: the record changed since it was read. `` |
+| `remove` | `{ id \| ids \| query }` | lleva `data-agent-confirm`; sin aprobación de la persona: `settled` |
+| `restore` | `{ id \| ids }` | `` `restore` isn't available: this resource has no soft delete. `` |
+| `export` | `{ format, filter? }` | sobre el límite sin `service.export` ni `JobService`: `` `export` isn't available: 23,410 rows exceed the 10,000-row limit of a browser export. `` |
+
+```ts
+export const CustomerStatus = { active: "active", blocked: "blocked" } as const
+export type CustomerStatus = (typeof CustomerStatus)[keyof typeof CustomerStatus]
+
+export const customers = defineResource<Customer>()({
+  key: "customers",
+  label: { one: "Cliente", other: "Clientes" },
+  icon: UsersIcon,
+  service: restService("/api/customers"),
+  schema: customerSchema,
+  title: (c) => c.name,
+  description: (c) => c.email,
+  columns: [
+    { key: "name", sortable: true },
+    { key: "email" },
+    { key: "country.name", label: "País" },
+    { key: "status", as: ColumnKind.status, tones: { [CustomerStatus.active]: Tone.success, [CustomerStatus.blocked]: Tone.destructive } },
+    { key: "createdAt", as: ColumnKind.relativeTime, hidden: true },
+  ],
+  fields: [
+    { key: "name" },
+    { key: "email", as: FieldKind.email },
+    { key: "countryId", as: FieldKind.resource, resource: () => countries },
+    { key: "status", only: FormStage.edit },
+  ],
+  filters: [{ key: "status", as: FilterKind.select }, { key: "country", as: FilterKind.resource, resource: () => countries }],
+  can: (action, row) =>
+    action === ResourceAction.remove && row?.status === CustomerStatus.active
+      ? { allowed: false, reason: "Bloquéalo antes de borrarlo." }
+      : true,
+})
+```
+
+### 3.2 `defineAction`
+
+Cualquier operación con consecuencias: confirmar, quedar pendiente, actualizar de forma optimista, avisar, reintentar, deshacer, comprobar permisos y exponerse a agentes.
+
+```ts
+function defineAction<T, I = void, R = void>(options: ActionOptions<T, I, R>): Action<T, I, R>
+```
+
+| Opción | Tipo | Qué hace |
+|---|---|---|
+| `id` | `string` | `"customers.block"`; también es el nombre de la herramienta para agentes |
+| `label`, `icon`, `description` | | En menús, botones, ⌘K y tooltips |
+| `resource` | `Resource<T>` | Dónde aparece: fila, ficha y acciones masivas |
+| `scope` | `ActionScope` o `ActionScope[]` | `ActionScope.row` por defecto si hay `resource` |
+| `input` | Standard Schema de `I` | Si existe, pide los datos en un `FormDialog` antes de ejecutar |
+| `confirm` | `boolean \| { title?; description?; tone?: Tone; confirmLabel? }` | `ConfirmDialog`; con `Tone.destructive` lleva `data-agent-confirm` |
+| `can` | `(row?: T) => boolean \| Refusal` | Se combina con `Session.can(id, …)`. Si rechaza, el botón se desactiva y el motivo aparece en un tooltip |
+| `run` | `(target: ActionTarget<T>, input: I, ctx: CallContext) => Promise<R>` | La operación |
+| `optimistic` | `(row: T, input: I) => T` | La fila cambia al momento y se revierte si falla |
+| `undo` | `(target, result, ctx) => Promise<void>` | Botón "Deshacer" en el toast |
+| `invalidates` | `Resource[]` | Qué recursos se refrescan al terminar (el propio, siempre) |
+| `success`, `failure` | `string \| ((result) => string) \| false` | Textos del toast; sin valor por defecto en ningún idioma |
+| `shortcut` | `string` | `"mod+b"`; se registra con `defineShortcuts` |
+| `concurrency` | `Concurrency` | Si se lanza otra vez mientras va: `block` no lo permite, `switch` cancela la anterior, `queue` la encola |
+| `job` | `boolean` | Lo ejecuta como tarea en `JobService`, con progreso |
+
+```ts
+type ActionTarget<T> =
+  | { kind: typeof ActionTargetKind.none }
+  | { kind: typeof ActionTargetKind.row; row: T }
+  | { kind: typeof ActionTargetKind.rows; rows: readonly T[] }
+  | { kind: typeof ActionTargetKind.query; filter: unknown; search?: string; except: readonly unknown[] }
+```
+
+**Qué da:**
+- un botón o elemento de menú en `ResourceTable` (fila y barra de selección), en `ResourceDetail` y en `ResourcePage`;
+- una entrada en `NavCommand`;
+- un atajo de teclado;
+- `useAction(action)` para cualquier otro sitio;
+- el estado `pending`, que desactiva el disparador y marca `aria-busy`.
+
+**Acción para agentes:** `run` con `{ target, input }`.
+- **Permiso:** `` `customers.block` isn't available: <motivo>. ``
+- **Confirmación rechazada por la persona:** `` `customers.block` was refused. ``
+- **Input inválido:** lanza con los mensajes del esquema.
+- **Error del servicio:** lanza con `ServiceError.message`.
+
+```ts
+export const blockCustomer = defineAction({
+  id: "customers.block",
+  label: "Bloquear",
+  icon: BanIcon,
+  resource: customers,
+  scope: [ActionScope.row, ActionScope.bulk],
+  input: z.object({ reason: z.string().min(3) }),
+  confirm: { tone: Tone.destructive },
+  can: (c) => (c?.status === CustomerStatus.blocked ? { allowed: false, reason: "Ya está bloqueado." } : true),
+  run: (target, { reason }, { signal }) => api.block(idsOf(target), reason, { signal }),
+  optimistic: (c) => ({ ...c, status: CustomerStatus.blocked }),
+  undo: (target, _, { signal }) => api.unblock(idsOf(target), { signal }),
+  invalidates: [orders],
+  success: (_, n) => `${String(n)} bloqueados`,
+})
+
+function idsOf(target: ActionTarget<Customer>) {
+  if (target.kind === ActionTargetKind.row) return [target.row.id]
+  if (target.kind === ActionTargetKind.rows) return target.rows.map((row) => row.id)
+  return []
+}
+```
+
+### 3.3 `defineView`: estado de la consulta, vistas guardadas y selección
+
+```ts
+function defineView<T, F>(resource: Resource<T, any, F>, options?: ViewOptions<F>): View<T, F>
+
+type ViewState<F> = {
+  filter: F; search: string; sort: SortSpec[]
+  page: number | { cursor: string | null }
+  size: number
+  columns?: string[]          // visibles y en orden
+  scope?: string              // la pestaña elegida
+}
+```
+
+| Opción | Por defecto | Qué hace |
+|---|---|---|
+| `url` | `true` | Sincroniza el estado con la URL (`?status=blocked&sort=name.asc&page=2`), a través del `RouterAdapter`, igual que hoy `createPageController` |
+| `urlPrefix` | — | Para tener dos tablas en una página sin que choquen |
+| `scopes` | — | Pestañas: `{ id, label, filter, count?: boolean }[]` |
+| `presets` | — | Vistas fijas del código |
+| `store` | `localPreferences` | `ViewStore`. Sin uno propio, las vistas se guardan en el navegador y se marcan "solo en este navegador" (§8, decisión 6) |
+| `size` | 25 | |
+| `selection` | `SelectionMode.multiple` | `SelectionMode` |
+
+**Selección.** El controlador `view.selection` lleva `{ kind: SelectionKind.ids, ids }` o `{ kind: SelectionKind.query, except }`. "Seleccionar los 3.214 que cumplen el filtro" convierte la selección en una consulta, y las acciones masivas reciben un `ActionTarget` con `ActionTargetKind.query`. Si el filtro cambia, la selección por consulta se vacía.
+
+**Vistas guardadas: un ejemplo.**
+1. Cada mañana alguien revisa los clientes bloqueados de España. Filtra por estado "Bloqueado" y país "España", ordena por fecha de alta de más reciente a más antiguo y deja visibles solo nombre, email y alta.
+2. Pulsa "Guardar vista" y la llama "Bloqueados ES".
+3. La vista aparece como una pestaña más, junto a los ámbitos. Al día siguiente, un clic recupera el filtro, el orden y las columnas.
+
+Dónde se guarda:
+- **Sin `ViewStore`:** con `localPreferences`, la pestaña muestra "solo en este navegador". No se ve en otro equipo ni la ven los compañeros.
+- **Con `ViewStore`:** la vista se guarda en el servidor, se puede marcar como compartida (todo el equipo la ve) y como vista por defecto del recurso.
+
+```ts
+// estado que se guarda
+{
+  filter: { status: CustomerStatus.blocked, country: 34 },
+  sort: [{ field: "createdAt", direction: SortDirection.desc }],
+  columns: ["name", "email", "createdAt"],
+}
+```
+
+**Qué da:**
+- el estado tipado con URL compartible;
+- la barra de vistas: guardar, renombrar, compartir y marcar por defecto;
+- el selector de columnas, que se recuerda en `PreferencesStore`;
+- la selección entre páginas.
+
+**Acciones para agentes:**
+
+| Acción | Rechazo |
+|---|---|
+| `filter` | campo desconocido: `` `filter` isn't available: no filter named "x". `` |
+| `search`, `sort`, `page` | página fuera de rango: `` `page` isn't available: there are 4 pages. `` |
+| `applyView` | |
+| `saveView` | |
+| `select`, `selectAllMatching`, `clearSelection` | |
+
+```ts
+const customersView = defineView(customers, {
+  scopes: [
+    { id: "active", label: "Activos", filter: { status: CustomerStatus.active }, count: true },
+    { id: "blocked", label: "Bloqueados", filter: { status: CustomerStatus.blocked }, count: true },
+  ],
+  presets: [{ id: "es", label: "España", state: { filter: { country: 34 } } }],
+  store: remoteViews("/api/views"),
+})
+```
+
+### 3.4 `defineDraft`: cambios sin guardar
+
+`ResourceForm` lo usa por defecto, y también sirve para un formulario propio.
+
+```ts
+function defineDraft<V>(options: {
+  key: string | (() => string)
+  persist?: DraftPersist | PreferencesStore        // por defecto DraftPersist.memory
+  ttl?: number
+  ask?: (ctx) => Promise<boolean>
+}): Draft<V>
+```
+
+**Qué da:**
+- **Aviso antes de perder cambios** al:
+  - navegar (`RouterAdapter.block`);
+  - cerrar el diálogo (lo que ya hace `FormDialog`);
+  - cerrar la pestaña (`beforeunload`).
+- **Con `DraftPersist.local`,** el borrador se guarda mientras escribes. Al volver aparece la opción de recuperarlo, con la fecha.
+
+**Acciones para agentes:** `discard` y `restore`. Sin borrador: `` `restore` isn't available: there is no draft. ``
+
+### 3.5 Conflictos de edición
+
+No es un `define…` aparte: se activa cuando el servicio tiene `capabilities.versioned` y `versionOf`.
+
+1. `useResource` guarda la versión que se leyó.
+2. `update` la envía.
+3. Si el servicio responde con un `ServiceError` de tipo `ServiceErrorKind.conflict` y la fila actual en `current`, `ResourceForm` abre el diálogo de conflicto:
+   - una lista de campos con "tu valor" y "el suyo";
+   - las opciones "mantener lo mío", "usar lo suyo" o elegir campo a campo.
+   - Después se reintenta con la versión nueva.
+
+```ts
+const service = restService<Customer>("/api/customers", { version: { read: VersionRead.etag, send: VersionSend.ifMatch } })
+```
+
+**Agentes:** `update` rechaza con `` `update` was refused: the record changed since it was read. `` y el agente vuelve a leer y reintenta.
+
+### 3.6 `defineFlow`: asistentes por pasos
+
+```ts
+function defineFlow<V>(options: {
+  key: string
+  steps: { id: string; label: string; schema?: StandardSchema; when?: (values: Partial<V>) => boolean; render?: (ctx) => ReactNode }[]
+  submit: (values: V, ctx: CallContext) => Promise<unknown>
+  persist?: FlowPersist | PreferencesStore         // retomar después
+  review?: boolean                                 // resumen final, como ReviewStep de FormDialog
+}): Flow<V>
+```
+
+**Qué da:**
+- se valida cada paso al avanzar;
+- los pasos condicionales se activan con `when`;
+- el paso actual queda en la URL con `FlowPersist.url`;
+- un borrador se puede retomar después;
+- un resumen final antes de enviar.
+
+Lo pinta `Stepper` dentro de una página (`<FlowPage flow={…} />`) o de un `StepDialog`.
+
+**Acciones para agentes:**
+- `next`: con errores, lanza `` `next` isn't available: <campos con error>. ``
+- `back`: en el primer paso, lanza `` `back` isn't available: this is the first step. ``
+- `goTo`: a un paso no alcanzado, lanza con el motivo.
+- `submit`.
+
+### 3.7 `defineImport`: importar CSV o Excel
+
+```ts
+function defineImport<T>(resource: Resource<T>, options?: {
+  formats?: FileFormat[]                            // FileFormat.xlsx carga su lector bajo demanda
+  match?: Record<string, Path<T>>                   // alias de cabeceras: "E-mail" → email
+  mode?: ImportMode; key?: Path<T>                  // ImportMode.upsert por clave natural
+  chunk?: number                                    // filas por petición (por defecto 100)
+  run?: (rows: T[], ctx) => Promise<{ ok: number; failed: { row: number; error: ServiceError }[] }>   // por defecto, create en lotes
+}): Import<T>
+```
+
+**Qué da:** un `ImportDialog` en cuatro pasos:
+1. Subir el fichero.
+2. Emparejar columnas con campos, automático por nombre y etiqueta.
+3. Vista previa con las filas validadas contra el esquema, los errores por celda y la opción de descargar los errores.
+4. Ejecutar como tarea, con progreso, cancelación y un resumen al terminar.
+
+**Agentes:** `import` con `{ rows }`. Con errores de validación, lanza con el número de filas inválidas y las tres primeras.
+
+### 3.8 `defineShortcuts`
+
+```ts
+function defineShortcuts(entries: { keys: string; label: string; run: () => void; when?: () => boolean; group?: string }[]): Shortcuts
+```
+
+Las acciones (`shortcut`) y los elementos de navegación (`shortcut: "g c"`) se registran solos.
+
+**Qué da:**
+- detección de conflictos en desarrollo (un aviso en consola con las dos definiciones);
+- el atajo visible con `Kbd` en menús, ⌘K y tooltips;
+- una ventana de ayuda con `?`;
+- en un campo de texto no se dispara ningún atajo de una sola tecla.
+
+### 3.9 `defineLive`: tiempo real y presencia
+
+```ts
+function defineLive(source: LiveSource, options?: { resources?: Resource[]; presence?: boolean }): Live
+```
+
+**Qué da:**
+- Un evento `LiveEventType.updated` actualiza la fila en la caché y uno `LiveEventType.invalidate` refresca las consultas.
+- Si alguien cambia la fila que estás editando, `ResourceForm` lo avisa y ofrece cargar los cambios.
+- La presencia pinta avatares en la ficha y en el formulario: "Ana está editando". Si dos personas editan a la vez, se avisa antes de guardar.
+
+### 3.10 `defineSettings`
+
+```ts
+function defineSettings<S>(options: {
+  key: string
+  service: SettingsService<S>
+  schema: StandardSchema<S>
+  sections: { id: string; label: string; description?: string; fields: FieldDef<S>[]; danger?: DangerAction[] }[]
+  save?: SettingsSave                              // SettingsSave.section (botón) o SettingsSave.field (al cambiar)
+}): Settings<S>
+```
+
+**Qué da:**
+- `<SettingsResourcePage settings={…} />`, sobre `SettingsPage`, `SettingsSection` y `SettingsRow`;
+- un guardado por sección con el aviso de cambios sin guardar;
+- "restablecer valores por defecto";
+- la zona peligrosa con `SettingsDangerAction`, que lleva `data-agent-confirm`.
+
+**Agentes:** `set` y `reset`. Para una acción peligrosa sin aprobación, `settled`.
+
+### 3.11 `defineNav`: el manifiesto de navegación
+
+Un manifiesto alimenta el sidebar, la navegación móvil, las migas, la paleta ⌘K y el título de la página.
+
+```ts
+function defineNav(options: {
+  router: RouterAdapter
+  items: (NavGroup | NavItem)[]
+  session?: Session
+  preferences?: PreferencesStore                    // favoritos, recientes, grupos plegados
+  title?: (trail: NavItem[]) => string              // document.title
+}): Nav
+
+type NavItem = {
+  id: string; label: string; to: string; icon?: Icon
+  match?: NavMatch | ((pathname: string) => boolean)   // por defecto NavMatch.prefix
+  children?: NavItem[]
+  badge?: NavBadge
+  can?: ResourceAction | string | (() => boolean | Refusal)   // sin permiso, el elemento no aparece
+  shortcut?: string                                 // "g c"
+  keywords?: string[]                               // para ⌘K
+  mobile?: boolean | { order: number }              // como ShellRoute
+  placements?: ShellPlacement[]
+  crumb?: (params: Record<string, string>) => string | Promise<string>   // migas con el nombre del registro
+}
+type NavGroup = { group: string; label?: string; collapsible?: boolean; items: NavItem[] }
+type NavBadge = ReactNode | { count: () => Promise<number>; refresh?: number; tone?: Tone }
+
+function navItem(resource: Resource, overrides?: Partial<NavItem>): NavItem   // label, icon, to, can, crumb y search salen del recurso
+function count(resource: Resource, filter?: object): NavBadge                  // contador en vivo, con la caché del recurso
+```
+
+**Qué da:**
+- el elemento activo según la ruta, con prefijos y rutas anidadas;
+- grupos plegables que se recuerdan;
+- contadores que se refrescan cuando cambia el recurso;
+- los elementos sin permiso desaparecen;
+- favoritos y recientes;
+- migas con el nombre del registro (`Clientes › Acme S.L.`);
+- `document.title`.
+
+El manifiesto se traduce a las `ShellRoute` de `Shell`, así que `NavShell` es una envoltura fina.
+
+`nav.routes()` genera las rutas de TanStack Router (basado en código) para cada recurso del manifiesto: lista, alta, ficha y edición, anidadas y tipadas. La aplicación escribe `rootRoute.addChildren(nav.routes())` una sola vez (§8, decisión 5).
+
+**Acciones para agentes:**
+
+| Acción | Rechazo |
+|---|---|
+| `navigate` | id desconocido: `` `navigate` isn't available: no page named "x". `` · sin permiso: `` `navigate` isn't available: <motivo>. `` |
+| `pin`, `unpin` | |
+| `pages` | (devuelve el árbol visible) |
+
+```ts
+export const nav = defineNav({
+  router: tanstackRouter(router),
+  session,
+  preferences: localPreferences("backoffice"),
+  items: [
+    { group: "operations", label: "Operación", items: [
+      navItem(customers, { shortcut: "g c" }),
+      navItem(orders, { badge: count(orders, { status: OrderStatus.pending }), shortcut: "g o" }),
+    ]},
+    { group: "reference", label: "Datos maestros", collapsible: true, items: [navItem(countries)] },
+    { group: "system", label: "Sistema", items: [
+      { id: "settings", label: "Ajustes", icon: SettingsIcon, to: "/settings", can: "settings.read" },
+    ]},
+  ],
+})
+```
+
+### 3.12 `memoryService`
+
+```ts
+function memoryService<T, Id>(resource: { schema: StandardSchema<T> } | StandardSchema<T>, options?: {
+  seed?: number                                     // el mismo seed da los mismos datos
+  count?: number                                    // por defecto 50
+  rows?: T[]                                        // o datos tuyos
+  generate?: Partial<Record<Path<T>, (rng: Rng, i: number) => unknown>>
+  latency?: number | [min: number, max: number]     // para ver los estados de carga
+  failRate?: number                                 // para ver los errores
+  versioned?: boolean; softDelete?: boolean
+}): ResourceService<T, Id>
+```
+
+Genera filas válidas a partir del esquema: emails, nombres, fechas en rango, enums y referencias a otro `memoryService`. Filtra, ordena, pagina y busca en memoria, igual que hoy `arraySource`. Sirve para:
+- tests;
+- documentación;
+- el CLI de mockup;
+- prototipos de pantallas antes de tener backend.
+
+---
+
+## 4. Componentes y hooks
+
+Todos son items del registry y envuelven componentes de Eskais UI. Cualquier prop del componente envuelto se puede pasar.
+
+| Componente | Envuelve |
+|---|---|
+| `ResourcePage` | `PageLayout`, `PageHeader`, `Tabs` (ámbitos), `ResourceTable`, `ResourceForm`, `ConfirmDialog` |
+| `ResourceTable` | `ServerDataTable` (+ `FilterScope`, `FilterSearch`, barra de selección) |
+| `ResourceList` | `ServerList` + `ListItem` |
+| `ResourceForm` | `Form` / `FormDialog` / `Drawer` + `FormField` + `FieldSet` |
+| `ResourceCombobox` | `ServerCombobox` |
+| `ResourceDetail` | `PageHeader`, `Card`, `DescriptionList`, `Tabs` |
+| `NavShell` | `Shell` (`Topbar`, `Sidebar`, `MobileNav`, paleta) |
+| `NavCommand` | `CommandDialog` + `Command` |
+| `NavBreadcrumb` | `Breadcrumb` |
+
+### 4.1 `ResourcePage`
+
+```tsx
+type ResourcePageProps<T> = {
+  resource: Resource<T>
+  view?: View<T> | ViewOptions                      // por defecto defineView(resource)
+  form?: ResourceFormMode | false                   // por defecto ResourceFormMode.dialog
+  detail?: ResourceDetailMode | false               // abrir una fila: ficha o editar
+  baseFilter?: Partial<F>                           // fijo, no se ve en los filtros
+  scopes?: ViewOptions["scopes"]
+  rowActions?: Action<T>[]; bulkActions?: Action<T>[]; headerActions?: ReactNode
+  importer?: Import<T>; exporter?: boolean | { formats: FileFormat[] }
+  empty?: ReactNode                                 // estado vacío con la primera acción
+  title?: ReactNode; description?: ReactNode; eyebrow?: ReactNode
+}
+```
+
+```tsx
+<ResourcePage resource={customers} />
+
+<ResourcePage
+  resource={customers}
+  form={ResourceFormMode.drawer}
+  baseFilter={{ tenant: tenantId }}
+  scopes={customersView.scopes}
+  rowActions={[blockCustomer]}
+  bulkActions={[blockCustomer]}
+  importer={customerImport}
+  exporter={{ formats: [FileFormat.csv] }}
+/>
+```
+
+### 4.2 `ResourceTable`
+
+```tsx
+type ResourceTableProps<T> = {
+  resource: Resource<T>
+  view?: View<T>                                    // o el estado controlado:
+  filter?: Partial<F>                               // filtro fijo (maestro-detalle)
+  columns?: (Path<T> | ColumnDef<T>)[]              // subconjunto u overrides
+  actions?: Action<T>[] | false
+  selection?: SelectionMode
+  onRowOpen?: (row: T) => void                      // por defecto, la ruta de detalle o la edición
+  toolbar?: boolean | ReactNode                     // búsqueda + filtros + vistas + columnas
+} & Omit<ServerDataTableProps<T>, "source" | "columns">
+```
+
+```tsx
+<ResourceTable resource={orders} filter={{ customerId: customer.id }} columns={["number", "total", "status"]} toolbar={false} />
+```
+
+### 4.3 `ResourceList`
+
+```tsx
+<ResourceList
+  resource={customers}
+  item={(c) => ({ title: c.name, description: c.email, meta: c.country.name, avatar: c.avatarUrl })}
+  onItemOpen={(c) => nav.navigate(customers.paths.detail(c.id))}
+/>
+```
+
+Sin `item`, la tarjeta sale de las columnas con `mobile`. `ResourcePage` usa `ResourceList` en pantallas estrechas.
+
+### 4.4 `ResourceForm`
+
+```tsx
+type ResourceFormProps<T> = {
+  resource: Resource<T>
+  id?: Id                                           // sin id: alta
+  defaults?: Partial<T>
+  mode?: ResourceFormMode                           // por defecto ResourceFormMode.inline
+  trigger?: ReactElement                            // para dialog/drawer
+  open?: boolean; onOpenChange?: (open: boolean) => void
+  fields?: (Path<T> | FieldDef<T> | FieldGroup<T>)[]   // subconjunto u overrides
+  layout?: FormLayout
+  draft?: boolean | DraftOptions                    // por defecto true
+  review?: boolean                                  // paso de revisión de FormDialog
+  onSaved?: (row: T) => void
+  children?: (api: { fields: ReactNode; actions: ReactNode; form: TypedForm<T> }) => ReactNode   // salida: maquetación propia
+}
+```
+
+```tsx
+<ResourceForm resource={customers} id={params.id} onSaved={() => nav.navigate("/customers")} />
+<ResourceForm resource={customers} mode={ResourceFormMode.dialog} trigger={<Button>Nuevo cliente</Button>} />
+<ResourceForm resource={customers} id={id} fields={["name", "email"]} mode={ResourceFormMode.drawer} />
+```
+
+**Qué da:**
+- carga la fila con `id` y muestra un esqueleto mientras llega;
+- valida con el esquema;
+- pone los errores del servidor en su campo;
+- foco en el primer error;
+- borrador y aviso de cambios sin guardar;
+- conflictos de versión;
+- al guardar, invalida la caché y muestra un toast con "Deshacer" en las ediciones.
+
+### 4.5 `ResourceCombobox`
+
+```tsx
+<ResourceCombobox resource={countries} value={countryId} onValueChange={setCountryId} />
+<ResourceCombobox resource={tags} multiple value={tagIds} onValueChange={setTagIds} filter={{ active: true }} create />
+```
+
+Busca en el servidor y muestra `title` y `description`. Carga lo elegido con `getMany` aunque no esté en la página. Con `create`, ofrece "Crear «x»" abriendo un `ResourceForm` en un diálogo.
+
+### 4.6 `ResourceDetail`
+
+```tsx
+<ResourceDetail
+  resource={customers}
+  id={params.id}
+  actions={[blockCustomer]}
+  sections={[{ id: "main", fields: ["email", "country.name", "status"] }]}
+  tabs={[
+    { id: "orders", label: "Pedidos", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} /> },
+    { id: "activity", label: "Actividad", feed: activityFeed },
+  ]}
+/>
+```
+
+Muestra el título, el estado, las acciones, las secciones de datos (`DescriptionList`), las pestañas, la auditoría al pie y la presencia si hay `defineLive`. Cuando el registro no existe, muestra un estado vacío "no encontrado"; si es por permisos, otro distinto (según `ServiceErrorKind.notFound` o `ServiceErrorKind.forbidden`).
+
+### 4.7 `NavShell`
+
+```tsx
+<NavShell nav={nav} brand={<Logo />} account={<AccountMenu placement="sidebar" user={user} />} actions={<NotificationsButton feed={feed} />}>
+  <NavBreadcrumb nav={nav} />
+  <Outlet />
+</NavShell>
+```
+
+Recibe las props de `Shell` (densidad del sidebar, `sidebarPlacement`…) y le pasa las rutas generadas del manifiesto. La paleta del `Shell` se sustituye por `NavCommand`.
+
+### 4.8 `NavCommand`
+
+```tsx
+<NavCommand nav={nav} actions={[blockCustomer]} search={[customers.search, orders.search]} />
+```
+
+Incluye:
+- las páginas (con atajo);
+- los favoritos y los recientes;
+- las acciones globales ("Nuevo cliente", "Importar clientes…");
+- las acciones de la fila abierta;
+- la búsqueda en los `SearchProvider`, con los resultados agrupados por recurso.
+
+Se abre con ⌘K.
+
+### 4.9 `NavBreadcrumb`
+
+```tsx
+<NavBreadcrumb nav={nav} />          // Clientes › Acme S.L. › Editar
+```
+
+### 4.10 Hooks (`@eskais/app-sdk/react`)
+
+```ts
+function useResourceList<T, F>(resource: Resource<T, any, F>, options?: { view?: View<T, F>; filter?: Partial<F>; enabled?: boolean }):
+  { rows: T[]; total: TotalInfo; state: ViewState<F>; setState(patch: Partial<ViewState<F>>): void; isLoading: boolean; error?: ServiceError; refetch(): void }
+
+function useResource<T, Id>(resource: Resource<T, Id>, id: Id | undefined):
+  { row?: T; version?: Version; isLoading: boolean; error?: ServiceError }
+
+function useResourceMutations<T, Id>(resource: Resource<T, Id>):
+  { create(input): Promise<T>; update(id: Id, patch, options?: { version?: Version }): Promise<T>; remove(target): Promise<void>; restore(target): Promise<void> }
+
+function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarget<T>):
+  { run(input?: I): Promise<R | undefined>; pending: boolean; allowed: true | Refusal; error?: ServiceError }
+
+function useNav(nav: Nav): { current?: NavItem; trail: NavItem[]; items: NavItem[]; navigate(id: string): void }
+function useSession(): Session
+```
+
+El proveedor:
+
+```tsx
+<DataLayer client={createDataClient()} session={session} router={router} live={live} jobs={jobs} uploads={uploads}>
+  <App />
+</DataLayer>
+```
+
+`DataLayer` envuelve el `DataProvider` de `server-data`, de modo que los componentes `Server…` y `Resource…` comparten la misma caché.
+
+---
+
+## 5. Ejemplo completo: un backoffice
+
+Un backoffice ficticio con clientes, pedidos, países (datos de referencia) y ajustes.
+
+```ts
+// schemas.ts
+export const CustomerStatus = { active: "active", blocked: "blocked" } as const
+export type CustomerStatus = (typeof CustomerStatus)[keyof typeof CustomerStatus]
+export const OrderStatus = { pending: "pending", paid: "paid", shipped: "shipped", cancelled: "cancelled" } as const
+export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus]
+
+export const country = z.object({ id: z.number(), code: z.string().length(2), name: z.string() })
+export const customer = z.object({
+  id: z.number(),
+  name: z.string().min(1).max(120),
+  email: z.email(),
+  countryId: z.number(),
+  country: country.optional(),                     // expandido por el servidor en la lista
+  status: z.enum(CustomerStatus),                  // Zod 4 acepta un objeto as const
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+})
+export const order = z.object({
+  id: z.number(), number: z.string(), customerId: z.number(),
+  total: z.number(), status: z.enum(OrderStatus), placedAt: z.iso.datetime(),
+})
+```
+
+```ts
+// resources.ts
+const versioned = { version: { read: VersionRead.etag, send: VersionSend.ifMatch } }
+const api = (path: string) => (import.meta.env.DEV ? undefined : restService(path, versioned))
+
+export const countries = defineResource<Country>()({
+  key: "countries",
+  label: { one: "País", other: "Países" },
+  icon: GlobeIcon,
+  schema: country,
+  service: api("/api/countries") ?? memoryService(country, { rows: seedCountries }),
+  title: (c) => c.name, description: (c) => c.code,
+  can: (action) => action === ResourceAction.list || action === ResourceAction.get,   // solo lectura
+  staleTime: 60 * 60_000,
+})
+
+export const customers = defineResource<Customer>()({
+  key: "customers",
+  label: { one: "Cliente", other: "Clientes" },
+  icon: UsersIcon,
+  schema: customer,
+  service: api("/api/customers") ?? memoryService(customer, { seed: 7, count: 300, latency: [80, 400] }),
+  title: (c) => c.name, description: (c) => c.email,
+  columns: [
+    { key: "name", sortable: true, mobile: MobileSlot.title },
+    { key: "email", mobile: MobileSlot.description },
+    { key: "country.name", label: "País", mobile: MobileSlot.meta },
+    { key: "status", as: ColumnKind.status, tones: { [CustomerStatus.active]: Tone.success, [CustomerStatus.blocked]: Tone.destructive } },
+  ],
+  fields: [
+    { key: "name" },
+    { key: "email", as: FieldKind.email },
+    { key: "countryId", as: FieldKind.resource, resource: () => countries, label: "País" },
+  ],
+  filters: [{ key: "status", as: FilterKind.select }, { key: "countryId", as: FilterKind.resource, resource: () => countries }],
+  audit: { createdAt: "createdAt", updatedAt: "updatedAt" },
+})
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  label: { one: "Pedido", other: "Pedidos" },
+  icon: PackageIcon,
+  schema: order,
+  service: api("/api/orders") ?? memoryService(order, { seed: 7, count: 2000 }),
+  title: (o) => o.number,
+  columns: [
+    { key: "number", sortable: true },
+    { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true },
+    { key: "status", as: ColumnKind.status, tones: {
+      [OrderStatus.pending]: Tone.warning, [OrderStatus.paid]: Tone.info,
+      [OrderStatus.shipped]: Tone.success, [OrderStatus.cancelled]: Tone.neutral,
+    } },
+    { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
+  ],
+  filters: [
+    { key: "status", as: FilterKind.multiSelect },
+    { key: "placedAt", as: FilterKind.dateRange },
+    { key: "customerId", as: FilterKind.resource, resource: () => customers },
+  ],
+  defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
+})
+
+export const orderScopes = [
+  { id: "pending", label: "Pendientes", filter: { status: [OrderStatus.pending] }, count: true },
+  { id: "all", label: "Todos", filter: {} },
+]
+```
+
+```ts
+// actions.ts
+export const blockCustomer = defineAction({ /* §3.2 */ })
+export const cancelOrder = defineAction({
+  id: "orders.cancel", label: "Cancelar pedido", resource: orders, scope: [ActionScope.row, ActionScope.bulk],
+  confirm: { tone: Tone.destructive },
+  can: (o) => (o && o.status !== OrderStatus.pending ? { allowed: false, reason: "Solo se cancelan pedidos pendientes." } : true),
+  run: (target, _, ctx) => ordersApi.cancel(target, ctx),
+  optimistic: (o) => ({ ...o, status: OrderStatus.cancelled }),
+})
+export const customerImport = defineImport(customers, {
+  match: { "E-mail": "email", País: "countryId" }, mode: ImportMode.upsert, key: "email",
+})
+```
+
+```ts
+// settings.ts
+export const storeSettings = defineSettings({
+  key: "store",
+  service: restSettings("/api/settings/store"),
+  schema: storeSettingsSchema,
+  save: SettingsSave.section,
+  sections: [
+    { id: "general", label: "General", fields: [{ key: "storeName" }, { key: "currency", as: FieldKind.select }] },
+    { id: "orders", label: "Pedidos", fields: [{ key: "autoCancelAfterDays", as: FieldKind.number }] },
+    { id: "danger", label: "Zona peligrosa", fields: [], danger: [{ id: "purge", label: "Borrar pedidos cancelados", run: purgeCancelled }] },
+  ],
+})
+```
+
+```tsx
+// app.tsx (TanStack Router)
+export const nav = defineNav({ /* §3.11 */ })
+
+const routeTree = rootRoute.addChildren([
+  ...nav.routes(),                                     // clientes (con CustomerDetail como ficha), pedidos y países
+  createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: () => <SettingsResourcePage settings={storeSettings} /> }),
+])
+
+function Root() {
+  return (
+    <DataLayer client={createDataClient()} session={session} router={nav.router}>
+      <NavShell nav={nav} brand={<Logo />} account={<AccountMenu placement="sidebar" user={session.user} />}>
+        <NavBreadcrumb nav={nav} />
+        <Outlet />
+        <NavCommand nav={nav} actions={[blockCustomer, cancelOrder]} search={[customers.search, orders.search]} />
+      </NavShell>
+    </DataLayer>
+  )
+}
+
+function CustomerDetail({ id }: { id: number }) {
+  return (
+    <ResourceDetail
+      resource={customers}
+      id={id}
+      actions={[blockCustomer]}
+      tabs={[{ id: "orders", label: "Pedidos", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} actions={[cancelOrder]} /> }]}
+    />
+  )
+}
+```
+
+**Resultado, sin más código:**
+- **Clientes:**
+  - tabla con búsqueda, filtros por estado y país, orden, paginación y URL compartible;
+  - vistas guardadas y columnas configurables;
+  - alta y edición en diálogo con un combobox de país que busca en el servidor;
+  - bloquear con motivo, confirmación y deshacer;
+  - importación CSV con vista previa y exportación CSV;
+  - lista en móvil.
+- **Pedidos:** ámbitos por estado con contadores, cancelación masiva sobre "todos los que cumplen el filtro" y el contador de pendientes en el sidebar.
+- **Países:** solo lectura, sin botones de alta ni borrado, porque `can` lo impide.
+- **Ajustes:** secciones, guardado por sección y zona peligrosa.
+- **⌘K:** páginas, atajos `g c` y `g o`, "Nuevo cliente", "Importar clientes…" y búsqueda de clientes y pedidos.
+- **Agentes:** pueden listar, crear, editar, bloquear, cancelar y navegar. Lo destructivo pasa por la aprobación de una persona, y lo que no se permite falla con su motivo.
+- **Sin backend:** en desarrollo todo funciona con `memoryService`.
+
+---
+
+## 6. Esquemas y textos
+
+### 6.1 Standard Schema
+
+Vale cualquier esquema que implemente Standard Schema v1: Zod 4, Valibot 1, ArkType 2 o Effect Schema. `form` ya valida así. Para **deducir** campos y columnas, la capa lee el JSON Schema del esquema mediante un adaptador por librería. La primera versión trae `zodIntrospect` (`z.toJSONSchema`); `valibotIntrospect` y `arktypeIntrospect` llegarán después (§8, decisión 3). Sin introspección, la validación funciona igual, pero `columns` y `fields` se declaran a mano.
+
+### 6.2 Qué se deduce
+
+| Del esquema | Se deduce |
+|---|---|
+| `string` | `FieldKind.text`; `email`, `url` o `uuid` según su formato; `FieldKind.textarea` con `maxLength` > 255 |
+| `number` / `integer` | `FieldKind.number` (`NumberInput`); `min` y `max` |
+| `boolean` | `FieldKind.switch` en formularios, `ColumnKind.boolean` en tablas |
+| `enum` | `FieldKind.select` (`FieldKind.radio` con 4 opciones o menos); `ColumnKind.status` en tablas si hay `tones` |
+| `date`, `date-time`, `time`, `duration` | `DatePicker`, `DateTimePicker`, `TimeField`, `DurationInput` |
+| `array` de `string` | `FieldKind.tags` |
+| `xxxId` con `resource` declarado | `ResourceCombobox` |
+| `required`, `minLength`, `pattern`… | Validación y marca de obligatorio |
+| `title` y `description` del JSON Schema (`.meta({ title })` en Zod) | Etiqueta y ayuda |
+| `readOnly` | Solo lectura en edición; se excluye del alta |
+
+Todo se puede sobrescribir en `fields` y `columns`.
+
+### 6.3 Textos e idiomas
+
+- **Ningún texto visible por defecto en un idioma concreto**, igual que en el resto de Eskais UI. Las etiquetas salen del esquema, de `label` o de `labels`.
+- Los textos genéricos ("Nuevo {one}", "Editar", "Eliminar", "Deshacer", "No hay {other}", "Mostrando 21–40 de 312", "Solo en este navegador") van en un diccionario `dataLabels` que se pasa a `DataLayer`. Se publican `dataLabelsEn` y `dataLabelsEs`, como `formMessagesEn` y `formMessagesEs`.
+- Las únicas excepciones son las etiquetas accesibles, que se pueden sobrescribir. Llevan un valor en inglés, como el resto del registry.
+- Funciona con cualquier librería de traducción: `label` acepta un `string` o una función `(t) => string`.
+
+---
+
+## 7. Fases
+
+La API es la de este documento en las dos fases: la segunda **añade** piezas, sin cambiar las de la primera.
+
+### Fase 1
+
+- Núcleo:
+  - constantes (§2.0), `CallContext`;
+  - `ResourceService`, `Query`, `ServiceError`, `Session` (genérica, `fromCasl`, `betterAuthSession`), `RouterAdapter` (`tanstackRouter`, `hashRouter`, `historyRouter`), `PreferencesStore`;
+  - `restService`, `springService`, `memoryService`, `fromPageSource`;
+  - `zodIntrospect`.
+- `define*`:
+  - `defineResource`;
+  - `defineAction`;
+  - `defineView` (URL, ámbitos, presets, vistas en el navegador, selección por ids y por consulta);
+  - `defineNav` (`navItem`, `count`, favoritos y recientes);
+  - `defineDraft`, integrado en `ResourceForm`.
+- Exportación CSV en el cliente.
+- Componentes: `ResourcePage`, `ResourceTable`, `ResourceList`, `ResourceForm`, `ResourceCombobox`, `ResourceDetail` (sin feed), `NavShell`, `NavCommand` (páginas y acciones), `NavBreadcrumb`; rutas con `nav.routes()`, `resourceRoutes`, `resourceRoute.*` y el comando `app-sdk routes`.
+- Hooks y `DataLayer`.
+- Documentación en ui.eskais.com, con el backoffice de §5 como demo sobre `memoryService`.
+- Lint: `p-otero/no-loose-semantic-literals` activa en `packages/app-sdk`.
+
+### Fase 2
+
+1. Conflictos de versión.
+2. `ViewStore` (vistas guardadas en servidor) y `SearchProvider` (búsqueda en ⌘K).
+3. `defineImport`, exportación en servidor y xlsx, y `JobService`.
+4. `defineFlow`.
+5. `defineShortcuts` (ventana de ayuda con `?`, detección de conflictos).
+6. `defineSettings`.
+7. `FeedService` (notificaciones, historial en `ResourceDetail`) y `UploadService` (campos `FieldKind.file` y `FieldKind.image`).
+8. `MetricSource` y bloques de panel.
+9. `defineLive` y presencia.
+10. `fromEffect`, `clerkSession`, `reactRouter`, `nextRouter` (con `resourcePage`, `nav.page()` y `app-sdk routes --next`), `valibotIntrospect` y `arktypeIntrospect`.
+
+---
+
+## 8. Decisiones
+
+1. **Nombre: App SDK.** En npm, `@eskais/app-sdk` (organización `eskais`); los hooks en `@eskais/app-sdk/react`; el comando `app-sdk` (`app-sdk routes`); la carpeta `packages/app-sdk`. Los bloques del registry siguen llamándose `resource-*` y `nav-*`.
+2. **TanStack Query es dependencia fija de `@eskais/app-sdk/react`.**
+   - `server-data` ya la usa, así que no añade nada nuevo al consumidor.
+   - SWR no tiene la profundidad de mutaciones e invalidación que hace falta (optimista con reversión, invalidación por prefijo, `signal` en cada consulta).
+   - RTK Query obliga a usar Redux.
+3. **Esquemas: Zod primero.** `zodIntrospect` en la fase 1; Valibot y ArkType después. La validación con Standard Schema funciona con cualquiera desde el principio.
+4. **Routers de la fase 1: TanStack Router, `hashRouter` y `historyRouter`** (pushState sin librería; necesita que el servidor devuelva `index.html` para cualquier ruta). React Router y Next vienen en la fase 2. Cuál elegir: §2.6.
+5. **Rutas: segmentos de ruta reales, nunca parámetros de búsqueda.** Con `ResourceFormMode.page`, alta, ficha y edición son páginas con su URL:
+
+   | Pantalla | Ruta |
+   |---|---|
+   | Lista | `/customers` |
+   | Alta | `/customers/new` |
+   | Ficha | `/customers/$id` |
+   | Edición | `/customers/$id/edit` |
+
+   - Los segmentos se configuran en el recurso: `routes: { base: "clientes", create: "nuevo", edit: "editar" }` da `/clientes/nuevo` y `/clientes/$id/editar`.
+   - Los parámetros de búsqueda (`?status=…&page=2`) quedan solo para el estado de la vista (§3.3), nunca para decidir qué pantalla se ve.
+   - **Los modos `ResourceFormMode.dialog` y `ResourceFormMode.drawer` no cambian la URL:** el formulario se abre encima de la lista y, al cerrarlo, la URL sigue igual.
+
+   **TanStack Router basado en código.** `nav.routes()`, que da `defineNav`, genera las rutas anidadas y tipadas de cada recurso del manifiesto. La aplicación las añade una sola vez:
+
+   ```tsx
+   const routeTree = rootRoute.addChildren([
+     ...nav.routes(),                                  // /customers, /customers/new, /customers/$id, /customers/$id/edit, /orders…, /countries…
+     ...resourceRoutes(auditLog, { parent: rootRoute }),   // un recurso que no está en el menú
+     settingsRoute,
+   ])
+   ```
+
+   Cada ruta generada lleva:
+   - el componente (`ResourcePage`, `ResourceForm` o `ResourceDetail`, o el que indique el recurso con `routes.detail`);
+   - el parseo de `$id` con el tipo del `Id`;
+   - un `loader` que precarga `customers.get(id)` en la caché compartida;
+   - carga diferida de alta y edición.
+
+   Los enlaces quedan tipados (`<Link to="/customers/$id/edit" params={{ id: "7" }} />`). `resourceRoutes(resource)` sigue existiendo para los recursos que no están en la navegación.
+
+   **TanStack Router basado en ficheros.** Un fichero de una línea por ruta, con los helpers `resourceRoute.list`, `create`, `detail` y `edit` (dan el componente, el parseo de parámetros y el loader):
+
+   ```tsx
+   // src/routes/customers/$id/edit.tsx
+   export const Route = createFileRoute("/customers/$id/edit")(resourceRoute.edit(customers))
+
+   // src/routes/customers/index.tsx
+   export const Route = createFileRoute("/customers/")(resourceRoute.list(customers))
+   ```
+
+   El comando `app-sdk routes` escribe esos ficheros para cada recurso del manifiesto. No sobrescribe un fichero existente salvo con `--force`.
+
+   **Next.js App Router** (fase 2, con `nextRouter`). Next no define las rutas en código, así que hay tres formas, todas con las mismas rutas reales:
+
+   - **Un catch-all opcional por recurso:**
+
+     ```tsx
+     // app/customers/[[...slug]]/page.tsx
+     export default resourcePage(customers)
+     ```
+
+     `resourcePage` resuelve el `slug`:
+
+     | `slug` | Pantalla | Ruta |
+     |---|---|---|
+     | `[]` | Lista | `/customers` |
+     | `["new"]` | Alta | `/customers/new` |
+     | `[id]` | Ficha | `/customers/7` |
+     | `[id, "edit"]` | Edición | `/customers/7/edit` |
+
+   - **Un solo fichero para todos los recursos del manifiesto:**
+
+     ```tsx
+     // app/[resource]/[[...slug]]/page.tsx
+     export default nav.page()
+     export const generateStaticParams = nav.staticParams     // un recurso por entrada del manifiesto
+     export const generateMetadata = nav.metadata             // título desde label y title(row)
+     ```
+
+   - **Carpetas explícitas:** para quien prefiera una por pantalla, `app-sdk routes --next` escribe `app/customers/page.tsx`, `app/customers/new/page.tsx`, `app/customers/[id]/page.tsx` y `app/customers/[id]/edit/page.tsx`, cada una de una línea.
+
+   En las tres, la página es un componente de servidor:
+   1. Precarga la consulta (la lista con los parámetros de la URL, o la fila) en un `QueryClient`.
+   2. La pasa con `HydrationBoundary` de TanStack Query.
+   3. Debajo pinta los bloques `Resource…`, que son componentes de cliente y arrancan con los datos ya en caché, sin un segundo viaje.
+
+   **`hashRouter`.** No hay nada que registrar: `ResourcePage` resuelve él mismo `#/customers`, `#/customers/new`, `#/customers/42` y `#/customers/42/edit`.
+
+   ```tsx
+   <DataLayer router={hashRouter()}>
+     <ResourcePage resource={customers} form={ResourceFormMode.page} />
+   </DataLayer>
+   ```
+6. **Vistas guardadas: se admiten las dos opciones.**
+   - **En el navegador** (por defecto, sin configurar nada): `localPreferences`, marcadas "solo en este navegador".
+   - **En el servidor** con un `ViewStore`: se pueden compartir con el equipo y marcar como vista por defecto.
+
+   Una aplicación puede empezar con la primera y pasar a la segunda solo añadiendo `store` a `defineView`. Ejemplo en §3.3.
+7. **Exportación:**
+   - El CSV se genera en el cliente, recorriendo las páginas de la consulta actual hasta un límite configurable (`exportLimit`, 10 000 filas por defecto), con progreso y cancelación.
+   - Por encima del límite, o para xlsx, hace falta `service.export` o un `JobService`. Si no hay ninguno, la acción se rechaza con el motivo, a la persona con un tooltip y al agente con `unavailable`.
+
+   | | En el cliente (por defecto) | En el servidor (`service.export` / `JobService`) |
+   |---|---|---|
+   | Backend | No necesita nada | Un endpoint o una cola de tareas |
+   | Volumen | Hasta el límite; muchas peticiones de página | Sin límite práctico |
+   | Coherencia | Las páginas se leen en momentos distintos | Una sola consulta en el servidor |
+   | Formatos | CSV | CSV, xlsx y los que dé el servidor |
+   | Columnas | Exactamente las visibles, con el formato de la tabla | Las que defina el servidor |
+   | Permisos | Los de `list` | Se pueden controlar aparte (`ResourceAction.export`) |
