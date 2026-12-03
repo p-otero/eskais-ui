@@ -75,7 +75,12 @@ function text(value: unknown) {
 
 function fieldEntry(entry: unknown): ServiceFieldError | undefined {
   if (!isRecord(entry)) return undefined
-  const path = text(entry.field) ?? text(entry.path) ?? text(entry.name) ?? text(entry.pointer) ?? text(entry.property)
+  const path = text(entry.field) ??
+    text(entry.path) ??
+    text(entry.name) ??
+    text(entry.pointer) ??
+    text(entry.property) ??
+    text(entry.propertyPath)
   const message = text(entry.defaultMessage) ?? text(entry.message) ?? text(entry.reason) ?? text(entry.detail)
   if (path === undefined || message === undefined) return undefined
   const code = text(entry.code)
@@ -87,7 +92,8 @@ function fieldEntry(entry: unknown): ServiceFieldError | undefined {
 }
 
 /**
- * Field errors from the shapes servers send: Spring's `errors`/`fieldErrors` (`field`, `defaultMessage`), RFC 9457
+ * Field errors from the shapes servers send: Spring's `errors`/`fieldErrors` (`field`, `defaultMessage`) and
+ * constraint violations (`propertyPath`), RFC 9457
  * `invalid-params` or `violations`, JSON:API `errors[].source.pointer`, and `{ fieldErrors: { name: message } }`.
  */
 export function fieldErrorsOf(body: unknown): ServiceFieldError[] | undefined {

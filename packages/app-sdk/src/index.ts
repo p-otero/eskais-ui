@@ -49,6 +49,19 @@ export {
   type SessionOptions,
 } from "./session/session.ts"
 export {
+  betterAuthPermissions,
+  betterAuthServerSession,
+  betterAuthSession,
+  betterAuthStoreSession,
+  type BetterAuthPermissions,
+  type BetterAuthRoleLike,
+  type BetterAuthServerLike,
+  type BetterAuthSessionData,
+  type BetterAuthSessionOptions,
+  type BetterAuthStoreLike,
+  type BetterAuthUser,
+} from "./session/better-auth.ts"
+export {
   hashRouter,
   historyRouter,
   joinPath,
@@ -161,3 +174,10 @@ export { schemaFields } from "./resource/resource-schema.ts"
 export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions } from "./export/csv.ts"
 export { dataLabelsEn, dataLabelsEs, type DataLabels, type RowRange } from "./core/labels.ts"
 export { isOneOf, isRecord, valuesOf } from "./core/guards.ts"
+export {
+  springFilter,
+  springParams,
+  springService,
+  type SpringPage,
+  type SpringServiceOptions,
+} from "./services/spring-service.ts"

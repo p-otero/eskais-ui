@@ -18,7 +18,13 @@ import {
   type Target,
   type Version,
 } from "../core/contracts.ts"
-import { problemDetailError, ServiceFailure, serviceError, toServiceError } from "../core/errors.ts"
+import {
+  problemDetailError,
+  ServiceFailure,
+  serviceError,
+  toServiceError,
+  type ServiceError,
+} from "../core/errors.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 
@@ -45,6 +51,8 @@ export type RestServiceOptions<T, F> = {
   bulkByQuery?: boolean
   /** Has `POST /x/restore` with `{ ids }`. */
   restore?: boolean
+  /** Adjusts every error before it's thrown, like a backend's own field paths. */
+  mapError?: (error: ServiceError) => ServiceError
 }
 
 function defaultRead<T>(raw: unknown): Page<T> {
@@ -123,6 +131,7 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
     const token = await context.session?.token?.()
     if (token !== undefined && headers.authorization === undefined) headers.authorization = `Bearer ${token}`
     if (body !== undefined) headers["content-type"] = "application/json"
+    const fail = (error: ServiceError) => new ServiceFailure(options.mapError ? options.mapError(error) : error)
     let response: Response
     try {
       response = await send(path, {
@@ -132,9 +141,9 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
     } catch (error) {
-      throw new ServiceFailure(toServiceError(error))
+      throw fail(toServiceError(error))
     }
-    if (!response.ok) throw await problemDetailError(response)
+    if (!response.ok) throw fail((await problemDetailError(response)).error)
     return response
   }
 
