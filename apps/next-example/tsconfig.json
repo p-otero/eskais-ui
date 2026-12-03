@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "ES2024"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "allowImportingTsExtensions": true,
+    "plugins": [{ "name": "next" }],
+    "paths": {
+      "@/lib/*": ["../../registry/lib/*"],
+      "@/components/ui/*": ["../../registry/ui/*"],
+      "@/components/*": ["../../registry/blocks/*"],
+      "@eskais/app-sdk": ["../../packages/app-sdk/src/index.ts"],
+      "@eskais/app-sdk/react": ["../../packages/app-sdk/src/react/index.ts"],
+      "@eskais/app-sdk/next": ["../../packages/app-sdk/src/next/index.ts"],
+      "@eskais/app-sdk/next/server": ["../../packages/app-sdk/src/next/server/index.ts"]
+    }
+  },
+  "include": ["next-env.d.ts", "src/**/*.ts", "src/**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}

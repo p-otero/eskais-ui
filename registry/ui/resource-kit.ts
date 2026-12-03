@@ -2,6 +2,7 @@
 
 import {
   FilterKind,
+  includeOf,
   ResourceAction,
   searchKey,
   warnInDevelopment,
@@ -14,7 +15,7 @@ import {
   type Session,
   type View,
 } from "@eskais/app-sdk"
-import { resourceDetailKey, useDataLayer } from "@eskais/app-sdk/react"
+import { resourceDetailKey, resourceSourceKey, useDataLayer } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo } from "react"
 
@@ -64,9 +65,8 @@ function sourceOf<T, Id, F>(
     : resource.sourceFor(session)
   const parsed: unknown = JSON.parse(fixedKey)
   const extra: Record<string, unknown> = isRecord(parsed) ? parsed : {}
-  const hasFixed = Object.keys(extra).length > 0
   return {
-    key: hasFixed ? [...base.key, "fixed", fixedKey] : base.key,
+    key: resourceSourceKey(resource, extra, reading ? includeOf(resource.relations, reading.paths) : []),
     getId: (row) => base.getId(row),
     capabilities: base.capabilities,
     fetchPage: (request, context) =>

@@ -12,12 +12,22 @@ export function useView<T, Id, F>(
   options?: ViewOptions<NoInfer<F>>,
 ): { view: View<T, F, Id>; snapshot: ViewSnapshot<F> } {
   const { router, preferences, session } = useDataLayer()
-  const [own] = useState(() => given ?? defineView(resource, { ...(preferences ? { preferences } : {}), ...options }))
+  const [own] = useState(
+    () =>
+      given ??
+      defineView(resource, {
+        ...(preferences ? { preferences } : {}),
+        ...(router ? { search: router.location().search } : {}),
+        ...options,
+      }),
+  )
   const view = given ?? own
   const snapshot = useSyncExternalStore(view.subscribe, view.getSnapshot, view.getSnapshot)
   useEffect(() => (router ? view.attach(router) : undefined), [router, view])
   useEffect(() => {
     const controller = new AbortController()
+    // Spec: saved views load after hydration, so a server render and the first client render agree; a store that
+    // fails leaves the presets.
     view.views.load({ signal: controller.signal, session }).catch(() => undefined)
     return () => controller.abort()
   }, [view, session])

@@ -60,6 +60,7 @@ Eskais UI está entre los dos.
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@eskais/app-sdk`       | npm (organización `eskais`), desde `packages/app-sdk`; se publica en cada release, como `eskais-mockup`                                                                        | Núcleo en TypeScript, sin React y sin dependencias: `define*`, contratos, constantes, adaptadores (`restService`, `springService`, `memoryService`, `fromEffect`), errores y consultas. Su `bin` es el comando `app-sdk` (`app-sdk routes`) |
 | `@eskais/app-sdk/react` | El mismo paquete, entrada `react`                                                                                                                                              | Hooks y proveedor, sobre TanStack Query (dependencia fija, §8). Reutiliza `server-data` (`DataProvider`, `createDataClient`)                                                                                                                |
+| `@eskais/app-sdk/next`  | El mismo paquete, entradas `next` (cliente) y `next/server`                                                                                                                    | Next.js App Router: `useNextRouter`, `ScreenHydration`, `navPage`, `resourcePage`, `nextSession` y `resourceHandler`. `next` es un peer opcional                                                                                            |
 | Bloques                 | Items del registry (`resource-page`, `resource-table`, `resource-form`, `resource-combobox`, `resource-list`, `resource-detail`, `nav-shell`, `nav-command`, `nav-breadcrumb`) | Componentes de interfaz copiados al proyecto con `shadcn add`. Cada proyecto los puede modificar                                                                                                                                            |
 
 ¿Por qué separarlo así? El núcleo es lógica que no se toca en cada proyecto: contratos, caché, consultas y errores, y se actualiza con una versión. Los bloques son interfaz y cada aplicación acaba ajustándolos, así que se copian como el resto de Eskais UI.
@@ -304,16 +305,25 @@ function tanstackRouter(router: AnyRouter): RouterAdapter // fase 1
 function hashRouter(options?: { prefix?: string }): RouterAdapter // fase 1; "#/…", como Shell hoy
 function historyRouter(options?: { base?: string }): RouterAdapter // fase 1; pushState sin librería
 function reactRouter(): RouterAdapter // fase 2
-function nextRouter(): RouterAdapter // fase 2
+
+// @eskais/app-sdk/next, en un componente de cliente
+function useNextRouter(options?: { base?: string }): RouterAdapter // Next.js App Router (15 o 16)
 ```
+
+`useNextRouter` es un hook y no una función de módulo: en Next el router solo existe dentro de un componente de cliente, y un adaptador a nivel de módulo mezclaría las peticiones de distintos usuarios en el servidor.
+
+- **Ubicación:** sale de `usePathname` y `useSearchParams`, así que el render del servidor y el primero del cliente leen la misma.
+- **Navegar:** una ruta nueva va por `useRouter().push` (o `replace`); un cambio solo de la consulta (filtro, orden o página de una vista) va por la History API, que Next mantiene sincronizada con sus hooks sin volver a pedir la página al servidor.
+- **`block`:** Next no tiene bloqueo de navegación, así que solo se protegen las navegaciones que pasan por el adaptador, más `beforeunload`.
+- Lee `useSearchParams`, así que va en un layout dinámico (que lea la sesión o llame a `connection()`). No dentro de un `<Suspense>` por encima de la página: la respuesta empezaría a llegar antes del `notFound()` y una ruta desconocida daría 200 en vez de 404.
 
 #### ¿Qué router elegir?
 
-| Router                           | Cuándo                                               | A favor                                                                            | En contra                                                                                                                                                                                                            |
-| -------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hashRouter` (`/#/customers/7`)  | Hosting estático sin configurar, Electron, `file://` | Sin configuración en el servidor. Recargar, atrás y los enlaces directos funcionan | Sin renderizado en servidor ni precarga: el servidor nunca ve la ruta. La analítica tiene que leer el fragmento. Choca con el flujo implícito de OAuth, que devuelve el token en el fragmento. Las URLs son más feas |
-| `historyRouter` (`/customers/7`) | Una SPA sin librería de rutas                        | URLs limpias, sin dependencias                                                     | El servidor tiene que devolver `index.html` para cualquier ruta (reescritura de SPA). Sin ella, recargar en `/customers/7` da un 404                                                                                 |
-| `tanstackRouter` / `nextRouter`  | Aplicaciones que ya usan uno                         | Renderizado en servidor, precarga con loaders, rutas y enlaces tipados             | Hay que adoptar la librería y su estructura de rutas                                                                                                                                                                 |
+| Router                             | Cuándo                                               | A favor                                                                            | En contra                                                                                                                                                                                                            |
+| ---------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hashRouter` (`/#/customers/7`)    | Hosting estático sin configurar, Electron, `file://` | Sin configuración en el servidor. Recargar, atrás y los enlaces directos funcionan | Sin renderizado en servidor ni precarga: el servidor nunca ve la ruta. La analítica tiene que leer el fragmento. Choca con el flujo implícito de OAuth, que devuelve el token en el fragmento. Las URLs son más feas |
+| `historyRouter` (`/customers/7`)   | Una SPA sin librería de rutas                        | URLs limpias, sin dependencias                                                     | El servidor tiene que devolver `index.html` para cualquier ruta (reescritura de SPA). Sin ella, recargar en `/customers/7` da un 404                                                                                 |
+| `tanstackRouter` / `useNextRouter` | Aplicaciones que ya usan uno                         | Renderizado en servidor, precarga con loaders, rutas y enlaces tipados             | Hay que adoptar la librería y su estructura de rutas                                                                                                                                                                 |
 
 ### 2.7 Almacenes
 
@@ -663,6 +673,8 @@ export const orders = defineResource<Order>()({
 **Permisos.** Si la sesión no puede leer el recurso relacionado (`ResourceAction.get`), no se pide; la columna muestra el id, o se oculta con `denied: RelationDenied.hide`, y el combobox queda desactivado.
 
 **Agentes.** Las celdas nombran el registro relacionado ("Cliente: Acme"), `get` añade `related: { customer: "Acme" }` y `openRelated({ id, relation })` abre el registro relacionado (o la pestaña de un `hasMany`).
+
+**En Next.js.** `navPage` y `resourcePage` precargan en el servidor las relaciones de la lista (con los `services` del servidor, un `getMany` por relación), el registro con las de su ficha y la primera página de la pestaña `hasMany` de la ruta (`/customers/7/orders`), con las claves que leen los bloques: la página se hidrata sin pedir nada. `restService({ batch: true })` pide varios ids en una llamada (`GET /x?ids=1&ids=2`), que `resourceHandler` sirve con `getMany`.
 
 #### Cómo encaja con cada base de datos
 
@@ -1628,7 +1640,7 @@ Construido además en la fase 1: relaciones de primera clase (§3.1.1), `springS
 7. `FeedService` (notificaciones, historial en `ResourceDetail`) y `UploadService` (campos `FieldKind.file` y `FieldKind.image`).
 8. `MetricSource` y bloques de panel.
 9. `defineLive` y presencia.
-10. `fromEffect`, `clerkSession`, `reactRouter`, `nextRouter` (con `resourcePage`, `nav.page()` y `app-sdk routes --next`), `valibotIntrospect` y `arktypeIntrospect`.
+10. `fromEffect`, `clerkSession`, `reactRouter`, `valibotIntrospect` y `arktypeIntrospect`. Next.js ya está hecho (§8, decisión 5): `useNextRouter`, `navPage`, `resourcePage`, `nextSession` y `resourceHandler`; falta `app-sdk routes --next`.
 
 ---
 
@@ -1640,7 +1652,7 @@ Construido además en la fase 1: relaciones de primera clase (§3.1.1), `springS
    - SWR no tiene la profundidad de mutaciones e invalidación que hace falta (optimista con reversión, invalidación por prefijo, `signal` en cada consulta).
    - RTK Query obliga a usar Redux.
 3. **Esquemas: Zod primero.** `zodIntrospect` en la fase 1; Valibot y ArkType después. La validación con Standard Schema funciona con cualquiera desde el principio.
-4. **Routers de la fase 1: TanStack Router, `hashRouter` y `historyRouter`** (pushState sin librería; necesita que el servidor devuelva `index.html` para cualquier ruta). React Router y Next vienen en la fase 2. Cuál elegir: §2.6.
+4. **Routers de la fase 1: TanStack Router, `hashRouter` y `historyRouter`** (pushState sin librería; necesita que el servidor devuelva `index.html` para cualquier ruta). Next.js App Router, con `useNextRouter`, se adelantó de la fase 2; React Router sigue en ella. Cuál elegir: §2.6.
 5. **Rutas: segmentos de ruta reales, nunca parámetros de búsqueda.** Con `ResourceFormMode.page`, alta, ficha y edición son páginas con su URL:
 
    | Pantalla | Ruta                  |
@@ -1683,39 +1695,53 @@ Construido además en la fase 1: relaciones de primera clase (§3.1.1), `springS
 
    El comando `app-sdk routes` escribe esos ficheros para cada recurso del manifiesto. No sobrescribe un fichero existente salvo con `--force`.
 
-   **Next.js App Router** (fase 2, con `nextRouter`). Next no define las rutas en código, así que hay tres formas, todas con las mismas rutas reales:
+   **Next.js App Router** (entradas `@eskais/app-sdk/next` y `@eskais/app-sdk/next/server`, con `next` como peer opcional). Next no define las rutas en código, así que hay dos formas, las dos con las mismas rutas reales:
 
-   - **Un catch-all opcional por recurso:**
-
-     ```tsx
-     // app/customers/[[...slug]]/page.tsx
-     export default resourcePage(customers)
-     ```
-
-     `resourcePage` resuelve el `slug`:
-
-     | `slug`         | Pantalla | Ruta                |
-     | -------------- | -------- | ------------------- |
-     | `[]`           | Lista    | `/customers`        |
-     | `["new"]`      | Alta     | `/customers/new`    |
-     | `[id]`         | Ficha    | `/customers/7`      |
-     | `[id, "edit"]` | Edición  | `/customers/7/edit` |
-
-   - **Un solo fichero para todos los recursos del manifiesto:**
+   - **Un solo catch-all opcional para todos los recursos del manifiesto:**
 
      ```tsx
-     // app/[resource]/[[...slug]]/page.tsx
-     export default nav.page()
-     export const generateStaticParams = nav.staticParams // un recurso por entrada del manifiesto
-     export const generateMetadata = nav.metadata // título desde label y title(row)
+     // app/(admin)/[[...path]]/page.tsx: componente de servidor
+     const page = navPage(nav, {
+       render: () => <AdminScreen />, // "use client": <NavScreen nav={nav} />
+       session: getSession, // nextSession(({ cookies, headers }) => …)
+       services: backend, // los servicios que llaman al backend en el servidor, por clave de recurso
+       labels: dataLabelsEs,
+     })
+     export default page.Page
+     export const generateMetadata = page.generateMetadata
      ```
 
-   - **Carpetas explícitas:** para quien prefiera una por pantalla, `app-sdk routes --next` escribe `app/customers/page.tsx`, `app/customers/new/page.tsx`, `app/customers/[id]/page.tsx` y `app/customers/[id]/edit/page.tsx`, cada una de una línea.
+     `navPage` lee el `path` del catch-all:
 
-   En las tres, la página es un componente de servidor:
-   1. Precarga la consulta (la lista con los parámetros de la URL, o la fila) en un `QueryClient`.
-   2. La pasa con `HydrationBoundary` de TanStack Query.
-   3. Debajo pinta los bloques `Resource…`, que son componentes de cliente y arrancan con los datos ya en caché, sin un segundo viaje.
+     | `path`                      | Pantalla                                    | Ruta                |
+     | --------------------------- | ------------------------------------------- | ------------------- |
+     | `["customers"]`             | Lista                                       | `/customers`        |
+     | `["customers", "new"]`      | Alta                                        | `/customers/new`    |
+     | `["customers", id]`         | Ficha                                       | `/customers/7`      |
+     | `["customers", id, "edit"]` | Edición                                     | `/customers/7/edit` |
+     | `[]`                        | Redirige a la primera página del manifiesto | `/`                 |
+
+     Una ruta o un id que no existen llaman a `notFound()` (404). Una ruta propia (`app/(admin)/settings/page.tsx`) gana al catch-all.
+
+   - **Un fichero por recurso**, con `resourcePage(customers, options)`: en un catch-all propio (`app/customers/[[...slug]]/page.tsx`) lee la pantalla de los segmentos; en una carpeta por pantalla (`app/customers/[id]/edit/page.tsx`) se le da `screen: ResourceScreen.edit` y el id sale del parámetro `id`.
+
+   En las dos, la página es un componente de servidor:
+   1. Resuelve la pantalla y lee la sesión de la petición (`nextSession`, una vez por petición con `cache` de React).
+   2. Precarga la primera consulta (`prefetchScreen`) en un `QueryClient` por petición: la primera página de la lista con el estado de la vista que dice la URL (y su total, si el servicio cuenta aparte), o la fila de la ficha y la edición. Usa las mismas claves que `ResourceTable` y `useResource` (`resourceTableQuery`, `resourceDetailKey`). Si la sesión no puede ver la pantalla, no precarga nada.
+   3. La pasa con `ScreenHydration`, un `HydrationBoundary` que además rellena en el render las consultas que un layout ya había creado sin datos (las migas piden el título del registro antes que la página); con el `HydrationBoundary` de TanStack esas esperarían a un efecto y el servidor pintaría un spinner.
+   4. Debajo pinta los bloques, que son componentes de cliente y arrancan con los datos ya en caché, sin un segundo viaje.
+
+   `generateMetadata` comparte el `QueryClient` de la petición: el título (la etiqueta del recurso, "Nuevo …", el título del registro o "Editar …", o `options.title`) no hace otra llamada.
+
+   **Servidor y cliente.**
+   - `defineResource` y `defineNav` no tienen estado de React ni hooks, así que el mismo módulo se importa en el servidor y en el navegador. `defineNav` acepta no tener `router`; en el navegador `useRoutedNav(nav)` lo une al router del `DataLayer` (`nav.withRouter(router)`).
+   - Todos los bloques `Resource…` y `Nav…` llevan `"use client"`. `NavScreen` (item `nav-screen`) pinta la pantalla de la ruta actual: `ResourcePage` con formularios en página, o el `routes.detail` del recurso en una ficha.
+   - El servicio de un recurso compartido llama a un route handler (`restService("/api/customers")`). En el servidor, `navPage` usa el servicio de `services`, que llama al backend directamente. `resourceHandler(resource, { service, session })` atiende las peticiones de `restService` en `app/api/customers/[[...id]]/route.ts`: comprueba el `can` del recurso con la sesión de la petición y devuelve cada error como un problema RFC 9457 que `restService` vuelve a convertir en el mismo `ServiceError` (los campos, el `current` de un conflicto, el motivo de un permiso). Un error inesperado sale como "Something went wrong.", sin el mensaje interno. Validar el cuerpo sigue siendo cosa del servicio del backend, como en cualquier API.
+   - `NavShell documentTitle={false}` deja el título a los metadatos de Next.
+
+   **Vistas guardadas.** Viven en el navegador (`localStorage`), así que se cargan después de la hidratación (`useView`) y `localPreferences` no toca el almacenamiento hasta leer o escribir: el render del servidor y el primero del cliente son iguales. El selector de vistas tiene un ancho mínimo fijo, así que su lista llega sin mover nada. La vista arranca con el estado de la URL (`ViewOptions.search`), no con el por defecto, para que el servidor, la precarga y el cliente pidan la misma página.
+
+   **Comprobación.** `apps/next-example` es el backoffice de la demo sobre Next 16 y `node tooling/next-check.mjs` lo construye con `next build` y lo recorre en Chrome.
 
    **`hashRouter`.** No hay nada que registrar: `ResourcePage` resuelve él mismo `#/customers`, `#/customers/new`, `#/customers/42` y `#/customers/42/edit`.
 

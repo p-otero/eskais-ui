@@ -1,0 +1,217 @@
+import { FilterKind, ResourceAction, ServiceErrorKind, SortDirection, TargetKind } from "../../core/constants.ts"
+import type { Query, SortSpec } from "../../core/contracts.ts"
+import { ServiceFailure, isServiceError, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
+import { isOneOf, isString, valuesOf } from "../../core/guards.ts"
+import { searchKey, type AnyResource } from "../../resource/resource.ts"
+import type { Session } from "../../session/session.ts"
+import type { RouteParams } from "../screen.ts"
+import type { AnyService } from "./prefetch.ts"
+
+/** The second argument Next.js passes a route handler. */
+export type NextRouteContext = { params: Promise<RouteParams> }
+
+export type RouteHandler = (request: Request, context: NextRouteContext) => Promise<Response>
+
+export type ResourceHandler = {
+  GET: RouteHandler
+  POST: RouteHandler
+  PATCH: RouteHandler
+  PUT: RouteHandler
+  DELETE: RouteHandler
+}
+
+export type ResourceHandlerOptions = {
+  /** The backend service; the resource's own by default. */
+  service?: AnyService
+  /** The request's session, as `nextSession(…)` gives it. */
+  session?: () => Session | undefined | Promise<Session | undefined>
+  /** The most rows one page may ask for. Default: the service's `maxPageSize`, or 100. */
+  maxPageSize?: number
+}
+
+const statusOf = {
+  [ServiceErrorKind.validation]: 422,
+  [ServiceErrorKind.conflict]: 409,
+  [ServiceErrorKind.forbidden]: 403,
+  [ServiceErrorKind.notFound]: 404,
+  [ServiceErrorKind.network]: 502,
+  [ServiceErrorKind.server]: 500,
+  [ServiceErrorKind.aborted]: 499,
+} as const satisfies Record<ServiceErrorKind, number>
+
+const reserved = new Set(["page", "size", "sort", searchKey, "except", "ids", "include"])
+const sortDirections = valuesOf(SortDirection)
+
+function fail(kind: ServiceErrorKind, message: string): never {
+  throw new ServiceFailure(serviceError(kind, message))
+}
+
+/**
+ * A `ServiceError` as an RFC 9457 problem: the status of its kind, the message as `detail`, field errors as
+ * `errors[{ field, message, code }]` and a conflict's `current` row. `restService` reads it back into the same error.
+ */
+export function problemResponse(error: ServiceError): Response {
+  const status = error.status ?? statusOf[error.kind]
+  const body = {
+    type: "about:blank",
+    title: error.kind,
+    status,
+    detail: error.message,
+    ...(error.fields
+      ? { errors: error.fields.map((field) => ({ field: field.path, message: field.message, code: field.code })) }
+      : {}),
+    ...(error.kind === ServiceErrorKind.conflict && error.current !== undefined ? { current: error.current } : {}),
+  }
+  return Response.json(body, { status, headers: { "content-type": "application/problem+json" } })
+}
+
+function safeError(error: unknown): ServiceError {
+  if (error instanceof ServiceFailure || isServiceError(error)) return toServiceError(error)
+  const normalized = toServiceError(error)
+  if (normalized.kind === ServiceErrorKind.aborted) return normalized
+  // Security: an unexpected exception's message can name tables, paths or queries; the client gets a generic one.
+  return serviceError(ServiceErrorKind.server, "Something went wrong.")
+}
+
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return undefined
+  }
+}
+
+function sortOf(values: readonly string[]): SortSpec[] {
+  return values.flatMap((value) => {
+    const at = value.lastIndexOf(",")
+    const direction = value.slice(at + 1)
+    return at > 0 && isOneOf(sortDirections, direction) ? [{ field: value.slice(0, at), direction }] : []
+  })
+}
+
+function wholeNumber(raw: string | null, fallback: number) {
+  const value = Number(raw ?? "")
+  return Number.isInteger(value) && value > 0 ? value : fallback
+}
+
+/** The `Query` a `restService` list request carries: filters by their declared kind, `q`, `sort`, `size`, `page`. */
+export function queryOfSearch(resource: AnyResource, params: URLSearchParams, maxPageSize = 100): Query<unknown> {
+  const kinds = new Map(resource.filters().map((filter) => [filter.key, filter.kind]))
+  const filter: Record<string, unknown> = {}
+  for (const name of new Set(params.keys())) {
+    if (reserved.has(name)) continue
+    const values = params.getAll(name)
+    const first = values[0] ?? ""
+    const kind = kinds.get(name)
+    if (kind === FilterKind.multiSelect) filter[name] = values
+    else if (kind === FilterKind.boolean) filter[name] = first === "true"
+    else if (kind === FilterKind.dateRange || kind === FilterKind.numberRange) filter[name] = parseJson(first)
+    else filter[name] = values.length > 1 ? values : first
+  }
+  const search = params.get(searchKey)
+  const include = (params.get("include") ?? "").split(",").filter((name) => name !== "")
+  return {
+    ...(include.length > 0 ? { include } : {}),
+    filter: resource.filterOf(filter),
+    search: search === null || search === "" ? undefined : search,
+    sort: sortOf(params.getAll("sort")),
+    size: Math.min(wholeNumber(params.get("size"), 25), maxPageSize),
+    position: { page: wholeNumber(params.get("page"), 1) },
+  }
+}
+
+async function bodyOf(request: Request): Promise<unknown> {
+  const raw = await request.text()
+  const body = raw === "" ? undefined : parseJson(raw)
+  if (body === undefined) fail(ServiceErrorKind.validation, "The request body isn't JSON.")
+  return body
+}
+
+const ctx = (request: Request, session: Session | undefined) => ({ signal: request.signal, session })
+
+function idParam(params: RouteParams): string | undefined | null {
+  const raw = Object.values(params).find((value) => value !== undefined)
+  const segments = raw === undefined ? [] : isString(raw) ? [raw] : raw
+  if (segments.length > 1) return null
+  return segments[0]
+}
+
+/**
+ * Route handlers (`app/api/customers/[[...id]]/route.ts`) that serve a service the way `restService` calls it: `GET`,
+ * `POST`, `PATCH`/`PUT` (`If-Match` is the version), `DELETE`. Each asks the resource's `can` with the request's
+ * session first; every error goes back as a problem `restService` reads into the same `ServiceError`.
+ */
+export function resourceHandler(resource: AnyResource, options: ResourceHandlerOptions = {}): ResourceHandler {
+  const service: AnyService = options.service ?? resource.service
+  const maxPageSize = options.maxPageSize ?? service.capabilities.maxPageSize ?? 100
+
+  function demand(action: ResourceAction, row: unknown, session: Session | undefined) {
+    const allowed = resource.check(action, row, session, "not allowed")
+    if (allowed !== true) fail(ServiceErrorKind.forbidden, allowed.reason === "" ? "Not allowed." : allowed.reason)
+  }
+
+  function handle(run: (request: Request, id: string | undefined, session: Session | undefined) => Promise<Response>) {
+    return async (request: Request, context: NextRouteContext) => {
+      try {
+        const id = idParam(await context.params)
+        if (id === null) fail(ServiceErrorKind.notFound, "No such path.")
+        return await run(request, id, await options.session?.())
+      } catch (error) {
+        return problemResponse(safeError(error))
+      }
+    }
+  }
+
+  async function existing(id: string, request: Request, session: Session | undefined): Promise<unknown> {
+    return service.get(resource.parseId(id), ctx(request, session))
+  }
+
+  const update = handle(async (request, id, session) => {
+    if (id === undefined) fail(ServiceErrorKind.notFound, "Updates need an id.")
+    demand(ResourceAction.update, await existing(id, request, session), session)
+    const version = request.headers.get("if-match")
+    const row: unknown = await service.update(resource.parseId(id), await bodyOf(request), {
+      ...ctx(request, session),
+      ...(version === null ? {} : { version }),
+    })
+    return Response.json(row)
+  })
+
+  return {
+    GET: handle(async (request, id, session) => {
+      if (id === undefined) {
+        demand(ResourceAction.list, undefined, session)
+        const params = new URL(request.url).searchParams
+        const ids = params.getAll("ids")
+        if (ids.length > 0) {
+          const parsed: unknown[] = ids.slice(0, maxPageSize).map((raw): unknown => resource.parseId(raw))
+          const getMany = service.getMany
+          const rows: unknown[] = getMany
+            ? await getMany.call(service, parsed, ctx(request, session))
+            : await Promise.all(parsed.map((one): Promise<unknown> => service.get(one, ctx(request, session))))
+          for (const row of rows) demand(ResourceAction.get, row, session)
+          return Response.json(rows)
+        }
+        const query = queryOfSearch(resource, params, maxPageSize)
+        return Response.json(await service.list(query, ctx(request, session)))
+      }
+      const row = await existing(id, request, session)
+      demand(ResourceAction.get, row, session)
+      return Response.json(row)
+    }),
+    POST: handle(async (request, id, session) => {
+      if (id !== undefined) fail(ServiceErrorKind.notFound, "Create posts to the collection.")
+      demand(ResourceAction.create, undefined, session)
+      const row: unknown = await service.create(await bodyOf(request), ctx(request, session))
+      return Response.json(row, { status: 201 })
+    }),
+    PATCH: update,
+    PUT: update,
+    DELETE: handle(async (request, id, session) => {
+      if (id === undefined) fail(ServiceErrorKind.validation, "This route removes by id only.")
+      demand(ResourceAction.remove, await existing(id, request, session), session)
+      await service.remove({ kind: TargetKind.ids, ids: [resource.parseId(id)] }, ctx(request, session))
+      return new Response(null, { status: 204 })
+    }),
+  }
+}

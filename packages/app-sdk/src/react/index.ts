@@ -7,10 +7,15 @@ export {
   type DataLayerValue,
 } from "./data-layer.tsx"
 export {
-  invalidateResource,
   resourceCountKey,
   resourceDetailKey,
   resourcePageKey,
+  resourceSourceKey,
+  resourceTableQuery,
+  type ResourceTableQuery,
+} from "./keys.ts"
+export {
+  invalidateResource,
   useResource,
   useResourceCount,
   useResourceList,
@@ -24,6 +29,6 @@ export {
 } from "./hooks/use-resource.ts"
 export { useAction, type ActionState } from "./hooks/use-action.ts"
 export { useView } from "./hooks/use-view.ts"
-export { useDocumentTitle, useNav, type NavState } from "./hooks/use-nav.ts"
+export { useDocumentTitle, useNav, useRoutedNav, type NavState } from "./hooks/use-nav.ts"
 export { useDraft } from "./hooks/use-draft.ts"
 export { useBetterAuthSession, type BetterAuthSessionState } from "./hooks/use-better-auth.ts"

@@ -72,6 +72,8 @@ type NavShellProps<Route> = Omit<
   actions?: ReactNode
   commands?: readonly AnyAction[]
   account?: ReactNode
+  /** Sets `document.title` from the trail. `false` where the framework titles pages, as Next.js metadata does. */
+  documentTitle?: boolean
 }
 
 /**
@@ -85,12 +87,13 @@ function NavShell<Route>({
   commands = noCommands,
   account,
   labels,
+  documentTitle = true,
   children,
   ...shell
 }: NavShellProps<Route>) {
   const { labels: text, locale } = useDataLayer()
   const state = useNav(nav)
-  useDocumentTitle(nav, state.location.pathname)
+  useDocumentTitle(nav, state.location.pathname, documentTitle)
   const command = useNavCommand(nav, commands)
   const groups: ShellRouteGroup[] = []
   const routes: ShellRoute[] = []

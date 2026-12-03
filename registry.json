@@ -11792,6 +11792,28 @@
           "type": "registry:ui"
         }
       ]
+    },
+    {
+      "name": "nav-screen",
+      "type": "registry:ui",
+      "title": "Nav Screen",
+      "description": "The screen of the current path from an App SDK navigation manifest: a resource's list, new, record or edit page, for one catch-all route (Next.js App Router, history or hash).",
+      "docs": "`<NavScreen nav={nav} />` inside a `DataLayer` with a router. It renders the resource's `ResourcePage` with page forms, or its `routes.detail` on a record's path; `fallback` shows on a path no resource has. In Next.js, render it from a `\"use client\"` file that `navPage` from `@eskais/app-sdk/next/server` renders.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-page"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-screen.tsx",
+          "type": "registry:ui"
+        }
+      ]
     }
   ]
 }
