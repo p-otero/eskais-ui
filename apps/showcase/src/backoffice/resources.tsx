@@ -41,7 +41,7 @@ export const countries = defineResource<s.Country>()({
 
 export const tags = defineResource<s.Tag>()({
   key: "tags",
-  label: { one: "Etiqueta", other: "Etiquetas" },
+  label: { one: "Etiqueta", other: "Etiquetas", create: "Nueva etiqueta" },
   icon: TagIcon,
   schema: s.tag,
   service: memoryService(s.tag, { rows: seedTags }),
@@ -82,7 +82,12 @@ export const customers = defineResource<s.Customer>()({
     { key: "name", sortable: true, mobile: MobileSlot.title },
     { key: "email", mobile: MobileSlot.description },
     { key: "country.name", label: "País", mobile: MobileSlot.meta },
-    { key: "status", as: ColumnKind.status, tones: { activo: Tone.success, bloqueado: Tone.destructive } },
+    {
+      key: "status",
+      as: ColumnKind.status,
+      tones: { active: Tone.success, blocked: Tone.destructive },
+      valueLabels: { active: "Activo", blocked: "Bloqueado" },
+    },
   ],
   filters: [{ key: "status" }, { key: "country" }],
   audit: { createdAt: "createdAt" },
@@ -95,7 +100,7 @@ export const customers = defineResource<s.Customer>()({
 
 export const orderLines = defineResource<s.OrderLine>()({
   key: "order-lines",
-  label: { one: "Línea", other: "Líneas" },
+  label: { one: "Línea", other: "Líneas", create: "Nueva línea" },
   schema: s.orderLine,
   service: memoryService(s.orderLine, {
     seed: 7,
@@ -146,7 +151,8 @@ export const orders = defineResource<s.Order>()({
     {
       key: "status",
       as: ColumnKind.status,
-      tones: { pendiente: Tone.warning, pagado: Tone.info, enviado: Tone.success, cancelado: Tone.neutral },
+      tones: { pending: Tone.warning, paid: Tone.info, shipped: Tone.success, cancelled: Tone.neutral },
+      valueLabels: { pending: "Pendiente", paid: "Pagado", shipped: "Enviado", cancelled: "Cancelado" },
     },
     { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
     { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },

@@ -27,6 +27,7 @@ import { ResourceActionAgent, ResourceActionButton, type AnyAction } from "@/com
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import { reasonOf, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
+import { ResourceEmbedded } from "@/components/ui/resource-embedded"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
@@ -219,6 +220,13 @@ function ResourceDetail<T, Id, F>({
           </CardContent>
         </Card>
       ))}
+      <ResourceEmbedded
+        relations={resource.relations}
+        row={row}
+        titleOf={(name) => resource.properties().find((property) => property.key === name)?.title ?? name}
+        labels={labels}
+        locale={locale}
+      />
       {allTabs.length > 0 ? (
         <Tabs value={currentTab} onValueChange={(tab) => chooseTab(String(tab))}>
           <TabsList>

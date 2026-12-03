@@ -6,7 +6,6 @@ import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { MoreHorizontalIcon } from "lucide-react"
 import { useState } from "react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
@@ -19,7 +18,7 @@ import {
 import { FormField } from "@/components/ui/form"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { Input } from "@/components/ui/input"
-import { Select } from "@/components/ui/select"
+import { ResourceViewSelect } from "@/components/ui/resource-view-select"
 import { toast } from "@/components/ui/toast"
 
 type ViewNameValues = { name: string }
@@ -37,7 +36,6 @@ function nameSchema(message: string): StandardSchemaV1<ViewNameValues> {
   }
 }
 
-const allViews = "$all"
 const renameValue = "$rename"
 const defaultValue = "$default"
 const removeValue = "$remove"
@@ -59,23 +57,11 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
   const { labels, session } = useDataLayer()
   const [dialog, setDialog] = useState<{ kind: ViewDialog; view: SavedView<F> } | null>(null)
   const context = () => ({ signal: new AbortController().signal, session })
-  const other = view.resource.label(2)
   const currentId = snapshot.state.view
   const saved = currentId === undefined ? undefined : snapshot.views.find((entry) => entry.id === currentId)
   const modified = view.views.modified()
   const fail = (error: unknown) =>
     toast.error(labels.failed, { description: error instanceof Error ? error.message : undefined })
-  const options = [
-    { value: allViews, label: labels.allRows },
-    ...view.presets.map((preset) => ({ value: preset.id, label: preset.label })),
-    ...snapshot.views.map((entry) => {
-      const notes = [
-        ...(entry.isDefault === true ? [labels.defaultView] : []),
-        ...(entry.local === true ? [labels.onlyThisBrowser] : []),
-      ]
-      return { value: entry.id, label: entry.label, ...(notes.length > 0 ? { description: notes.join(" · ") } : {}) }
-    }),
-  ]
   const select = (value: string) => {
     if (!saved) return
     if (value === renameValue) setDialog({ kind: ViewDialog.rename, view: saved })
@@ -85,22 +71,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
   }
   return (
     <div data-slot="resource-saved-views" className="flex flex-wrap items-center gap-items">
-      <Select
-        aria-label={labels.views(other)}
-        size="sm"
-        options={options}
-        value={currentId ?? allViews}
-        onValueChange={(id) => {
-          if (id === allViews || id === null) view.setState({ filter: {}, search: "", view: undefined })
-          else view.views.apply(id)
-        }}
-        triggerProps={{ className: "w-auto min-w-40" }}
-      />
-      {modified ? (
-        <Badge variant="outline" data-slot="resource-view-modified">
-          {labels.viewModified}
-        </Badge>
-      ) : null}
+      <ResourceViewSelect view={view} snapshot={snapshot} />
       {saved && modified ? (
         <Button variant="outline" size="sm" onClick={() => view.views.update(saved.id, context()).catch(fail)}>
           {labels.saveViewChanges}

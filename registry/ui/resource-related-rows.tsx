@@ -41,7 +41,7 @@ function ResourceRelatedRows({ resource, foreignKey, parentId }: ResourceRelated
             trigger={
               <>
                 <PlusIcon />
-                {labels.create(resource.label(1))}
+                {resource.createLabel ?? labels.create(resource.label(1))}
               </>
             }
           />

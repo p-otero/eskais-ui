@@ -6,7 +6,6 @@ import {
   SelectionKind,
   TargetKind,
   exportCsv,
-  valueAt,
   type Target,
   type ResolvedColumn,
   type Resource,
@@ -14,6 +13,7 @@ import {
   type ViewSnapshot,
 } from "@eskais/app-sdk"
 import { useDataLayer, useResourceMutations } from "@eskais/app-sdk/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { Columns3Icon, DownloadIcon } from "lucide-react"
 import { useState } from "react"
 
@@ -27,8 +27,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ResourceActionButton, type AnyAction } from "@/components/ui/resource-actions"
-import { reasonOf } from "@/components/ui/resource-kit"
-import { textOf } from "@/components/ui/resource-cell"
+import { reasonOf, relationContext } from "@/components/ui/resource-kit"
+import { exportText } from "@/components/ui/resource-cell"
 import { ResourceSavedViews } from "@/components/ui/resource-saved-views"
 import { toast } from "@/components/ui/toast"
 
@@ -70,6 +70,7 @@ function ResourceTableToolbar<T, Id, F>({
   exporter,
 }: ToolbarProps<T, Id, F>) {
   const { labels, session, locale } = useDataLayer()
+  const client = useQueryClient()
   const [exporting, setExporting] = useState(false)
   const exportAllowed = reasonOf(resource.check(ResourceAction.export, undefined, session, labels.notAllowed))
   const runExport = async () => {
@@ -84,9 +85,9 @@ function ResourceTableToolbar<T, Id, F>({
           .map((column) => ({
             key: column.key,
             label: column.label,
-            format: (row: T) => textOf(valueAt(row, column.key), locale),
+            format: (row: T) => exportText(column, row, locale),
           })),
-        context: { signal: new AbortController().signal, session },
+        context: { ...relationContext(client, session), signal: new AbortController().signal, session },
       },
       (count, limit) => labels.exportTooLarge(count, limit, locale),
     ).catch((error: unknown) => ({

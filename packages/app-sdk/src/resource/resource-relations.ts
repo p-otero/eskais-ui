@@ -2,7 +2,7 @@ import { RelationDenied, RelationKind } from "../core/constants.ts"
 import { FieldKind, FormStage } from "../core/constants.ts"
 import { isFunction } from "../core/guards.ts"
 import { keyRelation, type Relation, type Relations } from "./relations.ts"
-import { propertyAt, schemaFields } from "./resource-schema.ts"
+import { columnKindOf, optionsOfEnum, propertyAt, schemaFields } from "./resource-schema.ts"
 import type { FieldDef, FieldGroup, ResolvedField } from "./resource-types.ts"
 import { isListSchema, type Introspect, type SchemaProperty } from "./schema.ts"
 import type { AnyResource, ResolvedRelation } from "./resource-types.ts"
@@ -133,4 +133,31 @@ export function relationTools<T>({ relations, properties, introspect }: Relation
   }
 
   return { relationAt, relationField }
+}
+
+/** What a column through a relation (`product.price`) takes from the related field: its kind, tones, alignment, labels. */
+export function inheritedColumn(related: AnyResource | undefined, rest: string | undefined) {
+  const declared = rest === undefined ? undefined : related?.options.columns?.find((entry) => entry.key === rest)
+  const property = rest === undefined ? undefined : propertyAt(related?.properties() ?? [], rest)
+  return {
+    tones: declared?.tones,
+    align: declared?.align,
+    options: optionsOfEnum(property, declared?.valueLabels),
+    kind: (toned: boolean) => declared?.as ?? (property ? columnKindOf(property, toned) : undefined),
+  }
+}
+
+/** The labels of a key's values, from its field or its column, whichever declares them. */
+export function valueLabelsIn(
+  options: {
+    fields?: readonly (FieldDef<never> | FieldGroup<never>)[]
+    columns?: readonly { key: string; valueLabels?: Readonly<Record<string, string>> }[]
+  },
+  key: string,
+) {
+  const declared = (options.fields ?? []).flatMap((entry) => ("group" in entry ? entry.fields : [entry]))
+  return (
+    declared.find((entry) => entry.key === key)?.valueLabels ??
+    options.columns?.find((entry) => entry.key === key)?.valueLabels
+  )
 }

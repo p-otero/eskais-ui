@@ -15,7 +15,7 @@ import { isFunction, isRecord, isString, isText } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
 import { firstRefusal, toAllowed } from "../core/refusal.ts"
 import { columnKindOf, fieldKindOf, isGroup, optionsOfEnum, propertyAt } from "./resource-schema.ts"
-import { defined, dependentsOf, relationTools } from "./resource-relations.ts"
+import { defined, dependentsOf, inheritedColumn, relationTools, valueLabelsIn } from "./resource-relations.ts"
 import {
   includeOf,
   registerResource,
@@ -113,6 +113,8 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     return property ? fieldKindOf(property) : undefined
   }
 
+  const valueLabelsOf = (key: string) => valueLabelsIn(options, key)
+
   function columns(): ResolvedColumn<T>[] {
     const declared: readonly ColumnDef<T>[] =
       options.columns ??
@@ -127,7 +129,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     return declared.map((column) => {
       const property = propertyAt(properties(), column.key)
       const sortField = column.sortable === true ? column.key : isString(column.sortable) ? column.sortable : undefined
-      const enumOptions = optionsOfEnum(property)
+      const enumOptions = optionsOfEnum(property, column.valueLabels ?? valueLabelsOf(column.key))
       const field = declaredKind(column.key)
       const reached = relationAt(column.key)
       const related = reached?.relation.target()
@@ -140,20 +142,31 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
         : undefined
       const sortable =
         reached === undefined || (reached.rest !== undefined && options.service.capabilities.relationSort === true)
+      const inherited = inheritedColumn(related, reached?.rest)
+      const tones = column.tones ?? inherited.tones
+      const inheritedKind = inherited.kind(tones !== undefined)
+      const align = column.align ?? inherited.align
+      const relatedOptions = inherited.options
       return {
         key: column.key,
         label: column.label ?? relatedLabel ?? property?.title ?? column.key,
         kind:
-          column.as ?? (property && !reached ? columnKindOf(property, column.tones !== undefined) : ColumnKind.text),
+          column.as ??
+          (reached
+            ? (inheritedKind ?? ColumnKind.text)
+            : property
+              ? columnKindOf(property, column.tones !== undefined)
+              : ColumnKind.text),
         hidden: column.hidden ?? false,
-        ...(column.tones ? { tones: column.tones } : {}),
+        ...(tones ? { tones } : {}),
+        ...(relatedOptions && !enumOptions ? { options: relatedOptions } : {}),
         ...(column.cell ? { cell: column.cell } : {}),
         ...(sortField === undefined || !sortable ? {} : { sortField }),
         ...(reached
           ? { relation: reached.relation, ...(reached.rest === undefined ? {} : { relationPath: reached.rest }) }
           : {}),
         ...(column.width === undefined ? {} : { width: column.width }),
-        ...(column.align === undefined ? {} : { align: column.align }),
+        ...(align === undefined ? {} : { align }),
         ...(column.mobile === undefined ? {} : { mobile: column.mobile }),
         ...(enumOptions ? { options: enumOptions } : {}),
         ...(field === undefined ? {} : { field }),
@@ -169,7 +182,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     const property = propertyAt(properties(), field.key)
     const readOnly = field.readOnly
     const hidden = field.hidden
-    const fieldOptions = field.options ?? optionsOfEnum(property)
+    const fieldOptions = field.options ?? optionsOfEnum(property, field.valueLabels ?? valueLabelsOf(field.key))
     const description = field.description ?? property?.description
     return {
       key: field.key,
@@ -251,7 +264,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
             : property?.type === JsonType.boolean
               ? FilterKind.boolean
               : FilterKind.search)
-      const filterOptions = filter.options ?? optionsOfEnum(property)
+      const filterOptions = filter.options ?? optionsOfEnum(property, valueLabelsOf(filter.key))
       return {
         key: filter.key,
         label: filter.label ?? property?.title ?? filter.key,
@@ -351,6 +364,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     defaultSort: options.defaultSort ?? [],
     queryKey,
     label,
+    createLabel: isFunction(options.label) ? undefined : options.label.create,
     title,
     titleField: firstText?.key,
     // Workaround: the title field is one of `T`'s text properties, so a text in it is part of a `T`.

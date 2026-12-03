@@ -31,6 +31,7 @@ import {
   type ResourceAgentHandle,
   type ResourceRemoveHandle,
 } from "@/components/ui/resource-primitive"
+import { exportText } from "@/components/ui/resource-cell"
 import { reasonOf } from "@/components/ui/resource-kit"
 import { isOneOf, isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
@@ -209,7 +210,11 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
           columns: resource
             .columns()
             .filter((column) => !column.hidden)
-            .map((column) => ({ key: column.key, label: column.label })),
+            .map((column) => ({
+              key: column.key,
+              label: column.label,
+              format: (row: T) => exportText(column, row, undefined),
+            })),
           context: call(),
         },
         context.tooLarge,

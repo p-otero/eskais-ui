@@ -262,7 +262,9 @@ function ResourceForm<T, Id, F>({
   const schema = withoutBlankObjects(formSchemaOf(resource, stage, keys) ?? passThrough, objectKeys)
   const row = record.row
   const title =
-    stage === FormStage.create ? labels.create(one) : labels.editRecord(row === undefined ? one : resource.title(row))
+    stage === FormStage.create
+      ? (resource.createLabel ?? labels.create(one))
+      : labels.editRecord(row === undefined ? one : resource.title(row))
   const allowed = reasonOf(
     resource.check(stage === FormStage.create ? ResourceAction.create : ResourceAction.update, row),
   )
