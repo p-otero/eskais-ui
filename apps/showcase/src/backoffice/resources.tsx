@@ -5,15 +5,17 @@ import {
   ColumnKind,
   createSession,
   defineAction,
+  defineImport,
   defineResource,
   FilterKind,
+  ImportMode,
   memoryService,
   MobileSlot,
   ResourceAction,
   SortDirection,
   type ActionTarget,
 } from "@eskais/app-sdk"
-import { GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+import { GlobeIcon, PackageIcon, TagIcon, UsersIcon } from "lucide-react"
 import { z } from "zod"
 
 import { PageLayout } from "@/components/ui/page-layout"
@@ -32,12 +34,16 @@ const country = z.object({
 })
 type Country = z.infer<typeof country>
 
+const segment = z.object({ id: z.number(), name: z.string().min(2).max(40).meta({ title: "Nombre" }) })
+type Segment = z.infer<typeof segment>
+
 const customer = z.object({
   id: z.number(),
   name: z.string().min(1).max(120).meta({ title: "Nombre" }),
   email: z.email().meta({ title: "Email" }),
   countryId: z.number().meta({ title: "País" }),
   country: country.optional(),
+  segmentId: z.number().optional().meta({ title: "Segmento" }),
   status: z.enum(CustomerStatus).meta({ title: "Estado" }),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -64,11 +70,22 @@ const seedCountries: Country[] = [
 
 const countryService = memoryService(country, { rows: seedCountries })
 
+const seedSegments: Segment[] = [
+  { id: 1, name: "Pymes" },
+  { id: 2, name: "Grandes cuentas" },
+  { id: 3, name: "Sector público" },
+]
+
+const segmentService = memoryService(segment, { rows: seedSegments })
+
 const customerService = memoryService(customer, {
   seed: 7,
   count: 300,
   latency: [80, 400],
-  generate: { countryId: (rng) => rng.pick(seedCountries).id },
+  generate: {
+    countryId: (rng) => rng.pick(seedCountries).id,
+    segmentId: (rng) => rng.pick(seedSegments).id,
+  },
   expand: (row) => ({ ...row, country: seedCountries.find((entry) => entry.id === row.countryId) }),
 })
 
@@ -89,6 +106,15 @@ const countries = defineResource<Country>()({
   description: (row) => row.code,
   can: (action) => action === ResourceAction.list || action === ResourceAction.get,
   staleTime: 60 * 60_000,
+})
+
+const segments = defineResource<Segment>()({
+  key: "segments",
+  label: { one: "Segmento", other: "Segmentos" },
+  icon: TagIcon,
+  schema: segment,
+  service: segmentService,
+  title: (row) => row.name,
 })
 
 const customers = defineResource<Customer>()({
@@ -114,8 +140,10 @@ const customers = defineResource<Customer>()({
     { key: "name" },
     { key: "email" },
     { key: "countryId", resource: () => countries, label: "País" },
+    { key: "segmentId", resource: () => segments, label: "Segmento", create: true },
     { key: "status" },
   ],
+  shortcuts: { list: "g c", create: "n" },
   filters: [
     { key: "status", as: FilterKind.select },
     { key: "countryId", label: "País", as: FilterKind.resource, resource: () => countries },
@@ -180,6 +208,7 @@ const blockCustomer = defineAction<Customer>({
     confirmLabel: "Bloquear",
   },
   can: (row) => (row?.status === CustomerStatus.blocked ? { allowed: false, reason: "Ya está bloqueado." } : true),
+  shortcut: "b",
   run: async (target) => {
     await Promise.all(
       customerIds(target).map((id) =>
@@ -252,10 +281,27 @@ const session = createSession({
   can: (action) => (action === "settings.read" ? { allowed: false, reason: "Solo administración." } : true),
 })
 
+const customerImport = defineImport(customers, {
+  match: { "E-mail": "email", Correo: "email", País: "countryId" },
+  mode: ImportMode.upsert,
+  key: "email",
+})
+
 const orderScopes = [
   { id: "pending", label: "Pendientes", filter: { status: [OrderStatus.pending] }, count: true },
   { id: "all", label: "Todos", filter: {} },
 ]
 
-export { blockCustomer, cancelOrder, countries, customers, orders, orderScopes, OrderStatus, session }
-export type { Country, Customer, Order }
+export {
+  blockCustomer,
+  cancelOrder,
+  countries,
+  customerImport,
+  customers,
+  orders,
+  orderScopes,
+  OrderStatus,
+  segments,
+  session,
+}
+export type { Country, Customer, Order, Segment }

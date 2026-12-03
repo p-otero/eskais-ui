@@ -15,11 +15,12 @@ import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavShell } from "@/components/ui/nav-shell"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
+import { ResourceImport } from "@/components/ui/resource-import"
 import { tanstackRoutes } from "@/components/ui/resource-routes"
 import { createDataClient } from "@/components/ui/server-data"
 import { ToastStack } from "@/components/ui/toast"
 
-import { countries, customers, orders, OrderStatus, session } from "./resources"
+import { countries, customerImport, customers, orders, OrderStatus, segments, session } from "./resources"
 
 const client = createDataClient()
 
@@ -48,11 +49,16 @@ const nav: Nav<AnyRoute> = defineNav({
       group: "operations",
       label: "Operación",
       items: [
-        navItem(customers, { shortcut: "g c", mobile: true }),
+        navItem(customers, { mobile: true }),
         navItem(orders, { shortcut: "g o", mobile: true, badge: count(orders, { status: [OrderStatus.pending] }) }),
       ],
     },
-    { group: "reference", label: "Datos maestros", items: [navItem(countries)] },
+    {
+      group: "reference",
+      label: "Datos maestros",
+      collapsible: true,
+      items: [navItem(countries), navItem(segments)],
+    },
     {
       group: "system",
       label: "Sistema",
@@ -91,7 +97,12 @@ const routeTree = rootRoute.addChildren([
         <PageLayout
           header={<PageHeader title="Backoffice" description="Clientes, pedidos y países sobre memoryService." />}
         >
-          <p className="text-body text-muted-foreground">Elige una sección en la barra lateral.</p>
+          <p className="text-body text-muted-foreground">
+            Elige una sección en la barra lateral, o pulsa g c para ir a clientes y n para dar uno de alta.
+          </p>
+          <div>
+            <ResourceImport importer={customerImport} />
+          </div>
         </PageLayout>
       )
     },

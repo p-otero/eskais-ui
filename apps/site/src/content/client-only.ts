@@ -10,6 +10,7 @@ const clientOnlyExamples: Record<string, { wide: number; narrow: number }> = {
   "resource-combobox": { wide: 64, narrow: 64 },
   "resource-detail": { wide: 420, narrow: 560 },
   "resource-form": { wide: 360, narrow: 420 },
+  "resource-import": { wide: 32, narrow: 32 },
   "resource-list": { wide: 384, narrow: 384 },
   "resource-page": { wide: 900, narrow: 900 },
   "resource-table": { wide: 820, narrow: 900 },

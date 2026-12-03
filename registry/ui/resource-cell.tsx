@@ -134,6 +134,8 @@ function byField(field: FieldKind | undefined, value: unknown, label: string): R
           data-slot="resource-cell-image"
           src={file.url}
           alt={file.name}
+          width={32}
+          height={32}
           className="size-8 rounded-control object-cover"
         />
       )

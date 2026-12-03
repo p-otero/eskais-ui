@@ -98,7 +98,7 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
   return (
     <div data-slot="resource-file-field" className="flex flex-col gap-items">
       {stored === undefined ? null : image ? (
-        <img src={stored} alt="" className="size-16 rounded-control border object-cover" />
+        <img src={stored} alt="" width={64} height={64} className="size-16 rounded-control border object-cover" />
       ) : (
         <span className="truncate text-body-sm text-muted-foreground">{stored}</span>
       )}
