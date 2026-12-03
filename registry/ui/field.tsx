@@ -111,7 +111,15 @@ type FieldProps = ComponentProps<typeof FieldPrimitive> & {
    * error, no padding of its own). Wins over the Form's, `top` included.
    */
   labelPlacement?: FieldLabelPlacement
+  /**
+   * Keeps one line under the control for a `FieldError` while there is none, so an error that appears on blur or
+   * submit doesn't push the fields and buttons below it.
+   */
+  reserveError?: boolean
 }
+
+const reservedErrorLine =
+  "data-reserve-error:not-has-[>[data-slot=field-error]]:after:h-lh data-reserve-error:not-has-[>[data-slot=field-error]]:after:text-sm"
 
 const ownPadding = /^!?-?p[xytbse]?-(?!0$)/
 
@@ -143,7 +151,7 @@ function useFieldTextInvalid() {
   return useContext(FieldTextInvalidContext)
 }
 
-function Field({ className, labelPlacement: ownPlacement, invalid, ...props }: FieldProps) {
+function Field({ className, labelPlacement: ownPlacement, invalid, reserveError, ...props }: FieldProps) {
   const inherited = useContext(FieldLabelPlacementDefault)
   const [textInvalid, setTextInvalid] = useState(false)
   const labelPlacement =
@@ -154,8 +162,9 @@ function Field({ className, labelPlacement: ownPlacement, invalid, ...props }: F
         <FieldPrimitive
           invalid={invalid ?? (textInvalid || undefined)}
           data-label-placement={labelPlacement}
+          data-reserve-error={reserveError ? "" : undefined}
           className={cnState(
-            `flex flex-col gap-inline ${checkboxRowClassName} ${placementClassName[labelPlacement]}`,
+            `flex flex-col gap-inline ${checkboxRowClassName} ${placementClassName[labelPlacement]} ${reservedErrorLine}`,
             className,
           )}
           {...props}

@@ -77,6 +77,8 @@ type FormFieldProps<Values extends FieldValues = FieldValues> = {
   description?: ReactNode
   /** `in` or `on` floats the label inside the control or on its border; the Form's `labelPlacement` by default. */
   labelPlacement?: FieldLabelPlacement
+  /** Keeps a line for the error while there is none, so an error on blur doesn't push what's below. */
+  reserveError?: boolean
   /**
    * Draws a required marker and sets the control's `required`. Read from the schema by default (a field it rejects
    * when empty); `false` hides the marker.
@@ -152,6 +154,7 @@ function FormField<Values extends FieldValues = FieldValues>({
   label,
   description,
   labelPlacement,
+  reserveError,
   required: requiredProp,
   requiredLabel,
   disabled,
@@ -232,6 +235,7 @@ function FormField<Values extends FieldValues = FieldValues>({
       <Field
         name={name}
         labelPlacement={placement}
+        reserveError={reserveError}
         invalid={Boolean(error)}
         disabled={state.disabled}
         className={cn(checkedLayout && (description || message) ? "flex-wrap" : undefined, className)}

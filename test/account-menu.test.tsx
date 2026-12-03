@@ -54,6 +54,15 @@ test("initials come from the first and last word, or the given ones", () => {
   expect(trigger().textContent?.startsWith("A")).toBe(true)
 })
 
+test("initials skip a suffix and keep a letter with its accent mark", () => {
+  const { rerender } = render(<Menu user={{ name: "Martin Luther King Jr." }} />)
+  expect(document.querySelector("[data-slot=avatar-fallback]")?.textContent).toBe("MK")
+  rerender(<Menu user={{ name: "Henry Ford III" }} />)
+  expect(document.querySelector("[data-slot=avatar-fallback]")?.textContent).toBe("HF")
+  rerender(<Menu user={{ name: "Émile Zola" }} />)
+  expect(document.querySelector("[data-slot=avatar-fallback]")?.textContent).toBe("ÉZ")
+})
+
 test("the menu's header holds the name, email and role badge, and names the group of entries", async () => {
   render(<Menu />)
   const menu = await open()

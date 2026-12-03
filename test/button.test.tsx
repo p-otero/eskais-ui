@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test, vi } from "vitest"
 
-import { Button } from "@/components/ui/button"
+import { Button, ButtonLabel } from "@/components/ui/button"
 
 import { axeViolations } from "./axe"
 
@@ -147,7 +147,7 @@ test("the spinner takes the leading icon's place, so the width holds", () => {
   expect(spinner!.getAttribute("data-slot")).toBe("spinner")
   expect(spinner!.getAttribute("data-show")).toBe("pending")
   expect(icon).toBe(screen.getByTestId("icon"))
-  expect(button.className).toContain("data-pending:[&>[data-slot=spinner]+*]:hidden")
+  expect(button.className).toContain("data-pending:[&>[data-slot=spinner]:not([data-overlay])+*]:hidden")
   expect(container.querySelector("[data-slot=spinner]")?.hasAttribute("data-overlay")).toBe(false)
 })
 
@@ -237,4 +237,24 @@ test("wrap lets a text button shrink and wrap its label; icon buttons ignore it"
   expect(text.contains("whitespace-nowrap")).toBe(false)
   expect(text.contains("shrink-0")).toBe(false)
   expect(screen.getByRole("button", { name: "Close" }).classList.contains("whitespace-nowrap")).toBe(true)
+})
+
+test("ButtonLabel keeps every label in one cell, names the button with the shown one, and stays under a busy overlay", () => {
+  const { rerender } = render(
+    <Button>
+      <ButtonLabel alternatives={["Copied"]}>Copy</ButtonLabel>
+    </Button>,
+  )
+  const button = screen.getByRole("button", { name: "Copy" })
+  const label = button.querySelector("[data-slot=button-label]")!
+  expect(label.className).toContain("inline-grid")
+  const hidden = label.querySelector('[aria-hidden="true"]')!
+  expect(hidden.textContent).toBe("Copied")
+  expect(hidden.className).toContain("invisible")
+  rerender(
+    <Button loading>
+      <ButtonLabel alternatives={["Copied"]}>Copy</ButtonLabel>
+    </Button>,
+  )
+  expect(screen.getByRole("button", { name: "Copy" }).querySelector("[data-overlay]")).not.toBeNull()
 })

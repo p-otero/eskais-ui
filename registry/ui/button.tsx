@@ -7,11 +7,11 @@ import { Children, isValidElement, useRef, type ComponentProps, type ReactNode }
 import { ShortcutHint, useAriaKeyshortcuts, useShortcut } from "@/components/ui/shortcuts"
 import { Spinner } from "@/components/ui/spinner"
 import { ControlTooltip, type ControlTooltipOption } from "@/components/ui/tooltip"
-import { cnState } from "@/lib/utils"
+import { cn, cnState } from "@/lib/utils"
 import { assumeType } from "@/lib/narrow"
 
 const buttonVariants = cva(
-  "touch-target inline-flex shrink-0 not-data-pending:[&>[data-show=pending]]:hidden cursor-pointer items-center justify-center gap-inline rounded-control text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-disabled:not-data-pending:cursor-not-allowed data-disabled:not-data-pending:opacity-50 active:not-data-disabled:translate-y-px data-pending:relative data-pending:cursor-progress data-pending:[&>[data-slot=spinner]+*]:hidden data-pending:has-[>[data-slot=spinner][data-overlay]]:text-transparent! [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "touch-target inline-flex shrink-0 not-data-pending:[&>[data-show=pending]]:hidden cursor-pointer items-center justify-center gap-inline rounded-control text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-disabled:not-data-pending:cursor-not-allowed data-disabled:not-data-pending:opacity-50 active:not-data-disabled:translate-y-px data-pending:relative data-pending:cursor-progress data-pending:[&>[data-slot=spinner]:not([data-overlay])+*]:hidden data-pending:has-[>[data-slot=spinner][data-overlay]]:text-transparent! [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -197,5 +197,32 @@ function Button({
   )
 }
 
-export { Button, buttonVariants, withSpinner as withPendingSpinner }
-export type { ButtonLookProps, ButtonProps }
+type ButtonLabelProps = ComponentProps<"span"> & {
+  /** Every other label the button shows, like "Copied" beside "Copy": the button keeps the width of the longest. */
+  alternatives: readonly ReactNode[]
+}
+
+/**
+ * A label that changes (Copy and Copied, Locate and Locating) without resizing its button or moving what's beside it:
+ * the labels share one grid cell and the ones not shown keep their width, hidden.
+ */
+function ButtonLabel({ alternatives, className, children, ...props }: ButtonLabelProps) {
+  return (
+    <span data-slot="button-label" className={cn("inline-grid", className)} {...props}>
+      <span className="col-start-1 row-start-1">{children}</span>
+      {alternatives.map((alternative, index) => (
+        <span
+          // oxlint-disable-next-line react/no-array-index-key -- the labels are a fixed list in a fixed order
+          key={index}
+          aria-hidden="true"
+          className="invisible col-start-1 row-start-1"
+        >
+          {alternative}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+export { Button, ButtonLabel, buttonVariants, withSpinner as withPendingSpinner }
+export type { ButtonLabelProps, ButtonLookProps, ButtonProps }

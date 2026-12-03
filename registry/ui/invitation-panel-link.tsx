@@ -3,7 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react"
 import { useId } from "react"
 
-import { Button } from "@/components/ui/button"
+import { Button, ButtonLabel } from "@/components/ui/button"
 import type { InvitationPanelLabels, InvitationPanelText } from "@/components/ui/invitation-panel"
 import type { InvitationLinkState } from "@/components/ui/invitation-panel-primitive"
 import { RelativeTime } from "@/components/ui/relative-time"
@@ -68,7 +68,9 @@ function InvitationNewLink({
         {shown ? (
           <Button size="sm" onClick={(event) => onCopy(event.nativeEvent)}>
             {copied ? <CheckIcon /> : <CopyIcon />}
-            {copied ? text.copied : text.copy}
+            <ButtonLabel alternatives={[copied ? text.copy : text.copied]}>
+              {copied ? text.copied : text.copy}
+            </ButtonLabel>
           </Button>
         ) : null}
         {link.expired ? null : (
