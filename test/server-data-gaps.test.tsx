@@ -201,6 +201,8 @@ describe("retry rule", () => {
     expect(isTransientError(new HttpError(404))).toBe(false)
     expect(isTransientError(new Error("IPC channel closed"))).toBe(false)
     expect(isTransientError(new SyntaxError("Unexpected token"))).toBe(false)
+    expect(isTransientError({ status: 503, retryable: false })).toBe(false)
+    expect(isTransientError({ kind: "network", retryable: true })).toBe(true)
   })
 
   test("mutations never retry", () => {

@@ -22,10 +22,13 @@ function isClientError(error: unknown) {
 }
 
 /**
- * Whether a retry may succeed: a `status` of 408, 425, 429 or 5xx, or a `TypeError` without one, which is how `fetch`
- * reports a network failure. Any other error (a 4xx, a parse error, an IPC or domain error) fails the same way again.
+ * Whether a retry may succeed: an error's own `retryable` when it has one (App SDK's `ServiceError`), else a `status`
+ * of 408, 425, 429 or 5xx, or a `TypeError` without one, which is how `fetch` reports a network failure. Any other
+ * error (a 4xx, a parse error, an IPC or domain error) fails the same way again.
  */
 function isTransientError(error: unknown) {
+  const retryable = typeof error === "object" && error !== null && "retryable" in error ? error.retryable : undefined
+  if (typeof retryable === "boolean") return retryable
   const status = statusOf(error)
   if (status === undefined) return error instanceof TypeError
   return status === 408 || status === 425 || status === 429 || status >= 500
