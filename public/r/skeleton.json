@@ -2,7 +2,7 @@
   "$schema": "https://ui.shadcn.com/schema/registry-item.json",
   "name": "skeleton",
   "title": "Skeleton",
-  "description": "Presentational loading placeholder, hidden from assistive technology, that stops pulsing under reduced motion.",
+  "description": "Presentational loading placeholder, hidden from assistive technology, that stops pulsing under reduced motion. SkeletonLine stands in for a line of text: one line box high at the text size, so the text that replaces it keeps the row's height.",
   "dependencies": [
     "@ui-sdk/react@0.1.0-beta.12"
   ],
@@ -13,7 +13,7 @@
   "files": [
     {
       "path": "registry/ui/skeleton.tsx",
-      "content": "import { renderElement, type PartProps } from \"@ui-sdk/react/primitive\"\n\nimport { cn } from \"@/lib/utils\"\n\n// Spec: reduced motion stops the pulse outright; the theme's shortened durations would turn an infinite loop into\n// flicker.\nfunction Skeleton({ className, render, ...props }: PartProps<\"div\">) {\n  return renderElement(\n    \"div\",\n    {\n      \"data-slot\": \"skeleton\",\n      \"aria-hidden\": true,\n      className: cn(\"animate-pulse rounded-control bg-skeleton motion-reduce:animate-none\", className),\n      ...props,\n    },\n    render,\n  )\n}\n\nexport { Skeleton }\n",
+      "content": "import { renderElement, type PartProps } from \"@ui-sdk/react/primitive\"\n\nimport { cn } from \"@/lib/utils\"\n\n// Spec: reduced motion stops the pulse outright; the theme's shortened durations would turn an infinite loop into\n// flicker.\nconst pulse = \"animate-pulse rounded-control bg-skeleton motion-reduce:animate-none\"\n\nfunction Skeleton({ className, render, ...props }: PartProps<\"div\">) {\n  return renderElement(\n    \"div\",\n    {\n      \"data-slot\": \"skeleton\",\n      \"aria-hidden\": true,\n      className: cn(pulse, className),\n      ...props,\n    },\n    render,\n  )\n}\n\n/**\n * A line of text that hasn't arrived: one line box high at the text size it inherits (or a `text-*` class), so the text\n * that replaces it takes the same height. Give it the width of a typical line.\n */\nfunction SkeletonLine({ className, render, ...props }: PartProps<\"div\">) {\n  return renderElement(\n    \"div\",\n    {\n      \"data-slot\": \"skeleton-line\",\n      \"aria-hidden\": true,\n      className: cn(\"flex h-lh w-full items-center\", className),\n      ...props,\n      children: <div data-slot=\"skeleton\" className={cn(pulse, \"h-4/5 w-full\")} />,\n    },\n    render,\n  )\n}\n\nexport { Skeleton, SkeletonLine }\n",
       "type": "registry:ui"
     }
   ],

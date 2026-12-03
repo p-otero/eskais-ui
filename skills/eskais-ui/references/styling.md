@@ -53,6 +53,8 @@ On touch screens (`pointer: coarse`) buttons, toggles, tabs, segmented items, ch
 
 `narrow:` applies at 760px viewport width and below (`flex-row narrow:flex-col`). It is unrelated to compact density (`data-density="compact"`), which changes sizes at any width. Prefer container queries for components placed in panels of different widths.
 
+The page's viewport meta is `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">`: `viewport-fit=cover` gives `env(safe-area-inset-*)` its values, which the action bar, the mobile nav, dialogs and the auth page pad with, and `interactive-widget=resizes-content` shrinks the layout above the software keyboard. Never add `maximum-scale` or `user-scalable=no`: text fields already stay at 16px on a touch screen, so the browser doesn't zoom into them.
+
 `SidePanel narrow` decides where an inspector goes at that width: `"stack"` (default) keeps it in the page flow, full width, and wraps its flex parent so it lands below the list, hiding nothing and trapping no focus; `"overlay"` covers its positioned parent, for a panel that should show instead of the list (a tall scroller in a bounded column); `"sheet"` opens it as a modal bottom `Drawer` that takes focus and returns it to `returnFocus()` on close.
 
 ## Typography
