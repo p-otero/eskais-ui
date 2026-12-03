@@ -34,10 +34,10 @@ if (!dirArg) {
 
 const budgets = JSON.parse(await readFile(budgetFile, "utf8"))
 const measured = { keys: {}, layers: {}, vitals: {}, bundles: {} }
-const vitalsRuns = 3
+const vitalsRuns = 5
 const latencyRuns = 5
 const server = await serve(build)
-const browser = await launch()
+let browser = await launch()
 try {
   for (const label of Object.keys(budgets.keys).filter((name) => selected("labels", name))) {
     const definition = keyScenarios.find((entry) => labelOf(entry) === label)
@@ -64,6 +64,10 @@ try {
       await context.close()
     }
   }
+  // Perf: the loads right after the key presses ran slower in the same browser (an LCP 50% over its median once), so
+  // the cold loads get a browser of their own.
+  await browser.close()
+  browser = await launch()
   for (const id of Object.keys(budgets.vitals ?? {}).filter((name) => selected("vitals", name))) {
     const target = showcaseTargets.find((entry) => entry.id === id)
     if (!target) throw new Error(`budgets.json names an unknown vitals target: ${id}`)
@@ -74,7 +78,10 @@ try {
     }
     const { cls, lcp, inputShift } = summarize(runs)
     measured.vitals[id] = { cls, lcp, inputShift }
-    console.log(` CLS ${String(cls)}, after input ${String(inputShift)}, LCP ${String(lcp)} ms`)
+    const lcps = runs.map((run) => Math.round(run.lcp ?? Number.NaN))
+    console.log(
+      ` CLS ${String(cls)}, after input ${String(inputShift)}, LCP ${String(lcp)} ms (runs ${String(Math.min(...lcps))} to ${String(Math.max(...lcps))})`,
+    )
   }
 } finally {
   await browser.close()

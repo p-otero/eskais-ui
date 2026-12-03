@@ -34,7 +34,8 @@ machine and up to 2.2 on CI; it reads 1.7 every time now). A scenario whose forc
 measuring the rows a scroll brings in, declares its own `forcedSlack` (0.3 for the 10k list, ServerList,
 MasterDetail, the combobox and the board's Tab, whose counts varied by that much on one build). `test:browser` runs it on the showcase it has just built; CI runs it in the `perf` job.
 
-It also loads each showcase fixture under `vitals` in `budgets.json` cold three times on the slow 4G profile at 1×
+It also loads each showcase fixture under `vitals` in `budgets.json` cold five times on the slow 4G profile at 1×, in a
+browser of its own (loads right after the key presses ran slower in the same browser, one of them 50% over the median),
 and holds the median CLS at 0.01 or less and LCP under its budget, 15% over the value it was written with (LCP there
 is mostly the transfer, so it moves less between machines than render-bound times). The shell loads three ways: at 1280px, on a 390px phone (`shell-phone`), and with a compact theme and a collapsed sidebar saved (`shell-compact-collapsed`). A fixture with `interactions` (the shell opens its search with Ctrl/Cmd+K and closes it) also holds `inputShift`, the shifts within 500 ms of those presses, which CLS leaves out, at 0.01: opening an overlay mustn't move the page.
 
