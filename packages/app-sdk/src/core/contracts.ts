@@ -23,6 +23,11 @@ export type Query<F = Record<string, unknown>> = {
   sort: readonly SortSpec[]
   size: number
   position: PagePosition
+  /**
+   * Relations the screen shows (`customer`, `tags`), so a server that can embeds them in the page (a JOIN, Prisma's
+   * `include`, Mongo's `$lookup`). Services may ignore it: the rest is read in batches.
+   */
+  include?: readonly string[] | undefined
 }
 
 export type Page<T> = {
@@ -39,6 +44,10 @@ export type SourceCapabilities = {
   position: PagePositionKind
   total?: TotalKind
   maxPageSize?: number
+  /** The most ids one `getMany` takes (Firestore's `in` 30, DynamoDB's BatchGetItem 100); unlimited by default. */
+  batchSize?: number
+  /** Sorts by a related record's field (`sort=customer.name`), like a JOIN does; off by default. */
+  relationSort?: boolean
 }
 
 export type Version = string | number

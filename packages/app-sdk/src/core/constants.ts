@@ -76,6 +76,8 @@ export const FieldKind = {
   image: "image",
   markdown: "markdown",
   resource: "resource",
+  rows: "rows",
+  object: "object",
 } as const
 export type FieldKind = (typeof FieldKind)[keyof typeof FieldKind]
 
@@ -171,6 +173,22 @@ export type ResourceFormMode = (typeof ResourceFormMode)[keyof typeof ResourceFo
 
 export const ResourceDetailMode = { page: "page", drawer: "drawer" } as const
 export type ResourceDetailMode = (typeof ResourceDetailMode)[keyof typeof ResourceDetailMode]
+
+export const RelationKind = {
+  belongsTo: "belongsTo",
+  hasMany: "hasMany",
+  manyToMany: "manyToMany",
+  embeds: "embeds",
+} as const
+export type RelationKind = (typeof RelationKind)[keyof typeof RelationKind]
+
+/** What a relation shows when the session can't read its resource: the raw id, or nothing (the column hides). */
+export const RelationDenied = { showId: "show-id", hide: "hide" } as const
+export type RelationDenied = (typeof RelationDenied)[keyof typeof RelationDenied]
+
+/** Where a `hasMany` is edited: a tab of its own with a table and a path, or rows inside the form. */
+export const RowsMode = { tab: "tab", inline: "inline" } as const
+export type RowsMode = (typeof RowsMode)[keyof typeof RowsMode]
 
 /** How `ResourceCombobox` creates what's typed: straight from the text, or in a quick-create form. */
 export const CreateMode = { text: "text", form: "form" } as const

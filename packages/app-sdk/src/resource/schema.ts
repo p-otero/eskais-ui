@@ -98,7 +98,21 @@ function propertiesOf(node: Record<string, unknown>): SchemaProperty[] | undefin
 
 export function jsonSchemaProperties(jsonSchema: unknown): SchemaProperty[] | undefined {
   const node = unwrap(jsonSchema)
+  if (node && typeOf(node) === JsonType.array) {
+    const items = unwrap(node.items)
+    return items ? propertiesOf(items) : undefined
+  }
   return node ? propertiesOf(node) : undefined
+}
+
+/** Whether a Zod schema (or one with Standard JSON Schema) is a list: `z.array(line)`. */
+export function isListSchema(schema: unknown): boolean {
+  try {
+    const node = unwrap(zodJsonSchema(schema))
+    return node !== undefined && typeOf(node) === JsonType.array
+  } catch {
+    return false
+  }
 }
 
 function zodJsonSchema(schema: unknown): unknown {

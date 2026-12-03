@@ -105,6 +105,7 @@ export { HttpMethod, restService, type RestServiceOptions } from "./services/res
 export { fromPageSource, type PageSourceCrud } from "./services/from-page-source.ts"
 export {
   defineResource,
+  dependentsOf,
   searchKey,
   type AnyResource,
   type ColumnDef,
@@ -123,6 +124,8 @@ export {
   type ResourceOptions,
   type ResourceRoutes,
   type ResourceShortcuts,
+  type DefineResourceOptions,
+  type ResolvedRelation,
   type ToneName,
 } from "./resource/resource.ts"
 export {
@@ -206,3 +209,24 @@ export {
   type ImportRunOptions,
   type ImportSummary,
 } from "./import/import.ts"
+export {
+  belongsTo,
+  childChanges,
+  chunkIds,
+  embeds,
+  hasMany,
+  includeOf,
+  keyRelation,
+  manyToMany,
+  resolveRelations,
+  type BelongsTo,
+  type ChildChanges,
+  type Embeds,
+  type HasMany,
+  type ManyToMany,
+  type Relation,
+  type RelationContext,
+  type RelationRows,
+  type Relations,
+} from "./resource/relations.ts"
+export { isListSchema } from "./resource/schema.ts"
