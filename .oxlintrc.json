@@ -148,7 +148,13 @@
           }
         ],
         "eskais/no-inline-icons": "error",
-        "eskais/scroll-area": "error"
+        "eskais/scroll-area": "error",
+        "eskais/no-layout-transition": "error",
+        "eskais/viewport-units": "error",
+        "eskais/no-hover-font-weight": "error",
+        "eskais/skeleton-line-height": "error",
+        "eskais/image-size": "error",
+        "eskais/no-mount-gate": "error"
       }
     },
     {
@@ -164,10 +170,23 @@
       }
     },
     {
+      "files": ["registry/rules/**"],
+      "rules": {
+        "eskais/no-layout-transition": "off",
+        "eskais/viewport-units": "off"
+      }
+    },
+    {
       "files": ["apps/**"],
       "rules": {
         "eskais/no-inline-icons": "error",
-        "eskais/scroll-area": "error"
+        "eskais/scroll-area": "error",
+        "eskais/no-layout-transition": "error",
+        "eskais/viewport-units": "error",
+        "eskais/no-hover-font-weight": "error",
+        "eskais/skeleton-line-height": "error",
+        "eskais/image-size": "error",
+        "eskais/no-mount-gate": "error"
       }
     },
     {

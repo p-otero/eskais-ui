@@ -322,6 +322,7 @@ function CommandRows<Item extends CommandDataItem = CommandDataItem>({
 }: CommandRowsProps<Item>) {
   const highlight = use(HighlightContext)
   const { rows, anchor, virtual, ready } = useCommandRows<Item>(items, highlight, virtualize, estimateItemSize)
+  // oxlint-disable-next-line eskais/no-mount-gate -- one render after mount, in a layout effect before paint (the Workaround in useCommandRows)
   if (!ready) return null
   const command = (row: CommandRowData<Item>, at: number) => (
     <CommandRow key={row.key} row={row} at={at} measure={virtual.measureElement} render={children} />

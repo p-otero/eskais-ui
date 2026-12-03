@@ -145,8 +145,8 @@ function NavigationMenuIndicator({ className, ...props }: ComponentProps<typeof 
   return (
     <NavigationMenuIndicatorPrimitive
       className={cnState(
-        // oxlint-disable-next-line shadcn/no-arbitrary-values -- transitions only the properties that move; transition-all also eased every colour and shadow change
-        "pointer-events-none absolute bottom-(--active-item-bottom) left-(--active-item-left) h-0.5 w-(--active-item-width) rounded-full bg-primary opacity-0 transition-[left,bottom,width,opacity] duration-panel ease-standard data-visible:opacity-100 motion-reduce:transition-none",
+        // oxlint-disable-next-line shadcn/no-arbitrary-values, eskais/no-layout-transition -- moves by translate; the width follows the item, one absolute line with no children to lay out
+        "pointer-events-none absolute bottom-0 left-0 h-0.5 w-(--active-item-width) translate-x-(--active-item-left) -translate-y-(--active-item-bottom) rounded-full bg-primary opacity-0 transition-[translate,width,opacity] duration-panel ease-standard data-visible:opacity-100 motion-reduce:transition-none",
         className,
       )}
       {...props}

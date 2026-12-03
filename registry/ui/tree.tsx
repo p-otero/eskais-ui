@@ -185,6 +185,7 @@ function TreeGroup({ className, ...props }: ComponentProps<typeof TreeGroupPrimi
       className={cnState(
         [
           "relative flex flex-col overflow-hidden",
+          // oxlint-disable-next-line eskais/no-layout-transition -- a group opens to its height on a press, which moves the rows below by design
           "h-(--tree-group-height) transition-[height] duration-panel ease-standard data-ending-style:h-0 data-starting-style:h-0",
           "before:pointer-events-none before:absolute before:inset-y-0 before:w-px before:bg-border",
           "before:start-[calc(var(--item-padding-x)+(var(--tree-level,1)-1)*var(--tree-indent)+0.5rem-0.5px)]",
