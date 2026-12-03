@@ -43,8 +43,13 @@ type DataStateProps<T, E> = DataStateRootProps & {
   error?: E
   /** Whether successful data counts as empty. By default an empty array, `null` or `undefined` does. */
   isEmpty?: (data: T) => boolean
-  /** Replaces the default LoadingState. */
+  /**
+   * Replaces the default LoadingState: placeholder lines in a panel or a page, a spinner inline. Give it the content's
+   * size, so nothing below moves when the data arrives.
+   */
   loading?: ReactNode
+  /** Placeholder lines the default LoadingState shows: as many as the content usually has. Default 3. */
+  loadingRows?: number
   /** Keeps showing the data of the last success while `status` is pending again, marked busy. Default true. */
   keepPreviousData?: boolean
   /** A refetch in the background while `status` stays success, as some data libraries report it. */
@@ -73,6 +78,7 @@ function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
     error,
     isEmpty = defaultIsEmpty,
     loading,
+    loadingRows,
     keepPreviousData = true,
     fetching = false,
     size = "panel",
@@ -112,7 +118,14 @@ function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
       <ErrorState size={size} title={labels.errorTitle} message={messageOf(error)} />
     )
   } else if (status === "pending" && blank(shown)) {
-    content = loading ?? <LoadingState size={size} label={labels.loading} />
+    content = loading ?? (
+      <LoadingState
+        size={size}
+        label={labels.loading}
+        variant={size === "inline" ? "spinner" : "skeleton"}
+        rows={loadingRows}
+      />
+    )
   } else if (blank(shown)) {
     content = props.empty ?? (
       <Empty size={size}>

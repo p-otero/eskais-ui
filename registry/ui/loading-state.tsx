@@ -2,7 +2,7 @@ import { cva } from "class-variance-authority"
 import type { ComponentProps } from "react"
 
 import type { EmptySize } from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonLine } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
@@ -23,7 +23,7 @@ type LoadingStateProps = Omit<ComponentProps<"div">, "children"> & {
   /** Read by screen readers, never shown. */
   label: string
   variant?: "spinner" | "skeleton"
-  /** Placeholder lines, with `variant="skeleton"`. */
+  /** Placeholder lines, with `variant="skeleton"`: as many as the content usually has, so nothing below it moves. */
   rows?: number
   size?: EmptySize
 }
@@ -50,9 +50,9 @@ function LoadingState({
         <Spinner size={size === "inline" ? "md" : "lg"} className="text-muted-foreground" />
       ) : (
         Array.from({ length: rows }, (_, row) => (
-          <Skeleton
+          <SkeletonLine
             key={`row-${row}`}
-            className="h-4 w-full nth-of-type-[4n+2]:w-11/12 nth-of-type-[4n+3]:w-4/5 nth-of-type-[4n]:w-2/3"
+            className="text-body nth-of-type-[4n+2]:w-11/12 nth-of-type-[4n+3]:w-4/5 nth-of-type-[4n]:w-2/3"
           />
         ))
       )}
