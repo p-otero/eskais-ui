@@ -26,7 +26,11 @@ bun run perf --only=list-1k,table --cpu=1 --skip=held,overlays,mount,site,bundle
 20 presses caused, counted as the press's frame starts, so work a component defers past the paint never counts) and forced layouts per press in each listed scenario, the board's composited layers, and every
 registry item's gzip size. Counts are exact on any machine, except that forced layouts get 0.1 per press of slack and
 render counts above 20 get 5% (a virtualized list renders a few more rows when a scroll event lands a frame later);
-sizes get 5% of headroom when written. A scenario whose forced layouts move from run to run, like a virtualized list
+sizes get 5% of headroom when written. Each press waits for the transitions the one before started to end, followed
+by their `transitionrun` and `transitionend` events (asking the page for its animations would restyle it inside the
+trace): a press whose scroll event lands while a scrollbar still fades in restyles inside the scroll listeners, and how
+many presses landed in one depended on the machine's speed (Command's ↓ read 1.7 to 1.85 forced layouts per press on one
+machine and up to 2.2 on CI; it reads 1.7 every time now). A scenario whose forced layouts move from run to run, like a virtualized list
 measuring the rows a scroll brings in, declares its own `forcedSlack` (0.3 for the 10k list, ServerList,
 MasterDetail, the combobox and the board's Tab, whose counts varied by that much on one build). `test:browser` runs it on the showcase it has just built; CI runs it in the `perf` job.
 
