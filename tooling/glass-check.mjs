@@ -1,5 +1,5 @@
 /* oxlint-disable no-await-in-loop -- each theme and mode is set, measured and reset on one page in turn */
-import { setAppearance, withShowcase } from "./showcase-browser.mjs"
+import { setAppearance, withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const scale = 2
@@ -230,8 +230,8 @@ async function checkFloatingNav(page, cdp) {
   }
 }
 
-await withShowcase(async (page) => {
-  await page.goto(`${page.url()}?demo=liquid-glass`)
+await withShowcaseDemo(async (page) => {
+  await page.goto(new URL("/?demo=liquid-glass", page.url()).href)
   await page.locator("#root > *").first().waitFor({ state: "attached" })
   await page.evaluate(() => document.fonts.ready)
   const cdp = await page.context().newCDPSession(page)

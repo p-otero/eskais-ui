@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const frameP95BudgetMs = 12
 const readingTaskBudgetMs = 120
@@ -131,7 +131,7 @@ async function drawsIn(page, { setup, csp } = {}) {
 const photoShown = (page) =>
   page.locator('[data-slot="live-sky-scene"][data-background="photo"]').first().waitFor({ timeout: 60_000 })
 
-await withShowcase(
+await withShowcaseDemo(
   async (page) => {
     const requests = []
     await page.route(

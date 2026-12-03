@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 
-import { rendered, withShowcase } from "./showcase-browser.mjs"
+import { rendered, withShowcaseDemo } from "./showcase-browser.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -359,7 +359,7 @@ async function checkWide(page) {
   await page.emulateMedia({ reducedMotion: "no-preference" })
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   const browser = page.context().browser()
   for (const phone of phones) {
     const context = await browser.newContext({

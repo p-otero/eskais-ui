@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const args = process.argv.slice(2)
 const ci = args.includes("--ci")
@@ -97,7 +97,7 @@ function streamFrames(page) {
 
 async function run(rate) {
   let result
-  await withShowcase(async (page) => {
+  await withShowcaseDemo(async (page) => {
     const cdp = await page.context().newCDPSession(page)
     const url = new URL(page.url())
     await page.goto(`${url.origin}/?demo=log-bench&max=10000`)

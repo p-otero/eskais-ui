@@ -4,7 +4,7 @@ import { join, resolve } from "node:path"
 
 import { webkit } from "playwright"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const arg = (name) => process.argv.find((value) => value.startsWith(`--${name}=`))?.slice(name.length + 3)
@@ -641,7 +641,7 @@ function printMatrix() {
     writeFileSync(resolve(arg("report")), JSON.stringify({ engine, models: [...models], report }, null, 2))
 }
 
-await withShowcase(async (chromePage) => {
+await withShowcaseDemo(async (chromePage) => {
   const origin = new URL(chromePage.url()).origin
   if (engine.startsWith("webkit")) {
     const browser = await webkitEngine().launch()

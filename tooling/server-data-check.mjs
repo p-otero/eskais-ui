@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 const flag = process.argv.indexOf("--screenshots")
@@ -138,7 +138,7 @@ async function checkListInScrollArea(page) {
   check("ServerList in a ScrollArea: Eskais draws the scrollbar", hidden.native === "none" && hidden.drawn !== "none")
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await checkListInScrollArea(page)
   for (const { ui, hash } of uis) {
     for (const width of widths) {

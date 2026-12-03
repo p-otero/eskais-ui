@@ -2,7 +2,7 @@
 import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -288,7 +288,7 @@ async function untilReady(page, label, errors = [], timeout = 60_000) {
   }
 }
 
-await withShowcase(
+await withShowcaseDemo(
   async (page) => {
     await page.addInitScript(countDraws)
 

@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
 import { mapRegionBox } from "../registry/lib/image-scan-geometry.ts"
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -197,7 +197,7 @@ async function screenshotStates(page, label) {
   }
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   for (const width of widths) {
     for (const mode of ["light", "dark"]) {
       const label = `${String(width)} px ${mode}`

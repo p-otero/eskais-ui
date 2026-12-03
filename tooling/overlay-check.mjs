@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -48,7 +48,7 @@ async function pressWhileClosing(page, { open, name, close, known }) {
   check(`${name}: a press while it closes reaches the page`, reached, `count ${before} -> ${after}`)
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await page.goto(`${new URL(page.url()).origin}/?demo=overlay-check`)
   await page.getByTestId("counter").waitFor()
   await page.addStyleTag({

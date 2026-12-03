@@ -1,5 +1,5 @@
 /* oxlint-disable no-await-in-loop -- each pointer move waits for the frame the one before painted */
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const moveToFrameP95Ms = 16
 
@@ -564,7 +564,7 @@ async function vinyl(page) {
   console.log("vinyl-scrubber: ok")
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   const client = await page.context().newCDPSession(page)
   await client.send("Performance.enable")
   await sunArc(page, client)

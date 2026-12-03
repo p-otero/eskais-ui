@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const cpuFlag = process.argv.find((arg) => arg.startsWith("--cpu="))
 const rates = cpuFlag ? cpuFlag.slice("--cpu=".length).split(",").map(Number) : [1]
@@ -95,7 +95,7 @@ async function scrollFrames(page, step) {
 
 async function run(scenario, rate) {
   let result
-  await withShowcase(async (page) => {
+  await withShowcaseDemo(async (page) => {
     const cdp = await page.context().newCDPSession(page)
     await cdp.send("Emulation.setCPUThrottlingRate", { rate })
     const url = new URL(page.url())
