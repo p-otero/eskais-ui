@@ -38,6 +38,8 @@ is mostly the transfer, so it moves less between machines than render-bound time
 - A new registry item or scenario: `bun run perf:ci --update` writes today's values; commit them.
 - A change that lowers a count: run `--update` too, so the budget holds the gain.
 
+On a pull request CI passes `--select={"labels":[…],"layers":[…],"vitals":[…],"bundles":[…]}`: only the scenarios whose fixture reaches a changed file and the gzip size of the affected items (`tooling/ci/README.md`). A change under `tooling/perf/` measures everything, and `--update` refuses a selection.
+
 A scenario can also set `paintP95`, a ceiling in ms on key to next paint (PrismPicker sets 24). CI's runner has no
 GPU, so Chrome composites there in software and a canvas, filter or blend that a GPU makes cheap can cost a frame
 more. `PERF_SOFTWARE=1 bun run perf:ci` (`--disable-gpu`) reproduces it locally; `PERF_SOFTWARE=swiftshader` emulates
