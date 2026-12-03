@@ -45,7 +45,7 @@ function ProposalsSection() {
           <ProposalActions taskId={proposal.id} mode="live" onApprove={approve} onReject={reject} />
         ) : (
           <Button size="sm" variant="outline" onClick={() => setDecision(undefined)}>
-            Bring the proposal back
+            Restore proposal
           </Button>
         )}
         <AgentTaskProposalsRoot

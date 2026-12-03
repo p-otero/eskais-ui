@@ -35,6 +35,7 @@
       { "allow": ["max-h-[calc(100%-2rem)]", "w-[calc(100%-2rem)]"], "mergeFunctions": ["cnState"] }
     ],
     "shadcn/require-static-classes": ["error", { "mergeFunctions": ["cnState"] }],
+    "shadcn/no-unknown-classes": ["error", { "mergeFunctions": ["cnState"] }],
     "shadcn/no-restyle": ["error", { "allow": ["layout"], "mergeFunctions": ["cnState"] }],
     "eskais/icon-button-needs-label": "error",
     "eskais/scroll-area": "warn",
@@ -45,6 +46,9 @@
     "eskais/skeleton-line-height": "warn",
     "eskais/image-size": "warn",
     "eskais/no-mount-gate": "warn",
+    "eskais/theme-utilities": "error",
+    "eskais/action-label": "warn",
+    "eskais/action-order": "warn",
     "jsx-a11y/no-redundant-roles": "warn",
     "p-otero/no-callback-prop-in-effect-deps": "warn",
     "p-otero/no-latest-ref-effect": "warn",

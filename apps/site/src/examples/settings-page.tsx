@@ -67,7 +67,7 @@ export default function SettingsPageDemo() {
         </SettingsRow>
         <SettingsRow field={false} label="Other sessions" description="3 browsers and 1 phone are signed in.">
           <Button variant="outline" onClick={() => wait(800)}>
-            Sign out other sessions
+            Sign out all
           </Button>
         </SettingsRow>
       </SettingsSection>

@@ -80,7 +80,7 @@ function SignIn({ onFlow }: { onFlow: (flow: Flow) => void }) {
       }
       secondary={
         <Button variant="link" onClick={() => onFlow("recover")}>
-          Lost your passkey? Recover your account
+          Recover account
         </Button>
       }
       footer={footer}
@@ -157,7 +157,7 @@ function Recover({ onFlow }: { onFlow: (flow: Flow) => void }) {
       }
       secondary={
         <Button variant="link" onClick={() => onFlow("sign-in")}>
-          Back to sign in
+          Sign in instead
         </Button>
       }
       footer={footer}

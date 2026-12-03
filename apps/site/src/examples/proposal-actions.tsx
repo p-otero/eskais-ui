@@ -29,7 +29,7 @@ export default function ProposalActionsDemo() {
         />
       ) : (
         <Button size="sm" variant="outline" onClick={() => setDecision(undefined)}>
-          Bring the proposal back
+          Restore proposal
         </Button>
       )}
     </div>

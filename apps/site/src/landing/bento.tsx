@@ -157,7 +157,7 @@ function AgentCard() {
         </div>
       </div>
       <Button variant="outline" onClick={runAgent} pendingAnnouncement="The agent is working">
-        Let the agent do it
+        Run agent
       </Button>
       <ol aria-label="Agent steps" aria-live="polite" className="flex flex-col gap-inline text-body-sm">
         {steps.length === 0 && <li className="text-muted-foreground">The agent's steps show up here.</li>}

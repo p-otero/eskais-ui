@@ -31,7 +31,7 @@ export default function ActivityLogDemo() {
           </Field>
         ))}
         <Button variant="outline" className="self-start" onClick={askAgent}>
-          Let the agent turn two on
+          Ask the agent
         </Button>
       </div>
       <div className="flex max-h-80 min-h-0 flex-col rounded-surface border border-border bg-card px-inset-item py-inset-item">

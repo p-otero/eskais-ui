@@ -156,7 +156,7 @@ function AgentWorkspace() {
       <div id="agent-workspace-board" className="flex min-w-0 flex-col gap-items">
         <div className="flex flex-wrap items-center gap-items">
           <Button variant="outline" onClick={agentTurn}>
-            Let the agent work
+            Run agent
           </Button>
           <Field>
             <Switch />

@@ -1,4 +1,6 @@
 import {
+  actionLabel,
+  actionOrder,
   iconButtonNeedsLabel,
   imageSize,
   noHoverFontWeight,
@@ -7,6 +9,7 @@ import {
   noMountGate,
   scrollArea,
   skeletonLineHeight,
+  themeUtilities,
   viewportUnits,
 } from "../../registry/rules/eskais-oxlint-plugin.js"
 import commentTags from "./comment-tags.js"
@@ -14,6 +17,8 @@ import commentTags from "./comment-tags.js"
 export default {
   meta: { name: "eskais" },
   rules: {
+    "action-label": actionLabel,
+    "action-order": actionOrder,
     "comment-tags": commentTags,
     "icon-button-needs-label": iconButtonNeedsLabel,
     "image-size": imageSize,
@@ -24,5 +29,6 @@ export default {
     "scroll-area": scrollArea,
     "skeleton-line-height": skeletonLineHeight,
     "viewport-units": viewportUnits,
+    "theme-utilities": themeUtilities,
   },
 }
