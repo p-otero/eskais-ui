@@ -49,6 +49,8 @@ function makeCanvas(slot: string) {
   return canvas
 }
 
+const layerBitmaps = ({ image, sky, windows }: PhotoLayers) => (windows ? [image, sky, windows] : [image, sky])
+
 function workerLink(
   canvas: HTMLCanvasElement,
   palette: SkyPalette,
@@ -84,7 +86,10 @@ function workerLink(
   return {
     setView: (view) => send({ type: "view", view }),
     update: (input) => send({ type: "update", input }),
-    setPhoto: (id, layers) => send({ type: "photo", id, layers }),
+    // Perf: cloning a photo's bitmaps copies every pixel on the main thread (and reads a GPU-backed one back first),
+    // which held the page for over 100 ms on a slow device. Once the worker draws, the layers are its alone; before
+    // that it may still fail and leave the page to draw them, so they're cloned.
+    setPhoto: (id, layers) => send({ type: "photo", id, layers }, ready && layers ? layerBitmaps(layers) : []),
     noteInput: () => send({ type: "input" }),
     dispose: () => worker.terminate(),
   }
