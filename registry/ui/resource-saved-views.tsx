@@ -1,6 +1,6 @@
 "use client"
 
-import type { View, ViewSnapshot } from "@eskais/app-sdk"
+import type { SavedView, View, ViewSnapshot } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { MoreHorizontalIcon } from "lucide-react"
@@ -57,7 +57,7 @@ type ResourceSavedViewsProps<T, Id, F> = {
  */
 function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProps<T, Id, F>) {
   const { labels, session } = useDataLayer()
-  const [dialog, setDialog] = useState<ViewDialog | null>(null)
+  const [dialog, setDialog] = useState<{ kind: ViewDialog; view: SavedView<F> } | null>(null)
   const context = () => ({ signal: new AbortController().signal, session })
   const other = view.resource.label(2)
   const currentId = snapshot.state.view
@@ -78,8 +78,8 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
   ]
   const select = (value: string) => {
     if (!saved) return
-    if (value === renameValue) setDialog(ViewDialog.rename)
-    else if (value === removeValue) setDialog(ViewDialog.remove)
+    if (value === renameValue) setDialog({ kind: ViewDialog.rename, view: saved })
+    else if (value === removeValue) setDialog({ kind: ViewDialog.remove, view: saved })
     else if (value === defaultValue)
       view.views.setDefault(saved.isDefault === true ? undefined : saved.id, context()).catch(fail)
   }
@@ -139,36 +139,44 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <FormDialog
-            key={saved.id}
-            schema={nameSchema(labels.viewName)}
-            defaultValues={{ name: saved.label }}
-            title={labels.renameView}
-            open={dialog === ViewDialog.rename}
-            onOpenChange={(open) => setDialog(open ? ViewDialog.rename : null)}
-            submitLabel={labels.save}
-            cancelLabel={labels.cancel}
-            onSubmit={async ({ name }) => {
-              await view.views.rename(saved.id, name, context())
-            }}
-          >
-            <FormField name="name" label={labels.viewName}>
-              <Input autoComplete="off" />
-            </FormField>
-          </FormDialog>
-          <ConfirmDialog
-            tone="destructive"
-            agentConfirm={labels.removeView(saved.label)}
-            title={labels.confirmRemoveView(saved.label)}
-            confirmLabel={labels.remove}
-            labels={{ cancel: labels.cancel }}
-            open={dialog === ViewDialog.remove}
-            onOpenChange={(open) => setDialog(open ? ViewDialog.remove : null)}
-            onConfirm={async () => {
-              await view.views.remove(saved.id, context())
-            }}
-          />
         </>
+      ) : null}
+      {dialog?.kind === ViewDialog.rename ? (
+        <FormDialog
+          key={dialog.view.id}
+          schema={nameSchema(labels.viewName)}
+          defaultValues={{ name: dialog.view.label }}
+          title={labels.renameView}
+          open
+          onOpenChange={(open) => {
+            if (!open) setDialog(null)
+          }}
+          submitLabel={labels.save}
+          cancelLabel={labels.cancel}
+          onSubmit={async ({ name }) => {
+            await view.views.rename(dialog.view.id, name, context())
+          }}
+        >
+          <FormField name="name" label={labels.viewName}>
+            <Input autoComplete="off" />
+          </FormField>
+        </FormDialog>
+      ) : null}
+      {dialog?.kind === ViewDialog.remove ? (
+        <ConfirmDialog
+          tone="destructive"
+          agentConfirm={labels.removeView(dialog.view.label)}
+          title={labels.confirmRemoveView(dialog.view.label)}
+          confirmLabel={labels.remove}
+          labels={{ cancel: labels.cancel }}
+          open
+          onOpenChange={(open) => {
+            if (!open) setDialog(null)
+          }}
+          onConfirm={async () => {
+            await view.views.remove(dialog.view.id, context())
+          }}
+        />
       ) : null}
     </div>
   )

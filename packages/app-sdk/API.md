@@ -129,6 +129,7 @@ export type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErr
 | `ResourceFormMode`   | `inline`, `dialog`, `drawer`, `page`                                                                                                                                                                     |
 | `ResourceDetailMode` | `page`, `drawer`                                                                                                                                                                                         |
 | `FormLayout`         | `stack`, `grid`                                                                                                                                                                                          |
+| `CreateMode`         | `text`, `form` (cómo crea `ResourceCombobox` lo que se escribe)                                                                                                                                          |
 | `ReadAll`            | `all` (para `FeedService.markRead`)                                                                                                                                                                      |
 
 `Tone` ya existe en `@/lib/tone` y se usa igual (`Tone.success`).
@@ -271,6 +272,13 @@ type Refusal = { allowed: false; reason: string } // el motivo llega a la person
 | `createSession({ user, can, subscribe })` | Genérico    | Para auth propia: tú das el usuario y la función `can`                                                                                                             |
 
 Los nombres exactos de las APIs de cada librería se verificarán al implementarlo; esta tabla describe la correspondencia, no firmas definitivas.
+
+**Better Auth, tal como está construido.** Sin dependencia: los tipos son estructurales.
+
+- `betterAuthSession(data, options)` recibe el `data` de `authClient.useSession()` o lo que devuelve `auth.api.getSession({ headers })`; `useBetterAuthSession(authClient.useSession(), options)` lo memoriza en React.
+- `betterAuthStoreSession(store, options)` lee el store del cliente sin React (`authClient.useSession` de `better-auth/client`) y avisa con `subscribe` al entrar, salir o cambiar de organización.
+- `betterAuthServerSession(auth, headers, options)` en el servidor.
+- `can(action, { resource })` pregunta a los roles de la persona (`user.role` del plugin admin por defecto, o `role` para el miembro de la organización) con el control de acceso de Better Auth: `roles` (los de `ac.newRole`, cuyo `authorize` da el motivo) o `checkRolePermission`. `customers.block` pide `{ customers: ["block"] }` y `create` sobre clientes `{ customers: ["create"] }`.
 
 ```ts
 const session = fromCasl(ability, { user: currentUser })
@@ -441,13 +449,13 @@ live.subscribe({ resource: "orders" }, (event) => {
 
 ### 2.9 Adaptadores incluidos
 
-| Adaptador                          | Para                                                                                                                                                                                                                       |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `restService(base, options)`       | REST genérico: `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST`, `PATCH`/`PUT`, `DELETE`. Paginación por página, offset o cursor; nombres de parámetros configurables; reutiliza `page-source-rest` y `page-source-cursor` |
-| `springService(base, options)`     | Spring Data `Page`/`Slice`, `filter=` de spring-filter, `ProblemDetail` y errores de validación de Spring; reutiliza `page-source-spring`                                                                                  |
-| `memoryService(resource, options)` | En memoria, con datos generados desde el esquema (ver 3.12)                                                                                                                                                                |
-| `fromEffect(effects, runtime)`     | Implementa el contrato con programas de Effect; el error tipado de Effect se convierte en `ServiceError`                                                                                                                   |
-| `fromPageSource(source, crud)`     | Convierte una `PageSource` existente en un `ResourceService`, añadiendo `get`, `create`…                                                                                                                                   |
+| Adaptador                          | Para                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `restService(base, options)`       | REST genérico: `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST`, `PATCH`/`PUT`, `DELETE`. Paginación por página, offset o cursor; nombres de parámetros configurables; reutiliza `page-source-rest` y `page-source-cursor`                                                                                                                                                                                          |
+| `springService(base, options)`     | Spring Data `Pageable` (`page` desde 0, `size`, `sort=campo,asc` repetido), `Page`, `PagedModel` (`page: {…}`) y `Slice` (`slice: true`); el filtro como parámetros del data binder (`springParams`) o `filter=` de spring-filter (`springFilter: true`); `ProblemDetail` y errores de Bean Validation con sus campos. Está construido sobre `restService`, porque el núcleo no puede importar `page-source-spring` |
+| `memoryService(resource, options)` | En memoria, con datos generados desde el esquema (ver 3.12)                                                                                                                                                                                                                                                                                                                                                         |
+| `fromEffect(effects, runtime)`     | Implementa el contrato con programas de Effect; el error tipado de Effect se convierte en `ServiceError`                                                                                                                                                                                                                                                                                                            |
+| `fromPageSource(source, crud)`     | Convierte una `PageSource` existente en un `ResourceService`, añadiendo `get`, `create`…                                                                                                                                                                                                                                                                                                                            |
 
 ---
 
@@ -497,6 +505,7 @@ Se invoca dos veces (`defineResource<T>()({ … })`) para poder dar `T` a mano e
 | `audit`                        | `{ createdAt?; createdBy?; updatedAt?; updatedBy? }` (claves de `T`)                    | —                                            | Columnas de auditoría, ocultas por defecto, y el pie de `ResourceDetail`                                                                                                                                                                                           |
 | `search`                       | `false` o `{ to?: (row) => string }`                                                    | `{}`                                         | Aporta un `SearchProvider` a `NavCommand`                                                                                                                                                                                                                          |
 | `exportLimit`                  | `number`                                                                                | 10 000                                       | Máximo de filas que se exportan en el cliente (§8, decisión 7)                                                                                                                                                                                                     |
+| `shortcuts`                    | `{ list?: string; create?: string }`                                                    | —                                            | `list` lo toma `navItem` (`"g c"`); `create` pulsa "Nuevo" en su `ResourcePage` (`"n"`)                                                                                                                                                                            |
 | `labels`                       | `ResourceLabels`                                                                        | —                                            | Textos accesibles y de interfaz que se pueden sobrescribir (ver §6.3)                                                                                                                                                                                              |
 
 ```ts
@@ -517,6 +526,7 @@ type FieldDef<T> = {
   label?: string; description?: string; placeholder?: string
   as?: FieldKind
   resource?: () => Resource<any, any>             // FieldKind.resource → ResourceCombobox (función: permite ciclos)
+  create?: boolean | CreateMode                   // FieldKind.resource: crear lo que se escribe (CreateMode.text o .form)
   multiple?: boolean
   options?: readonly { value: string; label: string }[] | (() => Promise<…>)
   readOnly?: boolean | ((row: T | undefined) => boolean)
@@ -721,19 +731,20 @@ Dónde se guarda:
 **Qué da:**
 
 - el estado tipado con URL compartible;
-- la barra de vistas: guardar, renombrar, compartir y marcar por defecto;
+- la barra de vistas: guardar, guardar cambios, renombrar, borrar y marcar por defecto. La vista aplicada queda en `?view=` (estado de la vista, §8, decisión 5) aunque el estado cambie, y `views.modified()` dice si se ha movido de ella: la barra muestra "Modificada". La vista por defecto se aplica al abrir la lista sin estado propio;
 - el selector de columnas, que se recuerda en `PreferencesStore`;
 - la selección entre páginas.
 
 **Acciones para agentes:**
 
-| Acción                                          | Rechazo                                                                 |
-| ----------------------------------------------- | ----------------------------------------------------------------------- |
-| `filter`                                        | campo desconocido: `` `filter` isn't available: no filter named "x". `` |
-| `search`, `sort`, `page`                        | página fuera de rango: `` `page` isn't available: there are 4 pages. `` |
-| `applyView`                                     |                                                                         |
-| `saveView`                                      |                                                                         |
-| `select`, `selectAllMatching`, `clearSelection` |                                                                         |
+| Acción                                                   | Rechazo                                                                        |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `filter`                                                 | campo desconocido: `` `filter` isn't available: no filter named "x". ``        |
+| `search`, `sort`, `page`                                 | página fuera de rango: `` `page` isn't available: there are 4 pages. ``        |
+| `applyView`                                              |                                                                                |
+| `saveView`, `updateView`, `renameView`, `setDefaultView` | un preset: `` `renameView` isn't available: "es" is a preset from the code. `` |
+| `removeView` (grupo aparte, con `data-agent-confirm`)    | vista desconocida: `` `removeView` isn't available: no view named "x". ``      |
+| `select`, `selectAllMatching`, `clearSelection`          |                                                                                |
 
 ```ts
 const customersView = defineView(customers, {
@@ -848,6 +859,12 @@ function defineImport<T>(
 
 **Agentes:** `import` con `{ rows }`. Con errores de validación, lanza con el número de filas inválidas y las tres primeras.
 
+**Tal como está construido (fase 1).**
+
+- Solo CSV (`parseCsv`: comillas, saltos de línea en celdas, BOM, y coma, punto y coma o tabulador). `FileFormat.xlsx` se rechaza con el motivo (`checkFormat`): leerlo pide una dependencia pesada y queda para cuando haya `JobService`.
+- `defineImport(resource, options)` devuelve un controlador sin interfaz: `read`, `match`, `recordsOf`, `check`, `run` (lotes de `chunk`, progreso, cancelación con el `signal`, resumen con creadas, actualizadas, fallidas y si se detuvo) y `errorsCsv`. `options.fields` limita los campos importables.
+- La interfaz es `ResourceImport` (item `resource-import`), no `ImportDialog`, con el prefijo `Resource…` de los bloques; `ResourcePage importer` la pone en la cabecera. Los pasos son los cuatro de arriba; la tarea corre en el navegador, sin `JobService`.
+
 ### 3.8 `defineShortcuts`
 
 ```ts
@@ -857,6 +874,8 @@ function defineShortcuts(
 ```
 
 Las acciones (`shortcut`) y los elementos de navegación (`shortcut: "g c"`) se registran solos.
+
+**Tal como está construido (fase 1).** `defineShortcuts` no existe todavía: las páginas (`NavItem.shortcut`, `ResourceOptions.shortcuts`) y las acciones (`shortcut`) registran los suyos solos, sobre `shortcuts` y `ShortcutsDialog` del registry (que ya da la ventana de ayuda con `?`). `appShortcuts` (`createShortcutRegistry`, `shortcutConflicts`, `normalizeShortcut`) los lleva y avisa en la consola, fuera de producción, cuando dos dueños comparten una tecla donde los dos pueden ejecutarse. Corren mientras su pantalla está montada.
 
 **Qué da:**
 
@@ -1138,7 +1157,12 @@ type ResourceFormProps<T> = {
 <ResourceCombobox resource={tags} multiple value={tagIds} onValueChange={setTagIds} filter={{ active: true }} create />
 ```
 
-Busca en el servidor y muestra `title` y `description`. Carga lo elegido con `getMany` aunque no esté en la página. Con `create`, ofrece "Crear «x»" abriendo un `ResourceForm` en un diálogo.
+Busca en el servidor y muestra `title` y `description`. Carga lo elegido con `getMany` aunque no esté en la página. Con `create`, ofrece "Crear «x»" (el `ComboboxCreate` de UI SDK) si la sesión puede crear:
+
+- `create` o `CreateMode.text` (por defecto) crea al momento con el texto en el `titleField` del recurso (la prop `createValues` lo cambia), validado con su esquema; el error sale bajo la opción.
+- `CreateMode.form` abre un `ResourceForm` de alta rápida en un diálogo con el texto ya puesto. Lo da `ResourceForm` a sus campos, o `ResourceQuickCreate` fuera de un formulario; el diálogo nunca queda dentro del `<form>` de fuera.
+
+Después elige el registro nuevo. Los agentes crean con el grupo "Quick create country": `create({ text } | { values })`.
 
 ### 4.6 `ResourceDetail`
 
@@ -1504,6 +1528,8 @@ Todo se puede sobrescribir en `fields` y `columns`.
 La API es la de este documento en las dos fases: la segunda **añade** piezas, sin cambiar las de la primera.
 
 ### Fase 1
+
+Construido además en la fase 1: `springService`, `betterAuthSession`, la barra de vistas guardadas, grupos plegables en la navegación, atajos registrados, crear desde el combobox, importar CSV (`defineImport`, `ResourceImport`) y todos los `FieldKind` en formularios, tablas y fichas.
 
 - Núcleo:
   - constantes (§2.0), `CallContext`;

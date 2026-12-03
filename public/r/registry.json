@@ -2725,7 +2725,8 @@
           "path": "registry/ui/combobox.tsx",
           "type": "registry:ui"
         }
-      ]
+      ],
+      "docs": "`ComboboxCreate` is the styled create option: it shows while the query matches no label, and `onCreate` saves it."
     },
     {
       "name": "autocomplete",
@@ -9090,7 +9091,7 @@
       "type": "registry:ui",
       "title": "Server Combobox",
       "description": "A Combobox whose options come from a PageSource, searched on the server as you type: requests wait for typing to pause and are aborted when replaced, the next page loads at the end of the list, and the server's order is kept. With multiple, choices show as chips.",
-      "docs": "`<ServerCombobox source getLabel value onValueChange />` inside a `Field` with a `FieldLabel`. The source's filter gets the typed text as `q`; `getValue` picks what an option stores (the source's `getId` by default). It runs on UI SDK's `useAsyncOptions` with `filter={false}`: `debounce` (250 ms) before a search, the previous options kept while the next load, the request it replaces aborted, and `pageSize` (20) more whenever scrolling or the arrow keys reach the last option, by page number or cursor. `multiple` keeps an array and shows each choice as a chip with a remove button named \"Remove {label}\"; `valueLabels` names values chosen before their options load, such as ids read from the URL. A hidden status announces loading, errors and the count; `labels` translates it and the control names. Agents choose an option by its label. The count follows `<html lang>` through `useLocale`; `locale` overrides it.",
+      "docs": "`<ServerCombobox source getLabel value onValueChange />` inside a `Field` with a `FieldLabel`. The source's filter gets the typed text as `q`; `getValue` picks what an option stores (the source's `getId` by default). It runs on UI SDK's `useAsyncOptions` with `filter={false}`: `debounce` (250 ms) before a search, the previous options kept while the next load, the request it replaces aborted, and `pageSize` (20) more whenever scrolling or the arrow keys reach the last option, by page number or cursor. `multiple` keeps an array and shows each choice as a chip with a remove button named \"Remove {label}\"; `valueLabels` names values chosen before their options load, such as ids read from the URL. A hidden status announces loading, errors and the count; `labels` translates it and the control names. Agents choose an option by its label. The count follows `<html lang>` through `useLocale`; `locale` overrides it. `create={{ onCreate }}` adds UI SDK's create option while the typed text matches no label: `onCreate(query)` saves it (a promise marks the option pending) and chooses the new value; a rejection shows its message under the option. `labels.create` and `labels.creating` name it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -9102,7 +9103,8 @@
         "@eskais/theme",
         "@eskais/combobox",
         "@eskais/page-source",
-        "@eskais/locale"
+        "@eskais/locale",
+        "@eskais/spinner"
       ],
       "files": [
         {
@@ -10333,7 +10335,8 @@
         "@eskais/scroll-area",
         "@eskais/sidebar",
         "@eskais/skip-link",
-        "@eskais/topbar"
+        "@eskais/topbar",
+        "@eskais/shortcuts"
       ],
       "files": [
         {
@@ -10361,7 +10364,7 @@
           "type": "registry:ui"
         }
       ],
-      "docs": "`<Shell routes={routes} groups={[{ id: \"main\", label: \"Workspace\" }, { id: \"legacy\", label: \"Legacy\", tone: \"muted\" }]} currentHref={pathname} onNavigate={(href) => router.push(href)} brand={<Logo />} actions={<UserMenu />} storageKey=\"app-sidebar\">{page}</Shell>`, with `routes` of `{ id, label, href, icon?, group?, mobile?, placements?, keywords?, badge? }` (extend the type with your own fields: `onNavigate` gets your route back). `currentHref` is an href or a matcher `(href) => pathname.startsWith(href)` (the longest match wins); it sets `aria-current=\"page\"` and the primary fill in the sidebar, the bottom bar and the palette. Without `onNavigate` routes are plain links that fast links follow on press, and `#/route` hrefs work with a hash router. Routes flagged `mobile: true` (up to four) fill the bottom bar on narrow screens and More opens the rest; `mobile: { order: 1 }` orders the bar apart from the sidebar (by `order`, then list position; `true` is order 0); `placements` (`\"sidebar\"`, `\"mobile\"`, `\"more\"`, `\"palette\"`, all by default) limits where a route shows, and decides over `mobile`: without `\"mobile\"` it stays out of the bar, and listing it puts the route in the bar; the bar is sticky at the end of the shell, so the page always ends above it. Translate every string with `labels` (`skipToContent`, `sidebar`, `mobileNav`, `goTo`, `more`, `openSearch`, `search`, `empty`…). Add palette commands with `commandGroups` (CommandGroups) and run them with `onCommand`. `searchFooter` goes at the bottom of the palette, for key hints in your language. The palette's Go to commands are links to the routes' hrefs (Ctrl/Cmd+click opens a new tab); following one closes the palette and goes through `onNavigate`. Each open of the palette starts with an empty search and one Escape closes it; `searchQuery`/`onSearchQueryChange` control the search and `defaultSearchQuery` starts each open. `sidebarShortcut=\"mod+b\"` (opt-in) toggles the sidebar, or opens its drawer on narrow screens. `useShellSidebar()` inside the Shell returns its `useSidebarState()` result (`collapsed`, `setCollapsed`, `controller`); to hold it outside, call `useSidebarState({ storageKey })` yourself and pass it as `sidebar`. `sidebarHeader` and `sidebarFooter` go above and below the sidebar's routes. `sidebarDensity=\"compact\"` makes only the sidebar compact; `<main>` keeps the page's density. `sidebarGroupGap` and `sidebarGroupHeaderHeight` pass the Sidebar's `groupGap` and `groupHeaderHeight`. `main=\"fill\"` (or a route's `main: \"fill\"` while it is current) gives `<main>` the height left under the topbar and above the bottom bar, so a `DocumentWorkspace` or any `h-full` page fills it and scrolls inside; no wrapper sized with `--shell-column-height`. A taller page scrolls in a `ScrollArea`. Put pages in `PageLayout` (not `as=\"main\"`: the shell owns `<main id=\"main\">`). Inside a pane, let the pane scroll in a `ScrollArea` (its scrollbar takes `className=\"z-sticky\"` to stay above the topbar and `data-agent-hidden=\"\"`), set `--shell-height` in `style` to the pane's height and pass `as=\"div\"` if the page already has its `<main>`."
+      "docs": "`<Shell routes={routes} groups={[{ id: \"main\", label: \"Workspace\" }, { id: \"legacy\", label: \"Legacy\", tone: \"muted\" }]} currentHref={pathname} onNavigate={(href) => router.push(href)} brand={<Logo />} actions={<UserMenu />} storageKey=\"app-sidebar\">{page}</Shell>`, with `routes` of `{ id, label, href, icon?, group?, mobile?, placements?, keywords?, badge? }` (extend the type with your own fields: `onNavigate` gets your route back). `currentHref` is an href or a matcher `(href) => pathname.startsWith(href)` (the longest match wins); it sets `aria-current=\"page\"` and the primary fill in the sidebar, the bottom bar and the palette. Without `onNavigate` routes are plain links that fast links follow on press, and `#/route` hrefs work with a hash router. Routes flagged `mobile: true` (up to four) fill the bottom bar on narrow screens and More opens the rest; `mobile: { order: 1 }` orders the bar apart from the sidebar (by `order`, then list position; `true` is order 0); `placements` (`\"sidebar\"`, `\"mobile\"`, `\"more\"`, `\"palette\"`, all by default) limits where a route shows, and decides over `mobile`: without `\"mobile\"` it stays out of the bar, and listing it puts the route in the bar; the bar is sticky at the end of the shell, so the page always ends above it. Translate every string with `labels` (`skipToContent`, `sidebar`, `mobileNav`, `goTo`, `more`, `openSearch`, `search`, `empty`…). Add palette commands with `commandGroups` (CommandGroups) and run them with `onCommand`. `searchFooter` goes at the bottom of the palette, for key hints in your language. The palette's Go to commands are links to the routes' hrefs (Ctrl/Cmd+click opens a new tab); following one closes the palette and goes through `onNavigate`. Each open of the palette starts with an empty search and one Escape closes it; `searchQuery`/`onSearchQueryChange` control the search and `defaultSearchQuery` starts each open. `sidebarShortcut=\"mod+b\"` (opt-in) toggles the sidebar, or opens its drawer on narrow screens. `useShellSidebar()` inside the Shell returns its `useSidebarState()` result (`collapsed`, `setCollapsed`, `controller`); to hold it outside, call `useSidebarState({ storageKey })` yourself and pass it as `sidebar`. `sidebarHeader` and `sidebarFooter` go above and below the sidebar's routes. `sidebarDensity=\"compact\"` makes only the sidebar compact; `<main>` keeps the page's density. `sidebarGroupGap` and `sidebarGroupHeaderHeight` pass the Sidebar's `groupGap` and `groupHeaderHeight`. `main=\"fill\"` (or a route's `main: \"fill\"` while it is current) gives `<main>` the height left under the topbar and above the bottom bar, so a `DocumentWorkspace` or any `h-full` page fills it and scrolls inside; no wrapper sized with `--shell-column-height`. A taller page scrolls in a `ScrollArea`. Put pages in `PageLayout` (not `as=\"main\"`: the shell owns `<main id=\"main\">`). Inside a pane, let the pane scroll in a `ScrollArea` (its scrollbar takes `className=\"z-sticky\"` to stay above the topbar and `data-agent-hidden=\"\"`), set `--shell-height` in `style` to the pane's height and pass `as=\"div\"` if the page already has its `<main>`. A route group with `collapsible` folds under its label (`open`/`onOpenChange` keep the state), and a route's `shortcut` shows beside it in the palette."
     },
     {
       "name": "landing-page",
@@ -11316,7 +11319,7 @@
       "type": "registry:ui",
       "title": "Resource kit",
       "description": "What the App SDK's resource blocks share: a resource's PageSource with the DataLayer's session, its filters as a defineFilters schema, a view as the PageController ServerDataTable takes, cells by column kind (status pills, badges, dates, money, tags), and ResourceAgent, the group agents use to list, read, create, update, restore and export records, with remove behind a person's approval.",
-      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })`, `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format })`, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`.",
+      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })`, `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format })`, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`. `useAppShortcut(keys, handler, { id, tracker: appShortcuts })` runs and tracks a shortcut so two owners of one key in the same screen are reported.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -11334,7 +11337,10 @@
         "@eskais/tone",
         "@eskais/badge",
         "@eskais/status-pill",
-        "@eskais/relative-time"
+        "@eskais/relative-time",
+        "@eskais/avatar",
+        "@eskais/link",
+        "@eskais/shortcuts"
       ],
       "files": [
         {
@@ -11352,6 +11358,10 @@
         {
           "path": "registry/ui/resource-agent.tsx",
           "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-app-shortcut.ts",
+          "type": "registry:ui"
         }
       ]
     },
@@ -11359,8 +11369,8 @@
       "name": "resource-combobox",
       "type": "registry:ui",
       "title": "Resource Combobox",
-      "description": "A ServerCombobox over an App SDK resource: searched on the server as you type, each option the record's title, and the chosen records named although they aren't in the loaded page (getMany, or get). Works in a FormField.",
-      "docs": "`<ResourceCombobox resource={countries} value={countryId} onValueChange={setCountryId} aria-label=\"Country\" />`, or `multiple` with an array of ids. `filter` fixes part of the query. Inside a `FormField` it binds `value`/`onValueChange` like any control; `ResourceForm` uses it for a `FieldKind.resource` field.",
+      "description": "A ServerCombobox over an App SDK resource: searched on the server as you type, each option the record's title, and the chosen records named although they aren't in the loaded page (getMany, or get). Works in a FormField. With `create`, offers to create what is typed and chooses the new record.",
+      "docs": "`<ResourceCombobox resource={countries} value={countryId} onValueChange={setCountryId} aria-label=\"Country\" />`, or `multiple` with an array of ids. `filter` fixes part of the query. Inside a `FormField` it binds `value`/`onValueChange` like any control; `ResourceForm` uses it for a `FieldKind.resource` field. `create` (or `CreateMode.text`) offers \"Create “x”\" when nothing matches and the session may create: the text goes into the resource's `titleField` (or what the createValues prop makes of it), is checked with its schema and saved; a failure shows under the option. `create={CreateMode.form}` opens a quick-create `ResourceForm` filled with the text instead, inside a `ResourceForm` or under `ResourceQuickCreate`. Agents use \"Quick create country\": `create({ text } | { values })`, refused with why.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -11384,7 +11394,7 @@
       "type": "registry:ui",
       "title": "Resource Form",
       "description": "Create or edit an App SDK resource's record inline, in a dialog or in a drawer: fields from the resource and its schema (text, email, number, select, radio, switch, date, tags, a ResourceCombobox for references), validation with the schema, the server's field errors on their fields, a draft that warns before changes are lost and can come back, and a toast with Undo after an edit.",
-      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group.",
+      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -11413,9 +11423,17 @@
         "@eskais/switch",
         "@eskais/checkbox",
         "@eskais/date-picker",
+        "@eskais/date-time-picker",
+        "@eskais/duration-input",
+        "@eskais/color-picker",
+        "@eskais/file-input",
         "@eskais/token-input"
       ],
       "files": [
+        {
+          "path": "registry/ui/resource-field-controls.tsx",
+          "type": "registry:ui"
+        },
         {
           "path": "registry/ui/resource-fields.tsx",
           "type": "registry:ui"
@@ -11435,7 +11453,7 @@
       "type": "registry:ui",
       "title": "Resource Actions",
       "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or a FormDialog for its input, off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
-      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />`. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette.",
+      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />`. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -11464,7 +11482,7 @@
       "type": "registry:ui",
       "title": "Resource Table",
       "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
-      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.`",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -11477,6 +11495,7 @@
         "@eskais/resource-kit",
         "@eskais/resource-actions",
         "@eskais/server-data-table",
+        "@eskais/badge",
         "@eskais/server-data",
         "@eskais/dropdown-menu",
         "@eskais/select",
@@ -11497,6 +11516,10 @@
         },
         {
           "path": "registry/ui/resource-view-agent.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-saved-views.tsx",
           "type": "registry:ui"
         },
         {
@@ -11568,11 +11591,47 @@
       ]
     },
     {
+      "name": "resource-import",
+      "type": "registry:ui",
+      "title": "Resource Import",
+      "description": "Import a CSV file into an App SDK resource: choose the file, pair its columns with fields (by name, label and aliases), preview every row checked with the resource's schema with its errors and a CSV of the invalid ones, then create (or upsert) the valid rows in batches with progress, Stop and a summary. Agents import rows through a group of their own.",
+      "docs": "`const customerImport = defineImport(customers, { match: { \"E-mail\": \"email\" }, mode: ImportMode.upsert, key: \"email\" })`, then `<ResourceImport importer={customerImport} />` or `<ResourcePage importer={customerImport} />`. The button is off with the reason when the session can't `ResourceAction.import`. Agents use \"Customers import\": `import({ rows })`, which fails with how many rows are invalid and the first three (`import isn't valid: 2 rows aren't valid: row 1 (email: …)`).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/dialog",
+        "@eskais/file-input",
+        "@eskais/progress",
+        "@eskais/select",
+        "@eskais/table",
+        "@eskais/toast",
+        "@eskais/narrow"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-import-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-import.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-page",
       "type": "registry:block",
       "title": "Resource Page",
       "description": "An App SDK resource's whole screen: a header with New, scopes as tabs with counts, the ResourceTable (ResourceList on narrow screens), and create, edit and the record's page as a dialog, a drawer or pages of their own; with a router in the DataLayer it resolves /x/new, /x/:id and /x/:id/edit itself.",
-      "docs": "`<ResourcePage resource={customers} />`. `form={ResourceFormMode.drawer}` or `ResourceFormMode.page`, `detail={false}` to edit on open, `baseFilter`, `scopes={[{ id, label, filter, count: true }]}`, `rowActions`, `bulkActions`, `headerActions`, `exporter={false}`, `title`, `description`, `eyebrow`. Dialog and drawer modes keep the URL; page mode goes to `/customers/new` and `/customers/7/edit`.",
+      "docs": "`<ResourcePage resource={customers} />`. `form={ResourceFormMode.drawer}` or `ResourceFormMode.page`, `detail={false}` to edit on open, `baseFilter`, `scopes={[{ id, label, filter, count: true }]}`, `rowActions`, `bulkActions`, `headerActions`, `exporter={false}`, `title`, `description`, `eyebrow`. Dialog and drawer modes keep the URL; page mode goes to `/customers/new` and `/customers/7/edit`. `importer={defineImport(customers)}` adds Import CSV to the header. A resource's `shortcuts.create` (`\"n\"`) presses New.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -11585,6 +11644,7 @@
         "@eskais/resource-list",
         "@eskais/resource-form",
         "@eskais/resource-detail",
+        "@eskais/resource-import",
         "@eskais/page-layout",
         "@eskais/page-header",
         "@eskais/tabs",
@@ -11631,7 +11691,7 @@
       "type": "registry:ui",
       "title": "Nav Command",
       "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page and the global actions (one that confirms or takes input opens its dialog); NavCommandGroups puts the same groups in Shell's palette.",
-      "docs": "`<NavCommand nav={nav} actions={[newCustomer]} trigger=\"Search\" shortcut=\"mod+k\" />`. `NavShell` uses `NavCommandGroups` in the Shell's palette instead.",
+      "docs": "`<NavCommand nav={nav} actions={[newCustomer]} trigger=\"Search\" shortcut=\"mod+k\" />`. `NavShell` uses `NavCommandGroups` in the Shell's palette instead. It registers the pages' and actions' shortcuts and shows them beside each entry; pass `shortcuts={false}` beside a `NavShell`, which does it already.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -11654,7 +11714,7 @@
       "type": "registry:block",
       "title": "Nav Shell",
       "description": "The app's frame from an App SDK navigation manifest: Shell with the sidebar's groups, favourites first, live counts beside items, the bottom bar, document.title and the palette's favourites, recents and actions; items the session can't see are left out. Agents navigate, pin and unpin by id and read the pages.",
-      "docs": "`<NavShell nav={nav} brand={<Logo />} account={<AccountMenu … />} commands={[newCustomer]}>{children}</NavShell>` takes any other Shell prop. Agents use the \"Pages\" group: `navigate(\"customers\")`, `pin`, `unpin`, `pages()`; an unknown or forbidden page fails with why (`navigate isn't available: no page named \"x\".`).",
+      "docs": "`<NavShell nav={nav} brand={<Logo />} account={<AccountMenu … />} commands={[newCustomer]}>{children}</NavShell>` takes any other Shell prop. Agents use the \"Pages\" group: `navigate(\"customers\")`, `pin`, `unpin`, `pages()`; an unknown or forbidden page fails with why (`navigate isn't available: no page named \"x\".`). A `collapsible` group folds under its label, is remembered in the nav's `preferences` and opens by itself when the current page is in it. Each page's `shortcut` (`navItem(customers)` takes the resource's `shortcuts.list`) and each command's runs while the shell is mounted, never while typing in a field, shows in the palette and in `ShortcutsDialog`, and two owners of one key are reported in development.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",

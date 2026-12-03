@@ -110,7 +110,7 @@ function makeNav(path: string) {
     router: memoryRouter(path),
     items: [
       { group: "operations", label: "Operations", items: [navItem(customers, { shortcut: "g c" })] },
-      { group: "reference", label: "Reference data", items: [navItem(countries)] },
+      { group: "reference", label: "Reference data", collapsible: true, items: [navItem(countries)] },
     ],
   })
 }

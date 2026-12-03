@@ -74,6 +74,48 @@ const action = `export const blockCustomer = defineAction<Customer>({
 
 <ResourcePage resource={customers} rowActions={[blockCustomer]} bulkActions={[blockCustomer]} />`
 
+const backends = `import { springService } from "@eskais/app-sdk"
+
+// ?page=0&size=25&sort=name,asc&sort=id,desc; reads Page, PagedModel ({ page: { … } }) or Slice (slice: true)
+const service = springService<Customer, number>("/api/customers", {
+  springFilter: true, // ?filter=status in ['active'] and createdAt >: '2026-01-01'
+  version: { read: VersionRead.etag, send: VersionSend.ifMatch },
+})
+// ProblemDetail (RFC 9457) and Bean Validation errors become ServiceErrors with field errors`
+
+const session = `import { betterAuthSession, betterAuthServerSession } from "@eskais/app-sdk"
+import { useBetterAuthSession } from "@eskais/app-sdk/react"
+import { admin, support } from "./permissions" // roles from Better Auth's access control
+
+const options = { roles: { admin, support }, signedOut: "Sign in first." }
+
+function App() {
+  const session = useBetterAuthSession(authClient.useSession(), options)
+  return <DataLayer session={session} labels={dataLabelsEn}>…</DataLayer>
+}
+
+// on the server
+const session = await betterAuthServerSession(auth, request.headers, options)
+session.can("customers.block") // asks the roles for { customers: ["block"] }`
+
+const more = `export const customers = defineResource<Customer>()({
+  // …
+  shortcuts: { list: "g c", create: "n" }, // navItem(customers) goes with g c; n opens New on its page
+  fields: [
+    { key: "segmentId", resource: () => segments, create: true }, // "Create “x”" in the combobox
+    { key: "startsAt" }, // z.iso.datetime(): a date and time picker
+    { key: "color", as: FieldKind.color },
+  ],
+})
+
+export const customerImport = defineImport(customers, {
+  match: { "E-mail": "email" },
+  mode: ImportMode.upsert,
+  key: "email",
+})
+
+<ResourcePage resource={customers} importer={customerImport} />`
+
 export default function AppSdk() {
   return (
     <Article>
@@ -121,6 +163,45 @@ export default function AppSdk() {
         <li>Every list, record and count of a resource refreshes after a change to it.</li>
       </Ul>
 
+      <H2 id="backends">Backends and sessions</H2>
+      <P>
+        A service is the contract a screen reads: <Code>restService</Code> for most JSON APIs,{" "}
+        <Code>springService</Code> for Spring Boot with Spring Data&apos;s <Code>Pageable</Code>, or your own class.
+      </P>
+      <Pre code={backends} />
+      <P>
+        A session only reads who is signed in and what they may do. <Code>fromCasl</Code> takes a CASL ability, and{" "}
+        <Code>betterAuthSession</Code> Better Auth&apos;s session, asking your access control&apos;s roles, without a
+        dependency on either library.
+      </P>
+      <Pre code={session} />
+
+      <H2 id="more">Views, shortcuts, creating and importing</H2>
+      <Ul>
+        <li>
+          The table&apos;s views bar saves the filter, search, sort and columns as a named view, says
+          &ldquo;Modified&rdquo; when the state moves away from it, and saves changes, renames, deletes or makes it the
+          default, which applies when the list opens untouched.
+        </li>
+        <li>
+          Pages, resources and actions declare shortcuts: the palette, buttons and menus show them, they run while their
+          screen is on, never while typing in a field, and two owners of one key are reported in development.
+        </li>
+        <li>
+          <Code>ResourceCombobox create</Code> offers to create what&apos;s typed, from the text or in a quick-create
+          form (<Code>CreateMode.form</Code>), and chooses the new record.
+        </li>
+        <li>
+          <Code>defineImport</Code> reads a CSV file, pairs its columns with fields, previews the rows checked with the
+          schema and saves the valid ones in batches, with progress and Stop.
+        </li>
+        <li>
+          Every field kind has its control and its cell: date and time, time, duration, colour, file and image, and
+          avatar and link columns.
+        </li>
+      </Ul>
+      <Pre code={more} />
+
       <H2 id="actions">Actions and permissions</H2>
       <P>
         <Code>can</Code> on the resource and the session&apos;s <Code>can</Code> decide what shows and what runs. A
@@ -135,7 +216,8 @@ export default function AppSdk() {
         resource&apos;s routes; <Code>resourceRoute.edit(customers)</Code> fits a file route, and{" "}
         <Code>npx app-sdk routes --from @/resources --resource customers</Code> writes the four files. Without a router
         library, <Code>hashRouter()</Code> or <Code>historyRouter()</Code>, and <Code>ResourcePage</Code> resolves its
-        own paths.
+        own paths. A <Code>collapsible</Code> group folds, is remembered in <Code>preferences</Code> and opens by itself
+        when the current page is in it.
       </P>
       <Pre code={nav} />
 
@@ -152,13 +234,28 @@ export default function AppSdk() {
           [<Code key="g">Remove customers</Code>, "remove (needs a person)", "remove isn't available: <can's reason>."],
           [
             <Code key="g">Customers list</Code>,
-            "filter, search, sort, page, applyView, saveView, select, selectAllMatching, clearSelection",
+            "filter, search, sort, page, applyView, saveView, updateView, renameView, setDefaultView, select, selectAllMatching, clearSelection",
             "filter isn't available: no filter named \"x\".; page isn't available: there are 4 pages.",
           ],
           [
             <Code key="g">customers.block</Code>,
             "run({ target, input })",
             "customers.block isn't available: <reason>.",
+          ],
+          [
+            <Code key="g">Delete customers views</Code>,
+            "removeView (needs a person)",
+            'removeView isn\'t available: no view named "x".',
+          ],
+          [
+            <Code key="g">Quick create country</Code>,
+            "create({ text } | { values })",
+            "create isn't available: the text is empty.",
+          ],
+          [
+            <Code key="g">Customers import</Code>,
+            "import({ rows })",
+            "import isn't valid: 2 rows aren't valid: row 1 (email: …).",
           ],
           [<Code key="g">Pages</Code>, "navigate, pin, unpin, pages", 'navigate isn\'t available: no page named "x".'],
         ]}

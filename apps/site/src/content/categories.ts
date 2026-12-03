@@ -162,6 +162,7 @@ const categories = [
       "resource-form",
       "resource-detail",
       "resource-combobox",
+      "resource-import",
       "nav-shell",
       "nav-breadcrumb",
     ],
