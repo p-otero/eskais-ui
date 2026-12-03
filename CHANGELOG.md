@@ -63,6 +63,8 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `visible-text`: `VisibleText`, untrusted text with every bidi, control, zero-width and look-alike space character drawn as its code, and `visibleSegments` and `hasHiddenCharacters` in `@/lib/invisible-characters`.
 - `elapsed-seconds`: `useElapsedSeconds`, now an item of its own that `voice-input` and `conversation` install.
 
+- `tool-approval`: `ToolApproval`, a person's approval of one tool call: `request` (`id`, `revision`, `tool`, `risk`, the exact `argumentsJson`, summary `rows`, `retryOf`), `state`, `expiresAt`, `onApprove` and `onReject` with `{ id, revision }`. The arguments show whole and as written, every hidden character drawn; a request that changes on screen needs "review again" before Approve, decisions in flight never land on the new one, and presses within half a second of it appearing, moving or being uncovered are ignored. Agents read it; `agentApproval="confirm"` lets them decide through their person.
+
 ### Changed
 
 - `shell`: `main="fill"` scrolls a page taller than its column in a `ScrollArea`, instead of natively. A shell without a filling route renders `<main>` as before. The item now installs `shell-main.tsx`.
