@@ -2,6 +2,8 @@ import type {
   Align,
   ColumnKind,
   CreateMode,
+  RelationDenied,
+  RelationKind,
   FieldKind,
   FilterKind,
   FormStage,
@@ -10,15 +12,16 @@ import type {
   ResourceAction,
   ResourceScreen,
 } from "../core/constants.ts"
-import type { PageSourceLike, ResourceService, SortSpec } from "../core/contracts.ts"
+import type { Page, PageSourceLike, Query, ResourceService, SortSpec } from "../core/contracts.ts"
 import type { Allowed, Refusal } from "../core/refusal.ts"
 import type { Introspect, SchemaProperty, StandardSchema } from "./schema.ts"
+import type { RelationContext, RelationRows, Relations } from "./relations.ts"
 import type { Session } from "../session/session.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
-/** A dotted path into `T`, two levels deep: `"name"`, `"country.name"`. */
-export type Path<T, Depth extends unknown[] = []> = Depth["length"] extends 2
+/** A dotted path into `T`, three levels deep: `"name"`, `"customer.name"`, `"customer.country.name"`. */
+export type Path<T, Depth extends unknown[] = []> = Depth["length"] extends 3
   ? never
   : T extends Primitive | readonly unknown[]
     ? never
@@ -37,8 +40,9 @@ export type ToneName = string
 
 export type Option = { value: string; label: string }
 
-export type ColumnDef<T> = {
-  key: Path<T> | (string & {})
+export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
+  /** A path into the row, through relations too (`"customer.country.name"`); `defineResource` checks it. */
+  key: Key
   label?: string
   as?: ColumnKind
   tones?: Partial<Record<string, ToneName>>
@@ -60,6 +64,8 @@ export type FieldDef<T> = {
   as?: FieldKind
   /** For `FieldKind.resource`: a function, so two resources can point at each other. */
   resource?: () => AnyResource
+  /** For `FieldKind.rows`: rows a sub-table edits. Read from the relation by default. */
+  fields?: readonly FieldDef<unknown>[]
   /** For `FieldKind.resource`: offers to create what's typed, from the text or (`CreateMode.form`) in a form. */
   create?: boolean | CreateMode
   multiple?: boolean
@@ -136,6 +142,32 @@ export type ResourceOptions<T, Id, F> = {
   labels?: ResourceLabels
   /** Reads the schema's properties; Zod 4 by default. */
   introspect?: Introspect
+  /**
+   * Other records this one points at or holds: `belongsTo`, `hasMany`, `manyToMany` and `embeds`. Columns, fields,
+   * filters and the record's tabs read them; lists read the related records in batches.
+   */
+  relations?: Relations
+}
+
+/** `defineResource`'s options: column keys are checked against the row and its relations. */
+export type DefineResourceOptions<T, Id, F, R extends Relations> = Omit<
+  ResourceOptions<T, Id, F>,
+  "columns" | "relations"
+> & {
+  relations?: R
+  columns?: readonly ColumnDef<T & RelationRows<R>, Path<T & RelationRows<R>>>[]
+}
+
+/** A relation as a column or a field shows it. */
+export type ResolvedRelation = {
+  name: string
+  kind: RelationKind
+  /** The id field of a `belongsTo` or `manyToMany`; the foreign key of a `hasMany`. */
+  key: string
+  target: () => AnyResource
+  denied: RelationDenied
+  /** The fields a snapshot keeps under the relation's name. */
+  snapshot?: readonly string[]
 }
 
 export type ResolvedColumn<T> = {
@@ -152,6 +184,10 @@ export type ResolvedColumn<T> = {
   options?: readonly Option[]
   /** The field's kind for the same key, so a cell shows a colour, a duration or an image as such. */
   field?: FieldKind
+  /** The relation it shows: a related record's title (`customer`, `customerId`), or a field through it. */
+  relation?: ResolvedRelation
+  /** What's left of the key past the relation: `name` in `customer.name`. */
+  relationPath?: string
 }
 
 export type ResolvedField<T> = {
@@ -173,6 +209,9 @@ export type ResolvedField<T> = {
   max?: number
   /** The schema's type for the value, so a control writes it back as such (a duration as text or seconds). */
   valueType?: JsonType
+  relation?: ResolvedRelation
+  /** `FieldKind.rows` and `FieldKind.object`: the fields of each row, or of the subdocument. */
+  fields?: readonly ResolvedField<Record<string, unknown>>[]
   group?: string
   groupDescription?: string
 }
@@ -186,7 +225,7 @@ export type ResolvedFilter = {
   default?: unknown
 }
 
-export type ResourceMatch = { screen: ResourceScreen; id?: string }
+export type ResourceMatch = { screen: ResourceScreen; id?: string; tab?: string }
 
 export type Resource<T, Id = string, F = Record<string, unknown>> = {
   readonly key: string
@@ -212,7 +251,16 @@ export type Resource<T, Id = string, F = Record<string, unknown>> = {
   idKey(id: Id): string
   parseId(raw: string): Id
   readonly source: PageSourceLike<T, F & { q?: string | undefined }>
-  sourceFor(session: Session | undefined): PageSourceLike<T, F & { q?: string | undefined }>
+  /**
+   * The resource's `PageSource` with the session; with `reading.paths` (the visible columns), each page asks the
+   * server to embed their relations and reads the rest in batches.
+   */
+  sourceFor(
+    session: Session | undefined,
+    reading?: { paths: readonly string[]; context?: Omit<RelationContext, "signal" | "session"> },
+  ): PageSourceLike<T, F & { q?: string | undefined }>
+  /** A page with the relations `paths` reach: embedded by the server, or read in batches (`resolveRelations`). */
+  listWith(query: Query<F>, context: RelationContext, paths?: readonly string[]): Promise<Page<T>>
   columns(): ResolvedColumn<T>[]
   fields(stage: FormStage): ResolvedField<T>[]
   filters(): ResolvedFilter[]
@@ -230,8 +278,11 @@ export type Resource<T, Id = string, F = Record<string, unknown>> = {
     create(): string
     detail(id: Id): string
     edit(id: Id): string
+    /** A record's tab of a `hasMany`: `/orders/12/lines`. */
+    tab(id: Id, relation: string): string
   }
   match(pathname: string): ResourceMatch | undefined
+  readonly relations: Relations
   actions(): readonly unknown[]
   readonly audit: ResourceAudit<T> | undefined
 }

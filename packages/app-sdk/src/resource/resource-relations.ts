@@ -1,0 +1,135 @@
+import { RelationDenied, RelationKind } from "../core/constants.ts"
+import { FieldKind, FormStage } from "../core/constants.ts"
+import { isFunction } from "../core/guards.ts"
+import { keyRelation, type Relation, type Relations } from "./relations.ts"
+import { propertyAt, schemaFields } from "./resource-schema.ts"
+import type { FieldDef, FieldGroup, ResolvedField } from "./resource-types.ts"
+import { isListSchema, type Introspect, type SchemaProperty } from "./schema.ts"
+import type { AnyResource, ResolvedRelation } from "./resource-types.ts"
+
+export const defined = new Set<AnyResource>()
+
+/**
+ * The resources whose rows show `resource`'s records through a `belongsTo` or `manyToMany`, with the relation's
+ * name: changing one of its records refreshes their lists.
+ */
+export function dependentsOf(resource: { key: string }): { resource: AnyResource; relation: string }[] {
+  const found: { resource: AnyResource; relation: string }[] = []
+  for (const candidate of defined) {
+    for (const [name, relation] of Object.entries(candidate.relations)) {
+      if (relation.kind !== RelationKind.belongsTo && relation.kind !== RelationKind.manyToMany) continue
+      if (relation.target().key === resource.key) found.push({ resource: candidate, relation: name })
+    }
+  }
+  return found
+}
+
+export function relationOf(name: string, relation: Relation): ResolvedRelation | undefined {
+  if (relation.kind === RelationKind.embeds) return undefined
+  if (relation.kind === RelationKind.hasMany)
+    return {
+      name,
+      kind: relation.kind,
+      key: relation.foreignKey,
+      target: relation.target,
+      denied: RelationDenied.showId,
+    }
+  return {
+    name,
+    kind: relation.kind,
+    key: relation.key,
+    target: relation.target,
+    denied: relation.denied ?? RelationDenied.showId,
+    ...(relation.kind === RelationKind.belongsTo && relation.snapshot ? { snapshot: relation.snapshot } : {}),
+  }
+}
+
+type RelationToolsContext = {
+  relations: Relations
+  properties: () => readonly SchemaProperty[]
+  introspect: Introspect | undefined
+}
+
+const always = () => true
+const never = () => false
+
+export function relationTools<T>({ relations, properties, introspect }: RelationToolsContext) {
+  const options = { introspect }
+  function relationAt(key: string): { relation: ResolvedRelation; rest?: string } | undefined {
+    const [head = "", ...rest] = key.split(".")
+    const named = relations[head]
+    const byName = named ? relationOf(head, named) : undefined
+    if (byName) return { relation: byName, ...(rest.length > 0 ? { rest: rest.join(".") } : {}) }
+    const byKey = rest.length === 0 ? keyRelation(relations, key) : undefined
+    return byKey ? { relation: relationOf(byKey[0], byKey[1])! } : undefined
+  }
+
+  function baseField(field: FieldDef<T>, group?: FieldGroup<T>): ResolvedField<T> {
+    const property = propertyAt(properties(), field.key)
+    const readOnly = field.readOnly
+    const hidden = field.hidden
+    return {
+      key: field.key,
+      label: field.label ?? property?.title ?? field.key,
+      kind: FieldKind.text,
+      required: property?.required ?? false,
+      multiple: false,
+      readOnly: isFunction(readOnly) ? readOnly : readOnly === true || property?.readOnly === true ? always : never,
+      hidden: isFunction(hidden) ? hidden : hidden === true ? always : never,
+      colSpan: field.colSpan ?? 1,
+      ...(field.description === undefined ? {} : { description: field.description }),
+      ...(field.placeholder === undefined ? {} : { placeholder: field.placeholder }),
+      ...(group
+        ? { group: group.group, ...(group.description === undefined ? {} : { groupDescription: group.description }) }
+        : {}),
+    }
+  }
+
+  function relationField(field: FieldDef<T>, group?: FieldGroup<T>): ResolvedField<T> | undefined {
+    const named = relations[field.key]
+    if (named?.kind === RelationKind.embeds) {
+      const children = schemaFields(named.schema, options.introspect)
+      const list = isListSchema(named.schema)
+      return {
+        ...baseField(field, group),
+        label: field.label ?? field.key,
+        kind: list ? FieldKind.rows : FieldKind.object,
+        multiple: list,
+        fields: children,
+      }
+    }
+    const reached = relationAt(field.key)
+    if (!reached || reached.rest !== undefined) return undefined
+    const { relation } = reached
+    const target = relation.target()
+    if (relation.kind === RelationKind.hasMany) {
+      const childKeys = new Set(field.fields?.map((child) => child.key))
+      const children = target
+        .fields(FormStage.create)
+        .filter((child) => child.key !== relation.key && (childKeys.size === 0 || childKeys.has(child.key)))
+      return {
+        ...baseField(field, group),
+        label: field.label ?? target.label(2),
+        kind: FieldKind.rows,
+        multiple: true,
+        relation,
+        fields: children,
+      }
+    }
+    const declared = named?.kind === RelationKind.belongsTo ? named.create : undefined
+    return {
+      ...baseField({ ...field, key: relation.key }, group),
+      label:
+        field.label ??
+        propertyAt(properties(), relation.key)?.title ??
+        target.label(relation.kind === RelationKind.manyToMany ? 2 : 1),
+      kind: FieldKind.resource,
+      multiple: relation.kind === RelationKind.manyToMany,
+      resource: relation.target,
+      relation,
+      create: field.create ?? declared ?? true,
+    }
+  }
+
+  return { relationAt, relationField }
+}

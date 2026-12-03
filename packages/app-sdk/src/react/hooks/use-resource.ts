@@ -7,7 +7,7 @@ import { ServiceErrorKind, TotalKind } from "../../core/constants.ts"
 import type { Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isRecord } from "../../core/guards.ts"
-import { searchKey, type Resource } from "../../resource/resource.ts"
+import { dependentsOf, searchKey, type Resource } from "../../resource/resource.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
@@ -154,8 +154,16 @@ export function useResource<T, Id, F>(resource: Resource<T, Id, F>, id: Id | und
   }
 }
 
-export function invalidateResource(client: QueryClient, resource: { queryKey: readonly unknown[] }) {
-  return client.invalidateQueries({ queryKey: resource.queryKey })
+/**
+ * Refreshes every query of a resource and of the resources that show its records through a relation (orders show
+ * their customer, so a customer's change refreshes the orders lists too).
+ */
+export function invalidateResource(client: QueryClient, resource: { key?: string; queryKey: readonly unknown[] }) {
+  const dependents = resource.key === undefined ? [] : dependentsOf({ key: resource.key })
+  return Promise.all([
+    client.invalidateQueries({ queryKey: resource.queryKey }),
+    ...dependents.map((entry) => client.invalidateQueries({ queryKey: entry.resource.queryKey })),
+  ]).then(() => undefined)
 }
 
 export function writeRow<T, Id, F>(client: QueryClient, resource: Resource<T, Id, F>, row: T) {
@@ -166,6 +174,23 @@ export function writeRow<T, Id, F>(client: QueryClient, resource: Resource<T, Id
       ? { ...page, items: page.items.map((item) => (resource.idKey(resource.idOf(item)) === id ? row : item)) }
       : page,
   )
+  for (const { resource: dependent, relation } of dependentsOf(resource)) {
+    client.setQueriesData<Page<unknown>>({ queryKey: dependent.queryKey }, (page) => {
+      if (!page || !isRecord(page) || !Array.isArray(page.items)) return page
+      return { ...page, items: page.items.map((item) => withRelated(item, relation, id, row)) }
+    })
+  }
+}
+
+function withRelated(item: unknown, relation: string, id: string, row: unknown): unknown {
+  if (!isRecord(item)) return item
+  const shown = item[relation]
+  const sameId = (entry: unknown) => isRecord(entry) && String(entry.id) === id
+  if (Array.isArray(shown)) {
+    const list: readonly unknown[] = shown
+    return list.some(sameId) ? { ...item, [relation]: list.map((entry) => (sameId(entry) ? row : entry)) } : item
+  }
+  return sameId(shown) ? { ...item, [relation]: row } : item
 }
 
 export type ResourceMutations<T, Id, F> = {

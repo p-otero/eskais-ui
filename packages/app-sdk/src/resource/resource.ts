@@ -1,5 +1,7 @@
 import {
   FieldKind,
+  RelationKind,
+  RowsMode,
   FilterKind,
   FormStage,
   JsonType,
@@ -8,17 +10,20 @@ import {
   ColumnKind,
 } from "../core/constants.ts"
 import { assumeType } from "../core/assume.ts"
-import type { CallContext, PageSourceLike } from "../core/contracts.ts"
+import type { CallContext, PageSourceLike, Query } from "../core/contracts.ts"
 import { isFunction, isRecord, isString, isText } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
 import { firstRefusal, toAllowed } from "../core/refusal.ts"
 import { columnKindOf, fieldKindOf, isGroup, optionsOfEnum, propertyAt } from "./resource-schema.ts"
+import { defined, dependentsOf, relationTools } from "./resource-relations.ts"
+import { includeOf, resolveRelations, type RelationContext, type RelationRows, type Relations } from "./relations.ts"
 import type {
   ColumnDef,
   FieldDef,
   FieldGroup,
   ResolvedColumn,
   ResolvedField,
+  DefineResourceOptions,
   ResolvedFilter,
   Resource,
   ResourceOptions,
@@ -27,6 +32,7 @@ import { zodIntrospect, type SchemaProperty } from "./schema.ts"
 import type { Session } from "../session/session.ts"
 
 export type * from "./resource-types.ts"
+export { dependentsOf }
 
 export const searchKey = "q"
 const always = () => true
@@ -41,10 +47,12 @@ function segment(value: string) {
  * inferred. Columns, fields and filters left out come from the schema (Zod 4 first).
  */
 export function defineResource<T>() {
-  return function define<Id = string, F = Record<string, unknown>>(
-    options: ResourceOptions<T, Id, F>,
-  ): Resource<T, Id, F> {
-    return createResource(options)
+  return function define<Id = string, F = Record<string, unknown>, const R extends Relations = {}>(
+    options: DefineResourceOptions<T, Id, F, R>,
+  ): Resource<T & RelationRows<R>, Id, F> {
+    // Workaround: a row read with its relations is `T` with each relation's record added under its name; the
+    // options describe `T`, which every such row still is.
+    return createResource(assumeType<ResourceOptions<T & RelationRows<R>, Id, F>>(options))
   }
 }
 
@@ -83,6 +91,12 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     )
   }
   const auditKeys = new Set<string>(Object.values(options.audit ?? {}).filter(isString))
+  const relations: Relations = options.relations ?? {}
+  const { relationAt, relationField } = relationTools<T>({
+    relations,
+    properties,
+    introspect: options.introspect,
+  })
 
   function declaredKind(key: string) {
     const declared = (options.fields ?? []).flatMap((entry) => (isGroup(entry) ? entry.fields : [entry]))
@@ -108,14 +122,29 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
       const sortField = column.sortable === true ? column.key : isString(column.sortable) ? column.sortable : undefined
       const enumOptions = optionsOfEnum(property)
       const field = declaredKind(column.key)
+      const reached = relationAt(column.key)
+      const related = reached?.relation.target()
+      const relatedLabel = reached
+        ? reached.rest === undefined
+          ? related?.label(reached.relation.kind === RelationKind.belongsTo ? 1 : 2)
+          : `${related?.label(1) ?? reached.relation.name} · ${
+              propertyAt(related?.properties() ?? [], reached.rest)?.title ?? reached.rest
+            }`
+        : undefined
+      const sortable =
+        reached === undefined || (reached.rest !== undefined && options.service.capabilities.relationSort === true)
       return {
         key: column.key,
-        label: column.label ?? property?.title ?? column.key,
-        kind: column.as ?? (property ? columnKindOf(property, column.tones !== undefined) : ColumnKind.text),
+        label: column.label ?? relatedLabel ?? property?.title ?? column.key,
+        kind:
+          column.as ?? (property && !reached ? columnKindOf(property, column.tones !== undefined) : ColumnKind.text),
         hidden: column.hidden ?? false,
         ...(column.tones ? { tones: column.tones } : {}),
         ...(column.cell ? { cell: column.cell } : {}),
-        ...(sortField === undefined ? {} : { sortField }),
+        ...(sortField === undefined || !sortable ? {} : { sortField }),
+        ...(reached
+          ? { relation: reached.relation, ...(reached.rest === undefined ? {} : { relationPath: reached.rest }) }
+          : {}),
         ...(column.width === undefined ? {} : { width: column.width }),
         ...(column.align === undefined ? {} : { align: column.align }),
         ...(column.mobile === undefined ? {} : { mobile: column.mobile }),
@@ -126,6 +155,10 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
   }
 
   function resolveField(field: FieldDef<T>, group?: FieldGroup<T>): ResolvedField<T> {
+    if (field.as === undefined || field.as === FieldKind.resource || field.as === FieldKind.rows) {
+      const related = relationField(field, group)
+      if (related) return related
+    }
     const property = propertyAt(properties(), field.key)
     const readOnly = field.readOnly
     const hidden = field.hidden
@@ -166,7 +199,15 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
             property.type !== JsonType.object &&
             !(property.type === JsonType.array && property.items?.type === JsonType.object),
         )
-        .map((property) => ({ key: property.key }))
+        .map((property): FieldDef<T> => ({ key: property.key }))
+        .concat(
+          Object.entries(relations).flatMap(([name, relation]): FieldDef<T>[] =>
+            relation.kind === RelationKind.embeds ||
+            (relation.kind === RelationKind.hasMany && relation.mode === RowsMode.inline)
+              ? [{ key: name }]
+              : [],
+          ),
+        )
     const flat = declared.flatMap((entry) =>
       isGroup(entry) ? entry.fields.map((field) => resolveField(field, entry)) : [resolveField(entry)],
     )
@@ -181,7 +222,18 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
   }
 
   function filters(): ResolvedFilter[] {
-    return (options.filters ?? []).map((filter) => {
+    return (options.filters ?? []).map((filter): ResolvedFilter => {
+      const reached = relationAt(filter.key)
+      if (reached && reached.rest === undefined && reached.relation.kind !== RelationKind.hasMany) {
+        const target = reached.relation.target()
+        return {
+          key: reached.relation.key,
+          label: filter.label ?? target.label(1),
+          kind: FilterKind.resource,
+          resource: reached.relation.target,
+          ...(filter.default === undefined ? {} : { default: filter.default }),
+        }
+      }
       const property = propertyAt(properties(), filter.key)
       const kind =
         filter.as ??
@@ -210,7 +262,38 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
   const queryKey = ["app-sdk", options.key] as const
   const sources = new WeakMap<Session, PageSourceLike<T, F & { q?: string | undefined }>>()
 
-  function sourceFor(session: Session | undefined): PageSourceLike<T, F & { q?: string | undefined }> {
+  async function listWith(query: Query<F>, context: RelationContext, paths: readonly string[] = []) {
+    const include = includeOf(relations, paths)
+    const page = await options.service.list(include.length > 0 ? { ...query, include } : query, context)
+    if (include.length === 0) return page
+    return { ...page, items: await resolveRelations(resource, page.items, paths, context) }
+  }
+
+  function sourceFor(
+    session: Session | undefined,
+    reading?: { paths: readonly string[]; context?: Omit<RelationContext, "signal" | "session"> },
+  ): PageSourceLike<T, F & { q?: string | undefined }> {
+    if (reading && includeOf(relations, reading.paths).length > 0) {
+      const plain = sourceFor(session)
+      return {
+        ...plain,
+        key: [...queryKey, "with", includeOf(relations, reading.paths).toSorted().join(",")],
+        fetchPage(request, { signal }) {
+          const { [searchKey]: search, ...rest } = isRecord(request.filter) ? request.filter : {}
+          return listWith(
+            {
+              filter: filterOf(rest),
+              search: isString(search) ? search : undefined,
+              sort: request.sort,
+              size: request.size,
+              position: request.position,
+            },
+            { ...reading.context, signal, session },
+            reading.paths,
+          )
+        },
+      }
+    }
     if (session) {
       const known = sources.get(session)
       if (known) return known
@@ -271,6 +354,7 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
     parseId,
     source: sourceFor(undefined),
     sourceFor,
+    listWith,
     columns,
     fields,
     filters,
@@ -292,7 +376,9 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
       create: () => `/${routes.base}/${routes.create}`,
       detail: (id) => `/${routes.base}/${encodeURIComponent(idKey(id))}`,
       edit: (id) => `/${routes.base}/${encodeURIComponent(idKey(id))}/${routes.edit}`,
+      tab: (id, relation) => `/${routes.base}/${encodeURIComponent(idKey(id))}/${encodeURIComponent(relation)}`,
     },
+    relations,
     match(pathname) {
       const parts = segment(pathname).split("/").filter(Boolean)
       const baseParts = routes.base.split("/").filter(Boolean)
@@ -303,10 +389,14 @@ function createResource<T, Id, F>(options: ResourceOptions<T, Id, F>): Resource<
       if (first === routes.create && second === undefined) return { screen: ResourceScreen.create }
       if (second === undefined) return { screen: ResourceScreen.detail, id: decodeURIComponent(first) }
       if (second === routes.edit) return { screen: ResourceScreen.edit, id: decodeURIComponent(first) }
+      const tab = decodeURIComponent(second)
+      if (relations[tab]?.kind === RelationKind.hasMany)
+        return { screen: ResourceScreen.detail, id: decodeURIComponent(first), tab }
       return undefined
     },
     actions: () => (isFunction(options.actions) ? options.actions() : (options.actions ?? [])),
     audit: options.audit,
   }
+  if (Object.keys(relations).length > 0) defined.add(resource)
   return resource
 }

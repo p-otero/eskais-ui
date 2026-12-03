@@ -37,6 +37,12 @@ export type SpringServiceOptions<T, F> = Omit<
    * (`create.arg0.email`) are dropped, leaving `email`.
    */
   fieldPath?: (path: string) => string
+  /**
+   * How the relations to embed (`Query.include`) reach Spring: by default `?projection=customer,tags`, which a
+   * controller maps to an entity graph or a Spring Data REST projection; a function writes your own parameters,
+   * `false` sends nothing.
+   */
+  projection?: false | ((include: readonly string[]) => Record<string, string>)
 }
 
 const quote = (value: string) => `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`
@@ -139,7 +145,7 @@ export function springService<T, Id = string, F = Record<string, unknown>>(
   base: string,
   options: SpringServiceOptions<T, F> = {},
 ): ResourceService<T, Id, F> {
-  const { slice = false, select, springFilter: expression, fieldPath, ...rest } = options
+  const { slice = false, select, springFilter: expression, fieldPath, projection, ...rest } = options
   const pathOf = fieldPath ?? ((path: string) => path.replace(violationPrefix, ""))
   const mapError = (error: ServiceError): ServiceError => {
     const mapped = error.fields
@@ -163,6 +169,10 @@ export function springService<T, Id = string, F = Record<string, unknown>>(
           }
         : springParams),
     read: (raw) => readSpringPage<T>(select ? select(raw) : raw, slice),
+    includeParams:
+      projection === false
+        ? false
+        : (projection ?? ((include: readonly string[]) => ({ projection: include.join(",") }))),
     mapError,
   })
 }

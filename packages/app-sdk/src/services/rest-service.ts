@@ -32,7 +32,18 @@ export type RestServiceOptions<T, F> = {
   position?: PagePositionKind
   /** The first page's number: 1 (default) or 0. */
   pageBase?: 0 | 1
-  params?: { page?: string; size?: string; sort?: string; search?: string; cursor?: string; before?: string }
+  /** Query parameter names; `include` carries the relations to embed (`?include=customer,tags`). */
+  params?: {
+    page?: string
+    size?: string
+    sort?: string
+    search?: string
+    cursor?: string
+    before?: string
+    include?: string
+  }
+  /** Writes `Query.include` as parameters; `?include=a,b` by default, `false` sends nothing. */
+  includeParams?: false | ((include: readonly string[]) => Record<string, string>)
   filterParams?: (filter: F) => Record<string, unknown>
   sortStyle?: (field: string, direction: SortDirection) => string
   read?: (raw: unknown, response: Response) => Page<T>
@@ -100,6 +111,7 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
     search: "q",
     cursor: "cursor",
     before: "before",
+    include: "include",
     ...options.params,
   }
   const pageBase = options.pageBase ?? 1
@@ -163,6 +175,12 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
         names.sort,
         options.sortStyle ? options.sortStyle(spec.field, spec.direction) : `${spec.field},${spec.direction}`,
       )
+    if (query.include && query.include.length > 0 && options.includeParams !== false) {
+      const written = options.includeParams
+        ? options.includeParams(query.include)
+        : { [names.include]: query.include.join(",") }
+      for (const [name, value] of Object.entries(written)) params.set(name, value)
+    }
     params.set(names.size, String(query.size))
     if (isPagePosition(query.position)) params.set(names.page, String(query.position.page - 1 + pageBase))
     else if (query.position.cursor !== null)
