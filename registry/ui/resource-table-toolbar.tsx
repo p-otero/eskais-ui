@@ -14,7 +14,6 @@ import {
   type ViewSnapshot,
 } from "@eskais/app-sdk"
 import { useDataLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { Columns3Icon, DownloadIcon } from "lucide-react"
 import { useState } from "react"
 
@@ -27,29 +26,11 @@ import {
   DropdownMenuItemIndicator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { FormField } from "@/components/ui/form"
-import { FormDialog } from "@/components/ui/form-dialog"
-import { Input } from "@/components/ui/input"
 import { ResourceActionButton, type AnyAction } from "@/components/ui/resource-actions"
 import { reasonOf } from "@/components/ui/resource-kit"
 import { textOf } from "@/components/ui/resource-cell"
-import { Select } from "@/components/ui/select"
+import { ResourceSavedViews } from "@/components/ui/resource-saved-views"
 import { toast } from "@/components/ui/toast"
-
-type SaveViewValues = { name: string }
-
-function nameSchema(message: string): StandardSchemaV1<SaveViewValues> {
-  return {
-    "~standard": {
-      version: 1,
-      vendor: "resource-table",
-      validate(value) {
-        const name = typeof value === "object" && value !== null && "name" in value ? String(value.name).trim() : ""
-        return name === "" ? { issues: [{ message, path: ["name"] }] } : { value: { name } }
-      },
-    },
-  }
-}
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }))
@@ -59,8 +40,6 @@ function download(name: string, text: string) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
-
-const allViews = "$all"
 
 function removalOf<T, Id, F>(resource: Resource<T, Id, F>, selected: Target<string, Partial<F>>): Target<Id, F> {
   if (selected.kind === TargetKind.ids)
@@ -91,17 +70,7 @@ function ResourceTableToolbar<T, Id, F>({
   exporter,
 }: ToolbarProps<T, Id, F>) {
   const { labels, session, locale } = useDataLayer()
-  const other = resource.label(2)
   const [exporting, setExporting] = useState(false)
-  const viewOptions = [
-    { value: allViews, label: labels.allRows },
-    ...view.presets.map((preset) => ({ value: preset.id, label: preset.label })),
-    ...snapshot.views.map((saved) => ({
-      value: saved.id,
-      label: saved.label,
-      ...(saved.local === true ? { description: labels.onlyThisBrowser } : {}),
-    })),
-  ]
   const exportAllowed = reasonOf(resource.check(ResourceAction.export, undefined, session, labels.notAllowed))
   const runExport = async () => {
     setExporting(true)
@@ -130,33 +99,7 @@ function ResourceTableToolbar<T, Id, F>({
   }
   return (
     <div data-slot="resource-table-toolbar" className="flex flex-wrap items-center gap-items">
-      <Select
-        aria-label={labels.views(other)}
-        size="sm"
-        options={viewOptions}
-        value={snapshot.state.view ?? allViews}
-        onValueChange={(id) => {
-          if (id === allViews || id === null) view.setState({ filter: {}, search: "", view: undefined })
-          else view.views.apply(id)
-        }}
-        triggerProps={{ className: "w-auto min-w-40" }}
-      />
-      <FormDialog
-        schema={nameSchema(labels.viewName)}
-        defaultValues={{ name: "" }}
-        title={labels.saveView}
-        trigger={labels.saveView}
-        triggerVariant="outline"
-        submitLabel={labels.save}
-        cancelLabel={labels.cancel}
-        onSubmit={async ({ name }) => {
-          await view.views.save(name, { signal: new AbortController().signal, session })
-        }}
-      >
-        <FormField name="name" label={labels.viewName}>
-          <Input autoComplete="off" />
-        </FormField>
-      </FormDialog>
+      <ResourceSavedViews view={view} snapshot={snapshot} />
       <DropdownMenu>
         <DropdownMenuTrigger variant="outline" size="sm" aria-label={labels.columns} tooltip={false}>
           <Columns3Icon />

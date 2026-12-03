@@ -15,7 +15,7 @@ export type ViewState<F> = {
   /** Visible columns, in order; every column that isn't hidden by default when unset. */
   columns?: readonly string[] | undefined
   scope?: string | undefined
-  /** The saved view or preset applied, until the state moves away from it. */
+  /** The saved view or preset applied; it stays when the state moves away from it, which `views.modified()` tells. */
   view?: string | undefined
 }
 
@@ -87,9 +87,23 @@ export type View<T, F, Id = unknown> = {
   }
   readonly views: {
     list(): readonly SavedView<F>[]
+    /** Reads the store; when the state is still the initial one, applies the default view. */
     load(context: CallContext): Promise<readonly SavedView<F>[]>
+    /** Saves the current state as a new view and applies it. */
     save(label: string, context: CallContext, extra?: Pick<SavedView<F>, "shared" | "isDefault">): Promise<SavedView<F>>
     apply(id: string): Allowed
+    /** The applied view's id, saved view or preset. */
+    current(): string | undefined
+    /** Whether the state moved away from the applied view: another filter, search, sort, scope or columns. */
+    modified(): boolean
+    /** A saved view (not a preset) by id, or why there's none to change. */
+    checkSaved(id: string): Allowed
+    /** Writes the current state into a saved view. */
+    update(id: string, context: CallContext): Promise<SavedView<F>>
+    rename(id: string, label: string, context: CallContext): Promise<SavedView<F>>
+    /** Makes a saved view the one applied on load, or none with `undefined`; only one is the default. */
+    setDefault(id: string | undefined, context: CallContext): Promise<void>
+    defaultView(): SavedView<F> | undefined
     remove(id: string, context: CallContext): Promise<void>
   }
   /** Follows and writes the URL. Returns the cleanup; call it from an effect. */
