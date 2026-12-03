@@ -63,9 +63,7 @@ function PaletteEntry({ prefix, item }: { prefix: string; item: NavItem }) {
 
 type NavCommandGroupsProps<Route> = {
   nav: Nav<Route>
-  /** Global actions, run from the palette. */
   actions?: readonly AnyAction[]
-  /** Leaves out the pages group, when the palette already lists them (Shell's Go to). */
   pages?: boolean
 }
 
@@ -122,10 +120,6 @@ function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: Nav
   )
 }
 
-/**
- * What a palette value does: go to a page, or run a global action (one that confirms or asks for input opens its
- * dialog). Returns whether it was one of the manifest's.
- */
 function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = []) {
   const { labels, session } = useDataLayer()
   const client = useQueryClient()
@@ -162,9 +156,7 @@ function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = [
 }
 
 type NavCommandProps<Route> = NavCommandGroupsProps<Route> & {
-  /** The trigger's content; a search button by default needs one in the page's language. */
   trigger: ReactNode
-  /** Opens it from anywhere: `"mod+k"`. */
   shortcut?: string
   title?: string
   placeholder?: string

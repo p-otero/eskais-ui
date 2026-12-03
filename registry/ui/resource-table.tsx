@@ -36,23 +36,17 @@ function rowActionsCell<T, Id, F>(props: ResourceRowActionsProps<T, Id, F>) {
 
 type ResourceTableProps<T, Id, F> = {
   resource: Resource<T, Id, F>
-  /** The list's state; one of its own (in the URL) by default. */
   view?: View<T, F, Id>
-  /** A fixed filter that doesn't show, like a master-detail's `{ customerId }`. */
   filter?: Partial<F>
-  /** A subset of the columns by key, or overrides. */
   columns?: readonly (string | ColumnDef<T>)[]
-  /** Actions for a row's menu and the selection bar; `false` drops the row menu. */
   actions?: readonly AnyAction[] | false
   selection?: SelectionMode
   /** Opening a row (Enter, a double press): the record's page by default. */
   onRowOpen?: (row: T) => void
   onRowEdit?: (row: T) => void
-  /** `false` hides saved views, columns and export; a node replaces them. */
   toolbar?: boolean | ReactNode
   /** Shows "Export CSV". Default true. */
   exporter?: boolean
-  /** Rows per page. */
   pageSize?: number
   labels?: Partial<ServerDataTableLabels>
   className?: string

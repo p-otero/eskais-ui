@@ -31,13 +31,11 @@ import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
 
 type ResourcePageProps<T, Id, F> = {
   resource: Resource<T, Id, F>
-  /** The list's state, or options for one of its own. */
   view?: View<T, F, Id> | ViewOptions<F>
   /** Where create and edit happen: a dialog (default), a drawer, a page of their own, or `false` for none. */
   form?: ResourceFormMode | false
   /** Opening a row shows the record's page (default) or `false` edits it. */
   detail?: ResourceDetailMode | false
-  /** A filter that always applies and never shows, like a tenant. */
   baseFilter?: Partial<F>
   scopes?: ViewOptions<F>["scopes"]
   rowActions?: readonly AnyAction[]

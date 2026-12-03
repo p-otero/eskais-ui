@@ -223,8 +223,12 @@ test("the repo's config runs it everywhere but tests and the docs examples", () 
     overrides: { files: string[]; rules: Record<string, unknown> }[]
   }
   expect(config.rules["eskais/comment-tags"]).toBe("error")
-  const exempt = config.overrides
-    .filter((override) => override.rules["eskais/comment-tags"] !== undefined)
-    .flatMap((override) => override.files)
-  expect(exempt).toEqual(["test/**", "packages/*/test/**", "apps/site/src/examples/**"])
+  const setting = (value: string) =>
+    config.overrides
+      .filter((override) => override.rules["eskais/comment-tags"] === value)
+      .flatMap((override) => override.files)
+  expect(setting("off")).toEqual(["test/**", "packages/*/test/**", "apps/site/src/examples/**"])
+  expect(setting("error")).toEqual(["packages/app-sdk/**"])
+  const last = (files: string) => config.overrides.findLastIndex((override) => override.files.includes(files))
+  expect(last("packages/app-sdk/**")).toBeGreaterThan(last("packages/*/test/**"))
 })

@@ -32,7 +32,6 @@ function dateFormat(locale: string | undefined, options: Intl.DateTimeFormatOpti
   return format
 }
 
-/** A value as text: strings stay, numbers and dates in the locale, lists joined. */
 function textOf(value: unknown, locale?: string): string {
   if (value === undefined || value === null) return ""
   if (typeof value === "string") return value
@@ -62,7 +61,6 @@ function dateOf(value: unknown): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date
 }
 
-/** A row's cell for a resolved column: status pills, badges, dates, money, tags or text. */
 function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions): ReactNode {
   if (column.cell) {
     const own = column.cell(row)

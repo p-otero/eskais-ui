@@ -115,7 +115,6 @@ function makeNav(path: string) {
   })
 }
 
-/** A DataLayer with its own cache and a router in memory, so a demo never touches the page's URL. */
 function Backoffice({
   path = "/customers",
   children,

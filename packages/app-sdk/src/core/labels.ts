@@ -1,0 +1,252 @@
+export type RowRange = { from: number; to: number; total?: number | undefined; estimate?: boolean | undefined }
+
+/**
+ * Every generic text the App SDK shows, passed to `DataLayer`. `{ one }` and `{ other }` are the resource's label in
+ * the singular and the plural. Nothing has a default in any language: pass `dataLabelsEn`, `dataLabelsEs` or yours.
+ */
+export type DataLabels = {
+  create: (one: string) => string
+  edit: string
+  editRecord: (title: string) => string
+  remove: string
+  restore: string
+  save: string
+  cancel: string
+  undo: string
+  open: string
+  back: string
+  retry: string
+  records: (other: string) => string
+  listTool: (other: string) => string
+  removeRecords: (other: string) => string
+  rowActions: (title: string) => string
+  empty: (other: string) => string
+  errorTitle: (other: string) => string
+  notFound: (one: string) => string
+  forbidden: (one: string) => string
+  notAllowed: string
+  range: (range: RowRange, locale?: string) => string
+  loading: string
+  search: (other: string) => string
+  filters: (other: string) => string
+  pageSize: string
+  addFilter: string
+  resetFilters: string
+  removeFilter: (field: string) => string
+  previousPage: string
+  nextPage: string
+  page: (page: number) => string
+  pagination: (other: string) => string
+  loadMore: string
+  showDeleted: string
+  columns: string
+  views: (other: string) => string
+  allRows: string
+  saveView: string
+  viewName: string
+  removeView: (label: string) => string
+  onlyThisBrowser: string
+  selected: (count: number, locale?: string) => string
+  selectAllMatching: (count: number, other: string, locale?: string) => string
+  allMatchingSelected: (count: number, other: string, locale?: string) => string
+  clearSelection: string
+  exportCsv: string
+  exportTooLarge: (count: number, limit: number, locale?: string) => string
+  confirmRemove: (target: string) => string
+  confirmRemoveDescription: string
+  removeAgentConfirm: (target: string) => string
+  removed: (count: number, other: string, locale?: string) => string
+  created: (title: string) => string
+  saved: (title: string) => string
+  restored: (count: number, locale?: string) => string
+  failed: string
+  unsavedChanges: string
+  discard: string
+  keepEditing: string
+  draftFound: (date: Date, locale?: string) => string
+  draft: (title: string) => string
+  restoreDraft: string
+  discardDraft: string
+  favorites: string
+  recents: string
+  pin: (label: string) => string
+  unpin: (label: string) => string
+  goTo: string
+  pages: string
+  actions: string
+  breadcrumb: string
+  audit: { createdAt: string; createdBy: string; updatedAt: string; updatedBy: string }
+  yes: string
+  no: string
+  notSet: string
+}
+
+const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).format(value)
+const day = (date: Date, locale?: string) =>
+  new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date)
+
+export const dataLabelsEn: DataLabels = {
+  create: (one) => `New ${one.toLocaleLowerCase()}`,
+  edit: "Edit",
+  editRecord: (title) => `Edit ${title}`,
+  remove: "Delete",
+  restore: "Restore",
+  save: "Save",
+  cancel: "Cancel",
+  undo: "Undo",
+  open: "Open",
+  back: "Back",
+  retry: "Try again",
+  records: (other) => `${other} records`,
+  listTool: (other) => `${other} list`,
+  removeRecords: (other) => `Remove ${other.toLocaleLowerCase()}`,
+  rowActions: (title) => `Actions for ${title}`,
+  empty: (other) => `No ${other.toLocaleLowerCase()}`,
+  errorTitle: (other) => `Couldn't load ${other.toLocaleLowerCase()}`,
+  notFound: (one) => `This ${one.toLocaleLowerCase()} doesn't exist`,
+  forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}`,
+  notAllowed: "You don't have permission",
+  range: ({ from, to, total, estimate }, locale) => {
+    const shown = `Showing ${count(from, locale)}–${count(to, locale)}`
+    if (total === undefined) return shown
+    return `${shown} of ${estimate === true ? "about " : ""}${count(total, locale)}`
+  },
+  loading: "Loading…",
+  search: (other) => `Search ${other.toLocaleLowerCase()}`,
+  filters: (other) => `${other} filters`,
+  pageSize: "Rows per page",
+  addFilter: "Add filter",
+  resetFilters: "Reset filters",
+  removeFilter: (field) => `Remove ${field} filter`,
+  previousPage: "Previous page",
+  nextPage: "Next page",
+  page: (page) => `Page ${String(page)}`,
+  pagination: (other) => `${other} pages`,
+  loadMore: "Load more",
+  showDeleted: "Show deleted",
+  columns: "Columns",
+  views: (other) => `${other} views`,
+  allRows: "All",
+  saveView: "Save view",
+  viewName: "View name",
+  removeView: (label) => `Delete view ${label}`,
+  onlyThisBrowser: "Only in this browser",
+  selected: (value, locale) => `${count(value, locale)} selected`,
+  selectAllMatching: (value, other, locale) => `Select all ${count(value, locale)} ${other.toLocaleLowerCase()}`,
+  allMatchingSelected: (value, other, locale) =>
+    `All ${count(value, locale)} ${other.toLocaleLowerCase()} that match are selected`,
+  clearSelection: "Clear selection",
+  exportCsv: "Export CSV",
+  exportTooLarge: (value, limit, locale) =>
+    `${count(value, locale)} rows exceed the ${count(limit, locale)}-row limit of a browser export`,
+  confirmRemove: (target) => `Delete ${target}?`,
+  confirmRemoveDescription: "This can't be undone.",
+  removeAgentConfirm: (target) => `Deletes ${target}`,
+  removed: (value, other, locale) => `${count(value, locale)} ${other.toLocaleLowerCase()} deleted`,
+  created: (title) => `${title} created`,
+  saved: (title) => `${title} saved`,
+  restored: (value, locale) => `${count(value, locale)} restored`,
+  failed: "Something went wrong",
+  unsavedChanges: "Discard your unsaved changes?",
+  discard: "Discard",
+  keepEditing: "Keep editing",
+  draftFound: (date, locale) => `You have unsaved changes from ${day(date, locale)}.`,
+  draft: (title) => `${title} draft`,
+  restoreDraft: "Restore",
+  discardDraft: "Discard",
+  favorites: "Favorites",
+  recents: "Recent",
+  pin: (label) => `Pin ${label}`,
+  unpin: (label) => `Unpin ${label}`,
+  goTo: "Go to",
+  pages: "Pages",
+  actions: "Actions",
+  breadcrumb: "Breadcrumb",
+  audit: { createdAt: "Created", createdBy: "Created by", updatedAt: "Updated", updatedBy: "Updated by" },
+  yes: "Yes",
+  no: "No",
+  notSet: "Not set",
+}
+
+export const dataLabelsEs: DataLabels = {
+  create: (one) => `Nuevo ${one.toLocaleLowerCase()}`,
+  edit: "Editar",
+  editRecord: (title) => `Editar ${title}`,
+  remove: "Eliminar",
+  restore: "Restaurar",
+  save: "Guardar",
+  cancel: "Cancelar",
+  undo: "Deshacer",
+  open: "Abrir",
+  back: "Volver",
+  retry: "Reintentar",
+  records: (other) => `Registros de ${other.toLocaleLowerCase()}`,
+  listTool: (other) => `Lista de ${other.toLocaleLowerCase()}`,
+  removeRecords: (other) => `Borrar ${other.toLocaleLowerCase()}`,
+  rowActions: (title) => `Acciones de ${title}`,
+  empty: (other) => `No hay ${other.toLocaleLowerCase()}`,
+  errorTitle: (other) => `No se han podido cargar los ${other.toLocaleLowerCase()}`,
+  notFound: (one) => `Este ${one.toLocaleLowerCase()} no existe`,
+  forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}`,
+  notAllowed: "No tienes permiso",
+  range: ({ from, to, total, estimate }, locale) => {
+    const shown = `Mostrando ${count(from, locale)}–${count(to, locale)}`
+    if (total === undefined) return shown
+    return `${shown} de ${estimate === true ? "unos " : ""}${count(total, locale)}`
+  },
+  loading: "Cargando…",
+  search: (other) => `Buscar ${other.toLocaleLowerCase()}`,
+  filters: (other) => `Filtros de ${other.toLocaleLowerCase()}`,
+  pageSize: "Filas por página",
+  addFilter: "Añadir filtro",
+  resetFilters: "Quitar filtros",
+  removeFilter: (field) => `Quitar el filtro ${field}`,
+  previousPage: "Página anterior",
+  nextPage: "Página siguiente",
+  page: (page) => `Página ${String(page)}`,
+  pagination: (other) => `Páginas de ${other.toLocaleLowerCase()}`,
+  loadMore: "Cargar más",
+  showDeleted: "Ver eliminados",
+  columns: "Columnas",
+  views: (other) => `Vistas de ${other.toLocaleLowerCase()}`,
+  allRows: "Todos",
+  saveView: "Guardar vista",
+  viewName: "Nombre de la vista",
+  removeView: (label) => `Eliminar la vista ${label}`,
+  onlyThisBrowser: "Solo en este navegador",
+  selected: (value, locale) => `${count(value, locale)} seleccionados`,
+  selectAllMatching: (value, other, locale) => `Seleccionar los ${count(value, locale)} ${other.toLocaleLowerCase()}`,
+  allMatchingSelected: (value, other, locale) =>
+    `Seleccionados los ${count(value, locale)} ${other.toLocaleLowerCase()} que cumplen el filtro`,
+  clearSelection: "Quitar la selección",
+  exportCsv: "Exportar CSV",
+  exportTooLarge: (value, limit, locale) =>
+    `${count(value, locale)} filas superan el límite de ${count(limit, locale)} de una exportación en el navegador`,
+  confirmRemove: (target) => `¿Eliminar ${target}?`,
+  confirmRemoveDescription: "No se puede deshacer.",
+  removeAgentConfirm: (target) => `Elimina ${target}`,
+  removed: (value, other, locale) => `${count(value, locale)} ${other.toLocaleLowerCase()} eliminados`,
+  created: (title) => `${title} creado`,
+  saved: (title) => `${title} guardado`,
+  restored: (value, locale) => `${count(value, locale)} restaurados`,
+  failed: "Algo ha fallado",
+  unsavedChanges: "¿Descartar los cambios sin guardar?",
+  discard: "Descartar",
+  keepEditing: "Seguir editando",
+  draftFound: (date, locale) => `Tienes cambios sin guardar del ${day(date, locale)}.`,
+  draft: (title) => `Borrador de ${title.toLocaleLowerCase()}`,
+  restoreDraft: "Recuperar",
+  discardDraft: "Descartar",
+  favorites: "Favoritos",
+  recents: "Recientes",
+  pin: (label) => `Fijar ${label}`,
+  unpin: (label) => `Quitar ${label} de favoritos`,
+  goTo: "Ir a",
+  pages: "Páginas",
+  actions: "Acciones",
+  breadcrumb: "Migas de pan",
+  audit: { createdAt: "Alta", createdBy: "Creado por", updatedAt: "Modificado", updatedBy: "Modificado por" },
+  yes: "Sí",
+  no: "No",
+  notSet: "Sin valor",
+}

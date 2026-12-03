@@ -1,11 +1,8 @@
-/** One resource whose screens get file routes: its export name and its route segments. */
 export type RouteResource = { name: string; base: string; create: string; edit: string }
 
 export type RoutesOptions = {
   resources: readonly RouteResource[]
-  /** The module that exports the resources: `@/resources`. */
   from: string
-  /** The module that exports `resourceRoute`. Default `@/components/ui/resource-routes`. */
   routesModule?: string
 }
 
@@ -27,11 +24,6 @@ function file(path: string, route: string, screen: string, resource: RouteResour
   return { path, content }
 }
 
-/**
- * The four file routes of each resource for TanStack Router's file-based routing, one line each: the list, the
- * create form, a record and its edit form, at real paths (`/customers`, `/customers/new`, `/customers/$id`,
- * `/customers/$id/edit`).
- */
 export function routeFiles(options: RoutesOptions): RouteFile[] {
   return options.resources.flatMap((resource) => {
     const base = resource.base.replace(/^\/+|\/+$/gu, "")
@@ -47,10 +39,6 @@ export function routeFiles(options: RoutesOptions): RouteFile[] {
 const identifier = /^[A-Za-z_$][\w$]*$/u
 const segment = /^[\w-]+(?:\/[\w-]+)*$/u
 
-/**
- * Reads `customers` or `customers:clientes:nuevo:editar` (export, then base, create and edit segments). Throws a
- * `RangeError` that says what's wrong.
- */
 export function parseResource(spec: string): RouteResource {
   const [name = "", base = name, create = "new", edit = "edit"] = spec.split(":")
   if (!identifier.test(name)) throw new RangeError(`"${name}" isn't an export name.`)

@@ -16,16 +16,13 @@ type ResourceListItem = {
   description?: ReactNode
   meta?: ReactNode
   status?: ReactNode
-  /** An avatar or an image, before the text. */
   avatar?: ReactNode
 }
 
 type ResourceListProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   view?: View<T, F, Id>
-  /** A fixed filter that doesn't show. */
   filter?: Partial<F>
-  /** A row's card; from the columns' `mobile` slots by default. */
   item?: (row: T) => ResourceListItem
   /** Opening a row: the record's page by default. */
   onItemOpen?: (row: T) => void

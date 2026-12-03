@@ -3,17 +3,16 @@
 import { QueryClient, QueryClientContext, QueryClientProvider } from "@tanstack/react-query"
 import { createContext, use, useMemo, useState, type ReactNode } from "react"
 
-import type { DataLabels } from "../labels.ts"
-import type { PreferencesStore } from "../preferences.ts"
-import type { RouterAdapter } from "../router.ts"
-import type { Session } from "../session.ts"
+import type { DataLabels } from "../core/labels.ts"
+import type { PreferencesStore } from "../view/preferences.ts"
+import type { RouterAdapter } from "../navigation/router.ts"
+import type { Session } from "../session/session.ts"
 
 export type DataLayerValue = {
   session: Session | undefined
   router: RouterAdapter | undefined
   labels: DataLabels
   preferences: PreferencesStore | undefined
-  /** Formats counts and dates; the page's language by default. */
   locale: string | undefined
 }
 
@@ -40,7 +39,6 @@ function newClient() {
   })
 }
 
-/** Provides the session, router, labels and query cache to every hook and `Resource…`/`Nav…` component. */
 export function DataLayer({ client, session, router, labels, preferences, locale, children }: DataLayerProps) {
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
@@ -53,7 +51,6 @@ export function DataLayer({ client, session, router, labels, preferences, locale
   return <QueryClientProvider client={client ?? own}>{content}</QueryClientProvider>
 }
 
-/** The `DataLayer`'s values; throws outside one. */
 export function useDataLayer(): DataLayerValue {
   const value = use(DataLayerContext)
   if (!value) throw new Error("App SDK hooks and components need a <DataLayer> above them.")

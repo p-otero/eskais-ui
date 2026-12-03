@@ -100,7 +100,6 @@ function renderOwn<T>(field: ResolvedField<T>, state: FormFieldState): ReactNode
   return isValidElement(own) || typeof own === "string" ? own : null
 }
 
-/** One resolved field in its `FormField`, with the control its kind calls for. */
 function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context: FieldContext<T> }) {
   if (field.hidden(context.values)) return null
   const readOnly = field.readOnly(context.row) || context.disabled === true
@@ -123,7 +122,6 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
   )
 }
 
-/** Fields in order, grouped in `FieldSet`s where they come in groups, one column or two (`grid`). */
 function ResourceFields<T>({
   fields,
   context,

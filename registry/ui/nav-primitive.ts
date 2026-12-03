@@ -4,7 +4,6 @@ import { unavailable } from "@/lib/action-refusal"
 
 type NavPage = { id: string; label: string; to: string; children?: NavPage[] }
 
-/** What the `nav` primitive's actions do, given by `NavShell`: each answers why it can't, or nothing. */
 type NavHandle = {
   navigate(id: string): string | undefined
   pin(id: string): string | undefined

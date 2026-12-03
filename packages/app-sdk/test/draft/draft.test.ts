@@ -1,0 +1,34 @@
+import { describe, expect, test, vi } from "vitest"
+
+import { defineDraft, DraftPersist, isStoredDraft, memoryPreferences, memoryRouter } from "../../src/index.ts"
+
+describe("defineDraft", () => {
+  test("stores a draft, offers it back, and refuses restore without one", async () => {
+    const store = memoryPreferences()
+    const draft = defineDraft<{ name: string }>({ key: "customers:new", persist: store })
+    expect(draft.restore()).toEqual({ allowed: false, reason: "there is no draft" })
+    draft.save({ name: "Acme" })
+    const loaded = await draft.load()
+    expect(loaded?.values).toEqual({ name: "Acme" })
+    expect(draft.getSnapshot().stored?.savedAt).toBeInstanceOf(Date)
+    const restored = draft.restore()
+    expect(isStoredDraft(restored) ? restored.values : undefined).toEqual({ name: "Acme" })
+    draft.save({ name: "B" })
+    draft.discard()
+    expect(await draft.load()).toBeUndefined()
+  })
+
+  test("keeps memory drafts across instances of the same key, and guards the router while dirty", async () => {
+    defineDraft<{ a: number }>({ key: "same", persist: DraftPersist.memory }).save({ a: 1 })
+    expect((await defineDraft<{ a: number }>({ key: "same" }).load())?.values).toEqual({ a: 1 })
+    const router = memoryRouter("/form")
+    const ask = vi.fn(() => Promise.resolve(true))
+    const draft = defineDraft<object>({ key: "guarded", ask })
+    const release = draft.guard(router)
+    draft.setDirty(true)
+    router.navigate("/away")
+    await vi.waitFor(() => expect(router.location().pathname).toBe("/away"))
+    expect(ask).toHaveBeenCalledTimes(1)
+    release()
+  })
+})

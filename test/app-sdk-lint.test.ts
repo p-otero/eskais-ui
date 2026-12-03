@@ -22,6 +22,7 @@ test("the App SDK runs no-loose-semantic-literals over its own folder", () => {
     { roots: ["packages/app-sdk"] },
   ])
   expect(ruleFor("packages/app-sdk/**", "typescript/no-explicit-any")).toBe("error")
+  expect(ruleFor("packages/app-sdk/**", "eskais/comment-tags")).toBe("error")
 })
 
 test("import boundaries keep the layers apart", () => {
@@ -35,7 +36,7 @@ test("import boundaries keep the layers apart", () => {
   expect(new RegExp(core?.to ?? "^$", "u").test("react")).toBe(true)
   expect(new RegExp(core?.to ?? "^$", "u").test("@tanstack/react-query")).toBe(true)
   expect(new RegExp(core?.to ?? "^$", "u").test("@ui-sdk/core")).toBe(true)
-  expect(new RegExp(core?.from ?? "^$", "u").test("packages/app-sdk/src/react/use-nav.ts")).toBe(false)
+  expect(new RegExp(core?.from ?? "^$", "u").test("packages/app-sdk/src/react/hooks/use-nav.ts")).toBe(false)
   expect(new RegExp(byId.get("app-sdk-react")?.to ?? "^$", "u").test("@/lib/narrow")).toBe(true)
   const eskais = byId.get("eskais-ui-below-app-sdk")
   expect(new RegExp(eskais?.to ?? "^$", "u").test("@eskais/app-sdk/react")).toBe(true)

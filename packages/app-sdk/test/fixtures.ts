@@ -85,7 +85,6 @@ export function backoffice(options: { count?: number; versioned?: boolean; softD
 
 export const signal = () => new AbortController().signal
 
-/** The `ServiceError` a call rejects with; fails the test when it resolves. */
 export async function failure(call: Promise<unknown>): Promise<ServiceError> {
   try {
     await call

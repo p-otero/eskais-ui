@@ -3,10 +3,8 @@ import { definePrimitive } from "@ui-sdk/core"
 import { unavailable } from "@/lib/action-refusal"
 import { isRecord } from "@/lib/narrow"
 
-/** Why an agent's call can't run now, or nothing when it can. */
 type Gate = string | undefined
 
-/** What the `resource` primitive's actions do, given by the block that renders it; each checks before it runs. */
 type ResourceAgentHandle = {
   gate(action: string): Gate
   list(args: unknown): Promise<unknown>
