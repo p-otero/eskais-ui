@@ -29,7 +29,6 @@ import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
 
-
 type ResourcePageProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   /** The list's state, or options for one of its own. */

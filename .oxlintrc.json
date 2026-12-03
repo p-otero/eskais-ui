@@ -203,6 +203,7 @@
         "tooling/markdown-check.mjs",
         "tooling/document-workspace-check.mjs",
         "tooling/server-data-check.mjs",
+        "tooling/app-sdk-check.mjs",
         "tooling/find-check.mjs",
         "tooling/log-bench.mjs",
         "tooling/log-viewer-check.mjs",

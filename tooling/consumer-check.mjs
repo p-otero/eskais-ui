@@ -7,7 +7,12 @@ import { dirname, extname, join, normalize, resolve } from "node:path"
 import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
 
-import { unversionedDependencies, youngDependencyExceptions } from "./check-dependency-age.mjs"
+import {
+  ownPackages,
+  parseDependency,
+  unversionedDependencies,
+  youngDependencyExceptions,
+} from "./check-dependency-age.mjs"
 
 const pm = process.argv[2] ?? "npm"
 if (pm !== "npm" && pm !== "pnpm" && pm !== "bun") throw new Error(`Unsupported package manager: ${pm}`)
@@ -191,9 +196,41 @@ const devDependencies = [
 const pick = (names) => Object.fromEntries(names.map((name) => [name, versions[name]]))
 
 const installedTypes = new Set(["registry:ui", "registry:lib", "registry:hook", "registry:component"])
-const itemsWithCode = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8"))
-  .items.filter((item) => (item.files ?? []).some((file) => installedTypes.has(file.type)))
+const registryItems = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).items
+
+// Spec: an item that depends on one of this repository's packages (packages/*) installs only once that package is on
+// npm, which happens with the release; until then a clean app can't add it, so the check leaves it out and says so.
+async function unpublishedOwnPackages() {
+  const names = Object.keys(ownPackages)
+  const answers = await Promise.all(
+    names.map((name) =>
+      fetch(`https://registry.npmjs.org/${name.replace("/", "%2F")}`, { signal: AbortSignal.timeout(20_000) })
+        .then((response) => (response.status === 404 ? name : undefined))
+        .catch(() => name),
+    ),
+  )
+  return new Set(answers.filter(Boolean))
+}
+
+const pending = await unpublishedOwnPackages()
+const byName = new Map(registryItems.map((item) => [item.name, item]))
+const needsPending = (name, seen = new Set()) => {
+  if (seen.has(name)) return false
+  seen.add(name)
+  const item = byName.get(name)
+  if (!item) return false
+  if ((item.dependencies ?? []).some((spec) => pending.has(parseDependency(spec).name))) return true
+  return (item.registryDependencies ?? []).some((dependency) =>
+    needsPending(dependency.replace(/^@eskais\//, ""), seen),
+  )
+}
+const waiting = registryItems.filter((item) => needsPending(item.name)).map((item) => item.name)
+if (waiting.length > 0) console.log(`Left out until ${[...pending].join(", ")} is on npm: ${waiting.join(", ")}`)
+
+const itemsWithCode = registryItems
+  .filter((item) => (item.files ?? []).some((file) => installedTypes.has(file.type)))
   .map((item) => item.name)
+  .filter((name) => !waiting.includes(name))
 
 const server = createServer((request, response) => {
   const file = normalize(join(registryDir, decodeURIComponent(new URL(request.url, "http://x").pathname)))

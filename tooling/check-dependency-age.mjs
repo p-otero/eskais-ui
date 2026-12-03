@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 
@@ -15,6 +15,18 @@ export const youngDependencyExceptions = {
 const rootPackage = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"))
 export const unversionedDependencies = Object.fromEntries(
   ["lucide-react"].map((name) => [name, rootPackage.dependencies[name]]),
+)
+
+// Spec: an item pins one of this repository's packages (packages/*) at its workspace version; it's published with the
+// release that adds it, so its age isn't checked until it's on npm.
+const packagesDir = join(import.meta.dirname, "..", "packages")
+export const ownPackages = Object.fromEntries(
+  readdirSync(packagesDir, { withFileTypes: true }).flatMap((entry) => {
+    const manifest = join(packagesDir, entry.name, "package.json")
+    if (!entry.isDirectory() || !existsSync(manifest)) return []
+    const { name, version } = JSON.parse(readFileSync(manifest, "utf8"))
+    return name && version ? [[name, version]] : []
+  }),
 )
 
 export function parseDependency(spec) {
@@ -37,10 +49,16 @@ export function findYoungDependencies(
   specs,
   published,
   now,
-  { minimumDays = minimumAgeDays, exceptions = youngDependencyExceptions, unversioned = unversionedDependencies } = {},
+  {
+    minimumDays = minimumAgeDays,
+    exceptions = youngDependencyExceptions,
+    unversioned = unversionedDependencies,
+    own = {},
+  } = {},
 ) {
   const problems = []
   const matured = []
+  const unpublished = []
   for (const spec of Object.keys(exceptions))
     if (!specs.includes(spec)) problems.push({ spec, reason: "is an exception but no item depends on it any more" })
   for (const spec of specs) {
@@ -57,6 +75,12 @@ export function findYoungDependencies(
       continue
     }
     const time = published.get(`${name}@${version}`)
+    if (Object.hasOwn(own, name)) {
+      if (version !== own[name])
+        problems.push({ spec, reason: `pins ${version}, but the workspace package is ${own[name]}` })
+      else if (time === undefined) unpublished.push(spec)
+      continue
+    }
     if (time === undefined) {
       problems.push({ spec, reason: "not found on the npm registry" })
       continue
@@ -72,7 +96,7 @@ export function findYoungDependencies(
       })
     if (!young && spec in exceptions) matured.push(spec)
   }
-  return { problems, matured }
+  return { problems, matured, unpublished }
 }
 
 class OfflineError extends Error {}
@@ -115,7 +139,9 @@ async function main() {
     } else console.log(`Skipped the dependency age check: ${message}.`)
     return
   }
-  const { problems, matured } = findYoungDependencies(specs, published, Date.now())
+  const { problems, matured, unpublished } = findYoungDependencies(specs, published, Date.now(), { own: ownPackages })
+  for (const spec of unpublished)
+    console.log(`${spec} is this repository's own package and isn't on npm yet: publish it before the release's tag.`)
   for (const spec of matured)
     console.log(`${spec} is ${String(minimumAgeDays)} days old now: remove it from youngDependencyExceptions.`)
   if (problems.length === 0) {

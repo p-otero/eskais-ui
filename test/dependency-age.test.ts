@@ -3,6 +3,7 @@ import { expect, test } from "vitest"
 import registry from "../registry.json"
 import {
   findYoungDependencies,
+  ownPackages,
   parseDependency,
   registryDependencies,
   youngDependencyExceptions,
@@ -60,6 +61,7 @@ test("an exception allows that exact young pin, and is reported once it is old e
   expect(findYoungDependencies(["@ui-sdk/react@0.1.0-beta.5"], published, now, { exceptions })).toEqual({
     problems: [],
     matured: [],
+    unpublished: [],
   })
   const later = Date.parse("2026-11-23T00:00:00Z")
   expect(findYoungDependencies(["@ui-sdk/react@0.1.0-beta.5"], published, later, { exceptions }).matured).toEqual([
@@ -76,4 +78,24 @@ test("every exception names a dependency the registry pins", () => {
   expect(
     Object.keys(youngDependencyExceptions).filter((spec) => !registryDependencies(registry).includes(spec)),
   ).toEqual([])
+})
+
+test("the repository's own packages pass at their workspace version until published, and fail at another", () => {
+  const { problems, unpublished } = findYoungDependencies(
+    ["@eskais/app-sdk@0.1.0", "@eskais/other@0.2.0"],
+    published,
+    now,
+    {
+      exceptions: {},
+      own: { "@eskais/app-sdk": "0.1.0", "@eskais/other": "0.3.0" },
+    },
+  )
+  expect(unpublished).toEqual(["@eskais/app-sdk@0.1.0"])
+  expect(problems).toEqual([{ spec: "@eskais/other@0.2.0", reason: "pins 0.2.0, but the workspace package is 0.3.0" }])
+})
+
+test("every own package the registry pins is at its workspace version", () => {
+  const pins = registryDependencies(registry).filter((spec) => Object.hasOwn(ownPackages, parseDependency(spec).name))
+  expect(pins.length).toBeGreaterThan(0)
+  for (const spec of pins) expect(parseDependency(spec).version).toBe(ownPackages[parseDependency(spec).name])
 })
