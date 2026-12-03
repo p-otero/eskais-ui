@@ -1,0 +1,28 @@
+{
+  "name": "@eskais/app-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A declarative application layer over Eskais UI: resources, actions, views, navigation and permissions, with React hooks on TanStack Query.",
+  "license": "MIT",
+  "files": [
+    "src"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react/index.ts"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.0.0",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/react-query": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  }
+}
