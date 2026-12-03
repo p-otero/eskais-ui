@@ -13,6 +13,7 @@ import {
 import { Link } from "@/components/ui/link"
 import { Toggle } from "@/components/ui/toggle"
 import { Topbar } from "@/components/ui/topbar"
+import { cn } from "@/lib/utils"
 
 import { appearance } from "./appearance"
 import { categories, slug } from "./content/categories"
@@ -49,12 +50,15 @@ function ColorSchemeToggle() {
   )
 }
 
-function Brand() {
+function Brand({ className }: { className?: string }) {
   return (
     <Link
       {...followTo("/")}
       variant="plain"
-      className="flex shrink-0 items-center gap-inline rounded-control px-inset-item text-title-sm tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        "flex shrink-0 items-center gap-inline rounded-control px-inset-item text-title-sm tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
     >
       <Logo aria-hidden className="size-6" />
       <span>Eskais UI</span>
@@ -117,15 +121,16 @@ function HeaderActions({ children }: { children?: ReactNode }) {
 
 /**
  * Docs pages pass their sidebar's `trigger`, which opens the navigation below lg; without one, a Docs link stands in.
+ * Their sidebar shows the brand on wide screens: `brand="narrow"` leaves it to CSS before hydration, `"none"` drops it.
  */
-function SiteTopbar({ trigger }: { trigger?: ReactNode }) {
+function SiteTopbar({ trigger, brand = "shown" }: { trigger?: ReactNode; brand?: "shown" | "narrow" | "none" }) {
   return (
     <Topbar
       className="*:data-[slot=topbar-trailing]:flex-none"
       leading={
         <>
           {trigger}
-          <Brand />
+          {brand === "none" ? null : <Brand className={brand === "narrow" ? "hidden narrow:flex" : undefined} />}
           <MainNav className="max-lg:hidden" />
         </>
       }

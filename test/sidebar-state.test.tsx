@@ -35,11 +35,17 @@ function Docs() {
   )
 }
 
-test("DocsLayout puts the topbar first, the sidebar under it and the breadcrumb in the main column", async () => {
+test("DocsLayout puts the sidebar at full height, the topbar over the main column and the breadcrumb in it", async () => {
   const { container } = render(<Docs />)
   await settle()
   const layout = container.querySelector('[data-slot="docs-layout"]')!
-  expect(layout.firstElementChild?.getAttribute("data-slot")).toBe("topbar")
+  const body = layout.firstElementChild!
+  expect(body.getAttribute("data-slot")).toBe("docs-layout-body")
+  expect([...body.children].map((child) => child.getAttribute("data-slot"))).toEqual([
+    "docs-layout-sidebar",
+    "docs-layout-column",
+  ])
+  expect(body.lastElementChild?.firstElementChild?.getAttribute("data-slot")).toBe("topbar")
   expect((layout as HTMLElement).style.getPropertyValue("--docs-top")).toBe("var(--topbar-height)")
   const column = container.querySelector('[data-slot="docs-layout-main"]')!
   expect(column.contains(screen.getByRole("navigation", { name: "Breadcrumb" }))).toBe(true)

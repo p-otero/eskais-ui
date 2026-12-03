@@ -4,6 +4,7 @@ import {
   BellIcon,
   CalendarIcon,
   ChartColumnIcon,
+  CommandIcon,
   FolderIcon,
   InboxIcon,
   LayoutDashboardIcon,
@@ -11,14 +12,17 @@ import {
   UsersIcon,
 } from "lucide-react"
 
+import { AccountMenu } from "@/components/ui/account-menu"
 import { Shell, type ShellRoute, type ShellRouteGroup } from "@/components/ui/shell"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { DropdownMenuGroup, DropdownMenuGroupLabel, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
+import { SidebarBrand } from "@/components/ui/sidebar"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 
 type Mode = "state" | "hash" | "links"
@@ -106,7 +110,30 @@ export default function ShellDemo() {
             onNavigate={mode === "state" ? onNavigate : undefined}
             mainId="shell-demo-main"
             searchShortcut={false}
-            brand={<span className="text-title-sm narrow:sr-only">Acme</span>}
+            brand={
+              <SidebarBrand
+                icon={<CommandIcon />}
+                title="Acme"
+                subtitle="Enterprise"
+                label="Switch the example's workspace: Acme"
+                menu={
+                  <DropdownMenuGroup>
+                    <DropdownMenuGroupLabel>Workspaces</DropdownMenuGroupLabel>
+                    <DropdownMenuItem value="acme">Acme</DropdownMenuItem>
+                    <DropdownMenuItem value="globex">Globex</DropdownMenuItem>
+                  </DropdownMenuGroup>
+                }
+              />
+            }
+            sidebarFooter={
+              <AccountMenu
+                placement="sidebar"
+                user={{ name: "Ada Lovelace", email: "ada@acme.example" }}
+                signOutLabel="Sign out"
+                onSignOut={() => {}}
+                labels={{ trigger: (name) => `Example account: ${name}` }}
+              />
+            }
             searchFooter={
               <>
                 <span className="inline-flex items-center gap-inline">
@@ -120,7 +147,6 @@ export default function ShellDemo() {
                 </span>
               </>
             }
-            sidebarHeader={<p className="truncate px-inset-item text-caption text-muted-foreground">Acme workspace</p>}
             actions={
               <Button variant="ghost" size="icon" aria-label="Notifications (example)">
                 <BellIcon />

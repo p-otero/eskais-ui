@@ -17,15 +17,21 @@ import { DocsToc, useTocItems, type DocsTocItem, type DocsTocProps } from "@/com
 
 type DocsLayoutProps = ComponentProps<"div"> & {
   /**
-   * A Topbar across the top, usually with a SidebarTrigger in `leading`. The sidebar, the table of contents and
-   * anchor scrolling start below it (`--topbar-height`).
+   * A Topbar, usually with a SidebarTrigger in `leading`, over the main column (or across the top with
+   * `sidebarPlacement="below-topbar"`). The table of contents and anchor scrolling start below it (`--topbar-height`).
    */
   topbar?: ReactNode
   /**
-   * Usually a Sidebar with `trigger={false}` and the same controller as the topbar's SidebarTrigger. It sticks under
-   * the topbar at the full remaining height and scrolls on its own; on narrow screens it's the Sidebar's drawer.
+   * Usually a Sidebar with `trigger={false}`, a `SidebarBrand` as its `brand`, and the same controller as the
+   * topbar's SidebarTrigger. It sticks at the full height beside the topbar and scrolls on its own; on narrow screens
+   * it's the Sidebar's drawer.
    */
   sidebar?: ReactNode
+  /**
+   * `full-height` (default): the sidebar spans the page's height at the inline start, and the topbar sits over the
+   * main column. `below-topbar`: the topbar spans the width and the sidebar sticks under it (the layout before 0.2.24).
+   */
+  sidebarPlacement?: "full-height" | "below-topbar"
   /** Usually a DocsToc; sticky beside the content on extra-wide screens. */
   toc?: ReactNode
   /** Above the page in the main column, like a DocsBreadcrumb. It scrolls with the page. */
@@ -51,6 +57,7 @@ const sidebarWidth = cssVars({ "--sidebar-width": "var(--docs-sidebar-width)" })
 function DocsLayout({
   topbar,
   sidebar,
+  sidebarPlacement = "full-height",
   toc,
   header,
   mainId = "main",
@@ -61,6 +68,40 @@ function DocsLayout({
   ...props
 }: DocsLayoutProps) {
   const top = topbar === undefined ? "0px" : "var(--topbar-height)"
+  const fullHeight = sidebarPlacement === "full-height"
+  const content = (
+    <div
+      data-slot="docs-layout-columns"
+      className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 gap-section px-section pt-group pb-section narrow:px-group"
+    >
+      <div data-slot="docs-layout-main" className="flex min-w-0 flex-1 flex-col gap-group">
+        {header !== undefined && (
+          <div data-slot="docs-layout-header" className="flex min-w-0">
+            {header}
+          </div>
+        )}
+        <PageLayout
+          as={as}
+          id={as === "main" ? mainId : undefined}
+          width="full"
+          className="min-w-0 flex-1 p-0 narrow:p-0 **:scroll-mt-(--docs-scroll-margin)"
+        >
+          {children}
+        </PageLayout>
+      </div>
+      {toc !== undefined && (
+        <ScrollArea className="sticky! top-(--docs-top) hidden max-h-(--docs-column-height) w-52 shrink-0 flex-col self-start xl:flex">
+          <ScrollAreaViewport
+            className="h-auto min-h-0 flex-1 pt-group pb-section"
+            render={(part) => <div {...part} data-slot="docs-layout-toc" />}
+          >
+            {toc}
+          </ScrollAreaViewport>
+          <ScrollAreaScrollbar data-agent-hidden="" />
+        </ScrollArea>
+      )}
+    </div>
+  )
   return (
     <div
       data-slot="docs-layout"
@@ -75,9 +116,10 @@ function DocsLayout({
       }
       {...props}
     >
-      {topbar}
+      {!fullHeight && topbar}
       <div
         data-slot="docs-layout-body"
+        data-sidebar-placement={sidebarPlacement}
         className="flex min-w-0 flex-1 items-start narrow:flex-col narrow:items-stretch"
         style={columns}
       >
@@ -86,44 +128,22 @@ function DocsLayout({
             data-slot="docs-layout-sidebar"
             style={sidebarWidth}
             className={cn(
-              "sticky top-(--docs-top) flex h-(--docs-column-height) shrink-0 narrow:static narrow:h-auto",
+              "sticky flex shrink-0 narrow:static narrow:h-auto",
+              fullHeight ? "top-0 h-(--docs-height)" : "top-(--docs-top) h-(--docs-column-height)",
               topbar === undefined ? "narrow:px-group narrow:pt-inline" : "narrow:contents",
             )}
           >
             {sidebar}
           </div>
         )}
-        <div
-          data-slot="docs-layout-columns"
-          className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 gap-section px-section pt-group pb-section narrow:px-group"
-        >
-          <div data-slot="docs-layout-main" className="flex min-w-0 flex-1 flex-col gap-group">
-            {header !== undefined && (
-              <div data-slot="docs-layout-header" className="flex min-w-0">
-                {header}
-              </div>
-            )}
-            <PageLayout
-              as={as}
-              id={as === "main" ? mainId : undefined}
-              width="full"
-              className="min-w-0 flex-1 p-0 narrow:p-0 **:scroll-mt-(--docs-scroll-margin)"
-            >
-              {children}
-            </PageLayout>
+        {fullHeight ? (
+          <div data-slot="docs-layout-column" className="flex min-w-0 flex-1 flex-col self-stretch">
+            {topbar}
+            {content}
           </div>
-          {toc !== undefined && (
-            <ScrollArea className="sticky! top-(--docs-top) hidden max-h-(--docs-column-height) w-52 shrink-0 flex-col self-start xl:flex">
-              <ScrollAreaViewport
-                className="h-auto min-h-0 flex-1 pt-group pb-section"
-                render={(part) => <div {...part} data-slot="docs-layout-toc" />}
-              >
-                {toc}
-              </ScrollAreaViewport>
-              <ScrollAreaScrollbar data-agent-hidden="" />
-            </ScrollArea>
-          )}
-        </div>
+        ) : (
+          content
+        )}
       </div>
     </div>
   )

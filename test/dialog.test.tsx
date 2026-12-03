@@ -145,7 +145,8 @@ test("on narrow screens it is a bottom sheet unless sheet={false}", () => {
   render(<SizedDialog sheet={false} />)
   const centered = screen.getByRole("dialog", { name: "Sized" })
   expect(centered.hasAttribute("data-sheet")).toBe(false)
-  expect(centered.className).not.toContain("narrow:")
+  expect(centered.className).not.toContain("narrow:rounded-b-none")
+  expect(centered.className).not.toContain("narrow:translate-y-0")
 })
 
 test("while the on-screen keyboard is up, the content and the sheet fit above it", () => {

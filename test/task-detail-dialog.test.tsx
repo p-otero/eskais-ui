@@ -44,7 +44,8 @@ test("renderHeader, renderBeforeBody and renderAfterBody render around the defau
   const dialog = screen.getByRole("dialog", { name: new RegExp(task.title) })
   const header = dialog.querySelector('[data-slot="task-detail-header"]')!
   expect(within(header as HTMLElement).getByTestId("header").textContent).toBe(`Stats of ${task.id}`)
-  expect(within(header as HTMLElement).getByRole("button", { name: "Close task details" })).toBeTruthy()
+  expect(within(dialog).getByRole("button", { name: "Close task details" })).toBeTruthy()
+  expect(within(header as HTMLElement).queryByRole("button", { name: "Close task details" })).toBeNull()
 
   const body = dialog.querySelector('[data-slot="dialog-body"]')!
   const order = [...body.children].map(

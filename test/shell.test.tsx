@@ -90,7 +90,8 @@ test("the routes become a grouped sidebar with the current page marked, a muted 
   expect(main.id).toBe("main")
   expect(main.tabIndex).toBe(-1)
   expect(within(main).getByRole("heading", { name: "Tasks" })).toBeTruthy()
-  expect(screen.getByRole("banner").textContent).toContain("Acme")
+  expect(screen.getByRole("banner").textContent).not.toContain("Acme")
+  expect(sidebar.querySelector('[data-slot="sidebar-header"]')?.textContent).toContain("Acme")
   expect(await axeViolations(container)).toEqual([])
 })
 

@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { use, useState, type ReactNode } from "react"
+import { ChevronsUpDownIcon } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -15,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { SidebarRailContext } from "@/components/ui/sidebar-rail"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
@@ -68,6 +70,11 @@ type AccountMenuProps = {
   /** Asks before signing out; the confirm button then needs a person's approval for an agent. */
   confirmSignOut?: AccountMenuSignOutConfirm
   labels?: Partial<AccountMenuLabels>
+  /**
+   * `sidebar` fills a Sidebar's `footer`: the name and email beside the avatar, the menu above it, and only the avatar
+   * (named in a tooltip) in the icon rail.
+   */
+  placement?: "topbar" | "sidebar"
   className?: string
 }
 
@@ -110,24 +117,55 @@ function AccountMenu({
   onSignOut,
   confirmSignOut,
   labels: overrides,
+  placement = "topbar",
   className,
 }: AccountMenuProps) {
   const labels = { ...accountMenuLabels, ...overrides }
   const [confirming, setConfirming] = useState(false)
+  const rail = use(SidebarRailContext)
+  const inSidebar = placement === "sidebar"
+  const name = labels.trigger(user.name)
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          variant="ghost"
-          aria-label={labels.trigger(user.name)}
-          className={cn("max-w-56 gap-items ps-inline narrow:pe-inline", className)}
+        {inSidebar ? (
+          <DropdownMenuTrigger
+            variant="ghost"
+            aria-label={name}
+            tooltip={rail ? { content: name, side: "end" } : false}
+            className={cn(
+              "h-control-lg w-full justify-start gap-items px-inline text-start font-normal group-data-collapsed/sidebar:justify-center group-data-collapsed/sidebar:px-0",
+              className,
+            )}
+          >
+            <AccountAvatar user={user} size="sm" />
+            <span className="flex min-w-0 flex-1 flex-col group-data-collapsed/sidebar:hidden">
+              <span data-slot="account-menu-name" className="truncate text-body font-medium">
+                {user.name}
+              </span>
+              {user.email === undefined ? null : (
+                <span className="truncate text-caption text-muted-foreground">{user.email}</span>
+              )}
+            </span>
+            <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground group-data-collapsed/sidebar:hidden" />
+          </DropdownMenuTrigger>
+        ) : (
+          <DropdownMenuTrigger
+            variant="ghost"
+            aria-label={name}
+            className={cn("max-w-56 gap-items ps-inline narrow:pe-inline", className)}
+          >
+            <AccountAvatar user={user} size="sm" />
+            <span data-slot="account-menu-name" className="min-w-0 truncate narrow:hidden">
+              {user.name}
+            </span>
+          </DropdownMenuTrigger>
+        )}
+        <DropdownMenuContent
+          side={inSidebar ? (rail ? "end" : "top") : undefined}
+          align={inSidebar ? "start" : "end"}
+          className={cn("w-64 max-w-(--available-width)", inSidebar && !rail && "min-w-(--anchor-width)")}
         >
-          <AccountAvatar user={user} size="sm" />
-          <span data-slot="account-menu-name" className="min-w-0 truncate narrow:hidden">
-            {user.name}
-          </span>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64 max-w-(--available-width)">
           <DropdownMenuGroup>
             <DropdownMenuGroupLabel
               render={(part) => <div {...part} data-slot="account-menu-header" />}

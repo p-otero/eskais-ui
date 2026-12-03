@@ -1,6 +1,13 @@
 "use client"
 
-import { useCallback, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react"
+import {
+  useCallback,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+} from "react"
 import type { ValueStorage } from "@ui-sdk/core"
 import { SearchIcon } from "lucide-react"
 
@@ -99,8 +106,18 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
    * data: `(href) => router.preload(href)`. It can run more than once per visit; keep it idempotent and stable.
    */
   onIntent?: (href: string, route: Route) => void
-  /** A logo or product name, after the sidebar trigger. */
+  /**
+   * A `SidebarBrand` (icon, title, a line under it, a switcher menu) or any logo. It heads the sidebar, and shrinks to
+   * its icon in the rail; the topbar shows it on narrow screens, and while a `hide` sidebar is collapsed. With
+   * `sidebarPlacement="below-topbar"` it sits in the topbar, after the sidebar trigger.
+   */
   brand?: ReactNode
+  /**
+   * `full-height` (default): the sidebar spans the shell's height at the inline start, with the brand on top, and the
+   * topbar sits over the main column only. `below-topbar`: the topbar spans the width with the brand, and the sidebar
+   * sticks under it (the layout before 0.2.24).
+   */
+  sidebarPlacement?: ShellSidebarPlacement
   /** The topbar's end: notifications, appearance, an `AccountMenu`. It stays in place in every sidebar layout. */
   actions?: ReactNode
   /** More `CommandGroup`s in the palette, after Go to. */
@@ -108,11 +125,11 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
   /** Runs the commands of `commandGroups` by value; the palette closes once a returned Promise settles. */
   onCommand?: (value: string) => unknown
   /**
-   * Above the sidebar's routes, like a brand, a workspace switcher or a caption. Hidden while the sidebar is a rail;
-   * in the narrow drawer it sits under the drawer's title.
+   * Above the sidebar's routes, under the brand, like a caption or a search. Hidden while the sidebar is a rail; in
+   * the narrow drawer it sits under the drawer's title.
    */
   sidebarHeader?: ReactNode
-  /** Below the sidebar's routes, like an account or a plan. */
+  /** Below the sidebar's routes, like an `AccountMenu placement="sidebar"` or a plan. It stays in the rail. */
   sidebarFooter?: ReactNode
   labels?: Partial<ShellLabels>
   /** Remembers whether the sidebar is collapsed in localStorage under this key. */
@@ -163,7 +180,21 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
   children?: ReactNode
 }
 
+type ShellSidebarPlacement = "full-height" | "below-topbar"
+
 const narrowQuery = "(width <= 47.5rem)"
+
+function subscribeToNarrow(notify: () => void) {
+  if (typeof matchMedia !== "function") return () => {}
+  const list = matchMedia(narrowQuery)
+  list.addEventListener("change", notify)
+  return () => list.removeEventListener("change", notify)
+}
+
+const readNarrow = () => typeof matchMedia === "function" && matchMedia(narrowQuery).matches
+
+// Spec: undefined on the server and while hydrating, where CSS decides, so the first paint has the brand in place.
+const unknownWidth = () => undefined
 
 const columns = cssVars({
   "--shell-column-height": "calc(var(--shell-height) - var(--topbar-height))",
@@ -184,6 +215,7 @@ function Shell<Route extends ShellRoute>({
   onNavigate,
   onIntent,
   brand,
+  sidebarPlacement = "full-height",
   actions,
   commandGroups,
   onCommand,
@@ -247,6 +279,97 @@ function Shell<Route extends ShellRoute>({
   const hasMobileNav = mobileNav.items.length > 0
   const mainLayout = routes.find((route) => route.id === currentId)?.main ?? main
 
+  const fullHeight = sidebarPlacement === "full-height"
+  const narrow = useSyncExternalStore(subscribeToNarrow, readNarrow, unknownWidth)
+  const brandInTopbar = !fullHeight || (collapseMode === "hide" && sidebar.collapsed) || narrow === true
+  const topbarBrand =
+    brand === undefined || brandInTopbar ? (
+      brand
+    ) : narrow === undefined ? (
+      <div data-slot="shell-topbar-brand" className="hidden min-w-0 narrow:flex">
+        {brand}
+      </div>
+    ) : null
+
+  const topbar = (
+    <Topbar
+      leading={
+        <>
+          <SidebarTrigger
+            {...sidebar.triggerProps}
+            narrowQuery={narrowQuery}
+            labels={sidebarLabels}
+            shortcut={sidebarShortcut}
+          />
+          {topbarBrand}
+        </>
+      }
+      center={
+        <CommandDialogTrigger
+          controller={search}
+          shortcut={searchShortcut === false ? undefined : searchShortcut}
+          className="w-full max-w-sm"
+        >
+          <span className="inline-flex min-w-0 items-center gap-inline">
+            <SearchIcon className="size-4 shrink-0" />
+            <span className="truncate">{labels.openSearch}</span>
+          </span>
+          <CommandDialogShortcut />
+        </CommandDialogTrigger>
+      }
+      centerCompact={
+        <CommandDialogOpenButton controller={search} variant="ghost" size="icon" aria-label={labels.openSearch}>
+          <SearchIcon />
+        </CommandDialogOpenButton>
+      }
+      trailing={actions}
+    />
+  )
+
+  const sidebarColumn = (
+    <div
+      data-slot="shell-sidebar"
+      className={cn(
+        "sticky flex shrink-0 narrow:contents",
+        fullHeight ? "top-0 h-(--shell-height)" : "top-(--topbar-height) h-(--shell-column-height)",
+      )}
+    >
+      <Sidebar
+        label={labels.sidebar}
+        {...sidebar.sidebarProps}
+        collapse={collapseMode}
+        density={sidebarDensity}
+        groupGap={sidebarGroupGap}
+        groupHeaderHeight={sidebarGroupHeaderHeight}
+        trigger={false}
+        narrowQuery={narrowQuery}
+        labels={sidebarLabels}
+        brand={fullHeight ? brand : undefined}
+        header={sidebarHeader}
+        footer={sidebarFooter}
+      >
+        <ShellSidebarSections
+          sections={sections}
+          currentId={currentId}
+          navigate={navigate}
+          intent={onIntent ? intent : undefined}
+        />
+      </Sidebar>
+    </div>
+  )
+
+  const mainColumn = (
+    <ShellMainColumn
+      id={mainId}
+      as={Main}
+      layout={mainLayout}
+      fills={main === "fill" || routes.some((route) => route.main === "fill")}
+      hasMobileNav={hasMobileNav}
+    >
+      {children}
+    </ShellMainColumn>
+  )
+
   return (
     <ShellSidebarContext value={sidebar}>
       <div
@@ -256,38 +379,6 @@ function Shell<Route extends ShellRoute>({
         {...props}
       >
         <SkipLink target={mainId}>{labels.skipToContent}</SkipLink>
-        <Topbar
-          leading={
-            <>
-              <SidebarTrigger
-                {...sidebar.triggerProps}
-                narrowQuery={narrowQuery}
-                labels={sidebarLabels}
-                shortcut={sidebarShortcut}
-              />
-              {brand}
-            </>
-          }
-          center={
-            <CommandDialogTrigger
-              controller={search}
-              shortcut={searchShortcut === false ? undefined : searchShortcut}
-              className="w-full max-w-sm"
-            >
-              <span className="inline-flex min-w-0 items-center gap-inline">
-                <SearchIcon className="size-4 shrink-0" />
-                <span className="truncate">{labels.openSearch}</span>
-              </span>
-              <CommandDialogShortcut />
-            </CommandDialogTrigger>
-          }
-          centerCompact={
-            <CommandDialogOpenButton controller={search} variant="ghost" size="icon" aria-label={labels.openSearch}>
-              <SearchIcon />
-            </CommandDialogOpenButton>
-          }
-          trailing={actions}
-        />
         <ShellSearch
           controller={search}
           sections={paletteSections}
@@ -301,42 +392,33 @@ function Shell<Route extends ShellRoute>({
           onQueryChange={onSearchQueryChange}
           footer={searchFooter}
         />
-        <div data-slot="shell-body" className="flex min-w-0 flex-1 items-start" style={columns}>
+        {fullHeight ? (
           <div
-            data-slot="shell-sidebar"
-            className="sticky top-(--topbar-height) flex h-(--shell-column-height) shrink-0 narrow:contents"
+            data-slot="shell-body"
+            data-sidebar-placement={sidebarPlacement}
+            className="flex min-w-0 flex-1 items-start"
+            style={columns}
           >
-            <Sidebar
-              label={labels.sidebar}
-              {...sidebar.sidebarProps}
-              collapse={collapseMode}
-              density={sidebarDensity}
-              groupGap={sidebarGroupGap}
-              groupHeaderHeight={sidebarGroupHeaderHeight}
-              trigger={false}
-              narrowQuery={narrowQuery}
-              labels={sidebarLabels}
-              header={sidebarHeader}
-              footer={sidebarFooter}
-            >
-              <ShellSidebarSections
-                sections={sections}
-                currentId={currentId}
-                navigate={navigate}
-                intent={onIntent ? intent : undefined}
-              />
-            </Sidebar>
+            {sidebarColumn}
+            <div data-slot="shell-column" className="flex min-w-0 flex-1 flex-col self-stretch">
+              {topbar}
+              {mainColumn}
+            </div>
           </div>
-          <ShellMainColumn
-            id={mainId}
-            as={Main}
-            layout={mainLayout}
-            fills={main === "fill" || routes.some((route) => route.main === "fill")}
-            hasMobileNav={hasMobileNav}
-          >
-            {children}
-          </ShellMainColumn>
-        </div>
+        ) : (
+          <>
+            {topbar}
+            <div
+              data-slot="shell-body"
+              data-sidebar-placement={sidebarPlacement}
+              className="flex min-w-0 flex-1 items-start"
+              style={columns}
+            >
+              {sidebarColumn}
+              {mainColumn}
+            </div>
+          </>
+        )}
         {hasMobileNav && (
           <MobileNav
             label={labels.mobileNav}
@@ -352,4 +434,13 @@ function Shell<Route extends ShellRoute>({
 }
 
 export { Shell, shellLabels, useShellSidebar }
-export type { ShellMain, ShellRoute, ShellPlacement, ShellRouteGroup, ShellCurrent, ShellLabels, ShellProps }
+export type {
+  ShellMain,
+  ShellRoute,
+  ShellPlacement,
+  ShellRouteGroup,
+  ShellCurrent,
+  ShellLabels,
+  ShellProps,
+  ShellSidebarPlacement,
+}

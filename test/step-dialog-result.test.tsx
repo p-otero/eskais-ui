@@ -117,10 +117,10 @@ test("Escape closes the result step with the escape reason", async () => {
 test("restart goes back to the first step with the default values", async () => {
   const user = userEvent.setup()
   const onStepChange = vi.fn()
-  render(<Wizard onStepChange={onStepChange} labels={{ done: "Close" }} />)
+  render(<Wizard onStepChange={onStepChange} labels={{ done: "Finish" }} />)
   await finish(user)
   await screen.findByRole("heading", { name: "Project created" })
-  expect(screen.getByRole("button", { name: "Close" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Finish" })).toBeTruthy()
   await user.click(screen.getByRole("button", { name: "Create another" }))
   const first = await screen.findByRole("heading", { name: "Project" })
   await waitFor(() => expect(document.activeElement).toBe(first))
