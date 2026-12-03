@@ -132,8 +132,10 @@ export default function AppSdk() {
       <P>
         One manifest feeds the sidebar, the bottom bar, the breadcrumb, the palette and <Code>document.title</Code>.
         With TanStack Router, <Code>tanstackRoutes</Code> from the <Code>resource-routes</Code> item builds each
-        resource&apos;s routes; <Code>resourceRoute.edit(customers)</Code> fits a file route. Without a router library,{" "}
-        <Code>hashRouter()</Code> or <Code>historyRouter()</Code>, and <Code>ResourcePage</Code> resolves its own paths.
+        resource&apos;s routes; <Code>resourceRoute.edit(customers)</Code> fits a file route, and{" "}
+        <Code>npx app-sdk routes --from @/resources --resource customers</Code> writes the four files. Without a router
+        library, <Code>hashRouter()</Code> or <Code>historyRouter()</Code>, and <Code>ResourcePage</Code> resolves its
+        own paths.
       </P>
       <Pre code={nav} />
 

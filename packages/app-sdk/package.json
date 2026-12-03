@@ -4,6 +4,9 @@
   "private": true,
   "description": "A declarative application layer over Eskais UI: resources, actions, views, navigation and permissions, with React hooks on TanStack Query.",
   "license": "MIT",
+  "bin": {
+    "app-sdk": "./src/cli/cli.ts"
+  },
   "files": [
     "src"
   ],
@@ -24,5 +27,8 @@
     "react": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": ">=22.18.0"
   }
 }
