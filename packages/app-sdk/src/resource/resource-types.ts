@@ -4,6 +4,7 @@ import type {
   FieldKind,
   FilterKind,
   FormStage,
+  JsonType,
   MobileSlot,
   ResourceAction,
   ResourceScreen,
@@ -142,6 +143,8 @@ export type ResolvedColumn<T> = {
   align?: Align
   mobile?: MobileSlot | false
   options?: readonly Option[]
+  /** The field's kind for the same key, so a cell shows a colour, a duration or an image as such. */
+  field?: FieldKind
 }
 
 export type ResolvedField<T> = {
@@ -160,6 +163,8 @@ export type ResolvedField<T> = {
   colSpan: 1 | 2
   min?: number
   max?: number
+  /** The schema's type for the value, so a control writes it back as such (a duration as text or seconds). */
+  valueType?: JsonType
   group?: string
   groupDescription?: string
 }

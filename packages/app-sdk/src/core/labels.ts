@@ -88,6 +88,10 @@ export type DataLabels = {
   yes: string
   no: string
   notSet: string
+  /** The drop zone of a file or image field. */
+  dropFile: string
+  browseFiles: string
+  invalidDuration: string
 }
 
 const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).format(value)
@@ -184,6 +188,9 @@ export const dataLabelsEn: DataLabels = {
   yes: "Yes",
   no: "No",
   notSet: "Not set",
+  dropFile: "Drop a file here",
+  browseFiles: "Browse files",
+  invalidDuration: "Enter a duration, like 1:30",
 }
 
 export const dataLabelsEs: DataLabels = {
@@ -276,4 +283,7 @@ export const dataLabelsEs: DataLabels = {
   yes: "Sí",
   no: "No",
   notSet: "Sin valor",
+  dropFile: "Suelta un archivo aquí",
+  browseFiles: "Elegir archivos",
+  invalidDuration: "Escribe una duración, como 1:30",
 }

@@ -56,9 +56,8 @@ describe("springService", () => {
 
   test("reads the newer PagedModel and a Slice", async () => {
     const paged = springService<Row>("/x", {
-      fetch: fakeFetch(() =>
-        json({ content: [], page: { size: 20, number: 2, totalElements: 41, totalPages: 3 } }),
-      ).send,
+      fetch: fakeFetch(() => json({ content: [], page: { size: 20, number: 2, totalElements: 41, totalPages: 3 } }))
+        .send,
     })
     expect(await paged.list(query, { signal: signal() })).toEqual({
       items: [],

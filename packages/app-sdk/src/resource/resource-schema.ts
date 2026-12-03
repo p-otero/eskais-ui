@@ -10,6 +10,7 @@ export function columnKindOf(property: SchemaProperty, tones: boolean): ColumnKi
   if (property.type === JsonType.boolean) return ColumnKind.boolean
   if (property.type === JsonType.number || property.type === JsonType.integer) return ColumnKind.number
   if (property.type === JsonType.array) return ColumnKind.tags
+  if (property.format === JsonFormat.uri || property.format === JsonFormat.url) return ColumnKind.link
   if (property.format === JsonFormat.date) return ColumnKind.date
   if (property.format === JsonFormat.dateTime) return ColumnKind.datetime
   return ColumnKind.text
@@ -66,6 +67,7 @@ export function schemaFields(
       ...(options ? { options } : {}),
       ...(property.minimum === undefined ? {} : { min: property.minimum }),
       ...(property.maximum === undefined ? {} : { max: property.maximum }),
+      ...(property.type === undefined ? {} : { valueType: property.type }),
     }
   })
 }

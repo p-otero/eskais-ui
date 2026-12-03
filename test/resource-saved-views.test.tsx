@@ -1,4 +1,11 @@
-import { dataLabelsEs, defineView, localViews, memoryPreferences, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import {
+  dataLabelsEs,
+  defineView,
+  localViews,
+  memoryPreferences,
+  type RouterAdapter,
+  type Session,
+} from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
