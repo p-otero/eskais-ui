@@ -18,6 +18,7 @@ Read a component's own file before you use it: its exported parts, props (with t
 | `references/toasts-and-testing.md`        | toasts, and testing toasts and alerts with Testing Library                              |
 | `references/data-display.md`              | description lists, stat deltas, ring meters and value formats, table cells, chart data  |
 | `references/agent-task-board.md`          | the AgentTaskBoard and its pieces                                                       |
+| `references/agent-chat.md`                | stop and drafts in the composer, agent Markdown, tool approvals, memory, a kill switch  |
 | `references/conversation-and-activity.md` | a chat or agent thread, and an activity log with undo                                   |
 | `references/voice-input.md`               | dictation: a mic toggle or bar that follows the microphone level                        |
 | `references/server-data.md`               | tables, lists and comboboxes over a backend: sources, filters, wire formats, the URL    |
@@ -100,7 +101,13 @@ Each line is a need, then what to use. Props are listed by name; read the compon
 - **Tokens and cost**: `UsageGrid` (dense tiles, for a detail view), `UsageTable` (rows, side-by-side columns) or `UsageStat`; unknown stays `—`
 - **An agent task's attempts**: `AttemptTimeline`; older attempts collapse past five
 - **Approve or reject a proposal**: `ProposalActions` with `agentApproval` (`"confirm"` by default, `"allow"`, `"deny"`)
-- **A chat or agent thread**: `Conversation label composer` of `ConversationMessage from author avatar time streaming`, `ConversationComposer onSend`: follows the newest message, a new-below pill when scrolled up; see `references/conversation-and-activity.md`
+- **A chat or agent thread**: `Conversation label composer` of `ConversationMessage from author avatar time streaming`, `ConversationComposer onSend`: follows the newest message, a new-below pill when scrolled up; see `references/conversation-and-activity.md`. Stop while a reply arrives, drafts, `submitShortcut="auto"`, `placement="bottom"`, message `status` and Retry, `ConversationActivity` and `ConversationSeparator`: see `references/agent-chat.md`
+- **An agent's reply as Markdown**: `ConversationMarkdown markdown streaming`, never `MarkdownView`: nothing loads, links show their real destination, nothing flickers while streaming; see `references/agent-chat.md`
+- **Approving an agent's tool call**: `ToolApproval request state onApprove onReject text` with the exact signed `argumentsJson` and the server's `revision`; see `references/agent-chat.md`
+- **What an agent remembers**: `MemoryCard memory text` with the callbacks you support, `MemoryForgetResult` after forgetting; see `references/agent-chat.md`
+- **Stopping an agent**: `KillSwitch state onStop onResume text`: one press, says when the stop hasn't arrived; see `references/agent-chat.md`
+- **A list of conversations**: the `conversation-list` block, `ConversationList conversations onRename onDelete`: rename in place, delete with a confirmation, from a row menu
+- **Untrusted text shown as it is**: `VisibleText text`: hidden, bidi and look-alike characters drawn as their codes
 - **Who changed what, with undo**: `createActivityLog(agent, { within })` once in the browser, `ActivityLog log label`, `log.record(…)` for your own data, `undoToast`; agents get `undo`, `redo`, `seek`; see `references/conversation-and-activity.md`
 - **A whole board of agent tasks**: `AgentTaskBoard` with `tasks` and `mode`; see `references/agent-task-board.md`
 - **One agent task, compact**: `TaskCard` (selects through a stretched button; chips and proposal buttons stay their own tab stops)

@@ -180,6 +180,11 @@ const categories = [
     name: "Agent tasks",
     items: [
       "conversation",
+      "conversation-markdown",
+      "tool-approval",
+      "memory-card",
+      "kill-switch",
+      "conversation-list",
       "activity-log",
       "agent-task-board",
       "agent-task-board-core",
@@ -245,6 +250,7 @@ const categories = [
       "markdown-editor",
       "markdown-view",
       "markdown-editor-languages",
+      "visible-text",
     ],
   },
   {

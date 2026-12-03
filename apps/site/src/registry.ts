@@ -49,6 +49,8 @@ const guideItems = [
   "resource-actions",
   "resource-routes",
   "nav-command",
+  "elapsed-seconds",
+  "announce-change",
 ]
 
 const adapterItems = items.filter((item) => item.meta?.adapterOf !== undefined)

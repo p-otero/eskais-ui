@@ -22,6 +22,8 @@ import { deviceCodePrompt } from "@/components/ui/device-code-prompt-primitive"
 import { formRoot } from "@/components/ui/form-primitive"
 import { gitTree, type GitTreeLookup } from "@/components/ui/git-tree-primitive"
 import { inlineEdit } from "@/components/ui/inline-edit-primitive"
+import { killSwitch } from "@/components/ui/kill-switch-primitive"
+import { toolApproval } from "@/components/ui/tool-approval-primitive"
 import { ledMatrix } from "@/components/ui/led-matrix-primitive"
 import { lightbox } from "@/components/ui/lightbox-primitive"
 import { logViewer } from "@/components/ui/log-viewer-primitive"
@@ -262,6 +264,24 @@ test("conversation: loading older messages with none to load fails the step", as
   mounted(mount(conversation, { hasOlder: false, onLoadOlder }, `<root aria-label="Chat"><log></log></root>`))
   await failsWith("Chat", "loadOlder", "loadOlder has nothing older to load.")
   expect(onLoadOlder).not.toHaveBeenCalled()
+})
+
+test("kill switch: withdrawing with no unsent order throws, and the state stays", () => {
+  const onStop = vi.fn()
+  const view = mounted(mount(killSwitch, { state: "running", onStop }, `<root aria-label="Agent"></root>`))
+  expect(() => view.api.withdraw()).toThrow("withdraw has no unsent order to take back.")
+  expect(view.api.withdraw(new MouseEvent("click"))).toBe(false)
+  expect(view.state.order).toBeNull()
+})
+
+test("tool approval: deciding a request that changed or was decided throws with why", () => {
+  const onApprove = vi.fn()
+  const target = { id: "r1", revision: "a" }
+  const view = mounted(
+    mount(toolApproval, { requestKey: "a", target, state: "approved", onApprove }, `<root aria-label="Send"></root>`),
+  )
+  expect(() => view.api.approve()).toThrow("approve isn't available: the request is approved.")
+  expect(onApprove).not.toHaveBeenCalled()
 })
 
 test("data table: a refused sort, selection or page fails the step", async () => {
