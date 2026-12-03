@@ -65,7 +65,7 @@ const setTable = definePrimitive({
   sync: (options) => synced(options),
   api: (context) => {
     let awaitingParent: { shown: SetTableOptions["sets"]; next: readonly SetTableSet[]; until: number } | null = null
-    let pressingControl = false
+    let press: AbortController | undefined
     let focusNext: { slot: "offer" | "done" | "cell"; id: string } | null = null
 
     const shown = () => context.options().sets ?? none
@@ -282,20 +282,19 @@ const setTable = definePrimitive({
       pressControl(root: HTMLElement, event: Event) {
         const { target } = event
         if (!isElementOf(target, "Element") || !target.closest("button, [role='checkbox']")) return
-        pressingControl = true
+        const current = (press = new AbortController())
         const end = () => {
-          document.removeEventListener("pointerup", end)
-          document.removeEventListener("pointercancel", end)
+          current.abort()
           setTimeout(() => {
-            pressingControl = false
-            if (!root.contains(document.activeElement)) api.commit()
+            press = undefined
+            if (!root.contains(root.ownerDocument.activeElement)) api.commit()
           }, 0)
         }
-        document.addEventListener("pointerup", end)
-        document.addEventListener("pointercancel", end)
+        for (const type of ["pointerup", "pointercancel"])
+          document.addEventListener(type, end, { signal: current.signal })
       },
       leave(root: HTMLElement, next: unknown, event: Event) {
-        if (pressingControl || (isElementOf(next, "Element") && root.contains(next))) return
+        if (press || (isElementOf(next, "Element") && root.contains(next))) return
         api.commit(event)
       },
       /** Moves focus into a row that has just appeared, if a press asked for it. */
@@ -306,6 +305,7 @@ const setTable = definePrimitive({
         row.querySelector<HTMLElement>(selector)?.focus()
       },
     }
+    context.onDestroy(() => press?.abort())
     context.onOptions((options) => {
       const { removed } = context.store.get()
       if (!removed || awaitingParent?.shown === options.sets) return

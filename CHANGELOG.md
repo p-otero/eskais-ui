@@ -93,6 +93,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `model-viewer`: a three.js chunk that doesn't load (offline, a blocked request) fails the viewer with its message instead of the whole page; the next mount tries again. `model-viewer` now installs `use-model-viewer-module.ts`.
 - `model-scan`: without 3D (no WebGL, or its chunk didn't load) the toolbar shows at `ready`, so Download and Start over stay reachable, and an error before the photo hands off unloads the scene, so Try again loads it again. A transition chunk that doesn't load skips the transition. `model-scan` now installs `use-model-scan-skip.ts`.
 - `settings-page`: unmounting the page during a jump clears the jump's timer and listeners, which used to run a second later on a page that was gone.
+- `set-table`: unmounting the table during a press on one of its buttons removes the press's listeners from the document.
+- `link`: a hover cut short by unmounting the link no longer calls `onIntent` 65 ms later.
+- `voice-input`: the shared audio context's gesture listeners come off the document they were added to, also after the page that started listening is gone.
 
 ## 0.2.23 (2026-12-03)
 

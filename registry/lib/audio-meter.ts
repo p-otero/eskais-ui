@@ -55,16 +55,17 @@ function audioContextClass() {
 function resumeOnGesture(context: AudioContext) {
   if (stopGestureResume || typeof document === "undefined") return
   const events = ["pointerdown", "keydown", "touchend"] as const
+  const doc = document
   const resume = () => {
     if (context.state === "suspended") context.resume().catch(() => {})
   }
   const settle = () => {
     if (context.state !== "suspended") stopGestureResume?.()
   }
-  for (const type of events) document.addEventListener(type, resume, { capture: true })
+  for (const type of events) doc.addEventListener(type, resume, { capture: true })
   context.addEventListener("statechange", settle)
   stopGestureResume = () => {
-    for (const type of events) document.removeEventListener(type, resume, { capture: true })
+    for (const type of events) doc.removeEventListener(type, resume, { capture: true })
     context.removeEventListener("statechange", settle)
     stopGestureResume = undefined
   }

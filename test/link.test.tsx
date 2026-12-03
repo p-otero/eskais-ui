@@ -144,6 +144,26 @@ test("onNavigate routes a plain click and Enter on the client; a modified click 
   expect(agent.snapshot().some((entry) => entry.label === "List")).toBe(false)
 })
 
+test("a hover cut short by unmounting runs no onIntent", () => {
+  vi.useFakeTimers()
+  try {
+    const onIntent = vi.fn()
+    const { unmount } = render(
+      <Link href="/docs/table" onIntent={onIntent}>
+        Table
+      </Link>,
+    )
+    const anchor = screen.getByRole("link", { name: "Table" })
+    anchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))
+    anchor.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }))
+    unmount()
+    vi.advanceTimersByTime(100)
+    expect(onIntent).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test("onIntent runs after a 65 ms hover, on focus and on a mouse press, not on a touch press", async () => {
   vi.useFakeTimers()
   try {

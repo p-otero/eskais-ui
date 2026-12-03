@@ -231,6 +231,19 @@ test("a press that ends elsewhere still commits the draft once focus has left", 
   expect(onChange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reason: "edit" }))
 })
 
+test("unmounting during a press stops listening for its end", async () => {
+  const user = userEvent.setup()
+  const onChange = vi.fn()
+  const { unmount } = render(<Demo onChange={onChange} />)
+  await user.click(cell("Set 2, weight"))
+  fireEvent.pointerDown(tick("Set 2, done"))
+  unmount()
+  await settle()
+  const timers = vi.spyOn(globalThis, "setTimeout")
+  fireEvent.pointerUp(document.body)
+  expect(timers).not.toHaveBeenCalled()
+})
+
 test.each([false, true])(
   "unmounting with a draft emits edit once (StrictMode %s), and without one nothing",
   async (strict) => {
