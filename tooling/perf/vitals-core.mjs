@@ -6,6 +6,8 @@ const networks = {
   "4g": { latency: 150, downloadThroughput: (9 * 1024 * 1024) / 8, uploadThroughput: (1.5 * 1024 * 1024) / 8 },
 }
 
+const phone = { width: 390, height: 844 }
+
 const siteTargets = [
   { id: "site:landing", path: "", ready: "main h1" },
   { id: "site:data-table", path: "docs/components/data-table/", ready: "main h1" },
@@ -18,8 +20,6 @@ const siteTargets = [
     storage: { "eskais-site-density": "compact", "eskais-site-radius": "sm", "eskais-site-sidebar": "collapsed" },
   },
 ]
-const phone = { width: 390, height: 844 }
-
 const showcaseTargets = [
   {
     id: "shell",
