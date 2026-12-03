@@ -11635,7 +11635,8 @@
         "@eskais/select",
         "@eskais/table",
         "@eskais/toast",
-        "@eskais/narrow"
+        "@eskais/narrow",
+        "@eskais/form"
       ],
       "files": [
         {

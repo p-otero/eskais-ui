@@ -1,6 +1,6 @@
 "use client"
 
-import { FieldKind, JsonType, type ResolvedField } from "@eskais/app-sdk"
+import { FieldKind, JsonType, type DataLabels, type ResolvedField } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
 import type { ReactNode } from "react"
 
@@ -54,10 +54,12 @@ function filesOf(value: unknown): File[] {
 type ControlProps<T> = { field: ResolvedField<T>; state: FormFieldState; readOnly: boolean }
 
 function DateTimeControl<T>({ field, state, readOnly }: ControlProps<T>) {
+  const { labels } = useDataLayer()
   return (
     <DateTimePicker
       value={localOf(state.value)}
       onValueChange={(next) => state.onChange(instantOf(next))}
+      labels={dateLabels(labels)}
       disabled={readOnly || state.disabled}
       name={field.key}
     />
@@ -81,11 +83,13 @@ function DurationControl<T>({ field, state, readOnly }: ControlProps<T>) {
 }
 
 function ColorControl<T>({ state, readOnly }: ControlProps<T>) {
+  const { labels } = useDataLayer()
   return (
     <ColorPicker
       value={typeof state.value === "string" && state.value !== "" ? state.value : undefined}
       onValueChange={(next) => state.onChange(next)}
       disabled={readOnly || state.disabled}
+      labels={{ value: labels.controls.colorValue }}
     />
   )
 }
@@ -111,6 +115,11 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
         value={files}
         onValueChange={(next) => state.onChange(field.multiple ? next : (next[0] ?? undefined))}
         locale={locale}
+        labels={{
+          list: labels.controls.files.list,
+          remove: labels.controls.files.remove,
+          rejected: (rejection) => labels.controls.files.rejected(rejection.file.name),
+        }}
       />
     </div>
   )
@@ -139,4 +148,17 @@ function timeControl(readOnly: boolean) {
   return <TimeInput readOnly={readOnly} />
 }
 
-export { instantOf, isoDurationOf, kindControl, localOf, timeControl }
+/** The date and date-time pickers' text, from the dictionary. */
+function dateLabels(labels: DataLabels) {
+  const { date, time } = labels.controls
+  return {
+    clear: date.clear,
+    previousMonth: date.previousMonth,
+    nextMonth: date.nextMonth,
+    start: date.start,
+    end: date.end,
+    time,
+  }
+}
+
+export { dateLabels, instantOf, isoDurationOf, kindControl, localOf, timeControl }

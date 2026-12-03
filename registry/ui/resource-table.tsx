@@ -19,7 +19,9 @@ import { ResourceActionAgent, type AnyAction } from "@/components/ui/resource-ac
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import {
+  chipLabels,
   filterSchemaOf,
+  rangeLabel,
   useCanRead,
   useRelationLink,
   useResourceSource,
@@ -210,18 +212,10 @@ function ResourceTable<T, Id, F>({
           errorTitle: labels.errorTitle(other),
           retry: labels.retry,
           emptyTitle: labels.empty(other),
-          range: (range, rangeLocale) =>
-            labels.range(
-              {
-                from: range.from,
-                to: range.to,
-                total: range.total.kind === "none" ? undefined : range.total.value,
-                estimate: range.total.kind === "estimate",
-              },
-              rangeLocale,
-            ),
+          range: rangeLabel(labels),
           noResults: labels.empty(other),
           loading: labels.loading,
+          refreshing: labels.controls.refreshing,
           pageSize: labels.pageSize,
           pagination: () => labels.pagination(other),
           previousPage: labels.previousPage,
@@ -230,14 +224,7 @@ function ResourceTable<T, Id, F>({
           loadMore: labels.loadMore,
           filters: () => labels.filters(other),
           searchPlaceholder: () => `${labels.search(other)}…`,
-          chips: {
-            addFilter: labels.addFilter,
-            reset: labels.resetFilters,
-            remove: labels.removeFilter,
-            toolbar: labels.filters(other),
-            yes: labels.yes,
-            no: labels.no,
-          },
+          chips: chipLabels(labels, other),
           ...labelOverrides,
         }}
       />

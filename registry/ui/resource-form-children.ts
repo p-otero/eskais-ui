@@ -18,6 +18,7 @@ import { invalidateResource, useDataLayer } from "@eskais/app-sdk/react"
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { FormServerError } from "@/components/ui/form"
+import { issueFromSchema, resolveFormMessage, type FormMessages } from "@/components/ui/form-messages"
 import { isRecord } from "@/lib/narrow"
 
 type Row = Record<string, unknown>
@@ -39,7 +40,7 @@ const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value.filter(i
  * with their resource's schema before the parent saves, and created, changed or removed after it.
  */
 function useResourceChildren<T>(fields: readonly ResolvedField<T>[], parentId: unknown) {
-  const { session } = useDataLayer()
+  const { session, labels } = useDataLayer()
   const client = useQueryClient()
   const inline = inlineOf(fields)
   const results = useQueries({
@@ -65,12 +66,12 @@ function useResourceChildren<T>(fields: readonly ResolvedField<T>[], parentId: u
     keys: inline.map((entry) => entry.field.key),
     loading,
     previous,
-    check: (values: Row) => checkChildren(inline, values),
+    check: (values: Row) => checkChildren(inline, values, labels.issues),
     save: (savedId: unknown, values: Row) => saveChildren(client, session, inline, savedId, values, previous),
   }
 }
 
-async function checkChildren(inline: readonly InlineChildren[], values: Row) {
+async function checkChildren(inline: readonly InlineChildren[], values: Row, messages: FormMessages) {
   const checks = inline.flatMap(({ field, target, foreignKey }) => {
     const keys = (field.fields ?? []).map((child) => child.key).filter((key) => key !== foreignKey)
     const schema = formSchemaOf(target, FormStage.create, keys)
@@ -78,7 +79,11 @@ async function checkChildren(inline: readonly InlineChildren[], values: Row) {
     return rowsOf(values[field.key]).map(async (row, index) => {
       const result = await validate(schema, row)
       return (result.issues ?? []).map(
-        (issue) => [`${field.key}.${String(index)}.${issuePath(issue)}`, issue.message] as const,
+        (issue) =>
+          [
+            `${field.key}.${String(index)}.${issuePath(issue)}`,
+            resolveFormMessage(issueFromSchema(issue, row), messages),
+          ] as const,
       )
     })
   })

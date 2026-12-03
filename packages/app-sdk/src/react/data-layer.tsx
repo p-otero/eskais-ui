@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientContext, QueryClientProvider } from "@tanstack/react-query"
 import { createContext, use, useMemo, useState, type ReactNode } from "react"
 
-import type { DataLabels } from "../core/labels.ts"
+import type { DataLabels } from "../core/data-labels.ts"
 import type { PreferencesStore } from "../view/preferences.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"

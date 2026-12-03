@@ -10,6 +10,7 @@ import {
   type ImportMapping,
   type ImportPreview,
   type ImportSummary,
+  type StandardIssue,
 } from "@eskais/app-sdk"
 import { invalidateResource as refresh, useDataLayer } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -31,7 +32,8 @@ import {
 } from "@/components/ui/dialog"
 import { FileUpload } from "@/components/ui/file-input"
 import { Progress, ProgressLabel, ProgressTrack, ProgressIndicator } from "@/components/ui/progress"
-import { reasonOf } from "@/components/ui/resource-kit"
+import { issueFromSchema, resolveFormMessage } from "@/components/ui/form-messages"
+import { reasonOf, relationContext } from "@/components/ui/resource-kit"
 import { resourceImport, type ResourceImportHandle } from "@/components/ui/resource-import-primitive"
 import { Select } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -108,7 +110,7 @@ function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportP
 
   const check = async () => {
     if (!table) return
-    setPreview(await importer.check(importer.recordsOf(table, mapping)))
+    setPreview(await importer.check(importer.recordsOf(table, mapping), 2, checking))
     setStage(ImportStage.preview)
   }
 
@@ -129,6 +131,13 @@ function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportP
     onDone?.(result)
   }
 
+  const checking = {
+    describe: (issue: StandardIssue, values: unknown) =>
+      resolveFormMessage(issueFromSchema(issue, values), labels.issues),
+    missing: labels.missingRecord,
+    context: { ...relationContext(client, session), signal: new AbortController().signal, session },
+  }
+
   const failed = (error: unknown) => {
     toast.error(labels.failed, { description: error instanceof Error ? error.message : undefined })
     setStage(ImportStage.preview)
@@ -139,7 +148,7 @@ function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportP
     async import(args) {
       const rows: unknown = isRecord(args) ? args.rows : args
       if (!Array.isArray(rows)) throw unavailableError("import", "it needs { rows }")
-      const checked = await importer.check(rows, 1)
+      const checked = await importer.check(rows, 1, checking)
       if (checked.invalid.length > 0) throw new Error(`import isn't valid: ${invalidRowsText(checked.invalid)}.`)
       const result = await importer.run(checked.valid, { signal: new AbortController().signal, session })
       void refresh(client, resource)
@@ -249,7 +258,8 @@ function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportP
                         const wrong = row.issues.some((issue) => issue.field === field.key)
                         return (
                           <TableCell key={field.key} className={wrong ? "text-destructive" : undefined}>
-                            {value === undefined ? "" : Array.isArray(value) ? value.join(", ") : String(value)}
+                            {row.titles?.[field.key] ??
+                              (value === undefined ? "" : Array.isArray(value) ? value.join(", ") : String(value))}
                           </TableCell>
                         )
                       })}

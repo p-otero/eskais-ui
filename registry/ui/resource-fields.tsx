@@ -1,6 +1,7 @@
 "use client"
 
-import { FieldKind, type Option, type ResolvedField } from "@eskais/app-sdk"
+import { FieldKind, type DataLabels, type Option, type ResolvedField } from "@eskais/app-sdk"
+import { useDataLayer } from "@eskais/app-sdk/react"
 import { isValidElement, type ReactElement, type ReactNode } from "react"
 
 import { Checkbox, CheckboxIndicator } from "@/components/ui/checkbox"
@@ -12,7 +13,7 @@ import { Label } from "@/components/ui/label"
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
-import { kindControl, timeControl } from "@/components/ui/resource-field-controls"
+import { dateLabels, kindControl, timeControl } from "@/components/ui/resource-field-controls"
 import { useCanRead } from "@/components/ui/resource-kit"
 import { ResourceRowsField } from "@/components/ui/resource-rows-field"
 import { Select } from "@/components/ui/select"
@@ -30,7 +31,7 @@ function staticOptions<T>(field: ResolvedField<T>) {
   return options === undefined || typeof options === "function" ? noOptions : options
 }
 
-function controlFor<T>(field: ResolvedField<T>, readOnly: boolean): ReactElement {
+function controlFor<T>(field: ResolvedField<T>, readOnly: boolean, labels: DataLabels): ReactElement {
   const placeholder = field.placeholder
   switch (field.kind) {
     case FieldKind.textarea:
@@ -50,7 +51,7 @@ function controlFor<T>(field: ResolvedField<T>, readOnly: boolean): ReactElement
         </NumberInput>
       )
     case FieldKind.date:
-      return <DatePicker readOnly={readOnly} placeholder={placeholder} />
+      return <DatePicker readOnly={readOnly} placeholder={placeholder} labels={dateLabels(labels)} />
     case FieldKind.time:
       return timeControl(readOnly)
     case FieldKind.select:
@@ -108,6 +109,7 @@ function renderOwn<T>(field: ResolvedField<T>, state: FormFieldState): ReactNode
 
 function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context: FieldContext<T> }) {
   const canRead = useCanRead()
+  const { labels } = useDataLayer()
   if (field.hidden(context.values)) return null
   const unreadable =
     field.relation !== undefined && field.kind === FieldKind.resource && !canRead(field.relation.target())
@@ -153,7 +155,7 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
     )
   return (
     <FormField name={field.key} label={field.label} description={field.description} className={span}>
-      {controlFor(field, readOnly)}
+      {controlFor(field, readOnly, labels)}
     </FormField>
   )
 }

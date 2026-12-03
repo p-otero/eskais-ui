@@ -36,6 +36,7 @@ const csv = [
   "Atlas S.L.,hola@atlas.test,34,active",
   "Bravo,no-es-email,33,active",
   "Cielo,cielo@cielo.test,33,blocked",
+  "Duna,duna@duna.test,351,active",
 ].join("\n")
 
 describe("ResourceImport", () => {
@@ -55,7 +56,11 @@ describe("ResourceImport", () => {
     const email = await within(dialog).findByRole("combobox", { name: "Campo para E-mail" })
     expect(email.textContent).toContain("Email")
     await user.click(within(dialog).getByRole("button", { name: "Siguiente" }))
-    expect(await within(dialog).findByText("2 filas listas, 1 con errores")).toBeTruthy()
+    expect(await within(dialog).findByText("2 filas listas, 2 con errores")).toBeTruthy()
+    expect(within(dialog).getAllByText("España").length).toBeGreaterThan(0)
+    expect(within(dialog).queryByText("34")).toBeNull()
+    expect(within(dialog).getByText(/email: Introduce un correo electrónico válido\./u)).toBeTruthy()
+    expect(within(dialog).getByText(/countryId: No hay ningún registro con el id 351/u)).toBeTruthy()
     expect(within(dialog).getByRole("button", { name: "Descargar las filas con errores" })).toBeTruthy()
     await user.click(within(dialog).getByRole("button", { name: "Importar 2 filas" }))
     expect(await within(dialog).findByText("2 creadas, 0 actualizadas, 0 con error.")).toBeTruthy()

@@ -163,6 +163,7 @@ function ResourceActionButton({
     const fields = schemaFields(input)
     return (
       <FormDialog
+        messages={labels.issues}
         schema={input}
         title={confirm?.title ?? action.label}
         description={confirm?.description ?? action.options.description}
