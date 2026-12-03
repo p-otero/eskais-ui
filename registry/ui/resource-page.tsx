@@ -10,6 +10,7 @@ import {
   ResourceDetailMode,
   ResourceFormMode,
   ResourceScreen,
+  type Import,
   type Resource,
   type View,
   type ViewOptions,
@@ -20,6 +21,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ResourceImport } from "@/components/ui/resource-import"
 import { useShortcutOwner } from "@/components/ui/use-app-shortcut"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
@@ -43,6 +45,8 @@ type ResourcePageProps<T, Id, F> = {
   rowActions?: readonly AnyAction[]
   bulkActions?: readonly AnyAction[]
   headerActions?: ReactNode
+  /** A `defineImport` of this resource: an "Import CSV" button in the header. */
+  importer?: Import<T, Id, F>
   exporter?: boolean | { formats: readonly FileFormat[] }
   title?: ReactNode
   description?: ReactNode
@@ -107,6 +111,7 @@ function ResourcePage<T, Id, F>({
   rowActions: rowActionsProp,
   bulkActions: bulkActionsProp,
   headerActions,
+  importer,
   exporter = true,
   title,
   description,
@@ -210,6 +215,7 @@ function ResourcePage<T, Id, F>({
           actions={
             <div className="flex flex-wrap items-center gap-items">
               {headerActions}
+              {importer ? <ResourceImport importer={importer} /> : null}
               {createButton}
             </div>
           }

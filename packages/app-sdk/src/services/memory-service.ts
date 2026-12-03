@@ -190,6 +190,8 @@ export function memoryService<T, Id = IdOf<T>>(
   let rows = make()
   let deleted = new Set<string>()
   let versions = new Map<string, number>()
+  // Spec: an id is taken before the row is validated, so creates that overlap never share one.
+  let issued = 0
   const jitter = createRng((options.seed ?? 1) + 1)
   // Workaround: `Id` is the type of the rows' `id`, which TypeScript can't read back from a generic `T`.
   const idOf = (row: T): Id => assumeType<Id>(valueAt(row, "id"))
@@ -253,6 +255,7 @@ export function memoryService<T, Id = IdOf<T>>(
     reset() {
       rows = make()
       deleted = new Set()
+      issued = 0
       versions = new Map()
     },
     async list(query: Query<Record<string, unknown>>, context) {
@@ -283,7 +286,12 @@ export function memoryService<T, Id = IdOf<T>>(
     async create(input, context) {
       await call(context)
       const numeric = rows.every((row) => isNumber(idOf(row)))
-      const next = rows.reduce((max, row) => Math.max(max, Number(idOf(row)) || 0), 0) + 1
+      const next =
+        Math.max(
+          issued,
+          rows.reduce((max, row) => Math.max(max, Number(idOf(row)) || 0), 0),
+        ) + 1
+      issued = next
       const draft: Record<string, unknown> = { ...(isRecord(input) ? input : {}) }
       if (draft.id === undefined) draft.id = numeric ? next : String(next)
       stamp(draft, true)

@@ -11590,6 +11590,42 @@
       ]
     },
     {
+      "name": "resource-import",
+      "type": "registry:ui",
+      "title": "Resource Import",
+      "description": "Import a CSV file into an App SDK resource: choose the file, pair its columns with fields (by name, label and aliases), preview every row checked with the resource's schema with its errors and a CSV of the invalid ones, then create (or upsert) the valid rows in batches with progress, Stop and a summary. Agents import rows through a group of their own.",
+      "docs": "`const customerImport = defineImport(customers, { match: { \"E-mail\": \"email\" }, mode: ImportMode.upsert, key: \"email\" })`, then `<ResourceImport importer={customerImport} />` or `<ResourcePage importer={customerImport} />`. The button is off with the reason when the session can't `ResourceAction.import`. Agents use \"Customers import\": `import({ rows })`, which fails with how many rows are invalid and the first three (`import isn't valid: 2 rows aren't valid: row 1 (email: …)`).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0",
+        "@tanstack/react-query@5.107.1",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/dialog",
+        "@eskais/file-input",
+        "@eskais/progress",
+        "@eskais/select",
+        "@eskais/table",
+        "@eskais/toast",
+        "@eskais/narrow"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-import-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-import.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-page",
       "type": "registry:block",
       "title": "Resource Page",
@@ -11607,6 +11643,7 @@
         "@eskais/resource-list",
         "@eskais/resource-form",
         "@eskais/resource-detail",
+        "@eskais/resource-import",
         "@eskais/page-layout",
         "@eskais/page-header",
         "@eskais/tabs",

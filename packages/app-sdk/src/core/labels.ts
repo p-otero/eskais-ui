@@ -1,3 +1,5 @@
+export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
+
 export type RowRange = { from: number; to: number; total?: number | undefined; estimate?: boolean | undefined }
 
 /**
@@ -64,6 +66,23 @@ export type DataLabels = {
   allMatchingSelected: (count: number, other: string, locale?: string) => string
   clearSelection: string
   exportCsv: string
+  importCsv: string
+  importTitle: (other: string) => string
+  /** The group agents import rows through, apart from the dialog's name. */
+  importTool: (other: string) => string
+  importNoRows: string
+  columnField: (column: string) => string
+  skipColumn: string
+  next: string
+  close: string
+  importReady: (valid: number, invalid: number, locale?: string) => string
+  importRows: (count: number, locale?: string) => string
+  downloadErrors: string
+  importing: (done: number, total: number, locale?: string) => string
+  stop: string
+  importSummary: (counts: ImportCounts, locale?: string) => string
+  line: string
+  errorColumn: string
   exportTooLarge: (count: number, limit: number, locale?: string) => string
   confirmRemove: (target: string) => string
   confirmRemoveDescription: string
@@ -166,6 +185,24 @@ export const dataLabelsEn: DataLabels = {
     `All ${count(value, locale)} ${other.toLocaleLowerCase()} that match are selected`,
   clearSelection: "Clear selection",
   exportCsv: "Export CSV",
+  importCsv: "Import CSV",
+  importTitle: (other) => `Import ${other.toLocaleLowerCase()}`,
+  importTool: (other) => `${other} import`,
+  importNoRows: "The file has no rows under its header.",
+  columnField: (column) => `Field for ${column}`,
+  skipColumn: "Don't import",
+  next: "Next",
+  close: "Close",
+  importReady: (valid, invalid, locale) =>
+    `${count(valid, locale)} ${valid === 1 ? "row" : "rows"} ready, ${count(invalid, locale)} with errors`,
+  importRows: (value, locale) => `Import ${count(value, locale)} ${value === 1 ? "row" : "rows"}`,
+  downloadErrors: "Download rows with errors",
+  importing: (done, total, locale) => `Imported ${count(done, locale)} of ${count(total, locale)}`,
+  stop: "Stop",
+  importSummary: ({ created, updated, failed, cancelled }, locale) =>
+    `${cancelled ? "Stopped. " : ""}${count(created, locale)} created, ${count(updated, locale)} updated, ${count(failed, locale)} failed.`,
+  line: "Row",
+  errorColumn: "Error",
   exportTooLarge: (value, limit, locale) =>
     `${count(value, locale)} rows exceed the ${count(limit, locale)}-row limit of a browser export`,
   confirmRemove: (target) => `Delete ${target}?`,
@@ -264,6 +301,24 @@ export const dataLabelsEs: DataLabels = {
     `Seleccionados los ${count(value, locale)} ${other.toLocaleLowerCase()} que cumplen el filtro`,
   clearSelection: "Quitar la selección",
   exportCsv: "Exportar CSV",
+  importCsv: "Importar CSV",
+  importTitle: (other) => `Importar ${other.toLocaleLowerCase()}`,
+  importTool: (other) => `Importación de ${other.toLocaleLowerCase()}`,
+  importNoRows: "El fichero no tiene filas bajo la cabecera.",
+  columnField: (column) => `Campo para ${column}`,
+  skipColumn: "No importar",
+  next: "Siguiente",
+  close: "Cerrar",
+  importReady: (valid, invalid, locale) =>
+    `${count(valid, locale)} ${valid === 1 ? "fila lista" : "filas listas"}, ${count(invalid, locale)} con errores`,
+  importRows: (value, locale) => `Importar ${count(value, locale)} ${value === 1 ? "fila" : "filas"}`,
+  downloadErrors: "Descargar las filas con errores",
+  importing: (done, total, locale) => `Importadas ${count(done, locale)} de ${count(total, locale)}`,
+  stop: "Detener",
+  importSummary: ({ created, updated, failed, cancelled }, locale) =>
+    `${cancelled ? "Detenida. " : ""}${count(created, locale)} creadas, ${count(updated, locale)} actualizadas, ${count(failed, locale)} con error.`,
+  line: "Fila",
+  errorColumn: "Error",
   exportTooLarge: (value, limit, locale) =>
     `${count(value, locale)} filas superan el límite de ${count(limit, locale)} de una exportación en el navegador`,
   confirmRemove: (target) => `¿Eliminar ${target}?`,
