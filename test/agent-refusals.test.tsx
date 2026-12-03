@@ -43,6 +43,8 @@ import { retroTv } from "@/components/ui/retro-tv-primitive"
 import { searchField } from "@/components/ui/search-field-primitive"
 import { secretList } from "@/components/ui/secret-list-primitive"
 import { serverFilters } from "@/components/ui/server-filters-primitive"
+import { navAgent } from "@/components/ui/nav-primitive"
+import { resourceAgent, resourceDraft, resourceView } from "@/components/ui/resource-primitive"
 import { sidebar } from "@/components/ui/sidebar-primitive"
 import { sortable } from "@/components/ui/sortable-primitive"
 import { teletext } from "@/components/ui/teletext-primitive"
@@ -964,4 +966,57 @@ test("device approval markers: an item with several confirmations needs which on
   ])
   expect(markers.state.ticked).toEqual([])
   expect(markers.state.missing).toEqual(["OpenAI key: Replace the existing key", "OpenAI key: confirmation 1"])
+})
+
+test("App SDK resource: an action the resource's can refuses fails with why, and nothing runs", async () => {
+  const listed = vi.fn(async () => [])
+  const handle = {
+    gate: (action: string) => (action === "create" ? "Read only." : undefined),
+    list: listed,
+    get: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    restore: vi.fn(),
+    export: vi.fn(),
+  }
+  mounted(mount(resourceAgent, { handle }, `<root aria-label="Customer records"></root>`))
+  await failsWith("Customer records", "create", "create isn't available: Read only.", [{ values: {} }])
+  expect(handle.create).not.toHaveBeenCalled()
+  expect((await agent.act({ steps: [{ ref: "Customer records", action: "list" }] })).ok).toBe(true)
+  expect(listed).toHaveBeenCalledOnce()
+})
+
+test("App SDK list, draft and navigation: an unknown filter, a missing draft and a forbidden page fail with why", async () => {
+  const view = {
+    filter: (field: unknown) => (field === "status" ? undefined : `no filter named "${String(field)}"`),
+    search: () => undefined,
+    sort: () => undefined,
+    page: () => "there are 4 pages",
+    applyView: () => undefined,
+    saveView: async () => undefined,
+    select: () => undefined,
+    selectAllMatching: () => undefined,
+    clearSelection: () => undefined,
+  }
+  mounted(mount(resourceView, { handle: view }, `<root aria-label="Customers list"></root>`))
+  await failsWith("Customers list", "filter", `filter isn't available: no filter named "color".`, ["color", "red"])
+  await failsWith("Customers list", "page", "page isn't available: there are 4 pages.", [9])
+  mounted(
+    mount(
+      resourceDraft,
+      { handle: { discard: () => undefined, restore: () => "there is no draft" } },
+      `<root aria-label="Customer draft"></root>`,
+    ),
+  )
+  await failsWith("Customer draft", "restore", "restore isn't available: there is no draft.")
+  const navigate = vi.fn(() => "Admins only.")
+  mounted(
+    mount(
+      navAgent,
+      { handle: { navigate, pin: () => undefined, unpin: () => undefined, pages: () => [] } },
+      `<root aria-label="Pages"></root>`,
+    ),
+  )
+  await failsWith("Pages", "navigate", "navigate isn't available: Admins only.", ["settings"])
+  expect(navigate).toHaveBeenCalledWith("settings")
 })
