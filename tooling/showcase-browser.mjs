@@ -14,16 +14,25 @@ async function freePort() {
   return port
 }
 
+/** Opens the showcase's home page, which renders every section. */
 function withShowcase(run, pageOptions = {}, launchOptions = {}) {
-  return withApp("showcase", run, pageOptions, launchOptions)
+  return withApp("showcase", run, pageOptions, launchOptions, "/")
+}
+
+/**
+ * Opens the showcase on a blank page, for a check that goes to its own `?demo=` pages: the home page renders every
+ * section, which takes seconds on a slow runner, and a check that never loads it needn't run for every component.
+ */
+function withShowcaseDemo(run, pageOptions = {}, launchOptions = {}) {
+  return withApp("showcase", run, pageOptions, launchOptions, "/?demo=blank")
 }
 
 /** Needs the docs site built with `bun run build:site`. */
 function withSite(run, pageOptions = {}, launchOptions = {}) {
-  return withApp("site", run, pageOptions, launchOptions)
+  return withApp("site", run, pageOptions, launchOptions, "/")
 }
 
-async function withApp(app, run, pageOptions, launchOptions) {
+async function withApp(app, run, pageOptions, launchOptions, path) {
   const port = await freePort()
   const server = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], {
     cwd: resolve(apps, app),
@@ -39,7 +48,7 @@ async function withApp(app, run, pageOptions, launchOptions) {
     page.setDefaultTimeout(10_000)
     page.on("console", (message) => message.type() === "error" && errors.push(message.text()))
     page.on("pageerror", (error) => errors.push(error.message))
-    await page.goto(`http://localhost:${port}/`)
+    await page.goto(new URL(path, `http://localhost:${String(port)}/`).href)
     await rendered(page)
     await run(page)
   } finally {
@@ -54,7 +63,8 @@ async function withApp(app, run, pageOptions, launchOptions) {
 
 /** Waits for the showcase page to mount (it loads its page module first) and for its fonts. */
 async function rendered(page) {
-  await page.locator("#root > *").first().waitFor({ state: "attached" })
+  // Perf: the home page renders every section, about 4 s on a fast machine and over 30 s with the CPU at a quarter.
+  await page.locator("#root > *").first().waitFor({ state: "attached", timeout: 60_000 })
   await page.evaluate(() => document.fonts.ready)
 }
 
@@ -74,4 +84,4 @@ async function setAppearance(page, theme, mode, palette) {
   })
 }
 
-export { rendered, setAppearance, withShowcase, withSite }
+export { rendered, setAppearance, withShowcase, withShowcaseDemo, withSite }

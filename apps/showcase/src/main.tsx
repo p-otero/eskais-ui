@@ -21,6 +21,10 @@ const demo = params.get("demo")
 type Page = () => Promise<ComponentType>
 
 const pages: Record<string, Page> = {
+  blank: () =>
+    Promise.resolve(function Blank() {
+      return <main />
+    }),
   page: () =>
     Promise.all([import("./sections/page"), import("@/components/ui/skip-link")]).then(
       ([{ demoStatuses, PageDemo }, { SkipLink }]) => {
@@ -56,6 +60,16 @@ const pages: Record<string, Page> = {
     import("./checks/mobile-nav-floating-check").then((module) => module.MobileNavFloatingCheck),
   "icon-tooltip-check": () => import("./checks/icon-tooltip-check").then((module) => module.IconTooltipCheck),
   inbox: () => import("./sections/inbox").then((module) => module.InboxDemo),
+  markdown: () =>
+    import("./sections/markdown").then(({ MarkdownSection }) => {
+      return function MarkdownPage() {
+        return (
+          <main className="p-inset-surface">
+            <MarkdownSection />
+          </main>
+        )
+      }
+    }),
   "list-bench": () => import("./checks/list-bench").then((module) => module.ListBench),
   "log-bench": () => import("./checks/log-bench").then((module) => module.LogBench),
   "log-viewer": () =>

@@ -10,7 +10,14 @@ import {
 } from "@codemirror/language"
 import { parseCode, type MarkdownParser } from "@lezer/markdown"
 import { Annotation, Compartment, EditorState, Text, type Extension } from "@codemirror/state"
-import { EditorView, placeholder as placeholderText, type KeyBinding, type ViewUpdate } from "@codemirror/view"
+import {
+  EditorView,
+  ViewPlugin,
+  placeholder as placeholderText,
+  type KeyBinding,
+  type PluginValue,
+  type ViewUpdate,
+} from "@codemirror/view"
 import { classHighlighter } from "@lezer/highlight"
 
 import { menuAwareKeymap } from "@/components/ui/markdown-editor-adapter"
@@ -178,6 +185,63 @@ function editorKeymap(hooks: EditorHooks): KeyBinding[] {
   ]
 }
 
+const caretScrollMargin = 5
+
+function caretOverflow(view: EditorView) {
+  const scroller = view.dom.closest("[data-slot=markdown-editor-viewport]")
+  const caret = view.coordsAtPos(view.state.selection.main.head)
+  if (!scroller || !caret) return null
+  const bounds = scroller.getBoundingClientRect()
+  if (caret.bottom > bounds.bottom) return { scroller, by: caret.bottom - bounds.bottom + caretScrollMargin }
+  if (caret.top < bounds.top) return { scroller, by: caret.top - bounds.top - caretScrollMargin }
+  return null
+}
+
+// Workaround: the editor scrolls in its ScrollArea, an ancestor of CodeMirror's own scroller. When a key moves the
+// caret past lines CodeMirror hasn't measured (PageDown), it scrolls by estimated heights; once it measures them it keeps
+// its own scroller anchored but not an ancestor, so a taller line on the way (a heading) pushed the caret below the edge.
+// After a key scrolls the caret into view, every height change brings it back in, until the person scrolls or types.
+class CaretStaysInView implements PluginValue {
+  private pinned = false
+  private scroller: Element | null = null
+  private readonly release = () => {
+    this.pinned = false
+  }
+
+  constructor(readonly view: EditorView) {}
+
+  update(update: ViewUpdate) {
+    if (update.transactions.some((transaction) => transaction.scrollIntoView)) this.pin()
+    else if (update.selectionSet || update.docChanged) this.pinned = false
+    if (this.pinned && (update.heightChanged || update.geometryChanged || update.viewportChanged)) {
+      this.view.requestMeasure({
+        key: this,
+        read: () => caretOverflow(this.view),
+        write: (overflow) => {
+          if (overflow) overflow.scroller.scrollTop += overflow.by
+        },
+      })
+    }
+  }
+
+  private pin() {
+    this.pinned = true
+    if (this.scroller) return
+    this.scroller = this.view.dom.closest("[data-slot=markdown-editor-viewport]")?.parentElement ?? null
+    for (const type of ["wheel", "pointerdown", "touchstart"]) {
+      this.scroller?.addEventListener(type, this.release, { capture: true, passive: true })
+    }
+  }
+
+  destroy() {
+    for (const type of ["wheel", "pointerdown", "touchstart"]) {
+      this.scroller?.removeEventListener(type, this.release, { capture: true })
+    }
+  }
+}
+
+const caretStaysInView = ViewPlugin.fromClass(CaretStaysInView)
+
 function createEditorState(
   doc: string,
   settings: EditorSettings,
@@ -199,6 +263,7 @@ function createEditorState(
       livePreview,
       blockPreview,
       caretOutOfPrefix,
+      caretStaysInView,
       nonceSlot.of(nonceExtension(settings.cspNonce)),
       readOnlySlot.of(readOnlyExtension(settings.readOnly)),
       attributesSlot.of(attributesExtension(settings)),
@@ -237,5 +302,5 @@ function reconfigure(view: EditorView, settings: EditorSettings) {
   })
 }
 
-export { createEditorState, fromValue, reconfigure, toggleTaskOnLine, wikilinkAt }
+export { caretStaysInView, createEditorState, fromValue, reconfigure, toggleTaskOnLine, wikilinkAt }
 export type { CodeLanguages, EditorHooks, EditorSettings, FrontmatterEditing, InitialCaret }
