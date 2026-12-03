@@ -12,6 +12,10 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `resource-page`, `resource-table`, `resource-list`, `resource-form`, `resource-detail`, `resource-combobox`, `resource-actions`, `resource-kit` and `resource-routes`; `nav-shell`, `nav-command` and `nav-breadcrumb`: the App SDK's screens over `ServerDataTable`, `ServerList`, `Form`, `FormDialog`, `ServerCombobox`, `DescriptionList`, `Shell`, `CommandDialog` and `Breadcrumb`. Agents list, read, create, update, restore and export records, remove them with a person's approval, filter, sort, page, save views and select, run each action and navigate, and every refusal says why.
 - The App SDK guide on the docs site, and `?demo=backoffice` in the showcase.
 
+### Changed
+
+- `server-data`: `isTransientError` follows an error's own `retryable` when it has one, as App SDK's `ServiceError` does.
+
 ## 0.2.23 (2026-12-03)
 
 ### Added
