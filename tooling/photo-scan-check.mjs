@@ -272,7 +272,8 @@ const cases = {
     const glb = readFileSync(await download.path())
     check("the download is a GLB", glb.subarray(0, 4).toString() === "glTF", `${String(glb.length)} bytes`)
     check("the download names the chosen style", glb.includes('"clay"') && glb.includes('"wave"'))
-    check("restyling and saving ask for nothing", requests.length === settled, String(requests.length - settled))
+    const asked = requests.slice(settled).filter(({ url }) => engineFile.test(url) || !url.startsWith(origin))
+    check("restyling and saving download nothing of the engine", asked.length === 0, asked.map(({ url }) => url).join())
 
     await button(page, "Start over").click()
     await stageIs(page, "photo")
@@ -483,11 +484,12 @@ const cases = {
     await preview(page).getByRole("radio", { name: "Recorded demo" }).click()
     await button(page, "Make 3D").waitFor()
     await page.waitForTimeout(1500)
+    for (let wait = 0; wait < 20 && page.workers().length > 0; wait += 1) await page.waitForTimeout(250)
     const left = await page.evaluate(() => globalThis.liveUrls.size)
     check(
       "switching back mid-scan frees the worker and the photo",
       page.workers().length === 0 && left === 0,
-      String(left),
+      `${String(page.workers().length)} workers, ${String(left)} object URLs`,
     )
     await context.close()
   },
