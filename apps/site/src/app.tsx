@@ -31,7 +31,7 @@ function App() {
   const route = useRoute()
   usePageHead(route)
   return (
-    <Appearance appearance={appearance}>
+    <Appearance appearance={appearance} script={false}>
       <SkipLink>Skip to content</SkipLink>
       <div data-slot="site" className="flex min-h-full flex-col">
         {!isDocs(route) && <SiteTopbar />}

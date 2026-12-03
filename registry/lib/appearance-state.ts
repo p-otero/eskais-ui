@@ -111,9 +111,51 @@ function createAppearance<
   return { colorScheme, theme, palette, density, radius, apply, connect }
 }
 
+type ScriptPreference = {
+  attribute: string
+  values: readonly string[]
+  defaultValue: string
+  storage?: { kind: string; id: string } | undefined
+}
+
+const savedChoiceReader =
+  'function(k,i){try{if(k==="cookie"){var m=("; "+document.cookie).split("; "+encodeURIComponent(i)+"=");return m.length>1?decodeURIComponent(m[1].split(";")[0]):null}return(k==="local"?localStorage:sessionStorage).getItem(i)}catch(e){return null}}'
+
+const applySaved =
+  'function(r,p){var h=document.documentElement;for(var j=0;j<p.length;j++){try{var x=p[j],s=x[0]?r(x[0],x[1]):null;if(x[3].indexOf(s)<0)s=x[4];if(x[2]==="data-color-scheme"){h.setAttribute(x[2],s);h.classList.toggle("dark",s==="dark"||(s==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))}else if(s==="default")h.removeAttribute(x[2]);else h.setAttribute(x[2],s)}catch(e){}}}'
+
+function scriptLiteral(value: unknown) {
+  return JSON.stringify(value).replaceAll("<", "\\u003c")
+}
+
+/**
+ * An inline script that writes what `apply()` writes, from the saved choices, before the first paint: render it in
+ * `<head>` (or let `<Appearance>` render it) on a server-rendered or prerendered page, so a saved density, radius,
+ * theme, palette or colour scheme doesn't change the page after it shows. A cookie storage is read too.
+ */
+function appearanceScript(
+  appearance: Record<"colorScheme" | "theme" | "palette" | "density" | "radius", ScriptPreference>,
+) {
+  const preferences: ScriptPreference[] = [
+    appearance.colorScheme,
+    appearance.theme,
+    appearance.palette,
+    appearance.density,
+    appearance.radius,
+  ]
+  const list = preferences.map((preference) => [
+    preference.storage?.kind ?? null,
+    preference.storage?.id ?? null,
+    preference.attribute,
+    preference.values,
+    preference.defaultValue,
+  ])
+  return `(${applySaved})(${savedChoiceReader},${scriptLiteral(list)})`
+}
+
 type Appearance<Theme extends string = string, Palette extends string = string> = ReturnType<
   typeof createAppearance<Theme, Palette>
 >
 
-export { createAppearance, defaultPalettes, defaultThemes, densities, radii }
+export { appearanceScript, createAppearance, defaultPalettes, defaultThemes, densities, radii }
 export type { Appearance, AppearanceOptions, Density, Radius }

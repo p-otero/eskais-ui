@@ -1,8 +1,9 @@
 import { act, render } from "@testing-library/react"
-import { createLocalStorage } from "@ui-sdk/core"
+import { createCookieStorage, createLocalStorage } from "@ui-sdk/core"
+import { renderToString } from "react-dom/server"
 import { afterEach, expect, test } from "vitest"
 
-import { Appearance, createAppearance } from "@/components/ui/appearance"
+import { Appearance, appearanceScript, createAppearance } from "@/components/ui/appearance"
 
 type Listener = (event: { matches: boolean }) => void
 const listeners = new Set<Listener>()
@@ -124,4 +125,63 @@ test("density and radius are kept between visits, and a value that isn't a step 
   html.removeAttribute("data-radius")
   createAppearance({ storage }).apply()
   expect(html.hasAttribute("data-radius")).toBe(false)
+})
+
+function runScript(source: string) {
+  new Function(source)()
+}
+
+test("appearanceScript writes the saved choices before the first paint, as apply() would", () => {
+  prefersDark(true)
+  localStorage.setItem("script-scheme", "light")
+  localStorage.setItem("script-density", "compact")
+  localStorage.setItem("script-radius", "default")
+  localStorage.setItem("script-theme", "glass")
+  html.setAttribute("data-radius", "sm")
+  const appearance = createAppearance({
+    storage: {
+      colorScheme: createLocalStorage("script-scheme"),
+      density: createLocalStorage("script-density"),
+      radius: createLocalStorage("script-radius"),
+      theme: createLocalStorage("script-theme"),
+    },
+  })
+  runScript(appearanceScript(appearance))
+  expect(dark()).toBe(false)
+  expect(html.getAttribute("data-color-scheme")).toBe("light")
+  expect(html.getAttribute("data-density")).toBe("compact")
+  expect(html.hasAttribute("data-radius")).toBe(false)
+  expect(html.getAttribute("data-theme")).toBe("glass")
+  expect(html.hasAttribute("data-palette")).toBe(false)
+})
+
+test("appearanceScript falls back to the defaults for a value that isn't allowed, and follows a dark system", () => {
+  prefersDark(true)
+  localStorage.setItem("script-density", "huge")
+  const appearance = createAppearance({
+    density: "compact",
+    storage: { density: createLocalStorage("script-density") },
+  })
+  runScript(appearanceScript(appearance))
+  expect(dark()).toBe(true)
+  expect(html.getAttribute("data-color-scheme")).toBe("system")
+  expect(html.getAttribute("data-density")).toBe("compact")
+})
+
+test("appearanceScript reads a cookie storage, and escapes what it embeds", () => {
+  document.cookie = "script-palette=blue; path=/"
+  const appearance = createAppearance({ storage: { palette: createCookieStorage("script-palette") } })
+  runScript(appearanceScript(appearance))
+  expect(html.getAttribute("data-palette")).toBe("blue")
+  document.cookie = "script-palette=; path=/; max-age=0"
+  const themed = createAppearance({ themes: ["default", "</script><b>"] })
+  expect(appearanceScript(themed)).not.toContain("</script>")
+})
+
+test("<Appearance> renders the script in the server's HTML, and leaves it out with script={false}", () => {
+  const appearance = createAppearance()
+  expect(renderToString(<Appearance appearance={appearance} />)).toContain('data-slot="appearance-script"')
+  expect(renderToString(<Appearance appearance={appearance} script={false} />)).not.toContain("appearance-script")
+  const { container } = render(<Appearance appearance={appearance} />)
+  expect(container.querySelector("script")).toBeNull()
 })

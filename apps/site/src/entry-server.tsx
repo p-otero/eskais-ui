@@ -1,7 +1,10 @@
 import { StrictMode } from "react"
 import { prerender } from "react-dom/static"
 
+import { appearanceScript } from "@/components/ui/appearance"
+
 import { App } from "./app"
+import { appearance } from "./appearance"
 import { startAt } from "./router"
 import { notFound, routes } from "./routes"
 import { siteFiles } from "./seo/files"
@@ -26,4 +29,7 @@ async function renderPage(path: string) {
   return { html, errors }
 }
 
-export { headHtml, notFound, renderPage, routes, siteFiles }
+/** The inline script that puts the reader's saved appearance on `<html>` before the first paint. */
+const appearanceHead = () => appearanceScript(appearance)
+
+export { appearanceHead, headHtml, notFound, renderPage, routes, siteFiles }
