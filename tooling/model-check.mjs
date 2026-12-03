@@ -14,6 +14,7 @@ function check(label, ok, detail = "") {
   if (!ok) failures.push(label)
 }
 
+const cpuRate = Math.max(1, Number(process.env.CHECK_CPU_THROTTLE ?? 1))
 const threeChunk = /model-viewer-(scene|rig)|model-scan-(intro|cloud)|\.glb$/
 
 const countDraws = () => {
@@ -58,14 +59,27 @@ async function drawsDuring(page, ms) {
   return { all: after.all - before.all, points: after.points - before.points }
 }
 
-// Perf: CI renders in software, where easing the character's weights takes several times longer than on a GPU and one
-// frame (a new model's shaders) can take over 300 ms: wait until the canvas stays still for several windows in a row (or
-// the time runs out) before measuring that it stays still.
-async function untilStill(page, timeout = 8000) {
-  const deadline = Date.now() + timeout
-  let quiet = 0
-  while (quiet < 3 && Date.now() < deadline) quiet = (await drawsDuring(page, 300)).all > 0 ? 0 : quiet + 1
-}
+// Spec: the canvas draws on demand, once per browser frame while something moves, so a frame that passes without a
+// draw means its loop has stopped. CI renders in software, where frames can come seconds apart: count frames, not time.
+// A canvas that never stops is left to the next measurement to report.
+const untilStill = (page) =>
+  page.evaluate(
+    (limit) =>
+      new Promise((still) => {
+        const deadline = performance.now() + limit
+        let seen = globalThis.modelDraws.all
+        let quiet = 0
+        const tick = () => {
+          const now = globalThis.modelDraws.all
+          quiet = now === seen ? quiet + 1 : 0
+          seen = now
+          if (quiet >= 2 || performance.now() > deadline) still()
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+    30_000 * cpuRate,
+  )
 
 function trackRequests(page) {
   const urls = []
@@ -305,18 +319,24 @@ await withShowcaseDemo(
       await page.setViewportSize({ width: 1440, height: 900 })
       const requests = trackRequests(page)
       await page.goto(new URL(page.url()).origin)
-      await page.waitForTimeout(2000)
+      await page
+        .getByRole("heading", { name: "Model viewer" })
+        .waitFor({ state: "attached", timeout: 60_000 * cpuRate })
       const early = requests.urls.filter((url) => threeChunk.test(url))
       check(
         "the showcase defers the three.js chunk while the viewer is off screen",
         early.length === 0,
         early.join(", "),
       )
-      await page.getByRole("heading", { name: "Model viewer" }).scrollIntoViewIfNeeded()
+      // Spec: the home page keeps laying out its sections as they mount, which can move the viewer away again.
       await page.waitForFunction(
-        () => [...document.querySelectorAll("[data-slot=model-viewer]")].some((v) => v.dataset.status === "ready"),
+        () => {
+          const heading = [...document.querySelectorAll("h2, h3")].find((h) => h.textContent === "Model viewer")
+          heading?.scrollIntoView({ block: "start" })
+          return [...document.querySelectorAll("[data-slot=model-viewer]")].some((v) => v.dataset.status === "ready")
+        },
         undefined,
-        { timeout: 20_000 },
+        { timeout: 60_000 * cpuRate, polling: 250 },
       )
       requests.stop()
       check(
@@ -367,7 +387,7 @@ await withShowcaseDemo(
     }
 
     await page.getByRole("button", { name: "Play animation" }).click()
-    await page.waitForTimeout(600)
+    await untilStill(page)
     const idle = await drawsDuring(page, 1000)
     check("paused and still, the canvas draws nothing", idle.all === 0, JSON.stringify(idle))
     {
@@ -415,8 +435,12 @@ await withShowcaseDemo(
       const requests = trackRequests(page)
       const swapCommitsBefore = await page.evaluate(() => globalThis.reactCommits)
       const swapDrawsBefore = await draws(page)
+      await page.evaluate(() => {
+        globalThis.rigBeforeSwap = globalThis.modelProbes?.viewer
+      })
       await page.getByRole("button", { name: "Swap model" }).click()
-      await page.waitForTimeout(1500)
+      await page.waitForFunction(() => globalThis.modelProbes?.viewer !== globalThis.rigBeforeSwap)
+      await untilStill(page)
       requests.stop()
       const swapDraws = (await draws(page)).all - swapDrawsBefore.all
       const swapCommits = (await page.evaluate(() => globalThis.reactCommits)) - swapCommitsBefore
@@ -430,7 +454,6 @@ await withShowcaseDemo(
         swapCommits <= 8,
         `${String(swapCommits)} commits, ${String(swapDraws)} draws`,
       )
-      await untilStill(page)
       const after = await drawsDuring(page, 800)
       check("once swapped, drawing stops", after.all === 0, JSON.stringify(after))
     }
@@ -611,13 +634,17 @@ await withShowcaseDemo(
 
     await open(page, { width: 1440, query: "&slowdown=10", reducedMotion: "reduce" })
     const reducedBefore = (await draws(page)).points
-    let barWhileBuilding = false
-    await runScan(page, {
-      capture: async (stage) => {
-        if (stage === "building") barWhileBuilding = await page.getByTestId("scan").getByRole("progressbar").isVisible()
-      },
+    // Spec: building lasts a few hundred milliseconds of the replay, so its bar is read in the page as the stage changes.
+    await scanRoot(page).evaluate((root) => {
+      new MutationObserver(() => {
+        if (root.dataset.stage !== "building") return
+        const bar = root.querySelector("[role=progressbar]")
+        globalThis.barWhileBuilding = Boolean(bar && bar.getClientRects().length > 0)
+      }).observe(root, { attributes: true, attributeFilter: ["data-stage"] })
     })
+    await runScan(page)
     await scanRoot(page).and(page.locator("[data-intro=done]")).waitFor({ timeout: 30_000 })
+    const barWhileBuilding = await page.evaluate(() => globalThis.barWhileBuilding === true)
     await page.waitForTimeout(300)
     check("reduced motion: the progress shows while building", barWhileBuilding)
     check("reduced motion: no cloud", (await draws(page)).points - reducedBefore === 0)
