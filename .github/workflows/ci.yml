@@ -11,10 +11,27 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push to a pull request replaces its run; every run on main finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  # The browser checks of tooling/ci/checks.mjs in shards of about six minutes.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - id: shards
+        run: echo "shards=$(node tooling/ci/shards.mjs)" >> "$GITHUB_OUTPUT"
+
+  lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -31,6 +48,21 @@ jobs:
       - run: bun run lint
       - run: bun run format:check
       - run: bun run typecheck
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
       - run: bun run test
 
   registry:
@@ -57,7 +89,6 @@ jobs:
         run: node tooling/check-ref-names.mjs
 
   consumer:
-    needs: registry
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -68,9 +99,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
       - if: matrix.package-manager == 'pnpm'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -78,6 +106,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
       - name: The repository's dependencies, to build and pack App SDK (the test apps still install with npm or pnpm)
         run: bun install --frozen-lockfile
       - name: Install every registry item into a clean app
@@ -119,10 +150,11 @@ jobs:
         env:
           PACKAGE_MANAGER: ${{ matrix.package-manager }}
 
-  browser:
+  # The showcase, built once for every browser shard: normal, and with React Compiler, whose build fails on a
+  # diagnostic in a registry component.
+  build:
     runs-on: ubuntu-latest
-    # About 60 minutes: the checks 35 to 45 on a slow runner (terminal, agent chat and App SDK joined them), the compiler build and its checks 18 to 24.
-    timeout-minutes: 100
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -134,25 +166,78 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-      - name: Contrast and axe in Chrome, default and compact themes in light and dark
-        timeout-minutes: 60
-        run: bun run test:browser:checks
-      - name: AgentTaskBoard as one static HTML file, opened from file:// with the network blocked
-        timeout-minutes: 5
-        run: node tooling/static-board.mjs
-      - name: Screenshots for review (not a gate)
-        run: node tooling/screenshots.mjs screenshots
-        timeout-minutes: 5
-        continue-on-error: true
+      - run: bun run build:showcase
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: showcase
+          path: apps/showcase/dist
+          retention-days: 3
+      - name: The showcase built with React Compiler
+        run: REACT_COMPILER=1 SHOWCASE_OUT_DIR=dist-compiler bun run build:showcase
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: showcase-compiler
+          path: apps/showcase/dist-compiler
+          retention-days: 3
+
+  # The browser checks (tooling/ci/checks.mjs) in shards of about six minutes, each on the build of its suite.
+  browser:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    name: browser (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.suite == 'compiler' && 'showcase-compiler' || 'showcase' }}
+          path: apps/showcase/dist
+      - name: Browser checks
+        run: node tooling/ci/run-checks.mjs --suite="$SUITE" --checks="$CHECKS"
+        env:
+          SUITE: ${{ matrix.suite }}
+          CHECKS: ${{ matrix.checks }}
+
+  # Screenshots for review, not a gate.
+  screenshots:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: showcase
+          path: apps/showcase/dist
+      - run: node tooling/screenshots.mjs screenshots
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: screenshots
           path: screenshots
           if-no-files-found: ignore
-      - name: The showcase built with React Compiler, then the overlay, fast-link, shell and contrast checks on it
-        timeout-minutes: 35
-        run: bun run test:compiler
 
   perf:
     runs-on: ubuntu-latest
@@ -212,12 +297,15 @@ jobs:
       - name: App SDK on the Next.js App Router (server render, hydration, paths, back and forward, 404, route handlers)
         run: node tooling/next-check.mjs
 
+  # The required check: every job passed.
   passed:
     if: always()
-    needs: [check, registry, consumer, mockup, browser, perf, site, next]
+    needs: [plan, lint, unit, registry, consumer, mockup, build, browser, perf, site, next]
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed
-        run: test "$RESULTS" = "success success success success success success success success"
+        run: |
+          echo "$RESULTS"
+          if grep -Eq '"result": "(failure|cancelled|skipped)"' <<< "$RESULTS"; then exit 1; fi
         env:
-          RESULTS: ${{ needs.check.result }} ${{ needs.registry.result }} ${{ needs.consumer.result }} ${{ needs.mockup.result }} ${{ needs.browser.result }} ${{ needs.perf.result }} ${{ needs.site.result }} ${{ needs.next.result }}
+          RESULTS: ${{ toJSON(needs) }}
