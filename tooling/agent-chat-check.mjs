@@ -256,28 +256,41 @@ async function checkStop(page) {
   check("and offers to try again", (await interrupted.getByRole("button", { name: "Try again" }).count()) === 1)
 }
 
-// Spec: a shared runner only ever adds time to a pass, so the fastest of a few is the cost of a token.
+// Perf: a token's cost is the main thread's CPU time over the streamed tokens, not the wall clock, which a loaded runner
+// stretches with waits between tasks that aren't the page's; load only ever adds to it, so the least of a few passes counts.
 const benchPasses = 3
+const benchTokens = 80
 
 async function checkStreamingCost(page) {
   const origin = new URL(page.url()).origin
+  const client = await page.context().newCDPSession(page)
+  await client.send("Performance.enable")
+  const threadTime = async () => {
+    const { metrics } = await client.send("Performance.getMetrics")
+    return (metrics.find((entry) => entry.name === "ThreadTime")?.value ?? 0) * 1000
+  }
+  const marks = new Map()
+  await page.exposeFunction("benchMark", async (phase) => {
+    marks.set(phase, await threadTime())
+  })
   await page.goto(`${origin}/?demo=markdown-stream-bench`)
   await page.waitForFunction(() => typeof globalThis.streamBench === "function")
   const fastest = async (sizeKB) => {
     const passes = []
     for (let pass = 0; pass < benchPasses; pass += 1) {
-      passes.push(await page.evaluate((size) => globalThis.streamBench(size, 80), sizeKB))
+      const run = await page.evaluate(([size, tokens]) => globalThis.streamBench(size, tokens), [sizeKB, benchTokens])
+      passes.push({ ...run, cpuPerToken: (marks.get("done") - marks.get("tokens")) / benchTokens })
     }
     return {
-      msPerToken: Math.min(...passes.map((run) => run.msPerToken)),
+      msPerToken: Math.min(...passes.map((run) => run.cpuPerToken)),
       blocksKept: passes.every((run) => run.blocksKept),
     }
   }
   const small = await fastest(4)
   const large = await fastest(160)
-  console.log(`     ms per token: ${small.msPerToken.toFixed(2)} at 4 KB, ${large.msPerToken.toFixed(2)} at 160 KB`)
+  console.log(`     CPU ms per token: ${small.msPerToken.toFixed(2)} at 4 KB, ${large.msPerToken.toFixed(2)} at 160 KB`)
   check("streaming a 160 KB reply keeps earlier blocks' elements", large.blocksKept && small.blocksKept)
-  check("a token at 160 KB costs at most 12 ms", large.msPerToken <= 12, `${large.msPerToken.toFixed(2)} ms`)
+  check("a token at 160 KB costs at most 8 ms of CPU", large.msPerToken <= 8, `${large.msPerToken.toFixed(2)} ms`)
 }
 
 async function checkApproval(page) {
