@@ -96,7 +96,7 @@ test("copy writes the code, says Copied and calls onCopy", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Copy code" }))
   expect(writeText).toHaveBeenCalledWith("npm i")
   expect(onCopy).toHaveBeenCalledWith("npm i", expect.objectContaining({ reason: "copy" }))
-  expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy()
   expect(screen.getByRole("status").textContent).toBe("Copied")
 })
 
