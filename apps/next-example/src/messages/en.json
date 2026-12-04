@@ -1,0 +1,135 @@
+{
+  "eskais": {
+    "resources": {
+      "countries": {
+        "one": "Country",
+        "other": "Countries",
+        "fields": {
+          "code": "Code",
+          "name": "Name"
+        }
+      },
+      "customers": {
+        "one": "Customer",
+        "other": "Customers",
+        "fields": {
+          "name": "Name",
+          "email": "Email",
+          "countryId": "Country",
+          "country": {
+            "name": "Country"
+          },
+          "status": "Status",
+          "createdAt": "Joined",
+          "updatedAt": "Updated"
+        },
+        "values": {
+          "status": {
+            "active": "Active",
+            "blocked": "Blocked"
+          }
+        },
+        "actions": {
+          "block": "Block"
+        }
+      },
+      "products": {
+        "one": "Product",
+        "other": "Products",
+        "fields": {
+          "name": "Product",
+          "price": "Price"
+        }
+      },
+      "order-lines": {
+        "one": "Line",
+        "other": "Lines",
+        "fields": {
+          "productId": "Product",
+          "product": {
+            "price": "Price"
+          },
+          "quantity": "Quantity"
+        }
+      },
+      "orders": {
+        "one": "Order",
+        "other": "Orders",
+        "fields": {
+          "number": "Number",
+          "customerId": "Customer",
+          "customer": {
+            "country": {
+              "name": "Country"
+            }
+          },
+          "total": "Total",
+          "status": "Status",
+          "placedAt": "Placed",
+          "lines": "Lines"
+        },
+        "values": {
+          "status": {
+            "pending": "Pending",
+            "paid": "Paid",
+            "shipped": "Shipped",
+            "cancelled": "Cancelled"
+          }
+        },
+        "actions": {
+          "cancel": "Cancel order"
+        }
+      }
+    },
+    "customers": {
+      "blockFirst": "Block them before deleting them.",
+      "alreadyBlocked": "Already blocked.",
+      "blockTitle": "Block the customer?",
+      "blockDescription": "Blocks the customer",
+      "blocked": "{count, plural, one {Customer blocked} other {# customers blocked}}"
+    },
+    "orders": {
+      "onlyPending": "Only pending orders can be cancelled.",
+      "cancelTitle": "Cancel the order?",
+      "cancelDescription": "Cancels the order",
+      "cancelled": "{count, plural, one {Order cancelled} other {# orders cancelled}}"
+    },
+    "nav": {
+      "operations": "Operations",
+      "reference": "Reference data",
+      "system": "System",
+      "settings": "Settings"
+    }
+  },
+  "app": {
+    "description": "App SDK on the Next.js App Router: customers, orders and countries.",
+    "shell": {
+      "sidebar": "Main",
+      "mobileNav": "Bottom bar",
+      "openSearch": "Search",
+      "palette": "Command palette",
+      "search": "Search a page or a command",
+      "empty": "No results",
+      "more": "More",
+      "skipToContent": "Skip to content",
+      "openNavigation": "Open navigation",
+      "closeNavigation": "Close navigation",
+      "collapseSidebar": "Collapse the sidebar",
+      "expandSidebar": "Expand the sidebar"
+    },
+    "close": "Close",
+    "language": "Language",
+    "permissions": {
+      "adminOnly": "Administrators only.",
+      "readOnly": "Your role can only look."
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "A route of its own wins over the catch-all."
+    },
+    "notFound": {
+      "title": "Not found",
+      "description": "There's no page at this address."
+    }
+  }
+}

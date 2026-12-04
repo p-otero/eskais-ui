@@ -7,6 +7,11 @@ export type ResourceTexts = {
   text(value: Text | undefined): string | undefined
   /** `resources.<key>.<path>` in the locale, when it has it. */
   own(path: string): string | undefined
+  /**
+   * A field's label: `resources.<key>.fields.<path>`, or its `label` when the path holds more (a subdocument's
+   * fields, a relation's): `"shipping": { "label": "Envío", "city": "Ciudad" }`.
+   */
+  field(path: string): string | undefined
   related(resource: AnyResource): AnyResource
   /** A value's label: the definition's, then `resources.<key>.values.<field>.<value>`. */
   valueLabel(field: string, labels: Readonly<Record<string, Text>> | undefined): (value: string) => string | undefined
@@ -19,6 +24,7 @@ export function resourceTexts(key: string, locale: Locale | undefined): Resource
     locale,
     text,
     own,
+    field: (path) => own(`fields.${path}`) ?? own(`fields.${path}.label`),
     related: (resource) => resource.in(locale),
     valueLabel: (field, labels) => (value) => text(labels?.[value]) ?? own(`values.${field}.${value}`),
   }

@@ -58,7 +58,7 @@ const never = () => false
 
 export function relationTools<T>({ relations, properties, introspect, texts }: RelationToolsContext) {
   const options = { introspect }
-  const ownLabel = (field: FieldDef<T>) => texts.text(field.label) ?? texts.own(`fields.${field.key}`)
+  const ownLabel = (field: FieldDef<T>) => texts.text(field.label) ?? texts.field(field.key)
   function relationAt(key: string): { relation: ResolvedRelation; rest?: string } | undefined {
     const [head = "", ...rest] = key.split(".")
     const named = relations[head]
@@ -99,7 +99,10 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
   function relationField(field: FieldDef<T>, group?: FieldGroup<T>): ResolvedField<T> | undefined {
     const named = relations[field.key]
     if (named?.kind === RelationKind.embeds) {
-      const children = schemaFields(named.schema, options.introspect)
+      const children = schemaFields(named.schema, options.introspect).map((child) => ({
+        ...child,
+        label: texts.field(`${field.key}.${child.key}`) ?? child.label,
+      }))
       const list = isListSchema(named.schema)
       return {
         ...baseField(field, group),
@@ -131,7 +134,7 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
       ...baseField({ ...field, key: relation.key }, group),
       label:
         ownLabel(field) ??
-        texts.own(`fields.${relation.key}`) ??
+        texts.field(relation.key) ??
         propertyAt(properties(), relation.key)?.title ??
         target.label(relation.kind === RelationKind.manyToMany ? 2 : 1),
       kind: FieldKind.resource,

@@ -1,17 +1,21 @@
 import type { Metadata } from "next"
+import { NextIntlClientProvider } from "next-intl"
+import { getLocale, getTranslations } from "next-intl/server"
 import type { ReactNode } from "react"
 
 import "./globals.css"
 
-export const metadata: Metadata = {
-  title: { template: "%s · Backoffice", default: "Backoffice" },
-  description: "App SDK on the Next.js App Router: clientes, pedidos y países.",
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("app")
+  return { title: { template: "%s · Backoffice", default: "Backoffice" }, description: t("description") }
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="es">
-      <body>{children}</body>
+    <html lang={await getLocale()}>
+      <body>
+        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+      </body>
     </html>
   )
 }

@@ -25,7 +25,7 @@ import { resourceTexts } from "./resource-texts.ts"
 import { resourceWords } from "./resource-words.ts"
 import { zodIntrospect, type SchemaProperty } from "./schema.ts"
 import type { Session } from "../session/session.ts"
-import type { Locale } from "../i18n/locale.ts"
+import { refusalIn, type Locale } from "../i18n/locale.ts"
 
 export type * from "./resource-types.ts"
 export { dependentsOf }
@@ -195,6 +195,19 @@ function createResource<T, Id, F, Key extends string>(
   }
 
   const base = words(resourceTexts(options.key, undefined))
+  const checkIn =
+    (locale: Locale | undefined): Resource<T, Id, F, Key>["check"] =>
+    (action, row, session, notAllowed = "") => {
+      if (options.service.capabilities.readOnly === true && writes.has(action))
+        return { allowed: false, reason: "this resource is read-only" }
+      if (action === ResourceAction.restore && !softDelete)
+        return { allowed: false, reason: "this resource has no soft delete" }
+      return firstRefusal(
+        toAllowed(refusalIn(options.can?.(action, row), locale), notAllowed),
+        toAllowed(session?.can(action, { resource: options.key, row }), notAllowed),
+      )
+    }
+
   const localized = new WeakMap<object, WeakMap<Locale, Resource<T, Id, F, Key>>>()
   const origins = new WeakMap<object, Resource<T, Id, F, Key>>()
   function inLocale(this: Resource<T, Id, F, Key>, locale: Locale | undefined): Resource<T, Id, F, Key> {
@@ -204,7 +217,12 @@ function createResource<T, Id, F, Key extends string>(
     localized.set(from, byLocale)
     const known = byLocale.get(locale)
     if (known) return known
-    const made: Resource<T, Id, F, Key> = { ...from, ...words(resourceTexts(options.key, locale)), locale }
+    const made: Resource<T, Id, F, Key> = {
+      ...from,
+      ...words(resourceTexts(options.key, locale)),
+      check: checkIn(locale),
+      locale,
+    }
     origins.set(made, from)
     byLocale.set(locale, made)
     return made
@@ -240,22 +258,14 @@ function createResource<T, Id, F, Key extends string>(
     sourceFor,
     listWith,
     columns: base.columns,
+    fieldLabel: base.fieldLabel,
     fields: base.fields,
     filters: base.filters,
     properties,
     filterOf,
     // Workaround: as above, the values passed the resource's schema before they reach here.
     inputOf: (value) => assumeType<Partial<T>>(isRecord(value) ? value : {}),
-    check(action, row, session, notAllowed = "") {
-      if (options.service.capabilities.readOnly === true && writes.has(action))
-        return { allowed: false, reason: "this resource is read-only" }
-      if (action === ResourceAction.restore && !softDelete)
-        return { allowed: false, reason: "this resource has no soft delete" }
-      return firstRefusal(
-        toAllowed(options.can?.(action, row), notAllowed),
-        toAllowed(session?.can(action, { resource: options.key, row }), notAllowed),
-      )
-    },
+    check: checkIn(undefined),
     routes,
     screens,
     detail: base.detail,

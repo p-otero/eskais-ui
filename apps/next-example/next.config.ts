@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url"
 
 import type { NextConfig } from "next"
+import createNextIntlPlugin from "next-intl/plugin"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 
@@ -11,4 +12,4 @@ const config: NextConfig = {
   distDir: process.env.NEXT_EXAMPLE_DIST ?? ".next",
 }
 
-export default config
+export default createNextIntlPlugin("./src/i18n/request.ts")(config)

@@ -15,7 +15,7 @@ import type {
 import type { Page, PageSourceLike, Query, ResourceService, SortSpec } from "../core/contracts.ts"
 import type { Allowed, Refusal } from "../core/refusal.ts"
 import type { Introspect, SchemaProperty, StandardSchema } from "./schema.ts"
-import type { Locale, Text } from "../i18n/locale.ts"
+import type { Locale, Text, TextRefusal } from "../i18n/locale.ts"
 import type { RelationContext, RelationRows, Relations } from "./relations.ts"
 import type { Session } from "../session/session.ts"
 
@@ -201,7 +201,8 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   filters?: readonly FilterDef<F>[]
   searchable?: boolean
   defaultSort?: readonly SortSpec[]
-  can?: (action: ResourceAction, row?: T) => boolean | Refusal
+  /** Its reason may be a message (`msg("customers.blockFirst")`), worded in the `DataLayer`'s locale. */
+  can?: (action: ResourceAction, row?: T) => boolean | Refusal | TextRefusal
   /** Its own actions, in its rows, records and routes; a function when they refer back to the resource. */
   actions?: readonly unknown[] | (() => readonly unknown[])
   routes?: ResourceRoutes<Id>
@@ -347,6 +348,8 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   /** A page with the relations `paths` reach: embedded by the server, or read in batches (`resolveRelations`). */
   listWith(query: Query<F>, context: RelationContext, paths?: readonly string[]): Promise<Page<T>>
   columns(): ResolvedColumn<T>[]
+  /** A path's label in its locale (`shipping`, `shipping.city`), or the schema's title. */
+  fieldLabel(path: string): string | undefined
   fields(stage: FormStage): ResolvedField<T>[]
   filters(): ResolvedFilter[]
   properties(): readonly SchemaProperty[]

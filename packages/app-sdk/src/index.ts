@@ -258,6 +258,7 @@ export {
   isMessageRef,
   lookup,
   msg,
+  refusalIn,
   resolveText,
   type Catalog,
   type Locale,
@@ -265,6 +266,7 @@ export {
   type MessageRef,
   type MessageValues,
   type Text,
+  type TextRefusal,
   type Translate,
 } from "./i18n/locale.ts"
 export {
@@ -285,4 +287,5 @@ export {
   type I18nextLike,
   type IntlShapeLike,
   type NextIntlTranslator,
+  type NextIntlValue,
 } from "./i18n/adapters.ts"

@@ -91,7 +91,7 @@ try {
   const pills = await html.locator("table [data-slot=status-pill]").allTextContents()
   check(
     "a filter in the URL reaches the server render",
-    pills.length > 0 && pills.every((text) => text === "blocked"),
+    pills.length > 0 && pills.every((text) => text === "Bloqueado"),
     pills.slice(0, 3).join(", "),
   )
   await html.goto(`${origin}/customers/3`)
@@ -134,7 +134,33 @@ try {
   )
   const tabCalls = await backendCalls()
   check("the tab's page reads its records in one list", tabCalls["orders.list"] === 1, JSON.stringify(tabCalls))
+  check("Spanish is the default language", (await html.getAttribute("html", "lang")) === "es")
   await plain.close()
+
+  const english = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } })
+  await english.addCookies([{ name: "backoffice-locale", value: "en", url: origin }])
+  const inEnglish = await english.newPage()
+  watch(inEnglish)
+  await inEnglish.goto(`${origin}/customers?status=blocked`)
+  const englishRows = await inEnglish.getByRole("table", { name: "Customers" }).getByRole("row").count()
+  const englishPills = await inEnglish.locator("table [data-slot=status-pill]").allTextContents()
+  check(
+    "English renders on the server from the same path: the list, its values and the html lang",
+    englishRows > 1 &&
+      englishPills.length > 0 &&
+      englishPills.every((text) => text === "Blocked") &&
+      (await inEnglish.getAttribute("html", "lang")) === "en",
+    `${String(englishRows)} rows, ${englishPills.slice(0, 2).join(", ")}`,
+  )
+  check("the English list's title", (await inEnglish.title()) === "Customers · Backoffice", await inEnglish.title())
+  await inEnglish.goto(`${origin}/customers/3/edit`)
+  check(
+    "the English edit form names its fields from the catalog",
+    (await inEnglish.getByRole("textbox", { name: "Name" }).count()) === 1,
+  )
+  await inEnglish.goto(`${origin}/orders/new`)
+  check("the English create page", (await inEnglish.title()) === "New order · Backoffice", await inEnglish.title())
+  await english.close()
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
   const page = await context.newPage()
@@ -200,6 +226,18 @@ try {
   await page.waitForLoadState("networkidle")
   const records = calls.filter((call) => call.startsWith("GET /api/customers/3"))
   check("the hydrated record's page asks the API for nothing it already has", records.length === 0, records.join(", "))
+
+  await page.goto(`${origin}/countries`)
+  await page.getByRole("table", { name: "Países" }).waitFor()
+  await page.getByRole("radio", { name: "English" }).click()
+  await page.getByRole("table", { name: "Countries" }).waitFor()
+  check(
+    "the language switch renders the page again in English",
+    (await page.getByRole("columnheader", { name: /Name/u }).count()) > 0,
+  )
+  await page.getByRole("radio", { name: "Español" }).click()
+  await page.getByRole("table", { name: "Países" }).waitFor()
+  check("and back in Spanish", (await page.getByRole("columnheader", { name: /Nombre/u }).count()) > 0)
 
   await page.goto(`${origin}/customers/5/edit`)
   const form = page.getByRole("form", { name: /^Editar / })

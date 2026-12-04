@@ -49,6 +49,18 @@ export function resolveText(text: Text | undefined, locale: Locale | undefined):
   return locale ? locale.t(text.key, text.values) : text.key
 }
 
+/** A refusal whose reason a person reads, so it may be a message: `{ allowed: false, reason: msg("orders.paid") }`. */
+export type TextRefusal = { allowed: false; reason: Text }
+
+/** A `can`'s answer with its reason in `locale`. */
+export function refusalIn(
+  answer: boolean | TextRefusal | undefined,
+  locale: Locale | undefined,
+): boolean | { allowed: false; reason: string } | undefined {
+  if (answer === undefined || answer === true || answer === false) return answer
+  return { allowed: false, reason: resolveText(answer.reason, locale) }
+}
+
 /** The message under `key` when `locale` has it, else `undefined`: how a convention key stays optional. */
 export function lookup(locale: Locale | undefined, key: string, values?: MessageValues): string | undefined {
   return locale?.has(key) === true ? locale.t(key, values) : undefined

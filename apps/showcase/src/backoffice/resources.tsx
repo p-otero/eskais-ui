@@ -15,6 +15,7 @@ import {
   manyToMany,
   memoryService,
   MobileSlot,
+  msg,
   ResourceAction,
   RowsMode,
   SortDirection,
@@ -23,6 +24,7 @@ import { GlobeIcon, PackageIcon, ShoppingCartIcon, TagIcon, UsersIcon } from "lu
 
 import { Tone } from "@/lib/tone"
 
+import { locale } from "./locale"
 import * as s from "./schemas"
 import { cities, seedCountries, seedProducts, seedTags } from "./seed"
 
@@ -30,7 +32,6 @@ const readOnly = (action: ResourceAction) => action === ResourceAction.list || a
 
 export const countries = defineResource<s.Country>()({
   key: "countries",
-  label: { one: "País", other: "Países" },
   icon: GlobeIcon,
   schema: s.country,
   service: memoryService(s.country, { rows: seedCountries }),
@@ -41,7 +42,6 @@ export const countries = defineResource<s.Country>()({
 
 export const tags = defineResource<s.Tag>()({
   key: "tags",
-  label: { one: "Etiqueta", other: "Etiquetas", create: "Nueva etiqueta" },
   icon: TagIcon,
   schema: s.tag,
   service: memoryService(s.tag, { rows: seedTags }),
@@ -50,7 +50,6 @@ export const tags = defineResource<s.Tag>()({
 
 export const products = defineResource<s.Product>()({
   key: "products",
-  label: { one: "Producto", other: "Productos" },
   icon: PackageIcon,
   schema: s.product,
   service: memoryService(s.product, { rows: seedProducts }),
@@ -63,7 +62,6 @@ export const products = defineResource<s.Product>()({
 
 export const customers = defineResource<s.Customer>()({
   key: "customers",
-  label: { one: "Cliente", other: "Clientes" },
   icon: UsersIcon,
   schema: s.customer,
   service: memoryService(s.customer, {
@@ -81,12 +79,11 @@ export const customers = defineResource<s.Customer>()({
   columns: [
     { key: "name", sortable: true, mobile: MobileSlot.title },
     { key: "email", mobile: MobileSlot.description },
-    { key: "country.name", label: "País", mobile: MobileSlot.meta },
+    { key: "country.name", mobile: MobileSlot.meta },
     {
       key: "status",
       as: ColumnKind.status,
       tones: { active: Tone.success, blocked: Tone.destructive },
-      valueLabels: { active: "Activo", blocked: "Bloqueado" },
     },
   ],
   filters: [{ key: "status" }, { key: "country" }],
@@ -94,13 +91,12 @@ export const customers = defineResource<s.Customer>()({
   shortcuts: { list: "g c", create: "n" },
   can: (action, c) =>
     action === ResourceAction.remove && c?.status === s.CustomerStatus.active
-      ? { allowed: false, reason: "Bloquéalo antes de borrarlo." }
+      ? { allowed: false, reason: msg("customers.blockFirst") }
       : true,
 })
 
 export const orderLines = defineResource<s.OrderLine>()({
   key: "order-lines",
-  label: { one: "Línea", other: "Líneas", create: "Nueva línea" },
   schema: s.orderLine,
   service: memoryService(s.orderLine, {
     seed: 7,
@@ -113,12 +109,11 @@ export const orderLines = defineResource<s.OrderLine>()({
   }),
   title: (l) => `#${String(l.id)}`,
   relations: { product: belongsTo(() => products, { key: "productId" }) },
-  columns: [{ key: "product" }, { key: "product.price", label: "Precio" }, { key: "quantity", align: Align.end }],
+  columns: [{ key: "product" }, { key: "product.price" }, { key: "quantity", align: Align.end }],
 })
 
 export const orders = defineResource<s.Order>()({
   key: "orders",
-  label: { one: "Pedido", other: "Pedidos" },
   icon: ShoppingCartIcon,
   schema: s.order,
   service: memoryService(s.order, {
@@ -146,13 +141,12 @@ export const orders = defineResource<s.Order>()({
   columns: [
     { key: "number", sortable: true, mobile: MobileSlot.title },
     { key: "customer", mobile: MobileSlot.description },
-    { key: "customer.country.name", label: "País" },
+    { key: "customer.country.name" },
     { key: "tags" },
     {
       key: "status",
       as: ColumnKind.status,
       tones: { pending: Tone.warning, paid: Tone.info, shipped: Tone.success, cancelled: Tone.neutral },
-      valueLabels: { pending: "Pendiente", paid: "Pagado", shipped: "Enviado", cancelled: "Cancelado" },
     },
     { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
     { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
@@ -172,18 +166,17 @@ export const orders = defineResource<s.Order>()({
 
 export const cancelOrder = defineAction<s.Order>({
   id: "orders.cancel",
-  label: "Cancelar pedido",
   resource: orders,
   scope: [ActionScope.row, ActionScope.bulk],
   shortcut: "x",
-  confirm: { tone: Tone.destructive, title: "¿Cancelar el pedido?", description: "Cancela el pedido" },
-  can: (o) => (o && o.status !== s.OrderStatus.pending ? { allowed: false, reason: "Solo los pendientes." } : true),
+  confirm: { tone: Tone.destructive, title: msg("orders.cancelTitle"), description: msg("orders.cancelDescription") },
+  can: (o) => (o && o.status !== s.OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true),
   run: async (target, _input, { signal }) => {
     const rows =
       target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
     await Promise.all(rows.map((o) => orders.service.update(o.id, { status: s.OrderStatus.cancelled }, { signal })))
   },
-  success: "Pedido cancelado",
+  success: msg("orders.cancelled"),
 })
 
 export const customerImport = defineImport(customers, {
@@ -194,5 +187,5 @@ export const customerImport = defineImport(customers, {
 
 export const session = createSession({
   user: { name: "Ana Ruiz" },
-  can: (action) => (action === "settings.read" ? { allowed: false, reason: "Solo administración." } : true),
+  can: (action) => (action === "settings.read" ? { allowed: false, reason: locale.t("app.adminOnly") } : true),
 })

@@ -1,0 +1,71 @@
+{
+  "resources": {
+    "countries": {
+      "one": "País",
+      "other": "Países",
+      "fields": { "code": "Código", "name": "Nombre" }
+    },
+    "tags": {
+      "one": "Etiqueta",
+      "other": "Etiquetas",
+      "gender": "f",
+      "fields": { "name": "Nombre" }
+    },
+    "products": {
+      "one": "Producto",
+      "other": "Productos",
+      "fields": { "name": "Producto", "price": "Precio" }
+    },
+    "customers": {
+      "one": "Cliente",
+      "other": "Clientes",
+      "fields": {
+        "name": "Nombre",
+        "email": "Email",
+        "countryId": "País",
+        "country": { "name": "País" },
+        "status": "Estado",
+        "createdAt": "Alta"
+      },
+      "values": { "status": { "active": "Activo", "blocked": "Bloqueado" } }
+    },
+    "order-lines": {
+      "one": "Línea",
+      "other": "Líneas",
+      "gender": "f",
+      "fields": { "productId": "Producto", "product": { "price": "Precio" }, "quantity": "Cantidad" }
+    },
+    "orders": {
+      "one": "Pedido",
+      "other": "Pedidos",
+      "fields": {
+        "number": "Número",
+        "customerId": "Cliente",
+        "customer": { "country": { "name": "País" } },
+        "tagIds": "Etiquetas",
+        "status": "Estado",
+        "total": "Total",
+        "placedAt": "Fecha",
+        "lines": "Líneas",
+        "shipping": { "label": "Envío", "street": "Calle", "city": "Ciudad", "postcode": "Código postal" }
+      },
+      "values": {
+        "status": { "pending": "Pendiente", "paid": "Pagado", "shipped": "Enviado", "cancelled": "Cancelado" }
+      },
+      "actions": { "cancel": "Cancelar pedido" }
+    }
+  },
+  "customers": { "blockFirst": "Bloquéalo antes de borrarlo." },
+  "orders": {
+    "onlyPending": "Solo los pendientes.",
+    "cancelTitle": "¿Cancelar el pedido?",
+    "cancelDescription": "Cancela el pedido",
+    "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}"
+  },
+  "nav": { "operations": "Operación", "catalog": "Catálogo", "reference": "Datos maestros" },
+  "app": {
+    "adminOnly": "Solo administración.",
+    "home": "Pedidos, clientes y catálogo sobre memoryService.",
+    "close": "Cerrar"
+  }
+}

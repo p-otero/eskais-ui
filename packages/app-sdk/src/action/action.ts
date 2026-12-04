@@ -7,7 +7,16 @@ import { firstRefusal, toAllowed, type Allowed, type Refusal } from "../core/ref
 import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { isValidationFailure, issuePath, validate, type StandardSchema } from "../resource/schema.ts"
 import type { Session } from "../session/session.ts"
-import { isMessageRef, lookup, resolveText, type Locale, type MessageRef, type Text } from "../i18n/locale.ts"
+import {
+  isMessageRef,
+  lookup,
+  refusalIn,
+  resolveText,
+  type Locale,
+  type MessageRef,
+  type Text,
+  type TextRefusal,
+} from "../i18n/locale.ts"
 
 export type ActionTarget<T> =
   | { kind: typeof ActionTargetKind.none }
@@ -46,7 +55,8 @@ export type ActionOptions<T, I, R> = {
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
   confirm?: boolean | ActionConfirmDef
-  can?: (row?: T) => boolean | Refusal
+  /** Its reason may be a message, worded in the `DataLayer`'s locale. */
+  can?: (row?: T) => boolean | Refusal | TextRefusal
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
   optimistic?: (row: T, input: I) => T
   undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
@@ -187,6 +197,21 @@ export function defineAction<T = unknown, I = void, R = unknown>(options: Action
       confirm,
       locale,
       successText: (result: R, count: number) => textOf(options.success, locale, { count }, result, count),
+      check(target: ActionTarget<T>, session?: Session, notAllowed = ""): Allowed {
+        const rows = rowsOf(target)
+        const own =
+          rows.length === 0
+            ? [toAllowed(refusalIn(options.can?.(), locale), notAllowed)]
+            : rows.map((row) => toAllowed(refusalIn(options.can?.(row), locale), notAllowed))
+        const resource = options.resource?.key
+        const fromSession =
+          rows.length === 0
+            ? [toAllowed(session?.can(options.id, resource === undefined ? undefined : { resource }), notAllowed)]
+            : rows.map((row) =>
+                toAllowed(session?.can(options.id, resource === undefined ? undefined : { resource, row }), notAllowed),
+              )
+        return firstRefusal(...own, ...fromSession)
+      },
       failureText: (error: ServiceError) => textOf(options.failure, locale, { message: error.message }, error),
     }
   }
@@ -210,21 +235,6 @@ export function defineAction<T = unknown, I = void, R = unknown>(options: Action
     refreshes,
     scopes,
     destructive: declared?.tone === "destructive",
-    check(target, session, notAllowed = "") {
-      const rows = rowsOf(target)
-      const own =
-        rows.length === 0
-          ? [toAllowed(options.can?.(), notAllowed)]
-          : rows.map((row) => toAllowed(options.can?.(row), notAllowed))
-      const resource = options.resource?.key
-      const fromSession =
-        rows.length === 0
-          ? [toAllowed(session?.can(options.id, resource === undefined ? undefined : { resource }), notAllowed)]
-          : rows.map((row) =>
-              toAllowed(session?.can(options.id, resource === undefined ? undefined : { resource, row }), notAllowed),
-            )
-      return firstRefusal(...own, ...fromSession)
-    },
     parseInput,
     execute(target, input, run = {}) {
       if (inFlight && concurrency === Concurrency.block)

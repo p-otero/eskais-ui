@@ -5,17 +5,17 @@ export const OrderStatus = { pending: "pending", paid: "paid", shipped: "shipped
 
 export const country = z.object({
   id: z.number(),
-  code: z.string().length(2).meta({ title: "Código" }),
-  name: z.string().meta({ title: "Nombre" }),
+  code: z.string().length(2),
+  name: z.string(),
 })
 export type Country = z.infer<typeof country>
 
 export const customer = z.object({
   id: z.number(),
-  name: z.string().min(1).max(120).meta({ title: "Nombre" }),
-  email: z.email().meta({ title: "Email" }),
-  countryId: z.number().meta({ title: "País" }),
-  status: z.enum(CustomerStatus).meta({ title: "Estado" }),
+  name: z.string().min(1).max(120),
+  email: z.email(),
+  countryId: z.number(),
+  status: z.enum(CustomerStatus),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 })
@@ -23,26 +23,26 @@ export type Customer = z.infer<typeof customer>
 
 export const order = z.object({
   id: z.number(),
-  number: z.string().meta({ title: "Número" }),
-  customerId: z.number().meta({ title: "Cliente" }),
-  total: z.number().min(0).meta({ title: "Total" }),
-  status: z.enum(OrderStatus).meta({ title: "Estado" }),
+  number: z.string(),
+  customerId: z.number(),
+  total: z.number().min(0),
+  status: z.enum(OrderStatus),
   placedAt: z.iso.datetime(),
 })
 export type Order = z.infer<typeof order>
 
 export const product = z.object({
   id: z.number(),
-  name: z.string().min(1).meta({ title: "Producto" }),
-  price: z.number().min(0).meta({ title: "Precio" }),
+  name: z.string().min(1),
+  price: z.number().min(0),
 })
 export type Product = z.infer<typeof product>
 
 export const orderLine = z.object({
   id: z.number(),
   orderId: z.number(),
-  productId: z.number().meta({ title: "Producto" }),
-  quantity: z.number().int().min(1).max(99).meta({ title: "Cantidad" }),
+  productId: z.number(),
+  quantity: z.number().int().min(1).max(99),
 })
 export type OrderLine = z.infer<typeof orderLine>
 

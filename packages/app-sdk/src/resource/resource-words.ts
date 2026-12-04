@@ -106,12 +106,7 @@ export function resourceWords<T, Id, F, Key extends string>({
         const relatedOptions = inherited.options
         return {
           key: column.key,
-          label:
-            texts.text(column.label) ??
-            texts.own(`fields.${column.key}`) ??
-            relatedLabel ??
-            property?.title ??
-            column.key,
+          label: texts.text(column.label) ?? texts.field(column.key) ?? relatedLabel ?? property?.title ?? column.key,
           kind:
             column.as ??
             (reached
@@ -158,7 +153,7 @@ export function resourceWords<T, Id, F, Key extends string>({
       const groupDescription = texts.text(group?.description)
       return {
         key: field.key,
-        label: texts.text(field.label) ?? texts.own(`fields.${field.key}`) ?? property?.title ?? field.key,
+        label: texts.text(field.label) ?? texts.field(field.key) ?? property?.title ?? field.key,
         kind: field.as ?? (field.resource ? FieldKind.resource : fieldKindOf(property)),
         required: property?.required ?? false,
         multiple: field.multiple ?? property?.type === JsonType.array,
@@ -216,7 +211,7 @@ export function resourceWords<T, Id, F, Key extends string>({
     function filters(): ResolvedFilter[] {
       return (options.filters ?? []).map((filter): ResolvedFilter => {
         const reached = relationAt(filter.key)
-        const ownLabel = texts.text(filter.label) ?? texts.own(`fields.${filter.key}`)
+        const ownLabel = texts.text(filter.label) ?? texts.field(filter.key)
         if (reached && reached.rest === undefined && reached.relation.kind !== RelationKind.hasMany) {
           const target = texts.related(reached.relation.target())
           return {
@@ -242,7 +237,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           : optionsOfEnum(property, valueLabel(filter.key))
         return {
           key: filter.key,
-          label: ownLabel ?? texts.own(`fields.${filter.key}`) ?? property?.title ?? filter.key,
+          label: ownLabel ?? texts.field(filter.key) ?? property?.title ?? filter.key,
           kind,
           ...(filterOptions ? { options: filterOptions } : {}),
           ...(filter.resource ? { resource: filter.resource } : {}),
@@ -277,6 +272,8 @@ export function resourceWords<T, Id, F, Key extends string>({
       return declared.map((entry) => (isAction(entry) ? entry.in(texts.locale) : entry))
     }
 
-    return { gender, label, createLabel, columns, fields, filters, detail: detail(), actions }
+    const fieldLabel = (path: string) => texts.field(path) ?? propertyAt(properties(), path)?.title
+
+    return { gender, label, createLabel, columns, fields, filters, detail: detail(), actions, fieldLabel }
   }
 }

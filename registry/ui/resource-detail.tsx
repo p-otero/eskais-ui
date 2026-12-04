@@ -264,7 +264,8 @@ function ResourceDetail<T, Id, F>({
       <ResourceEmbedded
         relations={resource.relations}
         row={row}
-        titleOf={(name) => resource.properties().find((property) => property.key === name)?.title ?? name}
+        titleOf={(name) => resource.fieldLabel(name) ?? name}
+        labelOf={(path) => resource.fieldLabel(path)}
         labels={labels}
         locale={locale}
       />

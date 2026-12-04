@@ -1,4 +1,4 @@
-import { isRecord, isString } from "../core/guards.ts"
+import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
 import type { MessageValues } from "./format.ts"
 import type { Locale, Translate } from "./locale.ts"
 
@@ -18,10 +18,35 @@ function adapt(code: string, own: Translate, ownHas: (key: string) => boolean, b
   return Object.freeze({ code, t, has })
 }
 
+/** A value next-intl formats: what `t`'s second argument takes. */
+export type NextIntlValue = string | number | boolean | Date | null | undefined
+
+// Spec: a method's parameters are bivariant, so a `t` typed for the app's own messages (next-intl's `AppConfig`)
+// still passes, as React's types do with `bivarianceHack`.
+type Bivariant<Call extends (...args: never[]) => unknown> = {
+  call(...args: Parameters<Call>): ReturnType<Call>
+}["call"]
+
 /** next-intl's `t`, from `useTranslations("eskais")` or `await getTranslations("eskais")`. */
-export type NextIntlTranslator = {
-  (key: string, values?: Record<string, unknown>): string
-  has?: (key: string) => boolean
+export type NextIntlTranslator = Bivariant<(key: string, values?: Record<string, NextIntlValue>) => string> & {
+  has?: Bivariant<(key: string) => boolean>
+  raw?: Bivariant<(key: string) => unknown>
+}
+
+function nextIntlValues(values: MessageValues): Record<string, NextIntlValue> {
+  return Object.fromEntries(
+    Object.entries(values).map(([name, value]): [string, NextIntlValue] => [
+      name,
+      value === null ||
+      value === undefined ||
+      value instanceof Date ||
+      isString(value) ||
+      isNumber(value) ||
+      isBoolean(value)
+        ? value
+        : String(value),
+    ]),
+  )
 }
 
 /**
@@ -31,10 +56,10 @@ export type NextIntlTranslator = {
  * `messages.eskais = { ...es, ...mine.eskais }`.
  */
 export function fromNextIntl(t: NextIntlTranslator, options: AdapterOptions): Locale {
-  const has = (key: string) => (t.has ? t.has(key) : true)
+  const has = (key: string) => (t.has ? t.has(key) && (t.raw ? isString(t.raw(key)) : true) : true)
   return adapt(
     options.locale,
-    (key, values) => t(key, values === undefined ? undefined : { ...values }),
+    (key, values) => t(key, values === undefined ? undefined : nextIntlValues(values)),
     has,
     options.base,
   )
@@ -57,7 +82,8 @@ export function fromI18next(i18n: I18nextLike, options: Partial<AdapterOptions> 
     const text = i18n.t(key, { ...values, ns })
     return isString(text) ? text : key
   }
-  return adapt(options.locale ?? i18n.language, own, (key) => i18n.exists(key, { ns }), options.base)
+  const has = (key: string) => i18n.exists(key, { ns }) && isString(i18n.t(key, { ns, returnObjects: true }))
+  return adapt(options.locale ?? i18n.language, own, has, options.base)
 }
 
 /** FormatJS's `IntlShape`, from `createIntl` or react-intl's `useIntl()`. */
