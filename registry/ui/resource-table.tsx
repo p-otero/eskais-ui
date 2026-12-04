@@ -2,20 +2,24 @@
 
 import {
   Align,
+  permitted,
   RelationDenied,
   ResourceAction,
   SelectionMode,
+  refreshPolicy,
   resolveText,
   type ColumnDef,
+  type RefreshPolicy,
   type ResolvedColumn,
   type Resource,
   type View,
   type Locale,
 } from "@eskais/app-sdk"
-import { useResourceLayer, useView } from "@eskais/app-sdk/react"
+import { useHeldSource, useNewRows, useResourceLayer, useView } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
+import { Button } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
 import { ResourceActionAgent, type AnyAction } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
@@ -60,7 +64,24 @@ type ResourceTableProps<T, Id, F> = {
   exporter?: boolean
   pageSize?: number
   labels?: Partial<ServerDataTableLabels>
+  /**
+   * This table's own refresh policy over the resource's: reload on focus or reconnect, poll, stale time, and whether
+   * new rows wait behind a "N new rows" button.
+   */
+  refresh?: RefreshPolicy
   className?: string
+}
+
+function ResourceNewRows({ count, label, onShow }: { count: number; label: string; onShow: () => void }) {
+  return (
+    <div data-slot="resource-new-rows" aria-live="polite" className="flex justify-center empty:hidden">
+      {count > 0 ? (
+        <Button variant="secondary" size="sm" onClick={onShow}>
+          {label}
+        </Button>
+      ) : null}
+    </div>
+  )
 }
 
 function resolveColumns<T, Id, F>(
@@ -111,6 +132,7 @@ function ResourceTable<T, Id, F>({
   exporter = true,
   pageSize,
   labels: labelOverrides,
+  refresh,
   className,
 }: ResourceTableProps<T, Id, F>) {
   const { labels, locale, session, router, resource, i18n } = useResourceLayer(resourceProp)
@@ -122,18 +144,20 @@ function ResourceTable<T, Id, F>({
   const link = useRelationLink()
   const all = useMemo(
     () =>
-      resolveColumns(resource, chosen, i18n).filter(
+      permitted(resolveColumns(resource, chosen, i18n), session, resource).filter(
         (column) => !(column.relation?.denied === RelationDenied.hide && !canRead(column.relation.target())),
       ),
-    [resource, chosen, canRead, i18n],
+    [resource, chosen, canRead, i18n, session],
   )
   const visible = snapshot.state.columns ?? all.filter((column) => !column.hidden).map((column) => column.key)
-  const source = useResourceSource(resource, fixed, visible)
+  const policy = refreshPolicy(resource, refresh)
+  const source = useHeldSource(resource, useResourceSource(resource, fixed, visible), policy.newRows)
   const schema = useMemo(() => filterSchemaOf(resource, labels, session), [resource, labels, session])
   const [controller] = useState(() => viewPageController(view, source))
   const controllerState = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
   const client = useQueryClient()
   const key = pageKey(source, controllerState.request)
+  const held = useNewRows(key)
   const subscribeCache = useCallback((listener: () => void) => client.getQueryCache().subscribe(listener), [client])
   const readPage = () => client.getQueryData<PageResult<T>>(key)
   const page = useSyncExternalStore(subscribeCache, readPage, readPage)
@@ -192,9 +216,14 @@ function ResourceTable<T, Id, F>({
         total={total}
         actions={rowActions}
       />
+      <ResourceNewRows count={held.count} label={labels.newRows(held.count, locale)} onShow={held.apply} />
       <ServerDataTable
         label={other}
         source={source}
+        refetchInterval={policy.interval}
+        refetchOnWindowFocus={policy.onFocus}
+        refetchOnReconnect={policy.onReconnect}
+        staleTime={policy.staleTime}
         columns={tableColumns}
         filters={schema}
         filterUi={Object.keys(schema).length > 1 ? "chips" : "search"}

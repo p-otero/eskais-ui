@@ -12369,6 +12369,30 @@
       ]
     },
     {
+      "name": "nav-dialogs",
+      "type": "registry:ui",
+      "title": "Nav Dialogs",
+      "description": "Draws App SDK's useDialogs confirms, alerts and prompts with UI SDK AlertDialog parts in the DataLayer's language: one at a time, the rest in order, data-agent-confirm on a destructive confirm.",
+      "docs": "Render `<NavDialogs />` once under the `DataLayer` (`NavShell` already does). Then `const dialogs = useDialogs()` from `@eskais/app-sdk/react`: `await dialogs.confirm({ title, description, destructive: true })` is true when confirmed and false on Cancel or Escape, `await dialogs.prompt({ title, label, defaultValue, required })` gives the text or `null`, and `await dialogs.alert({ title })` waits for OK. Texts may be messages (`msg(\"orders.approveTitle\")`); the buttons default to the catalog's `confirm`, `ok` and `cancel`. A request made while one is open waits for it, and a dialog opened above another modal stacks over it.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.1.0"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/button",
+        "@eskais/dialog",
+        "@eskais/input"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-dialogs.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "nav-shell",
       "type": "registry:block",
       "title": "Nav Shell",
@@ -12384,7 +12408,8 @@
         "@eskais/shell",
         "@eskais/nav-command",
         "@eskais/resource-kit",
-        "@eskais/action-refusal"
+        "@eskais/action-refusal",
+        "@eskais/nav-dialogs"
       ],
       "files": [
         {
@@ -12432,7 +12457,8 @@
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
-        "@eskais/resource-page"
+        "@eskais/resource-page",
+        "@eskais/empty"
       ],
       "files": [
         {

@@ -5,6 +5,7 @@ import {
   ActionTargetKind,
   actionsOf,
   ColumnKind,
+  permitted,
   RelationKind,
   ResourceAction,
   ServiceErrorKind,
@@ -101,7 +102,7 @@ function ResourceDetail<T, Id, F>({
   className,
 }: ResourceDetailProps<T, Id, F>) {
   const { labels, locale, session, router, i18n, resource } = useResourceLayer(resourceProp)
-  const columns = resource.columns()
+  const columns = permitted(resource.columns(), session, resource)
   const status = columns.find((column) => column.kind === ColumnKind.status)
   const groups: readonly DetailSection[] = sections ?? [
     { id: "main", fields: columns.filter((column) => !column.hidden && column !== status).map((column) => column.key) },
@@ -122,9 +123,11 @@ function ResourceDetail<T, Id, F>({
   const [ownTab, setOwnTab] = useState<string | undefined>()
   const one = resource.label(1)
   if (record.isLoading) return <LoadingState label={labels.loading} />
-  const row = record.row
+  const loaded = record.row
+  const hidden = loaded !== undefined && resource.check(ResourceAction.get, loaded, session) !== true
+  const row = hidden ? undefined : loaded
   if (record.error || row === undefined) {
-    const forbidden = record.error?.kind === ServiceErrorKind.forbidden
+    const forbidden = hidden || record.error?.kind === ServiceErrorKind.forbidden
     return (
       <Empty size="page" data-slot="resource-detail-missing">
         <EmptyHeader>

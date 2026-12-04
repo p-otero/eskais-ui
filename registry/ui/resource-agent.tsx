@@ -3,6 +3,7 @@
 import {
   FileFormat,
   FormStage,
+  permitted,
   RelationKind,
   ResourceAction,
   ServiceErrorKind,
@@ -207,8 +208,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
         resource,
         { filter: resource.filterOf(options.filter), sort: resource.defaultSort },
         {
-          columns: resource
-            .columns()
+          columns: permitted(resource.columns(), context.session, resource)
             .filter((column) => !column.hidden)
             .map((column) => ({
               key: column.key,

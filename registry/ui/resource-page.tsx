@@ -11,6 +11,7 @@ import {
   ResourceFormMode,
   ResourceScreen,
   type Import,
+  type RefreshPolicy,
   type Resource,
   type View,
   type ViewOptions,
@@ -51,6 +52,8 @@ type ResourcePageProps<T, Id, F> = {
   title?: ReactNode
   description?: ReactNode
   eyebrow?: ReactNode
+  /** The list's refresh policy over the resource's: polling, focus, reconnect, stale time and new rows. */
+  refresh?: RefreshPolicy
 }
 
 const narrowQuery = "(width <= 47.5rem)"
@@ -117,6 +120,7 @@ function ResourcePage<T, Id, F>({
   title,
   description,
   eyebrow,
+  refresh,
 }: ResourcePageProps<T, Id, F>) {
   const { labels, session, router, resource } = useResourceLayer(resourceProp)
   const ownActions = actionsOf(resource)
@@ -241,6 +245,7 @@ function ResourcePage<T, Id, F>({
           view={view}
           actions={actions}
           exporter={exporter !== false}
+          {...(refresh ? { refresh } : {})}
           {...(openRow ? { onRowOpen: openRow } : {})}
           {...(editRow ? { onRowEdit: editRow } : {})}
         />

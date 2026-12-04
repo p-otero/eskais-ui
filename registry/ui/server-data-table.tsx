@@ -21,6 +21,7 @@ import {
   serverDataTableLabels,
   type ServerDataTableLabels,
 } from "@/components/ui/server-data-table-parts"
+import type { RefetchTrigger } from "@/components/ui/server-data-options"
 import { usePageController, useServerInfinite, useServerPage } from "@/components/ui/use-server-data"
 import { useDelayedFlag, useReachEnd } from "@/components/ui/use-server-table"
 import { searchFieldOf, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
@@ -94,6 +95,12 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   refetchInterval?: number | false
   /** Keeps polling while the document is hidden, as the hooks' `refetchIntervalInBackground`. Default false. */
   refetchIntervalInBackground?: boolean
+  /** Reloads stale rows when the window gets focus, as the hooks' `refetchOnWindowFocus`; otherwise the client's. */
+  refetchOnWindowFocus?: RefetchTrigger
+  /** Reloads stale rows when the browser is back online; otherwise the client's. */
+  refetchOnReconnect?: RefetchTrigger
+  /** How long the rows count as fresh, in ms; otherwise the client's. */
+  staleTime?: number
   /** A controller of your own, from `usePageController`, to drive the table from outside. */
   controller?: PageController<FilterValues<S>>
   labels: ServerDataTableLabels
@@ -138,6 +145,9 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   urlState,
   refetchInterval = false,
   refetchIntervalInBackground = false,
+  refetchOnWindowFocus,
+  refetchOnReconnect,
+  staleTime,
   controller: controllerProp,
   labels: labelOverrides,
   locale: localeProp,
@@ -170,7 +180,13 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   const panelTrigger = useRef<HTMLButtonElement>(null)
 
   const accumulating = ["load-more", "infinite"].includes(resolveNavigation(source.capabilities, navigationMode))
-  const poll = { refetchInterval, refetchIntervalInBackground }
+  const poll = {
+    refetchInterval,
+    refetchIntervalInBackground,
+    ...(refetchOnWindowFocus === undefined ? {} : { refetchOnWindowFocus }),
+    ...(refetchOnReconnect === undefined ? {} : { refetchOnReconnect }),
+    ...(staleTime === undefined ? {} : { staleTime }),
+  }
   const paged = useServerPage(source, state.request, { enabled: !accumulating, navigation: navigationMode, ...poll })
   const more = useServerInfinite(
     source,
