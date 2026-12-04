@@ -1,7 +1,5 @@
 import type { QueryKey } from "@tanstack/react-query"
 import { renderHook } from "@testing-library/react"
-import { spawnSync } from "node:child_process"
-import { join } from "node:path"
 import type { ReactNode } from "react"
 import { describe, expect, expectTypeOf, test } from "vitest"
 
@@ -145,12 +143,5 @@ describe("server data types", () => {
 
   test("createDataClient takes retry: false", () => {
     expect(createDataClient({ retry: false }).getDefaultOptions().queries?.retry).toBeTypeOf("function")
-  })
-
-  test("a registered defaultError types every hook's error", () => {
-    const tsc = join(import.meta.dirname, "..", "node_modules", "typescript", "bin", "tsc")
-    const project = join(import.meta.dirname, "fixtures", "register-error", "tsconfig.json")
-    const run = spawnSync(process.execPath, [tsc, "-p", project], { encoding: "utf8" })
-    expect({ status: run.status, output: run.stdout + run.stderr }).toEqual({ status: 0, output: "" })
   })
 })

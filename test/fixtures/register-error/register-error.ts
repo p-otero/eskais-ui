@@ -1,4 +1,4 @@
-// Compiled alone by test/server-data-types.test.ts: the augmentation below would change every file's error type.
+// Compiled alone by `bun run typecheck`: the augmentation below would change every file's error type.
 import { expectTypeOf } from "vitest"
 
 import type { DefaultServerError } from "@/components/ui/server-data"
