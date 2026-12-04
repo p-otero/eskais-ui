@@ -261,14 +261,22 @@ const auditControls = (page) =>
     return { controls, texts }
   })
 
+// Spec: the page opens with `hold=detecting`, so the replay stops before the model arrives and the check judges the
+// detecting stage with every landmark and mask in, once the points have drawn in.
 async function detectBoth(page) {
   await page.getByRole("button", { name: "Make 3D" }).click()
   await page.waitForFunction(
-    () => document.querySelectorAll("[data-testid=scan] [data-slot=model-scan-points] [data-source]").length === 2,
+    () => JSON.parse(document.querySelector("[data-testid=scan]")?.dataset.replay ?? "{}").held === true,
     undefined,
-    { timeout: 20_000 },
+    { timeout: 30_000 * cpuRate },
   )
-  await page.waitForTimeout(1200)
+  await page.evaluate(async () => {
+    const layer = document.querySelector("[data-testid=scan] [data-slot=model-scan-points]")
+    for (let pending = layer.getAnimations({ subtree: true }); pending.length > 0;) {
+      await Promise.allSettled(pending.map((animation) => animation.finished))
+      pending = layer.getAnimations({ subtree: true })
+    }
+  })
 }
 
 const scanCamera = (page) => page.getByTestId("scan").locator("canvas").getAttribute("data-camera")
@@ -468,7 +476,7 @@ await withShowcaseDemo(
     check("an arrow turns the camera 15°", true)
 
     {
-      await open(page, { width: 1440, query: "&slowdown=40" })
+      await open(page, { width: 1440, query: "&hold=detecting" })
       await page.getByRole("button", { name: "Make 3D" }).focus()
       await page.keyboard.press("Enter")
       await scanRoot(page).and(page.locator("[data-stage=detecting]")).waitFor()
@@ -482,7 +490,7 @@ await withShowcaseDemo(
     }
 
     for (const query of ["", "&fit=cover&stage=1"]) {
-      await open(page, { width: 1440, query: `${query}&slowdown=40` })
+      await open(page, { width: 1440, query: `${query}&hold=detecting` })
       await detectBoth(page)
       const placement = await pointPlacement(page)
       check("the points show while detecting", (await scanRoot(page).getAttribute("data-stage")) === "detecting")
@@ -508,18 +516,14 @@ await withShowcaseDemo(
       ["", "mask"],
       ["&mask=off", "landmarks"],
     ]) {
-      await open(page, { width: 1440, query: `${query}&slowdown=40` })
+      await open(page, { width: 1440, query: `${query}&hold=detecting` })
       await detectBoth(page)
-      const found = await page
-        .waitForFunction(
-          (source) =>
-            document.querySelector("[data-testid=scan] [data-slot=model-scan-points]")?.dataset.person === source,
-          from,
-          { timeout: 10_000 },
-        )
-        .then(() => true)
-        .catch(() => false)
-      check(`${from}: the person comes from the ${from === "mask" ? "mask" : "landmarks' hull"}`, found)
+      const person = await page.getByTestId("scan").locator("[data-slot=model-scan-points]").getAttribute("data-person")
+      check(
+        `${from}: the person comes from the ${from === "mask" ? "mask" : "landmarks' hull"}`,
+        person === from,
+        person,
+      )
       const layers = await page.locator("[data-testid=scan] [data-slot=model-scan-points] > span").count()
       check(`${from}: the background dims around the person`, layers === 2, String(layers))
       if (shots) await page.getByTestId("scan").screenshot({ path: join(shots, `model-scan-person-${from}.png`) })
@@ -568,35 +572,37 @@ await withShowcaseDemo(
           (await scan.getByRole("group", { name: "3D view controls" }).count()) === 0,
       )
       check("ready: the style picker shows", await scan.getByRole("radiogroup", { name: "Style" }).isVisible())
+      const tips = page.locator('[role="tooltip"]:visible')
       for (const name of ["Wave", "Download 3D model", "Start over"]) {
         await toolbar(page).getByRole("button", { name }).hover()
-        const tip = await page
-          .locator('[role="tooltip"]:visible')
-          .first()
-          .textContent({ timeout: 3000 })
-          .catch(() => null)
-        check(`ready: ${name} shows its name in a tooltip`, tip?.trim() === name, String(tip))
+        const shown = await tips
+          .filter({ hasText: name })
+          .waitFor({ timeout: 3000 * cpuRate })
+          .then(() => true)
+          .catch(() => false)
+        const tip = await tips.allTextContents()
+        check(`ready: ${name} shows its name in a tooltip`, shown && tip.length === 1, JSON.stringify(tip))
         await page.mouse.move(0, 0)
-        await page.waitForTimeout(200)
+        await tips.first().waitFor({ state: "hidden", timeout: 3000 * cpuRate })
       }
       await toolbar(page).getByRole("button", { name: "Download 3D model" }).click()
       check("ready: Download calls onDownload", (await scan.getAttribute("data-downloads")) === "1")
-      const requests = trackRequests(page)
+      const celModel = page
+        .waitForRequest(/character-cel-outline.*\.glb$/, { timeout: 15_000 * cpuRate })
+        .then(() => true)
+        .catch(() => false)
       await scan.getByRole("radio", { name: "Cel outline" }).click()
-      await page.waitForTimeout(1500)
-      requests.stop()
-      check(
-        "ready: another style loads its model",
-        requests.urls.some((url) => /character-cel-outline.*\.glb$/.test(url)),
-      )
+      check("ready: another style loads its model", await celModel)
       await toolbar(page).getByRole("button", { name: "Wave" }).click()
       await untilStill(page)
-      const still = await draws(page)
+      const still = (await draws(page)).all
       await page.evaluate(() => document.documentElement.classList.add("dark"))
-      await page.waitForTimeout(600)
-      const themed = { all: (await draws(page)).all - still.all }
+      const themed = await page
+        .waitForFunction((before) => globalThis.modelDraws.all > before, still, { timeout: 15_000 * cpuRate })
+        .then(() => true)
+        .catch(() => false)
       await page.evaluate(() => document.documentElement.classList.remove("dark"))
-      check("a theme change redraws the floor in the new colours", themed.all > 0, JSON.stringify(themed))
+      check("a theme change redraws the floor in the new colours", themed)
       await toolbar(page).getByRole("button", { name: "Start over" }).click()
       await scanRoot(page).and(page.locator("[data-stage=photo]")).waitFor()
       check("Start over goes back to the photo", await scan.getByRole("button", { name: "Make 3D" }).isVisible())

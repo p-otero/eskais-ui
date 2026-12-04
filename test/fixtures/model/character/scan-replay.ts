@@ -35,6 +35,11 @@ type ReplayOptions = {
   slowdown?: number
   /** Stops the replay: nothing more is emitted, and it rejects with an AbortError. */
   signal?: AbortSignal
+  /**
+   * Holds the run at this stage: every event up to the one that would leave it is emitted, and the replay resolves
+   * after the last of them. For checks, which then judge the stage as it stands rather than race its timing.
+   */
+  holdAt?: ModelScanStage
 }
 
 /** The recording holds each mask's bytes as base64. */
@@ -86,9 +91,9 @@ function replayScan(recording: ScanRecording, emit: (event: ScanEvent) => void, 
       },
       { once: true },
     )
-    const last = recording.events.at(-1)?.at ?? 0
-    for (const event of recording.events)
-      timers.push(setTimeout(() => emit(toLive(event, options.glb)), event.at * slowdown))
+    const events = heldEvents(recording.events, options)
+    const last = events.at(-1)?.at ?? 0
+    for (const event of events) timers.push(setTimeout(() => emit(toLive(event, options.glb)), event.at * slowdown))
     timers.push(setTimeout(resolve, last * slowdown))
   })
 }
@@ -128,6 +133,21 @@ function scanStage(state: ScanState): ModelScanStage {
   if (state.progress) return "refining"
   if (state.model) return "building"
   return state.started ? "detecting" : "photo"
+}
+
+function heldEvents(events: readonly RecordedEvent[], { holdAt, glb }: ReplayOptions) {
+  if (!holdAt) return events
+  let state: ScanState = { ...idleScan, started: true }
+  let reached = scanStage(state) === holdAt
+  const kept: RecordedEvent[] = []
+  for (const event of events) {
+    const next = reduceScan(state, toLive(event, glb))
+    if (reached && scanStage(next) !== holdAt) break
+    reached ||= scanStage(next) === holdAt
+    state = next
+    kept.push(event)
+  }
+  return kept
 }
 
 function toModelScanProps(state: ScanState): Pick<

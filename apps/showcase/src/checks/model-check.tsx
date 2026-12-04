@@ -32,7 +32,12 @@ function ModelCheck() {
   const failing = params.has("fail")
   const fit = params.get("fit") === "cover" ? "cover" : "contain"
   const stageRatio = params.has("stage") ? Number(params.get("stage")) : undefined
-  const replay = useScanReplay({ slowdown, mask: params.get("mask") !== "off" })
+  const holdAt = params.get("hold")
+  const replay = useScanReplay({
+    slowdown,
+    mask: params.get("mask") !== "off",
+    holdAt: holdAt === "detecting" || holdAt === "building" || holdAt === "refining" ? holdAt : undefined,
+  })
   const placement = params.get("controls") === "below" ? "below" : "overlay"
   const photoTone = params.get("photo")
   const scanOnly = params.has("scan-only")
@@ -88,6 +93,7 @@ function ModelCheck() {
         data-replay={JSON.stringify({
           stage: scan.props.stage,
           running: scan.running,
+          held: failing ? false : replay.held,
           points: (scan.props.points ?? []).length,
           model: scan.props.model !== undefined,
           progress: scan.props.progress,
