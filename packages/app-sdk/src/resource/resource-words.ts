@@ -30,7 +30,6 @@ type WordsContext<T, Id, F, Key extends string> = {
 const always = () => true
 const never = () => false
 
-/** What a resource says in words, in one locale or (without one) its definition's own text. */
 export function resourceWords<T, Id, F, Key extends string>({
   options,
   properties,

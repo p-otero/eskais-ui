@@ -9,9 +9,8 @@ import { writeRow } from "./hooks/use-resource.ts"
 import { resourceDetailKey } from "./keys.ts"
 
 /**
- * Writes a live source's changes into the cache without moving what's on screen: a row's new values replace it where
- * it shows, and the resource's queries reload as a background refresh would, so a held list keeps new rows behind its
- * "N new rows" and counts follow. This browser didn't make the change, so nothing marks it as its own.
+ * A row's new values replace it where it shows, and the resource's queries reload as a background refresh would, so
+ * held lists keep holding. Never marked as this browser's own change.
  */
 export function applyLiveEvents<T, Id, F>(
   client: QueryClient,
@@ -58,10 +57,6 @@ function open(client: QueryClient, live: AnyLive, layer: LiveLayer): Shared {
   return { connection, users: 0, closing: undefined }
 }
 
-/**
- * Keeps one connection per live source and query client open while anything uses it. The last user's release closes
- * it a tick later, so StrictMode's remount (or a route change that keeps it) doesn't subscribe twice.
- */
 export function retainLive(client: QueryClient, live: AnyLive, layer: LiveLayer): () => void {
   let byLive = shared.get(client)
   if (!byLive) {

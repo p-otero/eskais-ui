@@ -5,26 +5,25 @@ import { WorkErrorCode } from "./constants.ts"
 import { abortedFailure, isPageHidden, sleep, whenVisible } from "./wait.ts"
 
 export type PollOptions = {
-  /** The first wait between two reads, in ms; 1 s by default. */
+  /** The first wait between reads, in ms. Default 1 s. */
   interval?: number | undefined
-  /** What each wait is multiplied by, up to `maxInterval`: 1 polls evenly; 1.5 by default. */
+  /** Each wait is multiplied by it, up to `maxInterval`. Default 1.5. */
   backoff?: number | undefined
-  /** The longest wait between two reads, in ms; 30 s by default. */
+  /** In ms. Default 30 s. */
   maxInterval?: number | undefined
   /**
-   * Gives up this many ms after the start with a `timeout` error (code `poll-timed-out`), after one last read. No
+   * In ms from the start: then it rejects with a `timeout` error (`WorkErrorCode.pollTimedOut`) after one last read. No
    * limit by default.
    */
   timeout?: number | undefined
-  /** Stops polling: the promise rejects with an `aborted` error. */
+  /** Rejects with an `aborted` error. */
   signal?: AbortSignal | undefined
-  /** Reads while the tab is hidden too; by default polling waits for the tab to show. */
+  /** By default reading waits while the tab is hidden. */
   whileHidden?: boolean | undefined
 }
 
 export type PollRead<T> = (context: { signal: AbortSignal; attempt: number }) => Promise<T>
 
-/** What a poll reports as it goes, for a hook or a job to show. */
 export type PollObserver<T> = {
   read?(data: T, attempts: number): void
   pause?(paused: boolean): void
@@ -37,9 +36,8 @@ export function pollTimedOut(): ServiceFailure {
 }
 
 /**
- * Reads until `isDone` says the result is final (a payment verified after a redirect, before its webhook lands) and
- * resolves with it. The waits grow by `backoff`; reading pauses while the tab is hidden. A read that throws rejects
- * with its error: give it a `defineErrors` policy's `run` to retry what's transient.
+ * Resolves with the first read `isDone` accepts. A read that throws rejects with its error: wrap `read` in a
+ * `defineErrors` policy's `run` to retry what's transient.
  */
 export function pollUntil<T>(
   read: PollRead<T>,

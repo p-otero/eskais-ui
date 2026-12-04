@@ -6,18 +6,16 @@ import type { Flow, FlowRun, FlowSnapshot } from "../../flow/flow-types.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { leaveConfirm } from "./use-draft.ts"
 
-/** Where the flow is, and the run that moves it: `state.run.next()`. */
 export type FlowState<V> = FlowSnapshot<V> & { run: FlowRun<V> }
 
 export type UseFlowOptions = {
-  /** Keeps one person's progress apart from another's: their user id. */
+  /** Keeps one person's stored progress apart from another's, as their user id. */
   key?: string
 }
 
 /**
- * A run of `flow` for this component, in the `DataLayer`'s words: it resumes the progress a previous visit kept,
- * asks before leaving a flow that has begun (on closing the tab and on in-app navigation, with `useDialogs`) and
- * saves at once on the flow's `flushOn` events.
+ * Resumes the progress a previous visit stored, asks before leaving a begun flow (closing the tab, in-app navigation)
+ * and saves at once on the flow's `flushOn` events.
  */
 export function useFlow<V>(flow: Flow<V>, options: UseFlowOptions = {}): FlowState<V> {
   const { router, session, dialogs, labels, i18n } = useDataLayer()

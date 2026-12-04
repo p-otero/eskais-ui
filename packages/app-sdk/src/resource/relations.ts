@@ -8,43 +8,43 @@ import type { InferOutput, StandardSchema } from "./schema.ts"
 
 export type BelongsTo<Row = unknown> = {
   readonly kind: typeof RelationKind.belongsTo
-  /** Never set: carries the related row's type to `RelationRows`. */
+  /** Never set: it carries the related row's type to `RelationRows`. */
   readonly rowType?: Row
   readonly target: () => AnyResource
-  /** The record's field with the related id, like `customerId`. */
+  /** The record's field with the related id. */
   readonly key: string
-  /** Fields the record keeps a copy of under the relation's name (`customer: { name }`): shown without a fetch. */
+  /** Copied under the relation's name (`customer: { name }`), so they show without a fetch. */
   readonly snapshot?: readonly string[]
   /** Offers to create the missing record from the form's combobox. Default true. */
   readonly create?: boolean
-  /** When the session can't read the related resource: show the id (default) or hide the column. */
+  /** When the session can't read the related resource; by default the id shows. */
   readonly denied?: RelationDenied
 }
 
 export type HasMany = {
   readonly kind: typeof RelationKind.hasMany
   readonly target: () => AnyResource
-  /** The related records' field with this record's id, like `orderId`. */
+  /** The related records' field with this record's id. */
   readonly foreignKey: string
   /** `RowsMode.tab` (default): a tab with its own table and path; `RowsMode.inline`: rows edited in the form. */
   readonly mode?: RowsMode
-  /** The tab's label; the related resource's by default. */
+  /** Default the related resource's label. */
   readonly label?: string
 }
 
 export type ManyToMany<Row = unknown> = {
   readonly kind: typeof RelationKind.manyToMany
-  /** Never set: carries the related row's type to `RelationRows`. */
+  /** Never set: it carries the related row's type to `RelationRows`. */
   readonly rowType?: Row
   readonly target: () => AnyResource
-  /** The record's field with the related ids, like `tagIds`. */
+  /** The record's field with the related ids. */
   readonly key: string
   readonly denied?: RelationDenied
 }
 
 export type Embeds<Output = unknown> = {
   readonly kind: typeof RelationKind.embeds
-  /** A subdocument's schema, or a list of them (`z.array(line)`), stored inside the record. */
+  /** A list schema (`z.array(line)`) stores a list. */
   readonly schema: StandardSchema<unknown, Output>
 }
 
@@ -53,7 +53,6 @@ export type Relation = BelongsTo<any> | HasMany | ManyToMany<any> | Embeds<any>
 
 export type Relations = Readonly<Record<string, Relation>>
 
-/** What each relation adds to a row once resolved: the related record, its list, or the subdocument. */
 export type RelationRows<R> = string extends keyof R ? unknown : RelationRowsOf<R>
 
 type RelationRowsOf<R> = {
@@ -69,7 +68,6 @@ type RelationRowsOf<R> = {
 // oxlint-disable-next-line typescript/no-explicit-any -- the related resource's id and filter types don't matter to the relation
 type TargetOf<Row> = () => Resource<Row, any, any>
 
-/** This record points at one other: `customer: belongsTo(() => customers, { key: "customerId" })`. */
 export function belongsTo<Row>(
   target: TargetOf<Row>,
   options: Omit<BelongsTo<Row>, "kind" | "target">,
@@ -79,7 +77,7 @@ export function belongsTo<Row>(
 
 const byKey = new Map<string, AnyResource>()
 
-/** Lets relations name a resource by its `key`; `defineResource` registers each one it makes. */
+/** `defineResource` registers each resource it makes, so relations can name it by its `key`. */
 export function registerResource(resource: AnyResource) {
   byKey.set(resource.key, resource)
 }
@@ -91,16 +89,14 @@ function resourceNamed(key: string): AnyResource {
 }
 
 /**
- * Other records point at this one: `lines: hasMany(() => orderLines, { foreignKey: "orderId" })`. When the two
- * resources point at each other (customers have orders, an order has a customer), name it by its key,
- * `hasMany("orders", …)`: TypeScript can't infer two resources' types from each other.
+ * Name the target by its key (`hasMany("orders", …)`) when two resources point at each other: TypeScript can't infer
+ * both.
  */
 export function hasMany(target: (() => AnyResource) | string, options: Omit<HasMany, "kind" | "target">): HasMany {
   const thunk = isString(target) ? () => resourceNamed(target) : target
   return { kind: RelationKind.hasMany, target: thunk, ...options }
 }
 
-/** This record keeps a list of ids of others: `tags: manyToMany(() => tags, { key: "tagIds" })`. */
 export function manyToMany<Row>(
   target: TargetOf<Row>,
   options: Omit<ManyToMany<Row>, "kind" | "target">,
@@ -108,13 +104,12 @@ export function manyToMany<Row>(
   return { kind: RelationKind.manyToMany, target, ...options }
 }
 
-/** A subdocument, or a list of them, stored inside the record: `address: embeds(addressSchema)`. */
 export function embeds<Schema extends StandardSchema>(schema: Schema): Embeds<InferOutput<Schema>> {
   // Workaround: `InferOutput` reads the output type back from the same schema the relation keeps.
   return assumeType<Embeds<InferOutput<Schema>>>({ kind: RelationKind.embeds, schema })
 }
 
-/** The relations a set of paths reaches (`customer.name` reaches `customer`), for `Query.include`. */
+/** For `Query.include`: `customer.name` reaches `customer`. */
 export function includeOf(relations: Relations, paths: readonly string[]): string[] {
   const found = new Set<string>()
   for (const path of paths) {
@@ -126,7 +121,7 @@ export function includeOf(relations: Relations, paths: readonly string[]): strin
   return [...found]
 }
 
-/** The `belongsTo` or `manyToMany` whose id field is `key` (`customerId` is `customer`'s). */
+/** The relation whose id field is `key`: `customerId` is `customer`'s. */
 export function keyRelation(relations: Relations, key: string): [string, BelongsTo | ManyToMany] | undefined {
   for (const [name, relation] of Object.entries(relations)) {
     if ((relation.kind === RelationKind.belongsTo || relation.kind === RelationKind.manyToMany) && relation.key === key)
@@ -135,7 +130,7 @@ export function keyRelation(relations: Relations, key: string): [string, Belongs
   return undefined
 }
 
-/** Splits `ids` into lists of at most `size`: Firestore's `in` takes 30, DynamoDB's BatchGetItem 100. */
+/** Lists of at most `size` ids; one list without a positive `size`. */
 export function chunkIds<Id>(ids: readonly Id[], size: number | undefined): Id[][] {
   const step = size === undefined || size <= 0 ? Math.max(1, ids.length) : size
   const chunks: Id[][] = []
@@ -144,15 +139,15 @@ export function chunkIds<Id>(ids: readonly Id[], size: number | undefined): Id[]
 }
 
 export type RelationContext = CallContext & {
-  /** A record already at hand (a cache), by resource and id; it isn't fetched again. */
+  /** A record already at hand is never fetched again. */
   known?: (resource: AnyResource, id: string) => unknown
-  /** Every record fetched, to seed a detail cache. */
+  /** Called with every record fetched. */
   seed?: (resource: AnyResource, record: unknown) => void
-  /** Told once per resource that has no `getMany` and was read one id at a time. */
+  /** Called once per resource read one id at a time, for lack of `getMany`. */
   warn?: (message: string) => void
-  /** Whether the session may read a related resource; a refused one is never fetched. */
+  /** A refused resource is never fetched. */
   canRead?: (resource: AnyResource) => boolean
-  /** The service to read a related resource through: on a server, the one that answers there, not its HTTP client. */
+  /** On a server, the service that answers there rather than its HTTP client. */
   serviceOf?: (resource: AnyResource) => AnyResource["service"]
 }
 
@@ -207,9 +202,8 @@ async function fetchAll(target: AnyResource, ids: readonly string[], context: Re
 }
 
 /**
- * Adds related records to rows, never one request per row: what the server embedded (or a `snapshot` that has every
- * field asked) stays; the rest is read with one `getMany` per relation, in chunks of the service's `batchSize`, or
- * one `get` per distinct id when there's no `getMany`. Paths reach through relations (`customer.country.name`).
+ * Keeps what the server embedded and reads the rest with one `getMany` per relation, in chunks of `batchSize`, or one
+ * `get` per distinct id.
  */
 export async function resolveRelations<T>(
   resource: { readonly relations: Relations },
@@ -263,10 +257,9 @@ export async function resolveRelations<T>(
   return result
 }
 
-/** A resource's records that `hasMany` rows belong to, saved with it: created, changed and removed by id. */
 export type ChildChanges = { create: Record<string, unknown>[]; update: Record<string, unknown>[]; remove: unknown[] }
 
-/** What to send so the stored children become `rows`: new ones (no id), changed ones, and the ids left out. */
+/** New rows have no id; `remove` holds the stored ids left out of `rows`. */
 export function childChanges(
   rows: readonly Record<string, unknown>[],
   previous: readonly Record<string, unknown>[],

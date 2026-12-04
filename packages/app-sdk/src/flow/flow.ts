@@ -32,16 +32,11 @@ function refusal(kind: RefusalKind, reason: string, issues: readonly FieldIssue[
 const issueSentence = (issues: readonly FieldIssue[]) =>
   issues.map((issue) => (issue.path === "" ? issue.message : `${issue.path}: ${issue.message}`)).join("; ")
 
-/** The error an agent's step fails with for a move that didn't happen, tagged like `action-refusal`'s. */
+/** Tagged like `action-refusal`'s errors. */
 export function flowRefusalError(action: string, move: FlowRefusal) {
   return move.kind === RefusalKind.refused ? refusedError(action, move.reason) : unavailableError(action, move.reason)
 }
 
-/**
- * A multi-step form: each step checks only its own fields (from the flow's schema or its own), its consents and an
- * optional async guard; steps can be skipped by the values; progress is kept as a draft, so a reload resumes and
- * leaving asks first. `start` makes a run; `useFlow` makes one per component.
- */
 export function defineFlow<V>(options: FlowOptions<V>): Flow<V> {
   const flow: Flow<V> = {
     id: options.id,

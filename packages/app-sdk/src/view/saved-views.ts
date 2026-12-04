@@ -10,7 +10,7 @@ export type SavedView<F> = {
   state: Partial<ViewState<F>>
   shared?: boolean
   isDefault?: boolean
-  /** Kept in this browser only: no other device or colleague sees it. */
+  /** No other device or colleague sees it. */
   local?: boolean
 }
 

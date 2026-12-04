@@ -28,32 +28,27 @@ type Saved = (typeof Saved)[keyof typeof Saved]
 export type ImportChunkResult = { ok: number; failed: { index: number; error: ServiceError }[] }
 
 export type ImportOptions<T> = {
-  /** The files it takes: CSV and `.xlsx` by default. The `.xlsx` reader loads on the first workbook read. */
+  /** CSV and `.xlsx` by default. The `.xlsx` reader loads on the first workbook read. */
   formats?: readonly FileFormat[]
-  /** Other names a column may have, to a field: `{ "E-mail": "email" }`. */
+  /** Other headers a column may have, to its field: `{ "E-mail": "email" }`. */
   match?: Readonly<Record<string, string>>
-  /** `ImportMode.create` (default) adds every row; `ImportMode.upsert` updates the record whose `key` matches. */
+  /** Default `ImportMode.create`. `upsert` updates the record whose `key` matches. */
   mode?: ImportMode
-  /** The natural key for `ImportMode.upsert`, like `email`. */
   key?: string
   /** Rows per batch. Default 100. */
   chunk?: number
-  /** The fields a file may fill; the create form's by default. */
+  /** The create form's fields by default. */
   fields?: readonly string[]
-  /** Saves one batch your way (a bulk endpoint); by default each row is created through the service. */
+  /** Saves one batch; by default each row is created through the service. */
   run?: (rows: Partial<T>[], context: CallContext) => Promise<ImportChunkResult>
 }
 
-/** Which field each column goes to, by the column's header; `undefined` leaves the column out. */
+/** By header; `undefined` leaves the column out. */
 export type ImportMapping = Readonly<Record<string, string | undefined>>
 
 export type ImportIssue = { field: string; message: string }
 
-/** A row read and checked: its line in the file (the header is line 1), its values and what's wrong with them. */
-/**
- * A row read and checked: its line in the file (the header is line 1), its values, what's wrong with them, and the
- * titles of the records its relation fields point at (`{ countryId: "España" }`).
- */
+/** `line` counts the header as line 1. `titles` has the titles of the records its relation fields point at. */
 export type ImportRow<T> = {
   line: number
   values: Partial<T>
@@ -62,11 +57,10 @@ export type ImportRow<T> = {
 }
 
 export type ImportCheckOptions = {
-  /** The text of a schema issue, in the app's language; the schema's own message by default. */
+  /** The schema's own message by default. */
   describe?: (issue: StandardIssue, values: unknown) => string
-  /** The text for an id no related record has. */
   missing?: (id: string) => string
-  /** Reads the related records, one `getMany` per relation; without it, relation ids aren't checked. */
+  /** One `getMany` per relation; without it, relation ids aren't checked. */
   context?: RelationContext
 }
 
@@ -81,7 +75,7 @@ export type ImportSummary = {
   created: number
   updated: number
   failed: readonly { line: number; error: ServiceError }[]
-  /** Stopped by the signal: the rows after the batch that was running weren't sent. */
+  /** The rows after the batch that was running weren't sent. */
   cancelled: boolean
 }
 
@@ -92,27 +86,23 @@ export type Import<T, Id = unknown, F = unknown> = {
   readonly options: ImportOptions<T>
   readonly formats: readonly FileFormat[]
   readonly mode: ImportMode
-  /** Whether a file of this format can be read. */
   checkFormat(format: FileFormat): Allowed
-  /** The fields rows go to, labelled in `locale`. */
   fields(locale?: Locale): ResolvedField<T>[]
   read(text: string): CsvTable
   /**
-   * Reads a CSV or `.xlsx` file, a workbook's `sheet` (the first by default). Rejects with a `FileReadError` when the
-   * file is damaged or isn't what its name says, and with a refusal's reason when this import doesn't take its format.
+   * The first sheet by default. Rejects with a `FileReadError` when the file is damaged or isn't what its name says,
+   * and with a refusal's reason when this import doesn't take its format.
    */
   readFile(file: Blob & { name?: string }, options?: ReadFileOptions): Promise<ImportFile>
-  /** The `accept` of a file input for `formats`: extensions and media types. */
   accept: readonly string[]
-  /** Pairs columns with fields by key, label and `match`, ignoring case, accents and punctuation. */
+  /** By key, label and `match`, ignoring case, accents and punctuation. */
   match(header: readonly string[], locale?: Locale): ImportMapping
-  /** The rows as records of the fields they go to, each text turned into the field's type. */
+  /** Each text turned into its field's type. */
   recordsOf(table: CsvTable, mapping: ImportMapping): Record<string, unknown>[]
-  /** Checks records against the resource's create schema; `firstLine` numbers them (2 under a header). */
+  /** Against the create schema; `firstLine` defaults to 2, under a header. */
   check(records: readonly unknown[], firstLine?: number, options?: ImportCheckOptions): Promise<ImportPreview<T>>
-  /** Saves the rows in batches, reporting progress, and stops between batches once `signal` aborts. */
+  /** Stops between batches once `signal` aborts. */
   run(rows: readonly ImportRow<T>[], options: ImportRunOptions): Promise<ImportSummary>
-  /** The invalid rows as CSV, with a column that says what's wrong, to fix and import again. */
   errorsCsv(invalid: readonly ImportRow<T>[], errorColumn: string, lineColumn: string): string
 }
 
@@ -169,7 +159,7 @@ async function settleChunk<T>(rows: readonly ImportRow<T>[], save: (row: ImportR
   )
 }
 
-/** Rows that don't pass, in a sentence: how many, and the first three with their fields. */
+/** How many, and the first three with their fields. */
 export function invalidRowsText(invalid: readonly ImportRow<unknown>[]) {
   const first = invalid
     .slice(0, 3)
@@ -181,10 +171,6 @@ export function invalidRowsText(invalid: readonly ImportRow<unknown>[]) {
   return `${count}: ${first.join("; ")}`
 }
 
-/**
- * Declares how a resource imports rows: read a CSV file, pair its columns with fields, check every row with the
- * resource's create schema, and save the valid ones in batches, with progress and cancellation (the `signal`).
- */
 export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: ImportOptions<T> = {}): Import<T, Id, F> {
   const formats = options.formats ?? [FileFormat.csv, FileFormat.xlsx]
   const mode = options.mode ?? ImportMode.create
@@ -310,8 +296,7 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
         const batch = rows.slice(start, start + chunk)
         if (options.run) {
           try {
-            // Perf: one batch at a time, so a large file doesn't flood the server.
-            // oxlint-disable-next-line no-await-in-loop -- each batch waits for the one before, by design
+            // oxlint-disable-next-line no-await-in-loop -- Perf: one batch at a time, not to flood the server
             const result = await options.run(
               batch.map((row) => row.values),
               context,
@@ -325,7 +310,7 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
             for (const row of batch) summary.failed.push({ line: row.line, error: failure })
           }
         } else {
-          // oxlint-disable-next-line no-await-in-loop -- each batch waits for the one before, by design
+          // oxlint-disable-next-line no-await-in-loop -- Perf: one batch at a time, not to flood the server
           const outcomes = await settleChunk(batch, (row) => saveRow(row, context))
           for (const { outcome, line } of outcomes) {
             if (outcome.ok) summary[outcome.value] += 1

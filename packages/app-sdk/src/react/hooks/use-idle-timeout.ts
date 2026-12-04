@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react"
 
-import { subscribeNow } from "../../async/clock.ts"
+import { nowOf, subscribeNow } from "../../async/clock.ts"
 import { Granularity } from "../../async/constants.ts"
 import type { Allowed } from "../../core/refusal.ts"
 import { sessionHolds, type SessionHolds } from "../../session/holds.ts"
@@ -16,7 +16,7 @@ import {
 import type { SessionEndReason } from "../../session/session-end.ts"
 
 export type IdleTimeoutState = IdleSnapshot & {
-  /** What's left of the warning, in whole seconds; 0 outside it. Counts down once a second while it shows. */
+  /** Whole seconds left of the warning; 0 outside it. */
   secondsLeft: number
   stay(): Allowed
   end(reason?: SessionEndReason): Promise<void>
@@ -24,13 +24,14 @@ export type IdleTimeoutState = IdleSnapshot & {
   timeout: IdleTimeout
 }
 
+const nextWholeSecond = (time: number) => Math.ceil(time / 1000) * 1000
 const everySecond = (listener: () => void) => subscribeNow(Granularity.second, listener)
 const neverTicks = () => () => undefined
 
 function useSecondsLeft(deadline: number | undefined) {
   return useSyncExternalStore(
     deadline === undefined ? neverTicks : everySecond,
-    () => (deadline === undefined ? 0 : Math.max(0, Math.ceil((deadline - Date.now()) / 1000))),
+    () => (deadline === undefined ? 0 : Math.max(0, (nextWholeSecond(deadline) - nowOf(Granularity.second)) / 1000)),
     () => 0,
   )
 }
@@ -41,11 +42,7 @@ function withoutOnIdle({ onIdle: _onIdle, ...options }: IdleTimeoutOptions): Idl
 
 const serverSnapshot: IdleSnapshot = { phase: IdlePhase.active, deadline: undefined, holds: [] }
 
-/**
- * The session's idle timeout while the component is mounted: `useIdleTimeout({ after: 15 * 60_000, onIdle: signOut
- * })`, or a `createIdleTimeout` of yours. The warning's countdown ticks once a second only while it shows; the rest
- * of the time one timer waits for the next change. `NavIdleTimeout` draws the warning.
- */
+/** Ticks once a second, on the shared clock, only while the warning shows. A `createIdleTimeout` is used as given. */
 export function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTimeoutState {
   const [timeout] = useState(() => ("attach" in given ? given : createIdleTimeout(withoutOnIdle(given))))
   const onIdle = "attach" in given ? undefined : given.onIdle
@@ -63,10 +60,7 @@ export function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTim
   }
 }
 
-/**
- * Holds the session under `name` while `active` (default true) and the component is mounted: an upload, an export, a
- * payment. Every idle timeout on the page waits until it's released.
- */
+/** Holds the session under `name` while `active` (default true) and mounted; every idle timeout waits for it. */
 export function useIdleHold(name: string, active = true, holds: SessionHolds = sessionHolds) {
   useEffect(() => (active ? holds.hold(name) : undefined), [name, active, holds])
 }

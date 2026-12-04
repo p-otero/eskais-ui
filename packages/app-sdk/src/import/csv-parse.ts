@@ -1,4 +1,3 @@
-/** A CSV file read: its header row and the rows under it, each as text cells. */
 export type CsvTable = { header: string[]; rows: string[][] }
 
 const delimiters = [",", ";", "\t"] as const
@@ -18,9 +17,8 @@ function delimiterOf(text: string) {
 }
 
 /**
- * Reads CSV (RFC 4180): quoted cells with `""` for a quote and line breaks inside, CRLF or LF, a byte order mark,
- * and the delimiter the first line uses most (a comma, the semicolon spreadsheets write in many locales, or a tab).
- * Blank lines are skipped.
+ * RFC 4180: quoted cells with `""` for a quote and line breaks inside, CRLF or LF, a byte order mark. The delimiter
+ * defaults to the one the first line uses most: a comma, a semicolon or a tab. Blank lines are skipped.
  */
 export function parseCsv(input: string, delimiter: string = delimiterOf(input)): CsvTable {
   const text = input.startsWith("﻿") ? input.slice(1) : input

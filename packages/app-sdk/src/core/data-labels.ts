@@ -10,7 +10,6 @@ import {
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
-/** Text of the Eskais UI controls the blocks render: list status, filters, comboboxes, file and date fields. */
 export type ControlLabels = {
   refreshing: string
   filters: {
@@ -39,36 +38,28 @@ export type ControlLabels = {
   colorValue: string
 }
 
-/** Text of background work: polls, live sources, server jobs and cooldowns. */
 export type WorkLabels = {
-  /** A `usePollUntil` that gave up waiting. */
   pollTimedOut: string
-  /** A `defineLive` source that failed and subscribes again. */
   liveReconnecting: string
-  /** `NavJobs`' button and popover. */
   jobs: string
-  /** `NavJobs`' button with runs going: "Background jobs, 2 running". */
+  /** "Background jobs, 2 running". */
   jobsRunning: (count: number, locale?: string) => string
   noJobs: string
-  /** A run's state, by `JobState`. */
   jobStates: Readonly<Record<JobState, string>>
-  /** A run's progress: "3 of 10". */
+  /** "3 of 10". */
   jobProgress: (done: number, total: number, locale?: string) => string
   cancelJob: (label: string) => string
   dismissJob: (label: string) => string
   download: (label: string) => string
-  /** The toast when a run ends. */
   jobDone: (label: string) => string
   jobFailed: (label: string) => string
-  /** Why a run can't be cancelled: it ended, or its job has no `cancel`. */
   cantCancel: string
-  /** A control in its cooldown: "Available again in 42 seconds". */
+  /** "Available again in 42 seconds". */
   availableIn: (seconds: number, locale?: string) => string
 }
 
-/** Text of a file upload: each file's progress, its buttons, and why a file wasn't added. */
 export type UploadLabels = {
-  /** The group agents operate a field's uploads through: "Invoice uploads". */
+  /** "Invoice uploads": the group agents reach a field's uploads through. */
   tool: (label: string) => string
   waiting: string
   uploading: (name: string) => string
@@ -86,15 +77,11 @@ export type UploadLabels = {
   }
 }
 
-/** A schema issue as forms read it: a code (`required`, `email`, `minLength`…) with its params and the field's label. */
 export type IssueText = { code: string; params: Record<string, unknown>; label?: string; message?: string }
 
 export type RowRange = { from: number; to: number; total?: number | undefined; estimate?: boolean | undefined }
 
-/**
- * Every generic text the App SDK shows, passed to `DataLayer`. `{ one }` and `{ other }` are the resource's label in
- * the singular and the plural. Nothing has a default in any language: pass `dataLabelsEn`, `dataLabelsEs` or yours.
- */
+/** `one` and `other` are the resource's label in the singular and the plural. */
 export type DataLabels = {
   create: (one: string) => string
   edit: string
@@ -111,7 +98,7 @@ export type DataLabels = {
   listTool: (other: string) => string
   removeRecords: (other: string) => string
   rowActions: (title: string) => string
-  /** The group agents create a record through from a combobox: "Quick create country". */
+  /** "Quick create country": the group agents create a record through from a combobox. */
   quickCreate: (one: string) => string
   createOption: (text: string) => string
   creatingOption: (text: string) => string
@@ -120,11 +107,9 @@ export type DataLabels = {
   notFound: (one: string) => string
   forbidden: (one: string) => string
   notAllowed: string
-  /** A route guard's page, when the session may not open the path. */
   forbiddenPage: string
-  /** The banner that shows rows a background reload held back. */
   newRows: (count: number, locale?: string) => string
-  /** `useDialogs`: confirm's yes, and alert's button. */
+  /** Confirm's yes and alert's button. */
   confirm: string
   ok: string
   range: (range: RowRange, locale?: string) => string
@@ -164,7 +149,7 @@ export type DataLabels = {
   exportCsv: string
   importCsv: string
   importTitle: (other: string) => string
-  /** The group agents import rows through, apart from the dialog's name. */
+  /** The group agents import rows through. */
   importTool: (other: string) => string
   importNoRows: string
   columnField: (column: string) => string
@@ -195,9 +180,7 @@ export type DataLabels = {
   draft: (title: string) => string
   restoreDraft: string
   discardDraft: string
-  /** A `defineFlow` wizard: `ResourceFlow` and its agent refusals. */
   flow: FlowLabels
-  /** A `defineConsent` checkbox: `ConsentField`. */
   consent: ConsentLabels
   favorites: string
   recents: string
@@ -211,35 +194,27 @@ export type DataLabels = {
   yes: string
   no: string
   notSet: string
-  /** The drop zone of a file or image field. */
   dropFile: string
   browseFiles: string
   controls: ControlLabels
-  /**
-   * A schema issue's text in the dictionary's language, for forms (their `messages`) and the importer;
-   * `undefined` keeps the form's own English text.
-   */
+  /** `undefined` keeps the form's own English text. */
   issues: (issue: IssueText) => string | undefined
-  /** An id that no related record has, in an import. */
   missingRecord: (id: string) => string
   addRow: string
   removeRow: (row: number) => string
   invalidDuration: string
-  /** What a person reads about a failed call, by its reason; `defineErrors` can word one otherwise. */
   errors: Readonly<Record<ErrorReason, string>>
-  /** A bulk action's outcome: "3 done, 2 failed". */
+  /** "3 done, 2 failed". */
   bulkResult: (succeeded: number, failed: number, locale?: string) => string
-  /** The button that runs a bulk action again on the rows that failed. */
   retryFailed: (count: number, locale?: string) => string
-  /** The idle timeout's warning. */
   session: {
     idleTitle: string
-    /** `time` is what's left, like "0:42". */
+    /** `time` is what's left: "0:42". */
     idleCountdown: (time: string) => string
     staySignedIn: string
     signOut: string
   }
-  /** A `defineSettings` screen. Each one's own texts go under `settings.<key>`: `title`, `fields`, `values`. */
+  /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
   settingsScreen: {
     title: string
     saved: string
@@ -248,20 +223,17 @@ export type DataLabels = {
   /** The import button when it takes more than CSV. */
   importFile: string
   importUnreadable: string
-  /** Names the choice of a workbook's sheet. */
   sheet: string
   exportXlsx: string
   /** The export menu's button, when it offers more than one format. */
   exportFile: string
   upload: UploadLabels
   work: WorkLabels
-  /** The dialog that settles an edit someone else saved first. */
   editConflict: EditConflictLabels
-  /** Said when a change shown at once (`optimistic`) failed and was put back. */
+  /** When an optimistic change failed and was put back. */
   reverted: string
 }
 
-/** The texts of the dialog that settles an edit conflict: yours, theirs and the original, field by field. */
 export type EditConflictLabels = {
   title: (title: string) => string
   description: string
@@ -272,7 +244,6 @@ export type EditConflictLabels = {
   keepMine: string
   takeTheirs: string
   merge: string
-  /** The choice for one field, for people using a screen reader and agents. */
   choice: (field: string) => string
 }
 

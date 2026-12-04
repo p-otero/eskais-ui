@@ -1,11 +1,8 @@
-/**
- * Named reasons the session mustn't time out now: an upload, an export, a payment. Holding a name twice needs two
- * releases. The idle timeouts of the page share `sessionHolds` unless given their own.
- */
+/** Holding a name twice needs two releases. */
 export type SessionHolds = {
-  /** Holds the session under `name` until the returned release runs; releasing twice does nothing. */
+  /** Calling the returned release twice does nothing. */
   hold(name: string): () => void
-  /** The names held now, once each, in the order they were first held. */
+  /** Once each, in the order they were first held. */
   names(): readonly string[]
   subscribe(listener: () => void): () => void
 }
@@ -40,5 +37,5 @@ export function createSessionHolds(): SessionHolds {
   }
 }
 
-/** The page's holds: `sessionHolds.hold("upload")` keeps every idle timeout from ending the session meanwhile. */
+/** Shared by every idle timeout on the page that isn't given its own. */
 export const sessionHolds: SessionHolds = createSessionHolds()

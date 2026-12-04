@@ -1,11 +1,10 @@
 import type { DataLabels } from "../core/data-labels.ts"
 import type { Resource } from "../resource/resource-types.ts"
 
-/** A resource's grammatical gender, for a `select` in a message: `{gender, select, f {Nueva} other {Nuevo}}`. */
+/** For a message's `{gender, select, …}`. */
 export const Gender = { feminine: "f", masculine: "m", neuter: "n" } as const
 export type Gender = (typeof Gender)[keyof typeof Gender]
 
-/** The schema issues a catalog's `issues` words: `"minLength": "Use at least {min} characters."`. */
 export const IssueCode = {
   required: "required",
   minLength: "minLength",
@@ -29,36 +28,30 @@ type Words<Labels> = {
       : Words<Labels[Key]>
 }
 
-/** Every generic message, as `@eskais/app-sdk/locales/en.json` holds them: one ICU message per `DataLabels` text. */
+/** One ICU message per `DataLabels` text. */
 export type Messages = Words<Omit<DataLabels, "issues">> & { readonly issues: Readonly<Record<IssueCode, string>> }
 
 type DeepPartial<Value> = {
   readonly [Key in keyof Value]?: Value[Key] extends string ? string : DeepPartial<Value[Key]>
 }
 
-/** What a catalog says about one resource, under `resources.<key>`. */
+/** Under `resources.<key>`. */
 export type ResourceMessages = {
   readonly one?: string
   readonly other?: string
   readonly gender?: string
-  /** The New button's text, when "New {one}" doesn't fit. */
+  /** When "New {one}" doesn't fit. */
   readonly create?: string
-  /** Field and column labels, by key: `"fields": { "placedAt": "Fecha" }`. */
   readonly fields?: Readonly<Record<string, unknown>>
-  /** Field descriptions, by key. */
   readonly descriptions?: Readonly<Record<string, string>>
-  /** Each enum value's text, by field: `"values": { "status": { "pending": "Pendiente" } }`. */
   readonly values?: Readonly<Record<string, Readonly<Record<string, string>>>>
-  /** Field group legends, by group id. */
   readonly groups?: Readonly<Record<string, string>>
-  /** The resource's actions, by the id after `<key>.`: `"actions": { "cancel": "Cancelar" }`. */
+  /** By the action id after `<key>.`. */
   readonly actions?: Readonly<Record<string, string>>
-  /** The record page's own tabs and sections, by id. */
   readonly tabs?: Readonly<Record<string, string>>
   readonly sections?: Readonly<Record<string, string>>
 }
 
-/** A catalog to merge over a base: any generic message, the app's resources and the app's own keys for `msg()`. */
 export type MessagesInput = DeepPartial<Messages> & {
   readonly resources?: Readonly<Record<string, ResourceMessages>>
   readonly [key: string]: unknown
@@ -100,7 +93,6 @@ type ResourcesCatalog<Resources extends readonly unknown[]> = UnionToIntersectio
   }[number]
 >
 
-/** `defineLocale.strict`'s catalog: every message, and every name, field and enum value of `Resources`. */
 export type StrictMessages<Resources extends readonly unknown[]> = Messages & {
   readonly resources: ResourcesCatalog<Resources>
   readonly [key: string]: unknown

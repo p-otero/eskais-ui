@@ -1,6 +1,5 @@
 import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
 
-/** The values a message's arguments read: `{ one: "pedido", gender: "m", count: 3 }`. */
 export type MessageValues = Readonly<Record<string, unknown>>
 
 const PartKind = {
@@ -298,10 +297,8 @@ function render(parts: readonly Part[], values: MessageValues, where: Where, pou
 }
 
 /**
- * Formats an ICU MessageFormat message in `code`'s language: `{name}`, `{n, number}` (`integer`, `percent`),
- * `{d, date, short}` and `{d, time, short}`, `{n, plural, =0 {…} one {# item} other {# items}}` (with `offset:`),
- * `{n, selectordinal, …}` and `{gender, select, f {…} other {…}}`. Quotes escape as in ICU: `''` and `'{literal}'`.
- * Dates and times show in `timeZone` when given, else the runtime's.
+ * Supports arguments, `number` (`integer`, `percent`), `date` and `time`, `plural` (with `offset:`), `selectordinal`
+ * and `select`, with ICU quoting. Dates show in `timeZone`, else the runtime's.
  */
 export function formatMessage(message: string, values: MessageValues = {}, code = "en", timeZone?: string): string {
   return render(parse(message), values, { code, timeZone }, undefined)

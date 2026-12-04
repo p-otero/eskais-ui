@@ -9,9 +9,8 @@ export type ScreenHydrationProps = {
 }
 
 /**
- * `HydrationBoundary` that also fills, during render, the queries already in the cache with no data yet. A layout
- * above the page creates them (a breadcrumb asking for the record's title), and TanStack would only fill them in an
- * effect: the server render and the first client render would show a spinner instead of the record.
+ * `HydrationBoundary` that also fills, during render rather than in an effect, the queries already in the cache with
+ * no data yet, so the server render and the first client render show the record.
  */
 export function ScreenHydration({ state, children }: ScreenHydrationProps) {
   const client = use(QueryClientContext)

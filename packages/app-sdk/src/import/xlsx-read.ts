@@ -4,10 +4,9 @@ import { FileReadError } from "../files/bytes.ts"
 import { readZip } from "../files/zip.ts"
 import type { CsvTable } from "./csv-parse.ts"
 
-/** A workbook read: its sheets' names in order, and any sheet as a table of text cells. */
 export type XlsxBook = {
   readonly sheets: readonly string[]
-  /** A sheet by name or position; the first by default. */
+  /** The first sheet by default. */
   table(sheet?: string | number): CsvTable
 }
 
@@ -65,10 +64,7 @@ function dateShapes(styles: string | undefined): (DateShape | undefined)[] {
   })
 }
 
-/**
- * An Excel serial date as the text a field reads: `2026-03-05` for a day, and for a time the ISO instant of that
- * wall-clock time here, since a workbook keeps no time zone.
- */
+// Spec: a workbook keeps no time zone, so a time is that wall-clock time here.
 export function serialDate(serial: number, shape: DateShape, date1904 = false): string {
   const base = date1904 ? epoch1904 : serial < lotusLeapDay ? epoch1900Early : epoch1900
   const wall = new Date(base + Math.round(serial * dayMs))
@@ -184,11 +180,6 @@ function sheetTable(xml: string, cells: SheetCells): CsvTable {
 
 const decoder = new TextDecoder()
 
-/**
- * Reads an `.xlsx` workbook with the platform only: its zip with `DecompressionStream`, its XML with a careful scan.
- * Cells come as text, as a CSV's would: shared and inline strings, numbers, booleans (`true`, `false`), and dates in
- * the 1900 or 1904 system as `2026-03-05` or an ISO instant. The first non-empty row is the header.
- */
 export async function readXlsx(input: Uint8Array<ArrayBuffer>): Promise<XlsxBook> {
   const files = await readZip(input, (name) => name.endsWith(".xml") || name.endsWith(".rels"))
   const text = (path: string) => {

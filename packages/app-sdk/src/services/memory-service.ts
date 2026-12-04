@@ -27,22 +27,22 @@ import {
 type IdOf<T> = T extends { id: infer Id } ? Id : string
 
 export type MemoryServiceOptions<T> = {
-  /** The same seed gives the same rows. Default 1. */
+  /** Default 1. */
   seed?: number
-  /** How many rows to generate. Default 50. */
+  /** Default 50. */
   count?: number
   rows?: readonly T[]
   generate?: Partial<Record<string, (rng: Rng, index: number) => unknown>>
-  /** A delay per call, in ms, or a range: to see the loading states. */
+  /** In ms, or a range to pick from. */
   latency?: number | readonly [min: number, max: number]
-  /** The share of calls that fail with a retryable server error: to see the error states. */
+  /** From 0 to 1: the share of calls that fail with a retryable server error. */
   failRate?: number
   versioned?: boolean
   softDelete?: boolean
-  /** Adds what a server would join on read, like `country` from `countryId`. Never stored. */
+  /** Runs on every read; what it adds is never stored. */
   expand?: (row: T) => T
   introspect?: Introspect
-  /** The time generated dates count back from. A fixed date by default, so fixtures don't drift. */
+  /** A fixed date by default. */
   now?: Date
 }
 

@@ -1,7 +1,6 @@
 import { ValueType } from "../core/constants.ts"
 import { isRecord, isString } from "../core/guards.ts"
 
-/** Messages between this app's tabs in one browser: `BroadcastChannel`, or `localStorage` events where it's missing. */
 export type TabChannel = {
   post(message: unknown): void
   subscribe(listener: (message: unknown) => void): () => void
@@ -79,8 +78,8 @@ function storageChannel(name: string): TabChannel | undefined {
 const silent: TabChannel = { post: () => undefined, subscribe: () => () => undefined, close: () => undefined }
 
 /**
- * A channel to the app's other tabs under `name`: a `BroadcastChannel`, or `localStorage`'s `storage` event where
- * there is none. On the server, or with neither, posts go nowhere. A tab never hears its own posts.
+ * A `BroadcastChannel`, or `localStorage`'s `storage` event where there is none. On the server, or with neither,
+ * posts go nowhere. A tab never hears its own posts.
  */
 export function tabChannel(name: string): TabChannel {
   return broadcastChannel(name) ?? storageChannel(name) ?? silent

@@ -13,7 +13,6 @@ import type { PreferencesStore } from "../preferences/stores.ts"
 
 export type JobProgress = { done: number; total?: number | undefined }
 
-/** What a job's `status` answers: where the server's job is. */
 export type JobStatus<R = unknown> =
   | {
       state: typeof JobState.queued | typeof JobState.running
@@ -25,30 +24,27 @@ export type JobStatus<R = unknown> =
   | { state: typeof JobState.cancelled }
 
 export type JobOptions<I, R> = {
-  /** `orders.export`: where its running ids are kept, and the `jobs.<id>` message its label defaults to. */
+  /** Keys the stored running ids, and the `jobs.<id>` message the label defaults to. */
   id: string
   label?: Text | undefined
-  /** Starts it on the server and gives its id. */
   start(input: I, context: CallContext): Promise<string | { id: string }>
   status(id: string, context: CallContext): Promise<JobStatus<R>>
-  /** Stops it on the server; a job without it can't be cancelled. */
+  /** A job without it can't be cancelled. */
   cancel?: ((id: string, context: CallContext) => Promise<void>) | undefined
-  /** Reads the result once it's done, when `status` doesn't carry it. */
+  /** Read once it's done, when `status` doesn't carry the result. */
   result?: ((id: string, context: CallContext) => Promise<R>) | undefined
-  /** How `status` is polled; every second, growing by 1.5 up to 10 s, by default. */
+  /** Default every second, growing by 1.5 up to 10 s. */
   poll?: Omit<PollOptions, "signal"> | undefined
-  /** Where running ids outlive a reload; this tab's `sessionStorage` by default. */
+  /** Where running ids outlive a reload. Default this tab's `sessionStorage`. */
   store?: PreferencesStore | undefined
-  /** Resources a finished run refreshes: an export changes nothing, a bulk recompute does. */
+  /** Refreshed once a run is done. */
   invalidates?: readonly AnyResource[] | (() => readonly AnyResource[]) | undefined
 }
 
-/** One run of a job, as this browser follows it. */
 export type JobRun<R = unknown> = {
-  /** Its id in this browser: the job's id and the server's. */
+  /** The job's id and the server's. */
   key: string
   job: string
-  /** The server's id. */
   id: string
   state: JobState
   progress: JobProgress | undefined
@@ -61,9 +57,8 @@ export type JobRun<R = unknown> = {
 
 export type JobRunOptions = {
   session?: Session | undefined
-  /** The `DataLayer`'s policy: polls retry what's transient, and an expired session signs in again. */
   errors?: Errors | undefined
-  /** Aborts the `start` call only; the run goes on until it ends or `cancel`. */
+  /** Aborts the `start` call only; the run goes on. */
   signal?: AbortSignal | undefined
 }
 
@@ -71,15 +66,13 @@ export type Job<I = void, R = unknown> = {
   readonly id: string
   readonly options: JobOptions<I, R>
   label(locale: Locale | undefined): string
-  /** Starts a run and resolves once the server gave its id; the run is followed until it ends. */
+  /** Resolves once the server gave its id; the run is followed until it ends. */
   start(input: I, options?: JobRunOptions): Promise<JobRun<R>>
-  /** Follows the runs a reload left behind (kept in `store`). Runs once; later calls do nothing. */
+  /** Follows the runs a reload left in `store`. Later calls do nothing. */
   resume(options?: JobRunOptions): void
-  /** Whether a run can be cancelled: it's still going and the job has `cancel`. */
   canCancel(key: string): boolean
-  /** Stops a run on the server. Rejects when it can't (`canCancel`). */
+  /** Rejects when `canCancel` is false. */
   cancel(key: string, options?: JobRunOptions): Promise<void>
-  /** Forgets a finished run. */
   dismiss(key: string): void
   runs(): readonly JobRun<R>[]
   subscribe(listener: () => void): () => void
@@ -110,12 +103,6 @@ function failureOf(status: { error?: unknown; message?: string | undefined }, er
   return classifyError(status.error ?? appError(ErrorReason.server, status.message ?? "The job failed."), errors)
 }
 
-/**
- * A long job on the server (an export, a bulk recompute, a report): `start` gives its id, `status` is polled with
- * `pollUntil` and reports progress, `cancel` stops it and `result` reads what it made. Running ids are kept in this
- * tab's `sessionStorage` (or `store`), so the run is followed again after a reload. An action starts one from its
- * `run`: `run: (_target, input, context) => exportOrders.start(input, context)`.
- */
 export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job<I, R> {
   const listeners = new Set<() => void>()
   const followed = new Map<string, AbortController>()

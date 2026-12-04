@@ -29,14 +29,14 @@ export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
 export type RestServiceOptions<T, F> = {
   fetch?: typeof fetch
   /**
-   * Headers for every call; `session.token()` becomes `Authorization: Bearer …` unless you set it, and a write's
-   * `idempotencyKey` `Idempotency-Key`.
+   * `session.token()` is sent as `Authorization: Bearer …` unless set here, and a write's `idempotencyKey` as
+   * `Idempotency-Key`.
    */
   headers?: (context: CallContext) => Record<string, string> | Promise<Record<string, string>>
   position?: PagePositionKind
-  /** The first page's number: 1 (default) or 0. */
+  /** Default 1. */
   pageBase?: 0 | 1
-  /** Query parameter names; `include` carries the relations to embed (`?include=customer,tags`). */
+  /** `include` carries the relations to embed: `?include=customer,tags`. */
   params?: {
     page?: string
     size?: string
@@ -46,31 +46,26 @@ export type RestServiceOptions<T, F> = {
     before?: string
     include?: string
   }
-  /** Writes `Query.include` as parameters; `?include=a,b` by default, `false` sends nothing. */
+  /** `?include=a,b` by default; `false` sends nothing. */
   includeParams?: false | ((include: readonly string[]) => Record<string, string>)
   filterParams?: (filter: F) => Record<string, unknown>
   sortStyle?: (field: string, direction: SortDirection) => string
   read?: (raw: unknown, response: Response) => Page<T>
-  /** `PATCH` (default) or `PUT` for updates. */
+  /** Default `PATCH`. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
   /**
-   * How it reads a record's version (its `ETag`, or a field) and sends it back on updates and deletes (`If-Match`, or
-   * the field in the body). A version a resource's `concurrency` passes goes as `If-Match` without it. A 412 answer
-   * to a write that sent one is an `ErrorReason.editConflict`.
+   * Sent back on updates and deletes as `If-Match`, or as `field` in the body. A version a resource's `concurrency`
+   * passes goes as `If-Match` without it. A 412 to a write that sent one is an `ErrorReason.editConflict`.
    */
   version?: { read: VersionRead; send: VersionSend; field?: string }
   total?: TotalKind
   maxPageSize?: number
-  /** Sends bulk removes and restores as `DELETE /x?…` with the filter, not one call per id. */
+  /** `DELETE /x?…` with the filter instead of one call per id. */
   bulkByQuery?: boolean
-  /**
-   * Reads many records in one request, `GET /x?ids=1&ids=2` (`param` renames it), so relations and comboboxes never
-   * read one id at a time; `size` is the most ids per request. `resourceHandler` serves it.
-   */
+  /** `GET /x?ids=1&ids=2`; `size` is the most ids per request. */
   batch?: boolean | { param?: string; size?: number }
-  /** Has `POST /x/restore` with `{ ids }`. */
+  /** The server has `POST /x/restore` with `{ ids }`. */
   restore?: boolean
-  /** Adjusts every error before it's thrown, like a backend's own field paths. */
   mapError?: (error: ServiceError) => ServiceError
 }
 
@@ -110,8 +105,8 @@ function appendValue(params: URLSearchParams, name: string, value: unknown) {
 }
 
 /**
- * A REST backend: `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` and `DELETE /x/:id`. Errors
- * (RFC 9457 `ProblemDetail`, Spring validation, JSON:API) become `ServiceError`s with their fields.
+ * `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` and `DELETE /x/:id`. RFC 9457 problem details,
+ * Spring validation and JSON:API errors become `ServiceError`s with their fields.
  */
 export function restService<T, Id = string, F = Record<string, unknown>>(
   base: string,

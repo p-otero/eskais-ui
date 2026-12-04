@@ -14,7 +14,6 @@ import type { Session } from "../../session/session.ts"
 import type { RouteParams } from "../screen.ts"
 import type { AnyService } from "./prefetch.ts"
 
-/** The second argument Next.js passes a route handler. */
 export type NextRouteContext = { params: Promise<RouteParams> }
 
 export type RouteHandler = (request: Request, context: NextRouteContext) => Promise<Response>
@@ -28,11 +27,10 @@ export type ResourceHandler = {
 }
 
 export type ResourceHandlerOptions = {
-  /** The backend service; the resource's own by default. */
+  /** The resource's own by default. */
   service?: AnyService
-  /** The request's session, as `nextSession(…)` gives it. */
   session?: () => Session | undefined | Promise<Session | undefined>
-  /** The most rows one page may ask for. Default: the service's `maxPageSize`, or 100. */
+  /** Default: the service's `maxPageSize`, or 100. */
   maxPageSize?: number
 }
 
@@ -54,8 +52,8 @@ function fail(kind: ServiceErrorKind, message: string): never {
 }
 
 /**
- * A `ServiceError` as an RFC 9457 problem: the status of its kind, the message as `detail`, field errors as
- * `errors[{ field, message, code }]` and a conflict's `current` row. `restService` reads it back into the same error.
+ * An RFC 9457 problem: field errors as `errors[{ field, message, code }]`, a conflict's `current` row. `restService`
+ * reads it back into the same error.
  */
 export function problemResponse(error: ServiceError): Response {
   const status = error.status ?? statusOf[error.kind]
@@ -102,7 +100,7 @@ function wholeNumber(raw: string | null, fallback: number) {
   return Number.isInteger(value) && value > 0 ? value : fallback
 }
 
-/** The `Query` a `restService` list request carries: filters by their declared kind, `q`, `sort`, `size`, `page`. */
+/** Reads params as `restService` writes them: filters by their declared kind, `q`, `sort`, `size`, `page`. */
 export function queryOfSearch(resource: AnyResource, params: URLSearchParams, maxPageSize = 100): Query<unknown> {
   const kinds = new Map(resource.filters().map((filter) => [filter.key, filter.kind]))
   const filter: Record<string, unknown> = {}
@@ -145,10 +143,9 @@ function idParam(params: RouteParams): string | undefined | null {
 }
 
 /**
- * Route handlers (`app/api/customers/[[...id]]/route.ts`) that serve a service the way `restService` calls it: `GET`,
- * `POST`, `PATCH`/`PUT` (`If-Match` is the version), `DELETE`. Each asks the resource's `can` with the request's
- * session first; every error goes back as a problem `restService` reads into the same `ServiceError`. With the
- * resource's `concurrency`, an `If-Match` older than the record's version fails with a 412 that carries the record.
+ * Serves a service the way `restService` calls it (`If-Match` is the version). Each request asks the resource's `can`
+ * with the session first; every error goes back as a problem. With the resource's `concurrency`, an `If-Match` older
+ * than the record's version fails with a 412 that carries the record.
  */
 export function resourceHandler(resource: AnyResource, options: ResourceHandlerOptions = {}): ResourceHandler {
   const service: AnyService = options.service ?? resource.service

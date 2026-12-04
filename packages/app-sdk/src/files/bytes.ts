@@ -1,6 +1,5 @@
 import { ValueType } from "../core/constants.ts"
 
-/** A `Blob`'s bytes, through `FileReader` where `arrayBuffer` is missing (older WebViews, jsdom). */
 export async function bytesOf(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
   if (typeof blob.arrayBuffer === ValueType.function) return new Uint8Array(await blob.arrayBuffer())
   return new Promise((resolve, reject) => {
@@ -14,7 +13,6 @@ export async function bytesOf(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
   })
 }
 
-/** Why a file couldn't be read: not what its name says, damaged, or a feature this reader doesn't have. */
 export class FileReadError extends Error {
   override name = "FileReadError"
 }

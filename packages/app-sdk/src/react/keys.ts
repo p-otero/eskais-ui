@@ -21,10 +21,7 @@ export function sourcePageKey(
   return [...source.key, "page", request.filter, request.sort, request.position, request.size]
 }
 
-/**
- * The key a feed (`useResourceFeed`) caches its pages under: the session's scope is part of it, so another user's
- * feed never starts from these rows.
- */
+/** The session's scope is part of it, so another user's feed never starts from these rows. */
 export function resourceFeedKey<F>(
   resource: { queryKey: readonly unknown[] },
   scope: SessionScope,
@@ -38,7 +35,6 @@ export function resourceDetailKey(resource: { queryKey: readonly unknown[] }, id
   return [...resource.queryKey, "detail", id]
 }
 
-/** A record with the relations a page shows (`include`), apart from the plain record. */
 export function resourceDetailWithKey(
   resource: { queryKey: readonly unknown[] },
   id: string,
@@ -51,10 +47,7 @@ export function resourceCountKey(resource: { queryKey: readonly unknown[] }, fil
   return [...resource.queryKey, "count", filter]
 }
 
-/**
- * The key of a resource's source with a filter that always applies (a view's base filter and scope, a table's
- * `filter`): its own cache entries, apart from the unfiltered source's.
- */
+/** Its own cache entries, apart from the unfiltered source's. */
 export function resourceSourceKey(
   resource: { queryKey: readonly unknown[] },
   fixed: object,
@@ -65,10 +58,6 @@ export function resourceSourceKey(
   return include.length === 0 ? base : [...base, "with", include.toSorted().join(",")]
 }
 
-/**
- * The paths a resource's table shows by default: its columns that aren't hidden, without `except` (a `hasMany`
- * tab's foreign key, and the relation column that shows it).
- */
 export function shownPaths(
   resource: { columns(): readonly { key: string; hidden: boolean; relation?: { key: string } }[] },
   except?: string,
@@ -82,24 +71,18 @@ export function shownPaths(
     .map((column) => column.key)
 }
 
-// Spec: the values `ResourceTable`'s page controller passes on (text, yes/no, a list, a range or an operator).
 function isFilterValue(value: unknown) {
   return isString(value) || isBoolean(value) || Array.isArray(value) || isRecord(value)
 }
 
 export type ResourceTableQuery<F> = {
-  /** The page `ResourceTable` shows first for the view's state. */
   page: QueryKey
-  /** Its count, when the service counts apart. */
+  /** `undefined` when the service doesn't count apart. */
   total: QueryKey | undefined
-  /** What the service is asked for that page. */
   query: Query<F>
 }
 
-/**
- * The queries a `ResourceTable` over `view` runs first, with the keys it caches them under, so a server can fetch
- * them before the table renders (Next.js `HydrationBoundary`).
- */
+/** The keys `ResourceTable` caches its first queries under, so a server can fetch them first (`HydrationBoundary`). */
 export function resourceTableQuery<T, Id, F>(
   resource: Resource<T, Id, F>,
   view: View<T, F, Id>,

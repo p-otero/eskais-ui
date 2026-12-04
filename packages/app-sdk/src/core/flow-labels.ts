@@ -1,4 +1,3 @@
-/** The texts of a `defineFlow` wizard: its progress, its last button, and why a move an agent asked for can't happen. */
 export type FlowLabels = {
   /** "Step 2 of 3". */
   progress: (step: number, total: number, locale?: string) => string
@@ -10,12 +9,12 @@ export type FlowLabels = {
   busy: string
   unknownStep: (step: string) => string
   skippedStep: (step: string) => string
-  /** A step's guard said no without a reason of its own. */
+  /** When a step's guard refuses without a reason. */
   refused: string
   completed: string
 }
 
-/** The texts of a `defineConsent` checkbox. `accept` wraps the document's name in `<link>…</link>`. */
+/** `accept` wraps the document's name in `<link>…</link>`. */
 export type ConsentLabels = {
   accept: (document: string) => string
   required: (document: string) => string

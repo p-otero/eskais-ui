@@ -4,17 +4,12 @@ import { toServiceError } from "../core/errors.ts"
 import { isRecord } from "../core/guards.ts"
 import type { PreferencesStore } from "./stores.ts"
 
-/** The part of a `ResourceService` a settings store calls: a record per key. */
 export type PreferencesService = {
   get(id: string, context: CallContext): Promise<unknown>
   update(id: string, patch: Record<string, unknown>, context: CallContext): Promise<unknown>
 }
 
-/**
- * Preferences on your server, through a service shaped like a resource's (`restService`, `springService`, your own):
- * `get(key)` reads a record by key and `update(key, values)` writes it. A key the server doesn't have yet reads as
- * nothing, so the defaults show.
- */
+/** A key the service answers `not-found` for reads as `undefined`. A non-record value is written as `{ value }`. */
 export function servicePreferences(
   service: PreferencesService,
   options: { context?: () => Partial<CallContext> } = {},

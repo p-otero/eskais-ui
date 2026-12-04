@@ -63,7 +63,7 @@ export type ResourceListState<T, F> = {
   refetch(): void
   /** Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`. */
   newRows: number
-  /** Shows the held rows; the rows already shown keep their place. */
+  /** The rows already shown keep their place. */
   showNewRows(): void
 }
 
@@ -71,11 +71,9 @@ export type ResourceListOptions<T, F, Id> = {
   view?: View<T, F, Id>
   filter?: Partial<F>
   enabled?: boolean
-  /** This list's own refresh policy, over the resource's. */
   refresh?: RefreshPolicy
 }
 
-/** A refresh policy as TanStack Query's options. */
 export function refreshOptions(policy: ResolvedRefresh) {
   return {
     staleTime: policy.staleTime,
@@ -173,8 +171,8 @@ export type ResourceState<T> = {
 }
 
 /**
- * One record. With `paths` (the fields a record's page shows), its relations come with it: the related records are
- * read in one request per relation, through the cache, and the plain record stays cached on its own.
+ * With `paths`, the related records come with it, one request per relation through the cache, and the plain record
+ * stays cached on its own.
  */
 export function useResource<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -232,10 +230,7 @@ export function useResource<T, Id, F>(
   }
 }
 
-/**
- * Refreshes every query of a resource and of the resources that show its records through a relation (orders show
- * their customer, so a customer's change refreshes the orders lists too).
- */
+/** Also refreshes the resources that show its records through a relation. */
 export function invalidateResource(client: QueryClient, resource: { key?: string; queryKey: readonly unknown[] }) {
   const dependents = resource.key === undefined ? [] : dependentsOf({ key: resource.key })
   for (const changed of [resource.key, ...dependents.map((entry) => entry.resource.key)])
@@ -247,8 +242,8 @@ export function invalidateResource(client: QueryClient, resource: { key?: string
 }
 
 /**
- * Writes a row into every cached page and record of its resource. By default it's this browser's change, so the next
- * reloads show every row; `{ own: false }` (a live source's change) leaves held lists holding.
+ * By default it's this browser's change, so the next reloads show every row; `{ own: false }` leaves held lists
+ * holding.
  */
 export function writeRow<T, Id, F>(
   client: QueryClient,
@@ -291,26 +286,20 @@ function withRelated(item: unknown, relation: string, id: string, row: unknown):
   return sameId(shown) ? { ...item, [relation]: row } : item
 }
 
-/** A write's own signal, and the submit's idempotency key when it outlives the call (a form's next submit). */
 export type WriteOptions = { signal?: AbortSignal | undefined; idempotencyKey?: string | undefined }
 
-/** An update's options: the version it's based on, and whether the cache shows it before the server answers. */
 export type UpdateOptions<T> = WriteOptions & {
-  /** The version the edit started from (`useResource(…).version`); a newer one on the server is an `EditConflict`. */
+  /** A newer version on the server is an `EditConflict`. */
   version?: Version | undefined
-  /** The record the edit started from, for the conflict's `base`; the cached record by default. */
+  /** The conflict's `base`; default the cached record. */
   base?: T | undefined
-  /**
-   * Shows the change in every cached copy of the record (lists, feeds, the record) at once and puts it back if the
-   * write fails: `true` merges the patch, a function gives the row to show.
-   */
+  /** Shows the change in every cached copy at once and puts it back on failure: `true` merges the patch. */
   optimistic?: boolean | ((row: T) => T)
 }
 
 /**
- * Writes through the `DataLayer`'s policy: an expired session signs in again and the write runs once more, and it
- * retries on a network error only when the resource declares it `idempotency` for that write. A versioned update or
- * delete that finds a newer record rejects with an `EditConflict` that carries it.
+ * An expired session signs in again and the write runs once more; a network error retries only for a write the
+ * resource declares `idempotency` for. A versioned write that finds a newer record rejects with an `EditConflict`.
  */
 export type ResourceMutations<T, Id, F> = {
   create(input: Partial<T>, options?: WriteOptions): Promise<T>

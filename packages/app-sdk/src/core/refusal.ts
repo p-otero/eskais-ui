@@ -13,10 +13,7 @@ export function refuse(reason: string): Refusal {
   return { allowed: false, reason }
 }
 
-/**
- * Reads a check's answer: `true` and `undefined` allow, a `Refusal` keeps its reason, and `false` refuses with
- * `fallback` (the dictionary's "not allowed" text), since it carries none of its own.
- */
+/** `true` and `undefined` allow, a `Refusal` keeps its reason, and `false` refuses with `fallback`. */
 export function toAllowed(answer: boolean | Refusal | undefined, fallback: string): Allowed {
   if (answer === undefined || answer === true) return true
   if (answer === false) return refuse(fallback)
@@ -34,9 +31,8 @@ export function clause(reason: string) {
 }
 
 /**
- * Thrown by an App SDK controller when an action called from code or by an agent doesn't run. The message ends with
- * the same `[refused:action]` or `[unavailable:action]` tag as Eskais UI's `action-refusal`, so its
- * `parseActionRefusal` reads either, and UI SDK's agent bridge fails the step with the sentence.
+ * Thrown when an action called from code or by an agent doesn't run. Its message ends with the `[refused:action]` or
+ * `[unavailable:action]` tag that Eskais UI's `parseActionRefusal` reads.
  */
 export class AppActionRefusedError extends Error {
   override name = "ActionRefusedError"

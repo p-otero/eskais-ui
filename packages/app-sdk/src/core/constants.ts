@@ -182,15 +182,13 @@ export const RelationKind = {
 } as const
 export type RelationKind = (typeof RelationKind)[keyof typeof RelationKind]
 
-/** What a relation shows when the session can't read its resource: the raw id, or nothing (the column hides). */
+/** What a relation shows when the session can't read the related resource. */
 export const RelationDenied = { showId: "show-id", hide: "hide" } as const
 export type RelationDenied = (typeof RelationDenied)[keyof typeof RelationDenied]
 
-/** Where a `hasMany` is edited: a tab of its own with a table and a path, or rows inside the form. */
 export const RowsMode = { tab: "tab", inline: "inline" } as const
 export type RowsMode = (typeof RowsMode)[keyof typeof RowsMode]
 
-/** How `ResourceCombobox` creates what's typed: straight from the text, or in a quick-create form. */
 export const CreateMode = { text: "text", form: "form" } as const
 export type CreateMode = (typeof CreateMode)[keyof typeof CreateMode]
 
@@ -240,10 +238,6 @@ export type JsonFormat = (typeof JsonFormat)[keyof typeof JsonFormat]
 export const RefusalKind = { refused: "refused", unavailable: "unavailable" } as const
 export type RefusalKind = (typeof RefusalKind)[keyof typeof RefusalKind]
 
-/**
- * Why a call failed, by a stable code and never by its message: what `defineErrors` words, retries and re-authenticates
- * by.
- */
 export const ErrorReason = {
   network: "network",
   timeout: "timeout",
@@ -261,7 +255,6 @@ export const ErrorReason = {
 } as const
 export type ErrorReason = (typeof ErrorReason)[keyof typeof ErrorReason]
 
-/** Where a person learns how a call went: a toast, next to what they used, a dialog, or nowhere. */
 export const Feedback = { toast: "toast", inline: "inline", dialog: "dialog", silent: "silent" } as const
 export type Feedback = (typeof Feedback)[keyof typeof Feedback]
 
@@ -276,9 +269,8 @@ export type Operation = (typeof Operation)[keyof typeof Operation]
 export const Idempotency = { none: "none", idempotent: "idempotent", key: "key" } as const
 export type Idempotency = (typeof Idempotency)[keyof typeof Idempotency]
 
-/** Where an action's last run is: not run yet, running, done or failed. */
 export const ActionStatus = { idle: "idle", pending: "pending", success: "success", error: "error" } as const
 export type ActionStatus = (typeof ActionStatus)[keyof typeof ActionStatus]
-/** What a background reload does with rows the list didn't show: hold them behind a "N new rows" banner, or show them. */
+/** `hold` keeps rows a background reload found behind a "N new rows" banner; `show` puts them in at once. */
 export const NewRows = { hold: "hold", show: "show" } as const
 export type NewRows = (typeof NewRows)[keyof typeof NewRows]

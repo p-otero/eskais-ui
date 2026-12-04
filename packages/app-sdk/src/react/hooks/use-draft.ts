@@ -7,10 +7,7 @@ import type { Dialogs } from "../../dialogs/dialogs.ts"
 import { defineDraft, DraftStatus, type Draft, type DraftOptions, type DraftSnapshot } from "../../draft/draft.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
-/**
- * The question before unsaved changes are lost, through `useDialogs` in the `DataLayer`'s words: true leaves. Without
- * a dialog host it asks the browser's `confirm` with the same words.
- */
+/** Resolves true to leave. Asks through `useDialogs`, or the browser's `confirm` without a dialog host. */
 export function leaveConfirm(dialogs: Dialogs, labels: DataLabels): () => Promise<boolean> {
   return () =>
     dialogs
@@ -24,8 +21,8 @@ export function leaveConfirm(dialogs: Dialogs, labels: DataLabels): () => Promis
 }
 
 /**
- * A draft for a form: it loads what a previous visit kept, guards the tab (and, with `guard`, in-app navigation
- * through the `DataLayer`'s router with its confirm dialog) and saves at once on each `flushOn` event.
+ * Loads what a previous visit stored, guards the tab (and, with `guard`, in-app navigation through the `DataLayer`'s
+ * router) and saves at once on each `flushOn` event.
  */
 export function useDraft<V>(options: DraftOptions | undefined): {
   draft: Draft<V> | undefined

@@ -6,9 +6,8 @@ import type { DialogAnswer, DialogEntry, Dialogs } from "../../dialogs/dialogs.t
 import { useDataLayer } from "../data-layer.tsx"
 
 /**
- * Promise-based dialogs in the `DataLayer`'s language: `await dialogs.confirm({ title, destructive: true })` is true
- * when confirmed and false when cancelled or dismissed with Escape, `prompt` gives the text or `null`, `alert` waits
- * for OK. One shows at a time; the rest wait in order. An `NavDialogs` (from the blocks) draws them.
+ * `confirm` resolves false on Cancel and Escape, `prompt` resolves `null` when dismissed, and `alert` once dismissed.
+ * One shows at a time; the rest wait in order.
  */
 export function useDialogs(): Dialogs {
   const { dialogs } = useDataLayer()
@@ -21,7 +20,7 @@ export type DialogHost = {
   settle(id: number, answer: DialogAnswer): void
 }
 
-/** For the component that draws `useDialogs`' dialogs: it attaches while mounted. */
+/** Attaches while mounted; only the first host attached under the `DataLayer` draws. */
 export function useDialogHost(): DialogHost {
   const { dialogs } = useDataLayer()
   const [token] = useState(() => ({}))

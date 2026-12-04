@@ -9,17 +9,13 @@ import { useDataLayer } from "../data-layer.tsx"
 export type UseUploadOptions<Ref> = {
   /** How many files the field already holds, toward `maxFiles`. */
   existing?: number
-  /** Runs when a file is stored, with its reference: put it in the form. */
+  /** Runs once a file is stored, with its reference. */
   onDone?: (item: UploadItem<Ref>) => void
 }
 
 export type UploadState<Ref> = UploadSnapshot<Ref> & Omit<UploadQueue<Ref>, "getSnapshot" | "subscribe" | "configure">
 
-/**
- * A `defineUpload` queue for a component: the files, their progress and the references sent, with `add`, `cancel`,
- * `retry` and `remove`. Failures read in the `DataLayer`'s language and go through its `errors` policy; the session's
- * token reaches the transport. Leaving the page cancels what's still being sent.
- */
+/** Failures go through the `DataLayer`'s `errors` policy; unmounting cancels what's still being sent. */
 export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Ref> = {}): UploadState<Ref> {
   const { errors, session, i18n, labels, locale } = useDataLayer()
   const [queue] = useState(() => upload.queue())

@@ -7,7 +7,6 @@ import type { RouterAdapter } from "../navigation/router.ts"
 import { onSessionEnd } from "../session/session-end.ts"
 import type { Session } from "../session/session.ts"
 
-/** Where a draft's latest values are: not changed since the last save, changed, being saved, saved, or not saved. */
 export const DraftStatus = { idle: "idle", dirty: "dirty", saving: "saving", saved: "saved", error: "error" } as const
 export type DraftStatus = (typeof DraftStatus)[keyof typeof DraftStatus]
 
@@ -25,19 +24,17 @@ export type FlushOn = (typeof FlushOn)[keyof typeof FlushOn]
 
 export type DraftOptions = {
   key: string | (() => string)
-  /** `DraftPersist.memory` (default) keeps it for this page's life; `local` in this browser; or a store of yours. */
+  /** Default `DraftPersist.memory`, for this page's life. */
   persist?: DraftPersist | PreferencesStore
-  /** How long a stored draft stays offered, in ms. Default a week. */
+  /** In ms. Default a week. */
   ttl?: number
-  /** Asks before losing changes; resolves to true to leave them. */
+  /** Resolves to true to leave the changes. */
   ask?: () => Promise<boolean>
   /**
-   * Asks before unsaved changes are lost: on closing the tab, and on in-app navigation through the `DataLayer`'s
-   * router, with `useDialogs`' confirm in its words (`ask` replaces it). `false` asks nothing; left out, only the tab
-   * asks, and the router too when there's an `ask`.
+   * `true` asks on closing the tab and on navigation through the `DataLayer`'s router (`useDialogs`' confirm, or
+   * `ask`). `false` asks nothing; left out, only the tab asks, and the router too when there's an `ask`.
    */
   guard?: boolean
-  /** Saves the latest values at once on each of these, instead of waiting for the form's next save. */
   flushOn?: readonly FlushOn[]
 }
 
@@ -47,17 +44,15 @@ export type DraftSnapshot = {
   dirty: boolean
   stored: { savedAt: Date } | undefined
   status: DraftStatus
-  /** Why the last save failed, while `status` is `DraftStatus.error`. */
   error: unknown
 }
 
 type EventSource = Pick<EventTarget, "addEventListener" | "removeEventListener">
 
-/** What `flushOn` listens to. */
 export type DraftSources = {
   router?: RouterAdapter | undefined
   session?: Session | undefined
-  /** The window `back` and `pagehide` listen on: the page's by default. */
+  /** Default the page's window. */
   target?: EventSource | undefined
 }
 
@@ -66,20 +61,20 @@ export type Draft<V> = {
   getSnapshot(): DraftSnapshot
   subscribe(listener: () => void): () => void
   setDirty(dirty: boolean): void
-  /** The latest values, saved on the next `flush` or `flushOn` event. */
+  /** Saved on the next `flush` or `flushOn` event. */
   change(values: V): void
   /**
-   * Saves `values`: one save at a time, and only the latest of those asked meanwhile runs after it. Values equal to
-   * the stored ones aren't saved again. Resolves once the store holds them.
+   * One save at a time; only the latest asked meanwhile runs after it. Values equal to the stored ones aren't saved
+   * again. Resolves once the store holds them.
    */
   save(values: V): Promise<void>
-  /** Saves the latest `change`, when it differs from what's stored. */
+  /** Saves the latest `change` when it differs from what's stored. */
   flush(): Promise<void>
   load(): Promise<StoredDraft<V> | undefined>
   restore(): Allowed | StoredDraft<V>
   discard(): void
   guard(router: RouterAdapter | undefined, ask?: () => Promise<boolean>): () => void
-  /** Listens for `flushOn`'s events; returns the function that stops, which flushes on a route change too. */
+  /** Returns the stop, which flushes too with `FlushOn.routeChange`. */
   watch(sources: DraftSources): () => void
 }
 

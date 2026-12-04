@@ -17,18 +17,13 @@ export type ActionDialogState<R> = Omit<ActionState<R>, "run"> & {
   /** Opens or closes it; closing forgets the error, and a submit still running finishes on its own. */
   setOpen(open: boolean): void
   /**
-   * Runs the action with the dialog's input. A second press while it runs gets the same promise; an error stays in
-   * the dialog (`error`, `errorText`, `error.fields`), and the next submit of the same input keeps its idempotency
-   * key. Resolves `undefined` instead of rejecting, so a form's submit handler needn't catch.
+   * A second press while it runs gets the same promise; the next submit of the same input keeps its idempotency key.
+   * Resolves `undefined` on failure instead of rejecting, leaving the error in `error`.
    */
   submit(input?: unknown): Promise<R | undefined>
 }
 
-/**
- * An action that opens a dialog: its open state, a guarded submit, its error kept inside the dialog rather than in a
- * toast, and the dialog closing when it succeeds. The action's `invalidates` refresh after it succeeds, as `useAction`
- * does.
- */
+/** The error stays in the dialog rather than a toast; on success it closes and the action's `invalidates` refresh. */
 export function useActionDialog<T, I, R>(
   action: Action<T, I, R>,
   options: ActionDialogOptions<R> = {},

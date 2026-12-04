@@ -9,8 +9,7 @@ type Held = { key: QueryKey; fresh: Page<unknown>; count: number }
 type ClientState = {
   held: Map<string, Held>
   listeners: Set<() => void>
-  /** When this browser last changed each resource, by key: a reload after it shows its rows at once. */
-  changed: Map<string, number>
+  ownChangeAt: Map<string, number>
 }
 
 const states = new WeakMap<QueryClient, ClientState>()
@@ -18,7 +17,7 @@ const states = new WeakMap<QueryClient, ClientState>()
 function stateOf(client: QueryClient): ClientState {
   const known = states.get(client)
   if (known) return known
-  const state: ClientState = { held: new Map(), listeners: new Set(), changed: new Map() }
+  const state: ClientState = { held: new Map(), listeners: new Set(), ownChangeAt: new Map() }
   states.set(client, state)
   return state
 }
@@ -31,17 +30,16 @@ function forget(state: ClientState, hash: string) {
   if (state.held.delete(hash)) notify(state)
 }
 
-/** This browser changed the resource: its next reloads are its own doing and show every row at once. */
+/** The resource's next reloads show every row at once, as this browser's own change. */
 export function markOwnChange(client: QueryClient, resource: string) {
-  stateOf(client).changed.set(resource, Date.now())
+  stateOf(client).ownChangeAt.set(resource, Date.now())
 }
 
 type HeldResource<T, Id> = { readonly key: string; idOf(row: T): Id; idKey(id: Id): string }
 
 /**
- * Reads a page for a query that may already be on screen. A reload of a shown page (focus, reconnect, a poll, a
- * remount) keeps its rows in place with their new values and holds rows it didn't show for `applyNewRows`; a first
- * read, a reload after this browser's own change and `NewRows.show` take the page as read.
+ * A reload of a shown page keeps its rows in place with their new values and holds new rows for `applyNewRows`; a
+ * first read, a reload after this browser's own change and `NewRows.show` take the page as read.
  */
 export async function heldRead<T, Id>(
   client: QueryClient,
@@ -55,7 +53,7 @@ export async function heldRead<T, Id>(
   const hash = hashKey(queryKey)
   const shown = client.getQueryData<Page<T>>(queryKey)
   const updatedAt = client.getQueryState(queryKey)?.dataUpdatedAt ?? 0
-  const ownChange = state.changed.get(resource.key) ?? Number.NEGATIVE_INFINITY
+  const ownChange = state.ownChangeAt.get(resource.key) ?? Number.NEGATIVE_INFINITY
   if (newRows === NewRows.show || shown === undefined || !Array.isArray(shown.items) || ownChange >= updatedAt) {
     forget(state, hash)
     return fresh
@@ -71,12 +69,11 @@ export async function heldRead<T, Id>(
   return held.page
 }
 
-/** How many new rows a reload held back for the query. */
 export function newRowsOf(client: QueryClient, queryKey: QueryKey): number {
   return stateOf(client).held.get(hashKey(queryKey))?.count ?? 0
 }
 
-/** Shows the rows held back for the query: the page as the reload read it. */
+/** `false` when nothing was held back. */
 export function applyNewRows(client: QueryClient, queryKey: QueryKey): boolean {
   const state = stateOf(client)
   const hash = hashKey(queryKey)

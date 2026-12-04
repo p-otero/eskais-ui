@@ -9,7 +9,6 @@ export function isAbortFailure(error: unknown): boolean {
   return toServiceError(error).kind === ServiceErrorKind.aborted
 }
 
-/** Waits `ms`, or rejects with an `aborted` `ServiceFailure` as soon as `signal` aborts. */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted === true) {
@@ -34,7 +33,6 @@ export function isPageHidden(): boolean {
   return pageDocument()?.visibilityState === "hidden"
 }
 
-/** Resolves once the tab shows (at once when it already does, or there's no document), or rejects when aborted. */
 export function whenVisible(signal?: AbortSignal): Promise<void> {
   const page = pageDocument()
   if (!page || !isPageHidden()) return Promise.resolve()
@@ -61,13 +59,11 @@ export function whenVisible(signal?: AbortSignal): Promise<void> {
   })
 }
 
-/** Exponential from `base` with jitter, at most `max`: the wait before retry `attempt` (0 first). */
 export function backoffDelay(attempt: number, base = 1000, max = 30_000): number {
   const ceiling = Math.min(base * 2 ** attempt, max)
   return ceiling / 2 + Math.random() * (ceiling / 2)
 }
 
-/** Listens on `window` when there is one; returns the removal. */
 export function onWindow<Name extends keyof WindowEventMap>(
   name: Name,
   listener: (event: WindowEventMap[Name]) => void,
@@ -77,7 +73,6 @@ export function onWindow<Name extends keyof WindowEventMap>(
   return () => window.removeEventListener(name, listener)
 }
 
-/** Settles as `promise` does, or rejects with an `aborted` `ServiceFailure` as soon as `signal` aborts. */
 export function untilAborted<Value>(promise: Promise<Value>, signal: AbortSignal): Promise<Value> {
   return new Promise<Value>((resolve, reject) => {
     if (signal.aborted) {

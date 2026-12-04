@@ -1,51 +1,45 @@
 import { isNumber, isString } from "../core/guards.ts"
 import type { Locale } from "./locale.ts"
 
-/** How much a date shows: Intl's `dateStyle` and `timeStyle` values. */
 export const DateLength = { short: "short", medium: "medium", long: "long", full: "full" } as const
 export type DateLength = (typeof DateLength)[keyof typeof DateLength]
 
-/** How a list joins: "a, b and c", "a, b or c", or "a, b, c" for units. */
 export const ListJoin = { and: "conjunction", or: "disjunction", unit: "unit" } as const
 export type ListJoin = (typeof ListJoin)[keyof typeof ListJoin]
 
-/** Whether a relative time may use words: `auto` says "yesterday" and "now", `always` says "1 day ago". */
+/** `auto` says "yesterday" and "now", `always` says "1 day ago". */
 export const RelativeNumeric = { auto: "auto", always: "always" } as const
 export type RelativeNumeric = (typeof RelativeNumeric)[keyof typeof RelativeNumeric]
 
 export type FormatOptions = {
-  /**
-   * The IANA zone dates and times show in, like `Europe/Madrid`. Default the locale's, else `UTC`: never the
-   * runtime's, which differs between the server and the browser.
-   */
+  /** IANA zone. Default the locale's, else `UTC`, never the runtime's. */
   timeZone?: string
-  /** The ISO 4217 code `currency` uses when it's given none, like `EUR`. */
+  /** The ISO 4217 code `currency` uses when given none. */
   currency?: string
 }
 
 export type DateInput = Date | number | string
 
 export type RelativeOptions = {
-  /** What "now" is, in ms since the epoch or as a date. Default `Date.now()`. */
+  /** Default `Date.now()`. */
   now?: DateInput
   /** Default `RelativeNumeric.auto`. */
   numeric?: RelativeNumeric
 }
 
-/** Formats values in one language and time zone, the same on the server and in the browser. */
 export type Formatter = {
   readonly locale: string
   readonly timeZone: string
   date(value: DateInput, length?: DateLength): string
   time(value: DateInput, length?: DateLength): string
   dateTime(value: DateInput, length?: DateLength): string
-  /** "3 minutes ago", "in 2 days", "yesterday": the largest unit that fits. */
+  /** In the largest unit that fits. */
   relative(value: DateInput, options?: RelativeOptions): string
   number(value: number, options?: Intl.NumberFormatOptions): string
   currency(value: number, currency?: string, options?: Intl.NumberFormatOptions): string
   /** `0.42` as "42%". */
   percent(value: number, fractionDigits?: number): string
-  /** Bytes in the largest unit under 1000 of it: "1.5 MB", "820 kB". */
+  /** In the largest decimal unit under 1000 of it: "1.5 MB". */
   fileSize(bytes: number): string
   list(items: readonly string[], join?: ListJoin): string
 }
@@ -98,10 +92,7 @@ function json(options: object) {
   return JSON.stringify(options)
 }
 
-/**
- * A formatter for `locale` (a BCP 47 code or a `Locale`, whose `timeZone` it takes): dates, times, relative times,
- * numbers, currencies, percents, file sizes and lists, on `Intl`. Formats are cached, so making one is cheap.
- */
+/** Takes a `Locale`'s `timeZone`. Prints the same on the server and in the browser. */
 export function format(locale: string | Locale, options: FormatOptions = {}): Formatter {
   const code = isString(locale) ? locale : locale.code
   const timeZone = options.timeZone ?? (isString(locale) ? undefined : locale.timeZone) ?? defaultZone

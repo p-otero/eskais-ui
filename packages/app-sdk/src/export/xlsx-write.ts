@@ -113,7 +113,6 @@ function worksheet<T>(rows: readonly T[], columns: readonly SheetColumn<T>[]) {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols === "" ? "" : `<cols>${cols}</cols>`}<sheetData>${header}${body.join("")}</sheetData>${columns.length === 0 ? "" : `<autoFilter ref="A1:${last}"/>`}</worksheet>`
 }
 
-/** Rows as the bytes of a one-sheet `.xlsx` workbook; a `Date` is written as its wall-clock time here. */
 export async function writeXlsx<T>(
   rows: readonly T[],
   columns: readonly SheetColumn<T>[],

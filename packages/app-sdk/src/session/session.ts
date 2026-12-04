@@ -4,10 +4,6 @@ import type { Refusal } from "../core/refusal.ts"
 
 export type PermissionSubject = { resource: string; row?: unknown }
 
-/**
- * Who is asking and what they may do. It only reads: signing in or out and refreshing tokens stay in the auth
- * library. `can` is the one place permissions live; tables, forms, actions, navigation and agents ask it.
- */
 export interface Session<User = unknown> {
   user: User | null
   organization?: string | undefined
@@ -47,7 +43,7 @@ export type CaslSessionOptions<User> = {
   user: User | null
   organization?: string
   token?: () => Promise<string | undefined>
-  /** Wraps a row as CASL's `subject(type, row)`; by default the row gets a `__caslSubjectType__`. */
+  /** By default the row gets a `__caslSubjectType__`. */
   subject?: (resource: string, row: unknown) => unknown
 }
 
@@ -56,10 +52,7 @@ function caslSubject(resource: string, row: unknown) {
   return isObject(row) ? { ...row, __caslSubjectType__: resource } : row
 }
 
-/**
- * A session over a CASL ability: `can(action, { resource, row })` asks `ability.can(action, subject(resource, row))`.
- * A rule's `because(...)` reason becomes the refusal's reason.
- */
+/** A rule's `because(...)` reason becomes the refusal's reason. */
 export function fromCasl<User>(ability: CaslAbilityLike, options: CaslSessionOptions<User>): Session<User> {
   const subjectOf = options.subject ?? caslSubject
   return {

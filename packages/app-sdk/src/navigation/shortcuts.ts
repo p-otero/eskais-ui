@@ -1,24 +1,23 @@
 import { isRecord, isString } from "../core/guards.ts"
 
-/** A registered shortcut: who owns it (`customers`, `customers.block`), where it runs and what it's called. */
 export type ShortcutEntry = {
   keys: string
   id: string
   label?: string | undefined
-  /** The screen or region it runs in; none runs everywhere. */
+  /** Without one it runs everywhere. */
   scope?: string | undefined
 }
 
 export type ShortcutConflict = {
   keys: string
   scope: string | undefined
-  /** The owners whose shortcuts collide, in registration order. */
+  /** In registration order. */
   ids: readonly string[]
 }
 
 const modifierOrder = ["mod", "ctrl", "meta", "alt", "shift"]
 
-/** The keys in one spelling: lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
+/** Lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
 export function normalizeShortcut(keys: string): string {
   return keys
     .trim()
@@ -46,8 +45,8 @@ function collides(a: string, b: string) {
 }
 
 /**
- * Shortcuts that collide where they can both run: the same keys, or a key that starts another's sequence (`g`
- * against `g c`), in the same scope or with one of them global. One owner registering twice is no conflict.
+ * The same keys, or a key that starts another's sequence (`g` against `g c`), in the same scope or with one of them
+ * global. One owner registering twice is no conflict.
  */
 export function shortcutConflicts(entries: readonly ShortcutEntry[]): ShortcutConflict[] {
   const conflicts: ShortcutConflict[] = []
@@ -69,13 +68,11 @@ export function shortcutConflicts(entries: readonly ShortcutEntry[]): ShortcutCo
 }
 
 export type ShortcutRegistry = {
-  /** Registers while the owner is mounted; returns the cleanup. */
   add(entry: ShortcutEntry): () => void
   entries(): readonly ShortcutEntry[]
   conflicts(): ShortcutConflict[]
 }
 
-/** Tracks the shortcuts registered now and reports a new one that collides with one already there. */
 export function createShortcutRegistry(
   options: { onConflict?: (conflict: ShortcutConflict) => void } = {},
 ): ShortcutRegistry {
@@ -105,14 +102,14 @@ function inProduction() {
     : false
 }
 
-/** A warning for the developer, in the console, outside production builds. */
+/** Silent in production builds. */
 export function warnInDevelopment(message: string) {
   if (inProduction()) return
   // oxlint-disable-next-line no-console -- Spec: conflicts and slow reads are reported to the developer in the console
   console.warn(message)
 }
 
-/** Says which owners collide, in the console, outside production builds. */
+/** Silent in production builds. */
 export function warnShortcutConflict(conflict: ShortcutConflict) {
   const where = conflict.scope === undefined ? "" : ` in ${conflict.scope}`
   warnInDevelopment(
@@ -120,5 +117,5 @@ export function warnShortcutConflict(conflict: ShortcutConflict) {
   )
 }
 
-/** The app's registered shortcuts: `NavShell`, `NavCommand` and the resource blocks add theirs here. */
+/** `NavShell`, `NavCommand` and the resource blocks register here. */
 export const appShortcuts: ShortcutRegistry = createShortcutRegistry({ onConflict: warnShortcutConflict })

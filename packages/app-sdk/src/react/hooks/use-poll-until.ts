@@ -11,22 +11,21 @@ import { useDataLayer } from "../data-layer.tsx"
 import { useErrorText } from "./use-action.ts"
 
 export type UsePollOptions = Omit<PollOptions, "signal"> & {
-  /** Polls only while true; true by default. */
+  /** Default true. */
   enabled?: boolean | undefined
-  /** What it polls for (a payment's id): a new key starts again. */
+  /** A new key starts again. */
   key?: string | number | undefined
 }
 
 export type PollState<T> = {
   status: PollStatus
-  /** The last read. */
   data: T | undefined
   error: AppError | undefined
   /** The error as a person reads it: the catalog's `work.pollTimedOut` when it gave up, its reason's text otherwise. */
   errorText: string | undefined
   /** Reads so far. */
   attempts: number
-  /** Stops polling: the status becomes `cancelled`. */
+  /** The status becomes `cancelled`. */
   cancel(): void
   /** Polls again from the first read. */
   restart(): void
@@ -37,10 +36,9 @@ type Snapshot<T> = { status: PollStatus; data: T | undefined; error: AppError | 
 const idle = { status: PollStatus.idle, data: undefined, error: undefined, attempts: 0 }
 
 /**
- * Reads until `isDone` says the result is final, through the `DataLayer`'s error policy (transient failures retry):
- * verifying a payment after a redirect while its webhook hasn't landed, waiting for a file to be processed. Waits
- * grow by `backoff`, reading pauses while the tab is hidden (`paused`), and `timeout` gives up with a worded error.
- * The first read waits a tick, so StrictMode's second mount doesn't read twice.
+ * Transient failures retry through the `DataLayer`'s error policy, reading pauses while the tab is hidden (`paused`),
+ * and `timeout` gives up after a last read with `work.pollTimedOut`. The first read waits a tick, so StrictMode's
+ * second mount doesn't read twice.
  */
 export function usePollUntil<T>(
   read: (context: CallContext) => Promise<T>,

@@ -7,7 +7,7 @@ type Ticker = { listeners: Set<() => void>; timer: ReturnType<typeof setTimeout>
 
 const tickers = new Map<Granularity, Ticker>()
 
-/** The current time, floored to `granularity`: the same number until the next second or minute begins. */
+/** Floored to `granularity`: the same number until the next second or minute begins. */
 export function nowOf(granularity: Granularity): number {
   const period = periods[granularity]
   return Math.floor(Date.now() / period) * period
@@ -15,8 +15,7 @@ export function nowOf(granularity: Granularity): number {
 
 function schedule(granularity: Granularity, ticker: Ticker) {
   const period = periods[granularity]
-  // Perf: one timer per granularity for the whole page, set to the next boundary each time, so a countdown in each of
-  // 200 rows shares it and none drifts.
+  // Perf: one timer per granularity for the page, set to the next boundary each time: countdowns share it, none drifts.
   ticker.timer = setTimeout(
     () => {
       for (const listener of ticker.listeners) listener()
@@ -27,10 +26,7 @@ function schedule(granularity: Granularity, ticker: Ticker) {
   )
 }
 
-/**
- * Calls `listener` at each boundary of `granularity` while subscribed. Every subscriber of a granularity shares one
- * timer, which stops with the last.
- */
+/** Every subscriber of a granularity shares one timer, which stops with the last. */
 export function subscribeNow(granularity: Granularity, listener: () => void): () => void {
   let ticker = tickers.get(granularity)
   if (!ticker) {
@@ -51,12 +47,11 @@ export function subscribeNow(granularity: Granularity, listener: () => void): ()
   }
 }
 
-/** How many timers the shared clock runs now: one per granularity in use. */
 export function runningTickers(): number {
   return [...tickers.values()].filter((ticker) => ticker.timer !== undefined).length
 }
 
-/** When a time is given as a `Date`, an epoch in ms or an ISO string, its epoch; `undefined` otherwise. */
+/** `undefined` for anything but a `Date`, an epoch in ms or a parsable ISO string. */
 export function epochOf(value: number | Date | string | undefined | null): number | undefined {
   if (value === undefined || value === null) return undefined
   const time = value instanceof Date ? value.getTime() : isString(value) ? Date.parse(value) : value
@@ -64,9 +59,9 @@ export function epochOf(value: number | Date | string | undefined | null): numbe
 }
 
 export type Cooldown = {
-  /** Whether it may run now. Before the clock is known (a server render, hydration) only when nothing waits. */
+  /** Before the clock is known (a server render, hydration), only when nothing waits. */
   ready: boolean
-  /** How long until it may, in ms: 0 when ready, `undefined` before the clock is known. */
+  /** In ms: 0 when ready, `undefined` before the clock is known. */
   remainingMs: number | undefined
 }
 

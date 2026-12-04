@@ -1,10 +1,8 @@
 import { ValueType } from "../core/constants.ts"
 import { FileReadError } from "./bytes.ts"
 
-/** A file inside a zip archive: its path and its bytes, uncompressed. */
 export type ZipEntry = { name: string; data: Bytes }
 
-/** Bytes over a plain `ArrayBuffer`, what the platform's streams and `Blob` take. */
 export type Bytes = Uint8Array<ArrayBuffer>
 
 const ZipMethod = { stored: 0, deflate: 8 } as const
@@ -46,8 +44,7 @@ async function piped(bytes: Bytes, transform: CompressionStream | DecompressionS
   const chunks: Bytes[] = []
   const reader = source.pipeThrough(transform).getReader()
   for (;;) {
-    // Perf: a stream gives its chunks one after another; there's nothing to read in parallel.
-    // oxlint-disable-next-line no-await-in-loop -- each chunk waits for the one before, by design
+    // oxlint-disable-next-line no-await-in-loop -- a stream gives its chunks one after another
     const { done, value } = await reader.read()
     if (done) break
     chunks.push(value)
@@ -81,10 +78,7 @@ function findEnd(view: DataView) {
   throw new FileReadError("it isn't a zip file")
 }
 
-/**
- * The files of a zip archive, by path, with their bytes uncompressed: stored or deflated entries, read with the
- * platform's `DecompressionStream`. `wanted` picks which ones to inflate. ZIP64 and encrypted archives are refused.
- */
+// Spec: stored and deflated entries only; ZIP64 and encrypted archives are refused.
 export async function readZip(input: Bytes, wanted: (name: string) => boolean = () => true) {
   const view = new DataView(input.buffer, input.byteOffset, input.byteLength)
   if (input.byteLength < endSize) throw new FileReadError("it isn't a zip file")
@@ -126,10 +120,6 @@ export async function readZip(input: Bytes, wanted: (name: string) => boolean = 
   return new Map(entries)
 }
 
-/**
- * A zip archive of `entries`, deflated with the platform's `CompressionStream` where it has one and stored
- * otherwise; names are UTF-8.
- */
 export async function writeZip(entries: readonly ZipEntry[]): Promise<Bytes> {
   const encoder = new TextEncoder()
   const deflate = canDeflate()

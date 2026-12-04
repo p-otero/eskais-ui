@@ -2,7 +2,7 @@ import { ValueType } from "../core/constants.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { normalizeShortcut } from "./shortcuts.ts"
 
-/** How long the second key of a sequence (`g o`) may wait for, in ms. */
+/** In ms. */
 export const sequenceTimeout = 1200
 
 const Modifier = { mod: "mod", ctrl: "ctrl", meta: "meta", alt: "alt", shift: "shift" } as const
@@ -33,7 +33,6 @@ const textInputTypes = new Set([
   "week",
 ])
 
-/** Whether this browser runs on Apple's platforms, where `mod` is ⌘ rather than Ctrl. Read at the key press. */
 export function isApplePlatform(): boolean {
   if (typeof navigator === ValueType.undefined) return false
   const data: unknown = Reflect.get(navigator, "userAgentData")
@@ -41,7 +40,6 @@ export function isApplePlatform(): boolean {
   return /mac|iphone|ipad|ipod/iu.test(platform)
 }
 
-/** Whether keys typed at `target` are text: a text field, a textarea, a select or anything contenteditable. */
 export function isTypingTarget(target: EventTarget | null): boolean {
   if (typeof Element === ValueType.undefined || !(target instanceof Element)) return false
   if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true
@@ -58,12 +56,10 @@ function parseStep(step: string): Step {
   return { key: keyNames.get(raw) ?? raw, modifiers: new Set(parts.slice(0, -1)) }
 }
 
-/** The steps of `keys`, normalized: `"g o"` is two, `"mod+k"` one. */
 export function stepsOf(keys: string): readonly string[] {
   return normalizeShortcut(keys).split(" ")
 }
 
-/** Whether a step holds ⌘, Ctrl or ⌥, so it runs even while someone types in a field. */
 export function hasCommandModifier(step: string): boolean {
   const { modifiers } = parseStep(step)
   return [Modifier.mod, Modifier.ctrl, Modifier.meta, Modifier.alt].some((modifier) => modifiers.has(modifier))
@@ -72,8 +68,8 @@ export function hasCommandModifier(step: string): boolean {
 const isSymbol = (key: string) => /^[^\p{L}\s]$/u.test(key)
 
 /**
- * Whether `event` presses `step`: `mod` is ⌘ on Apple's platforms and Ctrl elsewhere, letters ignore case, and a
- * symbol or digit (`?`, `1`) matches with whichever Shift or ⌥ the layout needs to type it.
+ * `mod` is ⌘ on Apple's platforms and Ctrl elsewhere, letters ignore case, and a symbol or digit matches with
+ * whichever Shift or ⌥ the layout needs to type it.
  */
 export function matchesStep(step: string, event: KeyboardEvent, apple = isApplePlatform()): boolean {
   const { key, modifiers } = parseStep(step)
@@ -89,9 +85,8 @@ export function matchesStep(step: string, event: KeyboardEvent, apple = isAppleP
 export type KeyBinding = { keys: string; run: (event: KeyboardEvent) => void }
 
 /**
- * A keydown handler for `bindings`: one key, a modifier chord (`mod+k`) or a sequence (`g o`, its keys within
- * `sequenceTimeout`). Plain keys never fire while someone types in a field or composes with an IME. Returns whether
- * it ran one, and prevents the browser's default then.
+ * A sequence's keys must come within `sequenceTimeout`. Plain keys never fire while someone types in a field or
+ * composes with an IME. Returns whether it ran one, and then prevents the browser's default.
  */
 export function keyHandler(
   bindings: () => readonly KeyBinding[],

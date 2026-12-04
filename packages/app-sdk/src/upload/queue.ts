@@ -8,7 +8,6 @@ import type { Locale } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
 import type { Upload, UploadCheck, UploadIssue } from "./upload.ts"
 
-/** One file of a queue: where it is (`JobState`), how much of it has gone, and what it became or why it failed. */
 export type UploadItem<Ref> = {
   readonly id: string
   readonly name: string
@@ -22,51 +21,46 @@ export type UploadItem<Ref> = {
   readonly attempts: number
   readonly ref?: Ref
   readonly error?: AppError
-  /** What a person reads about the failure, in the queue's language. */
+  /** In the queue's language. */
   readonly message?: string
 }
 
 export type UploadSnapshot<Ref> = {
   readonly items: readonly UploadItem<Ref>[]
-  /** The files the last `add` left out, and why. */
+  /** From the last `add`. */
   readonly rejected: readonly UploadIssue[]
-  /** Whether a file is waiting or being sent. */
   readonly busy: boolean
-  /** The references of the files sent, in the order they were added. */
+  /** In the order the files were added. */
   readonly refs: readonly Ref[]
 }
 
 export type UploadQueueOptions<Ref> = {
-  /** The app's `defineErrors`: classifies failures and words them; the upload's `retry` still decides the tries. */
+  /** Classifies and words failures; the upload's `retry` still decides the tries. */
   errors?: Errors
   session?: Session
   locale?: Locale
-  /** The `DataLayer`'s labels, for the issues and errors; from `locale`, or English, by default. */
+  /** From `locale`, or English, by default. */
   labels?: DataLabels
   /** The BCP 47 code sizes format with. */
   code?: string
-  /** How many files the field already holds, toward `maxFiles`. */
+  /** Counts toward `maxFiles`. */
   existing?: () => number
-  /** Runs when a file is stored, with its reference. */
   onDone?: (item: UploadItem<Ref>) => void
 }
 
 export type UploadQueue<Ref> = {
   getSnapshot(): UploadSnapshot<Ref>
   subscribe(listener: () => void): () => void
-  /** Checks the files and queues the ones that pass; sending starts at once. */
+  /** Sending starts at once. */
   add(files: readonly File[]): UploadCheck
-  /** Stops a file that's waiting or being sent. */
   cancel(id: string): Allowed
-  /** Sends a failed or cancelled file again, with the same idempotency key. */
+  /** With the same idempotency key. */
   retry(id: string): Allowed
-  /** Takes a file out of the queue, cancelling it first when it's being sent. */
+  /** Cancels it first when it's being sent. */
   remove(id: string): Allowed
-  /** Cancels everything and empties the queue. */
   clear(): void
   /** Resolves once nothing is waiting or being sent. */
   idle(): Promise<UploadSnapshot<Ref>>
-  /** Updates the session, locale and labels a provider gives later. */
   configure(options: UploadQueueOptions<Ref>): void
 }
 
@@ -82,7 +76,7 @@ const active = new Set<JobState>([JobState.queued, JobState.running])
 
 let sequence = 0
 
-/** A queue for an upload's files: `concurrency` at a time, each with progress, cancel and retry with backoff. */
+/** Sends `concurrency` files at a time, each retried with backoff. */
 export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOptions<Ref> = {}): UploadQueue<Ref> {
   let options = given
   let entries: Entry<Ref>[] = []

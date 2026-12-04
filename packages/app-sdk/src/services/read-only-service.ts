@@ -10,7 +10,6 @@ import type {
 } from "../core/contracts.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 
-/** The reading half of a service: what a third-party API, a report or a log usually offers. */
 export type ReadService<T, Id = string, F = Record<string, unknown>> = {
   capabilities: ResourceCapabilities
   list(query: Query<F>, context: CallContext): Promise<Page<T>>
@@ -28,9 +27,8 @@ function refused(operation: string): Promise<never> {
 }
 
 /**
- * A service that only reads. Its resource refuses `create`, `update`, `remove`, `restore` and `import` with the reason
- * (`capabilities.readOnly`): their buttons don't show and an agent's step fails saying so. A write that reaches the
- * service anyway (app code) throws a `forbidden` `ServiceError`.
+ * Its resource refuses `create`, `update`, `remove`, `restore` and `import` with `capabilities.readOnly`'s reason; a
+ * write that reaches the service anyway throws a `forbidden` `ServiceError`.
  */
 export function readOnlyService<T, Id = string, F = Record<string, unknown>>(
   service: ReadService<T, Id, F>,

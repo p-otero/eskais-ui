@@ -1,17 +1,12 @@
 import { isString } from "../core/guards.ts"
 
-/** A message split at its tags: text, or a tag with what it wraps. */
 export type RichPart = string | { readonly tag: string; readonly children: readonly RichPart[] }
 
 type OpenTag = { tag: string; children: RichPart[]; source: string }
 
 const escaped = (tag: string) => tag.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")
 
-/**
- * Splits a formatted message at the tags it names: `I accept the <link>terms</link>` with `["link"]` reads
- * `["I accept the ", { tag: "link", children: ["terms"] }]`. Any other `<` stays text, and so does a tag left open,
- * so a value inside the message can't add markup.
- */
+/** Only the named tags split; any other `<` and an unclosed tag stay text, so a value can't add markup. */
 export function richParts(text: string, tags: readonly string[]): RichPart[] {
   if (tags.length === 0) return text === "" ? [] : [text]
   const pattern = new RegExp(`<(/?)(${tags.map(escaped).join("|")})>`, "gu")
@@ -42,7 +37,6 @@ export function richParts(text: string, tags: readonly string[]): RichPart[] {
   return root
 }
 
-/** The message without its tags: what a screen reader or an agent reads. */
 export function plainText(parts: readonly RichPart[]): string {
   return parts.map((part) => (isString(part) ? part : plainText(part.children))).join("")
 }

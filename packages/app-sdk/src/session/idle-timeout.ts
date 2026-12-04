@@ -5,38 +5,33 @@ import { sessionHolds, type SessionHolds } from "./holds.ts"
 import { endSession, SessionEndReason } from "./session-end.ts"
 import { tabChannel, type TabChannel } from "./tab-channel.ts"
 
-/** Where an idle timeout is: counting down unseen, warning with a countdown, or ended. */
 export const IdlePhase = { active: "active", warning: "warning", idle: "idle" } as const
 export type IdlePhase = (typeof IdlePhase)[keyof typeof IdlePhase]
 
 const MessageKind = { activity: "activity", idle: "idle" } as const
 
 export type IdleTimeoutOptions = {
-  /** How long without activity before the session ends, in ms. */
+  /** In ms. */
   after: number
-  /** How long the warning shows before that, in ms. Default a minute, never more than `after`. */
+  /** In ms. Default a minute, never more than `after`. */
   warnFor?: number
-  /**
-   * Activity in any of the app's tabs counts in all of them, and one tab timing out ends every tab. Default true; a
-   * string names the channel, for two apps on one origin.
-   */
+  /** Activity and the end are shared between tabs. Default true; a string names the channel. */
   crossTab?: boolean | string
-  /** Signs out, after the `onSessionEnd` listeners (drafts flushing) settle. Runs in every tab that ends. */
+  /** Runs after the `onSessionEnd` listeners settle, in every tab that ends. */
   onIdle?: () => void | Promise<void>
-  /** Default `sessionHolds`, which `useIdleHold` and `timeout.hold` add to. */
+  /** Default `sessionHolds`. */
   holds?: SessionHolds
-  /** The events that count as activity. Default pointer, key, wheel, touch and scroll. */
+  /** Default pointer, key, wheel, touch and scroll. */
   events?: readonly string[]
-  /** For tests: the clock and the channel. */
   now?: () => number
   channel?: TabChannel
 }
 
 export type IdleSnapshot = {
   readonly phase: IdlePhase
-  /** When the session ends, in ms since the epoch and on a whole second, while the warning shows. */
+  /** When the session ends, in ms since the epoch, while the warning shows. */
   readonly deadline: number | undefined
-  /** What holds the session now. While anything does, it never times out. */
+  /** While anything holds it, it never times out. */
   readonly holds: readonly string[]
 }
 
@@ -46,15 +41,14 @@ export type IdleTimeout = {
   subscribe(listener: () => void): () => void
   /** Counts as activity, unless the warning is showing: then only `stay` keeps the session. */
   activity(): void
-  /** Ends the warning and starts counting again, in every tab. Refused once the session has ended. */
+  /** In every tab. Refused once the session has ended. */
   stay(): Allowed
-  /** Ends the session now (the warning's "Sign out"), as running out would. */
+  /** As running out would. */
   end(reason?: SessionEndReason): Promise<void>
-  /** Runs `listener` too when the session ends here, after `onIdle`. Returns the cleanup. */
+  /** Runs after `onIdle`. Returns the cleanup. */
   onIdle(listener: () => void | Promise<void>): () => void
-  /** Holds the session under `name` until the release runs: `const release = timeout.hold("upload")`. */
   hold(name: string): () => void
-  /** Listens for activity and the other tabs, and starts the clock. Returns the cleanup; browser only. */
+  /** Browser only. Returns the cleanup. */
   attach(target?: EventTarget): () => void
 }
 
@@ -64,17 +58,11 @@ const defaultWarning = 60_000
 const channelPrefix = "app-sdk-idle"
 const endReasons = valuesOf(SessionEndReason)
 
-const onWholeSecond = (time: number) => Math.ceil(time / 1000) * 1000
-
 function channelName(crossTab: IdleTimeoutOptions["crossTab"]) {
   return isString(crossTab) ? `${channelPrefix}:${crossTab}` : channelPrefix
 }
 
-/**
- * The session's idle timeout: one timer for the next change (the warning, then the end) rather than a tick, a
- * warning phase before the end, activity shared between tabs, and named holds. Ending calls `endSession("idle")`, so
- * drafts flush, then `onIdle`.
- */
+/** Ending awaits `endSession("idle")`, then `onIdle`. */
 export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
   const now = options.now ?? Date.now
   const holds = options.holds ?? sessionHolds
@@ -138,7 +126,7 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
       wakeAt(at + keepAliveEvery)
       return
     }
-    const idleAt = onWholeSecond(lastActive + after)
+    const idleAt = lastActive + after
     const warnAt = idleAt - warnFor
     if (at >= idleAt) {
       void finish(SessionEndReason.idle, true)

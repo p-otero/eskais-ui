@@ -6,7 +6,6 @@ import type { XlsxBook } from "./xlsx-read.ts"
 
 export type { XlsxBook }
 
-/** A file read for an import: its format, the table of the chosen sheet, and every sheet's name (none for CSV). */
 export type ImportFile = {
   format: FileFormat
   table: CsvTable
@@ -15,13 +14,13 @@ export type ImportFile = {
 }
 
 export type ReadFileOptions = {
-  /** For a workbook, the sheet by name or position; the first by default. */
+  /** The first sheet by default. */
   sheet?: string | number
 }
 
 const xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
-/** A file's format from its name, its type and, for a file without either, its first bytes. */
+/** `undefined` when neither the name nor the type says. */
 export function fileFormatOf(file: { name?: string; type?: string }): FileFormat | undefined {
   const name = file.name?.toLowerCase() ?? ""
   if (name.endsWith(".xlsx") || file.type === xlsxType) return FileFormat.xlsx
@@ -36,8 +35,8 @@ export function fileFormatOf(file: { name?: string; type?: string }): FileFormat
 }
 
 /**
- * Reads an `.xlsx` workbook's bytes. The reader loads on the first call (`import()`), so an app that only reads CSV
- * never downloads it.
+ * Cells come as text, as a CSV's would; dates as `2026-03-05` or an ISO instant. The reader loads on the first call.
+ * Rejects with a `FileReadError`.
  */
 export async function readXlsx(input: Uint8Array<ArrayBuffer> | ArrayBuffer | Blob): Promise<XlsxBook> {
   const bytes = ArrayBuffer.isView(input)
@@ -49,7 +48,7 @@ export async function readXlsx(input: Uint8Array<ArrayBuffer> | ArrayBuffer | Bl
   return reader.readXlsx(bytes)
 }
 
-/** Reads a CSV or `.xlsx` file into a table; rejects when the file isn't what its name says or is damaged. */
+/** Rejects with a `FileReadError` when the file is damaged or isn't what its name says. */
 export async function readImportFile(
   file: Blob & { name?: string },
   options: ReadFileOptions = {},

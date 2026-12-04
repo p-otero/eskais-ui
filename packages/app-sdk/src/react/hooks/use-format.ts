@@ -8,10 +8,8 @@ import { useDataLayer } from "../data-layer.tsx"
 import { useNow } from "./use-now.ts"
 
 /**
- * `format` in the `DataLayer`'s language and time zone: `fmt.currency(total, "EUR")`, `fmt.relative(placedAt)`. The
- * server and the browser print the same text: until the page has hydrated a relative time prints the date instead,
- * unless given `now`. After that the component renders again once a minute, on the shared clock, so relative times
- * stay current.
+ * Until the page has hydrated, a relative time prints the date instead, unless given `now`, so server and browser
+ * agree. After that the component renders again once a minute, on the shared clock.
  */
 export function useFormat(options: FormatOptions = {}): Formatter {
   const layer = useDataLayer()

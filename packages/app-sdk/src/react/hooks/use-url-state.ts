@@ -9,7 +9,7 @@ import type { StandardSchema } from "../../resource/schema.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
 export type UseUrlStateOptions = UrlStateOptions & {
-  /** Adds a history entry for each change, so Back undoes it. Default false: a filter replaces the entry. */
+  /** Adds a history entry per change, so Back undoes it. Default false: a change replaces the entry. */
   push?: boolean
 }
 
@@ -22,9 +22,8 @@ function routerOf(router: RouterAdapter | undefined): RouterAdapter {
 }
 
 /**
- * Typed URL state for filters and tabs outside a resource view: `const [filter, setFilter] = useUrlState(schema)`.
- * It reads the `DataLayer`'s router (hash, TanStack Router or Next.js), so the server render, which reads the same
- * search params, matches. `setFilter({ status })` merges and replaces the history entry.
+ * Reads the `DataLayer`'s router, so a server render of the same search params matches. A set merges into the values
+ * and replaces the history entry unless `push`.
  */
 export function useUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,

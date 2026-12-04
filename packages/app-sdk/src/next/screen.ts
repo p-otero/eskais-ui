@@ -2,15 +2,14 @@ import { ResourceScreen } from "../core/constants.ts"
 import type { Nav } from "../navigation/nav.ts"
 import type { AnyResource } from "../resource/resource.ts"
 
-/** The screen a path shows: one of a resource's four, with the record's id on a detail or edit path. */
 export type NextScreen = {
   resource: AnyResource
   screen: ResourceScreen
-  /** The id as the resource parses it (a number for numeric ids). */
+  /** As the resource parses it: a number for numeric ids. */
   id: unknown
-  /** The path inside the app, without the mount `base`: `/customers/7/edit`. */
+  /** Without the mount `base`. */
   pathname: string
-  /** A record's `hasMany` tab on its path, `orders` in `/customers/7/orders`. */
+  /** The `hasMany` tab segment: `orders` in `/customers/7/orders`. */
   tab?: string
 }
 
@@ -32,10 +31,7 @@ function decoded(segment: string) {
   }
 }
 
-/**
- * The path a catch-all route's params stand for: the first array param (`[[...path]]`, `[[...slug]]`) joined under
- * `prefix`. An empty optional catch-all is no param at all, so the path is the prefix itself.
- */
+/** Joins the first array param under `prefix`; an empty optional catch-all gives `prefix` itself. */
 export function pathOfParams(params: RouteParams, prefix = ""): string {
   const segments = Object.values(params).find(isSegments) ?? []
   const joined = segments.map((segment) => encodeURIComponent(decoded(segment))).join("/")
@@ -50,7 +46,7 @@ export function resourceScreen(resource: AnyResource, pathname: string): NextScr
   return { resource, screen: match.screen, id, pathname, ...(match.tab === undefined ? {} : { tab: match.tab }) }
 }
 
-/** The resource screen of the manifest a path shows, or undefined when no resource of it has that path. */
+/** `undefined` when no resource of the manifest has that path. */
 export function navScreen<Route>(nav: Nav<Route>, pathname: string): NextScreen | undefined {
   for (const resource of nav.resources()) {
     const screen = resourceScreen(resource, pathname)

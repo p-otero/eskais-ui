@@ -21,11 +21,7 @@ function parsed(text: string): unknown {
   }
 }
 
-/**
- * Sends a body with `XMLHttpRequest`, the one browser API that reports upload progress (fetch doesn't). Resolves with
- * a 2xx's status and body (JSON when it parses); rejects with a `ServiceFailure` for any other status or a network
- * error, and with an `AbortError` when `signal` aborts.
- */
+// Spec: fetch doesn't report upload progress; XMLHttpRequest does.
 export function sendWithProgress(request: XhrRequest): Promise<XhrResponse> {
   return new Promise((resolve, reject) => {
     if (request.signal.aborted) {

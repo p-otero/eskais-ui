@@ -16,9 +16,8 @@ function defaultStorage(): StorageLike | undefined {
 }
 
 /**
- * Preferences in this browser's `localStorage`, under `prefix:key`. Reads and writes never throw: a private window
- * or blocked storage reads nothing and forgets the write. Storage is only touched on a read or write, never when the
- * store is made, so a module or a server render can create one.
+ * Under `prefix:key`. Reads and writes never throw: blocked storage reads nothing and forgets the write. Storage is
+ * touched only on a read or write, so a module or a server render can create one.
  */
 export function localPreferences(prefix = "app-sdk", storage?: StorageLike): PreferencesStore {
   const store = () => storage ?? defaultStorage()
@@ -41,10 +40,7 @@ export function localPreferences(prefix = "app-sdk", storage?: StorageLike): Pre
   }
 }
 
-/**
- * Preferences in this tab's `sessionStorage`, under `prefix:key`: they outlive a reload and leave with the tab. Like
- * `localPreferences`, reads and writes never throw, and storage is only touched on a read or a write.
- */
+/** Under `prefix:key`. Like `localPreferences`, never throws and touches storage only on a read or write. */
 export function sessionPreferences(prefix = "app-sdk"): PreferencesStore {
   return localPreferences(prefix, {
     getItem: (key) => globalThis.sessionStorage.getItem(key),

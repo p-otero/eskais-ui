@@ -9,8 +9,8 @@ const unknownTime = () => undefined
 const noSubscription = () => () => {}
 
 /**
- * The time, floored to `granularity`, from one timer per granularity that every component shares: 200 rows with a
- * countdown don't start 200 intervals. `undefined` on the server and while hydrating, so both renders agree.
+ * Floored to `granularity`, from one timer per granularity that every component shares. `undefined` on the server
+ * and while hydrating.
  */
 export function useNow(granularity: Granularity = Granularity.second): number | undefined {
   const subscribe = useCallback((listener: () => void) => subscribeNow(granularity, listener), [granularity])
@@ -20,10 +20,8 @@ export function useNow(granularity: Granularity = Granularity.second): number | 
 const toSecond = (epoch: number | undefined) => (epoch === undefined ? undefined : Math.ceil(epoch / 1000) * 1000)
 
 /**
- * Whether something can run again (a "resend code" button, a rate-limited call) and how long until it can, ticking
- * each second on the shared clock until it's ready, then not at all. Takes an epoch in ms, a `Date` or an ISO
- * string: an error's `retryAt` (from `Retry-After`) or a time the server gave. It counts whole seconds: it's ready at
- * the first second boundary at or after that time, never before.
+ * Ticks each second on the shared clock until ready, then stops. Ready at the first whole second at or after
+ * `nextAvailableAt`.
  */
 export function useCooldown(nextAvailableAt: number | Date | string | undefined): Cooldown {
   const at = toSecond(epochOf(nextAvailableAt))

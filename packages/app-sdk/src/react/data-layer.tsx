@@ -19,42 +19,31 @@ export type DataLayerValue = {
   router: RouterAdapter | undefined
   labels: DataLabels
   preferences: PreferencesStore | undefined
-  /** The BCP 47 code numbers and dates format with. */
+  /** A BCP 47 code. */
   locale: string | undefined
-  /** The messages resources and blocks read, when `DataLayer` got a `Locale`. */
+  /** `undefined` when `DataLayer` got a code, not a `Locale`. */
   i18n: Locale | undefined
-  /** The IANA zone dates show in: `timeZone`, else the `Locale`'s, else `UTC` in `useFormat`. */
+  /** `timeZone`, else the `Locale`'s; `useFormat` falls back to `UTC`. */
   timeZone: string | undefined
-  /** The error policy every resource call and action goes through. */
   errors: Errors
-  /** The queue `useDialogs` adds to and `NavDialogs` draws. */
   dialogs: DialogQueue
 }
 
 const DataLayerContext = createContext<DataLayerValue | null>(null)
 
 export type DataLayerProps = {
-  /**
-   * The app's TanStack Query client, the one `server-data`'s `DataProvider` uses too (`createDataClient()`), so
-   * `Server…` and `Resource…` components share one cache. Without it, the client already provided, or a new one.
-   */
+  /** Default the client already provided, or a new one. Pass `server-data`'s so both share one cache. */
   client?: QueryClient
   session?: Session
   router?: RouterAdapter
-  /**
-   * The language: a `Locale` from `defineLocale`, `fromNextIntl`, `fromI18next` or `fromIntl`, which words the blocks
-   * and the resources' labels. A BCP 47 code alone only formats numbers and dates, with `labels` for the words.
-   */
+  /** A BCP 47 code alone formats numbers and dates only, with `labels` for the words. */
   locale?: Locale | string
-  /** The IANA zone `useFormat` shows dates in, when the `Locale` carries none. Give it so server and browser agree. */
+  /** Used when the `Locale` carries none. */
   timeZone?: string
   /** @deprecated Give `locale` a `Locale` instead: `dataLabelsEn`, `dataLabelsEs` or your own still work here. */
   labels?: DataLabels
   preferences?: PreferencesStore
-  /**
-   * The app's `defineErrors` policy: how errors classify, read and show, when calls retry and how an expired session
-   * signs in again. `defineErrors()`'s defaults without it.
-   */
+  /** Default `defineErrors()`. */
   errors?: Errors
   children: ReactNode
 }
@@ -128,16 +117,12 @@ function gendered(layer: DataLayerValue, gender: string | undefined): DataLabels
 
 type Localizable<Value> = { in(locale: Locale | undefined): Value }
 
-/**
- * The generic texts. Given the resource they're about, messages with a `{gender, select, …}` agree with it
- * ("Nueva línea", "Nuevo pedido").
- */
+/** Given a resource, `{gender, select, …}` messages agree with it. */
 export function useLabels(resource?: Localizable<{ gender: string | undefined }>): DataLabels {
   const layer = useDataLayer()
   return resource ? gendered(layer, resource.in(layer.i18n).gender) : layer.labels
 }
 
-/** A resource or an action with its texts in the `DataLayer`'s locale: `useLocalized(customers).label(2)`. */
 export function useLocalized<Value extends Localizable<Value>>(value: Value): Value {
   return value.in(useDataLayer().i18n)
 }

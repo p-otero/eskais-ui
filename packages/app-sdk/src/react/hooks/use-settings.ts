@@ -17,9 +17,8 @@ export type SettingsState<Values> = SettingsSnapshot<Values> & {
 }
 
 /**
- * Reads and writes `defineSettings` values: `const { values, set } = useSettings(appearance)`. Writes show at once and
- * roll back if the store fails. Changes in other tabs show here too. Under `SettingsHydration`, the server's values
- * render first, so a cookie-stored setting never flashes its default.
+ * Writes show at once and roll back if the store fails; changes in other tabs show too. Under `SettingsHydration` the
+ * server's values render first.
  */
 export function useSettings<Values>(settings: Settings<Values>): SettingsState<Values> {
   const { session, labels } = useDataLayer()

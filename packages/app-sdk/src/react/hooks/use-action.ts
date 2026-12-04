@@ -37,7 +37,7 @@ function applyOptimistic<T, I>(
   return changeCachedRows<T, unknown>(client, resource, ids, (row) => update(row, input))
 }
 
-/** Refreshes what an action changed: its resource, the resources showing it, and its `invalidates`. */
+/** Refreshes the action's resource, the resources showing it, and its `invalidates`. */
 export async function invalidateAfter(client: QueryClient, action: { refreshes(): readonly AnyResource[] }) {
   await Promise.all(action.refreshes().map((entry) => invalidateResource(client, entry)))
 }
@@ -76,9 +76,8 @@ async function perform<T, I, R>(
 }
 
 /**
- * Runs an action outside `useAction` (a menu, the command palette): its input parsed, its `optimistic` change shown
- * and put back if it fails, through the `DataLayer`'s error policy, and what it changed refreshed. Rejects with a
- * `ServiceFailure` whose error has its reason.
+ * Runs an action outside `useAction`: its `optimistic` change shown and put back on failure, through the
+ * `DataLayer`'s error policy. Rejects with a `ServiceFailure` whose error has its reason.
  */
 export async function runAction<T, I, R>(
   client: QueryClient,
@@ -108,25 +107,22 @@ export type ActionSubmitOptions = {
 
 export type ActionState<R> = {
   /**
-   * Runs it, refusing first what `can` or the session refuses. While a run of a `block` action is going, another
-   * press gets the same promise rather than a second run.
+   * Refuses first what `can` or the session refuses. A second press while a `block` action runs gets the same
+   * promise.
    */
   run(input?: unknown, options?: ActionSubmitOptions): Promise<R | undefined>
   status: ActionStatus
   pending: boolean
   allowed: Allowed
-  /** The last run's error, with its reason. */
   error: AppError | undefined
-  /** The last run's error as a person reads it, in the `DataLayer`'s language. */
   errorText: string | undefined
-  /** Where the last run's error shows: the action's `feedback.error`, or the policy's for its reason. */
+  /** The action's `feedback.error`, or the policy's for its reason. */
   feedback: Feedback | undefined
   result: R | undefined
-  /** Back to idle: forgets the last result and error. */
+  /** Forgets the last result and error. */
   reset(): void
 }
 
-/** The sentence a person reads for an error, through the `DataLayer`'s `defineErrors` policy and language. */
 export function useErrorText(): (error: AppError) => string {
   const { errors, i18n, labels } = useDataLayer()
   return useCallback((error) => errors.text(error, i18n, labels.errors), [errors, i18n, labels.errors])

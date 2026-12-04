@@ -51,15 +51,12 @@ export type ActionConfirmDef = {
   confirmLabel?: Text
 }
 
-/** A toast's text: a string, a message (`msg("orders.cancelled")`, given `{ count }`), or a function of the result. */
+/** A message gets `{ count }`; `false` shows no toast. */
 export type ActionMessage<Value extends unknown[]> = string | MessageRef | ((...values: Value) => string) | false
 
 export type ActionOptions<T, I, R> = {
   id: string
-  /**
-   * By default `resources.<resource>.actions.<id>` in the locale, the id after `<resource>.`:
-   * `orders.cancel` reads `resources.orders.actions.cancel`.
-   */
+  /** Default `resources.<resource>.actions.<id>` in the locale, with the id past `<resource>.`. */
   label?: Text
   icon?: unknown
   description?: Text
@@ -68,48 +65,32 @@ export type ActionOptions<T, I, R> = {
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
   confirm?: boolean | ActionConfirmDef
-  /** Its reason may be a message, worded in the `DataLayer`'s locale. */
+  /** A refusal's reason may be a message, worded in the `DataLayer`'s locale. */
   can?: (row?: T) => boolean | Refusal | TextRefusal
-  /**
-   * The operation it needs from `definePermissions` (`Op.approve`): the session is asked for it instead of the
-   * action's id. Typed by the registered permissions' operations.
-   */
+  /** Asked of the session instead of the action's id. */
   requires?: RegisteredOperation
-  /**
-   * What the entity or the app must be for it to run, asked of each row after the permission (of nothing for an
-   * action without a resource): off with the first refusal's reason, and an agent's call refuses with it.
-   */
+  /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
   capabilities?: readonly Capability<T>[]
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
-  /**
-   * The target rows as they'll be: every cached copy (lists, feeds, records) shows it while `run` goes, and goes back
-   * if it fails. Needs a `resource`.
-   */
+  /** Every cached copy of the target rows shows it while `run` goes, and goes back if it fails. Needs a `resource`. */
   optimistic?: (row: T, input: I) => T
   undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
-  /**
-   * Resources whose queries refresh after it runs (or is undone), besides its own: a function when they're defined
-   * after it.
-   */
+  /** Refreshed after it runs or is undone, besides its own resource. */
   invalidates?: readonly AnyResource[] | (() => readonly AnyResource[])
   success?: ActionMessage<[result: R, count: number]>
   failure?: ActionMessage<[error: ServiceError]>
   shortcut?: string
   /** What a second run does while one is going: `block` refuses it, `switch` aborts the first, `queue` waits. */
   concurrency?: Concurrency
-  /**
-   * Whether it may run again after a failure: never by default; `Idempotency.idempotent` retries it, and
-   * `Idempotency.key` sends one `idempotencyKey` in its `CallContext`, the same on every retry of a submit.
-   */
+  /** Never retried by default. `Idempotency.key` sends one `idempotencyKey` per submit, the same on every retry. */
   idempotency?: Idempotency
-  /** Where its outcome shows, over the `defineErrors` defaults: `{ success: Feedback.silent }`. */
+  /** Over the `defineErrors` defaults. */
   feedback?: { success?: Feedback; error?: Feedback }
 }
 
-/** A bulk action: `each` changes one row, and the action reports per row what changed and what didn't. */
 export type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run"> & {
   each: (row: T, input: I, context: CallContext) => Promise<unknown>
-  /** How many rows run at once; 4 by default. */
+  /** How many rows run at once. Default 4. */
   parallel?: number
 }
 
@@ -119,9 +100,9 @@ export type AnyAction = Action<any, any, any>
 export type ActionRunOptions = {
   session?: Session | undefined
   signal?: AbortSignal | undefined
-  /** The app's policy, which retries, re-authenticates and classifies; the `DataLayer` passes its own. */
+  /** The `DataLayer` passes its own. */
   errors?: Errors | undefined
-  /** The submit's idempotency key, kept by a dialog or a bulk retry; a new one per run otherwise. */
+  /** A new one per run by default. */
   idempotencyKey?: string | undefined
 }
 
@@ -130,11 +111,11 @@ export type Action<T = unknown, I = void, R = unknown> = {
   readonly options: ActionOptions<T, I, R>
   readonly label: string
   readonly description: string | undefined
-  /** The locale its texts are in. */
+  /** `undefined` for the definition itself. */
   readonly locale: Locale | undefined
-  /** The same action with its texts in `locale`. Cached. */
+  /** Cached per locale. */
   in(locale: Locale | undefined): Action<T, I, R>
-  /** Its resource and `invalidates`: what refreshes after it runs. */
+  /** Its resource and `invalidates`. */
   refreshes(): readonly AnyResource[]
   successText(result: R, count: number): string | undefined
   failureText(error: ServiceError): string | undefined
@@ -245,10 +226,7 @@ export function defineAction<T = unknown, I = void, R = unknown>(options: Action
   return createAction(options, runOnce(options))
 }
 
-/**
- * An action over many rows that reports each one: it resolves with the rows it changed and the ones it didn't, with
- * their reasons, instead of failing whole. Run it again on `failedTarget(result)` with `result.idempotencyKey`.
- */
+/** Resolves with the rows it changed and the ones it didn't, with their reasons, instead of rejecting whole. */
 export function defineBulkAction<T = unknown, I = void>(options: BulkActionOptions<T, I>): Action<T, I, BulkResult<T>> {
   const { each: _each, parallel: _parallel, ...rest } = options
   const unused = () => Promise.reject(new TypeError(`${options.id} runs row by row.`))

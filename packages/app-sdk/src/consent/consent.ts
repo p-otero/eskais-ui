@@ -6,25 +6,22 @@ import { dataLabelsOf } from "../i18n/labels.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import { issuePath, type StandardIssue, type StandardResult, type StandardSchema } from "../resource/schema.ts"
 
-/** What a form submits for an accepted document: which one, which version, and when. */
 export type ConsentRecord = { readonly document: string; readonly version: string; readonly acceptedAt: string }
 
-/** The code a consent's schema issue carries, for a form's `messages`: `consent.required`, with `{ document }`. */
+/** Carries `{ document }`. */
 export const ConsentIssue = { required: "consent.required" } as const
 export type ConsentIssue = (typeof ConsentIssue)[keyof typeof ConsentIssue]
 
 export type ConsentOptions = {
-  /** The document's id: `terms`, `privacy`. */
   document: string
-  /** The version a person accepts; a record of another version doesn't count. */
+  /** A record of another version doesn't count. */
   version: string
-  /** Whether the form can't go on without it. Default true. */
+  /** Default true. */
   required?: boolean
-  /** The document's name in the checkbox: `consents.<document>` in the locale by default, or the id. */
+  /** Default `consents.<document>` in the locale, or the id. */
   title?: Text
-  /** Where the document is read: the link in the checkbox's text. */
   href: string
-  /** The form field that holds the record; the document's id by default. */
+  /** Default the document's id. */
   field?: string
 }
 
@@ -38,19 +35,15 @@ export type Consent = {
   readonly field: string
   readonly options: ConsentOptions
   title(locale?: Locale): string
-  /** The record to submit, accepted now or at `at`. */
+  /** Accepted now, or at `at`. */
   accept(at?: Date): ConsentRecord
   isAccepted(value: unknown): value is ConsentRecord
-  /** Refuses with the catalog's `consent.required` when it's required and `value` isn't this version's record. */
+  /** Refuses with the catalog's `consent.required` when required and `value` isn't this version's record. */
   check(value: unknown, options?: ConsentCheckOptions): Allowed
-  /**
-   * The field's Standard Schema: this version's record, or `null` when it isn't required. Its issue's message is the
-   * code `consent.required` with `{ document }`, which `consentMessages` from the `consent-field` block words.
-   */
+  /** Accepts `null` when not required. Its issue's message is the code `consent.required`, with `{ document }`. */
   readonly schema: StandardSchema<unknown, ConsentRecord | null>
 }
 
-/** A versioned legal acceptance: a checkbox that links its document and submits `{ document, version, acceptedAt }`. */
 export function defineConsent(options: ConsentOptions): Consent {
   const required = options.required ?? true
   const issue = `${ConsentIssue.required}|${JSON.stringify({ document: options.document })}`
@@ -94,10 +87,7 @@ export function defineConsent(options: ConsentOptions): Consent {
   }
 }
 
-/**
- * A form's schema with its consents: `schema` checks the other fields (any Standard Schema, or none), each consent
- * its own field, and the parsed values keep the accepted records (`null` for an optional one left unchecked).
- */
+/** The parsed values keep the accepted records, `null` for an optional one left unchecked. */
 export function withConsents(
   schema: StandardSchema | undefined,
   consents: readonly Consent[],

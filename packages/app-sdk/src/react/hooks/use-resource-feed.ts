@@ -18,27 +18,24 @@ const feedMeta = { serverData: "feed" }
 export type ResourceFeedOptions<F> = {
   filter?: Partial<F>
   search?: string
-  /** The resource's `defaultSort` by default. */
+  /** Default the resource's `defaultSort`. */
   sort?: readonly SortSpec[]
-  /** Rows per page; 25 by default. */
+  /** Default 25. */
   size?: number
   enabled?: boolean
-  /** This feed's own refresh policy, over the resource's. */
   refresh?: RefreshPolicy
 }
 
 export type ResourceFeedState<T> = {
-  /** Every page read so far, in order, each row once. */
+  /** Every page read so far, each row once. */
   rows: T[]
-  /** Whether another page follows. */
   hasMore: boolean
-  /** Reads the next page; nothing while one is loading or when there's none. */
+  /** Does nothing while a page is loading or when there's none. */
   loadMore(): void
   isLoading: boolean
   isFetching: boolean
   isLoadingMore: boolean
   error: ServiceError | undefined
-  /** Reads the feed again from its first page. */
   refetch(): void
 }
 
@@ -56,9 +53,8 @@ function nextPosition<T>(page: Page<T>, pages: readonly Page<T>[], size: number,
 }
 
 /**
- * A resource as an endless list, for feeds and narrow screens: pages by cursor when the service reads by cursor, by
- * number otherwise, each row once. The session's organization and user are part of its query key, so switching user
- * never shows the previous user's rows.
+ * Reads by cursor when the service does, by page number otherwise, each row once. The session's organization and
+ * user are part of its query key.
  */
 export function useResourceFeed<T, Id, F>(
   resource: Resource<T, Id, F>,

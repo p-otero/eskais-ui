@@ -15,20 +15,18 @@ export type AnyService = ResourceService<any, any, any, any, any>
 
 export type PrefetchOptions = {
   session?: Session | undefined
-  /** The service that answers on the server, when the resource's own calls the backend over HTTP. */
+  /** The resource's own by default. */
   service?: AnyService | undefined
-  /** Services that answer on the server for the related resources too, by key; their own otherwise. */
+  /** By resource key, for related resources; their own otherwise. */
   services?: Readonly<Record<string, AnyService>> | undefined
-  /** The page's query string: `?status=blocked&page=2`. */
   search?: string
-  /** The view options the client screen uses (scopes, base filter, page size), so both ask for the same page. */
+  /** Must match the client screen's, so both ask for the same page. */
   view?: ViewOptions<unknown> | undefined
 }
 
 export type PrefetchResult = {
-  /** The record of a detail or edit screen. */
   row?: unknown
-  /** True when the record doesn't exist: the service answered `ServiceErrorKind.notFound`. */
+  /** The service answered `ServiceErrorKind.notFound`. */
   notFound: boolean
 }
 
@@ -78,9 +76,8 @@ async function prefetchTable(
 }
 
 /**
- * Fetches a screen's first queries into `client` under the keys the blocks read: a list's first page with its
- * relations, or a record with its relations and its `hasMany` tab's first page. A failed list stays out for the
- * client to show; a missing record is `notFound`; a screen the session may not see fetches nothing.
+ * Fetches under the keys the blocks read. A failed list stays out for the client to show; a missing record is
+ * `notFound`; a screen the session may not see fetches nothing.
  */
 export async function prefetchScreen(
   client: QueryClient,

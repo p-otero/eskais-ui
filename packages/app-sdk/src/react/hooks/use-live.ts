@@ -17,11 +17,7 @@ export type LiveState = LiveSnapshot & {
 const connecting: LiveSnapshot = { status: LiveStatus.connecting, error: undefined, lastEventAt: undefined }
 const off: LiveSnapshot = { status: LiveStatus.closed, error: undefined, lastEventAt: undefined }
 
-/**
- * Keeps a `defineLive` source open while the component shows, writing its changes into the cache of the resource's
- * lists and records. Every component that uses the same source shares one subscription. On the server and while
- * hydrating it's `connecting`.
- */
+/** Every component on the same source shares one subscription. `connecting` on the server and while hydrating. */
 export function useLive<T, Id, F>(live: Live<T, Id, F>, options: { enabled?: boolean } = {}): LiveState {
   const client = useQueryClient()
   const { session, errors, labels } = useDataLayer()

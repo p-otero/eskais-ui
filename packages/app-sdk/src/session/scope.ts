@@ -16,13 +16,10 @@ function userKey(user: unknown): string | null {
   return null
 }
 
-/** Who a session is, for cache keys: its organization and its user, `null` for each when there's none. */
+/** `null` for each part the session doesn't have. */
 export type SessionScope = readonly [organization: string | null, user: string | null]
 
-/**
- * Who a cached read belongs to: the session's organization and user (by `id`, `uid`, `sub`, `userId` or `email`).
- * Query keys carry it, so another user never reads the previous one's rows.
- */
+/** The user is read by `id`, `uid`, `sub`, `userId` or `email`, in that order. */
 export function sessionScope(
   session: { user?: Session["user"]; organization?: Session["organization"] } | undefined,
 ): SessionScope {

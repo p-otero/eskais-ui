@@ -2,7 +2,7 @@ import { ValueType } from "../core/constants.ts"
 
 const hex = (byte: number) => byte.toString(16).padStart(2, "0")
 
-/** A random idempotency key (a UUID v4), from `crypto.randomUUID` where the page is a secure context. */
+/** A UUID v4. */
 export function idempotencyKey(): string {
   if (typeof crypto.randomUUID === ValueType.function) return crypto.randomUUID()
   // Spec: RFC 9562 UUID version 4, for an insecure context where `randomUUID` is missing.

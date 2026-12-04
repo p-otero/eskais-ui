@@ -2,7 +2,6 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query"
 
 import { isRecord } from "../core/guards.ts"
 
-/** What the cache held before an optimistic change, to put back if the write fails. */
 export type CacheSnapshot = readonly (readonly [QueryKey, unknown])[]
 
 type Rows<T, Id> = { readonly queryKey: readonly unknown[]; idOf(row: T): Id; idKey(id: Id): string }
@@ -28,9 +27,8 @@ function changed<T, Id>(
 }
 
 /**
- * Shows a change before the server confirms it: every cached copy of the rows with `ids` under the resource (its
- * pages, feeds and records) becomes `change(row)`. Reloads in flight stop first, so none lands over it. Returns what
- * the cache held, for `restoreCache` when the write fails.
+ * Changes every cached copy of the rows with `ids` (pages, feeds, records) after stopping reloads in flight. Resolves
+ * with what the cache held, for `restoreCache`.
  */
 export async function changeCachedRows<T, Id>(
   client: QueryClient,
@@ -48,7 +46,6 @@ export async function changeCachedRows<T, Id>(
   return snapshot
 }
 
-/** Puts back what `changeCachedRows` changed. */
 export function restoreCache(client: QueryClient, snapshot: CacheSnapshot) {
   for (const [queryKey, data] of snapshot) client.setQueryData(queryKey, data)
 }

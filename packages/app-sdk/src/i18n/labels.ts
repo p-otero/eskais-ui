@@ -301,8 +301,7 @@ function build(locale: Locale, gender: string): DataLabels {
 const built = new WeakMap<Locale, Map<string, DataLabels>>()
 
 /**
- * The `DataLabels` the blocks read, from a locale's messages. Messages about a resource get its `gender` too
- * (`Gender.feminine`, `"f"`), for a `select`; `{one}` and `{other}` are its name in lower case, `{One}` and `{Other}`
+ * Messages about a resource get its `gender`; `{one}` and `{other}` are its name in lower case, `{One}` and `{Other}`
  * as written.
  */
 export function dataLabelsOf(locale: Locale, gender: string = NoGender): DataLabels {

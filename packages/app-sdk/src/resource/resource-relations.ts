@@ -11,10 +11,7 @@ import type { Text } from "../i18n/locale.ts"
 
 export const defined = new Set<AnyResource>()
 
-/**
- * The resources whose rows show `resource`'s records through a `belongsTo` or `manyToMany`, with the relation's
- * name: changing one of its records refreshes their lists.
- */
+/** Changing one of `resource`'s records refreshes their lists. */
 export function dependentsOf(resource: { key: string }): { resource: AnyResource; relation: string }[] {
   const found: { resource: AnyResource; relation: string }[] = []
   for (const candidate of defined) {
@@ -148,7 +145,6 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
   return { relationAt, relationField }
 }
 
-/** What a column through a relation (`product.price`) takes from the related field: its kind, tones, alignment, labels. */
 export function inheritedColumn(related: AnyResource | undefined, rest: string | undefined) {
   const declared = rest === undefined ? undefined : related?.options.columns?.find((entry) => entry.key === rest)
   const property = rest === undefined ? undefined : propertyAt(related?.properties() ?? [], rest)
@@ -163,7 +159,6 @@ export function inheritedColumn(related: AnyResource | undefined, rest: string |
   }
 }
 
-/** The labels of a key's values, from its field or its column, whichever declares them. */
 export function valueLabelsIn(
   options: {
     fields?: readonly (FieldDef<never> | FieldGroup<never>)[]

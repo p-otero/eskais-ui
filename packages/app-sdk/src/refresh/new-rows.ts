@@ -1,9 +1,9 @@
 import type { Page } from "../core/contracts.ts"
 
 export type HeldPage<T> = {
-  /** What the list keeps showing: its rows in their order, each as the reload read it. */
+  /** The shown rows in their order, with the reload's values. */
   page: Page<T>
-  /** The rows the reload found that weren't shown, held back. */
+  /** Rows the reload found that weren't shown. */
   added: readonly T[]
 }
 

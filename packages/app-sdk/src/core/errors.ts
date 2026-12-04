@@ -12,14 +12,11 @@ export type ServiceError = {
   current?: unknown
   status?: number
   cause?: unknown
-  /** Why it failed, when the transport says more than `kind`: `session-expired`, `rate-limited`, `timeout`. */
+  /** Set when the transport says more than `kind`. */
   reason?: ErrorReason
-  /** The backend's own stable code (`card_declined`), which `defineErrors({ codes })` words and classifies. */
+  /** The backend's own code, which `defineErrors({ codes })` words and classifies. */
   code?: string
-  /**
-   * When it may run again, as an epoch in ms: a `Retry-After` header, or a body's or Firebase `details`'
-   * `retryAfter` (seconds). `useCooldown(error.retryAt)` waits for it.
-   */
+  /** When it may run again, as an epoch in ms, from `Retry-After` or a body's `retryAfter`. */
   retryAt?: number
 }
 
@@ -35,10 +32,7 @@ export function isServiceError(value: unknown): value is ServiceError {
   )
 }
 
-/**
- * A `ServiceError` you can throw: services and adapters reject with it, so `toServiceError` gets the same object
- * back, and `status` and `retryable` stay readable by retry rules (`isTransientError` from `server-data`).
- */
+/** `toServiceError` reads its `error` back unchanged. */
 export class ServiceFailure extends Error {
   override name = "ServiceFailure"
   readonly error: ServiceError
@@ -106,7 +100,7 @@ const reasonOfKind: Record<ServiceErrorKind, ErrorReason> = {
   [ServiceErrorKind.aborted]: ErrorReason.aborted,
 }
 
-/** Its `reason`, or the one its status and kind tell: a 401 is `unauthorized`, a 429 `rate-limited`. */
+/** Its `reason`, else the one its status and kind tell (a 401 is `unauthorized`, a 429 `rate-limited`). */
 export function reasonOf(error: ServiceError): ErrorReason {
   if (error.reason !== undefined) return error.reason
   const byStatus = error.status === undefined ? undefined : reasonOfStatus(error.status)
@@ -133,9 +127,8 @@ function fieldEntry(entry: unknown): ServiceFieldError | undefined {
 }
 
 /**
- * Field errors from the shapes servers send: Spring's `errors`/`fieldErrors` (`field`, `defaultMessage`) and
- * constraint violations (`propertyPath`), RFC 9457
- * `invalid-params` or `violations`, JSON:API `errors[].source.pointer`, and `{ fieldErrors: { name: message } }`.
+ * Reads Spring's `errors`/`fieldErrors` and constraint violations, RFC 9457 `invalid-params` or `violations`, JSON:API
+ * `errors[].source.pointer` and `{ fieldErrors: { name: message } }`; `undefined` for any other body.
  */
 export function fieldErrorsOf(body: unknown): ServiceFieldError[] | undefined {
   if (!isRecord(body)) return undefined
@@ -206,9 +199,8 @@ function isTimeout(error: unknown) {
 }
 
 /**
- * Normalizes anything a service threw: a `ServiceFailure` or `ServiceError` as it is, an abort `aborted`, a timeout
- * and fetch's `TypeError` `network`, an HTTP `status` by status (`kindOfStatus`), anything else `server` with the
- * `unknown` reason.
+ * A `ServiceFailure` or `ServiceError` as it is, an abort as `aborted`, a timeout and fetch's `TypeError` as `network`,
+ * an HTTP `status` by `kindOfStatus`, anything else as `server` with the `unknown` reason.
  */
 export function toServiceError(error: unknown): ServiceError {
   if (error instanceof ServiceFailure) return error.error

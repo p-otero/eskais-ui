@@ -33,14 +33,11 @@ function runsOf(jobs: readonly AnyJob[]): RunsStore {
 }
 
 export type JobsOptions = {
-  /** Called once when a run ends (done, failed or cancelled), while this component shows: a toast. */
+  /** Called once per run that ends while this component shows. */
   onSettled?: ((run: JobRun, job: AnyJob) => void) | undefined
 }
 
-/**
- * The runs of `jobs`, oldest first, after picking up the ones a reload left (in the `DataLayer`'s session and error
- * policy). A run that ends refreshes the job's `invalidates`. Empty on the server and while hydrating.
- */
+/** Oldest first. A run that ends refreshes the job's `invalidates`. Empty on the server and while hydrating. */
 export function useJobs(jobs: readonly AnyJob[], options: JobsOptions = {}): readonly JobRun[] {
   const { session, errors } = useDataLayer()
   const client = useQueryClient()
@@ -75,18 +72,16 @@ export function useJobs(jobs: readonly AnyJob[], options: JobsOptions = {}): rea
 }
 
 export type JobHandle<I, R> = {
-  /** Its runs, oldest first. */
+  /** Oldest first. */
   runs: readonly JobRun<R>[]
-  /** The newest run. */
   latest: JobRun<R> | undefined
-  /** Starts a run in the `DataLayer`'s session and error policy; resolves once the server gave its id. */
+  /** Resolves once the server gave the run's id. */
   start(input: I): Promise<JobRun<R>>
   canCancel(key: string): boolean
   cancel(key: string): Promise<void>
   dismiss(key: string): void
 }
 
-/** One job: its runs, picked up again after a reload, and how to start, cancel and dismiss them. */
 export function useJob<I, R>(job: Job<I, R>, options: JobsOptions = {}): JobHandle<I, R> {
   const { session, errors } = useDataLayer()
   const jobs = useMemo(() => [job], [job])

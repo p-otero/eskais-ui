@@ -10,24 +10,21 @@ import {
 } from "../resource/schema.ts"
 import { parseJson, same } from "../view/view-url.ts"
 
-/** A page's search params as Next.js hands them to a server component, or a query string, or the params. */
 export type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
 
 export type UrlStateOptions = {
-  /** Prefixes every param (`orders.status`), for two states on one page. */
+  /** Prefixes every param: `orders.status`. */
   key?: string
-  /** Reads the schema's fields; Zod 4 by default. */
+  /** Zod 4 by default. */
   introspect?: Introspect
 }
 
-/** Typed state in the URL's search params, from a schema whose every field is optional or has a default. */
 export type UrlState<Values> = {
   readonly schema: StandardSchema<unknown, Values>
-  /** The state the URL holds. A param the schema rejects is dropped, so it takes its default. */
+  /** A param the schema rejects takes its default. */
   parse(search: SearchInput): Values
-  /** `search` with `values` written over the state's own params; defaults are left out. `""` or `?…`. */
+  /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
   write(values: Values, search?: string): string
-  /** The state of a URL with none of its params. */
   defaults(): Values
 }
 
@@ -64,10 +61,7 @@ function settle<Values>(result: StandardResult<Values> | Promise<StandardResult<
   return result
 }
 
-/**
- * Typed URL state from a schema: filters and tabs outside a resource view. `parse` reads a query string or a Next.js
- * page's `searchParams`, so a server component reads what the browser will; `write` keeps the URL's other params.
- */
+/** Every field of the schema must be optional or have a default. */
 export function defineUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,
   options: UrlStateOptions = {},

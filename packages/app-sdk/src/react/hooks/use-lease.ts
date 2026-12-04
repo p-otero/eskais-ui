@@ -9,26 +9,22 @@ import { useDataLayer } from "../data-layer.tsx"
 import { useErrorText } from "./use-action.ts"
 
 export type UseLeaseOptions = LeaseOptions & {
-  /** Holds it only while true (a form in edit mode); true by default. */
+  /** Default true. */
   enabled?: boolean | undefined
-  /** What it locks (an order's id): a new key gives the old lock back and takes the new one. */
+  /** A new key gives the old lock back and takes the new one. */
   key?: string | number | undefined
 }
 
 export type LeaseState = LeaseSnapshot & {
-  /** The error as a person reads it, in the `DataLayer`'s language. */
   errorText: string | undefined
-  /** Gives it back now: a logout, a "stop editing". */
   release(): void
   /** Takes it again after it was lost or released. */
   acquire(): void
 }
 
 /**
- * Holds a server lock while the component shows: a checkout, an edit lock. It's taken once, even under StrictMode's
- * second mount (the unmount's release waits a tick and the remount keeps the lock), kept with `heartbeat` (backing
- * off on a transient failure), and given back on unmount, `pagehide`, a new `key` or the session signing out. A lost
- * lock is the status `lost`, with its error.
+ * Taken once, even under StrictMode's second mount, and given back on unmount, `pagehide`, a new `key`, `endSession`
+ * or the session signing out.
  */
 export function useLease(options: UseLeaseOptions): LeaseState {
   const { session, errors } = useDataLayer()

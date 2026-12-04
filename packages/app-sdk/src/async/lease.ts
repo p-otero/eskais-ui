@@ -7,36 +7,33 @@ import { epochOf } from "./clock.ts"
 import { LeaseStatus } from "./constants.ts"
 import { backoffDelay, isAbortFailure, onWindow } from "./wait.ts"
 
-/** What the server says when it grants or renews a lease: until when it holds, and any token it wants back. */
 export type LeaseGrant = { expiresAt?: number | Date | string | undefined; token?: string | undefined } | void
 
-/** The context of a lease's calls: the token the last grant gave, and, on `end`, whether the page is going away. */
+/** `token` is the one the last grant gave. */
 export type LeaseContext = CallContext & { token: string | undefined }
 
 export type LeaseOptions = {
-  /** Takes the lock (a checkout, an edit lock). Rejects when someone else holds it. */
+  /** Rejects when someone else holds it. */
   start(context: LeaseContext): Promise<LeaseGrant>
-  /** Extends it. A rejection that isn't transient (`conflict`, `forbidden`, `not-found`) loses it at once. */
+  /** A rejection that isn't transient (`conflict`, `forbidden`, `not-found`) loses it at once. */
   heartbeat(context: LeaseContext): Promise<LeaseGrant>
   /**
-   * Gives it back. With `unloading`, the page is going away (`pagehide`): send it with `fetch(…, { keepalive: true })`
-   * or `navigator.sendBeacon`, since nothing waits for the promise.
+   * With `unloading` the page is going away and nothing waits for the promise: send it with
+   * `fetch(…, { keepalive: true })` or `navigator.sendBeacon`.
    */
   end(context: LeaseContext & { unloading: boolean }): Promise<void> | void
-  /** The time between two heartbeats, in ms; half the time left on the grant, or 30 s, by default. */
+  /** In ms. Half the time left on the grant, or 30 s, by default. */
   every?: number | undefined
   /**
-   * How a heartbeat that failed on a transient error is tried again: until the grant expires, or `attempts` times (4
-   * by default) when it has no `expiresAt`, waiting exponentially from 1 s with jitter by default.
+   * A transient heartbeat failure retries until the grant expires, or `attempts` times (4 by default) without
+   * `expiresAt`, waiting exponentially from 1 s with jitter by default.
    */
   retry?: RetryOptions | undefined
 }
 
 export type LeaseSnapshot = {
   status: LeaseStatus
-  /** Until when the server holds it, from the last grant. */
   expiresAt: Date | undefined
-  /** Why it was lost or never held. */
   error: AppError | undefined
 }
 
@@ -45,15 +42,9 @@ export type LeaseRunOptions = { session?: Session | undefined; errors?: Errors |
 export type Lease = {
   getSnapshot(): LeaseSnapshot
   subscribe(listener: () => void): () => void
-  /**
-   * Takes the lock with these calls, unless it's held or being taken (then only the calls are replaced); again after
-   * it was released or lost.
-   */
+  /** While it's held or being taken, only replaces the calls; after it was released or lost, takes it again. */
   acquire(options: LeaseOptions, run?: LeaseRunOptions): void
-  /**
-   * Gives it back now (leaving the screen). `endSession` gives back every held lease too, and waits for `end`. A lease
-   * that isn't held stays as it is.
-   */
+  /** Does nothing to a lease that isn't held. `endSession` gives back every held lease too, and waits for `end`. */
   release(unloading?: boolean): void
 }
 
@@ -68,11 +59,7 @@ const permanent = new Set<ErrorReason>([
 
 const idle: LeaseSnapshot = { status: LeaseStatus.idle, expiresAt: undefined, error: undefined }
 
-/**
- * A server lock held while a screen is open: `acquire(options)` takes it once, heartbeats keep it (retrying a transient failure
- * with backoff until it expires), and `release` gives it back; so does `pagehide`. Losing it is a status, `lost`,
- * with its error.
- */
+/** Also given back on `pagehide`. Losing it is the status `lost`, with its error. */
 export function createLease(): Lease {
   const listeners = new Set<() => void>()
   let snapshot = idle
@@ -138,30 +125,28 @@ export function createLease(): Lease {
   }
 
   function beat(signal: AbortSignal, failures: number, wait: number) {
-    timer = setTimeout(
-      () => {
-        call((given) => calls().heartbeat(given), signal).then(
-          (grant) => {
-            if (signal.aborted) return
-            granted(grant)
-            beat(signal, 0, nextBeat())
-          },
-          (raw: unknown) => {
-            if (signal.aborted || isAbortFailure(raw)) return
-            const error = classifyError(raw, run.errors)
-            const expiresAt = snapshot.expiresAt?.getTime()
-            const expired = expiresAt === undefined ? failures >= (options?.retry?.attempts ?? 4) : Date.now() >= expiresAt
-            if (permanent.has(error.reason) || expired) {
-              lose(error)
-              return
-            }
-            write({ status: LeaseStatus.renewing, error })
-            beat(signal, failures + 1, options?.retry?.delay?.(failures, error) ?? backoffDelay(failures))
-          },
-        )
-      },
-      wait,
-    )
+    timer = setTimeout(() => {
+      call((given) => calls().heartbeat(given), signal).then(
+        (grant) => {
+          if (signal.aborted) return
+          granted(grant)
+          beat(signal, 0, nextBeat())
+        },
+        (raw: unknown) => {
+          if (signal.aborted || isAbortFailure(raw)) return
+          const error = classifyError(raw, run.errors)
+          const expiresAt = snapshot.expiresAt?.getTime()
+          const expired =
+            expiresAt === undefined ? failures >= (options?.retry?.attempts ?? 4) : Date.now() >= expiresAt
+          if (permanent.has(error.reason) || expired) {
+            lose(error)
+            return
+          }
+          write({ status: LeaseStatus.renewing, error })
+          beat(signal, failures + 1, options?.retry?.delay?.(failures, error) ?? backoffDelay(failures))
+        },
+      )
+    }, wait)
   }
 
   function giveBack(unloading: boolean): Promise<void> {

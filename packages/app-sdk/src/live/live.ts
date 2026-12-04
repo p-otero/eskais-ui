@@ -7,10 +7,7 @@ import { classifyError, type AppError, type Errors, type RetryOptions } from "..
 import type { Resource } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
 
-/**
- * One change a push source reports. A row (a Firestore document's data, an SSE message's JSON) is written into the
- * cache; an id alone refreshes what shows it; `invalidate` refreshes the resource.
- */
+/** A row is written into the cache; an id alone refreshes what shows it; `invalidate` refreshes the resource. */
 export type LiveEvent<T, Id> =
   | { type: typeof LiveEventType.created | typeof LiveEventType.updated; row: T }
   | {
@@ -23,38 +20,31 @@ export type LiveEvent<T, Id> =
     }
   | { type: typeof LiveEventType.invalidate }
 
-/** Where a subscription reports to. */
 export type LiveSink<T, Id> = {
-  /** One change, or a batch of them (a Firestore snapshot's `docChanges()`). */
   emit(events: LiveEvent<T, Id> | readonly LiveEvent<T, Id>[]): void
-  /** It's connected: a first snapshot came, an `EventSource` opened. An event counts as ready too. */
+  /** An event counts as ready too. */
   ready(): void
-  /** It failed: it's closed, and subscribed again after a backoff, or as soon as the browser is back online. */
+  /** Closes it, and subscribes again after the retry delay or as soon as the browser is back online. */
   fail(error: unknown): void
 }
 
 export type LiveOptions<T, Id> = {
-  /**
-   * Opens the push source (Firestore `onSnapshot`, an `EventSource`, a WebSocket) and returns how to close it. It runs
-   * in the browser only, once for every component that uses it.
-   */
+  /** Returns how to close the source. Runs in the browser only, once for every component that uses it. */
   subscribe(sink: LiveSink<T, Id>, context: CallContext): (() => void) | void
   /**
    * How it subscribes again after a failure: without end by default (`attempts` stops it in `LiveStatus.error` until
    * the browser is back online), waiting exponentially from 1 s to 30 s with jitter.
    */
   retry?: RetryOptions | undefined
-  /** How long it may connect before failing with `timeout`, in ms; 20 s by default. */
+  /** How long it may connect before failing with `timeout`, in ms. Default 20 000. */
   timeout?: number | undefined
-  /** How long changes gather before the lists they touch reload, in ms; 100 by default. */
+  /** How long changes gather before the lists they touch reload, in ms. Default 100. */
   coalesce?: number | undefined
 }
 
 export type LiveSnapshot = {
   status: LiveStatus
-  /** Why it isn't live, while it waits to subscribe again. */
   error: AppError | undefined
-  /** When the last change arrived. */
   lastEventAt: number | undefined
 }
 
@@ -73,19 +63,14 @@ export type LiveConnection = {
 export type Live<T, Id, F> = {
   readonly resource: Resource<T, Id, F>
   readonly options: LiveOptions<T, Id>
-  /** Opens the source and keeps it open, subscribing again after a failure, until `close`. */
+  /** Keeps the source open, subscribing again after a failure, until `close`. */
   connect(options: LiveConnectOptions<T, Id>): LiveConnection
 }
 
 // oxlint-disable-next-line typescript/no-explicit-any -- a list of live sources mixes row, id and filter types; each applies its own
 export type AnyLive = Live<any, any, any>
 
-/**
- * Pushes a resource's changes into its cache from a source the server drives, so lists and records follow it without
- * polling. Rows on screen update in place; a new row waits behind a held list's "N new rows" like any reload, and
- * counts refresh. `useLive(live)` keeps it open while a component shows; a failure is a status with its error, and
- * it subscribes again.
- */
+/** Rows on screen update in place; a new row waits behind a held list's "N new rows" like any reload, and counts refresh. */
 export function defineLive<T, Id, F>(resource: Resource<T, Id, F>, options: LiveOptions<T, Id>): Live<T, Id, F> {
   const timeout = options.timeout ?? 20_000
   const attempts = options.retry?.attempts ?? Number.POSITIVE_INFINITY

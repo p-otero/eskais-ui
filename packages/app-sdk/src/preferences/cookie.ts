@@ -3,24 +3,21 @@ import { isFunction } from "../core/guards.ts"
 import { parseJson } from "./json.ts"
 import type { PreferencesStore } from "./stores.ts"
 
-/** Next.js's `await cookies()`, or anything that reads a cookie by name. */
 export type CookieReader = { get(name: string): { value: string } | undefined }
 
-/** Preferences in cookies, which the server reads too: a server component renders the chosen value. */
 export type CookiePreferences = PreferencesStore & {
-  /** The cookie that holds `key`. */
   cookieName(key: string): string
-  /** The value under `key` in `cookies`: Next.js's `await cookies()` on the server. */
+  /** `cookies` is Next.js's `await cookies()` on the server. */
   read(cookies: CookieReader, key: string): unknown
 }
 
 export type CookiePreferencesOptions = {
-  /** Each cookie's name starts with it. Default `app-sdk`. */
+  /** Default `app-sdk`. */
   prefix?: string
-  /** How long a cookie lasts, in seconds. Default a year. */
+  /** In seconds. Default a year. */
   maxAge?: number
   path?: string
-  /** For tests, or a document of your own: reads and writes `document.cookie`. */
+  /** Default the page's `document`. */
   document?: { cookie: string }
 }
 
@@ -44,11 +41,7 @@ function cookieValue(header: string, name: string): string | undefined {
   return undefined
 }
 
-/**
- * Preferences in this site's cookies, one per key, as JSON: the browser writes `document.cookie` and a server
- * component reads the same value with `read(await cookies(), key)`, so the first render is already right. Keep
- * values small: a cookie travels with every request.
- */
+/** One cookie per key, as JSON, which a server component reads with `read(await cookies(), key)`. */
 export function cookiePreferences(options: CookiePreferencesOptions = {}): CookiePreferences {
   const prefix = options.prefix ?? "app-sdk"
   const maxAge = options.maxAge ?? 31_536_000

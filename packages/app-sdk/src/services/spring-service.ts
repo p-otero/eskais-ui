@@ -5,7 +5,7 @@ import type { ServiceError } from "../core/errors.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
 import { restService, type RestServiceOptions } from "./rest-service.ts"
 
-/** Spring Data's `Page<T>` as JSON, or the `PagedModel` that `pageSerializationMode = VIA_DTO` writes (`page: {…}`). */
+/** Spring Data's `Page<T>`, or the `PagedModel` that `VIA_DTO` serialization writes (`page: {…}`). */
 export type SpringPage<T> = {
   content: T[]
   totalElements?: number
@@ -14,7 +14,6 @@ export type SpringPage<T> = {
   size?: number
   first?: boolean
   last?: boolean
-  /** A `Slice<T>`'s only clue to what follows. */
   hasNext?: boolean
   page?: { size?: number; number?: number; totalElements?: number; totalPages?: number }
 }
@@ -23,25 +22,16 @@ export type SpringServiceOptions<T, F> = Omit<
   RestServiceOptions<T, F>,
   "pageBase" | "position" | "read" | "sortStyle" | "total" | "includeParams"
 > & {
-  /** A `Slice<T>` backend: no count query, so no total, only whether another slice follows. */
+  /** A `Slice<T>` backend: no total, only whether another slice follows. */
   slice?: boolean
-  /** Where the page sits in the body, when it isn't the body itself (`(raw) => raw.data`). */
   select?: (raw: unknown) => unknown
   /**
-   * Sends the filter as one spring-filter expression in `?filter=` (`status : 'active' and total > 10`) instead of a
-   * parameter per field. `true` writes it with `springFilter`; a function writes your own.
+   * One spring-filter expression in `?filter=` instead of a parameter per field; `true` writes it with `springFilter`.
    */
   springFilter?: boolean | ((filter: F) => string | undefined)
-  /**
-   * A field error's path as the form knows it. By default a constraint violation's method and argument
-   * (`create.arg0.email`) are dropped, leaving `email`.
-   */
+  /** By default a constraint violation's method and argument are dropped: `create.arg0.email` is `email`. */
   fieldPath?: (path: string) => string
-  /**
-   * How the relations to embed (`Query.include`) reach Spring: by default `?projection=customer,tags`, which a
-   * controller maps to an entity graph or a Spring Data REST projection; a function writes your own parameters,
-   * `false` sends nothing.
-   */
+  /** `?projection=customer,tags` by default; `false` sends nothing. */
   projection?: false | ((include: readonly string[]) => Record<string, string>)
 }
 
@@ -82,8 +72,8 @@ function clauses(path: string, value: unknown): string[] {
 }
 
 /**
- * A filter as a spring-filter expression: a value is `field : 'x'`, a list `field in ['a', 'b']`, a range
- * (`{ from, to }`, `{ min, max }`) `field >: a and field <: b`, and a nested record `country.code : 'ES'`.
+ * A value is `field : 'x'`, a list `field in ['a', 'b']`, a range (`{ from, to }`, `{ min, max }`) `field >: a and
+ * field <: b`, a nested record `country.code : 'ES'`.
  */
 export function springFilter(filter: unknown): string | undefined {
   if (!isRecord(filter)) return undefined
@@ -92,8 +82,8 @@ export function springFilter(filter: unknown): string | undefined {
 }
 
 /**
- * A filter as query parameters Spring's data binder reads: a list repeats its parameter (`status=a&status=b`, a
- * `List<String>`), a nested record goes by dotted path (`createdAt.from=…`, a nested object), a date as ISO text.
+ * A list repeats its parameter (`status=a&status=b`), a nested record goes by dotted path (`createdAt.from=…`), a date
+ * as ISO text.
  */
 export function springParams(filter: unknown, prefix = ""): Record<string, unknown> {
   if (!isRecord(filter)) return {}
@@ -137,9 +127,8 @@ function readSpringPage<T>(raw: unknown, slice: boolean): Page<T> {
 }
 
 /**
- * A Spring Boot backend: Spring Data's `Pageable` (`?page=0&size=25&sort=name,asc&sort=id,desc`), its `Page<T>` or
- * `PagedModel` (or `Slice<T>` with `slice`), the filter as parameters the data binder reads or as spring-filter,
- * and errors from `ProblemDetail` (RFC 9457) and Bean Validation as `ServiceError`s with their field errors.
+ * Spring Data's `Pageable` (`?page=0&size=25&sort=name,asc`), a `Page<T>`, `PagedModel` or (with `slice`) `Slice<T>`
+ * answer, and `ProblemDetail` and Bean Validation errors as `ServiceError`s with their field errors.
  */
 export function springService<T, Id = string, F = Record<string, unknown>>(
   base: string,

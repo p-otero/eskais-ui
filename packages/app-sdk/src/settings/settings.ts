@@ -10,42 +10,36 @@ import type { Text } from "../i18n/locale.ts"
 import { localPreferences, type PreferencesStore } from "../preferences/stores.ts"
 import { isCookiePreferences, type CookieReader } from "../preferences/cookie.ts"
 
-/** Whose settings they are: the person's own, or the whole app's, which only some may change. */
 export const SettingsScope = { user: "user", app: "app" } as const
 export type SettingsScope = (typeof SettingsScope)[keyof typeof SettingsScope]
 
-/** What the session's `can` is asked before an app-wide setting changes, with `{ resource: "settings", row: key }`. */
+/** Asked of the session's `can` with `{ resource: "settings", row: key }`. */
 export const SettingsAction = { update: "settings.update" } as const
 export type SettingsAction = (typeof SettingsAction)[keyof typeof SettingsAction]
 
 export type SettingsOptions<Values> = {
-  /** Where they're stored (`settings.<key>`) and their catalog's place (`settings.<key>.fields`). */
+  /** Stored under `settings.<key>`; worded by the catalog's `settings.<key>.fields`. */
   key: string
-  /** Validates every write, and a stored value as it's read: a field that fails takes its default. */
+  /** Checks every write, and a stored value as it's read: a field that fails takes its default. */
   schema: StandardSchema<unknown, Values>
   defaults: Values
-  /**
-   * A `PreferencesStore`: `localPreferences()` (the default), `cookiePreferences()` so a Next.js server renders the
-   * chosen value, `servicePreferences(service)` on your server, or the `DataLayer`'s own `preferences`.
-   */
+  /** Default `localPreferences()`. `cookiePreferences()` lets a Next.js server render the chosen value. */
   storage?: PreferencesStore
   /** Default `SettingsScope.user`. An `app` scope's writes ask the session's `can(SettingsAction.update)`. */
   scope?: SettingsScope
-  /** A change in one tab shows in the others. Default true. */
+  /** A change shows in the app's other tabs. Default true. */
   crossTab?: boolean
-  /** The screen's title, for `settingsItem` and `NavSettings`. Default the catalog's `settings.<key>.title`. */
+  /** Default the catalog's `settings.<key>.title`. */
   label?: Text
-  /** For tests: the channel to the other tabs. */
   channel?: TabChannel
 }
 
 export type SettingsSnapshot<Values> = {
   readonly values: Values
-  /** Whether the stored values have been read. Until then `values` are the defaults (or the server's). */
+  /** Until then `values` are the defaults, or the server's. */
   readonly loaded: boolean
-  /** Whether a write is on its way to the store. */
   readonly saving: boolean
-  /** Why the last write failed; its change was rolled back. */
+  /** The last write's failure; its change was rolled back. */
   readonly error: ServiceError | undefined
 }
 
@@ -58,24 +52,23 @@ export type Settings<Values> = {
   readonly storage: PreferencesStore
   getSnapshot(): SettingsSnapshot<Values>
   subscribe(listener: () => void): () => void
-  /** Stored values over the defaults; a field the schema rejects keeps its default. */
+  /** A field the schema rejects keeps its default. */
   read(raw: unknown): Values
-  /** The values in `cookies`, for a server component, when `storage` is `cookiePreferences`; else the defaults. */
+  /** The defaults unless `storage` is `cookiePreferences`. */
   fromCookies(cookies: CookieReader): Values
   load(): Promise<Values>
-  /** Whether the session may change them. */
   check(options?: SettingsWriteOptions): Allowed
   /**
-   * Changes some values at once, before the store answers; a failed write puts them back and keeps the error in the
-   * snapshot. Refused, with the reason, for a value the schema rejects or a session that may not.
+   * Shows the values before the store answers; a failed write puts them back and keeps the error in the snapshot.
+   * Refused, with the reason, for a value the schema rejects or a session that may not.
    */
   set(patch: Partial<Values>, options?: SettingsWriteOptions): Promise<Allowed>
-  /** `set` for values from outside TypeScript (a form, an agent): a record the schema checks. */
+  /** `set` for values from outside TypeScript, which the schema checks. */
   apply(input: unknown, options?: SettingsWriteOptions): Promise<Allowed>
-  /** Whether `apply(input)` would be accepted, without writing: the permission and the schema, synchronously. */
+  /** Whether `apply(input)` would be accepted, synchronously and without writing. */
   checkApply(input: unknown, options?: SettingsWriteOptions): Allowed
   reset(options?: SettingsWriteOptions): Promise<Allowed>
-  /** Reads the stored values and follows the other tabs. Returns the cleanup; browser only. */
+  /** Browser only. Returns the cleanup. */
   attach(): () => void
 }
 
@@ -86,10 +79,6 @@ function synchronous<Values>(result: StandardResult<Values> | Promise<StandardRe
   return result
 }
 
-/**
- * Typed preferences with defaults: `defineSettings({ key: "appearance", schema, defaults })`. `useSettings` reads and
- * writes them; `NavSettings` draws their screen from the schema.
- */
 export function defineSettings<Values extends object>(options: SettingsOptions<Values>): Settings<Values> {
   const schema = options.schema
   const storage = options.storage ?? localPreferences()

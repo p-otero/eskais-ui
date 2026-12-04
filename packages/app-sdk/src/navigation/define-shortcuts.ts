@@ -6,47 +6,35 @@ import { keyHandler } from "./key-match.ts"
 import type { RouterAdapter } from "./router.ts"
 import { shortcutConflicts, warnShortcutConflict, type ShortcutConflict } from "./shortcuts.ts"
 
-/** What a shortcut's `run` gets: the router it runs under, and the key press (none from the palette or an agent). */
+/** No key press from the palette or an agent. */
 export type ShortcutContext = {
   readonly router: RouterAdapter | undefined
   readonly event: KeyboardEvent | undefined
 }
 
 export type ShortcutDef = {
-  /** Stable, for conflicts and for running it by id: `orders.new`. */
+  /** Stable: conflicts and runs by id use it. */
   id: string
   /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
   keys: string
   run: (context: ShortcutContext) => void
-  /** Whether it may run now; a refusal's reason says why to an agent. Checked on each press. */
+  /** Checked on each press. */
   when?: () => boolean | Refusal
-  /** What `ShortcutsDialog` and the palette call it. */
   label: Text
-  /** The heading it's listed under in `ShortcutsDialog` and the palette. */
   group?: Text
-  /** Whether the palette lists it as a command. Default true. */
+  /** Default true. */
   palette?: boolean
 }
 
-/**
- * The app's keyboard shortcuts in one manifest, which drives the keys, `ShortcutsDialog` and the command palette.
- * `defineNav({ shortcuts })` adds the pages' own (`navItem(orders, { shortcut: "g o" })`) to it.
- */
 export type Shortcuts = {
   readonly entries: readonly ShortcutDef[]
   find(id: string): ShortcutDef | undefined
-  /** Whether `id` may run now. */
   check(id: string): Allowed
-  /** Runs `id` when it may, as the palette and agents do. */
   run(id: string, context?: Partial<ShortcutContext>): Allowed
-  /** Entries whose keys collide (`g` against `g o`, or the same keys twice). */
   conflicts(): ShortcutConflict[]
-  /** This manifest followed by `more`. */
+  /** `more` comes after this manifest's entries. */
   with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
-  /**
-   * Handles the keys without a UI: listens on `target` (the document by default). Use it in an app without
-   * `NavShell` or `NavCommand`, which register the manifest themselves. Returns the cleanup.
-   */
+  /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
   attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
 }
 
@@ -60,12 +48,10 @@ function isShortcuts(value: unknown): value is Shortcuts {
   return isRecord(value) && Array.isArray(value.entries)
 }
 
-/** The entries of a manifest, or the list itself. */
 export function entriesOf(shortcuts: Shortcuts | readonly ShortcutDef[]): readonly ShortcutDef[] {
   return isShortcuts(shortcuts) ? shortcuts.entries : shortcuts
 }
 
-/** A manifest of `entries` as they are: no check for repeated ids, no warning for collisions. */
 export function shortcutsOf(entries: readonly ShortcutDef[]): Shortcuts {
   const find = (id: string) => entries.find((entry) => entry.id === id)
   const check = (id: string): Allowed => {
@@ -103,11 +89,7 @@ export function shortcutsOf(entries: readonly ShortcutDef[]): Shortcuts {
   return shortcuts
 }
 
-/**
- * The app's shortcuts: `defineShortcuts([{ id: "orders.new", keys: "n", label: msg("orders.new"), run: ({ router })
- * => router?.navigate("/orders/new") }])`. Two entries with one id throw; keys that collide are reported in the
- * console in development.
- */
+/** Throws on two entries with one id; keys that collide are reported in the console in development. */
 export function defineShortcuts(entries: readonly ShortcutDef[]): Shortcuts {
   const ids = new Set<string>()
   for (const entry of entries) {

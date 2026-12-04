@@ -29,7 +29,7 @@ function escapeCell(text: string) {
   return needsQuotes.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
-/** Rows as CSV, with a header of the columns' labels and CRLF line ends (RFC 4180). */
+/** RFC 4180, with CRLF line ends. */
 export function toCsv<T>(rows: readonly T[], columns: readonly CsvColumn<T>[]): string {
   const header = columns.map((column) => escapeCell(column.label)).join(",")
   const lines = rows.map((row) =>
@@ -40,23 +40,18 @@ export function toCsv<T>(rows: readonly T[], columns: readonly CsvColumn<T>[]): 
   return [header, ...lines].join("\r\n")
 }
 
-/** What an export reads: a list's query without its page. */
 export type ExportQuery<F> = Omit<Query<F>, "position" | "size">
 
 export type CsvExportOptions<T> = {
   columns: readonly CsvColumn<T>[]
   context: RelationContext
-  /** The relations the columns reach (`customer.name`), read in batches with each page. Default: the columns' keys. */
+  /** The relations to read with each page. Default: the columns' keys. */
   paths?: readonly string[]
-  /** Rows per request. Default 500. */
+  /** Default 500. */
   pageSize?: number
   onProgress?: (done: number, total: number | undefined) => void
 }
 
-/**
- * Reads what a query matches for an export, page after page, up to the resource's `exportLimit`. Over the limit it
- * answers with a refusal before reading the rest: a server export (`service.export`) is needed then.
- */
 export async function readExportRows<T, Id, F>(
   resource: Resource<T, Id, F>,
   query: ExportQuery<F>,
@@ -69,8 +64,7 @@ export async function readExportRows<T, Id, F>(
   let page = 1
   let total: number | undefined
   for (;;) {
-    // Perf: pages are read one after another, so a large export doesn't flood the server.
-    // oxlint-disable-next-line no-await-in-loop -- each page waits for the one before, by design
+    // oxlint-disable-next-line no-await-in-loop -- Perf: one page at a time, not to flood the server
     const result = await resource.listWith(
       { ...query, size, position: { page } },
       options.context,
@@ -88,10 +82,7 @@ export async function readExportRows<T, Id, F>(
   return rows
 }
 
-/**
- * Exports what a query matches as CSV in the browser, page after page, up to the resource's `exportLimit`. Over the
- * limit it answers with a refusal before reading the rest: a server export (`service.export`) is needed then.
- */
+/** Reads up to the resource's `exportLimit`; over it, answers with a refusal before reading the rest. */
 export async function exportCsv<T, Id, F>(
   resource: Resource<T, Id, F>,
   query: ExportQuery<F>,
