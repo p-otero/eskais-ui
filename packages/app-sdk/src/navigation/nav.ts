@@ -5,6 +5,7 @@ import { firstRefusal, refuse, toAllowed, type Allowed, type Refusal } from "../
 import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { memoryRouter, type RouterAdapter } from "./router.ts"
 import type { Session } from "../session/session.ts"
+import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 
 export type NavCount = {
   readonly resource: AnyResource
@@ -18,7 +19,8 @@ export type NavBadge = NavCount | { count: () => Promise<number>; refresh?: numb
 
 export type NavItem = {
   id: string
-  label: string
+  /** Shown with `resolveText(item.label, locale)`; `navItem` gives the resource's name in the locale. */
+  label: Text
   to: string
   icon?: unknown
   /** `NavMatch.prefix` by default: `/customers/7` keeps Customers current. */
@@ -39,11 +41,11 @@ export type NavItem = {
  * A section of the sidebar. A `collapsible` one folds under its label; whether it's folded is kept in `preferences`,
  * and it opens by itself when the current page is in it.
  */
-export type NavGroup = { group: string; label?: string; collapsible?: boolean; items: readonly NavItem[] }
+export type NavGroup = { group: string; label?: Text; collapsible?: boolean; items: readonly NavItem[] }
 
 export type TrailEntry = {
   id: string
-  label: string
+  label: Text
   to: string
   item?: NavItem
   record?: { resource: AnyResource; id: string }
@@ -61,7 +63,7 @@ export type NavOptions<Route = unknown> = {
   items: readonly (NavGroup | NavItem)[]
   session?: Session
   preferences?: PreferencesStore
-  title?: (trail: readonly TrailEntry[]) => string
+  title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
   /** Builds `nav.routes()`: `tanstackRoutes({ parent: () => rootRoute })` from the `resource-routes` item. */
   routes?: NavRouteBuilder<Route>
   /** How many recent pages to keep. Default 5. */
@@ -88,7 +90,7 @@ export type Nav<Route = unknown> = {
   navigate(id: string, options?: { replace?: boolean }): void
   current(pathname?: string): NavItem | undefined
   trail(pathname?: string): readonly TrailEntry[]
-  documentTitle(pathname?: string): string | undefined
+  documentTitle(pathname?: string, locale?: Locale): string | undefined
   resources(): readonly AnyResource[]
   routes(): Route[]
   getSnapshot(): NavSnapshot
@@ -108,7 +110,7 @@ export type Nav<Route = unknown> = {
 export function navItem(resource: AnyResource, overrides: Partial<NavItem> = {}): NavItem {
   return {
     id: resource.key,
-    label: resource.label(2),
+    label: (_t, locale) => resource.in(locale).label(2),
     to: resource.paths.list(),
     icon: resource.icon,
     can: ResourceAction.list,
@@ -324,11 +326,12 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     },
     current,
     trail,
-    documentTitle(given) {
+    documentTitle(given, locale) {
       const entries = trail(given)
-      if (options.title) return options.title(entries)
+      if (options.title) return options.title(entries, locale)
       const last = entries.at(-1)?.label
-      return last === undefined || last === "" ? undefined : last
+      const text = last === undefined ? undefined : resolveText(last, locale)
+      return text === undefined || text === "" ? undefined : text
     },
     resources() {
       const found = allItems().flatMap((item) => (item.resource ? [item.resource] : []))

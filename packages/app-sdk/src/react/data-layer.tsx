@@ -4,6 +4,9 @@ import { QueryClient, QueryClientContext, QueryClientProvider } from "@tanstack/
 import { createContext, use, useMemo, useState, type ReactNode } from "react"
 
 import type { DataLabels } from "../core/data-labels.ts"
+import { isString } from "../core/guards.ts"
+import { dataLabelsOf } from "../i18n/labels.ts"
+import type { Locale } from "../i18n/locale.ts"
 import type { PreferencesStore } from "../view/preferences.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
@@ -13,7 +16,10 @@ export type DataLayerValue = {
   router: RouterAdapter | undefined
   labels: DataLabels
   preferences: PreferencesStore | undefined
+  /** The BCP 47 code numbers and dates format with. */
   locale: string | undefined
+  /** The messages resources and blocks read, when `DataLayer` got a `Locale`. */
+  i18n: Locale | undefined
 }
 
 const DataLayerContext = createContext<DataLayerValue | null>(null)
@@ -26,10 +32,14 @@ export type DataLayerProps = {
   client?: QueryClient
   session?: Session
   router?: RouterAdapter
-  /** Every generic text: `dataLabelsEn`, `dataLabelsEs` or your own. */
-  labels: DataLabels
+  /**
+   * The language: a `Locale` from `defineLocale`, `fromNextIntl`, `fromI18next` or `fromIntl`, which words the blocks
+   * and the resources' labels. A BCP 47 code alone only formats numbers and dates, with `labels` for the words.
+   */
+  locale?: Locale | string
+  /** @deprecated Give `locale` a `Locale` instead: `dataLabelsEn`, `dataLabelsEs` or your own still work here. */
+  labels?: DataLabels
   preferences?: PreferencesStore
-  locale?: string
   children: ReactNode
 }
 
@@ -39,12 +49,20 @@ function newClient() {
   })
 }
 
+function labelsFor(i18n: Locale | undefined, labels: DataLabels | undefined): DataLabels {
+  if (labels) return labels
+  if (i18n) return dataLabelsOf(i18n)
+  throw new Error("<DataLayer> needs a `locale` from defineLocale(…) (or the deprecated `labels`).")
+}
+
 export function DataLayer({ client, session, router, labels, preferences, locale, children }: DataLayerProps) {
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
+  const i18n = isString(locale) ? undefined : locale
+  const code = isString(locale) ? locale : locale?.code
   const value = useMemo<DataLayerValue>(
-    () => ({ session, router, labels, preferences, locale }),
-    [session, router, labels, preferences, locale],
+    () => ({ session, router, labels: labelsFor(i18n, labels), preferences, locale: code, i18n }),
+    [session, router, labels, preferences, code, i18n],
   )
   const content = <DataLayerContext value={value}>{children}</DataLayerContext>
   if (existing && client === undefined) return content
@@ -61,6 +79,33 @@ export function useSession(): Session | undefined {
   return useDataLayer().session
 }
 
-export function useLabels(): DataLabels {
-  return useDataLayer().labels
+function gendered(layer: DataLayerValue, gender: string | undefined): DataLabels {
+  const { labels, i18n } = layer
+  if (!i18n || gender === undefined || labels !== dataLabelsOf(i18n)) return labels
+  return dataLabelsOf(i18n, gender)
+}
+
+type Localizable<Value> = { in(locale: Locale | undefined): Value }
+
+/**
+ * The generic texts. Given the resource they're about, messages with a `{gender, select, …}` agree with it
+ * ("Nueva línea", "Nuevo pedido").
+ */
+export function useLabels(resource?: Localizable<{ gender: string | undefined }>): DataLabels {
+  const layer = useDataLayer()
+  return resource ? gendered(layer, resource.in(layer.i18n).gender) : layer.labels
+}
+
+/** A resource or an action with its texts in the `DataLayer`'s locale: `useLocalized(customers).label(2)`. */
+export function useLocalized<Value extends Localizable<Value>>(value: Value): Value {
+  return value.in(useDataLayer().i18n)
+}
+
+/** The `DataLayer` for a block about one resource: the resource in its locale, and the texts in its gender. */
+export function useResourceLayer<Value extends Localizable<Value> & { gender: string | undefined }>(
+  resource: Value,
+): DataLayerValue & { resource: Value } {
+  const layer = useDataLayer()
+  const localized = resource.in(layer.i18n)
+  return { ...layer, labels: gendered(layer, localized.gender), resource: localized }
 }

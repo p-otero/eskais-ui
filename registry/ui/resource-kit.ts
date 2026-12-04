@@ -3,6 +3,7 @@
 import {
   FilterKind,
   includeOf,
+  resolveText,
   ResourceAction,
   searchKey,
   warnInDevelopment,
@@ -13,11 +14,12 @@ import {
   type Resource,
   type RouterAdapter,
   type Session,
+  type Text,
   type View,
 } from "@eskais/app-sdk"
 import { resourceDetailKey, resourceSourceKey, useDataLayer } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { useCallback, useMemo } from "react"
+import { useCallback, useMemo, type ComponentType } from "react"
 
 import {
   defineFilters,
@@ -361,17 +363,30 @@ function viewPageController<T, Id, F>(
 
 type RelationLinkMaker = (path: string) => { href: string; follow: () => void }
 
+/** A `define…`'s text (a string, `msg(…)` or a function of `t`) in the `DataLayer`'s locale. */
+function useText() {
+  const { i18n } = useDataLayer()
+  return useCallback((text: Text | undefined) => resolveText(text, i18n), [i18n])
+}
+
+/** Whether the resource's `routes` replaces a screen with a component (React's, in the blocks). */
+function isScreen<Props>(value: unknown): value is ComponentType<Props> {
+  return typeof value === "function"
+}
+
 export {
   chipLabels,
   relationContext,
   filterSchemaOf,
   rangeLabel,
   reasonOf,
+  isScreen,
   toneOf,
   toUrlRouter,
   useCanRead,
   useRelationLink,
   useResourceSource,
+  useText,
   viewPageController,
 }
 export type { RelationLinkMaker }

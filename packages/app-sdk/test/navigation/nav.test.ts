@@ -10,6 +10,7 @@ import {
   NavMatch,
   ResourceAction,
   ResourceScreen,
+  resolveText,
 } from "../../src/index.ts"
 import { backoffice, CustomerStatus } from "../fixtures.ts"
 
@@ -48,7 +49,8 @@ function setup(path = "/customers") {
 describe("defineNav", () => {
   test("items from resources take their label, path and permission", () => {
     const { nav } = setup()
-    expect(nav.find("customers")).toMatchObject({ label: "Clientes", to: "/customers", can: ResourceAction.list })
+    expect(resolveText(nav.find("customers")?.label, undefined)).toBe("Clientes")
+    expect(nav.find("customers")).toMatchObject({ to: "/customers", can: ResourceAction.list })
     expect(nav.visibleItems().map((item) => item.id)).toEqual(["customers", "countries", "home"])
     expect(nav.resources().map((resource) => resource.key)).toEqual(["customers", "countries"])
   })

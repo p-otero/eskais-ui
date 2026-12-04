@@ -4,7 +4,6 @@ import {
   ActionTargetKind,
   appShortcuts,
   isRefusal,
-  messageOf,
   schemaFields,
   toServiceError,
   unavailableError,
@@ -12,7 +11,7 @@ import {
   type AnyAction,
   type AnyResource,
 } from "@eskais/app-sdk"
-import { invalidateResource, resourceDetailKey, useAction, useDataLayer } from "@eskais/app-sdk/react"
+import { invalidateAfter, resourceDetailKey, useAction, useDataLayer, useLocalized } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, useState, type ReactNode } from "react"
@@ -53,17 +52,17 @@ type Toasting = {
   run: (input?: unknown) => Promise<unknown>
   labels: ReturnType<typeof useDataLayer>["labels"]
   session: ReturnType<typeof useDataLayer>["session"]
+  client: QueryClient
 }
 
-function undoOf({ action, target, labels, session }: Toasting, result: unknown) {
+function undoOf({ action, target, labels, session, client }: Toasting, result: unknown) {
   const undo = action.options.undo
   if (!undo) return {}
-  return {
-    action: {
-      label: labels.undo,
-      onAction: () => void undo(target, result, { signal: new AbortController().signal, session }),
-    },
+  const revert = async () => {
+    await undo(target, result, { signal: new AbortController().signal, session })
+    await invalidateAfter(client, action)
   }
+  return { action: { label: labels.undo, onAction: () => void revert() } }
 }
 
 async function runWithToast(toasting: Toasting, input: unknown) {
@@ -73,10 +72,10 @@ async function runWithToast(toasting: Toasting, input: unknown) {
     result = await toasting.run(input)
   } catch (error) {
     const failure = toServiceError(error)
-    toast.error(messageOf(action.options.failure, failure) ?? labels.failed, { description: failure.message })
+    toast.error(action.failureText(failure) ?? labels.failed, { description: failure.message })
     throw error
   }
-  const text = messageOf(action.options.success, result, action.countOf(target) ?? 0)
+  const text = action.successText(result, action.countOf(target) ?? 0)
   if (text !== undefined) toast.success(text, undoOf(toasting, result))
   return result
 }
@@ -87,25 +86,27 @@ function runsAtOnce(action: AnyAction) {
 
 function runActionNow(
   client: QueryClient,
-  action: AnyAction,
+  given: AnyAction,
   target: ActionTarget<unknown>,
-  layer: Pick<ReturnType<typeof useDataLayer>, "labels" | "session">,
+  layer: Pick<ReturnType<typeof useDataLayer>, "labels" | "session" | "i18n">,
 ) {
+  const action = given.in(layer.i18n)
   const run = async () => {
     const allowed = action.check(target, layer.session, layer.labels.notAllowed)
     if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
     const result: unknown = await action.execute(target, await action.parseInput(undefined), { session: layer.session })
-    const resources = [action.options.resource, ...(action.options.invalidates ?? [])]
-    await Promise.all(resources.flatMap((entry) => (entry ? [invalidateResource(client, entry)] : [])))
+    await invalidateAfter(client, action)
     return result
   }
-  return runWithToast({ action, target, run, labels: layer.labels, session: layer.session }, undefined)
+  return runWithToast({ action, target, run, labels: layer.labels, session: layer.session, client }, undefined)
 }
 
-function useRunAction(action: AnyAction, target: ActionTarget<unknown>) {
+function useRunAction(given: AnyAction, target: ActionTarget<unknown>) {
   const { labels, session } = useDataLayer()
+  const client = useQueryClient()
+  const action = useLocalized(given)
   const state = useAction(action, target)
-  const run = (input?: unknown) => runWithToast({ action, target, run: state.run, labels, session }, input)
+  const run = (input?: unknown) => runWithToast({ action, target, run: state.run, labels, session, client }, input)
   return { ...state, run }
 }
 
@@ -114,7 +115,7 @@ function useRunAction(action: AnyAction, target: ActionTarget<unknown>) {
  * takes input. When the action isn't allowed, the button is off and says why in its tooltip.
  */
 function ResourceActionButton({
-  action,
+  action: actionProp,
   target,
   children,
   variant,
@@ -125,6 +126,7 @@ function ResourceActionButton({
   hideTrigger = false,
 }: ActionDialogProps) {
   const { labels } = useDataLayer()
+  const action = useLocalized(actionProp)
   const state = useRunAction(action, target)
   const reason = reasonOf(state.allowed)
   const content = children ?? action.label
@@ -166,7 +168,7 @@ function ResourceActionButton({
         messages={labels.issues}
         schema={input}
         title={confirm?.title ?? action.label}
-        description={confirm?.description ?? action.options.description}
+        description={confirm?.description ?? action.description}
         trigger={trigger}
         triggerVariant={variant ?? "outline"}
         open={dialogOpen}
@@ -229,8 +231,9 @@ type ActionAgentProps = {
  * `{ id }`, `{ ids }`, `"selection"` or nothing; it checks `can` on every row first, and a destructive one needs a
  * person's approval.
  */
-function ResourceActionAgent({ action, resource, selection }: ActionAgentProps) {
+function ResourceActionAgent({ action: actionProp, resource, selection }: ActionAgentProps) {
   const { labels, session } = useDataLayer()
+  const action = useLocalized(actionProp)
   const client = useQueryClient()
   const state = useAction(action)
   const handle = useMemo<ResourceActionHandle>(() => {

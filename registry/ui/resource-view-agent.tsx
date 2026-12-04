@@ -32,7 +32,7 @@ type ResourceViewAgentProps<T, F, Id> = {
  * needs a person's approval.
  */
 function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceViewAgentProps<T, F, Id>) {
-  const { labels, session } = useDataLayer()
+  const { labels, session, i18n } = useDataLayer()
   const handle = useMemo<ResourceViewHandle>(
     () => ({
       filter(field, value) {
@@ -106,7 +106,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
     }),
     [view, session],
   )
-  const other = view.resource.label(2)
+  const other = view.resource.in(i18n).label(2)
   return (
     <>
       <ViewRoot

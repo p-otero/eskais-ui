@@ -3,8 +3,10 @@ import { notFound, redirect } from "next/navigation"
 import { cache, type ReactNode } from "react"
 
 import { ResourceScreen } from "../../core/constants.ts"
-import { isString } from "../../core/guards.ts"
+import { isFunction, isString } from "../../core/guards.ts"
 import { dataLabelsEn, type DataLabels } from "../../core/data-labels.ts"
+import { dataLabelsOf } from "../../i18n/labels.ts"
+import type { Locale } from "../../i18n/locale.ts"
 import type { Nav } from "../../navigation/nav.ts"
 import type { AnyResource } from "../../resource/resource.ts"
 import type { Session } from "../../session/session.ts"
@@ -34,7 +36,12 @@ export type NextPageOptions = {
   view?: (resource: AnyResource) => ViewOptions<unknown> | undefined
   /** Where the app is mounted (`/admin`), as given to `useNextRouter`. */
   base?: string
-  /** The words of the default titles: `dataLabelsEn` by default. */
+  /**
+   * The request's language, for the titles: a `Locale`, or a function that reads it per request, such as
+   * `async () => fromNextIntl(await getTranslations("eskais"), { locale: await getLocale() })`.
+   */
+  locale?: Locale | (() => Locale | Promise<Locale>)
+  /** @deprecated Use `locale`. The words of the default titles without one: `dataLabelsEn` by default. */
   labels?: DataLabels
   /** A screen's title, instead of the resource's label, "New …", the record's title or "Edit …". */
   title?: (screen: NextScreen, row: unknown) => string | undefined
@@ -66,12 +73,12 @@ function searchOf(params: SearchParams) {
   return text === "" ? "" : `?${text}`
 }
 
-function defaultTitle(screen: NextScreen, row: unknown, labels: DataLabels) {
-  const { resource } = screen
+function defaultTitle(screen: NextScreen, row: unknown, labels: DataLabels, locale: Locale | undefined) {
+  const resource = screen.resource.in(locale)
   const one = resource.label(1)
   const named = row === undefined ? one : resource.title(row)
   if (screen.screen === ResourceScreen.list) return resource.label(2)
-  if (screen.screen === ResourceScreen.create) return labels.create(one)
+  if (screen.screen === ResourceScreen.create) return resource.createLabel ?? labels.create(one)
   if (screen.screen === ResourceScreen.edit) return `${labels.edit} ${named}`
   return named
 }
@@ -80,7 +87,7 @@ type Resolved = NextScreen | { home: string | undefined } | undefined
 
 function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPageOptions): NextPage {
   const clientOf = options.client ?? requestClient
-  const labels = options.labels ?? dataLabelsEn
+  const localeOf = () => (isFunction(options.locale) ? options.locale() : options.locale)
   const base = (options.base ?? "").replace(/\/+$/u, "")
 
   async function load(props: NextPageProps) {
@@ -105,8 +112,10 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
       return <ScreenHydration state={dehydrate(client)}>{options.render(screen)}</ScreenHydration>
     },
     async generateMetadata(props) {
-      const { screen, row } = await load(props)
-      return { title: options.title?.(screen, row) ?? defaultTitle(screen, row, labels) }
+      const [{ screen, row }, locale] = await Promise.all([load(props), localeOf()])
+      const gender = locale ? screen.resource.in(locale).gender : undefined
+      const labels = locale && !options.labels ? dataLabelsOf(locale, gender) : (options.labels ?? dataLabelsEn)
+      return { title: options.title?.(screen, row) ?? defaultTitle(screen, row, labels, locale) }
     },
   }
 }

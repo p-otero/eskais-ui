@@ -2,8 +2,9 @@
 
 import { ResourceFormMode, ResourceScreen, type Nav } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
-import { useSyncExternalStore, type ComponentType, type ReactNode } from "react"
+import { useSyncExternalStore, type ReactNode } from "react"
 
+import { isScreen } from "@/components/ui/resource-kit"
 import { ResourcePage } from "@/components/ui/resource-page"
 
 type NavScreenProps<Route> = {
@@ -14,13 +15,9 @@ type NavScreenProps<Route> = {
   fallback?: ReactNode
 }
 
-function isDetailComponent(value: unknown): value is ComponentType<{ id: unknown }> {
-  return typeof value === "function"
-}
-
 /**
  * The screen of the current path from the manifest: the resource whose paths hold it, as its list, `new`, a record's
- * page (the resource's `routes.detail` when it has one) or its `edit`. It reads the `DataLayer`'s router, so it serves
+ * page or its `edit`, or the screen its `routes` puts there instead. It reads the `DataLayer`'s router, so it serves
  * one catch-all route for every resource (Next.js `app/[[...path]]/page.tsx`, a history or hash router).
  */
 function NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback = null }: NavScreenProps<Route>) {
@@ -33,9 +30,9 @@ function NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback = null }
   const resource = nav.resources().find((entry) => entry.match(pathname) !== undefined)
   const match = resource?.match(pathname)
   if (!resource || !match) return fallback
-  const Own = resource.options.routes?.detail
-  if (match.screen === ResourceScreen.detail && match.id !== undefined && isDetailComponent(Own))
-    return <Own key={match.id} id={resource.parseId(match.id)} />
+  const OwnList = resource.screens.list
+  if (match.screen === ResourceScreen.list && isScreen<Record<never, never>>(OwnList))
+    return <OwnList key={resource.key} />
   return <ResourcePage key={resource.key} resource={resource} form={form} />
 }
 

@@ -1,7 +1,7 @@
 "use client"
 
-import { ResourceScreen, type AnyResource, type Nav, type TrailEntry } from "@eskais/app-sdk"
-import { useDataLayer, useNav, useResource } from "@eskais/app-sdk/react"
+import { resolveText, ResourceScreen, type AnyResource, type Nav, type TrailEntry } from "@eskais/app-sdk"
+import { useDataLayer, useLabels, useNav, useResource } from "@eskais/app-sdk/react"
 import { Fragment } from "react"
 
 import {
@@ -19,13 +19,15 @@ function RecordTitle({ resource, id, fallback }: { resource: AnyResource; id: st
 }
 
 function EntryLabel({ entry }: { entry: TrailEntry }) {
-  const { labels } = useDataLayer()
-  const resource = entry.item?.resource
+  const { i18n } = useDataLayer()
+  const resource = entry.item?.resource?.in(i18n)
+  const labels = useLabels(resource)
+  const label = resolveText(entry.label, i18n)
   if (entry.screen === ResourceScreen.create)
     return resource?.createLabel ?? labels.create(resource ? resource.label(1) : "")
   if (entry.screen === ResourceScreen.edit) return labels.edit
-  if (entry.record) return <RecordTitle resource={entry.record.resource} id={entry.record.id} fallback={entry.label} />
-  return entry.label
+  if (entry.record) return <RecordTitle resource={entry.record.resource} id={entry.record.id} fallback={label} />
+  return label
 }
 
 /**

@@ -5,6 +5,7 @@ import type { PreferencesStore, SavedView, ViewStore } from "./preferences.ts"
 import type { Allowed } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
+import type { Text } from "../i18n/locale.ts"
 
 export type ViewState<F> = {
   filter: Partial<F>
@@ -19,9 +20,10 @@ export type ViewState<F> = {
   view?: string | undefined
 }
 
-export type ViewScope<F> = { id: string; label: string; filter: Partial<F>; count?: boolean }
+/** A tab over the list; its label shows with `resolveText`, so it may be a message. */
+export type ViewScope<F> = { id: string; label: Text; filter: Partial<F>; count?: boolean }
 
-export type ViewPreset<F> = { id: string; label: string; state: Partial<ViewState<F>> }
+export type ViewPreset<F> = { id: string; label: Text; state: Partial<ViewState<F>> }
 
 export type ViewOptions<F> = {
   /** Keeps the state in the URL through the `RouterAdapter`. Default true. */

@@ -6,6 +6,8 @@ import { columnKindOf, optionsOfEnum, propertyAt, schemaFields } from "./resourc
 import type { FieldDef, FieldGroup, ResolvedField } from "./resource-types.ts"
 import { isListSchema, type Introspect, type SchemaProperty } from "./schema.ts"
 import type { AnyResource, ResolvedRelation } from "./resource-types.ts"
+import { resourceTexts, type ResourceTexts } from "./resource-texts.ts"
+import type { Text } from "../i18n/locale.ts"
 
 export const defined = new Set<AnyResource>()
 
@@ -48,13 +50,15 @@ type RelationToolsContext = {
   relations: Relations
   properties: () => readonly SchemaProperty[]
   introspect: Introspect | undefined
+  texts: ResourceTexts
 }
 
 const always = () => true
 const never = () => false
 
-export function relationTools<T>({ relations, properties, introspect }: RelationToolsContext) {
+export function relationTools<T>({ relations, properties, introspect, texts }: RelationToolsContext) {
   const options = { introspect }
+  const ownLabel = (field: FieldDef<T>) => texts.text(field.label) ?? texts.own(`fields.${field.key}`)
   function relationAt(key: string): { relation: ResolvedRelation; rest?: string } | undefined {
     const [head = "", ...rest] = key.split(".")
     const named = relations[head]
@@ -68,9 +72,15 @@ export function relationTools<T>({ relations, properties, introspect }: Relation
     const property = propertyAt(properties(), field.key)
     const readOnly = field.readOnly
     const hidden = field.hidden
+    const description = texts.text(field.description) ?? texts.own(`descriptions.${field.key}`)
+    const placeholder = texts.text(field.placeholder)
+    const groupLabel = group
+      ? (texts.text(group.label) ?? texts.own(`groups.${group.group}`) ?? group.group)
+      : undefined
+    const groupDescription = texts.text(group?.description)
     return {
       key: field.key,
-      label: field.label ?? property?.title ?? field.key,
+      label: ownLabel(field) ?? property?.title ?? field.key,
       kind: FieldKind.text,
       required: property?.required ?? false,
       multiple: false,
@@ -78,11 +88,11 @@ export function relationTools<T>({ relations, properties, introspect }: Relation
       hidden: isFunction(hidden) ? hidden : hidden === true ? always : never,
       colSpan: field.colSpan ?? 1,
       ...(property?.type === undefined ? {} : { valueType: property.type }),
-      ...(field.description === undefined ? {} : { description: field.description }),
-      ...(field.placeholder === undefined ? {} : { placeholder: field.placeholder }),
-      ...(group
-        ? { group: group.group, ...(group.description === undefined ? {} : { groupDescription: group.description }) }
-        : {}),
+      ...(description === undefined ? {} : { description }),
+      ...(placeholder === undefined ? {} : { placeholder }),
+      ...(groupLabel === undefined
+        ? {}
+        : { group: groupLabel, ...(groupDescription === undefined ? {} : { groupDescription }) }),
     }
   }
 
@@ -93,7 +103,6 @@ export function relationTools<T>({ relations, properties, introspect }: Relation
       const list = isListSchema(named.schema)
       return {
         ...baseField(field, group),
-        label: field.label ?? propertyAt(properties(), field.key)?.title ?? field.key,
         kind: list ? FieldKind.rows : FieldKind.object,
         multiple: list,
         fields: children,
@@ -102,7 +111,7 @@ export function relationTools<T>({ relations, properties, introspect }: Relation
     const reached = relationAt(field.key)
     if (!reached || reached.rest !== undefined) return undefined
     const { relation } = reached
-    const target = relation.target()
+    const target = texts.related(relation.target())
     if (relation.kind === RelationKind.hasMany) {
       const childKeys = new Set(field.fields?.map((child) => child.key))
       const children = target
@@ -110,7 +119,7 @@ export function relationTools<T>({ relations, properties, introspect }: Relation
         .filter((child) => child.key !== relation.key && (childKeys.size === 0 || childKeys.has(child.key)))
       return {
         ...baseField(field, group),
-        label: field.label ?? target.label(2),
+        label: ownLabel(field) ?? target.label(2),
         kind: FieldKind.rows,
         multiple: true,
         relation,
@@ -121,7 +130,8 @@ export function relationTools<T>({ relations, properties, introspect }: Relation
     return {
       ...baseField({ ...field, key: relation.key }, group),
       label:
-        field.label ??
+        ownLabel(field) ??
+        texts.own(`fields.${relation.key}`) ??
         propertyAt(properties(), relation.key)?.title ??
         target.label(relation.kind === RelationKind.manyToMany ? 2 : 1),
       kind: FieldKind.resource,
@@ -139,10 +149,13 @@ export function relationTools<T>({ relations, properties, introspect }: Relation
 export function inheritedColumn(related: AnyResource | undefined, rest: string | undefined) {
   const declared = rest === undefined ? undefined : related?.options.columns?.find((entry) => entry.key === rest)
   const property = rest === undefined ? undefined : propertyAt(related?.properties() ?? [], rest)
+  const labels = related && rest !== undefined ? valueLabelsIn(related.options, rest) : undefined
+  const labelOf =
+    related && rest !== undefined ? resourceTexts(related.key, related.locale).valueLabel(rest, labels) : undefined
   return {
     tones: declared?.tones,
     align: declared?.align,
-    options: optionsOfEnum(property, declared?.valueLabels),
+    options: optionsOfEnum(property, labelOf),
     kind: (toned: boolean) => declared?.as ?? (property ? columnKindOf(property, toned) : undefined),
   }
 }
@@ -151,7 +164,7 @@ export function inheritedColumn(related: AnyResource | undefined, rest: string |
 export function valueLabelsIn(
   options: {
     fields?: readonly (FieldDef<never> | FieldGroup<never>)[]
-    columns?: readonly { key: string; valueLabels?: Readonly<Record<string, string>> }[]
+    columns?: readonly { key: string; valueLabels?: Readonly<Record<string, Text>> }[]
   },
   key: string,
 ) {

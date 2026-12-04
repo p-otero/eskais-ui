@@ -13,8 +13,8 @@ import {
   type ResolvedColumn,
   type Resource,
 } from "@eskais/app-sdk"
-import { useDataLayer, useResource, useResourceMutations } from "@eskais/app-sdk/react"
-import { useState, useSyncExternalStore, type ReactNode } from "react"
+import { useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
+import { isValidElement, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -54,6 +54,21 @@ type DetailSection = { id: string; title?: string; fields: readonly string[] }
 
 type DetailTab<T> = { id: string; label: string; content: (row: T) => ReactNode }
 
+function isNode(value: unknown): value is ReactNode {
+  return (
+    value === null ||
+    value === undefined ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    isValidElement(value) ||
+    Symbol.iterator in value
+  )
+}
+
+function nodeOf(value: unknown): ReactNode {
+  return isNode(value) ? value : null
+}
+
 type ResourceDetailProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   id: Id
@@ -70,11 +85,12 @@ type ResourceDetailProps<T, Id, F> = {
 
 /**
  * A record's page: its title and status, actions (edit, the record's own, delete), its properties in
- * `DescriptionList`s, tabs, and when it was created and changed. A record that doesn't exist and one the session
- * can't see get states of their own.
+ * `DescriptionList`s, tabs, and when it was created and changed. The resource's `detail` adds sections, a side column
+ * and tabs (before its `hasMany` tabs, each on its own path). A record that doesn't exist and one the session can't
+ * see get states of their own.
  */
 function ResourceDetail<T, Id, F>({
-  resource,
+  resource: resourceProp,
   id,
   actions: actionsProp,
   sections,
@@ -84,7 +100,7 @@ function ResourceDetail<T, Id, F>({
   headingLevel = 1,
   className,
 }: ResourceDetailProps<T, Id, F>) {
-  const { labels, locale, session, router } = useDataLayer()
+  const { labels, locale, session, router, i18n, resource } = useResourceLayer(resourceProp)
   const columns = resource.columns()
   const status = columns.find((column) => column.kind === ColumnKind.status)
   const groups: readonly DetailSection[] = sections ?? [
@@ -123,12 +139,18 @@ function ResourceDetail<T, Id, F>({
   const cell = (column: ResolvedColumn<T>) => renderCell(column, row, { labels, locale, now, link, canRead })
   const relatedTabs: DetailTab<T>[] = Object.entries(resource.relations).flatMap(([name, relation]) => {
     if (relation.kind !== RelationKind.hasMany) return []
-    const related = relation.target()
+    const related = relation.target().in(i18n)
     if (!canRead(related)) return []
     return [relatedTab<T>(name, relation.label ?? related.label(2), related, relation.foreignKey, id)]
   })
-  const allTabs = [...tabs, ...relatedTabs]
-  const routed = (tab: string) => relatedTabs.some((entry) => entry.id === tab)
+  const ownTabs: DetailTab<T>[] = resource.detail.tabs.map((tab) => ({
+    id: tab.id,
+    label: tab.label,
+    content: (shown) => nodeOf(tab.content(shown)),
+  }))
+  const routedTabs = [...ownTabs, ...relatedTabs]
+  const allTabs = [...tabs, ...routedTabs]
+  const routed = (tab: string) => routedTabs.some((entry) => entry.id === tab)
   const currentTab = routedTab ?? ownTab ?? allTabs[0]?.id
   const chooseTab = (tab: string) => {
     if (router && routed(tab)) router.navigate(resource.paths.tab(id, tab), { replace: true })
@@ -138,6 +160,7 @@ function ResourceDetail<T, Id, F>({
     }
   }
   const title = resource.title(row)
+  const aside = resource.detail.aside
   const edit = onEdit ?? (router ? () => router.navigate(resource.paths.edit(id)) : undefined)
   const canEdit = reasonOf(resource.check(ResourceAction.update, row, session, labels.notAllowed))
   const canRemove = reasonOf(resource.check(ResourceAction.remove, row, session, labels.notAllowed))
@@ -193,33 +216,51 @@ function ResourceDetail<T, Id, F>({
           </div>
         }
       />
-      {groups.map((section) => (
-        <Card key={section.id}>
-          {section.title === undefined ? null : (
-            <CardHeader>
-              <CardTitle>{section.title}</CardTitle>
-            </CardHeader>
-          )}
-          <CardContent>
-            <DescriptionList layout="grid" labels={{ empty: labels.notSet }}>
-              {section.fields.map((key) => {
-                const column = columns.find((entry) => entry.key === key) ?? {
-                  key,
-                  label: key,
-                  kind: ColumnKind.text,
-                  hidden: false,
-                }
-                return (
-                  <DescriptionItem key={key}>
-                    <DescriptionTerm>{column.label}</DescriptionTerm>
-                    <DescriptionDetails>{cell(column)}</DescriptionDetails>
-                  </DescriptionItem>
-                )
-              })}
-            </DescriptionList>
-          </CardContent>
-        </Card>
-      ))}
+      <div data-slot="resource-detail-body" className="@container min-w-0">
+        <div className="flex min-w-0 flex-col gap-section @3xl:flex-row">
+          <div className="flex min-w-0 flex-1 flex-col gap-group">
+            {[...groups, ...resource.detail.sections].map((section) => (
+              <Card key={section.id} data-slot="resource-detail-section">
+                {section.title === undefined ? null : (
+                  <CardHeader>
+                    <CardTitle>{section.title}</CardTitle>
+                  </CardHeader>
+                )}
+                <CardContent>
+                  {"content" in section && section.content ? (
+                    nodeOf(section.content(row))
+                  ) : (
+                    <DescriptionList layout="grid" labels={{ empty: labels.notSet }}>
+                      {(section.fields ?? []).map((key) => {
+                        const column = columns.find((entry) => entry.key === key) ?? {
+                          key,
+                          label: key,
+                          kind: ColumnKind.text,
+                          hidden: false,
+                        }
+                        return (
+                          <DescriptionItem key={key}>
+                            <DescriptionTerm>{column.label}</DescriptionTerm>
+                            <DescriptionDetails>{cell(column)}</DescriptionDetails>
+                          </DescriptionItem>
+                        )
+                      })}
+                    </DescriptionList>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          {aside ? (
+            <aside
+              data-slot="resource-detail-aside"
+              className="flex min-w-0 flex-col gap-group @3xl:w-80 @3xl:shrink-0"
+            >
+              {nodeOf(aside(row))}
+            </aside>
+          ) : null}
+        </div>
+      </div>
       <ResourceEmbedded
         relations={resource.relations}
         row={row}

@@ -15,7 +15,7 @@ import {
   type View,
   type ViewOptions,
 } from "@eskais/app-sdk"
-import { useDataLayer, useResourceCount, useView } from "@eskais/app-sdk/react"
+import { useDataLayer, useResourceCount, useResourceLayer, useView } from "@eskais/app-sdk/react"
 import { PlusIcon } from "lucide-react"
 import { useState, useSyncExternalStore, type ReactNode } from "react"
 
@@ -28,7 +28,7 @@ import { PageLayout } from "@/components/ui/page-layout"
 import type { AnyAction } from "@/components/ui/resource-actions"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
-import { reasonOf } from "@/components/ui/resource-kit"
+import { isScreen, reasonOf, useText } from "@/components/ui/resource-kit"
 import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
@@ -85,10 +85,11 @@ function ScopeTab<T, Id, F>({
   scope: NonNullable<ViewOptions<F>["scopes"]>[number]
 }) {
   const { locale } = useDataLayer()
+  const text = useText()
   const count = useResourceCount(resource, { ...view.options.baseFilter, ...scope.filter }, {}).count
   return (
     <TabsTab value={scope.id}>
-      {scope.label}
+      {text(scope.label)}
       {scope.count === true && count !== undefined ? (
         <Badge variant="secondary">{new Intl.NumberFormat(locale).format(count)}</Badge>
       ) : null}
@@ -102,7 +103,7 @@ function ScopeTab<T, Id, F>({
  * `DataLayer` it resolves `/customers/new`, `/customers/7` and `/customers/7/edit` itself.
  */
 function ResourcePage<T, Id, F>({
-  resource,
+  resource: resourceProp,
   view: viewProp,
   form = ResourceFormMode.dialog,
   detail = ResourceDetailMode.page,
@@ -117,7 +118,7 @@ function ResourcePage<T, Id, F>({
   description,
   eyebrow,
 }: ResourcePageProps<T, Id, F>) {
-  const { labels, session, router } = useDataLayer()
+  const { labels, session, router, resource } = useResourceLayer(resourceProp)
   const ownActions = actionsOf(resource)
   const rowActions = rowActionsProp ?? ownActions.filter((action) => action.scopes.includes(ActionScope.row))
   const bulkActions = bulkActionsProp ?? ownActions.filter((action) => action.scopes.includes(ActionScope.bulk))
@@ -145,7 +146,13 @@ function ResourcePage<T, Id, F>({
   const canCreate = reasonOf(resource.check(ResourceAction.create, undefined, session, labels.notAllowed)) === undefined
   const actions = [...rowActions, ...bulkActions.filter((action) => !rowActions.includes(action))]
   const toList = () => router?.navigate(resource.paths.list())
+  const { create: OwnCreate, edit: OwnEdit, detail: OwnDetail } = resource.screens
 
+  if (match?.screen === ResourceScreen.create && isScreen<Record<never, never>>(OwnCreate)) return <OwnCreate />
+  if (match?.screen === ResourceScreen.edit && match.id !== undefined && isScreen<{ id: Id }>(OwnEdit))
+    return <OwnEdit key={match.id} id={resource.parseId(match.id)} />
+  if (match?.screen === ResourceScreen.detail && match.id !== undefined && isScreen<{ id: Id }>(OwnDetail))
+    return <OwnDetail key={match.id} id={resource.parseId(match.id)} />
   if (match?.screen === ResourceScreen.create)
     return (
       <PageLayout

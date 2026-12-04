@@ -10,13 +10,15 @@ import {
   isStoredDraft,
   toServiceError,
   valueAt,
+  resolveText,
   type DraftOptions,
   type FieldDef,
   type ResolvedField,
   type Resource,
   type StandardSchema,
+  type Locale,
 } from "@eskais/app-sdk"
-import { useDataLayer, useDraft, useResource, useResourceMutations } from "@eskais/app-sdk/react"
+import { useDataLayer, useDraft, useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useState, type ReactNode } from "react"
 
@@ -85,7 +87,11 @@ function emptyValue<T>(field: ResolvedField<T>): unknown {
   }
 }
 
-function pickFields<T>(all: readonly ResolvedField<T>[], chosen: ResourceFormProps<T, unknown, unknown>["fields"]) {
+function pickFields<T>(
+  all: readonly ResolvedField<T>[],
+  chosen: ResourceFormProps<T, unknown, unknown>["fields"],
+  i18n: Locale | undefined,
+): readonly ResolvedField<T>[] {
   if (!chosen) return all
   return chosen.flatMap((entry) => {
     const key = typeof entry === "string" ? entry : entry.key
@@ -95,9 +101,9 @@ function pickFields<T>(all: readonly ResolvedField<T>[], chosen: ResourceFormPro
     return [
       {
         ...base,
-        ...(entry.label === undefined ? {} : { label: entry.label }),
-        ...(entry.description === undefined ? {} : { description: entry.description }),
-        ...(entry.placeholder === undefined ? {} : { placeholder: entry.placeholder }),
+        ...(entry.label === undefined ? {} : { label: resolveText(entry.label, i18n) }),
+        ...(entry.description === undefined ? {} : { description: resolveText(entry.description, i18n) }),
+        ...(entry.placeholder === undefined ? {} : { placeholder: resolveText(entry.placeholder, i18n) }),
         ...(entry.as === undefined ? {} : { kind: entry.as }),
       },
     ]
@@ -227,7 +233,7 @@ function ResourceQuickCreate({ children }: { children: ReactNode }) {
  * resource and offers Undo. Unsaved changes ask before they're lost, and a draft can come back.
  */
 function ResourceForm<T, Id, F>({
-  resource,
+  resource: resourceProp,
   id,
   defaults,
   mode = ResourceFormMode.inline,
@@ -241,7 +247,7 @@ function ResourceForm<T, Id, F>({
   onCancel,
   className,
 }: ResourceFormProps<T, Id, F>) {
-  const { labels } = useDataLayer()
+  const { labels, resource, i18n } = useResourceLayer(resourceProp)
   const stage = id === undefined ? FormStage.create : FormStage.edit
   const record = useResource(resource, id)
   const mutations = useResourceMutations(resource)
@@ -255,7 +261,7 @@ function ResourceForm<T, Id, F>({
   )
   const [formKey, setFormKey] = useState(0)
   const one = resource.label(1)
-  const shown = pickFields(resource.fields(stage), chosen)
+  const shown = pickFields(resource.fields(stage), chosen, i18n)
   const keys = shown.map((field) => field.key)
   const children = useResourceChildren(shown, id)
   const objectKeys = shown.filter((field) => field.kind === FieldKind.object).map((field) => field.key)
