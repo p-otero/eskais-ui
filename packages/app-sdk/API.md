@@ -775,7 +775,7 @@ export const customers = defineResource<Customer>()({
   key: "customers",
   // …
   detail: {
-    tabs: [{ id: "tickets", content: (c) => <ZendeskTickets email={c.email} /> }], // /customers/7/tickets
+    tabs: [{ id: "tickets", content: (c) => <SupportTickets email={c.email} /> }], // /customers/7/tickets
     sections: [{ id: "billing", content: (c) => <BillingSummary customerId={c.id} /> }],
     aside: (c) => <CustomerHealth customer={c} />,
   },

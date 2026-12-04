@@ -13,8 +13,8 @@ const localSecrets: StoredSecret[] = [
     fingerprint: "9f2c",
   },
   {
-    id: "stripe",
-    name: "Stripe live key",
+    id: "payments",
+    name: "Payments live key",
     configured: true,
     fingerprint: "41dd",
     disabled: { reason: "Live payment keys stay on this device." },

@@ -276,44 +276,44 @@ export const locale = defineLocale.strict("es", {
 
 export const thirdPartyResource = `import { defineResource, readOnlyService, PagePositionKind } from "@eskais/app-sdk"
 
-// Stripe's charges as a resource: list and read, no writes. New, Edit and Delete don't show, and an
-// agent's create fails with "create isn't available: this resource is read-only."
-export const charges = defineResource<Charge>()({
-  key: "charges",
+// A payment provider's payments as a resource: list and read, no writes. New, Edit and Delete don't
+// show, and an agent's create fails with "create isn't available: this resource is read-only."
+export const payments = defineResource<Payment>()({
+  key: "payments",
   service: readOnlyService({
     capabilities: { position: PagePositionKind.cursor },
     async list(query, { signal }) {
-      const page = await stripe.charges.list({ limit: query.size, starting_after: cursorOf(query) }, { signal })
-      return { items: page.data, hasMore: page.has_more, nextCursor: page.data.at(-1)?.id ?? null }
+      const page = await paymentsApi.list({ limit: query.size, after: cursorOf(query) }, { signal })
+      return { items: page.items, hasMore: page.hasMore, nextCursor: page.items.at(-1)?.id ?? null }
     },
-    get: (id, { signal }) => stripe.charges.retrieve(id, { signal }),
+    get: (id, { signal }) => paymentsApi.get(id, { signal }),
   }),
-  title: (charge) => charge.description ?? charge.id,
+  title: (payment) => payment.description ?? payment.id,
 })`
 
 export const thirdPartyAction = `export const refund = defineAction<Order>({
   id: "orders.refund",
   resource: orders,
   confirm: { tone: Tone.destructive },
-  can: (order) => (order?.chargeId ? true : { allowed: false, reason: msg("orders.notCharged") }),
+  can: (order) => (order?.paymentId ? true : { allowed: false, reason: msg("orders.notPaid") }),
   run: async (target, _input, { signal }) => {
-    for (const order of rowsOf(target)) await stripe.refunds.create({ charge: order.chargeId }, { signal })
+    for (const order of rowsOf(target)) await paymentsApi.refund(order.paymentId, { signal })
   },
-  invalidates: () => [charges], // the order refreshes, and the charges list with it
+  invalidates: () => [payments], // the order refreshes, and the payments list with it
 })`
 
 export const thirdPartyTab = `export const customers = defineResource<Customer>()({
   key: "customers",
   // …
   detail: {
-    tabs: [{ id: "tickets", content: (customer) => <ZendeskTickets email={customer.email} /> }], // /customers/7/tickets
+    tabs: [{ id: "tickets", content: (customer) => <SupportTickets email={customer.email} /> }], // /customers/7/tickets
     sections: [{ id: "billing", content: (customer) => <BillingSummary customerId={customer.id} /> }],
     aside: (customer) => <CustomerHealth customer={customer} />,
   },
 })
 
-function ZendeskTickets({ email }: { email: string }) {
-  const { data } = useQuery({ queryKey: ["zendesk", email], queryFn: ({ signal }) => zendesk.search(email, { signal }) })
+function SupportTickets({ email }: { email: string }) {
+  const { data } = useQuery({ queryKey: ["tickets", email], queryFn: ({ signal }) => helpdesk.search(email, { signal }) })
   return <List items={data ?? []} />
 }`
 
