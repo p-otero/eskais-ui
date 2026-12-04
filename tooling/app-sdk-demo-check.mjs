@@ -1,0 +1,217 @@
+/* oxlint-disable no-await-in-loop -- each step drives the page in order */
+import { parseActionRefusal } from "../registry/lib/action-refusal.ts"
+import { withSite } from "./site-browser.mjs"
+
+const failures = []
+const requireWebMcp = process.argv.includes("--require-webmcp")
+const route = "docs/app-sdk-demo/"
+
+function check(label, ok, detail = "") {
+  console.log(`${ok ? "ok  " : "FAIL"} ${label}${detail && !ok ? `: ${detail.slice(0, 600)}` : ""}`)
+  if (!ok) failures.push(label)
+}
+
+function standInModelContext() {
+  if (document.modelContext) return
+  const tools = new Map()
+  Object.defineProperty(document, "modelContext", {
+    value: {
+      registerTool(tool, { signal } = {}) {
+        tools.set(tool.name, tool)
+        signal?.addEventListener("abort", () => tools.delete(tool.name))
+        return Promise.resolve()
+      },
+      getTools: async () => [...tools.values()],
+      executeTool: async (tool, input) => JSON.stringify(await tools.get(tool.name).execute(input, {})),
+    },
+  })
+}
+
+function pageTools(page) {
+  return {
+    names: () => page.evaluate(async () => (await document.modelContext.getTools()).map((tool) => tool.name)),
+    call: (name, input) =>
+      page.evaluate(
+        async ({ name: wanted, input: given }) => {
+          const tool = (await document.modelContext.getTools()).find((each) => each.name === wanted)
+          const output = await document.modelContext.executeTool(tool, given)
+          return typeof output === "string" ? JSON.parse(output) : output
+        },
+        { name, input },
+      ),
+  }
+}
+
+async function protocolTools(page) {
+  const cdp = await page.context().newCDPSession(page)
+  const tools = new Map()
+  const responses = new Map()
+  const waiting = new Map()
+  cdp.on("WebMCP.toolsAdded", ({ tools: added }) => {
+    for (const tool of added) tools.set(tool.name, tool)
+  })
+  cdp.on("WebMCP.toolsRemoved", ({ tools: removed }) => {
+    for (const tool of removed) tools.delete(tool.name)
+  })
+  cdp.on("WebMCP.toolResponded", (response) => {
+    const resolve = waiting.get(response.invocationId)
+    if (resolve) resolve(response)
+    else responses.set(response.invocationId, response)
+  })
+  await cdp.send("WebMCP.enable")
+  return {
+    names: () => [...tools.keys()],
+    async call(name, input) {
+      const tool = tools.get(name)
+      if (!tool) throw new Error(`No WebMCP tool "${name}". Tools: ${[...tools.keys()].join(", ")}`)
+      const { invocationId } = await cdp.send("WebMCP.invokeTool", { frameId: tool.frameId, toolName: name, input })
+      const response =
+        responses.get(invocationId) ?? (await new Promise((resolve) => waiting.set(invocationId, resolve)))
+      if (response.status !== "Completed") throw new Error(`${name} ${response.status}: ${JSON.stringify(response)}`)
+      return typeof response.output === "string" ? JSON.parse(response.output) : response.output
+    },
+  }
+}
+
+const statusOf = async (page, number) =>
+  (
+    await page
+      .locator("[data-slot=shell] tbody tr", { hasText: number })
+      .first()
+      .locator("[data-slot=status-pill]")
+      .first()
+      .innerText()
+  ).trim()
+
+const errorOf = (result) => JSON.stringify(result.error ?? result)
+
+async function scenario(page, tools, via) {
+  const act = (ref, action, ...args) => tools.call("act", { steps: [{ ref, action, args }] })
+
+  const names = await tools.names()
+  check(
+    `${via}: the demo publishes snapshot, query and act`,
+    ["snapshot", "query", "act"].every((name) => names.includes(name)),
+  )
+
+  const toOrders = await act("Pages", "navigate", "orders")
+  check(`${via}: navigate to the orders through the nav`, toOrders.ok === true, errorOf(toOrders))
+  await page.locator("[data-slot=shell] tr", { hasText: "SO-" }).first().waitFor()
+  const snapshot = await tools.call("snapshot", {})
+  for (const label of ["Orders list", "orders.markPaid", "orders.cancel", "orders.export", "Orders records"]) {
+    check(
+      `${via}: the snapshot lists ${label}`,
+      snapshot.some((entry) => entry.label === label),
+    )
+  }
+
+  const filtered = await act("Orders list", "filter", "status", ["pending"])
+  check(`${via}: filter the list to pending orders`, filtered.ok === true, errorOf(filtered))
+  await page.waitForFunction(() => {
+    const pills = [...document.querySelectorAll("[data-slot=shell] tbody [data-slot=status-pill]")]
+    return pills.length > 0 && pills.every((pill) => pill.textContent.trim() === "Pending")
+  })
+  const firstPending = await page.locator("[data-slot=shell] tbody tr").first().textContent()
+  const number = /SO-\d+/.exec(firstPending ?? "")?.[0]
+  check(`${via}: a pending order shows`, number !== undefined, firstPending ?? "")
+  const id = 1161 - Number(number?.slice(3))
+
+  const asViewer = await act("Signed in as", "setValue", "viewer")
+  check(`${via}: sign in as a viewer`, asViewer.ok === true, errorOf(asViewer))
+  const refused = await act("orders.markPaid", "run", { target: { id } })
+  check(
+    `${via}: a viewer's mark as paid fails with the role's reason`,
+    refused.ok === false && JSON.stringify(refused.error).includes("Your role can only look."),
+    errorOf(refused),
+  )
+  check(
+    `${via}: parseActionRefusal reads the refused step`,
+    parseActionRefusal(refused.error)?.kind === "unavailable",
+    JSON.stringify(parseActionRefusal(refused.error)),
+  )
+  const kept = await statusOf(page, number)
+  check(`${via}: the refused order stays pending`, kept === "Pending", kept)
+
+  await act("Signed in as", "setValue", "admin")
+  const paid = await act("orders.markPaid", "run", { target: { id } })
+  check(`${via}: an administrator marks it as paid`, paid.ok === true, errorOf(paid))
+  await page
+    .locator("[data-slot=shell] tr", { hasText: number })
+    .first()
+    .locator("[data-slot=status-pill]", { hasText: "Paid" })
+    .waitFor()
+    .catch(() => undefined)
+  const again = await act("orders.markPaid", "run", { target: { id } })
+  check(
+    `${via}: marking a paid order fails with why`,
+    again.ok === false && JSON.stringify(again.error).includes("Only pending orders can be marked as paid."),
+    errorOf(again),
+  )
+
+  const spanish = await act("Language", "setValue", "es")
+  check(`${via}: switch the shop to Spanish`, spanish.ok === true, errorOf(spanish))
+  await page.getByRole("button", { name: "Nuevo pedido" }).waitFor()
+  check(`${via}: the list speaks Spanish`, (await page.getByRole("button", { name: "Nuevo pedido" }).count()) === 1)
+  const english = await act("Idioma", "setValue", "en")
+  check(`${via}: and back to English`, english.ok === true, errorOf(english))
+
+  const toCustomers = await act("Pages", "navigate", "customers")
+  check(`${via}: navigate to the customers`, toCustomers.ok === true, errorOf(toCustomers))
+}
+
+async function toolsReady(tools) {
+  const until = Date.now() + 20_000
+  while (Date.now() < until) {
+    if ((await tools.names()).includes("act")) return
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  throw new Error("The demo never published its WebMCP tools.")
+}
+
+async function openDemo(browser, { args } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  if (!args) await context.addInitScript(standInModelContext)
+  const page = await context.newPage()
+  page.setDefaultTimeout(15_000)
+  const errors = []
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()))
+  page.on("pageerror", (error) => errors.push(error.message))
+  return { page, context, errors }
+}
+
+await withSite(async ({ browser, origin }) => {
+  const { page, context, errors } = await openDemo(browser)
+  await page.goto(origin + route)
+  const tools = pageTools(page)
+  await toolsReady(tools)
+  await scenario(page, tools, "stand-in modelContext")
+  check("the demo logs no errors", errors.length === 0, errors.join(" | "))
+  await context.close()
+})
+
+let native = true
+await withSite(
+  async ({ browser, origin }) => {
+    const { page, context } = await openDemo(browser, { args: true })
+    native = await page.evaluate(() => typeof document.modelContext?.registerTool === "function")
+    if (native) {
+      const tools = await protocolTools(page)
+      await page.goto(origin + route)
+      await toolsReady(tools)
+      await scenario(page, tools, "WebMCP over CDP")
+    }
+    await context.close()
+  },
+  { args: ["--enable-features=WebMCP"] },
+)
+if (!native) {
+  const message = "this Chrome has no document.modelContext with --enable-features=WebMCP (Chrome 158 or later has it)"
+  if (requireWebMcp) failures.push(message)
+  console.log(`${requireWebMcp ? "FAIL" : "skip"} WebMCP over CDP: ${message}`)
+}
+
+if (failures.length > 0) {
+  console.error(`\n${failures.length} demo check(s) failed`)
+  process.exit(1)
+}
+console.log("\napp-sdk demo checks passed")
