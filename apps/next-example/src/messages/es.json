@@ -104,12 +104,36 @@
       "operations": "Operación",
       "reference": "Datos maestros",
       "system": "Sistema",
-      "settings": "Ajustes"
+      "settings": "Ajustes",
+      "dashboard": "Panel"
     },
     "permissions": {
       "readOnly": "Tu rol solo puede consultar.",
       "adminOnly": "Solo administración.",
       "overLimit": "Los pedidos de más de {limit} los aprueba administración."
+    },
+    "settings": {
+      "preferences": {
+        "title": "Preferencias",
+        "fields": {
+          "density": "Densidad",
+          "pageSize": "Filas por página",
+          "notificationEmail": "Correo de avisos"
+        },
+        "descriptions": {
+          "notificationEmail": "Adónde van los avisos de pedidos nuevos. Déjalo vacío para no recibirlos."
+        },
+        "values": {
+          "density": {
+            "default": "Cómoda",
+            "compact": "Compacta"
+          }
+        }
+      }
+    },
+    "shortcuts": {
+      "orders": "Pedidos",
+      "newOrder": "Nuevo pedido"
     }
   },
   "app": {
@@ -148,6 +172,24 @@
     "notFound": {
       "title": "No existe",
       "description": "No hay ninguna página en esta dirección."
+    },
+    "dashboard": {
+      "title": "Panel",
+      "description": "Los últimos pedidos, filtrados por estado en la barra de direcciones.",
+      "latest": "Últimos pedidos",
+      "status": "Estado",
+      "all": "Todos",
+      "summary": "{count, plural, one {# pedido} other {# pedidos}} · {total}",
+      "export": "Exportar CSV",
+      "exporting": "Exportando…",
+      "number": "Número",
+      "total": "Total",
+      "placedAt": "Fecha"
+    },
+    "signedOut": {
+      "title": "Sesión cerrada",
+      "description": "Se ha cerrado tu sesión tras un rato sin actividad.",
+      "signIn": "Volver a entrar"
     }
   }
 }

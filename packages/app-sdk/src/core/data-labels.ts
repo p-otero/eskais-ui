@@ -172,6 +172,20 @@ export type DataLabels = {
   bulkResult: (succeeded: number, failed: number, locale?: string) => string
   /** The button that runs a bulk action again on the rows that failed. */
   retryFailed: (count: number, locale?: string) => string
+  /** The idle timeout's warning. */
+  session: {
+    idleTitle: string
+    /** `time` is what's left, like "0:42". */
+    idleCountdown: (time: string) => string
+    staySignedIn: string
+    signOut: string
+  }
+  /** A `defineSettings` screen. Each one's own texts go under `settings.<key>`: `title`, `fields`, `values`. */
+  settingsScreen: {
+    title: string
+    saved: string
+    reset: string
+  }
 }
 
 const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).format(value)
@@ -358,6 +372,17 @@ export const dataLabelsEn: DataLabels = {
   },
   bulkResult: (succeeded, failed, locale) => `${count(succeeded, locale)} done, ${count(failed, locale)} failed`,
   retryFailed: (value, locale) => `Retry failed (${count(value, locale)})`,
+  session: {
+    idleTitle: "Are you still there?",
+    idleCountdown: (time) => `You'll be signed out in ${time}.`,
+    staySignedIn: "Stay signed in",
+    signOut: "Sign out",
+  },
+  settingsScreen: {
+    title: "Settings",
+    saved: "Settings saved",
+    reset: "Restore defaults",
+  },
 }
 
 const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
@@ -572,4 +597,15 @@ export const dataLabelsEs: DataLabels = {
   bulkResult: (succeeded, failed, locale) =>
     `${count(succeeded, locale)} correctos, ${count(failed, locale)} con error`,
   retryFailed: (value, locale) => `Reintentar los fallidos (${count(value, locale)})`,
+  session: {
+    idleTitle: "¿Sigues ahí?",
+    idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,
+    staySignedIn: "Seguir conectado",
+    signOut: "Cerrar sesión",
+  },
+  settingsScreen: {
+    title: "Ajustes",
+    saved: "Ajustes guardados",
+    reset: "Restaurar los valores predeterminados",
+  },
 }

@@ -350,3 +350,4 @@ export { appError, firebaseErrors, responseErrors, type ErrorAdapter } from "./e
 export { idempotencyKey } from "./errors/idempotency.ts"
 export { defineBulkAction, type BulkActionOptions } from "./action/action.ts"
 export { failedTarget, isBulkResult, type BulkFailure, type BulkResult } from "./action/bulk.ts"
+export * from "./app-state.ts"

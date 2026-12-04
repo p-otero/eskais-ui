@@ -22,6 +22,8 @@ export type DataLayerValue = {
   locale: string | undefined
   /** The messages resources and blocks read, when `DataLayer` got a `Locale`. */
   i18n: Locale | undefined
+  /** The IANA zone dates show in: `timeZone`, else the `Locale`'s, else `UTC` in `useFormat`. */
+  timeZone: string | undefined
   /** The error policy every resource call and action goes through. */
   errors: Errors
   /** The queue `useDialogs` adds to and `NavDialogs` draws. */
@@ -43,6 +45,8 @@ export type DataLayerProps = {
    * and the resources' labels. A BCP 47 code alone only formats numbers and dates, with `labels` for the words.
    */
   locale?: Locale | string
+  /** The IANA zone `useFormat` shows dates in, when the `Locale` carries none. Give it so server and browser agree. */
+  timeZone?: string
   /** @deprecated Give `locale` a `Locale` instead: `dataLabelsEn`, `dataLabelsEs` or your own still work here. */
   labels?: DataLabels
   preferences?: PreferencesStore
@@ -68,12 +72,23 @@ function labelsFor(i18n: Locale | undefined, labels: DataLabels | undefined): Da
   throw new Error("<DataLayer> needs a `locale` from defineLocale(…) (or the deprecated `labels`).")
 }
 
-export function DataLayer({ client, session, router, labels, preferences, locale, errors, children }: DataLayerProps) {
+export function DataLayer({
+  client,
+  session,
+  router,
+  labels,
+  preferences,
+  locale,
+  timeZone,
+  errors,
+  children,
+}: DataLayerProps) {
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
   const [dialogs] = useState(createDialogQueue)
   const i18n = isString(locale) ? undefined : locale
   const code = isString(locale) ? locale : locale?.code
+  const zone = timeZone ?? i18n?.timeZone
   const value = useMemo<DataLayerValue>(
     () => ({
       session,
@@ -82,10 +97,11 @@ export function DataLayer({ client, session, router, labels, preferences, locale
       preferences,
       locale: code,
       i18n,
+      timeZone: zone,
       errors: errors ?? defaultErrors,
       dialogs,
     }),
-    [session, router, labels, preferences, code, i18n, errors, dialogs],
+    [session, router, labels, preferences, code, i18n, zone, errors, dialogs],
   )
   const content = <DataLayerContext value={value}>{children}</DataLayerContext>
   if (existing && client === undefined) return content

@@ -213,6 +213,17 @@ function build(locale: Locale, gender: string): DataLabels {
     errors: errorsOf(t),
     bulkResult: (succeeded, failed) => t("bulkResult", { succeeded, failed }),
     retryFailed: (count) => t("retryFailed", { count }),
+    session: {
+      idleTitle: t("session.idleTitle"),
+      idleCountdown: (time) => t("session.idleCountdown", { time }),
+      staySignedIn: t("session.staySignedIn"),
+      signOut: t("session.signOut"),
+    },
+    settingsScreen: {
+      title: t("settingsScreen.title"),
+      saved: t("settingsScreen.saved"),
+      reset: t("settingsScreen.reset"),
+    },
   }
 }
 

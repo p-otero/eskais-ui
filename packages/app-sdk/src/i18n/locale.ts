@@ -17,6 +17,8 @@ export type Locale = {
   readonly code: string
   readonly t: Translate
   readonly has: (key: string) => boolean
+  /** The IANA zone dates show in (`Europe/Madrid`), so the server and the browser agree; `UTC` when left out. */
+  readonly timeZone?: string | undefined
 }
 
 const messageRef = Symbol.for("@eskais/app-sdk/message")
@@ -95,30 +97,43 @@ export type LocaleOptions = {
   /** Where a key `messages` leaves out comes from: a shipped catalog (`@eskais/app-sdk/locales/es.json`) or a locale. */
   base?: Locale | Catalog
   messages?: MessagesInput
+  /** The IANA zone dates and times show in; `UTC` when neither this nor `base` has one. */
+  timeZone?: string
 }
 
-function createLocale(code: string, messages: unknown, from: Locale | Catalog | undefined): Locale {
+function createLocale(
+  code: string,
+  messages: unknown,
+  from: Locale | Catalog | undefined,
+  zone: string | undefined,
+): Locale {
   const own = flatten(messages, "", new Map())
   for (const message of own.values()) checkMessage(message)
-  const base = from === undefined ? undefined : isLocale(from) ? from : createLocale(code, from, undefined)
+  const base = from === undefined ? undefined : isLocale(from) ? from : createLocale(code, from, undefined, zone)
+  const timeZone = zone ?? base?.timeZone
   const has = (key: string) => own.has(key) || base?.has(key) === true
   const t: Translate = (key, values) => {
     const message = own.get(key)
-    if (message !== undefined) return formatMessage(message, values, code)
+    if (message !== undefined) return formatMessage(message, values, code, timeZone)
     return base ? base.t(key, values) : key
   }
-  return Object.freeze({ code, t, has })
+  return Object.freeze({ code, t, has, ...(timeZone === undefined ? {} : { timeZone }) })
 }
 
 function defineLocaleLoose(code: string, options: LocaleOptions = {}): Locale {
-  return createLocale(code, options.messages, options.base)
+  return createLocale(code, options.messages, options.base, options.timeZone)
 }
 
 function defineLocaleStrict<const Resources extends readonly AnyResource[]>(
   code: string,
-  options: { resources: Resources; messages: StrictMessages<Resources>; base?: Locale | Catalog },
+  options: {
+    resources: Resources
+    messages: StrictMessages<Resources>
+    base?: Locale | Catalog
+    timeZone?: string
+  },
 ): Locale {
-  return createLocale(code, options.messages, options.base)
+  return createLocale(code, options.messages, options.base, options.timeZone)
 }
 
 /**

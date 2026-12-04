@@ -276,6 +276,10 @@ const metaDescriptions: Record<string, string> = {
     "A React screen for the current path from an App SDK manifest: list, new, record or edit, for one Next.js catch-all route.",
   "nav-dialogs":
     "Promise-based confirm, alert and prompt dialogs for App SDK apps in React: one at a time, Escape is false, agent-confirmed deletes.",
+  "nav-idle-timeout":
+    "An idle sign-out for App SDK apps in React: one timer, activity shared across tabs, a countdown warning and named holds.",
+  "nav-settings":
+    "A React settings screen from an App SDK schema: catalog labels, optimistic saves that roll back, and agents that set values.",
   "server-combobox":
     "A React combobox searched on the server as you type: debounced, aborted when replaced, paged as you scroll, single or multiple.",
   chart:

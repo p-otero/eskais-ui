@@ -189,5 +189,16 @@
     "aborted": "Cancelado."
   },
   "bulkResult": "{succeeded} correctos, {failed} con error",
-  "retryFailed": "Reintentar los fallidos ({count})"
+  "retryFailed": "Reintentar los fallidos ({count})",
+  "session": {
+    "idleTitle": "¿Sigues ahí?",
+    "idleCountdown": "Se cerrará tu sesión en {time}.",
+    "staySignedIn": "Seguir conectado",
+    "signOut": "Cerrar sesión"
+  },
+  "settingsScreen": {
+    "title": "Ajustes",
+    "saved": "Ajustes guardados",
+    "reset": "Restaurar los valores predeterminados"
+  }
 }

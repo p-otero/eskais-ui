@@ -15,6 +15,10 @@ type AppShortcutOptions = {
   tracker: ShortcutTracker
   /** What `ShortcutsDialog` lists it as. */
   description?: string
+  /** The heading `ShortcutsDialog` lists it under. */
+  group?: string
+  /** Checked on every key press: false lets the key through. */
+  when?: () => boolean
   enabled?: boolean
 }
 
@@ -36,7 +40,12 @@ function useShortcutOwner(keys: string | undefined, { id, tracker, description, 
  */
 function useAppShortcut(keys: string | undefined, handler: () => void, options: AppShortcutOptions) {
   const enabled = options.enabled ?? true
-  useShortcut(keys, () => handler(), { description: options.description, enabled })
+  useShortcut(keys, () => handler(), {
+    description: options.description,
+    group: options.group,
+    when: options.when,
+    enabled,
+  })
   useShortcutOwner(keys, options)
 }
 

@@ -293,6 +293,41 @@ const session = fromCasl(ability, { user: currentUser })
 session.can(ResourceAction.remove, { resource: "customers", row }) // → ability.can("remove", subject("customers", row))
 ```
 
+#### Fin de la sesión e inactividad
+
+```ts
+const SessionEndReason = { idle: "idle", logout: "logout", expired: "expired" } as const
+function onSessionEnd(
+  listener: (ending: { reason: SessionEndReason; waitUntil(work: Promise<unknown>): void }) => void,
+): () => void
+function endSession(reason?: SessionEndReason): Promise<void> // espera a los waitUntil; un fallo no detiene el cierre
+
+function createIdleTimeout(options: {
+  after: number // ms sin actividad hasta el cierre
+  warnFor?: number // ms de aviso antes; por defecto 60 000, nunca más que after
+  crossTab?: boolean | string // por defecto true; un texto nombra el canal
+  onIdle?: () => void | Promise<void> // cierra la sesión, tras los onSessionEnd
+  holds?: SessionHolds // por defecto sessionHolds
+  events?: readonly string[]
+}): IdleTimeout
+
+type IdleTimeout = {
+  getSnapshot(): { phase: IdlePhase; deadline: number | undefined; holds: readonly string[] }
+  subscribe(listener: () => void): () => void
+  activity(): void // no cuenta mientras se ve el aviso
+  stay(): Allowed // "Seguir conectado"; rechazado si ya terminó
+  end(reason?: SessionEndReason): Promise<void>
+  hold(name: string): () => void
+  onIdle(listener: () => void | Promise<void>): () => void
+  attach(target?: EventTarget): () => void
+}
+```
+
+- **Un solo temporizador** espera al siguiente cambio (el aviso, luego el cierre); la actividad solo apunta la hora. La cuenta atrás del aviso avanza cada segundo solo mientras se ve.
+- **Entre pestañas** (`BroadcastChannel`, o eventos de `localStorage` si falta; `tabChannel(name)`): la actividad de una cuenta en todas, "Seguir conectado" sigue en todas y una que termina cierra todas.
+- **Retenciones con nombre** (`sessionHolds.hold("upload")`, `useIdleHold`, `timeout.hold`): mientras haya una, no termina en ninguna pestaña.
+- **Al terminar** llama a `endSession(SessionEndReason.idle)`, de modo que los borradores se guardan, y después a `onIdle`. Un botón "Cerrar sesión" propio hace lo mismo con `endSession()` antes de cerrar.
+
 #### `definePermissions`: un vocabulario propio
 
 Cada aplicación habla de sus operaciones: una tiene `read` y `write` (que cubre crear, editar y borrar), otra `create`, `edit`, `delete`, `export` y `approve`. `definePermissions` las toma como objeto `as const` y da una `Session` cuyo `can` responde con ellas.
@@ -371,6 +406,8 @@ interface PreferencesStore {
 }
 function localPreferences(prefix?: string): PreferencesStore // por defecto
 function remotePreferences(service: { get; set; }): PreferencesStore
+function cookiePreferences(options?: { prefix?; maxAge?; path? }): CookiePreferences // también la lee el servidor
+function servicePreferences(service: { get(id, ctx); update(id, patch, ctx) }): PreferencesStore // la forma de un ResourceService
 
 interface ViewStore<F> {
   // vistas guardadas
@@ -597,6 +634,30 @@ navPage(nav, {
 `locale` es obligatorio en los adaptadores que no lo saben (next-intl): sin él, `Intl` formatearía con el idioma del proceso y el servidor y el navegador no coincidirían.
 
 **Compatibilidad.** `DataLayer labels` sigue funcionando y está obsoleto en favor de `locale`; `DataLabels`, `dataLabelsEn` y `dataLabelsEs` siguen exportados. `DataLayer locale` acepta también un código BCP 47 solo (formatea números y fechas, con `labels` para las palabras), como antes.
+
+**Zona horaria.** `defineLocale(code, { timeZone })`, `fromNextIntl(t, { locale, timeZone })` (y los demás adaptadores) y `DataLayer timeZone` dicen en qué zona IANA se ven las fechas; sin ninguna, `UTC`, nunca la del proceso. Los mensajes (`{d, date}`, `{d, time}`) la usan también.
+
+### 2.11 Formato: `format` y `useFormat`
+
+```ts
+function format(locale: string | Locale, options?: { timeZone?: string; currency?: string }): Formatter
+
+type Formatter = {
+  date(value: Date | number | string, length?: DateLength): string // DateLength.medium por defecto
+  time(value, length?: DateLength): string
+  dateTime(value, length?: DateLength): string
+  relative(value, options?: { now?; numeric?: RelativeNumeric }): string // "hace 3 minutos", "ayer"
+  number(value: number, options?: Intl.NumberFormatOptions): string
+  currency(value: number, currency?: string): string // sin código ni options.currency lanza un TypeError
+  percent(value: number, fractionDigits?: number): string
+  fileSize(bytes: number): string // "1,5 MB"
+  list(items: readonly string[], join?: ListJoin): string // ListJoin.and, or, unit
+}
+
+function useFormat(options?: { timeZone?: string; currency?: string }): Formatter // el idioma y la zona del DataLayer
+```
+
+Sobre `Intl`, con los formatos en caché. Da el mismo texto en el servidor y en el navegador porque la zona nunca es la del proceso. Un tiempo relativo depende de cuándo se pinta: `useFormat` escribe la fecha hasta que la página se hidrata (o usa `now` si se le da) y después las palabras.
 
 ---
 
@@ -1100,14 +1161,40 @@ function defineShortcuts(
 
 Las acciones (`shortcut`) y los elementos de navegación (`shortcut: "g c"`) se registran solos.
 
-**Tal como está construido (fase 1).** `defineShortcuts` no existe todavía: las páginas (`NavItem.shortcut`, `ResourceOptions.shortcuts`) y las acciones (`shortcut`) registran los suyos solos, sobre `shortcuts` y `ShortcutsDialog` del registry (que ya da la ventana de ayuda con `?`). `appShortcuts` (`createShortcutRegistry`, `shortcutConflicts`, `normalizeShortcut`) los lleva y avisa en la consola, fuera de producción, cuando dos dueños comparten una tecla donde los dos pueden ejecutarse. Corren mientras su pantalla está montada.
+**Tal como está construido.**
+
+```ts
+function defineShortcuts(entries: ShortcutDef[]): Shortcuts
+
+type ShortcutDef = {
+  id: string // "orders.new"; dos con el mismo id lanzan
+  keys: string // "n", "mod+k" (⌘ en Apple, Ctrl en el resto), "g o" (secuencia de 1,2 s)
+  run(context: { router: RouterAdapter | undefined; event: KeyboardEvent | undefined }): void
+  when?: () => boolean | Refusal // se comprueba en cada pulsación
+  label: Text
+  group?: Text
+  palette?: boolean // por defecto true
+}
+
+type Shortcuts = {
+  entries: readonly ShortcutDef[]
+  find(id): ShortcutDef | undefined
+  check(id): Allowed
+  run(id, context?): Allowed // como la paleta y los agentes
+  conflicts(): ShortcutConflict[]
+  with(more: Shortcuts | ShortcutDef[]): Shortcuts
+  attach(options?: { target?; router? }): () => void // sin interfaz, para una app sin NavShell ni NavCommand
+}
+```
+
+Un manifiesto mueve las teclas, `ShortcutsDialog` y la paleta. `defineNav({ shortcuts })` lo recibe y `nav.shortcuts()` pone delante los atajos de las páginas (`NavItem.shortcut`, `ResourceOptions.shortcuts`), agrupados con `goTo` del catálogo y fuera de la paleta, que ya lista las páginas; todos corren con el router del nav (`nav.withRouter`). `NavShell` y `NavCommand` los registran mientras están montados, sobre `shortcuts` del registry: `ShortcutsDialog` los agrupa por `group` y la paleta los lista como comandos. Uno cuyo `when` rechaza deja pasar la tecla, sale de la paleta y `run(id)` devuelve el motivo. Las acciones siguen registrando su `shortcut`. `appShortcuts` avisa en la consola, fuera de producción, cuando dos dueños comparten una tecla donde los dos pueden ejecutarse; `defineShortcuts` avisa de sus propios choques.
 
 **Qué da:**
 
 - detección de conflictos en desarrollo (un aviso en consola con las dos definiciones);
 - el atajo visible con `Kbd` en menús, ⌘K y tooltips;
-- una ventana de ayuda con `?`;
-- en un campo de texto no se dispara ningún atajo de una sola tecla.
+- una ventana de ayuda con `?`, por grupos;
+- en un campo de texto no se dispara ningún atajo sin ⌘, Ctrl o ⌥, ni durante la composición de un IME.
 
 ### 3.9 `defineLive`: tiempo real y presencia
 
@@ -1142,6 +1229,40 @@ function defineSettings<S>(options: {
 
 **Agentes:** `set` y `reset`. Para una acción peligrosa sin aprobación, `settled`.
 
+**Tal como está construido.** Más sencillo que el diseño: un esquema, unos valores por defecto y un almacén; las secciones salen del esquema.
+
+```ts
+function defineSettings<Values>(options: {
+  key: string // se guarda en settings.<key>; sus textos, en settings.<key> del catálogo
+  schema: StandardSchema<unknown, Values> // valida cada escritura y lo leído: un campo rechazado toma su valor por defecto
+  defaults: Values
+  storage?: PreferencesStore // localPreferences() por defecto; cookiePreferences(), servicePreferences(service)…
+  scope?: SettingsScope // SettingsScope.user (por defecto) o app, que pregunta can(SettingsAction.update)
+  crossTab?: boolean // por defecto true
+  label?: Text // por defecto settings.<key>.title, si no settingsScreen.title
+}): Settings<Values>
+
+type Settings<Values> = {
+  getSnapshot(): { values: Values; loaded: boolean; saving: boolean; error: ServiceError | undefined }
+  subscribe(listener): () => void
+  read(raw: unknown): Values
+  fromCookies(cookies: { get(name): { value } | undefined }): Values // en un componente de servidor
+  load(): Promise<Values>
+  check(options?: { session?; notAllowed? }): Allowed
+  set(patch: Partial<Values>, options?): Promise<Allowed> // optimista; si el almacén falla, vuelve atrás y guarda el error
+  apply(input: unknown, options?): Promise<Allowed> // lo mismo para valores de un formulario o un agente
+  checkApply(input: unknown, options?): Allowed // síncrono
+  reset(options?): Promise<Allowed>
+  attach(): () => void // lee lo guardado y sigue a las otras pestañas
+}
+
+function settingsItem(settings, item: Partial<NavItem> & { to: string }): NavItem
+function useSettings<Values>(settings: Settings<Values>): SettingsSnapshot<Values> & { allowed; set; reset }
+function readSettings(...settings): Promise<Record<string, unknown>> // @eskais/app-sdk/next/server, para SettingsHydration
+```
+
+El almacén es el mismo `PreferencesStore` de las vistas guardadas, los borradores y el sidebar: no hay un segundo mecanismo. Con `cookiePreferences`, un layout de Next.js lee los valores con `readSettings` y se los da a `SettingsHydration`, de modo que el primer render ya muestra lo elegido. `NavSettings` (registry) dibuja la pantalla desde el esquema con los campos de `ResourceForm`, con las etiquetas de `settings.<key>.fields`, `descriptions` y `values`; los agentes leen `values()` y llaman a `set({...})`, que falla con el motivo del esquema o del permiso.
+
 ### 3.11 `defineNav`: el manifiesto de navegación
 
 Un manifiesto alimenta el sidebar, la navegación móvil, las migas, la paleta ⌘K y el título de la página.
@@ -1153,6 +1274,7 @@ function defineNav(options: {
   session?: Session
   preferences?: PreferencesStore // favoritos, recientes, grupos plegados
   title?: (trail: NavItem[]) => string // document.title
+  shortcuts?: Shortcuts | ShortcutDef[] // los atajos propios; nav.shortcuts() añade los de las páginas
 }): Nav
 
 type NavItem = {
@@ -1247,6 +1369,26 @@ Genera filas válidas a partir del esquema: emails, nombres, fechas en rango, en
 - documentación;
 - el CLI de mockup;
 - prototipos de pantallas antes de tener backend.
+
+### 3.13 `defineUrlState` y `useUrlState`: estado en la URL
+
+```ts
+function defineUrlState<Values>(
+  schema: StandardSchema<unknown, Values>,
+  options?: { key?: string },
+): {
+  parse(search: string | URLSearchParams | Record<string, string | readonly string[] | undefined>): Values
+  write(values: Values, search?: string): string // "" o "?…", sin los valores por defecto y con los demás parámetros
+  defaults(): Values
+}
+
+function useUrlState<Values>(
+  schema: StandardSchema<unknown, Values>,
+  options?: { key?: string; push?: boolean },
+): readonly [Values, (next: Partial<Values> | ((current: Values) => Partial<Values>)) => void]
+```
+
+Para filtros y pestañas fuera de una vista de recurso. Lee cada parámetro según el tipo del esquema (números, booleanos, listas repetidas); uno que el esquema rechaza se descarta y toma su valor por defecto, así que cada campo necesita `.default()` o ser opcional. `key` añade un prefijo (`orders.status`) para dos estados en una página. El hook va sobre el router del `DataLayer` (hash, TanStack Router o Next.js) y reemplaza la entrada del historial salvo con `push`. En Next.js, un componente de servidor lee lo mismo con `defineUrlState(schema).parse(await searchParams)`.
 
 ---
 
@@ -1448,6 +1590,22 @@ Se abre con ⌘K.
 <NavBreadcrumb nav={nav} /> // Clientes › Acme S.L. › Editar
 ```
 
+### 4.9.1 `NavIdleTimeout`
+
+```tsx
+<NavIdleTimeout after={15 * 60_000} warnFor={60_000} onIdle={() => authClient.signOut()} />
+```
+
+El aviso de inactividad con su cuenta atrás ("Se cerrará tu sesión en 0:42"), "Seguir conectado" y "Cerrar sesión", con los textos `session.*` del catálogo. "Cerrar sesión" lleva `data-agent-confirm`. Acepta también `timeout={createIdleTimeout(…)}`.
+
+### 4.9.2 `NavSettings`
+
+```tsx
+<NavSettings settings={preferences} fields={["density", "pageSize"]} layout="grid" />
+```
+
+La pantalla de un `defineSettings`, con los textos `settingsScreen.*` y `settings.<key>.*` del catálogo. Unos ajustes de la aplicación que la sesión no puede cambiar se ven de solo lectura, con el motivo.
+
 ### 4.10 Hooks (`@eskais/app-sdk/react`)
 
 ```ts
@@ -1487,6 +1645,17 @@ function useAction<T, I, R>(
 
 function useNav(nav: Nav): { current?: NavItem; trail: NavItem[]; items: NavItem[]; navigate(id: string): void }
 function useSession(): Session
+
+function useIdleTimeout(options: IdleTimeoutOptions | IdleTimeout): IdleSnapshot & {
+  secondsLeft: number // del aviso; 0 fuera de él
+  stay(): Allowed
+  end(reason?): Promise<void>
+  hold(name: string): () => void
+}
+function useIdleHold(name: string, active?: boolean): void
+function useSettings<Values>(settings: Settings<Values>): SettingsState<Values>
+function useUrlState<Values>(schema, options?: { key?; push? }): readonly [Values, SetUrlState<Values>]
+function useFormat(options?: { timeZone?; currency? }): Formatter
 
 function usePermission(operation: RegisteredOperation, target?: { resource?; row? }): true | Refusal
 function usePermissionSession(permissions, payload: SessionPayload | null, locale?: Locale): Session | undefined
@@ -1795,8 +1964,8 @@ Construido además en la fase 1: relaciones de primera clase (§3.1.1), `springS
 2. `ViewStore` (vistas guardadas en servidor) y `SearchProvider` (búsqueda en ⌘K).
 3. `defineImport`, exportación en servidor y xlsx, y `JobService`.
 4. `defineFlow`.
-5. `defineShortcuts` (ventana de ayuda con `?`, detección de conflictos).
-6. `defineSettings`.
+5. `defineShortcuts` (ventana de ayuda con `?`, detección de conflictos). Hecho (§3.8).
+6. `defineSettings`. Hecho, con almacenes en local, cookie y servidor (§3.10), junto al cierre por inactividad (§2.5), `useUrlState` (§3.13) y `format` (§2.11).
 7. `FeedService` (notificaciones, historial en `ResourceDetail`) y `UploadService` (campos `FieldKind.file` y `FieldKind.image`).
 8. `MetricSource` y bloques de panel.
 9. `defineLive` y presencia.

@@ -103,12 +103,36 @@
       "operations": "Operations",
       "reference": "Reference data",
       "system": "System",
-      "settings": "Settings"
+      "settings": "Settings",
+      "dashboard": "Dashboard"
     },
     "permissions": {
       "readOnly": "Your role can only look.",
       "adminOnly": "Administrators only.",
       "overLimit": "Orders over {limit} need an administrator."
+    },
+    "settings": {
+      "preferences": {
+        "title": "Preferences",
+        "fields": {
+          "density": "Density",
+          "pageSize": "Rows per page",
+          "notificationEmail": "Notification email"
+        },
+        "descriptions": {
+          "notificationEmail": "Where alerts about new orders go. Leave it empty for none."
+        },
+        "values": {
+          "density": {
+            "default": "Comfortable",
+            "compact": "Compact"
+          }
+        }
+      }
+    },
+    "shortcuts": {
+      "orders": "Orders",
+      "newOrder": "New order"
     }
   },
   "app": {
@@ -147,6 +171,24 @@
     "notFound": {
       "title": "Not found",
       "description": "There's no page at this address."
+    },
+    "dashboard": {
+      "title": "Dashboard",
+      "description": "The latest orders, filtered by status in the address bar.",
+      "latest": "Latest orders",
+      "status": "Status",
+      "all": "All",
+      "summary": "{count, plural, one {# order} other {# orders}} · {total}",
+      "export": "Export CSV",
+      "exporting": "Exporting…",
+      "number": "Number",
+      "total": "Total",
+      "placedAt": "Placed"
+    },
+    "signedOut": {
+      "title": "Signed out",
+      "description": "You were signed out after a while without activity.",
+      "signIn": "Sign in again"
     }
   }
 }

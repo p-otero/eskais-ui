@@ -189,5 +189,16 @@
     "aborted": "Cancelled."
   },
   "bulkResult": "{succeeded} done, {failed} failed",
-  "retryFailed": "Retry failed ({count})"
+  "retryFailed": "Retry failed ({count})",
+  "session": {
+    "idleTitle": "Are you still there?",
+    "idleCountdown": "You'll be signed out in {time}.",
+    "staySignedIn": "Stay signed in",
+    "signOut": "Sign out"
+  },
+  "settingsScreen": {
+    "title": "Settings",
+    "saved": "Settings saved",
+    "reset": "Restore defaults"
+  }
 }

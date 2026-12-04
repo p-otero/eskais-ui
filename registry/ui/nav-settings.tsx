@@ -1,0 +1,148 @@
+"use client"
+
+import {
+  fieldsSchema,
+  lookup,
+  schemaFields,
+  settingsTitle,
+  type Locale,
+  type ResolvedField,
+  type Settings,
+} from "@eskais/app-sdk"
+import { useDataLayer, useErrorText, useSettings } from "@eskais/app-sdk/react"
+import { createParts } from "@ui-sdk/react/primitive"
+import { useMemo } from "react"
+
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Form, FormActions, FormRootError, FormServerError } from "@/components/ui/form"
+import { navSettingsAgent, type NavSettingsHandle } from "@/components/ui/nav-settings-primitive"
+import { reasonOf } from "@/components/ui/resource-kit"
+import { ResourceFields } from "@/components/ui/resource-fields"
+import { toast } from "@/components/ui/toast"
+import { cn } from "@/lib/utils"
+
+const { Root: SettingsRoot } = createParts(navSettingsAgent, { root: "div" })
+
+type Field = ResolvedField<Record<string, unknown>>
+
+function localized(fields: readonly Field[], key: string, i18n: Locale | undefined): Field[] {
+  const text = (path: string) => lookup(i18n, `settings.${key}.${path}`)
+  return fields.map((field) => {
+    const description = text(`descriptions.${field.key}`) ?? field.description
+    const options = field.options
+    return {
+      ...field,
+      label: text(`fields.${field.key}`) ?? field.label,
+      ...(description === undefined ? {} : { description }),
+      ...(options === undefined || typeof options === "function"
+        ? {}
+        : {
+            options: options.map((option) => ({
+              ...option,
+              label: text(`values.${field.key}.${option.value}`) ?? option.label,
+            })),
+          }),
+    }
+  })
+}
+
+type NavSettingsProps<Values> = {
+  settings: Settings<Values>
+  /** Which fields show, in order; every field of the schema by default. */
+  fields?: readonly string[]
+  layout?: "stack" | "grid"
+  className?: string
+}
+
+/**
+ * A settings screen drawn from a `defineSettings` schema, with the resource form's fields: labels, descriptions and
+ * enum values from the catalog's `settings.<key>` (`fields`, `descriptions`, `values`). Saving shows at once and
+ * rolls back with the error if the store fails; app-wide settings the session may not change are read-only with why.
+ * Agents read `values()` and `set({ … })` through the settings' group, and a refused value fails with why.
+ */
+function NavSettings<Values>({ settings, fields: chosen, layout = "stack", className }: NavSettingsProps<Values>) {
+  const { labels, i18n, errors, session } = useDataLayer()
+  const errorText = useErrorText()
+  const state = useSettings(settings)
+  const title = settingsTitle(settings, i18n)
+  const all = useMemo(() => schemaFields(settings.options.schema), [settings])
+  const picked = chosen ? chosen.flatMap((key) => all.filter((field) => field.key === key)) : all
+  const shown = localized(picked, settings.key, i18n)
+  const keys = shown.map((field) => field.key)
+  const schema = fieldsSchema(settings.options.schema, keys)
+  const current: unknown = state.values
+  const values: Record<string, unknown> =
+    typeof current === "object" && current !== null ? Object.fromEntries(Object.entries(current)) : {}
+  const defaultValues = Object.fromEntries(keys.map((key) => [key, values[key]]))
+  const denied = reasonOf(state.allowed)
+  const asking = { session, notAllowed: labels.notAllowed }
+
+  const handle: NavSettingsHandle = {
+    values: () => values,
+    set(input) {
+      const why = reasonOf(settings.checkApply(input, asking))
+      if (why === undefined) void settings.apply(input, asking)
+      return why
+    },
+  }
+
+  const submit = async (input: Record<string, unknown>) => {
+    const done = await settings.apply(input, asking)
+    if (done === true) {
+      toast.success(labels.settingsScreen.saved)
+      return
+    }
+    const failure = settings.getSnapshot().error
+    throw new FormServerError(failure ? errorText(errors.classify(failure)) : done.reason)
+  }
+
+  return (
+    <SettingsRoot
+      handle={handle}
+      aria-label={title}
+      data-slot="nav-settings"
+      className={cn("flex flex-col gap-group", className)}
+    >
+      {denied === undefined ? null : (
+        <Alert tone="info">
+          <AlertDescription>{denied}</AlertDescription>
+        </Alert>
+      )}
+      <Form
+        key={state.loaded ? "stored" : "defaults"}
+        messages={labels.issues}
+        schema={schema}
+        defaultValues={defaultValues}
+        onSubmit={submit}
+        label={title}
+        className="flex flex-col gap-group"
+      >
+        <ResourceFields
+          fields={shown}
+          context={{ row: undefined, values, disabled: denied !== undefined }}
+          grid={layout === "grid"}
+        />
+        <FormRootError />
+        {denied === undefined ? (
+          <FormActions
+            submitLabel={labels.save}
+            secondaryAction={
+              <Button
+                type="button"
+                variant="ghost"
+                data-agent-confirm={labels.settingsScreen.reset}
+                onClick={() => void settings.reset(asking)}
+              >
+                {labels.settingsScreen.reset}
+              </Button>
+            }
+          />
+        ) : null}
+      </Form>
+    </SettingsRoot>
+  )
+}
+
+export { NavSettings }
+export type { NavSettingsProps }

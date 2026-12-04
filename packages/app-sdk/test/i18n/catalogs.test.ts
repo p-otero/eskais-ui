@@ -101,6 +101,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     [1200, 1],
   ],
   retryFailed: [[2]],
+  "session.idleCountdown": [["0:42"]],
   "controls.filters.chip": [
     ["Estado", "Pagado"],
     ["Estado", ""],

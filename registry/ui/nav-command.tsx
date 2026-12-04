@@ -1,6 +1,6 @@
 "use client"
 
-import { ActionTargetKind, appShortcuts, type Nav, type NavItem } from "@eskais/app-sdk"
+import { ActionTargetKind, appShortcuts, type Nav, type NavItem, type ShortcutDef } from "@eskais/app-sdk"
 import { useDataLayer, useLocalized, useNav } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState, type ComponentType, type ReactNode } from "react"
@@ -32,6 +32,7 @@ const pagePrefix = "nav:page:"
 const favoritePrefix = "nav:favorite:"
 const recentPrefix = "nav:recent:"
 const actionPrefix = "nav:action:"
+const shortcutPrefix = "nav:shortcut:"
 
 function isIcon(value: unknown): value is ComponentType<{ className?: string }> {
   return typeof value === "function" || (typeof value === "object" && value !== null && "$$typeof" in value)
@@ -73,9 +74,43 @@ type NavCommandGroupsProps<Route> = {
   pages?: boolean
 }
 
-/** The palette's groups from the manifest: favourites, recent pages, every page and the global actions. */
+type CommandGroup = { label: string; entries: ShortcutDef[] }
+
+function commandGroups<Route>(
+  nav: Nav<Route>,
+  label: (text: ShortcutDef["group"]) => string | undefined,
+  fallback: string,
+) {
+  const shortcuts = nav.shortcuts()
+  const groups = new Map<string, CommandGroup>()
+  for (const entry of shortcuts.entries) {
+    if (entry.palette === false || shortcuts.check(entry.id) !== true) continue
+    const own = label(entry.group)
+    const name = own === undefined || own === "" ? fallback : own
+    const group = groups.get(name) ?? { label: name, entries: [] }
+    group.entries.push(entry)
+    groups.set(name, group)
+  }
+  return [...groups.values()]
+}
+
+function ShortcutEntry({ entry }: { entry: ShortcutDef }) {
+  const label = useText()(entry.label)
+  return (
+    <CommandItem value={`${shortcutPrefix}${entry.id}`} label={label} keywords={[entry.keys]}>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <ShortcutHint keys={entry.keys} />
+    </CommandItem>
+  )
+}
+
+/**
+ * The palette's groups from the manifest: favourites, recent pages, every page, the global actions and the
+ * `defineShortcuts` commands, by their group.
+ */
 function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: NavCommandGroupsProps<Route>) {
   const { labels, i18n } = useDataLayer()
+  const text = useText()
   const state = useNav(nav)
   const byId = new Map(state.items.map((item) => [item.id, item]))
   const favorites = state.snapshot.favorites.flatMap((id) => {
@@ -130,16 +165,27 @@ function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: Nav
             ))}
         </CommandGroup>
       ) : null}
+      {commandGroups(nav, (label) => text(label), labels.actions).map((group) => (
+        <CommandGroup key={group.label}>
+          <CommandGroupLabel>{group.label}</CommandGroupLabel>
+          {group.entries.map((entry) => (
+            <ShortcutEntry key={entry.id} entry={entry} />
+          ))}
+        </CommandGroup>
+      ))}
     </>
   )
 }
 
-function PageShortcut<Route>({ nav, item }: { nav: Nav<Route>; item: NavItem }) {
-  const description = useText()(item.label)
-  useAppShortcut(item.shortcut, () => nav.navigate(item.id), {
-    id: item.id,
+function ManifestShortcut<Route>({ nav, entry }: { nav: Nav<Route>; entry: ShortcutDef }) {
+  const text = useText()
+  const group = text(entry.group)
+  useAppShortcut(entry.keys, () => nav.shortcuts().run(entry.id), {
+    id: entry.id,
     tracker: appShortcuts,
-    description,
+    description: text(entry.label),
+    ...(group === undefined || group === "" ? {} : { group }),
+    ...(entry.when ? { when: () => entry.when?.() === true } : {}),
   })
   return null
 }
@@ -155,9 +201,9 @@ function ActionShortcut({ action: given, run }: { action: AnyAction; run: (value
 }
 
 /**
- * The manifest's page shortcuts (`navItem(customers, { shortcut: "g c" })`) and the global actions' ones, while
- * mounted: they never fire while typing in a field, `ShortcutsDialog` lists them, and a collision is reported in
- * development. `NavShell` and `NavCommand` mount it.
+ * `nav.shortcuts()` (each page's `shortcut`, then `defineNav({ shortcuts })`) and the global actions' ones, while
+ * mounted: they never fire while typing in a field, `ShortcutsDialog` lists them under their group, and a collision
+ * is reported in development. `NavShell` and `NavCommand` mount it.
  */
 function NavShortcuts<Route>({
   nav,
@@ -168,10 +214,12 @@ function NavShortcuts<Route>({
   actions?: readonly AnyAction[]
   run: (value: string) => boolean
 }) {
-  const { items } = useNav(nav)
+  useNav(nav)
   return (
     <>
-      {items.map((item) => (item.shortcut === undefined ? null : <PageShortcut key={item.id} nav={nav} item={item} />))}
+      {nav.shortcuts().entries.map((entry) => (
+        <ManifestShortcut key={entry.id} nav={nav} entry={entry} />
+      ))}
       {actions.map((action) =>
         action.options.shortcut === undefined ? null : <ActionShortcut key={action.id} action={action} run={run} />,
       )}
@@ -190,6 +238,7 @@ function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = [
         return true
       }
     }
+    if (value.startsWith(shortcutPrefix)) return nav.shortcuts().run(value.slice(shortcutPrefix.length)) === true
     if (!value.startsWith(actionPrefix)) return false
     const action = actions.find((entry) => entry.id === value.slice(actionPrefix.length))
     if (!action) return false
