@@ -16,6 +16,7 @@ import {
   Feedback,
   httpServiceError,
   Idempotency,
+  Operation,
   ServiceErrorKind,
   ServiceFailure,
   type CallContext,
@@ -26,6 +27,7 @@ import {
   useAction,
   useActionDialog,
   useBulkAction,
+  useReauthenticate,
   useResourceList,
   useResourceMutations,
 } from "../../src/react/index.ts"
@@ -63,6 +65,34 @@ describe("error policy in the hooks", () => {
     await waitFor(() => expect(result.current.rows).toHaveLength(25))
     expect(reauthenticate).toHaveBeenCalledTimes(1)
     expect(calls).toBe(3)
+  })
+
+  test("useReauthenticate registers a dialog's handler while it's mounted", async () => {
+    const { customers, customerService } = backoffice()
+    const errors = defineErrors({ retry: { delay: () => 0 } })
+    const list = customerService.list.bind(customerService)
+    let calls = 0
+    vi.spyOn(customerService, "list").mockImplementation((query, context) => {
+      calls += 1
+      return calls === 1 ? Promise.reject(new ServiceFailure(httpServiceError(401, {}))) : list(query, context)
+    })
+    const handler = vi.fn(() => Promise.resolve(true))
+    const { result, unmount } = renderHook(
+      () => {
+        useReauthenticate(handler)
+        return useResourceList(customers)
+      },
+      { wrapper: layer(errors) },
+    )
+    await waitFor(() => expect(result.current.rows).toHaveLength(25))
+    expect(handler).toHaveBeenCalledTimes(1)
+    unmount()
+    expect(
+      await errors
+        .run(() => Promise.reject(new ServiceFailure(httpServiceError(401, {}))), { operation: Operation.query })
+        .catch((error: unknown) => error),
+    ).toBeInstanceOf(ServiceFailure)
+    expect(handler).toHaveBeenCalledTimes(1)
   })
 
   test("a create retries with one key only when the resource declares it", async () => {

@@ -554,6 +554,7 @@ export const dataLabelsEs: DataLabels = {
     unknown: "Algo ha fallado.",
     aborted: "Cancelado.",
   },
-  bulkResult: (succeeded, failed, locale) => `${count(succeeded, locale)} correctos, ${count(failed, locale)} con error`,
+  bulkResult: (succeeded, failed, locale) =>
+    `${count(succeeded, locale)} correctos, ${count(failed, locale)} con error`,
   retryFailed: (value, locale) => `Reintentar los fallidos (${count(value, locale)})`,
 }

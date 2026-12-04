@@ -37,6 +37,7 @@ export {
   type ActionState,
   type ActionSubmitOptions,
 } from "./hooks/use-action.ts"
+export { useReauthenticate } from "./hooks/use-reauthenticate.ts"
 export { useActionDialog, type ActionDialogOptions, type ActionDialogState } from "./hooks/use-action-dialog.ts"
 export {
   useBulkAction,

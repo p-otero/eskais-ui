@@ -188,7 +188,9 @@ export async function problemDetailError(response: Response): Promise<ServiceFai
 }
 
 function isAbort(error: unknown) {
-  return (error instanceof DOMException && error.name === "AbortError") || (isRecord(error) && error.name === "AbortError")
+  return (
+    (error instanceof DOMException && error.name === "AbortError") || (isRecord(error) && error.name === "AbortError")
+  )
 }
 
 function isTimeout(error: unknown) {
@@ -204,7 +206,10 @@ export function toServiceError(error: unknown): ServiceError {
   if (error instanceof ServiceFailure) return error.error
   if (isServiceError(error)) return error
   if (isTimeout(error))
-    return serviceError(ServiceErrorKind.network, "The request timed out.", { reason: ErrorReason.timeout, cause: error })
+    return serviceError(ServiceErrorKind.network, "The request timed out.", {
+      reason: ErrorReason.timeout,
+      cause: error,
+    })
   if (isAbort(error)) return serviceError(ServiceErrorKind.aborted, "The request was cancelled.", { cause: error })
   if (error instanceof TypeError) return serviceError(ServiceErrorKind.network, error.message, { cause: error })
   if (isRecord(error) || error instanceof Error) {

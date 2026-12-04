@@ -179,7 +179,7 @@ function NavShortcuts<Route>({
 }
 
 function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = []) {
-  const { labels, session, i18n } = useDataLayer()
+  const { labels, session, i18n, errors } = useDataLayer()
   const client = useQueryClient()
   const [pending, setPending] = useState<AnyAction | null>(null)
   const run = (value: string) => {
@@ -193,7 +193,8 @@ function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = [
     const action = actions.find((entry) => entry.id === value.slice(actionPrefix.length))
     if (!action) return false
     const target = { kind: ActionTargetKind.none } as const
-    if (runsAtOnce(action)) void runActionNow(client, action, target, { labels, session, i18n }).catch(() => undefined)
+    if (runsAtOnce(action))
+      void runActionNow(client, action, target, { labels, session, i18n, errors }).catch(() => undefined)
     else setPending(action)
     return true
   }

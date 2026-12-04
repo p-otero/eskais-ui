@@ -46,7 +46,7 @@ function ResourceRowActions<T, Id, F>({
   onOpen,
   onEdit,
 }: ResourceRowActionsProps<T, Id, F>) {
-  const { labels, session, i18n, resource } = useResourceLayer(resourceProp)
+  const { labels, session, i18n, errors, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
   const client = useQueryClient()
   const [running, setRunning] = useState<AnyAction | null>(null)
@@ -66,7 +66,7 @@ function ResourceRowActions<T, Id, F>({
     else {
       const action = rowActions.find((entry) => entry.id === value)
       if (action && runsAtOnce(action))
-        void runActionNow(client, action, target, { labels, session, i18n }).catch(() => undefined)
+        void runActionNow(client, action, target, { labels, session, i18n, errors }).catch(() => undefined)
       else setRunning(action ?? null)
     }
   }
