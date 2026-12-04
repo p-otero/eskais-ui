@@ -18,6 +18,8 @@ import {
 
 import { settle } from "./overlay-helpers"
 
+const withLiveRegions = { ignore: "script, style" }
+
 function renderStack() {
   const toaster = createToaster()
   render(<ToastStack toaster={toaster} />)
@@ -32,7 +34,7 @@ test("a closed toast's text stays in the live region, which the helpers skip", a
   })
   await waitFor(() => expect(readAnnouncements().polite).toContain("Task archived"))
 
-  expect(screen.getAllByText(/Task archived/)).toHaveLength(2)
+  expect(screen.getAllByText(/Task archived/, withLiveRegions)).toHaveLength(2)
   expect(screen.getByText("Task archived", { ignore: ignoreAnnouncer })).toBeTruthy()
   const toast = getToast("Task archived")
   expect(toast.dataset.type).toBe("success")
@@ -42,7 +44,7 @@ test("a closed toast's text stays in the live region, which the helpers skip", a
   await settle()
   expect(queryToast("Task archived")).toBeNull()
   expect(queryToasts()).toEqual([])
-  const leftover = screen.getByText(/Task archived/)
+  const leftover = screen.getByText(/Task archived/, withLiveRegions)
   expect(isAnnouncer(leftover)).toBe(true)
   expect(isAnnouncer(leftover.firstChild)).toBe(true)
   expect(screen.queryByText("Task archived", { ignore: ignoreAnnouncer })).toBeNull()

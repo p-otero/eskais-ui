@@ -1,7 +1,7 @@
-import { cleanup } from "@testing-library/react"
+import { cleanup, configure } from "@testing-library/react"
 import { afterEach } from "vitest"
 
-import { resetAnnouncer } from "@/lib/test-utils"
+import { ignoreAnnouncer, resetAnnouncer } from "@/lib/test-utils"
 
 declare global {
   var __UI_SDK_STRICT__: boolean | undefined
@@ -10,6 +10,8 @@ declare global {
 
 globalThis.__UI_SDK_STRICT__ = true
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+configure({ defaultIgnore: ignoreAnnouncer })
 
 // Workaround: jsdom gaps UI SDK needs filled (the ui-sdk skill's testing.md#jsdom).
 HTMLElement.prototype.showPopover = function showPopover() {}
