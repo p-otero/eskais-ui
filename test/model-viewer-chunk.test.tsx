@@ -3,7 +3,6 @@ import { beforeAll, expect, test, vi } from "vitest"
 
 import { ModelScan } from "@/components/ui/model-scan"
 import { ModelViewer } from "@/components/ui/model-viewer"
-import { ignoreAnnouncer } from "@/lib/test-utils"
 
 vi.mock("@/components/ui/model-viewer-scene", () => {
   throw new Error("Failed to fetch dynamically imported module")
@@ -18,7 +17,7 @@ test("a scene chunk that doesn't load fails the viewer with its message, and the
   render(<ModelViewer model="figure.glb" alt="A figure" poster="poster.png" onError={onError} />)
   await waitFor(() => expect(onError).toHaveBeenCalledOnce())
   expect(document.querySelector('[data-slot="model-viewer"]')?.getAttribute("data-status")).toBe("error")
-  expect(screen.getByText("The 3D model could not be loaded.", { ignore: ignoreAnnouncer })).toBeTruthy()
+  expect(screen.getByText("The 3D model could not be loaded.")).toBeTruthy()
 })
 
 test("ModelScan offers its toolbar at ready without 3D, so Download and Start over stay reachable", async () => {
