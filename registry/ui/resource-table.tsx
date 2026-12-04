@@ -5,12 +5,14 @@ import {
   RelationDenied,
   ResourceAction,
   SelectionMode,
+  resolveText,
   type ColumnDef,
   type ResolvedColumn,
   type Resource,
   type View,
+  type Locale,
 } from "@eskais/app-sdk"
-import { useDataLayer, useView } from "@eskais/app-sdk/react"
+import { useResourceLayer, useView } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
@@ -61,7 +63,11 @@ type ResourceTableProps<T, Id, F> = {
   className?: string
 }
 
-function resolveColumns<T, Id, F>(resource: Resource<T, Id, F>, chosen: ResourceTableProps<T, Id, F>["columns"]) {
+function resolveColumns<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  chosen: ResourceTableProps<T, Id, F>["columns"],
+  i18n: Locale | undefined,
+) {
   const all = resource.columns()
   if (!chosen) return all
   return chosen.flatMap((entry): ResolvedColumn<T>[] => {
@@ -71,7 +77,7 @@ function resolveColumns<T, Id, F>(resource: Resource<T, Id, F>, chosen: Resource
     return [
       {
         ...base,
-        ...(entry.label === undefined ? {} : { label: entry.label }),
+        ...(entry.label === undefined ? {} : { label: resolveText(entry.label, i18n) }),
         ...(entry.as === undefined ? {} : { kind: entry.as }),
         ...(entry.tones === undefined ? {} : { tones: entry.tones }),
         ...(entry.cell === undefined ? {} : { cell: entry.cell }),
@@ -93,7 +99,7 @@ function resolveColumns<T, Id, F>(resource: Resource<T, Id, F>, chosen: Resource
  * "every row that matches". The state lives in a view, in the URL. Agents get the records, the list and each action.
  */
 function ResourceTable<T, Id, F>({
-  resource,
+  resource: resourceProp,
   view: viewProp,
   filter,
   columns: chosen,
@@ -107,7 +113,7 @@ function ResourceTable<T, Id, F>({
   labels: labelOverrides,
   className,
 }: ResourceTableProps<T, Id, F>) {
-  const { labels, locale, session, router } = useDataLayer()
+  const { labels, locale, session, router, resource, i18n } = useResourceLayer(resourceProp)
   const { view, snapshot } = useView(resource, viewProp, pageSize === undefined ? undefined : { size: pageSize })
   const other = resource.label(2)
   const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
@@ -116,10 +122,10 @@ function ResourceTable<T, Id, F>({
   const link = useRelationLink()
   const all = useMemo(
     () =>
-      resolveColumns(resource, chosen).filter(
+      resolveColumns(resource, chosen, i18n).filter(
         (column) => !(column.relation?.denied === RelationDenied.hide && !canRead(column.relation.target())),
       ),
-    [resource, chosen, canRead],
+    [resource, chosen, canRead, i18n],
   )
   const visible = snapshot.state.columns ?? all.filter((column) => !column.hidden).map((column) => column.key)
   const source = useResourceSource(resource, fixed, visible)

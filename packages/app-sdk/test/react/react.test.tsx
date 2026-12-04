@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { describe, expect, test } from "vitest"
 
 import {
+  resolveText,
   ActionTargetKind,
   createSession,
   dataLabelsEs,
@@ -154,7 +155,7 @@ describe("@eskais/app-sdk/react", () => {
     const { wrapper } = layer(router)
     function Current() {
       const state = useNav(nav)
-      return <p>{`${state.current?.label ?? ""} ${String(state.trail.length)}`}</p>
+      return <p>{`${resolveText(state.current?.label, undefined) ?? ""} ${String(state.trail.length)}`}</p>
     }
     render(<Current />, { wrapper })
     expect(screen.getByText("Clientes 2")).toBeTruthy()

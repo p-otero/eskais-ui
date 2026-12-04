@@ -1,6 +1,7 @@
 "use client"
 
 import { RelationKind, valueAt, type AnyResource, type DataLabels, type ResolvedRelation } from "@eskais/app-sdk"
+import { useLocalized } from "@eskais/app-sdk/react"
 import type { MouseEvent, ReactNode } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -54,10 +55,14 @@ function RelatedRecord({
       <HoverCardContent data-slot="resource-relation-preview">
         <p className="font-medium">{title}</p>
         {description === undefined ? null : <p className="text-muted-foreground">{description}</p>}
-        <p className="text-caption text-muted-foreground">{target.label(1)}</p>
+        <RelatedName target={target} />
       </HoverCardContent>
     </HoverCard>
   )
+}
+
+function RelatedName({ target }: { target: AnyResource }) {
+  return <p className="text-caption text-muted-foreground">{useLocalized(target).label(1)}</p>
 }
 
 /**

@@ -12,7 +12,7 @@ import {
   type View,
   type ViewSnapshot,
 } from "@eskais/app-sdk"
-import { useDataLayer, useResourceMutations } from "@eskais/app-sdk/react"
+import { useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { Columns3Icon, DownloadIcon } from "lucide-react"
 import { useState } from "react"
@@ -62,14 +62,14 @@ type ToolbarProps<T, Id, F> = {
 }
 
 function ResourceTableToolbar<T, Id, F>({
-  resource,
+  resource: resourceProp,
   view,
   snapshot,
   columns,
   visible,
   exporter,
 }: ToolbarProps<T, Id, F>) {
-  const { labels, session, locale } = useDataLayer()
+  const { labels, session, locale, resource } = useResourceLayer(resourceProp)
   const client = useQueryClient()
   const [exporting, setExporting] = useState(false)
   const exportAllowed = reasonOf(resource.check(ResourceAction.export, undefined, session, labels.notAllowed))
@@ -154,14 +154,14 @@ type SelectionBarProps<T, Id, F> = {
 }
 
 function ResourceSelectionBar<T, Id, F>({
-  resource,
+  resource: resourceProp,
   view,
   snapshot,
   rows,
   total,
   actions,
 }: SelectionBarProps<T, Id, F>) {
-  const { labels, session, locale } = useDataLayer()
+  const { labels, session, locale, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
   const count = view.selection.count(total)
   if (count === 0) return null

@@ -57,6 +57,8 @@ export type Target<Id, F> =
   | { kind: typeof TargetKind.query; filter: F; search?: string | undefined; except: readonly Id[] }
 
 export type ResourceCapabilities = SourceCapabilities & {
+  /** It can't write: `create`, `update`, `remove`, `restore` and `import` are refused. `readOnlyService` sets it. */
+  readOnly?: boolean
   restore?: boolean
   versioned?: boolean
   bulkByQuery?: boolean

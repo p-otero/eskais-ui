@@ -7,6 +7,7 @@ import { firstRefusal, toAllowed, type Allowed, type Refusal } from "../core/ref
 import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { isValidationFailure, issuePath, validate, type StandardSchema } from "../resource/schema.ts"
 import type { Session } from "../session/session.ts"
+import { isMessageRef, lookup, resolveText, type Locale, type MessageRef, type Text } from "../i18n/locale.ts"
 
 export type ActionTarget<T> =
   | { kind: typeof ActionTargetKind.none }
@@ -21,24 +22,41 @@ export type ActionConfirm = {
   confirmLabel?: string
 }
 
+export type ActionConfirmDef = {
+  title?: Text
+  description?: Text
+  tone?: ToneName
+  confirmLabel?: Text
+}
+
+/** A toast's text: a string, a message (`msg("orders.cancelled")`, given `{ count }`), or a function of the result. */
+export type ActionMessage<Value extends unknown[]> = string | MessageRef | ((...values: Value) => string) | false
+
 export type ActionOptions<T, I, R> = {
   id: string
-  label: string
+  /**
+   * By default `resources.<resource>.actions.<id>` in the locale, the id after `<resource>.`:
+   * `orders.cancel` reads `resources.orders.actions.cancel`.
+   */
+  label?: Text
   icon?: unknown
-  description?: string
+  description?: Text
   resource?: AnyResource
   /** `ActionScope.row` by default when there's a `resource`, `ActionScope.global` otherwise. */
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
-  confirm?: boolean | ActionConfirm
+  confirm?: boolean | ActionConfirmDef
   can?: (row?: T) => boolean | Refusal
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
   optimistic?: (row: T, input: I) => T
   undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
-  /** Resources refreshed afterwards; its own resource always is. */
-  invalidates?: readonly AnyResource[]
-  success?: string | ((result: R, count: number) => string) | false
-  failure?: string | ((error: ServiceError) => string) | false
+  /**
+   * Resources whose queries refresh after it runs (or is undone), besides its own: a function when they're defined
+   * after it.
+   */
+  invalidates?: readonly AnyResource[] | (() => readonly AnyResource[])
+  success?: ActionMessage<[result: R, count: number]>
+  failure?: ActionMessage<[error: ServiceError]>
   shortcut?: string
   /** What a second run does while one is going: `block` refuses it, `switch` aborts the first, `queue` waits. */
   concurrency?: Concurrency
@@ -53,6 +71,15 @@ export type Action<T = unknown, I = void, R = unknown> = {
   readonly id: string
   readonly options: ActionOptions<T, I, R>
   readonly label: string
+  readonly description: string | undefined
+  /** The locale its texts are in. */
+  readonly locale: Locale | undefined
+  /** The same action with its texts in `locale`. Cached. */
+  in(locale: Locale | undefined): Action<T, I, R>
+  /** Its resource and `invalidates`: what refreshes after it runs. */
+  refreshes(): readonly AnyResource[]
+  successText(result: R, count: number): string | undefined
+  failureText(error: ServiceError): string | undefined
   readonly scopes: readonly ActionScope[]
   readonly destructive: boolean
   readonly confirm: ActionConfirm | undefined
@@ -77,9 +104,26 @@ function linked(signal: AbortSignal | undefined, own: AbortController) {
   return AbortSignal.any([signal, own.signal])
 }
 
+function shortId(id: string, resource: string | undefined) {
+  return resource !== undefined && id.startsWith(`${resource}.`) ? id.slice(resource.length + 1) : id
+}
+
+function textOf<Value extends unknown[]>(
+  message: ActionMessage<Value> | undefined,
+  locale: Locale | undefined,
+  values: Readonly<Record<string, unknown>>,
+  ...args: Value
+): string | undefined {
+  if (message === undefined || message === false) return undefined
+  if (isMessageRef(message)) return locale ? locale.t(message.key, { ...values, ...message.values }) : message.key
+  if (isString(message)) return message
+  return message(...args)
+}
+
 export function defineAction<T = unknown, I = void, R = unknown>(options: ActionOptions<T, I, R>): Action<T, I, R> {
   const scopes = scopesOf(options.scope, options.resource !== undefined)
-  const confirm = options.confirm === true ? {} : options.confirm === false ? undefined : options.confirm
+  const declared = options.confirm === true ? {} : options.confirm === false ? undefined : options.confirm
+  const resourceKey = options.resource?.key
   const concurrency = options.concurrency ?? Concurrency.block
   let inFlight: { controller: AbortController; done: Promise<unknown> } | undefined
   let tail: Promise<unknown> = Promise.resolve()
@@ -114,13 +158,58 @@ export function defineAction<T = unknown, I = void, R = unknown>(options: Action
     return done
   }
 
-  return {
+  const refreshes = () => {
+    const extra = isFunction(options.invalidates) ? options.invalidates() : (options.invalidates ?? [])
+    return [...new Set([...(options.resource ? [options.resource] : []), ...extra])]
+  }
+
+  const localized = new WeakMap<object, WeakMap<Locale, Action<T, I, R>>>()
+  const sources = new WeakMap<object, Action<T, I, R>>()
+
+  function texts(locale: Locale | undefined) {
+    const text = (value: Text | undefined) => resolveText(value, locale)
+    const confirm: ActionConfirm | undefined = declared
+      ? {
+          ...(declared.title === undefined ? {} : { title: resolveText(declared.title, locale) }),
+          ...(declared.description === undefined ? {} : { description: resolveText(declared.description, locale) }),
+          ...(declared.tone === undefined ? {} : { tone: declared.tone }),
+          ...(declared.confirmLabel === undefined ? {} : { confirmLabel: resolveText(declared.confirmLabel, locale) }),
+        }
+      : undefined
+    return {
+      label:
+        text(options.label) ??
+        (resourceKey === undefined
+          ? undefined
+          : lookup(locale, `resources.${resourceKey}.actions.${shortId(options.id, resourceKey)}`)) ??
+        options.id,
+      description: text(options.description),
+      confirm,
+      locale,
+      successText: (result: R, count: number) => textOf(options.success, locale, { count }, result, count),
+      failureText: (error: ServiceError) => textOf(options.failure, locale, { message: error.message }, error),
+    }
+  }
+
+  const action: Action<T, I, R> = {
     id: options.id,
     options,
-    label: options.label,
+    ...texts(undefined),
+    in(this: Action<T, I, R>, locale: Locale | undefined) {
+      const from = sources.get(this) ?? this
+      if (!locale) return from
+      const byLocale = localized.get(from) ?? new WeakMap<Locale, Action<T, I, R>>()
+      localized.set(from, byLocale)
+      const known = byLocale.get(locale)
+      if (known) return known
+      const made: Action<T, I, R> = { ...from, ...texts(locale) }
+      sources.set(made, from)
+      byLocale.set(locale, made)
+      return made
+    },
+    refreshes,
     scopes,
-    destructive: confirm?.tone === "destructive",
-    confirm,
+    destructive: declared?.tone === "destructive",
     check(target, session, notAllowed = "") {
       const rows = rowsOf(target)
       const own =
@@ -161,6 +250,7 @@ export function defineAction<T = unknown, I = void, R = unknown>(options: Action
     },
     rowsOf,
   }
+  return action
 }
 
 export function isAction(value: unknown): value is AnyAction {
@@ -172,9 +262,8 @@ export function actionsOf(resource: { actions(): readonly unknown[] }): AnyActio
 }
 
 export function messageOf<Value extends unknown[]>(
-  option: string | ((...values: Value) => string) | false | undefined,
+  option: ActionMessage<Value> | undefined,
   ...values: Value
 ): string | undefined {
-  if (option === undefined || option === false) return undefined
-  return isFunction(option) ? option(...values) : option
+  return textOf(option, undefined, {}, ...values)
 }

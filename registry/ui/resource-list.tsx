@@ -1,7 +1,7 @@
 "use client"
 
 import { ColumnKind, MobileSlot, type Resource, type View } from "@eskais/app-sdk"
-import { useDataLayer, useView } from "@eskais/app-sdk/react"
+import { useResourceLayer, useView } from "@eskais/app-sdk/react"
 import { useMemo, useState, type ReactNode } from "react"
 
 import { ListItem } from "@/components/ui/list-item"
@@ -44,7 +44,7 @@ type ResourceListProps<T, Id, F> = {
  * panels. Each card comes from the columns' `mobile` slots (title, description, meta) unless `item` says otherwise.
  */
 function ResourceList<T, Id, F>({
-  resource,
+  resource: resourceProp,
   view: viewProp,
   filter,
   item,
@@ -52,7 +52,7 @@ function ResourceList<T, Id, F>({
   views = true,
   className,
 }: ResourceListProps<T, Id, F>) {
-  const { labels, locale, session, router } = useDataLayer()
+  const { labels, locale, session, router, resource } = useResourceLayer(resourceProp)
   const { view, snapshot } = useView(resource, viewProp)
   const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
   const fixed = useMemo(() => ({ ...view.options.baseFilter, ...scopeFilter, ...filter }), [view, scopeFilter, filter])

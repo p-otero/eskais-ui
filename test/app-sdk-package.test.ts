@@ -48,9 +48,13 @@ describe("the @eskais/app-sdk package", () => {
       "dist/next/server/index.js",
       "dist/next/server/index.d.ts",
       "dist/cli/cli.js",
+      "locales/en.json",
+      "locales/es.json",
     ])
       expect(packed).toContain(file)
-    expect(packed.filter((file) => !/^(dist\/|package\.json$|README\.md$|LICENSE$)/.test(file))).toEqual([])
+    expect(
+      packed.filter((file) => !/^(dist\/|locales\/[a-z-]+\.json$|package\.json$|README\.md$|LICENSE$)/.test(file)),
+    ).toEqual([])
     expect(packed.filter((file) => /\.test\.|(^|\/)test\/|\.tsx?$/.test(file) && !file.endsWith(".d.ts"))).toEqual([])
     for (const file of packed.filter((path) => path.endsWith(".js")))
       expect(packed, `${file} has no declarations`).toContain(file.replace(/\.js$/, ".d.ts"))
@@ -62,7 +66,15 @@ describe("the @eskais/app-sdk package", () => {
     )
     for (const target of [...targets, ...Object.values(manifest.bin)])
       expect(packed).toContain(target.replace(/^\.\//, ""))
-    expect(Object.keys(manifest.exports)).toEqual([".", "./react", "./next", "./next/server", "./package.json"])
+    expect(Object.keys(manifest.exports)).toEqual([
+      ".",
+      "./react",
+      "./next",
+      "./next/server",
+      "./locales/en.json",
+      "./locales/es.json",
+      "./package.json",
+    ])
   })
 
   it("declarations import the built JavaScript, not the source", () => {

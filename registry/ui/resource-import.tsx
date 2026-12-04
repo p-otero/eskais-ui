@@ -13,7 +13,7 @@ import {
   type ResolvedField,
   type StandardIssue,
 } from "@eskais/app-sdk"
-import { invalidateResource as refresh, useDataLayer } from "@eskais/app-sdk/react"
+import { invalidateResource as refresh, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { UploadIcon } from "lucide-react"
@@ -79,9 +79,8 @@ type ResourceImportProps<T, Id, F> = {
  * import": `import({ rows })`, refused with how many rows are invalid and the first three.
  */
 function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportProps<T, Id, F>) {
-  const { labels, session, locale } = useDataLayer()
+  const { labels, session, locale, resource } = useResourceLayer(importer.resource)
   const client = useQueryClient()
-  const resource = importer.resource
   const other = resource.label(2)
   const [open, setOpen] = useState(false)
   const [stage, setStage] = useState<ImportStage>(ImportStage.file)

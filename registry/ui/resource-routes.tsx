@@ -1,10 +1,9 @@
 "use client"
 
 import { RelationKind, ResourceFormMode, type AnyResource, type Nav, type NavRouteBuilder } from "@eskais/app-sdk"
-import { resourceDetailKey, useDataLayer } from "@eskais/app-sdk/react"
+import { resourceDetailKey, useDataLayer, useResourceLayer } from "@eskais/app-sdk/react"
 import type { QueryClient } from "@tanstack/react-query"
 import { createRoute, useParams, type AnyRoute } from "@tanstack/react-router"
-import type { ComponentType } from "react"
 
 import { isRecord } from "@/lib/narrow"
 
@@ -12,6 +11,7 @@ import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
+import { isScreen } from "@/components/ui/resource-kit"
 import { ResourcePage } from "@/components/ui/resource-page"
 
 type ResourceRouteOptions = {
@@ -23,16 +23,16 @@ function useId(): string {
   return isRecord(params) && typeof params.id === "string" ? params.id : ""
 }
 
-function isDetailComponent(value: unknown): value is ComponentType<{ id: unknown }> {
-  return typeof value === "function"
-}
-
 function ListScreen({ resource }: { resource: AnyResource }) {
+  const Own = resource.screens.list
+  if (isScreen<Record<never, never>>(Own)) return <Own />
   return <ResourcePage resource={resource} form={ResourceFormMode.page} />
 }
 
-function CreateScreen({ resource }: { resource: AnyResource }) {
-  const { labels, router } = useDataLayer()
+function CreateScreen({ resource: resourceProp }: { resource: AnyResource }) {
+  const { labels, router, resource } = useResourceLayer(resourceProp)
+  const Own = resource.screens.create
+  if (isScreen<Record<never, never>>(Own)) return <Own />
   const toList = () => router?.navigate(resource.paths.list())
   return (
     <PageLayout
@@ -47,8 +47,8 @@ function CreateScreen({ resource }: { resource: AnyResource }) {
 
 function DetailScreen({ resource }: { resource: AnyResource }) {
   const id: unknown = resource.parseId(useId())
-  const Own = resource.options.routes?.detail
-  if (isDetailComponent(Own)) return <Own id={id} />
+  const Own = resource.screens.detail
+  if (isScreen<{ id: unknown }>(Own)) return <Own id={id} />
   return (
     <PageLayout>
       <ResourceDetail resource={resource} id={id} />
@@ -59,6 +59,8 @@ function DetailScreen({ resource }: { resource: AnyResource }) {
 function EditScreen({ resource }: { resource: AnyResource }) {
   const { router } = useDataLayer()
   const id: unknown = resource.parseId(useId())
+  const Own = resource.screens.edit
+  if (isScreen<{ id: unknown }>(Own)) return <Own id={id} />
   return (
     <PageLayout>
       <ResourceForm
@@ -115,10 +117,13 @@ function resourceRoutes(resource: AnyResource, options: ResourceRouteOptions & {
     createRoute({ getParentRoute, path: `/${base}/${create}`, ...resourceRoute.create(resource) }),
     createRoute({ getParentRoute, path: `/${base}/$id`, ...resourceRoute.detail(resource, options) }),
     createRoute({ getParentRoute, path: `/${base}/$id/${edit}`, ...resourceRoute.edit(resource, options) }),
-    ...Object.entries(resource.relations).flatMap(([name, relation]) =>
-      relation.kind === RelationKind.hasMany
-        ? [createRoute({ getParentRoute, path: `/${base}/$id/${name}`, ...resourceRoute.detail(resource, options) })]
-        : [],
+    ...[
+      ...resource.detail.tabs.map((tab) => tab.id),
+      ...Object.entries(resource.relations).flatMap(([name, relation]) =>
+        relation.kind === RelationKind.hasMany ? [name] : [],
+      ),
+    ].map((tab) =>
+      createRoute({ getParentRoute, path: `/${base}/$id/${tab}`, ...resourceRoute.detail(resource, options) }),
     ),
   ]
 }

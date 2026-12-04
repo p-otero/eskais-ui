@@ -1,0 +1,282 @@
+import { ColumnKind, FieldKind, FilterKind, FormStage, JsonType, RelationKind, RowsMode } from "../core/constants.ts"
+import { isFunction, isString } from "../core/guards.ts"
+import { isAction } from "../action/action.ts"
+import { resolveText } from "../i18n/locale.ts"
+import { columnKindOf, fieldKindOf, isGroup, optionsOfEnum, propertyAt } from "./resource-schema.ts"
+import { inheritedColumn, relationTools, valueLabelsIn } from "./resource-relations.ts"
+import type { Relations } from "./relations.ts"
+import type { ResourceTexts } from "./resource-texts.ts"
+import type {
+  ColumnDef,
+  DetailOptions,
+  FieldDef,
+  FieldGroup,
+  ResolvedColumn,
+  ResolvedDetail,
+  ResolvedField,
+  ResolvedFilter,
+  ResourceOptions,
+} from "./resource-types.ts"
+import type { SchemaProperty } from "./schema.ts"
+
+type WordsContext<T, Id, F, Key extends string> = {
+  options: ResourceOptions<T, Id, F, Key>
+  properties: () => readonly SchemaProperty[]
+  relations: Relations
+  auditKeys: ReadonlySet<string>
+  numericIds: SchemaProperty | undefined
+}
+
+const always = () => true
+const never = () => false
+
+/** What a resource says in words, in one locale or (without one) its definition's own text. */
+export function resourceWords<T, Id, F, Key extends string>({
+  options,
+  properties,
+  relations,
+  auditKeys,
+  numericIds,
+}: WordsContext<T, Id, F, Key>) {
+  function declaredKind(key: string) {
+    const declared = (options.fields ?? []).flatMap((entry) => (isGroup(entry) ? entry.fields : [entry]))
+    const field = declared.find((entry) => entry.key === key)
+    if (field?.as !== undefined) return field.as
+    const property = propertyAt(properties(), key)
+    return property ? fieldKindOf(property) : undefined
+  }
+
+  const valueLabelsOf = (key: string) => valueLabelsIn(options, key)
+
+  return function words(texts: ResourceTexts) {
+    const { relationAt, relationField } = relationTools<T>({
+      relations,
+      properties,
+      introspect: options.introspect,
+      texts,
+    })
+    const declaredLabel = options.label
+    const gender = isFunction(declaredLabel) ? texts.own("gender") : (declaredLabel?.gender ?? texts.own("gender"))
+    const label = (count = 1) => {
+      if (isFunction(declaredLabel)) return declaredLabel(count, texts.locale?.t ?? ((key) => key))
+      const own = count === 1 ? texts.text(declaredLabel?.one) : texts.text(declaredLabel?.other)
+      return own ?? texts.own(count === 1 ? "one" : "other") ?? options.key
+    }
+    const createLabel = isFunction(declaredLabel)
+      ? texts.own("create")
+      : (texts.text(declaredLabel?.create) ?? texts.own("create"))
+    const valueLabel = (key: string, labels = valueLabelsOf(key)) => texts.valueLabel(key, labels)
+
+    function columns(): ResolvedColumn<T>[] {
+      const declared: readonly ColumnDef<T>[] =
+        options.columns ??
+        properties()
+          .filter(
+            (property) =>
+              property.type !== JsonType.object &&
+              !(property.type === JsonType.array && property.items?.type === JsonType.object),
+          )
+          .filter((property) => property.key !== "id" || !numericIds)
+          .map((property) => ({ key: property.key, ...(auditKeys.has(property.key) ? { hidden: true } : {}) }))
+      return declared.map((column) => {
+        const property = propertyAt(properties(), column.key)
+        const sortField =
+          column.sortable === true ? column.key : isString(column.sortable) ? column.sortable : undefined
+        const enumOptions = optionsOfEnum(
+          property,
+          valueLabel(column.key, column.valueLabels ?? valueLabelsOf(column.key)),
+        )
+        const field = declaredKind(column.key)
+        const reached = relationAt(column.key)
+        const target = reached?.relation.target()
+        const related = target ? texts.related(target) : undefined
+        const relatedLabel = reached
+          ? reached.rest === undefined
+            ? related?.label(reached.relation.kind === RelationKind.belongsTo ? 1 : 2)
+            : `${related?.label(1) ?? reached.relation.name} · ${
+                propertyAt(related?.properties() ?? [], reached.rest)?.title ?? reached.rest
+              }`
+          : undefined
+        const sortable =
+          reached === undefined || (reached.rest !== undefined && options.service.capabilities.relationSort === true)
+        const inherited = inheritedColumn(related, reached?.rest)
+        const tones = column.tones ?? inherited.tones
+        const inheritedKind = inherited.kind(tones !== undefined)
+        const align = column.align ?? inherited.align
+        const relatedOptions = inherited.options
+        return {
+          key: column.key,
+          label:
+            texts.text(column.label) ??
+            texts.own(`fields.${column.key}`) ??
+            relatedLabel ??
+            property?.title ??
+            column.key,
+          kind:
+            column.as ??
+            (reached
+              ? (inheritedKind ?? ColumnKind.text)
+              : property
+                ? columnKindOf(property, column.tones !== undefined)
+                : ColumnKind.text),
+          hidden: column.hidden ?? false,
+          ...(tones ? { tones } : {}),
+          ...(relatedOptions && !enumOptions ? { options: relatedOptions } : {}),
+          ...(column.cell ? { cell: column.cell } : {}),
+          ...(sortField === undefined || !sortable ? {} : { sortField }),
+          ...(reached
+            ? { relation: reached.relation, ...(reached.rest === undefined ? {} : { relationPath: reached.rest }) }
+            : {}),
+          ...(column.width === undefined ? {} : { width: column.width }),
+          ...(align === undefined ? {} : { align }),
+          ...(column.mobile === undefined ? {} : { mobile: column.mobile }),
+          ...(enumOptions ? { options: enumOptions } : {}),
+          ...(field === undefined ? {} : { field }),
+        }
+      })
+    }
+
+    function resolveField(field: FieldDef<T>, group?: FieldGroup<T>): ResolvedField<T> {
+      if (field.as === undefined || field.as === FieldKind.resource || field.as === FieldKind.rows) {
+        const related = relationField(field, group)
+        if (related) return related
+      }
+      const property = propertyAt(properties(), field.key)
+      const readOnly = field.readOnly
+      const hidden = field.hidden
+      const fieldOptions = isFunction(field.options)
+        ? field.options
+        : field.options
+          ? field.options.map((option) => ({ value: option.value, label: resolveText(option.label, texts.locale) }))
+          : optionsOfEnum(property, valueLabel(field.key, field.valueLabels ?? valueLabelsOf(field.key)))
+      const description =
+        texts.text(field.description) ?? texts.own(`descriptions.${field.key}`) ?? property?.description
+      const placeholder = texts.text(field.placeholder)
+      const groupLabel = group
+        ? (texts.text(group.label) ?? texts.own(`groups.${group.group}`) ?? group.group)
+        : undefined
+      const groupDescription = texts.text(group?.description)
+      return {
+        key: field.key,
+        label: texts.text(field.label) ?? texts.own(`fields.${field.key}`) ?? property?.title ?? field.key,
+        kind: field.as ?? (field.resource ? FieldKind.resource : fieldKindOf(property)),
+        required: property?.required ?? false,
+        multiple: field.multiple ?? property?.type === JsonType.array,
+        readOnly: isFunction(readOnly) ? readOnly : readOnly === true || property?.readOnly === true ? always : never,
+        hidden: isFunction(hidden) ? hidden : hidden === true ? always : never,
+        colSpan: field.colSpan ?? 1,
+        ...(description === undefined ? {} : { description }),
+        ...(placeholder === undefined ? {} : { placeholder }),
+        ...(field.resource ? { resource: field.resource } : {}),
+        ...(field.create === undefined ? {} : { create: field.create }),
+        ...(fieldOptions ? { options: fieldOptions } : {}),
+        ...(field.render ? { render: field.render } : {}),
+        ...(property?.minimum === undefined ? {} : { min: property.minimum }),
+        ...(property?.maximum === undefined ? {} : { max: property.maximum }),
+        ...(property?.type === undefined ? {} : { valueType: property.type }),
+        ...(groupLabel === undefined
+          ? {}
+          : { group: groupLabel, ...(groupDescription === undefined ? {} : { groupDescription }) }),
+      }
+    }
+
+    function fields(stage: FormStage): ResolvedField<T>[] {
+      const declared: readonly (FieldDef<T> | FieldGroup<T>)[] =
+        options.fields ??
+        properties()
+          .filter(
+            (property) =>
+              property.key !== "id" &&
+              !auditKeys.has(property.key) &&
+              property.type !== JsonType.object &&
+              !(property.type === JsonType.array && property.items?.type === JsonType.object),
+          )
+          .map((property): FieldDef<T> => ({ key: property.key }))
+          .concat(
+            Object.entries(relations).flatMap(([name, relation]): FieldDef<T>[] =>
+              relation.kind === RelationKind.embeds ||
+              (relation.kind === RelationKind.hasMany && relation.mode === RowsMode.inline)
+                ? [{ key: name }]
+                : [],
+            ),
+          )
+      const flat = declared.flatMap((entry) =>
+        isGroup(entry) ? entry.fields.map((field) => resolveField(field, entry)) : [resolveField(entry)],
+      )
+      const only = new Map<string, FormStage | undefined>(
+        declared.flatMap((entry) => (isGroup(entry) ? entry.fields : [entry])).map((field) => [field.key, field.only]),
+      )
+      return flat.filter((field) => {
+        const wanted = only.get(field.key)
+        if (wanted !== undefined && wanted !== stage) return false
+        return !(stage === FormStage.create && propertyAt(properties(), field.key)?.readOnly === true)
+      })
+    }
+
+    function filters(): ResolvedFilter[] {
+      return (options.filters ?? []).map((filter): ResolvedFilter => {
+        const reached = relationAt(filter.key)
+        const ownLabel = texts.text(filter.label) ?? texts.own(`fields.${filter.key}`)
+        if (reached && reached.rest === undefined && reached.relation.kind !== RelationKind.hasMany) {
+          const target = texts.related(reached.relation.target())
+          return {
+            key: reached.relation.key,
+            label: ownLabel ?? target.label(1),
+            kind: FilterKind.resource,
+            resource: reached.relation.target,
+            ...(filter.default === undefined ? {} : { default: filter.default }),
+          }
+        }
+        const property = propertyAt(properties(), filter.key)
+        const kind =
+          filter.as ??
+          (filter.resource
+            ? FilterKind.resource
+            : property?.enum
+              ? FilterKind.select
+              : property?.type === JsonType.boolean
+                ? FilterKind.boolean
+                : FilterKind.search)
+        const filterOptions = filter.options
+          ? filter.options.map((option) => ({ value: option.value, label: resolveText(option.label, texts.locale) }))
+          : optionsOfEnum(property, valueLabel(filter.key))
+        return {
+          key: filter.key,
+          label: ownLabel ?? texts.own(`fields.${filter.key}`) ?? property?.title ?? filter.key,
+          kind,
+          ...(filterOptions ? { options: filterOptions } : {}),
+          ...(filter.resource ? { resource: filter.resource } : {}),
+          ...(filter.default === undefined ? {} : { default: filter.default }),
+        }
+      })
+    }
+
+    function detail(): ResolvedDetail<T> {
+      const declared: DetailOptions<T> = options.detail ?? {}
+      return {
+        tabs: (declared.tabs ?? []).map((tab) => ({
+          id: tab.id,
+          label: texts.text(tab.label) ?? texts.own(`tabs.${tab.id}`) ?? tab.id,
+          content: tab.content,
+        })),
+        sections: (declared.sections ?? []).map((section) => {
+          const heading = texts.text(section.title) ?? texts.own(`sections.${section.id}`)
+          return {
+            id: section.id,
+            ...(heading === undefined ? {} : { title: heading }),
+            ...(section.fields ? { fields: section.fields } : {}),
+            ...(section.content ? { content: section.content } : {}),
+          }
+        }),
+        ...(declared.aside ? { aside: declared.aside } : {}),
+      }
+    }
+
+    const actions = () => {
+      const declared = isFunction(options.actions) ? options.actions() : (options.actions ?? [])
+      return declared.map((entry) => (isAction(entry) ? entry.in(texts.locale) : entry))
+    }
+
+    return { gender, label, createLabel, columns, fields, filters, detail: detail(), actions }
+  }
+}

@@ -26,7 +26,8 @@
     "app-sdk": "dist/cli/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "locales"
   ],
   "type": "module",
   "sideEffects": false,
@@ -48,6 +49,8 @@
       "types": "./dist/next/server/index.d.ts",
       "default": "./dist/next/server/index.js"
     },
+    "./locales/en.json": "./locales/en.json",
+    "./locales/es.json": "./locales/es.json",
     "./package.json": "./package.json"
   },
   "publishConfig": {

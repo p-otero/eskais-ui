@@ -1,7 +1,7 @@
 "use client"
 
 import { ActionTargetKind, appShortcuts, type Nav, type NavItem } from "@eskais/app-sdk"
-import { useDataLayer, useNav } from "@eskais/app-sdk/react"
+import { useDataLayer, useLocalized, useNav } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState, type ComponentType, type ReactNode } from "react"
 
@@ -23,6 +23,7 @@ import {
   createCommandDialogController,
 } from "@/components/ui/command-dialog"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
+import { useText } from "@/components/ui/resource-kit"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 import { useAppShortcut } from "@/components/ui/use-app-shortcut"
 
@@ -48,14 +49,15 @@ const noActions: readonly AnyAction[] = []
 
 function PaletteEntry({ prefix, item }: { prefix: string; item: NavItem }) {
   const badge = item.badge
+  const label = useText()(item.label)
   return (
     <CommandItem
       value={`${prefix}${item.id}`}
-      label={item.label}
+      label={label}
       keywords={[...(item.keywords ?? []), ...(item.shortcut === undefined ? [] : [item.shortcut])]}
     >
       <ItemIcon item={item} />
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
       {typeof badge === "string" || typeof badge === "number" ? (
         <span className="text-caption text-muted-foreground">{badge}</span>
       ) : null}
@@ -72,7 +74,7 @@ type NavCommandGroupsProps<Route> = {
 
 /** The palette's groups from the manifest: favourites, recent pages, every page and the global actions. */
 function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: NavCommandGroupsProps<Route>) {
-  const { labels } = useDataLayer()
+  const { labels, i18n } = useDataLayer()
   const state = useNav(nav)
   const byId = new Map(state.items.map((item) => [item.id, item]))
   const favorites = state.snapshot.favorites.flatMap((id) => {
@@ -112,17 +114,19 @@ function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: Nav
       {actions.length > 0 ? (
         <CommandGroup>
           <CommandGroupLabel>{labels.actions}</CommandGroupLabel>
-          {actions.map((action) => (
-            <CommandItem
-              key={action.id}
-              value={`${actionPrefix}${action.id}`}
-              label={action.label}
-              keywords={action.options.shortcut === undefined ? undefined : [action.options.shortcut]}
-            >
-              <span className="min-w-0 flex-1 truncate">{action.label}</span>
-              {action.options.shortcut === undefined ? null : <ShortcutHint keys={action.options.shortcut} />}
-            </CommandItem>
-          ))}
+          {actions
+            .map((given) => given.in(i18n))
+            .map((action) => (
+              <CommandItem
+                key={action.id}
+                value={`${actionPrefix}${action.id}`}
+                label={action.label}
+                keywords={action.options.shortcut === undefined ? undefined : [action.options.shortcut]}
+              >
+                <span className="min-w-0 flex-1 truncate">{action.label}</span>
+                {action.options.shortcut === undefined ? null : <ShortcutHint keys={action.options.shortcut} />}
+              </CommandItem>
+            ))}
         </CommandGroup>
       ) : null}
     </>
@@ -130,15 +134,17 @@ function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: Nav
 }
 
 function PageShortcut<Route>({ nav, item }: { nav: Nav<Route>; item: NavItem }) {
+  const description = useText()(item.label)
   useAppShortcut(item.shortcut, () => nav.navigate(item.id), {
     id: item.id,
     tracker: appShortcuts,
-    description: item.label,
+    description,
   })
   return null
 }
 
-function ActionShortcut({ action, run }: { action: AnyAction; run: (value: string) => boolean }) {
+function ActionShortcut({ action: given, run }: { action: AnyAction; run: (value: string) => boolean }) {
+  const action = useLocalized(given)
   useAppShortcut(action.options.shortcut, () => run(`${actionPrefix}${action.id}`), {
     id: action.id,
     tracker: appShortcuts,
@@ -173,7 +179,7 @@ function NavShortcuts<Route>({
 }
 
 function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = []) {
-  const { labels, session } = useDataLayer()
+  const { labels, session, i18n } = useDataLayer()
   const client = useQueryClient()
   const [pending, setPending] = useState<AnyAction | null>(null)
   const run = (value: string) => {
@@ -187,7 +193,7 @@ function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = [
     const action = actions.find((entry) => entry.id === value.slice(actionPrefix.length))
     if (!action) return false
     const target = { kind: ActionTargetKind.none } as const
-    if (runsAtOnce(action)) void runActionNow(client, action, target, { labels, session }).catch(() => undefined)
+    if (runsAtOnce(action)) void runActionNow(client, action, target, { labels, session, i18n }).catch(() => undefined)
     else setPending(action)
     return true
   }

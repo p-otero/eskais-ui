@@ -1,0 +1,213 @@
+import type { ControlLabels, DataLabels } from "../core/data-labels.ts"
+import { Gender } from "./messages.ts"
+import { lookup, type Locale } from "./locale.ts"
+import type { MessageValues } from "./format.ts"
+
+const Flag = { yes: "yes", no: "no" } as const
+const RangeShape = { partial: "partial", estimate: "estimate", exact: "exact" } as const
+const NoGender = "other"
+
+const flag = (value: boolean) => (value ? Flag.yes : Flag.no)
+
+function controlsOf(t: (key: string, values?: MessageValues) => string): ControlLabels {
+  const c = (key: string, values?: MessageValues) => t(`controls.${key}`, values)
+  return {
+    refreshing: c("refreshing"),
+    filters: {
+      chip: (field, summary) => c("filters.chip", { field, summary, empty: flag(summary === "") }),
+      selected: (count) => c("filters.selected", { count }),
+      any: c("filters.any"),
+      from: c("filters.from"),
+      to: c("filters.to"),
+      min: c("filters.min"),
+      max: c("filters.max"),
+      value: c("filters.value"),
+      comparison: c("filters.comparison"),
+      operators: {
+        eq: c("filters.operators.eq"),
+        neq: c("filters.operators.neq"),
+        lt: c("filters.operators.lt"),
+        lte: c("filters.operators.lte"),
+        gt: c("filters.operators.gt"),
+        gte: c("filters.operators.gte"),
+        between: c("filters.operators.between"),
+      },
+    },
+    combobox: {
+      trigger: c("combobox.trigger"),
+      clear: c("combobox.clear"),
+      remove: (label) => c("combobox.remove", { label }),
+      error: c("combobox.error"),
+      empty: (query) => c("combobox.empty", { query, empty: flag(query === "") }),
+      count: (count, hasMore) => c("combobox.count", { count, more: flag(hasMore) }),
+    },
+    files: {
+      list: c("files.list"),
+      remove: (name) => c("files.remove", { name }),
+      rejected: (name) => c("files.rejected", { name }),
+    },
+    date: {
+      clear: c("date.clear"),
+      previousMonth: c("date.previousMonth"),
+      nextMonth: c("date.nextMonth"),
+      start: c("date.start"),
+      end: c("date.end"),
+    },
+    time: c("time"),
+    colorValue: c("colorValue"),
+  }
+}
+
+function build(locale: Locale, gender: string): DataLabels {
+  const { t, code } = locale
+  const lower = (text: string) => text.toLocaleLowerCase(code)
+  const one = (text: string) => ({ one: lower(text), One: text, gender })
+  const other = (text: string) => ({ other: lower(text), Other: text, gender })
+  return {
+    create: (name) => t("create", one(name)),
+    edit: t("edit"),
+    editRecord: (title) => t("editRecord", { title, gender }),
+    remove: t("remove"),
+    restore: t("restore"),
+    save: t("save"),
+    cancel: t("cancel"),
+    undo: t("undo"),
+    open: t("open"),
+    back: t("back"),
+    retry: t("retry"),
+    records: (name) => t("records", other(name)),
+    listTool: (name) => t("listTool", other(name)),
+    removeRecords: (name) => t("removeRecords", other(name)),
+    rowActions: (title) => t("rowActions", { title, gender }),
+    quickCreate: (name) => t("quickCreate", one(name)),
+    createOption: (text) => t("createOption", { text, gender }),
+    creatingOption: (text) => t("creatingOption", { text, gender }),
+    empty: (name) => t("empty", other(name)),
+    errorTitle: (name) => t("errorTitle", other(name)),
+    notFound: (name) => t("notFound", one(name)),
+    forbidden: (name) => t("forbidden", one(name)),
+    notAllowed: t("notAllowed"),
+    range: ({ from, to, total, estimate }) =>
+      t("range", {
+        from,
+        to,
+        total,
+        shape: total === undefined ? RangeShape.partial : estimate === true ? RangeShape.estimate : RangeShape.exact,
+      }),
+    loading: t("loading"),
+    search: (name) => t("search", other(name)),
+    filters: (name) => t("filters", other(name)),
+    pageSize: t("pageSize"),
+    addFilter: t("addFilter"),
+    resetFilters: t("resetFilters"),
+    removeFilter: (field) => t("removeFilter", { field }),
+    previousPage: t("previousPage"),
+    nextPage: t("nextPage"),
+    page: (page) => t("page", { page }),
+    pagination: (name) => t("pagination", other(name)),
+    loadMore: t("loadMore"),
+    showDeleted: t("showDeleted"),
+    columns: t("columns"),
+    views: (name) => t("views", other(name)),
+    allRows: t("allRows"),
+    saveView: t("saveView"),
+    viewName: t("viewName"),
+    removeView: (label) => t("removeView", { label }),
+    removeViews: (name) => t("removeViews", other(name)),
+    confirmRemoveView: (label) => t("confirmRemoveView", { label }),
+    viewOptions: (label) => t("viewOptions", { label }),
+    viewModified: t("viewModified"),
+    saveViewChanges: t("saveViewChanges"),
+    renameView: t("renameView"),
+    defaultView: t("defaultView"),
+    setDefaultView: t("setDefaultView"),
+    unsetDefaultView: t("unsetDefaultView"),
+    onlyThisBrowser: t("onlyThisBrowser"),
+    selected: (count) => t("selected", { count, gender }),
+    selectAllMatching: (count, name) => t("selectAllMatching", { count, ...other(name) }),
+    allMatchingSelected: (count, name) => t("allMatchingSelected", { count, ...other(name) }),
+    clearSelection: t("clearSelection"),
+    exportCsv: t("exportCsv"),
+    importCsv: t("importCsv"),
+    importTitle: (name) => t("importTitle", other(name)),
+    importTool: (name) => t("importTool", other(name)),
+    importNoRows: t("importNoRows"),
+    columnField: (column) => t("columnField", { column }),
+    skipColumn: t("skipColumn"),
+    next: t("next"),
+    close: t("close"),
+    importReady: (valid, invalid) => t("importReady", { valid, invalid }),
+    importRows: (count) => t("importRows", { count }),
+    downloadErrors: t("downloadErrors"),
+    importing: (done, total) => t("importing", { done, total }),
+    stop: t("stop"),
+    importSummary: ({ created, updated, failed, cancelled }) =>
+      t("importSummary", { created, updated, failed, cancelled: flag(cancelled) }),
+    line: t("line"),
+    errorColumn: t("errorColumn"),
+    exportTooLarge: (count, limit) => t("exportTooLarge", { count, limit }),
+    confirmRemove: (target) => t("confirmRemove", { target, gender }),
+    confirmRemoveDescription: t("confirmRemoveDescription"),
+    removeAgentConfirm: (target) => t("removeAgentConfirm", { target, gender }),
+    removed: (count, name) => t("removed", { count, ...other(name) }),
+    created: (title) => t("created", { title, gender }),
+    saved: (title) => t("saved", { title, gender }),
+    restored: (count) => t("restored", { count, gender }),
+    failed: t("failed"),
+    unsavedChanges: t("unsavedChanges"),
+    discard: t("discard"),
+    keepEditing: t("keepEditing"),
+    draftFound: (date) => t("draftFound", { date }),
+    draft: (title) => t("draft", { title: lower(title), Title: title, gender }),
+    restoreDraft: t("restoreDraft"),
+    discardDraft: t("discardDraft"),
+    favorites: t("favorites"),
+    recents: t("recents"),
+    pin: (label) => t("pin", { label }),
+    unpin: (label) => t("unpin", { label }),
+    goTo: t("goTo"),
+    pages: t("pages"),
+    actions: t("actions"),
+    breadcrumb: t("breadcrumb"),
+    audit: {
+      createdAt: t("audit.createdAt"),
+      createdBy: t("audit.createdBy"),
+      updatedAt: t("audit.updatedAt"),
+      updatedBy: t("audit.updatedBy"),
+    },
+    yes: t("yes"),
+    no: t("no"),
+    notSet: t("notSet"),
+    dropFile: t("dropFile"),
+    browseFiles: t("browseFiles"),
+    controls: controlsOf(t),
+    issues: ({ code: issue, params, label }) =>
+      lookup(locale, `issues.${issue}`, { ...params, ...(label === undefined ? {} : { label }) }),
+    missingRecord: (id) => t("missingRecord", { id }),
+    addRow: t("addRow"),
+    removeRow: (row) => t("removeRow", { row }),
+    invalidDuration: t("invalidDuration"),
+  }
+}
+
+const built = new WeakMap<Locale, Map<string, DataLabels>>()
+
+/**
+ * The `DataLabels` the blocks read, from a locale's messages. Messages about a resource get its `gender` too
+ * (`Gender.feminine`, `"f"`), for a `select`; `{one}` and `{other}` are its name in lower case, `{One}` and `{Other}`
+ * as written.
+ */
+export function dataLabelsOf(locale: Locale, gender: string = NoGender): DataLabels {
+  let byGender = built.get(locale)
+  if (!byGender) {
+    byGender = new Map()
+    built.set(locale, byGender)
+  }
+  const known = byGender.get(gender)
+  if (known) return known
+  const labels = build(locale, gender)
+  byGender.set(gender, labels)
+  return labels
+}
+
+export { Gender }

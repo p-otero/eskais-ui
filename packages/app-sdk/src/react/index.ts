@@ -2,6 +2,8 @@ export {
   DataLayer,
   useDataLayer,
   useLabels,
+  useLocalized,
+  useResourceLayer,
   useSession,
   type DataLayerProps,
   type DataLayerValue,
@@ -27,7 +29,7 @@ export {
   type ResourceState,
   type TotalInfo,
 } from "./hooks/use-resource.ts"
-export { useAction, type ActionState } from "./hooks/use-action.ts"
+export { invalidateAfter, useAction, type ActionState } from "./hooks/use-action.ts"
 export { useView } from "./hooks/use-view.ts"
 export { useDocumentTitle, useNav, useRoutedNav, type NavState } from "./hooks/use-nav.ts"
 export { useDraft } from "./hooks/use-draft.ts"

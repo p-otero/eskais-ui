@@ -20,7 +20,7 @@ import {
   type Resource,
   type Target,
 } from "@eskais/app-sdk"
-import { invalidateResource, resourceDetailKey, useDataLayer, writeRow } from "@eskais/app-sdk/react"
+import { invalidateResource, resourceDetailKey, useDataLayer, useResourceLayer, writeRow } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, type ReactNode } from "react"
@@ -263,8 +263,8 @@ type ResourceAgentProps<T, Id, F> = {
  * export through the service, each checked against `can` first; and "Remove customers", whose `remove` needs a
  * person's approval (`data-agent-confirm`).
  */
-function ResourceAgent<T, Id, F>({ resource, className, children }: ResourceAgentProps<T, Id, F>) {
-  const { session, labels, locale, router } = useDataLayer()
+function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }: ResourceAgentProps<T, Id, F>) {
+  const { session, labels, locale, router, resource } = useResourceLayer(resourceProp)
   const client = useQueryClient()
   const other = resource.label(2)
   const context = useMemo<Context>(

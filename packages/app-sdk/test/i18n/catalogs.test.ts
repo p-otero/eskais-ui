@@ -1,0 +1,185 @@
+import { describe, expect, test } from "vitest"
+
+import en from "../../locales/en.json"
+import es from "../../locales/es.json"
+import {
+  checkMessage,
+  dataLabelsEn,
+  dataLabelsEs,
+  dataLabelsOf,
+  defineLocale,
+  flattenCatalog,
+  Gender,
+  IssueCode,
+  valuesOf,
+  type DataLabels,
+  type Messages,
+} from "../../src/index.ts"
+import { isFunction, isRecord } from "../../src/core/guards.ts"
+
+const typedEn: Messages = en
+const typedEs: Messages = es
+
+function leaves(value: Record<string, unknown>, prefix = ""): Map<string, unknown> {
+  const found = new Map<string, unknown>()
+  for (const [key, entry] of Object.entries(value)) {
+    const path = prefix === "" ? key : `${prefix}.${key}`
+    if (isRecord(entry)) for (const [inner, leaf] of leaves(entry, path)) found.set(inner, leaf)
+    else found.set(path, entry)
+  }
+  return found
+}
+
+function labelKeys(labels: DataLabels) {
+  const keys = [...leaves(labels).keys()].filter((key) => key !== "issues")
+  return [...keys, ...valuesOf(IssueCode).map((code) => `issues.${code}`)].toSorted()
+}
+
+const date = new Date(2026, 0, 5, 10, 30)
+
+const samples: Record<string, readonly (readonly unknown[])[]> = {
+  create: [["Pedido"], ["País"]],
+  editRecord: [["Acme"]],
+  records: [["Pedidos"]],
+  listTool: [["Pedidos"]],
+  removeRecords: [["Pedidos"]],
+  rowActions: [["Acme"]],
+  quickCreate: [["País"]],
+  createOption: [["Acme"]],
+  creatingOption: [["Acme"]],
+  empty: [["Pedidos"]],
+  errorTitle: [["Pedidos"]],
+  notFound: [["Pedido"]],
+  forbidden: [["Pedido"]],
+  range: [
+    [{ from: 1, to: 20 }],
+    [{ from: 21, to: 40, total: 312 }],
+    [{ from: 1, to: 20, total: 1200, estimate: true }],
+  ],
+  search: [["Pedidos"]],
+  filters: [["Pedidos"]],
+  removeFilter: [["Estado"]],
+  page: [[3]],
+  pagination: [["Pedidos"]],
+  views: [["Pedidos"]],
+  removeView: [["Mía"]],
+  removeViews: [["Pedidos"]],
+  confirmRemoveView: [["Mía"]],
+  viewOptions: [["Mía"]],
+  selected: [[3]],
+  selectAllMatching: [[312, "Pedidos"]],
+  allMatchingSelected: [[312, "Pedidos"]],
+  importTitle: [["Pedidos"]],
+  importTool: [["Pedidos"]],
+  columnField: [["E-mail"]],
+  importReady: [
+    [1, 2],
+    [5, 0],
+  ],
+  importRows: [[1], [4]],
+  importing: [[3, 10]],
+  importSummary: [
+    [{ created: 1, updated: 2, failed: 0, cancelled: true }],
+    [{ created: 1200, updated: 0, failed: 3, cancelled: false }],
+  ],
+  exportTooLarge: [[23_410, 10_000]],
+  confirmRemove: [["Acme"]],
+  removeAgentConfirm: [["Acme"]],
+  removed: [[2, "Pedidos"]],
+  created: [["Acme"]],
+  saved: [["Acme"]],
+  restored: [[2]],
+  draftFound: [[date]],
+  draft: [["Nuevo pedido"]],
+  pin: [["Pedidos"]],
+  unpin: [["Pedidos"]],
+  missingRecord: [["7"]],
+  removeRow: [[2]],
+  "controls.filters.chip": [
+    ["Estado", "Pagado"],
+    ["Estado", ""],
+  ],
+  "controls.filters.selected": [[3]],
+  "controls.combobox.remove": [["Acme"]],
+  "controls.combobox.empty": [[""], ["ab"]],
+  "controls.combobox.count": [
+    [1, false],
+    [20, true],
+  ],
+  "controls.files.remove": [["a.csv"]],
+  "controls.files.rejected": [["a.csv"]],
+}
+
+const takesLocale = new Set([
+  "range",
+  "selected",
+  "selectAllMatching",
+  "allMatchingSelected",
+  "importReady",
+  "importRows",
+  "importing",
+  "importSummary",
+  "exportTooLarge",
+  "removed",
+  "restored",
+  "draftFound",
+  "controls.filters.selected",
+  "controls.combobox.count",
+])
+
+function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {
+  const actual = leaves(catalog)
+  const found: string[] = []
+  for (const [key, value] of leaves(dictionary)) {
+    if (key === "issues") continue
+    const own = actual.get(key)
+    const cases = isFunction(value) ? (samples[key] ?? [["missing sample"]]) : [[]]
+    for (const args of cases) {
+      const call = (fn: unknown, extra: readonly unknown[]): unknown =>
+        isFunction(fn) ? Reflect.apply(fn, undefined, [...args, ...extra]) : fn
+      const expected = call(value, takesLocale.has(key) ? [code] : [])
+      const said = call(own, [])
+      if (said !== expected) found.push(`${key}(${JSON.stringify(args)}): ${String(said)} ≠ ${String(expected)}`)
+    }
+  }
+  return found
+}
+
+describe("the shipped catalogs", () => {
+  test("have every DataLabels text, key for key", () => {
+    const keys = labelKeys(dataLabelsEn)
+    expect(Object.keys(flattenCatalog(typedEn)).toSorted()).toEqual(keys)
+    expect(Object.keys(flattenCatalog(typedEs)).toSorted()).toEqual(keys)
+  })
+
+  test("are valid ICU MessageFormat", () => {
+    for (const message of [...Object.values(flattenCatalog(en)), ...Object.values(flattenCatalog(es))])
+      expect(() => checkMessage(message)).not.toThrow()
+  })
+
+  test("say what dataLabelsEn says", () => {
+    expect(mismatches("en", dataLabelsEn, dataLabelsOf(defineLocale("en", { messages: en })))).toEqual([])
+  })
+
+  test("say what dataLabelsEs says, and agree with a feminine resource", () => {
+    const locale = defineLocale("es", { messages: es })
+    expect(mismatches("es", dataLabelsEs, dataLabelsOf(locale))).toEqual([])
+    const feminine = dataLabelsOf(locale, Gender.feminine)
+    expect(feminine.create("Línea")).toBe("Nueva línea")
+    expect(feminine.notFound("Línea")).toBe("Esta línea no existe")
+    expect(feminine.removed(2, "Líneas")).toBe("2 líneas eliminadas")
+    expect(feminine.created("L-7")).toBe("L-7 creada")
+  })
+
+  test("word schema issues as the forms do", () => {
+    const english = dataLabelsOf(defineLocale("en", { messages: en }))
+    expect(english.issues({ code: "minLength", params: { min: 3 } })).toBe("Use at least 3 characters.")
+    expect(english.issues({ code: "required", params: {} })).toBe("This field is required.")
+    expect(english.issues({ code: "unknown", params: {} })).toBeUndefined()
+    const spanish = dataLabelsOf(defineLocale("es", { messages: es }))
+    for (const code of valuesOf(IssueCode)) {
+      const issue = { code, params: { min: 1, max: 5 } }
+      expect(spanish.issues(issue)).toBe(dataLabelsEs.issues(issue))
+    }
+  })
+})

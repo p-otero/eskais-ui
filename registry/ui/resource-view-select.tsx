@@ -1,6 +1,6 @@
 "use client"
 
-import type { View, ViewSnapshot } from "@eskais/app-sdk"
+import { resolveText, type View, type ViewSnapshot } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
 
 import { Badge } from "@/components/ui/badge"
@@ -19,11 +19,11 @@ type ResourceViewSelectProps<T, Id, F> = {
  * views load after mount, so the server and the first render show "All" and the applied one from the URL.
  */
 function ResourceViewSelect<T, Id, F>({ view, snapshot }: ResourceViewSelectProps<T, Id, F>) {
-  const { labels } = useDataLayer()
+  const { labels, i18n } = useDataLayer()
   const currentId = snapshot.state.view
   const options = [
     { value: allViews, label: labels.allRows },
-    ...view.presets.map((preset) => ({ value: preset.id, label: preset.label })),
+    ...view.presets.map((preset) => ({ value: preset.id, label: resolveText(preset.label, i18n) })),
     ...snapshot.views.map((entry) => {
       const notes = [
         ...(entry.isDefault === true ? [labels.defaultView] : []),
@@ -35,7 +35,7 @@ function ResourceViewSelect<T, Id, F>({ view, snapshot }: ResourceViewSelectProp
   return (
     <>
       <Select
-        aria-label={labels.views(view.resource.label(2))}
+        aria-label={labels.views(view.resource.in(i18n).label(2))}
         size="sm"
         options={options}
         value={currentId ?? allViews}

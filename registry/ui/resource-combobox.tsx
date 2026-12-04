@@ -9,7 +9,7 @@ import {
   unavailableError,
   type Resource,
 } from "@eskais/app-sdk"
-import { invalidateResource, resourceDetailKey, useDataLayer } from "@eskais/app-sdk/react"
+import { invalidateResource, resourceDetailKey, useDataLayer, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { createContext, use, useState } from "react"
@@ -92,7 +92,7 @@ function useQuickCreate<T, Id, F>(
   props: Pick<ResourceComboboxBaseProps<T, Id, F>, "create" | "createValues" | "onCreated">,
   choose: (id: string) => void,
 ) {
-  const { labels, session } = useDataLayer()
+  const { labels, session } = useResourceLayer(resource)
   const client = useQueryClient()
   const openForm = use(ResourceQuickCreateContext)
   const [created, setCreated] = useState<Readonly<Record<string, string>>>(noLabels)
@@ -163,8 +163,8 @@ function useQuickCreate<T, Id, F>(
  * and matches nothing can be created and chosen.
  */
 function ResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>) {
-  const { resource, filter, placeholder, disabled, labels: own } = props
-  const { labels: text } = useDataLayer()
+  const { filter, placeholder, disabled, labels: own } = props
+  const { labels: text, resource } = useResourceLayer(props.resource)
   const source = useResourceSource(resource, filter)
   const name = props["aria-label"]
   const getLabel = (row: T) => resource.title(row)

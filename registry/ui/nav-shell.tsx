@@ -1,6 +1,14 @@
 "use client"
 
-import { isNavCount, type Nav, type NavBadge, type NavCount, type NavItem } from "@eskais/app-sdk"
+import {
+  isNavCount,
+  resolveText,
+  type Locale,
+  type Nav,
+  type NavBadge,
+  type NavCount,
+  type NavItem,
+} from "@eskais/app-sdk"
 import { useDataLayer, useDocumentTitle, useNav, useResourceCount } from "@eskais/app-sdk/react"
 import { useQuery } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
@@ -55,12 +63,12 @@ function CountBadge({ badge, locale }: { badge: NavBadge; locale: string | undef
   return <OwnCountBadge count={badge.count} refresh={badge.refresh} locale={locale} />
 }
 
-function pagesOf(items: readonly NavItem[]): NavPage[] {
+function pagesOf(items: readonly NavItem[], i18n: Locale | undefined): NavPage[] {
   return items.map((item) => ({
     id: item.id,
-    label: item.label,
+    label: resolveText(item.label, i18n),
     to: item.to,
-    ...(item.children ? { children: pagesOf(item.children) } : {}),
+    ...(item.children ? { children: pagesOf(item.children, i18n) } : {}),
   }))
 }
 
@@ -91,7 +99,7 @@ function NavShell<Route>({
   children,
   ...shell
 }: NavShellProps<Route>) {
-  const { labels: text, locale } = useDataLayer()
+  const { labels: text, locale, i18n } = useDataLayer()
   const state = useNav(nav)
   useDocumentTitle(nav, state.location.pathname, documentTitle)
   const command = useNavCommand(nav, commands)
@@ -103,7 +111,7 @@ function NavShell<Route>({
   })
   const route = (item: NavItem, group: string, id?: string): ShellRoute => ({
     id: id ?? item.id,
-    label: item.label,
+    label: resolveText(item.label, i18n),
     href: nav.router.href(item.to),
     group,
     ...(isIcon(item.icon) ? { icon: item.icon } : {}),
@@ -121,7 +129,7 @@ function NavShell<Route>({
   for (const group of nav.visibleGroups()) {
     groups.push({
       id: group.group,
-      label: group.label ?? "",
+      label: resolveText(group.label, i18n) ?? "",
       ...(group.collapsible === true
         ? {
             collapsible: true,
@@ -142,9 +150,9 @@ function NavShell<Route>({
       },
       pin: (id) => reasonOf(nav.pin(id)),
       unpin: (id) => reasonOf(nav.unpin(id)),
-      pages: () => nav.visibleGroups().flatMap((group) => pagesOf(group.items)),
+      pages: () => nav.visibleGroups().flatMap((group) => pagesOf(group.items, i18n)),
     }),
-    [nav],
+    [nav, i18n],
   )
   return (
     <Shell

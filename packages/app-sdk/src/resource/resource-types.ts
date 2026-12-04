@@ -15,6 +15,7 @@ import type {
 import type { Page, PageSourceLike, Query, ResourceService, SortSpec } from "../core/contracts.ts"
 import type { Allowed, Refusal } from "../core/refusal.ts"
 import type { Introspect, SchemaProperty, StandardSchema } from "./schema.ts"
+import type { Locale, Text } from "../i18n/locale.ts"
 import type { RelationContext, RelationRows, Relations } from "./relations.ts"
 import type { Session } from "../session/session.ts"
 
@@ -40,14 +41,21 @@ export type ToneName = string
 
 export type Option = { value: string; label: string }
 
+/** A choice as a definition gives it: its label may be a message (`msg("…")`) or a function of `t`. */
+export type OptionDef = { value: string; label: Text }
+
 export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   /** A path into the row, through relations too (`"customer.country.name"`); `defineResource` checks it. */
   key: Key
-  label?: string
+  /** By default `resources.<key>.fields.<column>` in the locale, the schema's title, or the key. */
+  label?: Text
   as?: ColumnKind
   tones?: Partial<Record<string, ToneName>>
-  /** What each value shows as, in pills, badges and filters: `{ pending: "Pendiente" }`. The stored value stays. */
-  valueLabels?: Readonly<Record<string, string>>
+  /**
+   * What each value shows as, in pills, badges and filters: `{ pending: "Pendiente" }`. The stored value stays. By
+   * default `resources.<key>.values.<column>.<value>` in the locale.
+   */
+  valueLabels?: Readonly<Record<string, Text>>
   cell?: (row: T) => unknown
   /** `true` sorts by the key on the server; a string names the server's sort field. */
   sortable?: boolean | string
@@ -60,9 +68,11 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
 
 export type FieldDef<T> = {
   key: Path<T> | (string & {})
-  label?: string
-  description?: string
-  placeholder?: string
+  /** By default `resources.<key>.fields.<field>` in the locale, the schema's title, or the key. */
+  label?: Text
+  /** By default `resources.<key>.descriptions.<field>` in the locale, or the schema's description. */
+  description?: Text
+  placeholder?: Text
   as?: FieldKind
   /** For `FieldKind.resource`: a function, so two resources can point at each other. */
   resource?: () => AnyResource
@@ -71,9 +81,9 @@ export type FieldDef<T> = {
   /** For `FieldKind.resource`: offers to create what's typed, from the text or (`CreateMode.form`) in a form. */
   create?: boolean | CreateMode
   /** What each choice shows as, in radios and selects (and the column's pills): `{ pending: "Pendiente" }`. */
-  valueLabels?: Readonly<Record<string, string>>
+  valueLabels?: Readonly<Record<string, Text>>
   multiple?: boolean
-  options?: readonly Option[] | (() => Promise<readonly Option[]>)
+  options?: readonly OptionDef[] | (() => Promise<readonly Option[]>)
   readOnly?: boolean | ((row: T | undefined) => boolean)
   hidden?: boolean | ((values: Partial<T>) => boolean)
   only?: FormStage
@@ -81,27 +91,88 @@ export type FieldDef<T> = {
   colSpan?: 1 | 2
 }
 
-export type FieldGroup<T> = { group: string; description?: string; fields: FieldDef<T>[] }
+/** A `FieldSet`: `group` is its id, and its legend unless `label` or `resources.<key>.groups.<group>` says otherwise. */
+export type FieldGroup<T> = { group: string; label?: Text; description?: Text; fields: FieldDef<T>[] }
 
 export type FilterDef<F> = {
   key: keyof F & string
-  label?: string
+  label?: Text
   as?: FilterKind
   resource?: () => AnyResource
-  options?: readonly Option[]
+  options?: readonly OptionDef[]
   default?: F[keyof F]
 }
 
 export type ResourceShortcuts = { list?: string; create?: string }
 
-/** The resource's name; `create` names its New button and form when the dictionary's "New {one}" doesn't fit. */
-export type ResourceLabel = { one: string; other: string; create?: string } | ((count: number) => string)
+/**
+ * The resource's name; `create` names its New button and form when the catalog's "New {one}" doesn't fit, and
+ * `gender` picks a message's `select` branch (`Gender.feminine`). Left out, it comes from the locale's
+ * `resources.<key>.one`, `other`, `create` and `gender`.
+ */
+export type ResourceLabel =
+  | { one: Text; other: Text; create?: Text; gender?: string }
+  | ((count: number, t: (key: string, values?: Readonly<Record<string, unknown>>) => string) => string)
 
+/** A component that draws one of a resource's screens instead of the block's: React's in the blocks. */
+export type ScreenComponent<Props> = (props: Props) => unknown
+
+/** A screen with a path segment of its own: `"nuevo"`, a component, or both. */
+export type RoutedScreen<Props> =
+  | string
+  | ScreenComponent<Props>
+  | { segment?: string; screen?: ScreenComponent<Props> }
+
+/**
+ * The resource's paths and screens. `base` is the list's segment; `create` and `edit` a segment (`"nuevo"`), a
+ * component that replaces the screen, or both (`{ segment, screen }`); `list` and `detail` a component. `NavScreen`,
+ * `nav.routes()`, `resourceRoute.*` and Next's `navPage` and `resourcePage` draw a given one instead of the block's.
+ */
 export type ResourceRoutes<Id> = {
   base?: string
-  create?: string
-  edit?: string
-  detail?: (props: { id: Id }) => unknown
+  list?: ScreenComponent<Record<never, never>>
+  create?: RoutedScreen<Record<never, never>>
+  detail?: ScreenComponent<{ id: Id }>
+  edit?: RoutedScreen<{ id: Id }>
+}
+
+export type ResourceScreens<Id> = {
+  list?: ScreenComponent<Record<never, never>>
+  create?: ScreenComponent<Record<never, never>>
+  detail?: ScreenComponent<{ id: Id }>
+  edit?: ScreenComponent<{ id: Id }>
+}
+
+/** A tab of the record page, before its `hasMany` tabs and on its own path: `/customers/7/<id>`. */
+export type DetailTabDef<T> = {
+  id: string
+  /** By default `resources.<key>.tabs.<id>` in the locale, or the id. */
+  label?: Text
+  content: (row: T) => unknown
+}
+
+/** A section of the record page: its fields in a `DescriptionList`, or content of its own. */
+export type DetailSectionDef<T> = {
+  id: string
+  /** By default `resources.<key>.sections.<id>` in the locale. */
+  title?: Text
+} & ({ fields: readonly string[]; content?: undefined } | { content: (row: T) => unknown; fields?: undefined })
+
+/** What the record page adds to its default one, without replacing it. */
+export type DetailOptions<T> = {
+  tabs?: readonly DetailTabDef<T>[]
+  /** After the record's fields. */
+  sections?: readonly DetailSectionDef<T>[]
+  /** A side column beside the sections. */
+  aside?: (row: T) => unknown
+}
+
+export type DetailTab<T> = { id: string; label: string; content: (row: T) => unknown }
+export type DetailSection<T> = { id: string; title?: string; fields?: readonly string[]; content?: (row: T) => unknown }
+export type ResolvedDetail<T> = {
+  tabs: readonly DetailTab<T>[]
+  sections: readonly DetailSection<T>[]
+  aside?: (row: T) => unknown
 }
 
 export type ResourceAudit<T> = {
@@ -113,15 +184,15 @@ export type ResourceAudit<T> = {
 
 export type ResourceLabels = Partial<Record<string, unknown>>
 
-export type ResourceOptions<T, Id, F> = {
-  /** Stable: the cache key, the agents' tool names and saved views' URL. */
-  key: string
+export type ResourceOptions<T, Id, F, Key extends string = string> = {
+  /** Stable: the cache key, the agents' tool names, saved views' URL and the locale's `resources.<key>`. */
+  key: Key
   service: ResourceService<T, Id, F>
   schema?: StandardSchema<unknown, T>
   createSchema?: StandardSchema
   updateSchema?: StandardSchema
   id?: (row: T) => Id
-  label: ResourceLabel
+  label?: ResourceLabel
   icon?: unknown
   title?: (row: T) => string
   description?: (row: T) => string
@@ -134,6 +205,8 @@ export type ResourceOptions<T, Id, F> = {
   /** Its own actions, in its rows, records and routes; a function when they refer back to the resource. */
   actions?: readonly unknown[] | (() => readonly unknown[])
   routes?: ResourceRoutes<Id>
+  /** Tabs, sections and a side column the record page adds. */
+  detail?: DetailOptions<T>
   /** How long data counts as fresh, in ms. Default 30 000. */
   staleTime?: number
   /** Shows "show deleted" and restore. Default: the service's `capabilities.restore`. */
@@ -155,8 +228,8 @@ export type ResourceOptions<T, Id, F> = {
 }
 
 /** `defineResource`'s options: column keys are checked against the row and its relations. */
-export type DefineResourceOptions<T, Id, F, R extends Relations> = Omit<
-  ResourceOptions<T, Id, F>,
+export type DefineResourceOptions<T, Id, F, R extends Relations, Key extends string = string> = Omit<
+  ResourceOptions<T, Id, F, Key>,
   "columns" | "relations"
 > & {
   relations?: R
@@ -232,9 +305,14 @@ export type ResolvedFilter = {
 
 export type ResourceMatch = { screen: ResourceScreen; id?: string; tab?: string }
 
-export type Resource<T, Id = string, F = Record<string, unknown>> = {
-  readonly key: string
-  readonly options: ResourceOptions<T, Id, F>
+export type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = string> = {
+  readonly key: Key
+  readonly options: ResourceOptions<T, Id, F, Key>
+  /** The locale its texts are in; `undefined` for the definition itself. */
+  readonly locale: Locale | undefined
+  /** The same resource with its texts in `locale`: labels, fields, columns, filters, actions, detail. Cached. */
+  in(locale: Locale | undefined): Resource<T, Id, F, Key>
+  readonly gender: string | undefined
   readonly service: ResourceService<T, Id, F>
   readonly schema: StandardSchema<unknown, T> | undefined
   readonly icon: unknown
@@ -280,6 +358,9 @@ export type Resource<T, Id = string, F = Record<string, unknown>> = {
   inputOf(value: unknown): Partial<T>
   check(action: ResourceAction, row?: T, session?: Session, notAllowed?: string): Allowed
   readonly routes: { base: string; create: string; edit: string }
+  /** The screens `routes` replaces. */
+  readonly screens: ResourceScreens<Id>
+  readonly detail: ResolvedDetail<T>
   readonly paths: {
     list(): string
     create(): string

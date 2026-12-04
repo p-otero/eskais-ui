@@ -31,11 +31,12 @@ export function useNav<Route>(nav: Nav<Route>): NavState {
 }
 
 export function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabled = true) {
+  const { i18n } = useDataLayer()
   useEffect(() => {
     if (!enabled) return
-    const title = nav.documentTitle(pathname)
+    const title = nav.documentTitle(pathname, i18n)
     if (title !== undefined) document.title = title
-  }, [nav, pathname, enabled])
+  }, [nav, pathname, enabled, i18n])
 }
 
 /**

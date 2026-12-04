@@ -1,7 +1,7 @@
 "use client"
 
 import { ActionTargetKind, ActionScope, ResourceAction, TargetKind, type Resource } from "@eskais/app-sdk"
-import { useDataLayer, useResourceMutations } from "@eskais/app-sdk/react"
+import { useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { MoreHorizontalIcon } from "lucide-react"
 import { useState } from "react"
@@ -40,13 +40,13 @@ const removeValue = "$remove"
  * confirmation. What the row can't do is left out or disabled with why.
  */
 function ResourceRowActions<T, Id, F>({
-  resource,
+  resource: resourceProp,
   row,
   actions = noActions,
   onOpen,
   onEdit,
 }: ResourceRowActionsProps<T, Id, F>) {
-  const { labels, session } = useDataLayer()
+  const { labels, session, i18n, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
   const client = useQueryClient()
   const [running, setRunning] = useState<AnyAction | null>(null)
@@ -55,7 +55,9 @@ function ResourceRowActions<T, Id, F>({
   const id = resource.idOf(row)
   const canUpdate = reasonOf(resource.check(ResourceAction.update, row, session, labels.notAllowed))
   const canRemove = reasonOf(resource.check(ResourceAction.remove, row, session, labels.notAllowed))
-  const rowActions = actions.filter((action) => action.scopes.includes(ActionScope.row))
+  const rowActions = actions
+    .filter((action) => action.scopes.includes(ActionScope.row))
+    .map((action) => action.in(i18n))
   const target = { kind: ActionTargetKind.row, row } as const
   const select = (value: string) => {
     if (value === openValue) onOpen?.(row)
@@ -64,7 +66,7 @@ function ResourceRowActions<T, Id, F>({
     else {
       const action = rowActions.find((entry) => entry.id === value)
       if (action && runsAtOnce(action))
-        void runActionNow(client, action, target, { labels, session }).catch(() => undefined)
+        void runActionNow(client, action, target, { labels, session, i18n }).catch(() => undefined)
       else setRunning(action ?? null)
     }
   }

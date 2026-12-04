@@ -1,7 +1,7 @@
 "use client"
 
 import { FormStage, ResourceAction, ResourceFormMode, type AnyResource } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { useResourceLayer } from "@eskais/app-sdk/react"
 import { PlusIcon } from "lucide-react"
 
 import { ResourceForm } from "@/components/ui/resource-form"
@@ -19,8 +19,8 @@ type ResourceRelatedRowsProps = {
  * The records of a `hasMany` on a record's page: a `ResourceTable` fixed to the parent, without the parent's
  * column, and New, whose form starts with the parent's id.
  */
-function ResourceRelatedRows({ resource, foreignKey, parentId }: ResourceRelatedRowsProps) {
-  const { labels, session } = useDataLayer()
+function ResourceRelatedRows({ resource: resourceProp, foreignKey, parentId }: ResourceRelatedRowsProps) {
+  const { labels, session, resource } = useResourceLayer(resourceProp)
   const columns = resource
     .columns()
     .filter((column) => column.key !== foreignKey && column.relation?.key !== foreignKey)

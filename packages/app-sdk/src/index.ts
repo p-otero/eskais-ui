@@ -103,12 +103,21 @@ export { applyQuery, matchesFilter, matchesSearch, sortRows, valueAt } from "./s
 export { memoryService, type MemoryService, type MemoryServiceOptions } from "./services/memory-service.ts"
 export { HttpMethod, restService, type RestServiceOptions } from "./services/rest-service.ts"
 export { fromPageSource, type PageSourceCrud } from "./services/from-page-source.ts"
+export { readOnlyService, type ReadService } from "./services/read-only-service.ts"
 export {
   defineResource,
   dependentsOf,
   searchKey,
   type AnyResource,
   type ColumnDef,
+  type DetailOptions,
+  type DetailSectionDef,
+  type DetailTabDef,
+  type ResolvedDetail,
+  type ResourceScreens,
+  type RoutedScreen,
+  type ScreenComponent,
+  type OptionDef,
   type FieldDef,
   type FieldGroup,
   type FilterDef,
@@ -135,6 +144,8 @@ export {
   messageOf,
   type Action,
   type ActionConfirm,
+  type ActionConfirmDef,
+  type ActionMessage,
   type ActionOptions,
   type ActionRunOptions,
   type ActionTarget,
@@ -241,3 +252,37 @@ export {
   type Relations,
 } from "./resource/relations.ts"
 export { isListSchema } from "./resource/schema.ts"
+export {
+  defineLocale,
+  flattenCatalog,
+  isMessageRef,
+  lookup,
+  msg,
+  resolveText,
+  type Catalog,
+  type Locale,
+  type LocaleOptions,
+  type MessageRef,
+  type MessageValues,
+  type Text,
+  type Translate,
+} from "./i18n/locale.ts"
+export {
+  Gender,
+  IssueCode,
+  type Messages,
+  type MessagesInput,
+  type ResourceMessages,
+  type StrictMessages,
+} from "./i18n/messages.ts"
+export { checkMessage, formatMessage } from "./i18n/format.ts"
+export { dataLabelsOf } from "./i18n/labels.ts"
+export {
+  fromI18next,
+  fromIntl,
+  fromNextIntl,
+  type AdapterOptions,
+  type I18nextLike,
+  type IntlShapeLike,
+  type NextIntlTranslator,
+} from "./i18n/adapters.ts"

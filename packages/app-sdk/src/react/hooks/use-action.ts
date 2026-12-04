@@ -38,6 +38,11 @@ function applyOptimistic<T, I>(
   return snapshot
 }
 
+/** Refreshes what an action changed: its resource, the resources showing it, and its `invalidates`. */
+export async function invalidateAfter(client: QueryClient, action: { refreshes(): readonly AnyResource[] }) {
+  await Promise.all(action.refreshes().map((entry) => invalidateResource(client, entry)))
+}
+
 type Outcome<R> = { ok: true; result: R } | { ok: false; error: ServiceError; failure: ServiceFailure }
 
 async function perform<T, I, R>(
@@ -54,10 +59,7 @@ async function perform<T, I, R>(
     const optimistic = action.options.optimistic
     if (optimistic && resource) snapshot = applyOptimistic(client, resource, action.rowsOf(target), optimistic, parsed)
     const result = await action.execute(target, parsed, { session })
-    const refreshed = [resource, ...(action.options.invalidates ?? [])].flatMap((entry) =>
-      entry ? [invalidateResource(client, entry)] : [],
-    )
-    await Promise.all(refreshed)
+    await invalidateAfter(client, action)
     return { ok: true, result }
   } catch (failure) {
     for (const [key, data] of snapshot) client.setQueryData(key, data)
