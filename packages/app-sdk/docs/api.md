@@ -144,21 +144,20 @@ An action called from code or by an agent that doesn't run throws an `AppActionR
 
 Every constant is an `as const` object and a type of the same name. The core ones:
 
-| Constant                                                                                                              | Used by                                                 |
-| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `SortDirection`, `CursorDirection`, `PagePositionKind`, `TotalKind`                                                   | queries, pages and `SourceCapabilities`                 |
-| `ServiceErrorKind`, `ErrorReason`, `Feedback`, `Operation`, `Idempotency`                                             | errors and retries                                      |
-| `TargetKind`, `ActionTargetKind`, `SelectionKind`, `SelectionMode`, `ActionScope`, `Concurrency`, `ActionStatus`      | actions and selection                                   |
-| `ResourceAction`, `ResourceScreen`, `RelationKind`, `RelationDenied`, `RowsMode`, `CreateMode`                        | resources and relations                                 |
-| `ColumnKind`, `FieldKind`, `FilterKind`, `Align`, `MobileSlot`, `FormStage`, `ResourceFormMode`, `ResourceDetailMode` | columns, fields, filters and blocks                     |
-| `DraftPersist`, `FlowPersist`                                                                                         | drafts and flows                                        |
-| `FileFormat`, `ImportMode`, `JobState`, `LiveEventType`                                                               | files, jobs and live data                               |
-| `NavMatch`, `RouterKind`                                                                                              | navigation                                              |
-| `VersionRead`, `VersionSend`                                                                                          | `restService`'s `version` option                        |
-| `NewRows`                                                                                                             | what a background reload does with rows it didn't show  |
-| `RefusalKind`                                                                                                         | `AppActionRefusedError.kind`                            |
-| `ValueType`, `JsonType`, `JsonFormat`                                                                                 | `typeof` checks and schema introspection                |
-| `MetricCompare`, `SettingsSave`, `ReadAll`, `FormLayout`                                                              | exported for blocks and apps; no App SDK API reads them |
+| Constant                                                                                                              | Used by                                                |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `SortDirection`, `CursorDirection`, `PagePositionKind`, `TotalKind`                                                   | queries, pages and `SourceCapabilities`                |
+| `ServiceErrorKind`, `ErrorReason`, `Feedback`, `Operation`, `Idempotency`                                             | errors and retries                                     |
+| `TargetKind`, `ActionTargetKind`, `SelectionKind`, `SelectionMode`, `ActionScope`, `Concurrency`, `ActionStatus`      | actions and selection                                  |
+| `ResourceAction`, `ResourceScreen`, `RelationKind`, `RelationDenied`, `RowsMode`, `CreateMode`                        | resources and relations                                |
+| `ColumnKind`, `FieldKind`, `FilterKind`, `Align`, `MobileSlot`, `FormStage`, `ResourceFormMode`, `ResourceDetailMode` | columns, fields, filters and blocks                    |
+| `DraftPersist`, `FlowPersist`                                                                                         | drafts and flows                                       |
+| `FileFormat`, `ImportMode`, `JobState`, `LiveEventType`                                                               | files, jobs and live data                              |
+| `NavMatch`, `RouterKind`                                                                                              | navigation                                             |
+| `VersionRead`, `VersionSend`                                                                                          | `restService`'s `version` option                       |
+| `NewRows`                                                                                                             | what a background reload does with rows it didn't show |
+| `RefusalKind`                                                                                                         | `AppActionRefusedError.kind`                           |
+| `ValueType`, `JsonType`, `JsonFormat`                                                                                 | `typeof` checks and schema introspection               |
 
 The other areas export their own (`DraftStatus`, `PollStatus`, `IdlePhase`, `Gender`…) next to their defines. `isOneOf(values, value)` and `valuesOf(constant)` narrow and list them; `isRecord` narrows an object.
 
@@ -370,18 +369,6 @@ declare const LiveEventType: {
 }
 type LiveEventType = (typeof LiveEventType)[keyof typeof LiveEventType]
 
-declare const MetricCompare: {
-  readonly previous: "previous"
-  readonly year: "year"
-}
-type MetricCompare = (typeof MetricCompare)[keyof typeof MetricCompare]
-
-declare const SettingsSave: {
-  readonly section: "section"
-  readonly field: "field"
-}
-type SettingsSave = (typeof SettingsSave)[keyof typeof SettingsSave]
-
 declare const NavMatch: {
   readonly exact: "exact"
   readonly prefix: "prefix"
@@ -450,17 +437,6 @@ declare const CreateMode: {
   readonly form: "form"
 }
 type CreateMode = (typeof CreateMode)[keyof typeof CreateMode]
-
-declare const FormLayout: {
-  readonly stack: "stack"
-  readonly grid: "grid"
-}
-type FormLayout = (typeof FormLayout)[keyof typeof FormLayout]
-
-declare const ReadAll: {
-  readonly all: "all"
-}
-type ReadAll = (typeof ReadAll)[keyof typeof ReadAll]
 
 declare const ResourceScreen: {
   readonly list: "list"
@@ -2801,7 +2777,7 @@ function OrderSummary({ order }: { order: Order }) {
 
 - `currency(value)` without a code and without `currency` in the options throws a `TypeError`.
 - `relative` picks the largest unit that fits; `RelativeNumeric.auto` (the default) says "yesterday" and "now", `always` says "1 day ago".
-- A relative time depends on when it renders: until the page has hydrated, `useFormat`'s `relative` prints the date instead (unless given `now`), so the server and the browser agree. After that the component renders again once a minute on `useNow`'s shared clock (see [Background work](#12-background-work)), so relative times stay current.
+- A relative time depends on when it renders: until the page has hydrated, `useFormat`'s `relative` prints the date instead (unless given `now`), so the server and the browser agree. After that, a component whose render calls `relative` renders again once a minute on the shared clock (see [Background work](#12-background-work)), so its relative times stay current; one that only formats numbers or dates never renders again for the clock.
 
 ### 7.6 Rich text
 
@@ -3089,8 +3065,10 @@ declare function plainText(parts: readonly RichPart[]): string
 
 ```ts
 /**
- * Until the page has hydrated, a relative time prints the date instead, unless given `now`, so server and browser
- * agree. After that the component renders again once a minute, on the shared clock.
+ * `format` in the `DataLayer`'s language and time zone: `fmt.currency(total, "EUR")`, `fmt.relative(placedAt)`. The
+ * server and the browser print the same text: until the page has hydrated a relative time prints the date instead,
+ * unless given `now`. A component whose render calls `relative` renders again once a minute on the shared clock, so
+ * its relative times stay current; one that never calls it never re-renders for the clock.
  */
 declare function useFormat(options?: FormatOptions): Formatter
 ```
@@ -7723,7 +7701,7 @@ Main props:
 - `ResourcePage`: `form` is where create and edit happen (`ResourceFormMode.dialog` by default, `drawer`, `page`, or `false`); `detail` is what opening a row does (the record's page by default, `false` edits it). `exporter` is `true` ("Export CSV", the default), `false`, or `{ formats }` for a menu. `importer` adds "Import file" ("Import CSV" when it takes CSV only). `view` takes a `defineView` or its options; `scopes`, `title`, `description`, `eyebrow` and `headerActions` fill the header.
 - `ResourceTable`: `view`, `filter` (fixed, for master–detail), `columns` (keys or `ColumnDef`s), `actions` (`false` for none), `selection`, `onRowOpen` (the record's page by default), `onRowEdit`, `toolbar`, `exporter`, `pageSize`, `refresh`, and `labels` over `ServerDataTable`'s.
 - `ResourceList`: `view`, `filter`, `item(row)` (`{ title, description, meta, status, avatar }`; the columns' `mobile` slots by default), `onItemOpen`, `views`.
-- `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`FormLayout.stack` or `grid`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`.
+- `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`"stack"` or `"grid"`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`.
 - `ResourceCombobox`: `value`/`onValueChange` (an id, or ids with `multiple`), `filter`, `placeholder`, `labels`. `create` (`true` or `CreateMode.text`) creates from the typed text at once, in the resource's `titleField` unless a function prop builds the values from the text; `CreateMode.form` opens a quick-create form, from a `ResourceForm` or under `ResourceQuickCreate`. Either asks the session's `create` first, and the new record is chosen.
 - `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `onEdit`, `onRemoved`, `headingLevel`. A record that doesn't exist and one the session can't see get states of their own.
 - `ResourceActionButton`: `action`, `target`, `variant`, `size`, `open`/`onOpenChange`, `onDone`, `hideTrigger`. Off with the reason in its tooltip when the action isn't allowed. Agents run an action through the group named by its id: `run({ target, input })`, `target` being `{ id }`, `{ ids }`, `"selection"` or nothing.

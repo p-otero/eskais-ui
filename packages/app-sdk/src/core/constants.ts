@@ -143,12 +143,6 @@ export const LiveEventType = {
 } as const
 export type LiveEventType = (typeof LiveEventType)[keyof typeof LiveEventType]
 
-export const MetricCompare = { previous: "previous", year: "year" } as const
-export type MetricCompare = (typeof MetricCompare)[keyof typeof MetricCompare]
-
-export const SettingsSave = { section: "section", field: "field" } as const
-export type SettingsSave = (typeof SettingsSave)[keyof typeof SettingsSave]
-
 export const NavMatch = { exact: "exact", prefix: "prefix" } as const
 export type NavMatch = (typeof NavMatch)[keyof typeof NavMatch]
 
@@ -191,12 +185,6 @@ export type RowsMode = (typeof RowsMode)[keyof typeof RowsMode]
 
 export const CreateMode = { text: "text", form: "form" } as const
 export type CreateMode = (typeof CreateMode)[keyof typeof CreateMode]
-
-export const FormLayout = { stack: "stack", grid: "grid" } as const
-export type FormLayout = (typeof FormLayout)[keyof typeof FormLayout]
-
-export const ReadAll = { all: "all" } as const
-export type ReadAll = (typeof ReadAll)[keyof typeof ReadAll]
 
 export const ResourceScreen = { list: "list", create: "create", detail: "detail", edit: "edit" } as const
 export type ResourceScreen = (typeof ResourceScreen)[keyof typeof ResourceScreen]
