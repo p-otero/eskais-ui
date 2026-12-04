@@ -35,7 +35,7 @@ export default page.Page
 export const generateMetadata = page.generateMetadata
 ```
 
-The guide's [Next.js section](https://ui.eskais.com/docs/guides/app-sdk/#nextjs) has the layout, the session and the route handlers.
+The guide's [Next.js section](https://ui.eskais.com/docs/app-sdk/#nextjs) has the layout, the session and the route handlers.
 
 ```tsx
 import en from "@eskais/app-sdk/locales/en.json"
