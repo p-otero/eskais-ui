@@ -166,7 +166,8 @@ export default function Installation() {
       <Ul>
         <li>
           <strong>Runner.</strong> Every command here uses <Code>npx shadcn@latest</Code>. With pnpm, run{" "}
-          <Code>pnpm dlx shadcn@latest</Code>; with Bun, <Code>bunx shadcn@latest</Code>.
+          <Code>pnpm dlx shadcn@latest</Code>; with Bun, <Code>bunx --bun shadcn@latest</Code>. Component pages show all
+          three.
         </li>
         <li>
           <strong>Package manager.</strong> shadcn installs dependencies with the manager it finds from your lockfile,
@@ -229,6 +230,14 @@ createRoot(root).render(
         in a <Code>ScrollArea</Code>, and <Code>eskais/no-inline-icons</Code> as a warning, which flags a hand-drawn{" "}
         <Code>{"<svg>"}</Code> (all three come as <Code>eskais-oxlint-plugin.js</Code> beside the config). Extend it
         from your <Code>.oxlintrc.json</Code>.
+      </P>
+      <P>
+        It also flags theme utilities that don&apos;t exist, which Tailwind drops in silence (
+        <Code>eskais/theme-utilities</Code>, an error), and warns on floating elevation on an in-page card (
+        <Code>eskais/floating-elevation</Code>), action labels over three words (<Code>eskais/action-label</Code>), a
+        primary action that isn&apos;t last (<Code>eskais/action-order</Code>), and layout shifts: transitions on layout
+        properties, viewport units, a bolder hover font, skeletons off the line height, images without a size and mount
+        gates.
       </P>
       <P>
         The components you install carry <Code>oxlint-disable</Code> comments for this config's rules, each with its

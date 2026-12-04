@@ -13,6 +13,7 @@ const groups = [
       { label: "Agents", ...linkTo("/docs/agents") },
       { label: "Agent skills", ...linkTo("/docs/agent-skills") },
       { label: "Mockups", ...linkTo("/docs/mockups") },
+      { label: "App SDK", ...linkTo("/docs/app-sdk") },
       { label: "Accessibility", ...linkTo("/docs/accessibility") },
     ],
   },
@@ -21,7 +22,8 @@ const groups = [
     links: [
       { label: "Form", ...linkTo("/docs/components/form") },
       { label: "AgentTaskBoard", ...linkTo("/docs/components/agent-task-board") },
-      { label: "MarkdownEditor", ...linkTo("/docs/components/markdown-editor") },
+      { label: "Conversation", ...linkTo("/docs/components/conversation") },
+      { label: "Terminal", ...linkTo("/docs/components/terminal") },
       { label: "All components", ...linkTo("/docs/components") },
     ],
   },
@@ -29,6 +31,9 @@ const groups = [
     title: "Project",
     links: [
       { label: "GitHub", href: repositoryUrl, external: true },
+      { label: "Changelog", href: `${repositoryUrl}/blob/main/CHANGELOG.md`, external: true },
+      { label: "@eskais/mockup on npm", href: "https://www.npmjs.com/package/@eskais/mockup", external: true },
+      { label: "@eskais/app-sdk on npm", href: "https://www.npmjs.com/package/@eskais/app-sdk", external: true },
       { label: "UI SDK docs", href: "https://ui-sdk.dev/docs", external: true },
     ],
   },

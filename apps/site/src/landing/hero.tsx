@@ -10,6 +10,8 @@ import { TaskCard } from "@/components/ui/task-card"
 import type { TaskView } from "@/lib/agent-task-types"
 
 import { GENERATED_AT, sampleStages, sampleTasks } from "../examples/fixtures"
+import { usePackageManager } from "../hooks/use-package-manager"
+import { shadcnAdd } from "../package-manager"
 import { followTo } from "../router"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -75,6 +77,7 @@ function CardStack() {
 }
 
 function SiteHero() {
+  const manager = usePackageManager()
   return (
     <Hero
       eyebrow={
@@ -98,7 +101,7 @@ function SiteHero() {
           </ButtonLink>
         </>
       }
-      install="npx shadcn@latest add @eskais/agent-task-board"
+      install={shadcnAdd(manager, "@eskais/agent-task-board")}
       aside={<CardStack />}
     />
   )

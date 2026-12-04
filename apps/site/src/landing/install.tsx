@@ -3,48 +3,13 @@ import { Link } from "@/components/ui/link"
 import { SectionHeading } from "@/components/ui/section-heading"
 import { Step, Steps } from "@/components/ui/steps"
 
+import { InstallTabs } from "../docs/install-tabs"
 import { registryUrl } from "../release"
 import { linkTo } from "../router"
-
-const componentsJson = `{
-  "$schema": "https://ui.shadcn.com/schema.json",
-  "aliases": {
-    "components": "@/components",
-    "ui": "@/components/ui",
-    "utils": "@/lib/utils",
-    "lib": "@/lib"
-  },
-  "registries": {
-    "@eskais": "${registryUrl}"
-  }
-}`
+import { shadcnAdd } from "../package-manager"
 
 const stylesheet = `@layer ui-sdk;
 @import "tailwindcss";`
-
-const steps = [
-  {
-    title: "Add the registry",
-    body: "One line in components.json. The URL pins a release tag through refs/tags/, for repeatable installs.",
-    code: componentsJson,
-    language: "json" as const,
-    file: "components.json",
-  },
-  {
-    title: "Declare the UI SDK layer",
-    body: "First line of your global stylesheet, so your styles win over UI SDK's behaviour CSS.",
-    code: stylesheet,
-    language: "css" as const,
-    file: "app.css",
-  },
-  {
-    title: "Add components",
-    body: "Dependencies come along: the theme, utils and every part a component is built from. With pnpm, run pnpm dlx shadcn@latest; with Bun, bunx shadcn@latest.",
-    code: "npx shadcn@latest add @eskais/theme @eskais/font-geist @eskais/button",
-    language: "bash" as const,
-    file: "Terminal",
-  },
-]
 
 function Install() {
   return (
@@ -53,30 +18,48 @@ function Install() {
         headingId="install-title"
         eyebrow="Install"
         title="Source in your repo, in three steps."
-        description={
-          <>
-            shadcn copies each component into your project, so you own the code. The registry lives at{" "}
-            <Code className="text-caption break-all">{registryUrl}</Code>.
-          </>
-        }
+        description="shadcn copies each component into your project, so you own the code. Pick your package manager once; every install command on the site follows it."
       />
       <Steps aria-label="Install steps">
-        {steps.map((step) => (
-          <Step key={step.title} title={step.title} description={step.body}>
-            <CodeBlock code={step.code} language={step.language} title={step.file} className="flex-1" />
-          </Step>
-        ))}
+        <Step
+          title="Add the registry"
+          description="Writes the @eskais namespace into the components.json of shadcn init. The URL pins a release tag, so installs repeat."
+        >
+          <InstallTabs
+            command={(manager) => `${manager.dlx} shadcn@latest registry add "@eskais=${registryUrl}"`}
+            className="flex-1"
+          />
+        </Step>
+        <Step
+          title="Declare the UI SDK layer"
+          description="First line of your global stylesheet, so your styles win over UI SDK's behaviour CSS."
+        >
+          <CodeBlock code={stylesheet} language="css" title="app.css" className="flex-1" />
+        </Step>
+        <Step
+          title="Add components"
+          description="Dependencies come along: utils and every part a component is built from. Add the theme and a font once."
+        >
+          <InstallTabs
+            command={(manager) => shadcnAdd(manager.name, "@eskais/theme @eskais/font-geist @eskais/button")}
+            className="flex-1"
+          />
+        </Step>
       </Steps>
       <p className="text-body text-muted-foreground">
-        Building with a coding agent? Install the{" "}
+        Then add the{" "}
+        <Link variant="inline" {...linkTo("/docs/installation#lint")}>
+          lint rules
+        </Link>{" "}
+        (<Code>@eskais/lint-rules</Code>), the{" "}
         <Link variant="inline" {...linkTo("/docs/agent-skills")}>
           agent skills
         </Link>{" "}
-        into <Code>.agents/skills</Code>, and sketch screens as offline{" "}
+        for your coding agent, and <Code>@eskais/mockup</Code> from npm to sketch screens as offline{" "}
         <Link variant="inline" {...linkTo("/docs/mockups")}>
           mockups
         </Link>{" "}
-        from your own components.
+        of your own components. The setup prompt above does all of it.
       </p>
     </section>
   )
