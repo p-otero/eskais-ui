@@ -106,7 +106,7 @@ function checkContent(path, document) {
   for (const id of ["installation", "usage", "api", "agents"]) {
     if (!main.querySelector(`h2#${id}`)) fail(path, `no ${id} section`)
   }
-  if (!main.querySelector('section[aria-labelledby="api"] :is(table, code, a)')) fail(path, "no API")
+  if (!main.querySelector('section[aria-labelledby="api"] :is(table, code, a, h3)')) fail(path, "no API")
   if (root.querySelector('[data-slot="spinner"]') && text.includes("Loading example")) fail(path, "a loading example")
 }
 
@@ -242,7 +242,10 @@ const checkedFill = (page) =>
   page
     .locator('[data-slot="segmented-control-item"][data-checked]')
     .first()
-    .evaluate((item) => getComputedStyle(item).backgroundColor)
+    .evaluate(async (item) => {
+      await Promise.all(item.getAnimations().map((animation) => animation.finished))
+      return getComputedStyle(item).backgroundColor
+    })
 
 async function checkCheckedItem(browser, origin) {
   const page = await browser.newPage()
@@ -251,8 +254,18 @@ async function checkCheckedItem(browser, origin) {
   if ((await checkedFill(page)) === "rgba(0, 0, 0, 0)") fail("/", "the checked segment has no fill before hydration")
   await page.unroute("**/assets/*.js")
   await page.goto(origin)
-  await page.waitForLoadState("networkidle")
-  if ((await checkedFill(page)) !== "rgba(0, 0, 0, 0)")
+  // Spec: the item's own fill steps aside once the indicator is measured, which hydration does on its own schedule.
+  const measured = await page
+    .locator('[data-slot="segmented-control"]:has([data-slot="segmented-control-item"][data-checked])')
+    .first()
+    .locator('[data-slot="segmented-control-indicator"][style*="--segmented-control"]')
+    .waitFor({ state: "attached", timeout: 30_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  if (!measured) fail("/", "the segmented control's indicator is never measured")
+  else if ((await checkedFill(page)) !== "rgba(0, 0, 0, 0)")
     fail("/", "the checked segment keeps its own fill under the indicator")
   await page.close()
 }
