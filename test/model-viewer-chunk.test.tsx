@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, expect, test, vi } from "vitest"
 
 import { ModelScan } from "@/components/ui/model-scan"
@@ -17,7 +17,8 @@ test("a scene chunk that doesn't load fails the viewer with its message, and the
   render(<ModelViewer model="figure.glb" alt="A figure" poster="poster.png" onError={onError} />)
   await waitFor(() => expect(onError).toHaveBeenCalledOnce())
   expect(document.querySelector('[data-slot="model-viewer"]')?.getAttribute("data-status")).toBe("error")
-  expect(screen.getByText("The 3D model could not be loaded.")).toBeTruthy()
+  const viewer = document.querySelector<HTMLElement>('[data-slot="model-viewer"]')!
+  expect(within(viewer).getByText("The 3D model could not be loaded.")).toBeTruthy()
 })
 
 test("ModelScan offers its toolbar at ready without 3D, so Download and Start over stay reachable", async () => {
