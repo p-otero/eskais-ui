@@ -78,14 +78,20 @@ type CommandDialogContentProps = ComponentProps<typeof DialogContent> & {
   title?: ReactNode
 }
 
-function CommandDialogContent({ className, children, title = "Command palette", ...props }: CommandDialogContentProps) {
+function CommandDialogContent({
+  className,
+  children,
+  title = "Command palette",
+  maximizable = false,
+  ...props
+}: CommandDialogContentProps) {
   const closeOnEscape = use(CloseOnEscapeContext)
   return (
     <>
       <DialogBackdrop />
       <DialogContent
         data-dialog-flush=""
-        maximizable={false}
+        maximizable={maximizable}
         className={cnState(
           "max-w-xl gap-0 overflow-hidden p-0 data-[dialog-controls]:**:data-[slot=command-input-wrapper]:pe-control-lg",
           className,

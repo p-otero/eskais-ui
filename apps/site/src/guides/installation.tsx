@@ -262,6 +262,33 @@ createRoot(root).render(
         and <Code>resetAnnouncer</Code> for your test setup.
       </P>
 
+      <H2 id="upgrading">Upgrading</H2>
+      <P>
+        Change the tag in <Code>components.json</Code>, then add your items again with <Code>--overwrite</Code>. Each
+        release's notes in the changelog list what changed and the files an item no longer installs.
+      </P>
+
+      <H3 id="behaviour-changes-0-2-24">Behaviour changes in 0.2.24</H3>
+      <Ul>
+        <li>
+          The <Code>Shell</Code>'s sidebar spans the full height, with the brand on top and the topbar over the main
+          column only. <Code>sidebarPlacement="below-topbar"</Code> restores the topbar across the width.
+        </li>
+        <li>
+          Dialogs show a close button (X) and, on wide screens, a maximize button at their top end. Translate them once
+          with <Code>DialogLabelsProvider</Code> around the app, which reaches the dialogs other items render too (the
+          Shell's palette, <Code>DocumentQuickOpen</Code>). Turn them off on one dialog with{" "}
+          <Code>closeButton={"{false}"}</Code> and <Code>maximizable={"{false}"}</Code>, or on the item that renders it
+          (<Code>searchCloseButton</Code> and <Code>searchMaximizable</Code> on the Shell). See{" "}
+          <A to="/docs/components/dialog">Dialog</A>.
+        </li>
+        <li>
+          A saved density, radius, theme or colour scheme applies before the first paint only with the{" "}
+          <Code>appearance</Code> item's <Code>appearanceScript</Code>: <Code>{"<Appearance>"}</Code> renders it in a
+          server-rendered page, and a page that renders in the browser runs it in its <Code>{"<head>"}</Code>.
+        </li>
+      </Ul>
+
       <H2 id="unreleased">Test unreleased items</H2>
       <P>
         To try a branch before it is released, serve its built registry and point <Code>@eskais</Code> at it, so every

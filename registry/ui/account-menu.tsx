@@ -72,7 +72,7 @@ type AccountMenuProps = {
   labels?: Partial<AccountMenuLabels>
   /**
    * `sidebar` fills a Sidebar's `footer`: the name and email beside the avatar, the menu above it, and only the avatar
-   * (named in a tooltip) in the icon rail.
+   * (named in a tooltip) in the icon rail, where the rest of the footer hides.
    */
   placement?: "topbar" | "sidebar"
   className?: string
@@ -132,6 +132,7 @@ function AccountMenu({
           <DropdownMenuTrigger
             variant="ghost"
             aria-label={name}
+            data-sidebar-rail=""
             tooltip={rail ? { content: name, side: "end" } : false}
             className={cn(
               "h-control-lg w-full justify-start gap-items px-inline text-start font-normal group-data-collapsed/sidebar:justify-center group-data-collapsed/sidebar:px-0",

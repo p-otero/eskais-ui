@@ -18,6 +18,7 @@ import {
   type CommandProps,
 } from "@/components/ui/command"
 import { CommandDialog, CommandDialogContent, type CommandDialogController } from "@/components/ui/command-dialog"
+import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 
 const goToPrefix = "shell:go-to:"
 
@@ -38,7 +39,7 @@ type ShellSearchProps = {
   onQueryChange?: CommandProps["onQueryChange"]
   /** Under the list, like key hints. Nothing by default. */
   footer?: ReactNode
-}
+} & DialogButtonsProps
 
 function ShellSearch({
   controller,
@@ -52,6 +53,9 @@ function ShellSearch({
   defaultQuery,
   onQueryChange,
   footer,
+  closeButton,
+  maximizable,
+  dialogLabels,
 }: ShellSearchProps) {
   const run = async (value: string) => {
     await onCommand?.(value)
@@ -63,7 +67,7 @@ function ShellSearch({
   }
   return (
     <CommandDialog controller={controller}>
-      <CommandDialogContent title={labels.palette}>
+      <CommandDialogContent title={labels.palette} {...frameProps({ closeButton, maximizable, dialogLabels })}>
         <Command onAction={run} query={query} defaultQuery={defaultQuery} onQueryChange={onQueryChange}>
           <CommandInput aria-label={labels.search} placeholder={labels.searchPlaceholder} />
           <CommandEmpty>{labels.empty}</CommandEmpty>

@@ -3,7 +3,7 @@
 import type { ChangeDetails } from "@ui-sdk/core"
 import { DialogClose } from "@ui-sdk/react/dialog"
 import { createParts } from "@ui-sdk/react/primitive"
-import { useState, useSyncExternalStore } from "react"
+import { createContext, use, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 import { Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react"
 
 import { buttonVariants } from "@/components/ui/button"
@@ -47,6 +47,24 @@ const dialogLabels: DialogLabels = {
   window: "Dialog size",
 }
 
+const DialogLabelsContext = createContext<Partial<DialogLabels>>({})
+
+/**
+ * The close and maximize buttons' names for every dialog inside, like a whole app's language: Dialog, FormDialog,
+ * StepDialog, CommandDialog and the dialogs other items render (the Shell's palette, DocumentQuickOpen). A dialog's
+ * own `labels` (`dialogLabels`) win, and a provider inside another overrides only the names it gives.
+ */
+function DialogLabelsProvider({ labels, children }: { labels: Partial<DialogLabels>; children?: ReactNode }) {
+  const outer = use(DialogLabelsContext)
+  const value = useMemo(() => ({ ...outer, ...labels }), [outer, labels])
+  return <DialogLabelsContext value={value}>{children}</DialogLabelsContext>
+}
+
+/** The close and maximize buttons' names here: the defaults, then a `DialogLabelsProvider`'s, then `overrides`. */
+function useDialogLabels(overrides?: Partial<DialogLabels>): DialogLabels {
+  return { ...dialogLabels, ...use(DialogLabelsContext), ...overrides }
+}
+
 type DialogWindowProps = {
   /** A close button (X) at the top end. On by default; `false` when the dialog has its own. */
   closeButton?: boolean
@@ -57,17 +75,24 @@ type DialogWindowProps = {
   onMaximizedChange?: (maximized: boolean, details: ChangeDetails<DialogMaximizedChangeReason>) => void
   /** Calls `maximize`, `restore` and `toggle` from outside the dialog. */
   windowController?: DialogWindowController
+  /** The buttons' names; they win over a `DialogLabelsProvider`'s. */
   labels?: Partial<DialogLabels>
 }
 
-/** What a dialog built on Dialog (FormDialog, StepDialog, TaskDetailDialog) passes on to its content's buttons. */
+/**
+ * What a dialog built on Dialog (FormDialog, StepDialog, TaskDetailDialog) or rendered by another item (the Shell's
+ * palette, DocumentQuickOpen, NavCommand, ShortcutsDialog) passes on to its content's buttons.
+ */
 type DialogFrameProps = Pick<
   DialogWindowProps,
   "closeButton" | "maximizable" | "maximized" | "defaultMaximized" | "onMaximizedChange"
 > & {
-  /** The close and maximize buttons' names. */
+  /** The close and maximize buttons' names; they win over a `DialogLabelsProvider`'s. */
   dialogLabels?: Partial<DialogLabels>
 }
+
+/** The close and maximize buttons of a dialog another item renders, like the Shell's palette or DocumentQuickOpen. */
+type DialogButtonsProps = Pick<DialogFrameProps, "closeButton" | "maximizable" | "dialogLabels">
 
 function frameProps({ dialogLabels: labels, ...props }: DialogFrameProps): DialogWindowProps {
   return { ...props, labels }
@@ -92,7 +117,7 @@ function useDialogWindow({
   windowController,
   labels: overrides,
 }: DialogWindowProps) {
-  const labels = { ...dialogLabels, ...overrides }
+  const labels = useDialogLabels(overrides)
   const narrow = useSyncExternalStore(subscribeToNarrow, readNarrow, () => false)
   const [own, setOwn] = useState(defaultMaximized)
   const maximized = maximizable && (maximizedProp ?? own)
@@ -150,5 +175,5 @@ function useDialogWindow({
   }
 }
 
-export { dialogControlsClearance, dialogLabels, frameProps, useDialogWindow }
-export type { DialogFrameProps, DialogLabels, DialogWindowProps }
+export { DialogLabelsProvider, dialogControlsClearance, dialogLabels, frameProps, useDialogLabels, useDialogWindow }
+export type { DialogButtonsProps, DialogFrameProps, DialogLabels, DialogWindowProps }

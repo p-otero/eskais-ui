@@ -17,6 +17,7 @@ import {
   type CommandDataItem,
 } from "@/components/ui/command"
 import { CommandDialog, CommandDialogContent } from "@/components/ui/command-dialog"
+import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 import { useDocumentWorkspace } from "@/components/ui/document-workspace-context"
 import type { PageSource } from "@/lib/page-source"
 
@@ -58,7 +59,7 @@ const documentQuickOpenLabels: Omit<DocumentQuickOpenLabels, "title"> = {
 type DocumentQuickOpenBaseProps = {
   onOpen: (value: string) => void
   labels?: Partial<DocumentQuickOpenLabels>
-}
+} & DialogButtonsProps
 
 type DocumentQuickOpenItemsProps = DocumentQuickOpenBaseProps & {
   items: readonly DocumentQuickOpenItem[]
@@ -273,7 +274,15 @@ function DocumentQuickOpen<T>(props: DocumentQuickOpenProps<T>) {
       controller={workspace.quickOpen}
       onOpenChangeComplete={(open) => open || workspace.refocusDocument()}
     >
-      <CommandDialogContent title={labels.title} finalFocus={workspace.documentFocusTarget}>
+      <CommandDialogContent
+        title={labels.title}
+        finalFocus={workspace.documentFocusTarget}
+        {...frameProps({
+          closeButton: props.closeButton,
+          maximizable: props.maximizable,
+          dialogLabels: props.dialogLabels,
+        })}
+      >
         {props.source ? (
           <SourceList {...props} labels={labels} />
         ) : (

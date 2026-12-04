@@ -21,6 +21,7 @@ import {
   type ShellRouteGroup,
   type ShellCurrent,
 } from "@/components/ui/shell-routes"
+import type { DialogLabels } from "@/components/ui/dialog-window"
 import { ShellSearch, type ShellSearchProps } from "@/components/ui/shell-search"
 import {
   CommandDialogOpenButton,
@@ -129,7 +130,10 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
    * the narrow drawer it sits under the drawer's title.
    */
   sidebarHeader?: ReactNode
-  /** Below the sidebar's routes, like an `AccountMenu placement="sidebar"` or a plan. It stays in the rail. */
+  /**
+   * Below the sidebar's routes, like an `AccountMenu placement="sidebar"` or a plan. In the rail only what carries
+   * `data-sidebar-rail` stays (the account menu's avatar does); the rest hides there.
+   */
   sidebarFooter?: ReactNode
   labels?: Partial<ShellLabels>
   /** Remembers whether the sidebar is collapsed in localStorage under this key. */
@@ -167,6 +171,12 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
   onSearchQueryChange?: ShellSearchProps["onQueryChange"]
   /** At the bottom of the palette, like key hints (`<Kbd>↑</Kbd><Kbd>↓</Kbd>` and their words). Nothing by default. */
   searchFooter?: ReactNode
+  /** The palette's close button (X). On by default; `false` when Escape and a click outside are enough. */
+  searchCloseButton?: boolean
+  /** A maximize button on the palette, on wide screens. Off by default. */
+  searchMaximizable?: boolean
+  /** The palette's close and maximize buttons' names; they win over a `DialogLabelsProvider`'s. */
+  searchDialogLabels?: Partial<DialogLabels>
   /**
    * `fill` gives `<main>` the height left under the topbar and above the bottom bar (`--shell-column-height`), so a
    * page like a DocumentWorkspace fills it with `h-full`; its content scrolls inside. `flow` (default) lets the page
@@ -236,6 +246,9 @@ function Shell<Route extends ShellRoute>({
   defaultSearchQuery,
   onSearchQueryChange,
   searchFooter,
+  searchCloseButton,
+  searchMaximizable,
+  searchDialogLabels,
   main = "flow",
   mainId = "main",
   as: Main = "main",
@@ -391,6 +404,9 @@ function Shell<Route extends ShellRoute>({
           defaultQuery={defaultSearchQuery}
           onQueryChange={onSearchQueryChange}
           footer={searchFooter}
+          closeButton={searchCloseButton}
+          maximizable={searchMaximizable}
+          dialogLabels={searchDialogLabels}
         />
         {fullHeight ? (
           <div
