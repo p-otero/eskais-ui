@@ -16,6 +16,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { buttonVariants, withPendingSpinner } from "@/components/ui/button"
 import { DialogBody, backdropClassName, contentClassName, useFocusReturn } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
+import { unavailable } from "@/lib/action-refusal"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
@@ -116,6 +117,13 @@ function ConfirmDialog({
       onOpenChange={(open, details) => {
         if (open && blocked) {
           details.cancel()
+          unavailable(
+            "setOpen",
+            triggerPending
+              ? "isn't available while the trigger is pending"
+              : "isn't available while the trigger is disabled",
+            details,
+          )
           return
         }
         root.onOpenChange?.(open, details)
