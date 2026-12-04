@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { checkServer, mount } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
@@ -95,7 +95,7 @@ test("copyable details copy their text, announce it, and are named by their term
   const group = screen.getByRole("group", { name: "Commit" })
   await user.click(within(group).getByRole("button", { name: "Copy" }))
   expect(writeText).toHaveBeenCalledWith("9f2c4e1")
-  expect(within(group).getByRole("status").textContent).toBe("Copied")
+  await waitFor(() => expect(within(group).getByRole("status").textContent).toBe("Copied"))
   expect(group.hasAttribute("data-copied")).toBe(true)
 })
 

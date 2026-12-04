@@ -171,7 +171,7 @@ test("the source filter and search narrow the lines; copy writes them as plain t
   await user.click(screen.getByRole("button", { name: "Copy log" }))
   expect(writeText).toHaveBeenCalledWith("[frontend] line 3 from frontend")
   expect(onCopy).toHaveBeenCalledTimes(1)
-  expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy()
 })
 
 test("arrivals are announced politely and throttled: errors by default, a count with announce=lines", async () => {
