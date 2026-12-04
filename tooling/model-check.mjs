@@ -389,7 +389,7 @@ await withShowcaseDemo(
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" })
       document.dispatchEvent(new Event("visibilitychange"))
     })
-    await page.waitForTimeout(200)
+    await untilStill(page)
     const hidden = await drawsDuring(page, 1000)
     check("in a hidden tab, the canvas draws nothing", hidden.all === 0, JSON.stringify(hidden))
     await page.evaluate(() => {
