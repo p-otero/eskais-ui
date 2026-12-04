@@ -4,6 +4,7 @@ import { dataLabelsEn, type UploadLabels } from "../core/data-labels.ts"
 import type { RetryOptions } from "../errors/define-errors.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import { resolveText, type Locale, type TextRefusal } from "../i18n/locale.ts"
+import { format } from "../i18n/fmt.ts"
 import { HttpMethod } from "../services/rest-service.ts"
 import { createUploadQueue, type UploadQueue, type UploadQueueOptions } from "./queue.ts"
 import { sendWithProgress } from "./xhr.ts"
@@ -118,22 +119,9 @@ function matches(file: { name: string; type: string }, accept: readonly string[]
   })
 }
 
-const byteUnits = ["byte", "kilobyte", "megabyte", "gigabyte"] as const
-
-/** In `code`'s language: "5 MB". */
-export function fileSizeText(bytes: number, code?: string): string {
-  let value = bytes
-  let unit = 0
-  while (value >= 1000 && unit < byteUnits.length - 1) {
-    value /= 1000
-    unit += 1
-  }
-  return new Intl.NumberFormat(code, {
-    style: "unit",
-    unit: byteUnits[unit],
-    unitDisplay: "short",
-    maximumFractionDigits: value < 10 && unit > 0 ? 1 : 0,
-  }).format(value)
+/** In `code`'s language, English by default, the same on every machine: "5 MB". */
+export function fileSizeText(bytes: number, code = "en"): string {
+  return format(code).fileSize(bytes)
 }
 
 function labelsOf(options: UploadCheckOptions) {

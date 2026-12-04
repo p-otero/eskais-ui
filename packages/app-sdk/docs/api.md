@@ -6420,7 +6420,7 @@ type Upload<Ref> = {
   queue(options?: UploadQueueOptions<Ref>): UploadQueue<Ref>
 }
 
-/** In `code`'s language: "5 MB". */
+/** In `code`'s language, English by default, the same on every machine: "5 MB". */
 declare function fileSizeText(bytes: number, code?: string): string
 
 /** A URL's last segment is its name; an object gives `name` and `url` (or `src`, `path`). */

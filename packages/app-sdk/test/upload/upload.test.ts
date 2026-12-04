@@ -215,7 +215,10 @@ describe("an upload queue", () => {
     queue.add([photo, new File([new Uint8Array(5000)], "huge.heic", { type: "image/heic" })])
     const snapshot = await queue.idle()
     expect(snapshot.items[0]).toMatchObject({ state: JobState.done, size: 4, ref: { name: "small.heic", size: 4 } })
-    expect(snapshot.items[1]).toMatchObject({ state: JobState.failed, message: "huge.heic is larger than 100 B." })
+    expect(snapshot.items[1]).toMatchObject({
+      state: JobState.failed,
+      message: `huge.heic is larger than ${fileSizeText(100)}.`,
+    })
     expect(send).toHaveBeenCalledTimes(1)
     expect(send.mock.calls[0]?.[0].type).toBe("image/webp")
   })
