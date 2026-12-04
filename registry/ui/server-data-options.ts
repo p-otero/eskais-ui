@@ -18,6 +18,8 @@ type RefetchOptions = {
 /** What every reading hook takes besides its request: when a read may run and when it reloads on its own. */
 type ReadOptions = RefetchOptions & {
   enabled?: boolean
+  /** How long a read counts as fresh, in ms; otherwise the client's. */
+  staleTime?: number
   /** When a read may run, as `createDataClient`'s `networkMode`; otherwise the client's. */
   networkMode?: NetworkMode
 }
@@ -32,6 +34,7 @@ const refetchKeys = ["refetchOnWindowFocus", "refetchOnReconnect", "refetchOnMou
 function readOptionsOf(options: ReadOptions): Omit<ReadOptions, "enabled"> {
   const picked: Omit<ReadOptions, "enabled"> = { ...networkModeOf(options.networkMode) }
   for (const name of refetchKeys) if (options[name] !== undefined) picked[name] = options[name]
+  if (options.staleTime !== undefined) picked.staleTime = options.staleTime
   return picked
 }
 

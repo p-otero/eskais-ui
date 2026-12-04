@@ -1,9 +1,10 @@
 "use client"
 
-import { ResourceFormMode, ResourceScreen, type Nav } from "@eskais/app-sdk"
+import { ResourceFormMode, ResourceScreen, isRefusal, type Nav } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
 import { useSyncExternalStore, type ReactNode } from "react"
 
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { isScreen } from "@/components/ui/resource-kit"
 import { ResourcePage } from "@/components/ui/resource-page"
 
@@ -13,28 +14,89 @@ type NavScreenProps<Route> = {
   form?: ResourceFormMode | false
   /** What shows on a path no resource of the manifest has. */
   fallback?: ReactNode
+  /** What shows on a path the session may not open; `NavForbidden` with the reason by default. */
+  forbidden?: (reason: string) => ReactNode
+}
+
+type NavForbiddenProps = {
+  /** Why, from the permissions: the rule's reason, or the catalog's "not allowed". */
+  reason?: string
+  /** 1 by default, where it stands for the page; 2 under a page header of its own. */
+  headingLevel?: 1 | 2
+  className?: string
+}
+
+/** The page a route guard shows instead of a screen the session may not open, in the `DataLayer`'s language. */
+function NavForbidden({ reason, headingLevel = 1, className }: NavForbiddenProps) {
+  const { labels } = useDataLayer()
+  return (
+    <Empty size="page" data-slot="nav-forbidden" className={className}>
+      <EmptyHeader>
+        <EmptyTitle
+          render={(props) =>
+            headingLevel === 1 ? <h1 {...props}>{labels.forbiddenPage}</h1> : <h2 {...props}>{labels.forbiddenPage}</h2>
+          }
+        />
+        {reason === undefined || reason === "" ? null : <EmptyDescription>{reason}</EmptyDescription>}
+      </EmptyHeader>
+    </Empty>
+  )
+}
+
+function useRouterPath<Route>(nav: Nav<Route>) {
+  const router = useDataLayer().router ?? nav.router
+  return useSyncExternalStore(
+    router.subscribe,
+    () => router.location().pathname,
+    () => router.location().pathname,
+  )
+}
+
+type NavGuardProps<Route> = {
+  nav: Nav<Route>
+  /** The path to guard; the router's by default. */
+  pathname?: string
+  forbidden?: (reason: string) => ReactNode
+  /** The forbidden page's heading level: 2 under the page's own header. */
+  headingLevel?: 1 | 2
+  children: ReactNode
+}
+
+/**
+ * A route guard for a page of your own (`/settings`): its children when the `DataLayer`'s session may open the path
+ * (its nav item's `can`, or the resource screen's use), `NavForbidden` with the reason otherwise.
+ */
+function NavGuard<Route>({ nav, pathname: given, forbidden, headingLevel, children }: NavGuardProps<Route>) {
+  const { session, labels } = useDataLayer()
+  const current = useRouterPath(nav)
+  const allowed = nav.checkPath(given ?? current, session, labels.notAllowed)
+  if (!isRefusal(allowed)) return children
+  return forbidden ? (
+    forbidden(allowed.reason)
+  ) : (
+    <NavForbidden reason={allowed.reason} {...(headingLevel === undefined ? {} : { headingLevel })} />
+  )
 }
 
 /**
  * The screen of the current path from the manifest: the resource whose paths hold it, as its list, `new`, a record's
  * page or its `edit`, or the screen its `routes` puts there instead. It reads the `DataLayer`'s router, so it serves
- * one catch-all route for every resource (Next.js `app/[[...path]]/page.tsx`, a history or hash router).
+ * one catch-all route for every resource (Next.js `app/[[...path]]/page.tsx`, a history or hash router). A screen
+ * the session may not open (its list, `create`, `get` or `update`) shows `NavForbidden` instead.
  */
-function NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback = null }: NavScreenProps<Route>) {
-  const router = useDataLayer().router ?? nav.router
-  const pathname = useSyncExternalStore(
-    router.subscribe,
-    () => router.location().pathname,
-    () => router.location().pathname,
-  )
+function NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback = null, forbidden }: NavScreenProps<Route>) {
+  const { session, labels } = useDataLayer()
+  const pathname = useRouterPath(nav)
   const resource = nav.resources().find((entry) => entry.match(pathname) !== undefined)
   const match = resource?.match(pathname)
   if (!resource || !match) return fallback
+  const allowed = nav.checkPath(pathname, session, labels.notAllowed)
+  if (isRefusal(allowed)) return forbidden ? forbidden(allowed.reason) : <NavForbidden reason={allowed.reason} />
   const OwnList = resource.screens.list
   if (match.screen === ResourceScreen.list && isScreen<Record<never, never>>(OwnList))
     return <OwnList key={resource.key} />
   return <ResourcePage key={resource.key} resource={resource} form={form} />
 }
 
-export { NavScreen }
-export type { NavScreenProps }
+export { NavForbidden, NavGuard, NavScreen }
+export type { NavForbiddenProps, NavGuardProps, NavScreenProps }

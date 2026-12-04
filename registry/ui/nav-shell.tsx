@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, type ComponentProps, type ComponentType, type ReactNode } from "react"
 
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { NavCommandGroups, NavShortcuts, useNavCommand } from "@/components/ui/nav-command"
 import { navAgent, type NavHandle, type NavPage } from "@/components/ui/nav-primitive"
 import type { AnyAction } from "@/components/ui/resource-actions"
@@ -176,6 +177,7 @@ function NavShell<Route>({
       <NavRoot handle={handle} aria-label={text.pages} data-slot="nav-agent" className="sr-only" />
       {children}
       {command.dialogs}
+      <NavDialogs />
       <NavShortcuts nav={nav} actions={commands} run={command.run} />
     </Shell>
   )

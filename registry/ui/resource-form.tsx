@@ -3,6 +3,7 @@
 import {
   FieldKind,
   FormStage,
+  permitted,
   ResourceAction,
   ResourceFormMode,
   ServiceErrorKind,
@@ -247,7 +248,7 @@ function ResourceForm<T, Id, F>({
   onCancel,
   className,
 }: ResourceFormProps<T, Id, F>) {
-  const { labels, resource, i18n } = useResourceLayer(resourceProp)
+  const { labels, resource, i18n, session } = useResourceLayer(resourceProp)
   const stage = id === undefined ? FormStage.create : FormStage.edit
   const record = useResource(resource, id)
   const mutations = useResourceMutations(resource)
@@ -261,7 +262,7 @@ function ResourceForm<T, Id, F>({
   )
   const [formKey, setFormKey] = useState(0)
   const one = resource.label(1)
-  const shown = pickFields(resource.fields(stage), chosen, i18n)
+  const shown = permitted(pickFields(resource.fields(stage), chosen, i18n), session, resource)
   const keys = shown.map((field) => field.key)
   const children = useResourceChildren(shown, id)
   const objectKeys = shown.filter((field) => field.kind === FieldKind.object).map((field) => field.key)
@@ -272,7 +273,12 @@ function ResourceForm<T, Id, F>({
       ? (resource.createLabel ?? labels.create(one))
       : labels.editRecord(row === undefined ? one : resource.title(row))
   const allowed = reasonOf(
-    resource.check(stage === FormStage.create ? ResourceAction.create : ResourceAction.update, row),
+    resource.check(
+      stage === FormStage.create ? ResourceAction.create : ResourceAction.update,
+      row,
+      session,
+      labels.notAllowed,
+    ),
   )
   const defaultValues: Values = Object.fromEntries(
     shown.map((field) => {

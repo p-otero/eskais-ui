@@ -1,6 +1,6 @@
 "use client"
 
-import { FormStage, ResourceAction, ResourceFormMode, type AnyResource } from "@eskais/app-sdk"
+import { FormStage, permitted, ResourceAction, ResourceFormMode, type AnyResource } from "@eskais/app-sdk"
 import { useResourceLayer } from "@eskais/app-sdk/react"
 import { PlusIcon } from "lucide-react"
 
@@ -21,9 +21,9 @@ type ResourceRelatedRowsProps = {
  */
 function ResourceRelatedRows({ resource: resourceProp, foreignKey, parentId }: ResourceRelatedRowsProps) {
   const { labels, session, resource } = useResourceLayer(resourceProp)
-  const columns = resource
-    .columns()
-    .filter((column) => column.key !== foreignKey && column.relation?.key !== foreignKey)
+  const columns = permitted(resource.columns(), session, resource).filter(
+    (column) => column.key !== foreignKey && column.relation?.key !== foreignKey,
+  )
   const canCreate = resource.check(ResourceAction.create, undefined, session) === true
   return (
     <div data-slot="resource-related-rows" className="flex flex-col gap-items">

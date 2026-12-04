@@ -1,6 +1,6 @@
 "use client"
 
-import { ColumnKind, MobileSlot, type Resource, type View } from "@eskais/app-sdk"
+import { ColumnKind, MobileSlot, permitted, type Resource, type View } from "@eskais/app-sdk"
 import { useResourceLayer, useView } from "@eskais/app-sdk/react"
 import { useMemo, useState, type ReactNode } from "react"
 
@@ -56,7 +56,7 @@ function ResourceList<T, Id, F>({
   const { view, snapshot } = useView(resource, viewProp)
   const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
   const fixed = useMemo(() => ({ ...view.options.baseFilter, ...scopeFilter, ...filter }), [view, scopeFilter, filter])
-  const columns = resource.columns()
+  const columns = permitted(resource.columns(), session, resource)
   const source = useResourceSource(
     resource,
     fixed,
