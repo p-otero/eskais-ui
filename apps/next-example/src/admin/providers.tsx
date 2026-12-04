@@ -13,6 +13,7 @@ import { ToastStack } from "@/components/ui/toast"
 
 import { LanguageSwitch } from "./language-switch"
 import { nav } from "./nav"
+import { errors } from "./errors"
 import { canFor, type User } from "./permissions"
 
 function AdminShell({ children }: { children: ReactNode }) {
@@ -64,7 +65,14 @@ export function AdminProviders({ user, children }: { user: User; children: React
   )
   const session = useMemo(() => createSession({ user, can: canFor(user.role, words) }), [user, words])
   return (
-    <DataLayer client={client} session={session} router={router} locale={locale} preferences={preferences}>
+    <DataLayer
+      client={client}
+      session={session}
+      router={router}
+      locale={locale}
+      preferences={preferences}
+      errors={errors}
+    >
       <AdminShell>{children}</AdminShell>
       <ToastStack labels={{ close: app("close") }} />
     </DataLayer>
