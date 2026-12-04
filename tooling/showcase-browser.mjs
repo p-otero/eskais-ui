@@ -108,6 +108,9 @@ async function setAppearance(page, theme, mode, palette) {
   if (palette) await page.getByRole("radio", { name: palette, exact: false }).click()
   const dark = page.getByRole("button", { name: "Dark mode" })
   if ((mode === "dark") !== ((await dark.getAttribute("aria-pressed")) === "true")) await dark.click()
+  // Workaround: the pointer stays where the last click left it, and a check that then scrolls the page can slide a
+  // control that opens on hover under it (the navigation menu's triggers), whose popup covers what it measures.
+  await page.mouse.move(0, 0)
   await page.waitForTimeout(250)
   // Workaround: inside `content-visibility: auto` columns off screen, a color transition only starts when something
   // reads the style, so axe would read the previous theme's colors. Start them all, then finish them.
