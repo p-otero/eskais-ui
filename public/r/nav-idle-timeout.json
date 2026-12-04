@@ -1,0 +1,25 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "nav-idle-timeout",
+  "title": "Nav Idle Timeout",
+  "description": "Signs the person out after a time without activity in any of the app's tabs, with a warning dialog and its countdown (\"You'll be signed out in 0:42\", Stay signed in, Sign out) in the DataLayer's language; named holds keep it from ending during an upload or an export.",
+  "dependencies": [
+    "@ui-sdk/core@0.1.0-beta.12",
+    "@ui-sdk/react@0.1.0-beta.12",
+    "@eskais/app-sdk@0.2.0"
+  ],
+  "registryDependencies": [
+    "@eskais/utils",
+    "@eskais/button",
+    "@eskais/dialog"
+  ],
+  "files": [
+    {
+      "path": "registry/ui/nav-idle-timeout.tsx",
+      "content": "\"use client\"\n\nimport { IdlePhase, type IdleTimeout, type IdleTimeoutOptions } from \"@eskais/app-sdk\"\nimport { useDataLayer, useIdleTimeout } from \"@eskais/app-sdk/react\"\nimport {\n  AlertDialog,\n  AlertDialogBackdrop,\n  AlertDialogClose,\n  AlertDialogContent,\n  AlertDialogDescription,\n  AlertDialogTitle,\n} from \"@ui-sdk/react/alert-dialog\"\n\nimport { buttonVariants } from \"@/components/ui/button\"\nimport { backdropClassName, contentClassName } from \"@/components/ui/dialog\"\nimport { cn } from \"@/lib/utils\"\n\nconst signOutValue = \"sign-out\"\n\nfunction clockOf(seconds: number) {\n  const minutes = Math.floor(seconds / 60)\n  return `${String(minutes)}:${String(seconds % 60).padStart(2, \"0\")}`\n}\n\ntype NavIdleTimeoutProps = (\n  | IdleTimeoutOptions\n  | {\n      /** A `createIdleTimeout` of yours, shared with code outside React. */\n      timeout: IdleTimeout\n    }\n) & { className?: string }\n\n/**\n * Signs the person out after `after` ms without activity in any of the app's tabs, warning `warnFor` ms before with a\n * countdown, \"Stay signed in\" and \"Sign out\", in the `DataLayer`'s language. `useIdleHold(\"upload\")` (or\n * `sessionHolds.hold`) keeps it from ending meanwhile. `onIdle` signs out, after drafts flush (`onSessionEnd`).\n */\nfunction NavIdleTimeout({ className, ...given }: NavIdleTimeoutProps) {\n  const { labels } = useDataLayer()\n  const idle = useIdleTimeout(\"timeout\" in given ? given.timeout : given)\n  const text = labels.session\n  return (\n    <AlertDialog\n      open={idle.phase === IdlePhase.warning}\n      onOpenChange={(open, details) => {\n        if (open) return\n        if (details.returnValue === signOutValue) void idle.end()\n        else idle.stay()\n      }}\n    >\n      <AlertDialogBackdrop className={backdropClassName} />\n      <AlertDialogContent\n        render={(part) => <div {...part} data-slot=\"nav-idle-timeout\" />}\n        className={cn(contentClassName, \"max-w-md\", className)}\n      >\n        <div className=\"flex min-h-0 flex-1 flex-col gap-inline\">\n          <AlertDialogTitle className=\"shrink-0 text-title leading-none\">{text.idleTitle}</AlertDialogTitle>\n          <AlertDialogDescription className=\"text-body text-muted-foreground\">\n            {text.idleCountdown(clockOf(idle.secondsLeft))}\n          </AlertDialogDescription>\n        </div>\n        <div className=\"flex shrink-0 flex-col-reverse gap-items sm:flex-row sm:justify-end\">\n          <AlertDialogClose\n            value={signOutValue}\n            data-agent-confirm={text.signOut}\n            className={buttonVariants({ variant: \"outline\" })}\n          >\n            {text.signOut}\n          </AlertDialogClose>\n          <AlertDialogClose className={buttonVariants({ variant: \"default\" })}>{text.staySignedIn}</AlertDialogClose>\n        </div>\n      </AlertDialogContent>\n    </AlertDialog>\n  )\n}\n\nexport { NavIdleTimeout }\nexport type { NavIdleTimeoutProps }\n",
+      "type": "registry:ui"
+    }
+  ],
+  "docs": "`<NavIdleTimeout after={15 * 60_000} warnFor={60_000} onIdle={() => authClient.signOut()} />` once under the `DataLayer`. Activity in any tab counts in all of them (`crossTab`), and one tab running out signs every tab out. `useIdleHold(\"upload\", uploading)` or `sessionHolds.hold(\"export\")` holds the session meanwhile. Before `onIdle`, `onSessionEnd` listeners run, so drafts flush. Sign out carries `data-agent-confirm`; Stay signed in doesn't.",
+  "type": "registry:ui"
+}

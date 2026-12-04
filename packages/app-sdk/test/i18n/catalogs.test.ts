@@ -103,6 +103,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   retryFailed: [[2]],
   "editConflict.title": [["Acme"]],
   "editConflict.choice": [["Precio"]],
+  "session.idleCountdown": [["0:42"]],
   "controls.filters.chip": [
     ["Estado", "Pagado"],
     ["Estado", ""],

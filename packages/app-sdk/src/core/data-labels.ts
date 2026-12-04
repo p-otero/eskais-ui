@@ -231,6 +231,20 @@ export type DataLabels = {
   bulkResult: (succeeded: number, failed: number, locale?: string) => string
   /** The button that runs a bulk action again on the rows that failed. */
   retryFailed: (count: number, locale?: string) => string
+  /** The idle timeout's warning. */
+  session: {
+    idleTitle: string
+    /** `time` is what's left, like "0:42". */
+    idleCountdown: (time: string) => string
+    staySignedIn: string
+    signOut: string
+  }
+  /** A `defineSettings` screen. Each one's own texts go under `settings.<key>`: `title`, `fields`, `values`. */
+  settingsScreen: {
+    title: string
+    saved: string
+    reset: string
+  }
   /** The import button when it takes more than CSV. */
   importFile: string
   importUnreadable: string
@@ -500,6 +514,17 @@ export const dataLabelsEn: DataLabels = {
         `${name} wasn't added: up to ${count(max, locale)} ${max === 1 ? "file" : "files"}.`,
       invalid: (name) => `${name} can't be added.`,
     },
+  },
+  session: {
+    idleTitle: "Are you still there?",
+    idleCountdown: (time) => `You'll be signed out in ${time}.`,
+    staySignedIn: "Stay signed in",
+    signOut: "Sign out",
+  },
+  settingsScreen: {
+    title: "Settings",
+    saved: "Settings saved",
+    reset: "Restore defaults",
   },
 }
 
@@ -775,5 +800,16 @@ export const dataLabelsEs: DataLabels = {
         `${name} no se ha añadido: como máximo ${count(max, locale)} ${max === 1 ? "archivo" : "archivos"}.`,
       invalid: (name) => `${name} no se puede añadir.`,
     },
+  },
+  session: {
+    idleTitle: "¿Sigues ahí?",
+    idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,
+    staySignedIn: "Seguir conectado",
+    signOut: "Cerrar sesión",
+  },
+  settingsScreen: {
+    title: "Ajustes",
+    saved: "Ajustes guardados",
+    reset: "Restaurar los valores predeterminados",
   },
 }

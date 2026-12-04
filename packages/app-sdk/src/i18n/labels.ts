@@ -284,6 +284,17 @@ function build(locale: Locale, gender: string): DataLabels {
     exportXlsx: t("exportXlsx"),
     exportFile: t("exportFile"),
     upload: uploadOf(t),
+    session: {
+      idleTitle: t("session.idleTitle"),
+      idleCountdown: (time) => t("session.idleCountdown", { time }),
+      staySignedIn: t("session.staySignedIn"),
+      signOut: t("session.signOut"),
+    },
+    settingsScreen: {
+      title: t("settingsScreen.title"),
+      saved: t("settingsScreen.saved"),
+      reset: t("settingsScreen.reset"),
+    },
   }
 }
 

@@ -27,6 +27,7 @@ import { AppSdkBehaviour } from "./app-sdk/behaviour"
 import { AppSdkData } from "./app-sdk/data"
 import { AppSdkFiles } from "./app-sdk/files"
 import { AppSdkForms } from "./app-sdk/forms"
+import { AppSdkSession } from "./app-sdk/session"
 import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
 
 export default function AppSdk() {
@@ -220,6 +221,7 @@ export default function AppSdk() {
       <AppSdkAsync />
       <AppSdkFiles />
       <AppSdkForms />
+      <AppSdkSession />
 
       <H2 id="navigation">Navigation and routes</H2>
       <P>

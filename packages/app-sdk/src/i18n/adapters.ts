@@ -7,15 +7,24 @@ export type AdapterOptions = {
   locale: string
   /** Where a key the library lacks comes from: `defineLocale("es", { messages: es })`. */
   base?: Locale
+  /** The IANA zone `format` shows dates in: next-intl's `useTimeZone()` or `await getTimeZone()`. */
+  timeZone?: string
 }
 
-function adapt(code: string, own: Translate, ownHas: (key: string) => boolean, base: Locale | undefined): Locale {
+function adapt(
+  code: string,
+  own: Translate,
+  ownHas: (key: string) => boolean,
+  base: Locale | undefined,
+  zone: string | undefined,
+): Locale {
   const has = (key: string) => ownHas(key) || base?.has(key) === true
   const t: Translate = (key, values) => {
     if (ownHas(key)) return own(key, values)
     return base ? base.t(key, values) : key
   }
-  return Object.freeze({ code, t, has })
+  const timeZone = zone ?? base?.timeZone
+  return Object.freeze({ code, t, has, ...(timeZone === undefined ? {} : { timeZone }) })
 }
 
 /** A value next-intl formats: what `t`'s second argument takes. */
@@ -62,6 +71,7 @@ export function fromNextIntl(t: NextIntlTranslator, options: AdapterOptions): Lo
     (key, values) => t(key, values === undefined ? undefined : nextIntlValues(values)),
     has,
     options.base,
+    options.timeZone,
   )
 }
 
@@ -83,7 +93,7 @@ export function fromI18next(i18n: I18nextLike, options: Partial<AdapterOptions> 
     return isString(text) ? text : key
   }
   const has = (key: string) => i18n.exists(key, { ns }) && isString(i18n.t(key, { ns, returnObjects: true }))
-  return adapt(options.locale ?? i18n.language, own, has, options.base)
+  return adapt(options.locale ?? i18n.language, own, has, options.base, options.timeZone)
 }
 
 /** FormatJS's `IntlShape`, from `createIntl` or react-intl's `useIntl()`. */
@@ -106,5 +116,6 @@ export function fromIntl(intl: IntlShapeLike, options: Partial<AdapterOptions> &
     (key, values) => intl.formatMessage({ id: id(key) }, values === undefined ? undefined : { ...values }),
     has,
     options.base,
+    options.timeZone,
   )
 }

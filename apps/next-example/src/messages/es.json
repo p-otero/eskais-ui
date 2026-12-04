@@ -122,7 +122,8 @@
       "operations": "Operación",
       "reference": "Datos maestros",
       "system": "Sistema",
-      "settings": "Ajustes"
+      "settings": "Ajustes",
+      "dashboard": "Panel"
     },
     "permissions": {
       "readOnly": "Tu rol solo puede consultar.",
@@ -149,6 +150,29 @@
     },
     "consents": {
       "terms": "las condiciones del servicio"
+    },
+    "settings": {
+      "preferences": {
+        "title": "Preferencias",
+        "fields": {
+          "density": "Densidad",
+          "pageSize": "Filas por página",
+          "notificationEmail": "Correo de avisos"
+        },
+        "descriptions": {
+          "notificationEmail": "Adónde van los avisos de pedidos nuevos. Déjalo vacío para no recibirlos."
+        },
+        "values": {
+          "density": {
+            "default": "Cómoda",
+            "compact": "Compacta"
+          }
+        }
+      }
+    },
+    "shortcuts": {
+      "orders": "Pedidos",
+      "newOrder": "Nuevo pedido"
     }
   },
   "app": {
@@ -213,6 +237,24 @@
       "title": "Condiciones del servicio",
       "version": "Versión 2026-11",
       "body": "Estas son las condiciones del servicio del ejemplo. Una aplicación real muestra aquí su propio documento, en la versión que registra el consentimiento."
+    },
+    "dashboard": {
+      "title": "Panel",
+      "description": "Los últimos pedidos, filtrados por estado en la barra de direcciones.",
+      "latest": "Últimos pedidos",
+      "status": "Estado",
+      "all": "Todos",
+      "summary": "{count, plural, one {# pedido} other {# pedidos}} · {total}",
+      "export": "Exportar CSV",
+      "exporting": "Exportando…",
+      "number": "Número",
+      "total": "Total",
+      "placedAt": "Fecha"
+    },
+    "signedOut": {
+      "title": "Sesión cerrada",
+      "description": "Se ha cerrado tu sesión tras un rato sin actividad.",
+      "signIn": "Volver a entrar"
     }
   }
 }

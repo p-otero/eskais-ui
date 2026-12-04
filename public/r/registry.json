@@ -12485,8 +12485,8 @@
       "name": "nav-command",
       "type": "registry:ui",
       "title": "Nav Command",
-      "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page and the global actions (one that confirms or takes input opens its dialog); NavCommandGroups puts the same groups in Shell's palette.",
-      "docs": "`<NavCommand nav={nav} actions={[newCustomer]} trigger=\"Search\" shortcut=\"mod+k\" />`. `NavShell` uses `NavCommandGroups` in the Shell's palette instead. It registers the pages' and actions' shortcuts and shows them beside each entry; pass `shortcuts={false}` beside a `NavShell`, which does it already. `closeButton={false}`, `maximizable` and `dialogLabels` change the palette's close and maximize buttons, which a `DialogLabelsProvider` names too.",
+      "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page, the global actions (one that confirms or takes input opens its dialog) and the defineShortcuts commands by group; NavCommandGroups puts the same groups in Shell's palette.",
+      "docs": "`<NavCommand nav={nav} actions={[newCustomer]} trigger=\"Search\" shortcut=\"mod+k\" />`. `NavShell` uses `NavCommandGroups` in the Shell's palette instead. It registers `nav.shortcuts()` (each page's `shortcut`, then `defineNav({ shortcuts: defineShortcuts([...]) })`) and the actions' shortcuts, lists them in `ShortcutsDialog` under their `group` and shows them beside each entry; a shortcut whose `when` refuses lets the key through and leaves the palette. Pass `shortcuts={false}` beside a `NavShell`, which does it already. `closeButton={false}`, `maximizable` and `dialogLabels` change the palette's close and maximize buttons, which a `DialogLabelsProvider` names too.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12557,6 +12557,61 @@
         },
         {
           "path": "registry/ui/nav-jobs.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-idle-timeout",
+      "type": "registry:ui",
+      "title": "Nav Idle Timeout",
+      "description": "Signs the person out after a time without activity in any of the app's tabs, with a warning dialog and its countdown (\"You'll be signed out in 0:42\", Stay signed in, Sign out) in the DataLayer's language; named holds keep it from ending during an upload or an export.",
+      "docs": "`<NavIdleTimeout after={15 * 60_000} warnFor={60_000} onIdle={() => authClient.signOut()} />` once under the `DataLayer`. Activity in any tab counts in all of them (`crossTab`), and one tab running out signs every tab out. `useIdleHold(\"upload\", uploading)` or `sessionHolds.hold(\"export\")` holds the session meanwhile. Before `onIdle`, `onSessionEnd` listeners run, so drafts flush. Sign out carries `data-agent-confirm`; Stay signed in doesn't.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.2.0"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/button",
+        "@eskais/dialog"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-idle-timeout.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-settings",
+      "type": "registry:ui",
+      "title": "Nav Settings",
+      "description": "A settings screen drawn from an App SDK defineSettings schema with the resource form's fields: the catalog words each field and value, saving shows at once and rolls back with the error if the store fails, and agents read and set the values through it.",
+      "docs": "`<NavSettings settings={preferences} />` on a page the nav reaches with `settingsItem(preferences, { to: \"/settings\" })`. Labels come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`). App-wide settings (`scope: SettingsScope.app`) the session may not change show read-only with why. Agents use the settings' group: `values()` and `set({ pageSize: 50 })`, which fails with the schema's or the permission's reason. Restore defaults carries `data-agent-confirm`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.2.0"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/alert",
+        "@eskais/button",
+        "@eskais/form",
+        "@eskais/toast",
+        "@eskais/action-refusal",
+        "@eskais/resource-kit",
+        "@eskais/resource-form"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-settings-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-settings.tsx",
           "type": "registry:ui"
         }
       ]

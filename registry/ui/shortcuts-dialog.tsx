@@ -52,8 +52,12 @@ type Group = { key: string; label: string; items: ListedShortcut[] }
 function groupByScope(items: readonly ListedShortcut[], globalLabel: string) {
   const groups = new Map<string, Group>()
   for (const item of items) {
-    const key = item.scope ?? ""
-    const group = groups.get(key) ?? { key, label: item.scopeLabel ?? item.scope ?? globalLabel, items: [] }
+    const key = item.scope ?? (item.group === undefined ? "" : `group:${item.group}`)
+    const group = groups.get(key) ?? {
+      key,
+      label: item.scopeLabel ?? item.scope ?? item.group ?? globalLabel,
+      items: [],
+    }
     if (!group.items.some((existing) => existing.keys === item.keys)) group.items.push(item)
     groups.set(key, group)
   }

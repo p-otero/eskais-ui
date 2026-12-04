@@ -6,6 +6,7 @@ import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { memoryRouter, type RouterAdapter } from "./router.ts"
 import type { Session } from "../session/session.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
+import { entriesOf, shortcutsOf, type ShortcutDef, type Shortcuts } from "./define-shortcuts.ts"
 
 export type NavCount = {
   readonly resource: AnyResource
@@ -68,6 +69,8 @@ export type NavOptions<Route = unknown> = {
   routes?: NavRouteBuilder<Route>
   /** How many recent pages to keep. Default 5. */
   recents?: number
+  /** The app's own shortcuts, from `defineShortcuts`; `nav.shortcuts()` puts the pages' before them. */
+  shortcuts?: Shortcuts | readonly ShortcutDef[]
 }
 
 export type NavSnapshot = {
@@ -110,6 +113,11 @@ export type Nav<Route = unknown> = {
   attach(): () => void
   /** The same manifest over another router, with its own favorites and recents. */
   withRouter(router: RouterAdapter): Nav<Route>
+  /**
+   * Every shortcut: each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of
+   * the palette, which lists pages already), then the manifest's own `shortcuts`, run under this nav's router.
+   */
+  shortcuts(): Shortcuts
 }
 
 const screenUses = {
@@ -184,6 +192,8 @@ function checkWith(item: NavItem, asking: Session | undefined, notAllowed = ""):
     return item.resource.check(ResourceAction.list, undefined, asking, notAllowed)
   return toAllowed(asking?.can(can), notAllowed)
 }
+
+const goToGroup: Text = (t, locale) => (locale === undefined ? "" : t("goTo"))
 
 const readIds = (value: unknown) => (Array.isArray(value) ? value.filter(isString) : [])
 
@@ -421,6 +431,30 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       }
     },
     withRouter: (next) => defineNav({ ...options, router: next }),
+    shortcuts() {
+      const pages: ShortcutDef[] = flatten(visible(groups().flatMap((group) => group.items))).flatMap((item) =>
+        item.shortcut === undefined
+          ? []
+          : [
+              {
+                id: item.id,
+                keys: item.shortcut,
+                label: item.label,
+                group: goToGroup,
+                palette: false,
+                when: () => checkNavigate(item.id),
+                run: () => nav.navigate(item.id),
+              },
+            ],
+      )
+      const own = options.shortcuts ?? []
+      const entries = [...pages, ...entriesOf(own)].map((entry) => ({
+        ...entry,
+        run: (context: Parameters<ShortcutDef["run"]>[0]) =>
+          entry.run({ ...context, router: context.router ?? router }),
+      }))
+      return shortcutsOf(entries)
+    },
   }
   return nav
 }

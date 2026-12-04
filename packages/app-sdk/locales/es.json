@@ -264,5 +264,16 @@
       "count": "{name} no se ha añadido: como máximo {max} {max, plural, one {archivo} other {archivos}}.",
       "invalid": "{name} no se puede añadir."
     }
+  },
+  "session": {
+    "idleTitle": "¿Sigues ahí?",
+    "idleCountdown": "Se cerrará tu sesión en {time}.",
+    "staySignedIn": "Seguir conectado",
+    "signOut": "Cerrar sesión"
+  },
+  "settingsScreen": {
+    "title": "Ajustes",
+    "saved": "Ajustes guardados",
+    "reset": "Restaurar los valores predeterminados"
   }
 }

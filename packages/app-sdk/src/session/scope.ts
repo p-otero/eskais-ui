@@ -23,6 +23,8 @@ export type SessionScope = readonly [organization: string | null, user: string |
  * Who a cached read belongs to: the session's organization and user (by `id`, `uid`, `sub`, `userId` or `email`).
  * Query keys carry it, so another user never reads the previous one's rows.
  */
-export function sessionScope(session: Pick<Session, "user" | "organization"> | undefined): SessionScope {
+export function sessionScope(
+  session: { user?: Session["user"]; organization?: Session["organization"] } | undefined,
+): SessionScope {
   return [session?.organization ?? null, userKey(session?.user)]
 }

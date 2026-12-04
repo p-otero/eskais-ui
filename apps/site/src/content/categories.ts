@@ -171,6 +171,8 @@ const categories = [
       "nav-screen",
       "nav-dialogs",
       "nav-jobs",
+      "nav-idle-timeout",
+      "nav-settings",
     ],
   },
   {

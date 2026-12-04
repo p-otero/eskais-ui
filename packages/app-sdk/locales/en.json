@@ -264,5 +264,16 @@
       "count": "{name} wasn't added: up to {max} {max, plural, one {file} other {files}}.",
       "invalid": "{name} can't be added."
     }
+  },
+  "session": {
+    "idleTitle": "Are you still there?",
+    "idleCountdown": "You'll be signed out in {time}.",
+    "staySignedIn": "Stay signed in",
+    "signOut": "Sign out"
+  },
+  "settingsScreen": {
+    "title": "Settings",
+    "saved": "Settings saved",
+    "reset": "Restore defaults"
   }
 }
