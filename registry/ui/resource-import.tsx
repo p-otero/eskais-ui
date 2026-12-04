@@ -79,7 +79,7 @@ type ResourceImportProps<T, Id, F> = {
  * import": `import({ rows })`, refused with how many rows are invalid and the first three.
  */
 function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportProps<T, Id, F>) {
-  const { labels, session, locale, resource } = useResourceLayer(importer.resource)
+  const { labels, session, locale, i18n, resource } = useResourceLayer(importer.resource)
   const client = useQueryClient()
   const other = resource.label(2)
   const [open, setOpen] = useState(false)
@@ -92,7 +92,7 @@ function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportP
   const [problem, setProblem] = useState<string | undefined>()
   const [controller, setController] = useState<AbortController | undefined>()
   const refused = reasonOf(resource.check(ResourceAction.import, undefined, session, labels.notAllowed))
-  const fields = importer.fields()
+  const fields = importer.fields(i18n)
 
   const reset = () => {
     setStage(ImportStage.file)
@@ -111,7 +111,7 @@ function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportP
     }
     setProblem(undefined)
     setTable(read)
-    setMapping(importer.match(read.header))
+    setMapping(importer.match(read.header, i18n))
     setStage(ImportStage.map)
   }
 

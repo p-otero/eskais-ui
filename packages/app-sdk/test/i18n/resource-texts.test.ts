@@ -9,6 +9,7 @@ import {
   FieldKind,
   ResourceAction,
   defineAction,
+  defineImport,
   defineLocale,
   defineNav,
   FormStage,
@@ -171,6 +172,12 @@ describe("a resource in a locale", () => {
     expect(field?.label).toBe("Envío")
     expect(field?.fields?.map((child) => child.label)).toEqual(["Ciudad"])
     expect(shipped.in(spanish).fieldLabel("shipping.city")).toBe("Ciudad")
+  })
+
+  test("pairs a CSV's columns with the fields' labels in the locale", () => {
+    const { orders } = resources()
+    expect(defineImport(orders).match(["Número", "Estado"], locale)).toEqual({ Número: "number", Estado: "status" })
+    expect(defineImport(orders).match(["Número"])).toEqual({ Número: undefined })
   })
 
   test("names nav items from the resource in the locale", () => {
