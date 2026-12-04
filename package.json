@@ -39,7 +39,7 @@
     "lint": "oxlint --deny-warnings && oxlint --type-aware --deny-warnings -c tooling/oxlint-type-aware.json registry && bun run lint:app-sdk",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "typecheck": "tsc -b && tsc -p packages/app-sdk/tsconfig.json",
+    "typecheck": "tsc -b && tsc -p packages/app-sdk/tsconfig.json && tsc -p test/fixtures/register-error/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "registry:build": "bun tooling/sync-theme.ts && bun tooling/sync-theme-utilities.ts && bun tooling/sync-mockup-version.ts && shadcn build",
