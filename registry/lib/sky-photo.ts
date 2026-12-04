@@ -1,6 +1,14 @@
-import { readSkyPhotoExif, type SkyPhotoExif } from "@/lib/sky-photo-exif"
-import { findCloudsSteps, findWindowsSteps } from "@/lib/sky-photo-features"
-import { findSkySteps, rowsPerStep, skyMaskSize, type SkyMask, type Steps } from "@/lib/sky-photo-mask"
+import type { SkyPhotoExif } from "@/lib/sky-photo-exif"
+import type { SkyMask, Steps } from "@/lib/sky-photo-mask"
+import {
+  readerAnswer,
+  readSkyPhoto,
+  type FromReader,
+  type ReadPlace,
+  type SkyPhotoRead,
+  type SkyPhotoWants,
+  type ToReader,
+} from "@/lib/sky-photo-reader"
 
 /** A photo ready to have its sky replaced: its upright size, its sky and where its horizon most likely is. */
 type SkyPhotoAnalysis = {
@@ -60,77 +68,15 @@ async function blobOf(source: string | Blob, signal: AbortSignal | undefined) {
   return response.blob()
 }
 
+// Perf: these canvases are only written once and then read, encoded or copied, so they stay in memory: a GPU-backed one
+// waits on the GPU process for its first context and reads its pixels back for each copy, holding the page.
 function canvasOf(width: number, height: number) {
   const canvas = document.createElement("canvas")
   canvas.width = width
   canvas.height = height
-  return canvas
-}
-
-// Perf: the browser decodes and scales the photo down from its file off the main thread, so only the small copy is
-// drawn and read here; scaling a decoded bitmap would copy it on the main thread.
-async function pixelsOf(blob: Blob, width: number, height: number) {
-  const scaled = await createImageBitmap(blob, {
-    imageOrientation: "from-image",
-    resizeWidth: width,
-    resizeHeight: height,
-    resizeQuality: "high",
-  })
-  await nextTask()
-  const canvas = canvasOf(width, height)
   const context = canvas.getContext("2d", { willReadFrequently: true })
   if (!context) throw new Error("The photo couldn't be read: no 2D canvas")
-  context.drawImage(scaled, 0, 0)
-  scaled.close()
-  return context.getImageData(0, 0, width, height)
-}
-
-function* maskFromImage(image: ImageData): Steps<SkyMask> {
-  const { width, height, data } = image
-  const alpha = new Uint8ClampedArray(width * height)
-  for (let index = 0; index < alpha.length; index++) {
-    if (index % (width * rowsPerStep) === 0) yield
-    const at = index * 4
-    alpha[index] = Math.round(0.299 * data[at]! + 0.587 * data[at + 1]! + 0.114 * data[at + 2]!)
-  }
-  const skyline = new Float32Array(width)
-  for (let x = 0; x < width; x++) {
-    let row = 0
-    while (row < height && alpha[row * width + x]! >= 128) row++
-    skyline[x] = row / height
-  }
-  const sorted = [...skyline].toSorted((a, b) => a - b)
-  return { width, height, alpha, skyline, horizon: sorted[Math.floor(sorted.length * 0.85)] ?? 0.5 }
-}
-
-// Spec: the foreground's edge is pulled in a little past the feather's middle, so the old sky's light rim around buildings
-// doesn't show against the new sky.
-const foregroundAlpha = (sky: number) => Math.max(0, Math.min(255, Math.round((255 - sky) * 1.6 - 115)))
-
-function* alphaCanvas(
-  width: number,
-  height: number,
-  alpha: Uint8ClampedArray,
-  map: (value: number) => number,
-): Steps<HTMLCanvasElement> {
-  const canvas = canvasOf(width, height)
-  // Perf: these canvases are only written once and then encoded or copied, so they stay in memory: a GPU-backed one
-  // waits on the GPU process for its first context and reads its pixels back for each copy, holding the page.
-  const context = canvas.getContext("2d", { willReadFrequently: true })
-  if (!context) throw new Error("The photo couldn't be read: no 2D canvas")
-  const image = context.createImageData(width, height)
-  for (let index = 0; index < alpha.length; index++) {
-    if (index % (width * rowsPerStep * 4) === 0) yield
-    image.data[index * 4 + 3] = map(alpha[index]!)
-  }
-  context.putImageData(image, 0, 0)
-  return canvas
-}
-
-const same = (value: number) => value
-
-async function alphaUrl(width: number, height: number, alpha: Uint8ClampedArray, signal: AbortSignal | undefined) {
-  return URL.createObjectURL(await pngOf(await yielding(alphaCanvas(width, height, alpha, same), signal)))
+  return { canvas, context }
 }
 
 const pngOf = (canvas: HTMLCanvasElement) =>
@@ -141,63 +87,102 @@ const pngOf = (canvas: HTMLCanvasElement) =>
     ),
   )
 
+const pagePlace = (signal: AbortSignal | undefined): ReadPlace<HTMLCanvasElement> => ({
+  canvas: canvasOf,
+  png: pngOf,
+  pace: (steps) => yielding(steps, signal),
+  pause: nextTask,
+})
+
+const unread = Symbol("unread")
+
+// Perf: decoding the photo, reading its pixels and encoding its masks are one browser call each, too long for a slow
+// device's frame and impossible to slice, so the whole read runs in a worker of its own where the browser can. One
+// worker per photo: starting one costs the page under a millisecond, and ending it with the read frees its memory.
+function readInWorker(
+  message: ToReader,
+  signal: AbortSignal | undefined,
+): Promise<SkyPhotoRead<ImageBitmap> | typeof unread> {
+  if (typeof Worker !== "function" || typeof OffscreenCanvas !== "function") return Promise.resolve(unread)
+  let worker: Worker
+  try {
+    worker = new Worker(new URL("./sky-photo-worker.js", import.meta.url), { type: "module" })
+  } catch {
+    return Promise.resolve(unread)
+  }
+  return new Promise((resolve, reject) => {
+    const end = () => {
+      worker.terminate()
+      signal?.removeEventListener("abort", aborted)
+    }
+    const aborted = () => {
+      end()
+      reject(signal?.reason)
+    }
+    const unavailable = () => {
+      end()
+      resolve(unread)
+    }
+    worker.addEventListener("message", (event: MessageEvent<FromReader>) => {
+      end()
+      const answer = event.data
+      if (answer.type === readerAnswer.read) resolve(answer.read)
+      else if (answer.type === readerAnswer.failed) reject(new Error(answer.message))
+      else resolve(unread)
+    })
+    worker.addEventListener("error", unavailable)
+    worker.addEventListener("messageerror", unavailable)
+    signal?.addEventListener("abort", aborted)
+    worker.postMessage(message, [])
+  })
+}
+
+function skyCanvasOf(bitmap: ImageBitmap) {
+  const { canvas, context } = canvasOf(bitmap.width, bitmap.height)
+  context.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  return canvas
+}
+
 /**
  * Reads a photo locally (an object URL, a same-origin URL or a `Blob`; nothing is uploaded), its EXIF, and finds its
- * sky, or takes `skyMask` for it. A cross-origin URL needs CORS, since the finder reads its pixels.
+ * sky, or takes `skyMask` for it. A cross-origin URL needs CORS, since the finder reads its pixels. It reads in a Web
+ * Worker where the browser can, and on the page in slices of a few ms otherwise.
  */
 async function analyzeSkyPhoto(
   source: string | Blob,
-  { skyMask, clouds: wantClouds = false, windows: wantWindows = false, signal }: SkyPhotoOptions = {},
+  { skyMask, clouds = false, windows = false, signal }: SkyPhotoOptions = {},
 ): Promise<SkyPhotoAnalysis> {
-  const blob = await blobOf(source, signal)
-  const exif = readSkyPhotoExif(await blob.slice(0, 131_072).arrayBuffer())
-  const bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" })
-  const { width, height } = bitmap
-  bitmap.close()
-  const scale = Math.min(1, skyMaskSize / Math.max(width, height))
-  const small = { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
-  const started = performance.now()
-  const pixels = await pixelsOf(blob, small.width, small.height)
-  await nextTask()
-  let mask: SkyMask
-  if (skyMask === undefined) {
-    mask = await yielding(findSkySteps(pixels), signal)
-  } else {
-    const maskPixels = await pixelsOf(await blobOf(skyMask, signal), small.width, small.height)
-    mask = await yielding(maskFromImage(maskPixels), signal)
-  }
-  const analysisMs = performance.now() - started
+  const photo = await blobOf(source, signal)
+  const maskBlob = skyMask === undefined ? undefined : await blobOf(skyMask, signal)
   signal?.throwIfAborted()
-  const sky = await yielding(alphaCanvas(mask.width, mask.height, mask.alpha, same), signal)
-  const foreground = await yielding(alphaCanvas(mask.width, mask.height, mask.alpha, foregroundAlpha), signal)
-  const foregroundUrl = URL.createObjectURL(await pngOf(foreground))
-  let clouds: SkyPhotoAnalysis["clouds"]
-  if (wantClouds) {
-    const found = await yielding(findCloudsSteps(pixels, mask), signal)
-    clouds = {
-      shadeUrl: await alphaUrl(found.width, found.height, found.shade, signal),
-      lightUrl: await alphaUrl(found.width, found.height, found.light, signal),
-    }
+  const wants: SkyPhotoWants = { clouds, windows }
+  const inWorker = await readInWorker({ photo, skyMask: maskBlob, ...wants }, signal)
+  const read =
+    inWorker === unread
+      ? await readSkyPhoto(photo, maskBlob, wants, pagePlace(signal))
+      : { ...inWorker, sky: skyCanvasOf(inWorker.sky) }
+  signal?.throwIfAborted()
+  const foregroundUrl = URL.createObjectURL(read.foreground)
+  const cloudUrls = read.clouds && {
+    shadeUrl: URL.createObjectURL(read.clouds.shade),
+    lightUrl: URL.createObjectURL(read.clouds.light),
   }
-  let windowsUrl: string | undefined
-  if (wantWindows) {
-    const found = await yielding(findWindowsSteps(pixels, mask), signal)
-    if (found.lit > 0) windowsUrl = await alphaUrl(found.width, found.height, found.glow, signal)
-  }
-  const urls = [foregroundUrl, clouds?.shadeUrl, clouds?.lightUrl, windowsUrl]
+  const windowsUrl = read.windows && URL.createObjectURL(read.windows)
+  const urls = [foregroundUrl, cloudUrls?.shadeUrl, cloudUrls?.lightUrl, windowsUrl]
   return {
-    width,
-    height,
-    aspect: width / height,
-    exif,
-    mask,
-    sky,
+    width: read.width,
+    height: read.height,
+    aspect: read.width / read.height,
+    exif: read.exif,
+    mask: read.mask,
+    sky: read.sky,
     foregroundUrl,
-    clouds,
+    clouds: cloudUrls,
     windowsUrl,
-    analysisMs,
+    analysisMs: read.analysisMs,
     dispose: () => {
-      for (const url of urls) if (url) URL.revokeObjectURL(url)
+      for (const one of urls) if (one) URL.revokeObjectURL(one)
     },
   }
 }

@@ -421,10 +421,14 @@ async function withPage(dist, callback) {
     await page.addInitScript(() => {
       const Native = globalThis.Worker
       globalThis.workersStarted = 0
+      globalThis.workerReads = []
       globalThis.Worker = class extends Native {
         constructor(...args) {
           super(...args)
           globalThis.workersStarted += 1
+          this.addEventListener("message", (event) => {
+            if (event.data?.type === "read") globalThis.workerReads.push(String(args[0]))
+          })
         }
       }
     })
@@ -756,10 +760,28 @@ createRoot(document.getElementById("root")!).render(<App />)
 // Spec: valid as main.tsx and as main.jsx, for a project with `tsx: false`: no type syntax at all.
 const liveSkyMain = `import { createRoot } from "react-dom/client"
 import { LiveSky } from "@/components/ui/live-sky"
+import { analyzeSkyPhoto } from "@/lib/sky-photo"
 import { cn } from "@/lib/utils"
 import "./index.css"
 ${probes}
 let frames = 0
+const photo = document.createElement("canvas")
+photo.width = 320
+photo.height = 240
+const paint = photo.getContext("2d")
+if (paint) {
+  paint.fillStyle = "#6a9be0"
+  paint.fillRect(0, 0, 320, 140)
+  paint.fillStyle = "#3b3d44"
+  paint.fillRect(0, 140, 320, 100)
+}
+photo.toBlob((blob) => {
+  if (!blob) return
+  analyzeSkyPhoto(blob, { windows: true }).then(
+    (analysis) => (document.body.dataset.skyPhoto = String(analysis.mask.horizon)),
+    (error) => (document.body.dataset.skyPhoto = "failed: " + String(error)),
+  )
+})
 const coruna = { latitude: 43.37, longitude: -8.4, name: "A Coruña" }
 const downpour = { weatherCode: 65, precipitation: 9, rain: 9, cloudCover: 100, windSpeed: 30 }
 
@@ -813,6 +835,13 @@ async function checkLiveSky(page) {
     }
   })
   console.log("LiveSky:", JSON.stringify({ ...sky, frames: drawn }))
+  await page.waitForFunction(() => document.body.dataset.skyPhoto !== undefined, undefined, { timeout: 30_000 })
+  const photo = await page.evaluate(() => ({ read: document.body.dataset.skyPhoto, workers: globalThis.workerReads }))
+  console.log("Sky photo:", JSON.stringify(photo))
+  if (photo.read.startsWith("failed") || !photo.workers.some((url) => url.includes("sky-photo-worker")))
+    throw new Error(
+      `analyzeSkyPhoto didn't read the photo in its worker in the production build: ${JSON.stringify(photo)}`,
+    )
   if (sky.thread !== "worker" || sky.workers < 1)
     throw new Error(`LiveSky didn't draw in its worker in the production build: ${JSON.stringify(sky)}`)
   if (sky.mode !== "running" || drawn < framesProvingTheWorkerDraws)
@@ -1326,10 +1355,12 @@ const scenarios = {
       "src/components/ui/live-sky-engine.ts",
       "src/components/ui/live-sky-runner.ts",
       "src/components/ui/live-sky-worker.js",
+      "src/lib/sky-photo-reader.ts",
+      "src/lib/sky-photo-worker.js",
     ],
   },
-  // Spec: shadcn writes a `tsx: false` project's TypeScript as JavaScript and copies the worker entry as it is; its
-  // extensionless import of the runner has to find live-sky-runner.js.
+  // Spec: shadcn writes a `tsx: false` project's TypeScript as JavaScript and copies the worker entries as they are; their
+  // extensionless imports have to find live-sky-runner.js and sky-photo-reader.js.
   "live-sky-js": {
     ...liveSkyScenario,
     tsx: false,
@@ -1338,8 +1369,10 @@ const scenarios = {
       "src/components/ui/live-sky-engine.js",
       "src/components/ui/live-sky-runner.js",
       "src/components/ui/live-sky-worker.js",
+      "src/lib/sky-photo-reader.js",
+      "src/lib/sky-photo-worker.js",
     ],
-    absent: ["src/components/ui/live-sky.tsx", "src/components/ui/live-sky-runner.ts"],
+    absent: ["src/components/ui/live-sky.tsx", "src/components/ui/live-sky-runner.ts", "src/lib/sky-photo-reader.ts"],
   },
   "vinyl-scrubber": {
     ...vinylScenario,
