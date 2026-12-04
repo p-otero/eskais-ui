@@ -8,6 +8,7 @@ import {
   ServiceErrorKind,
 } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
+import type { Locale } from "../i18n/locale.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
 import { isNumber, isObject, isRecord, isString } from "../core/guards.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
@@ -91,10 +92,11 @@ export type Import<T, Id = unknown, F = unknown> = {
   readonly mode: ImportMode
   /** Whether a file of this format can be read. */
   checkFormat(format: FileFormat): Allowed
-  fields(): ResolvedField<T>[]
+  /** The fields rows go to, labelled in `locale`. */
+  fields(locale?: Locale): ResolvedField<T>[]
   read(text: string): CsvTable
   /** Pairs columns with fields by key, label and `match`, ignoring case, accents and punctuation. */
-  match(header: readonly string[]): ImportMapping
+  match(header: readonly string[], locale?: Locale): ImportMapping
   /** The rows as records of the fields they go to, each text turned into the field's type. */
   recordsOf(table: CsvTable, mapping: ImportMapping): Record<string, unknown>[]
   /** Checks records against the resource's create schema; `firstLine` numbers them (2 under a header). */
@@ -173,8 +175,11 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
   const formats = options.formats ?? [FileFormat.csv]
   const mode = options.mode ?? ImportMode.create
   const chunk = Math.max(1, options.chunk ?? 100)
-  const fields = () => {
-    const all = resource.fields(FormStage.create).filter((field) => !field.readOnly(undefined))
+  const fields = (locale?: Locale) => {
+    const all = resource
+      .in(locale)
+      .fields(FormStage.create)
+      .filter((field) => !field.readOnly(undefined))
     return options.fields ? all.filter((field) => options.fields?.includes(field.key) === true) : all
   }
 
@@ -216,9 +221,9 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
     },
     fields,
     read: (text) => parseCsv(text),
-    match(header) {
+    match(header, locale) {
       const aliases = new Map(Object.entries(options.match ?? {}).map(([name, key]) => [plain(name), key]))
-      const known = fields()
+      const known = fields(locale)
       const taken = new Set<string>()
       return Object.fromEntries(
         header.map((name) => {
