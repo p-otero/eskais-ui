@@ -137,6 +137,16 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     ["b.pdf", 1200],
   ],
   "upload.issues.invalid": [["a.pdf"]],
+  "flow.progress": [
+    [1, 3],
+    [2, 1200],
+  ],
+  "flow.resumed": [[date]],
+  "flow.unknownStep": [["billing"]],
+  "flow.skippedStep": [["billing"]],
+  "consent.accept": [["Términos del servicio"]],
+  "consent.required": [["Términos del servicio"]],
+  "consent.version": [["2026-11"]],
 }
 
 const takesLocale = new Set([
@@ -161,6 +171,8 @@ const takesLocale = new Set([
   "work.jobProgress",
   "work.availableIn",
   "upload.issues.count",
+  "flow.progress",
+  "flow.resumed",
 ])
 
 function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {

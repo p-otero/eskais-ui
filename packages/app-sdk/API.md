@@ -117,6 +117,11 @@ export type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErr
 | `SelectionKind`      | `ids`, `query`                                                                                                                                                                                           |
 | `DraftPersist`       | `memory`, `local`                                                                                                                                                                                        |
 | `FlowPersist`        | `url`, `local`                                                                                                                                                                                           |
+| `DraftStatus`        | `idle`, `dirty`, `saving`, `saved`, `error` (dónde están los últimos valores de un borrador)                                                                                                             |
+| `FlushOn`            | `back`, `routeChange`, `sessionEnd`, `pagehide` (cuándo guarda un borrador al momento)                                                                                                                   |
+| `FlowStatus`         | `editing`, `checking`, `completing`, `completed`                                                                                                                                                         |
+| `FlowStepState`      | `complete`, `current`, `upcoming` (un paso respecto al actual, para el progreso)                                                                                                                         |
+| `ConsentIssue`       | `required` (`consent.required`: el código del error de un consentimiento sin aceptar)                                                                                                                    |
 | `FileFormat`         | `csv`, `xlsx`                                                                                                                                                                                            |
 | `ImportMode`         | `create`, `upsert`                                                                                                                                                                                       |
 | `JobState`           | `queued`, `running`, `done`, `failed`, `cancelled`                                                                                                                                                       |
@@ -868,6 +873,7 @@ function defineAction<T, I = void, R = void>(options: ActionOptions<T, I, R>): A
 | `input`                        | Standard Schema de `I`                                                        | Si existe, pide los datos en un `FormDialog` antes de ejecutar                                           |
 | `confirm`                      | `boolean \| { title?: Text; description?: Text; tone?; confirmLabel?: Text }` | `ConfirmDialog`; con `Tone.destructive` lleva `data-agent-confirm`                                       |
 | `can`                          | `(row?: T) => boolean \| Refusal`                                             | Se combina con `Session.can(id, …)`. Si rechaza, el botón se desactiva y el motivo aparece en un tooltip |
+| `capabilities`                 | `Capability<T>[]`                                                             | Lo que debe cumplir la fila o la app (§3.13), tras el permiso: desactiva con el motivo                   |
 | `run`                          | `(target: ActionTarget<T>, input: I, ctx: CallContext) => Promise<R>`         | La operación                                                                                             |
 | `optimistic`                   | `(row: T, input: I) => T`                                                     | Cada copia en caché (listas, feeds, la ficha) cambia al momento; si falla se revierte y el toast lo dice |
 | `undo`                         | `(target, result, ctx) => Promise<void>`                                      | Botón "Deshacer" en el toast                                                                             |
@@ -1011,16 +1017,35 @@ function defineDraft<V>(options: {
   persist?: DraftPersist | PreferencesStore // por defecto DraftPersist.memory
   ttl?: number
   ask?: () => Promise<boolean>
+  guard?: boolean // pregunta antes de perder cambios, también al navegar dentro de la app
+  flushOn?: readonly FlushOn[] // guarda al momento en estos eventos
 }): Draft<V>
 ```
 
 **Qué da:**
 
 - **Aviso antes de perder cambios** al:
-  - navegar (`RouterAdapter.block`);
+  - navegar (`RouterAdapter.block`): con `guard: true`, `useDraft` pregunta con el `confirm` de `useDialogs` y los textos del catálogo (`unsavedChanges`, `discard`, `keepEditing`), con los adaptadores de TanStack Router, hash, history y Next.js (las navegaciones que pasan por el adaptador; un `<Link>` de Next no pasa por él);
   - cerrar el diálogo (lo que ya hace `FormDialog`);
   - cerrar la pestaña (`beforeunload`).
+  - `guard: false` no pregunta nada; sin `guard`, solo la pestaña (y el router si hay `ask`).
+- **Guardado en serie y sin repetir:** `save(values)` devuelve una promesa; hay un guardado en curso como mucho, y de los pedidos mientras tanto solo el último corre después. Unos valores iguales a los guardados no se guardan otra vez.
+- **`change(values)` y `flush()`:** `change` apunta los últimos valores (el estado pasa a `dirty`) y `flush` los guarda si cambiaron. `ResourceForm` llama a `change` en cada cambio y a `flush` 400 ms después.
+- **`flushOn`:** `FlushOn.back` (`popstate`), `routeChange` (el router cambia de ruta o el formulario se desmonta), `sessionEnd` (la sesión pasa a no tener usuario, como en un cierre de sesión por inactividad) y `pagehide`. `draft.watch({ router, session })` los escucha; `useDraft` lo hace solo.
+- **`status`** en la instantánea: `DraftStatus.idle`, `dirty`, `saving`, `saved` o `error` (con `error`).
 - **Con `DraftPersist.local`,** el borrador se guarda mientras escribes. Al volver aparece la opción de recuperarlo, con la fecha.
+
+```tsx
+<ResourceForm
+  resource={orders}
+  id={7}
+  draft={{
+    guard: true,
+    persist: DraftPersist.local,
+    flushOn: [FlushOn.routeChange, FlushOn.sessionEnd, FlushOn.pagehide],
+  }}
+/>
+```
 
 **Acciones para agentes:** `discard` y `restore`. Sin borrador: `` `restore` isn't available: there is no draft. ``
 
@@ -1058,36 +1083,50 @@ function isEditConflict<T>(value: unknown): value is EditConflict<T>
 
 ```ts
 function defineFlow<V>(options: {
-  key: string
+  id: string
+  schema: StandardSchema<unknown, V> // el del flujo entero
   steps: {
     id: string
-    label: string
-    schema?: StandardSchema
-    when?: (values: Partial<V>) => boolean
-    render?: (ctx) => ReactNode
+    label?: Text // por defecto flows.<flujo>.steps.<paso> del catálogo
+    description?: Text // por defecto flows.<flujo>.descriptions.<paso>
+    fields?: (keyof V)[] // los campos que comprueba el paso, con el esquema del flujo
+    schema?: StandardSchema // o un esquema propio del paso
+    consents?: Consent[] // aceptaciones legales del paso (§3.14)
+    guard?: (values, { signal, session, locale }) => boolean | Refusal | TextRefusal | undefined | Promise<…>
+    skip?: (values: Partial<V>) => boolean
   }[]
-  submit: (values: V, ctx: CallContext) => Promise<unknown>
-  persist?: FlowPersist | PreferencesStore // retomar después
-  review?: boolean // resumen final, como ReviewStep de FormDialog
+  initial?: Partial<V>
+  persist?: DraftPersist | PreferencesStore // por defecto DraftPersist.memory
+  ttl?: number
+  forget?: (keyof V)[] // campos que nunca se guardan con el progreso (una contraseña)
+  guard?: boolean // pregunta antes de salir de un flujo empezado; por defecto true
+  flushOn?: FlushOn[]
+  onComplete: (values: V, ctx: CallContext) => Promise<unknown>
 }): Flow<V>
+
+flow.start({ locale?, labels?, session?, key? }): FlowRun<V>
+flow.stepSchema(step): StandardSchema // el esquema de formulario de un paso: sus campos y sus consentimientos
 ```
+
+`FlowRun<V>` tiene `getSnapshot()`/`subscribe()` (`values`, `step`, `index`, `steps` con su `FlowStepState`, `first`, `last`, `status`, `issues`, `refusal`, `resumed`), `change(values)`, `next()`, `back()`, `goTo(step)`, `complete()`, `resume()`, `restart()` y `guard(router, ask)`. Cada movimiento devuelve `true` o un `FlowRefusal` (`{ allowed: false, reason, kind, issues }`); `flowRefusalError(action, refusal)` lo convierte en el error de un agente.
 
 **Qué da:**
 
-- se valida cada paso al avanzar;
-- los pasos condicionales se activan con `when`;
-- el paso actual queda en la URL con `FlowPersist.url`;
-- un borrador se puede retomar después;
-- un resumen final antes de enviar.
+- cada paso valida solo sus campos (`fieldsSchema` sobre el esquema del flujo) y sus consentimientos;
+- el `guard` de un paso corre después, puede ser asíncrono y rechazar con un motivo del catálogo (`msg("customers.emailTaken")`); uno a la vez, y Atrás lo detiene;
+- `skip` deja fuera un paso según los valores;
+- Atrás y Siguiente conservan todo lo escrito;
+- el progreso se guarda como un borrador (`flow:<id>`, o `flow:<id>:<key>` por persona): una recarga lo retoma y salir de un flujo empezado pregunta;
+- `complete` va al último paso por `next`, comprueba todos los pasos, analiza los valores con el esquema (más los registros de consentimiento) y llama a `onComplete`; su error se lanza y el flujo sigue editable.
 
-Lo pinta `Stepper` dentro de una página (`<FlowPage flow={…} />`) o de un `StepDialog`.
+`useFlow(flow, { key })` hace una ejecución por componente con el idioma, la sesión, el router y los diálogos del `DataLayer`. Lo pinta `ResourceFlow` (§4.11).
 
-**Acciones para agentes:**
+**Acciones para agentes** (en `ResourceFlow`):
 
-- `next`: con errores, lanza `` `next` isn't available: <campos con error>. ``
-- `back`: en el primer paso, lanza `` `back` isn't available: this is the first step. ``
-- `goTo`: a un paso no alcanzado, lanza con el motivo.
-- `submit`.
+- `next`: con errores, `` `next` isn't available: email: Enter a valid email address. ``; si el `guard` rechaza, `` `next` was refused: This email is already registered. ``
+- `back`: en el primer paso, `` `back` isn't available: this is the first step. ``
+- `goTo`: a un paso que no existe o no corresponde, lanza con el motivo; hacia delante pasa por `next` paso a paso.
+- `complete`.
 
 ### 3.7 `defineImport`: importar CSV o Excel
 
@@ -1495,6 +1534,45 @@ function useJobs(jobs, options?: { onSettled?(run, job): void }): readonly JobRu
 - **`defineJob`** describe una tarea larga del servidor: `start` da su id, `status` se sondea con `pollUntil` y da el progreso, `cancel` la para y `result` lee lo que produjo. Los ids en curso se guardan en `sessionStorage`, así que una recarga los sigue. Una acción la lanza desde su `run`: `run: (_target, input, ctx) => exportOrders.start(input, ctx)`.
 - **`NavJobs`** (item `nav-jobs`) pinta las tareas en un popover desde un botón de icono: barra de progreso, Cancelar, Descargar y Descartar, y un toast al terminar. Los agentes cancelan o descartan por su etiqueta, y un paso que no puede (sin `cancel`, una tarea en curso) falla con el motivo.
 
+### 3.14 `defineCapability`: lo que permite el estado, no el rol
+
+```ts
+function defineCapability<S = void>(options: {
+  id: string
+  requires: (subject: S) => boolean // (doctor) => doctor.registration.verified
+  reason: Text // msg("prescriptions.unverified")
+  permission?: RegisteredOperation // la operación de definePermissions que se pregunta antes
+}): Capability<S>
+
+capability.check(subject, { session?, target?, locale?, notAllowed? }): Allowed
+capability.state(subject, options): { enabled: boolean; reason: string | undefined }
+useCapability(capability, subject, target?): { enabled; reason } // con la sesión y el idioma del DataLayer
+```
+
+- Primero el permiso (`permission`, con la sesión), después la capacidad: el primer rechazo gana y su motivo va al tooltip.
+- `defineAction({ capabilities: [invoiceable] })` la pregunta por cada fila del objetivo, después de `can` y de la sesión (sin fila, en una acción sin recurso): el botón se apaga con el motivo y la llamada de un agente lanza `` `customers.issueInvoice` isn't available: Add the customer's tax id to invoice them. ``
+
+### 3.15 `defineConsent`: aceptaciones legales con versión
+
+```ts
+function defineConsent(options: {
+  document: string // "terms"
+  version: string // "2026-11"
+  href: string // dónde se lee
+  required?: boolean // por defecto true
+  title?: Text // por defecto consents.<document> del catálogo
+  field?: string // el campo del formulario; por defecto el documento
+}): Consent
+
+consent.accept(at?): { document, version, acceptedAt } // lo que se envía
+consent.isAccepted(value) // un registro de esta versión
+consent.check(value, { locale?, labels? }): Allowed // consent.required del catálogo si falta
+consent.schema // Standard Schema del campo; su error lleva el código ConsentIssue.required
+withConsents(schema, [terms]) // el esquema de un formulario con sus consentimientos
+```
+
+`ConsentField` (§4.12) lo pinta dentro de un `Form`; un paso de `defineFlow` lo pide con `consents`. El texto es `consent.accept` del catálogo con el nombre del documento dentro de `<link>…</link>`, y `RichText` (de `@eskais/app-sdk/react`) pone el enlace dentro de la frase que escribe cada idioma, sin concatenar.
+
 ---
 
 ## 4. Componentes y hooks
@@ -1512,6 +1590,8 @@ Todos son items del registry y envuelven componentes de Eskais UI. Cualquier pro
 | `NavShell`         | `Shell` (`Topbar`, `Sidebar`, `MobileNav`, paleta)                                             |
 | `NavCommand`       | `CommandDialog` + `Command`                                                                    |
 | `NavBreadcrumb`    | `Breadcrumb`                                                                                   |
+| `ResourceFlow`     | `Form` + `StepFormProgress` + `FormActions` + `ConsentField`                                   |
+| `ConsentField`     | `FormField` + `Checkbox` + `Link`                                                              |
 
 ### 4.1 `ResourcePage`
 
@@ -1809,6 +1889,11 @@ function useSession(): Session | undefined
 function usePermission(operation: RegisteredOperation, target?: { resource?; row? }): true | Refusal
 function usePermissionSession(permissions, payload: SessionPayload | null, locale?: Locale): Session | undefined
 
+function useDraft<V>(options: DraftOptions | undefined): { draft?: Draft<V>; snapshot: DraftSnapshot }
+function useFlow<V>(flow: Flow<V>, options?: { key?: string }): FlowSnapshot<V> & { run: FlowRun<V> }
+function useCapability<S>(capability: Capability<S>, subject: S, target?: PermissionTarget): { enabled; reason }
+function RichText(props: { text: string; tags: Record<string, ReactElement> }): ReactNode // "<link>…</link>" → el elemento
+
 // confirm → true | false (Cancelar y Escape), prompt → texto | null, alert → void. Uno a la vez; NavDialogs los dibuja.
 function useDialogs(): {
   confirm(request: { title; description?; destructive?; confirmLabel?; cancelLabel?; agentConfirm? }): Promise<boolean>
@@ -1854,6 +1939,34 @@ Del ítem `resource-actions`. Es la forma de poner una acción en una ficha, una
 - Avisa del resultado con un toast con Deshacer, redacta el error por su razón y revierte un `optimistic` que falla, diciéndolo (`reverted`).
 
 `ResourceActionAgent` la registra para agentes, y `runActionNow` la lanza desde un menú o la paleta.
+
+### 4.11 `ResourceFlow`
+
+```tsx
+<ResourceFlow
+  flow={newCustomer}
+  label="Nuevo cliente"
+  steps={{ details: <DetailsFields />, billing: <BillingFields /> }} // FormFields por paso
+  completed={<Created />}
+  progressKey={user.id}
+/>
+```
+
+- El progreso es una lista ordenada (`StepFormProgress`) con el paso actual en `aria-current="step"`; el título del paso recibe el foco al avanzar o volver.
+- Siguiente valida el paso con `flow.stepSchema(step)` y corre su `guard`; un rechazo aparece en `FormRootError`. En el último paso, Terminar llama a `onComplete`.
+- Los consentimientos del paso se añaden como `ConsentField`.
+- Un progreso retomado muestra un aviso con la fecha y "Empezar de nuevo" (con `data-agent-confirm`).
+- Agentes: `next`, `back`, `goTo` y `complete` en su grupo; un movimiento que no ocurre falla con el motivo.
+
+### 4.12 `ConsentField`
+
+```tsx
+<Form schema={withConsents(signup, [terms])} onSubmit={create}>
+  <ConsentField consent={terms} showVersion />
+</Form>
+```
+
+Una casilla cuyo valor es el registro `{ document, version, acceptedAt }`; la etiqueta es `consent.accept` con el enlace dentro. Sin marcar y obligatoria, el formulario no se envía y el campo muestra `consent.required`.
 
 ---
 

@@ -93,6 +93,24 @@
   "draft": "{Title} draft",
   "restoreDraft": "Restore",
   "discardDraft": "Discard",
+  "flow": {
+    "progress": "Step {step, number} of {total, number}",
+    "finish": "Finish",
+    "restart": "Start over",
+    "resumed": "You're continuing what you started on {date, date, medium}.",
+    "firstStep": "this is the first step",
+    "lastStep": "this is the last step",
+    "busy": "a step is being checked",
+    "unknownStep": "there is no step {step}",
+    "skippedStep": "the step {step} doesn't apply",
+    "refused": "this step can't go on",
+    "completed": "the flow is already finished"
+  },
+  "consent": {
+    "accept": "I accept the <link>{document}</link>",
+    "required": "Accept the {document} to continue.",
+    "version": "Version {version}"
+  },
   "favorites": "Favorites",
   "recents": "Recent",
   "pin": "Pin {label}",

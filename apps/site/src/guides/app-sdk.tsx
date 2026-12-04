@@ -26,6 +26,7 @@ import { AppSdkAsync } from "./app-sdk/async"
 import { AppSdkBehaviour } from "./app-sdk/behaviour"
 import { AppSdkData } from "./app-sdk/data"
 import { AppSdkFiles } from "./app-sdk/files"
+import { AppSdkForms } from "./app-sdk/forms"
 import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
 
 export default function AppSdk() {
@@ -218,6 +219,7 @@ export default function AppSdk() {
       <AppSdkData />
       <AppSdkAsync />
       <AppSdkFiles />
+      <AppSdkForms />
 
       <H2 id="navigation">Navigation and routes</H2>
       <P>

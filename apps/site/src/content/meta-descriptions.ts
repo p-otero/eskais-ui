@@ -262,6 +262,10 @@ const metaDescriptions: Record<string, string> = {
     "A React card list for an App SDK resource that loads as you scroll, each card from the columns' mobile slots and its status.",
   "resource-form":
     "A React form for an App SDK resource: fields from its Zod schema, server errors on their fields, drafts, dialogs and drawers.",
+  "resource-flow":
+    "A React wizard for an App SDK flow: one step's fields at a time, async guards, skipped steps and progress that resumes.",
+  "resource-consent":
+    "A React consent checkbox for App SDK: the document linked inside the sentence, a versioned record, and no submit unchecked.",
   "resource-detail":
     "A React record page for an App SDK resource: title, status, actions, properties in description lists, tabs and audit dates.",
   "resource-combobox":

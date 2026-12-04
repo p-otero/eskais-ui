@@ -21,7 +21,8 @@
           },
           "status": "Status",
           "createdAt": "Joined",
-          "updatedAt": "Updated"
+          "updatedAt": "Updated",
+          "taxId": "Tax id"
         },
         "values": {
           "status": {
@@ -30,7 +31,8 @@
           }
         },
         "actions": {
-          "block": "Block"
+          "block": "Block",
+          "issueInvoice": "Issue invoice"
         }
       },
       "products": {
@@ -94,7 +96,10 @@
       "alreadyBlocked": "Already blocked.",
       "blockTitle": "Block the customer?",
       "blockDescription": "Blocks the customer",
-      "blocked": "{count, plural, one {Customer blocked} other {# customers blocked}}"
+      "blocked": "{count, plural, one {Customer blocked} other {# customers blocked}}",
+      "emailTaken": "A customer with this email already exists.",
+      "taxIdMissing": "Add the customer's tax id to invoice them.",
+      "invoiceIssued": "Invoice issued"
     },
     "orders": {
       "onlyPending": "Only pending orders can be cancelled.",
@@ -126,6 +131,23 @@
     "products": {
       "simulateEditDescription": "Changes the product on the server behind this tab’s back, as a colleague would.",
       "simulatedEdit": "Changed on the server. Save an edit here to see the conflict."
+    },
+    "flows": {
+      "newCustomer": {
+        "steps": {
+          "details": "Details",
+          "billing": "Billing",
+          "terms": "Terms"
+        },
+        "descriptions": {
+          "details": "Who the customer is and how to reach them.",
+          "billing": "Where they are, and their tax id if they want invoices.",
+          "terms": "What they agree to."
+        }
+      }
+    },
+    "consents": {
+      "terms": "terms of service"
     }
   },
   "app": {
@@ -178,6 +200,18 @@
       "remind": "Send invoice reminder",
       "sending": "Sending the reminder…",
       "delivered": "Reminder delivered"
+    },
+    "newCustomer": {
+      "title": "New customer",
+      "created": "The customer is in.",
+      "toList": "Back to customers",
+      "chooseCountry": "Choose a country",
+      "taxIdHint": "Needed to invoice them; you can add it later."
+    },
+    "terms": {
+      "title": "Terms of service",
+      "version": "Version 2026-11",
+      "body": "These are the example's terms of service. A real app shows its own document here, at the version the consent records."
     }
   }
 }

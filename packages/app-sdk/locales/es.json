@@ -93,6 +93,24 @@
   "draft": "Borrador de {title}",
   "restoreDraft": "Recuperar",
   "discardDraft": "Descartar",
+  "flow": {
+    "progress": "Paso {step, number} de {total, number}",
+    "finish": "Terminar",
+    "restart": "Empezar de nuevo",
+    "resumed": "Sigues con lo que empezaste el {date, date, medium}.",
+    "firstStep": "es el primer paso",
+    "lastStep": "es el último paso",
+    "busy": "se está comprobando un paso",
+    "unknownStep": "no hay ningún paso {step}",
+    "skippedStep": "el paso {step} no corresponde",
+    "refused": "este paso no puede continuar",
+    "completed": "el proceso ya ha terminado"
+  },
+  "consent": {
+    "accept": "Acepto <link>{document}</link>",
+    "required": "Acepta {document} para continuar.",
+    "version": "Versión {version}"
+  },
   "favorites": "Favoritos",
   "recents": "Recientes",
   "pin": "Fijar {label}",

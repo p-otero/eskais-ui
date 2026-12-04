@@ -12141,6 +12141,65 @@
       ]
     },
     {
+      "name": "resource-consent",
+      "type": "registry:ui",
+      "title": "Resource Consent",
+      "description": "A versioned legal acceptance in an Eskais UI Form: a checkbox whose label links the document inside the catalog's sentence, submitting { document, version, acceptedAt } and refusing to submit when a required one is unchecked.",
+      "docs": "`const terms = defineConsent({ document: \"terms\", version: \"2026-11\", href: \"/legal/terms\" })` from `@eskais/app-sdk`, then `<ConsentField consent={terms} />` inside a `Form` whose schema is `withConsents(schema, [terms])` (a `defineFlow` step's `consents` do it, and `ResourceFlow` renders them). The label is the catalog's `consent.accept` with the document's name inside `<link>…</link>`, so each language places the link itself; the name is `title`, or `consents.<document>` in the locale. Unchecked and required, the field shows `consent.required` and the form doesn't submit; checked, it submits `{ document, version, acceptedAt }`. `showVersion` adds the version under the label; the checkbox carries `data-consent` and `data-consent-version`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.2.0"
+      ],
+      "registryDependencies": [
+        "@eskais/form",
+        "@eskais/checkbox",
+        "@eskais/link"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-consent.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-flow",
+      "type": "registry:ui",
+      "title": "Resource Flow",
+      "description": "An App SDK defineFlow wizard: a progress list, one step's fields at a time, Next checking only that step (fields, consents and an async guard whose refusal shows), Back keeping every value, steps skipped by the values, progress that resumes after a reload, a guard before leaving, and agent actions that refuse with the step's reason.",
+      "docs": "`<ResourceFlow flow={signup} label=\"New customer\" steps={{ details: <>{nameField}{emailField}</>, billing: taxIdField }} completed={done} />` renders `defineFlow`'s steps with `FormField`s, adding each step's `consents` as `ConsentField`s. Next validates the step with `flow.stepSchema(step)` and runs its `guard`; a refusal shows in `FormRootError`. The last step's button finishes through `onComplete`. With `persist: DraftPersist.local` a reload resumes where the person was, with a notice and Start over; leaving a flow that has begun asks with the `DataLayer`'s confirm (render `NavDialogs`, which `NavShell` does). `progressKey` keeps one user's progress apart. Agents call `next`, `back`, `goTo` (a step id) and `complete` on its group; a move that can't happen fails with why (`next was refused: This email is already registered.`).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.2.0"
+      ],
+      "registryDependencies": [
+        "@eskais/narrow",
+        "@eskais/utils",
+        "@eskais/action-refusal",
+        "@eskais/form",
+        "@eskais/alert",
+        "@eskais/button",
+        "@eskais/step-dialog",
+        "@eskais/resource-consent"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-flow-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-resource-flow.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-flow.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-actions",
       "type": "registry:ui",
       "title": "Resource Actions",

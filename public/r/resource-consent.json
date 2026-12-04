@@ -1,0 +1,25 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "resource-consent",
+  "title": "Resource Consent",
+  "description": "A versioned legal acceptance in an Eskais UI Form: a checkbox whose label links the document inside the catalog's sentence, submitting { document, version, acceptedAt } and refusing to submit when a required one is unchecked.",
+  "dependencies": [
+    "@ui-sdk/core@0.1.0-beta.12",
+    "@ui-sdk/react@0.1.0-beta.12",
+    "@eskais/app-sdk@0.2.0"
+  ],
+  "registryDependencies": [
+    "@eskais/form",
+    "@eskais/checkbox",
+    "@eskais/link"
+  ],
+  "files": [
+    {
+      "path": "registry/ui/resource-consent.tsx",
+      "content": "\"use client\"\n\nimport { ConsentIssue, type Consent } from \"@eskais/app-sdk\"\nimport { RichText, useDataLayer } from \"@eskais/app-sdk/react\"\nimport type { ComponentProps, ReactNode } from \"react\"\n\nimport { Checkbox, CheckboxIndicator } from \"@/components/ui/checkbox\"\nimport { FormField } from \"@/components/ui/form\"\nimport type { FormIssue } from \"@/components/ui/form-messages\"\nimport { Link } from \"@/components/ui/link\"\n\ntype ConsentCheckboxProps = Omit<ComponentProps<typeof Checkbox>, \"checked\" | \"onCheckedChange\"> & {\n  consent: Consent\n  /** The field's value: this version's record, or nothing. */\n  checked?: unknown\n  onCheckedChange?: (record: unknown) => void\n}\n\n/** A checkbox whose value is a consent's record: checking it records the version and the time. */\nfunction ConsentCheckbox({ consent, checked, onCheckedChange, ...props }: ConsentCheckboxProps) {\n  return (\n    <Checkbox\n      {...props}\n      data-consent={consent.document}\n      data-consent-version={consent.version}\n      checked={consent.isAccepted(checked)}\n      onCheckedChange={(next) => onCheckedChange?.(next === true ? consent.accept() : null)}\n    >\n      <CheckboxIndicator />\n    </Checkbox>\n  )\n}\n\ntype ConsentFieldProps = {\n  consent: Consent\n  /** The form field; the consent's own `field` by default. */\n  name?: string\n  description?: ReactNode\n  /** Says which version is accepted, under the label. */\n  showVersion?: boolean\n  className?: string\n}\n\n/**\n * A versioned legal acceptance inside an Eskais UI `Form`: a checkbox whose label links the document, worded by the\n * catalog's `consent.accept` around a `<link>` (no sentence glued together), that submits\n * `{ document, version, acceptedAt }`. Validate its field with `consent.schema` (a flow step's `consents` do), and a\n * required one refuses to submit unchecked with the catalog's `consent.required`.\n */\nfunction ConsentField({\n  consent,\n  name = consent.field,\n  description,\n  showVersion = false,\n  className,\n}: ConsentFieldProps) {\n  const { labels, i18n } = useDataLayer()\n  const title = consent.title(i18n)\n  const messages = (issue: FormIssue) =>\n    issue.code === ConsentIssue.required ? labels.consent.required(title) : undefined\n  return (\n    <FormField\n      name={name}\n      bind=\"checked\"\n      required={consent.required}\n      messages={messages}\n      className={className}\n      label={<RichText text={labels.consent.accept(title)} tags={{ link: <Link href={consent.href} newTab /> }} />}\n      description={\n        showVersion ? (\n          <>\n            {description}\n            {description === undefined ? null : \" \"}\n            {labels.consent.version(consent.version)}\n          </>\n        ) : (\n          description\n        )\n      }\n    >\n      <ConsentCheckbox consent={consent} />\n    </FormField>\n  )\n}\n\nexport { ConsentCheckbox, ConsentField }\nexport type { ConsentCheckboxProps, ConsentFieldProps }\n",
+      "type": "registry:ui"
+    }
+  ],
+  "docs": "`const terms = defineConsent({ document: \"terms\", version: \"2026-11\", href: \"/legal/terms\" })` from `@eskais/app-sdk`, then `<ConsentField consent={terms} />` inside a `Form` whose schema is `withConsents(schema, [terms])` (a `defineFlow` step's `consents` do it, and `ResourceFlow` renders them). The label is the catalog's `consent.accept` with the document's name inside `<link>…</link>`, so each language places the link itself; the name is `title`, or `consents.<document>` in the locale. Unchecked and required, the field shows `consent.required` and the form doesn't submit; checked, it submits `{ document, version, acceptedAt }`. `showVersion` adds the version under the label; the checkbox carries `data-consent` and `data-consent-version`.",
+  "type": "registry:ui"
+}

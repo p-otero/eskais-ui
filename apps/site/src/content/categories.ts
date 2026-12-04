@@ -160,6 +160,8 @@ const categories = [
       "resource-table",
       "resource-list",
       "resource-form",
+      "resource-flow",
+      "resource-consent",
       "resource-detail",
       "resource-combobox",
       "resource-import",
