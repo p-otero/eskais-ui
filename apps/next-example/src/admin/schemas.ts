@@ -15,6 +15,7 @@ export const customer = z.object({
   name: z.string().min(1).max(120),
   email: z.email(),
   countryId: z.number(),
+  taxId: z.string().max(20).optional(),
   status: z.enum(CustomerStatus),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

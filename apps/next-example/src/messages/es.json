@@ -21,7 +21,8 @@
           },
           "status": "Estado",
           "createdAt": "Alta",
-          "updatedAt": "Modificado"
+          "updatedAt": "Modificado",
+          "taxId": "NIF"
         },
         "values": {
           "status": {
@@ -30,7 +31,8 @@
           }
         },
         "actions": {
-          "block": "Bloquear"
+          "block": "Bloquear",
+          "issueInvoice": "Emitir factura"
         }
       },
       "products": {
@@ -88,7 +90,10 @@
       "alreadyBlocked": "Ya está bloqueado.",
       "blockTitle": "¿Bloquear al cliente?",
       "blockDescription": "Bloquea al cliente",
-      "blocked": "{count, plural, one {Cliente bloqueado} other {# clientes bloqueados}}"
+      "blocked": "{count, plural, one {Cliente bloqueado} other {# clientes bloqueados}}",
+      "emailTaken": "Ya hay un cliente con este correo.",
+      "taxIdMissing": "Añade el NIF del cliente para facturarle.",
+      "invoiceIssued": "Factura emitida"
     },
     "orders": {
       "onlyPending": "Solo se cancelan pedidos pendientes.",
@@ -110,6 +115,23 @@
       "readOnly": "Tu rol solo puede consultar.",
       "adminOnly": "Solo administración.",
       "overLimit": "Los pedidos de más de {limit} los aprueba administración."
+    },
+    "flows": {
+      "newCustomer": {
+        "steps": {
+          "details": "Datos",
+          "billing": "Facturación",
+          "terms": "Condiciones"
+        },
+        "descriptions": {
+          "details": "Quién es el cliente y cómo contactarle.",
+          "billing": "Dónde está, y su NIF si quiere facturas.",
+          "terms": "Lo que acepta."
+        }
+      }
+    },
+    "consents": {
+      "terms": "las condiciones del servicio"
     }
   },
   "app": {
@@ -148,6 +170,18 @@
     "notFound": {
       "title": "No existe",
       "description": "No hay ninguna página en esta dirección."
+    },
+    "newCustomer": {
+      "title": "Nuevo cliente",
+      "created": "El cliente ya está dado de alta.",
+      "toList": "Volver a clientes",
+      "chooseCountry": "Elige un país",
+      "taxIdHint": "Hace falta para facturarle; puedes añadirlo después."
+    },
+    "terms": {
+      "title": "Condiciones del servicio",
+      "version": "Versión 2026-11",
+      "body": "Estas son las condiciones del servicio del ejemplo. Una aplicación real muestra aquí su propio documento, en la versión que registra el consentimiento."
     }
   }
 }

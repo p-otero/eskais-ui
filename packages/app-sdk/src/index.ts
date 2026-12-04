@@ -228,6 +228,7 @@ export {
   type DraftSnapshot,
   type StoredDraft,
 } from "./draft/draft.ts"
+export * from "./forms.ts"
 export { fieldsSchema, formSchemaOf, issueText } from "./resource/form-schema.ts"
 export { schemaFields } from "./resource/resource-schema.ts"
 export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions } from "./export/csv.ts"

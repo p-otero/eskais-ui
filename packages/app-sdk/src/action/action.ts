@@ -13,6 +13,7 @@ import { reasonOf, ServiceFailure, serviceError, toServiceError, type ServiceErr
 import type { AppError, Errors } from "../errors/define-errors.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
 import { mapLimited, type BulkFailure, type BulkResult } from "./bulk.ts"
+import { capabilitiesAllow, type Capability } from "../capability/capability.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { firstRefusal, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
@@ -74,6 +75,11 @@ export type ActionOptions<T, I, R> = {
    * action's id. Typed by the registered permissions' operations.
    */
   requires?: RegisteredOperation
+  /**
+   * What the entity or the app must be for it to run, asked of each row after the permission (of nothing for an
+   * action without a resource): off with the first refusal's reason, and an agent's call refuses with it.
+   */
+  capabilities?: readonly Capability<T>[]
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
   optimistic?: (row: T, input: I) => T
   undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
@@ -332,7 +338,8 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
             : rows.map((row) =>
                 toAllowed(session?.can(asked, resource === undefined ? undefined : { resource, row }), notAllowed),
               )
-        return firstRefusal(...own, ...fromSession)
+        const subjects = rows.length > 0 ? rows : options.resource ? [] : [undefined]
+        return firstRefusal(...own, ...fromSession, capabilitiesAllow(options.capabilities, subjects, locale))
       },
       failureText: (error: ServiceError) => textOf(options.failure, locale, { message: error.message }, error),
     }

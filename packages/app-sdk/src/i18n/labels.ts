@@ -2,6 +2,7 @@ import { ErrorReason } from "../core/constants.ts"
 import type { ControlLabels, DataLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
+import { consentLabelsOf, flowLabelsOf } from "./flow-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -184,6 +185,8 @@ function build(locale: Locale, gender: string): DataLabels {
     draft: (title) => t("draft", { title: lower(title), Title: title, gender }),
     restoreDraft: t("restoreDraft"),
     discardDraft: t("discardDraft"),
+    flow: flowLabelsOf(t),
+    consent: consentLabelsOf(t),
     favorites: t("favorites"),
     recents: t("recents"),
     pin: (label) => t("pin", { label }),

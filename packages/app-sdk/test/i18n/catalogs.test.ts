@@ -114,6 +114,16 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   ],
   "controls.files.remove": [["a.csv"]],
   "controls.files.rejected": [["a.csv"]],
+  "flow.progress": [
+    [1, 3],
+    [2, 1200],
+  ],
+  "flow.resumed": [[date]],
+  "flow.unknownStep": [["billing"]],
+  "flow.skippedStep": [["billing"]],
+  "consent.accept": [["Términos del servicio"]],
+  "consent.required": [["Términos del servicio"]],
+  "consent.version": [["2026-11"]],
 }
 
 const takesLocale = new Set([
@@ -134,6 +144,8 @@ const takesLocale = new Set([
   "retryFailed",
   "controls.filters.selected",
   "controls.combobox.count",
+  "flow.progress",
+  "flow.resumed",
 ])
 
 function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {

@@ -5,6 +5,7 @@ import {
   ColumnKind,
   defineAction,
   defineBulkAction,
+  defineCapability,
   defineResource,
   FilterKind,
   Idempotency,
@@ -16,13 +17,20 @@ import {
   restService,
   RowsMode,
   SortDirection,
+  httpServiceError,
+  ServiceFailure,
   type ActionTarget,
+  type Resource,
 } from "@eskais/app-sdk"
 import { GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+import { z } from "zod"
 
 import { Tone } from "@/lib/tone"
 
+import { guardedEditScreen } from "./guarded-edit"
+import { NewCustomerScreen } from "./new-customer"
 import { Op } from "./permissions"
+import { customerService } from "./services"
 
 import {
   country,
@@ -56,7 +64,7 @@ export const customers = defineResource<Customer>()({
   key: "customers",
   icon: UsersIcon,
   schema: customer,
-  service: restService<Customer, number>("/api/customers", { batch: true }),
+  service: customerService,
   title: (row) => row.name,
   description: (row) => row.email,
   relations: {
@@ -74,11 +82,12 @@ export const customers = defineResource<Customer>()({
     },
     { key: "createdAt", as: ColumnKind.relativeTime, sortable: true },
   ],
-  fields: [{ key: "name" }, { key: "email" }, { key: "country" }, { key: "status" }],
+  fields: [{ key: "name" }, { key: "email" }, { key: "country" }, { key: "taxId" }, { key: "status" }],
   filters: [{ key: "status", as: FilterKind.select }, { key: "country" }],
+  routes: { create: NewCustomerScreen },
   defaultSort: [{ field: "name", direction: SortDirection.asc }],
   audit: { createdAt: "createdAt", updatedAt: "updatedAt" },
-  actions: (): readonly unknown[] => [blockCustomer],
+  actions: (): readonly unknown[] => [blockCustomer, issueInvoice],
   can: (action, row) =>
     action === ResourceAction.remove && row?.status === CustomerStatus.active
       ? { allowed: false, reason: msg("customers.blockFirst") }
@@ -141,11 +150,14 @@ export const orders = defineResource<Order>()({
   ],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
   actions: (): readonly unknown[] => [approveOrder, cancelOrder],
+  routes: { edit: guardedEditScreen((): Resource<Order, number> => orders) },
   // Spec: orders arrive while someone works the list; new ones wait behind "N new rows" instead of moving the table.
   refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
 })
 
 const signal = () => new AbortController().signal
+
+const invoiceSchema = z.object({ number: z.string() })
 
 function customerIds(target: ActionTarget<Customer>) {
   if (target.kind === ActionTargetKind.row) return [target.row.id]
@@ -208,4 +220,30 @@ export const cancelOrder = defineBulkAction<Order>({
   each: (row, _input, context) => orders.service.update(row.id, { status: OrderStatus.cancelled }, context),
   optimistic: (row) => ({ ...row, status: OrderStatus.cancelled }),
   success: msg("orders.cancelled"),
+})
+
+/** Invoicing needs the customer's tax id: the action is off with the reason until it's there, for people and agents. */
+export const invoiceable = defineCapability<Customer>({
+  id: "customers.invoiceable",
+  requires: (row) => (row.taxId ?? "") !== "",
+  reason: msg("customers.taxIdMissing"),
+  permission: Op.write,
+})
+
+export const issueInvoice = defineAction<Customer, void, { number: string }>({
+  id: "customers.issueInvoice",
+  resource: customers,
+  capabilities: [invoiceable],
+  run: async (target, _input, context) => {
+    const response = await fetch("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customerId: customerIds(target)[0] }),
+      signal: context.signal,
+    })
+    const body: unknown = await response.json()
+    if (!response.ok) throw new ServiceFailure(httpServiceError(response.status, body))
+    return invoiceSchema.parse(body)
+  },
+  success: msg("customers.invoiceIssued"),
 })

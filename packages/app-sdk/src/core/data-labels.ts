@@ -1,4 +1,12 @@
 import type { ErrorReason } from "./constants.ts"
+import {
+  consentLabelsEn,
+  consentLabelsEs,
+  flowLabelsEn,
+  flowLabelsEs,
+  type ConsentLabels,
+  type FlowLabels,
+} from "./flow-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -140,6 +148,10 @@ export type DataLabels = {
   draft: (title: string) => string
   restoreDraft: string
   discardDraft: string
+  /** A `defineFlow` wizard: `ResourceFlow` and its agent refusals. */
+  flow: FlowLabels
+  /** A `defineConsent` checkbox: `ConsentField`. */
+  consent: ConsentLabels
   favorites: string
   recents: string
   pin: (label: string) => string
@@ -281,6 +293,8 @@ export const dataLabelsEn: DataLabels = {
   draft: (title) => `${title} draft`,
   restoreDraft: "Restore",
   discardDraft: "Discard",
+  flow: flowLabelsEn,
+  consent: consentLabelsEn,
   favorites: "Favorites",
   recents: "Recent",
   pin: (label) => `Pin ${label}`,
@@ -494,6 +508,8 @@ export const dataLabelsEs: DataLabels = {
   draft: (title) => `Borrador de ${title.toLocaleLowerCase()}`,
   restoreDraft: "Recuperar",
   discardDraft: "Descartar",
+  flow: flowLabelsEs,
+  consent: consentLabelsEs,
   favorites: "Favoritos",
   recents: "Recientes",
   pin: (label) => `Fijar ${label}`,

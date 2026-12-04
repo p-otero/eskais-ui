@@ -23,6 +23,7 @@ import {
   thirdPartyTab,
 } from "./app-sdk-samples"
 import { AppSdkBehaviour } from "./app-sdk/behaviour"
+import { AppSdkForms } from "./app-sdk/forms"
 import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
 
 export default function AppSdk() {
@@ -211,6 +212,8 @@ export default function AppSdk() {
       <Pre code={action} />
 
       <AppSdkBehaviour />
+
+      <AppSdkForms />
 
       <H2 id="navigation">Navigation and routes</H2>
       <P>

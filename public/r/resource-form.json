@@ -62,7 +62,7 @@
     },
     {
       "path": "registry/ui/use-resource-draft.ts",
-      "content": "\"use client\"\n\nimport type { Draft } from \"@eskais/app-sdk\"\nimport { useEffect } from \"react\"\n\nimport { useFormInstance } from \"@/components/ui/form\"\n\nfunction useResourceDraftSync(draft: Draft<Record<string, unknown>> | undefined) {\n  const form = useFormInstance()\n  useEffect(() => {\n    if (!draft) return undefined\n    let timer: ReturnType<typeof setTimeout> | undefined\n    const subscription = form.watch((values) => {\n      draft.setDirty(form.formState.isDirty)\n      if (timer !== undefined) clearTimeout(timer)\n      timer = setTimeout(() => draft.save({ ...values }), 400)\n    })\n    return () => {\n      if (timer !== undefined) clearTimeout(timer)\n      subscription.unsubscribe()\n    }\n  }, [draft, form])\n}\n\nexport { useResourceDraftSync }\n",
+      "content": "\"use client\"\n\nimport type { Draft } from \"@eskais/app-sdk\"\nimport { useEffect } from \"react\"\n\nimport { useFormInstance } from \"@/components/ui/form\"\n\nfunction useResourceDraftSync(draft: Draft<Record<string, unknown>> | undefined) {\n  const form = useFormInstance()\n  useEffect(() => {\n    if (!draft) return undefined\n    let timer: ReturnType<typeof setTimeout> | undefined\n    const subscription = form.watch((values) => {\n      draft.setDirty(form.formState.isDirty)\n      draft.change({ ...values })\n      if (timer !== undefined) clearTimeout(timer)\n      timer = setTimeout(() => void draft.flush(), 400)\n    })\n    return () => {\n      if (timer !== undefined) clearTimeout(timer)\n      subscription.unsubscribe()\n    }\n  }, [draft, form])\n}\n\nexport { useResourceDraftSync }\n",
       "type": "registry:ui"
     },
     {
