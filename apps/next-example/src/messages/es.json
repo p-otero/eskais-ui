@@ -78,6 +78,7 @@
           }
         },
         "actions": {
+          "approve": "Aprobar",
           "cancel": "Cancelar pedido"
         }
       }
@@ -93,13 +94,22 @@
       "onlyPending": "Solo se cancelan pedidos pendientes.",
       "cancelTitle": "¿Cancelar el pedido?",
       "cancelDescription": "Cancela el pedido",
-      "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}"
+      "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}",
+      "approveTitle": "¿Aprobar el pedido?",
+      "approveDescription": "Marca el pedido como pagado, listo para enviar.",
+      "onlyPendingApproval": "Solo se aprueban pedidos pendientes.",
+      "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}"
     },
     "nav": {
       "operations": "Operación",
       "reference": "Datos maestros",
       "system": "Sistema",
       "settings": "Ajustes"
+    },
+    "permissions": {
+      "readOnly": "Tu rol solo puede consultar.",
+      "adminOnly": "Solo administración.",
+      "overLimit": "Los pedidos de más de {limit} los aprueba administración."
     }
   },
   "app": {
@@ -120,13 +130,20 @@
     },
     "close": "Cerrar",
     "language": "Idioma",
-    "permissions": {
-      "adminOnly": "Solo administración.",
-      "readOnly": "Tu rol solo puede consultar."
+    "roles": {
+      "label": "Rol",
+      "admin": "Administración",
+      "manager": "Responsable",
+      "clerk": "Gestor",
+      "viewer": "Consulta"
     },
     "settings": {
       "title": "Ajustes",
-      "description": "Una ruta propia gana al catch-all."
+      "description": "Una ruta propia gana al catch-all.",
+      "forget": "Olvidar este navegador",
+      "forgetTitle": "¿Olvidar los favoritos de este navegador?",
+      "forgetDescription": "Las páginas fijadas, las recientes y los grupos plegados vuelven a como empezaron.",
+      "forgotten": "Este navegador ha olvidado tus favoritos."
     },
     "notFound": {
       "title": "No existe",

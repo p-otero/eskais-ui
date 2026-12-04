@@ -274,6 +274,8 @@ const metaDescriptions: Record<string, string> = {
     "A React breadcrumb from an App SDK navigation manifest, with the record's name in place of its id: Customers › Acme › Edit.",
   "nav-screen":
     "A React screen for the current path from an App SDK manifest: list, new, record or edit, for one Next.js catch-all route.",
+  "nav-dialogs":
+    "Promise-based confirm, alert and prompt dialogs for App SDK apps in React: one at a time, Escape is false, agent-confirmed deletes.",
   "server-combobox":
     "A React combobox searched on the server as you type: debounced, aborted when replaced, paged as you scroll, single or multiple.",
   chart:

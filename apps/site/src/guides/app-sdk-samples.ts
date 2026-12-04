@@ -427,3 +427,113 @@ const bulk = useBulkAction(refundOrders, { selection: view.selection })
 await bulk.run(view.selection.actionTarget(rows)) // the failed rows stay selected
 bulk.failed // [{ row, error: { reason: "validation", code: "card_declined" } }]
 await bulk.retryFailed()`
+
+export const permissionsCode = `// permissions.ts: shared by the server and the browser
+import { definePermissions, msg, ResourceAction } from "@eskais/app-sdk"
+
+export const Op = { read: "read", write: "write", approve: "approve", configure: "configure" } as const
+export const Role = { admin: "admin", manager: "manager", clerk: "clerk", viewer: "viewer" } as const
+type Claims = { userId: string; role: Role }
+
+export const permissions = definePermissions({
+  operations: Op,
+  // which operation each built-in use needs; get, restore and import follow list, remove and create
+  uses: {
+    [ResourceAction.list]: Op.read,
+    [ResourceAction.export]: Op.read,
+    [ResourceAction.create]: Op.write,
+    [ResourceAction.update]: Op.write,
+    [ResourceAction.remove]: Op.write,
+    "settings.read": Op.configure, // a nav item's can
+  },
+  roles: (claims: Claims) => claims.role,
+  rules: {
+    roles: {
+      [Role.admin]: { read: true, write: true, approve: true, configure: true },
+      [Role.manager]: { read: true, write: true, approve: true },
+      [Role.clerk]: { read: true, write: true },
+      [Role.viewer]: { read: true, write: () => ({ allowed: false, reason: msg("permissions.readOnly") }) },
+    },
+    // a resource's rules narrow what the roles grant, per row when given one
+    resources: {
+      orders: {
+        write: (ctx, row?: Order) => row === undefined || row.ownerId === ctx.claims.userId || ctx.roles.includes(Role.admin),
+        approve: (ctx, row?: Order) =>
+          row === undefined || row.total <= 5_000 || ctx.roles.includes(Role.admin) ||
+          { allowed: false, reason: msg("permissions.overLimit") },
+      },
+    },
+  },
+})
+
+// one line types every requires with your operations
+declare module "@eskais/app-sdk" {
+  interface Register {
+    permissions: typeof permissions
+  }
+}`
+
+export const approvalCode = `export const approveOrder = defineAction<Order>({
+  id: "orders.approve",
+  resource: orders,
+  scope: [ActionScope.row, ActionScope.bulk],
+  requires: Op.approve, // the session is asked for "approve", per row; Op.ship wouldn't compile
+  confirm: { title: msg("orders.approveTitle") },
+  can: (o) => (o && o.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true),
+  run: (target, _input, { signal }) => api.approve(idsOf(target), { signal }),
+})
+
+// a column or field the session can't see isn't there: tables, lists, forms, the record page, agents' exports
+columns: [{ key: "number" }, { key: "margin", requires: Op.approve }]
+
+// your own controls ask the same way
+const allowed = usePermission(Op.approve, { resource: orders, row }) // true, or { allowed: false, reason }
+permissions.check(Op.approve, { claims, resource: orders, row }) // anywhere, with the claims`
+
+export const permissionsNext = `// admin/session.ts: the request's user and claims, once per request
+import { nextPermissionSession } from "@eskais/app-sdk/next/server"
+
+export const { getSession, payload } = nextPermissionSession(permissions, async ({ cookies }) => {
+  const user = await verify(cookies.get("session")?.value) // your auth library
+  return user ? { user, claims: { userId: user.id, role: user.role } } : undefined
+})
+
+// app/(admin)/layout.tsx: a server component hands the claims to the browser as JSON
+export default async function AdminLayout({ children }) {
+  const session = await payload()
+  return session ? <AdminProviders payload={session}>{children}</AdminProviders> : children
+}
+
+// admin/providers.tsx: the browser rebuilds the same session from the same rules
+const session = usePermissionSession(permissions, payload, locale)
+<DataLayer session={session} …>`
+
+export const refreshCode = `export const orders = defineResource<Order>()({
+  key: "orders",
+  // reload on focus and every 20 s while the list is shown; new orders wait behind "3 new rows"
+  refresh: { onFocus: true, interval: 20_000, staleTime: 10_000, newRows: NewRows.hold },
+  …
+})
+
+// one list of its own
+<ResourcePage resource={orders} refresh={{ interval: 5_000 }} />
+
+// the hook says the same: rows, newRows and showNewRows()
+const { rows, newRows, showNewRows } = useResourceList(orders)`
+
+export const dialogsCode = `"use client"
+import { useDialogs } from "@eskais/app-sdk/react"
+
+function RefundButton({ order }) {
+  const dialogs = useDialogs()
+  const refund = async () => {
+    const reason = await dialogs.prompt({ title: msg("orders.refundReason"), required: true })
+    if (reason === null) return // Cancel or Escape
+    const sure = await dialogs.confirm({ title: msg("orders.refundTitle"), destructive: true }) // false on Escape
+    if (sure) await api.refund(order.id, reason)
+  }
+  return <Button onClick={refund}>{t("refund")}</Button>
+}
+
+// once under the DataLayer; NavShell already renders it
+<NavDialogs />`

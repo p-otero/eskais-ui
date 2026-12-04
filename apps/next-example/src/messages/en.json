@@ -77,6 +77,7 @@
           }
         },
         "actions": {
+          "approve": "Approve",
           "cancel": "Cancel order"
         }
       }
@@ -92,13 +93,22 @@
       "onlyPending": "Only pending orders can be cancelled.",
       "cancelTitle": "Cancel the order?",
       "cancelDescription": "Cancels the order",
-      "cancelled": "{count, plural, one {Order cancelled} other {# orders cancelled}}"
+      "cancelled": "{count, plural, one {Order cancelled} other {# orders cancelled}}",
+      "approveTitle": "Approve the order?",
+      "approveDescription": "Marks the order as paid, ready to ship.",
+      "onlyPendingApproval": "Only pending orders can be approved.",
+      "approved": "{count, plural, one {Order approved} other {# orders approved}}"
     },
     "nav": {
       "operations": "Operations",
       "reference": "Reference data",
       "system": "System",
       "settings": "Settings"
+    },
+    "permissions": {
+      "readOnly": "Your role can only look.",
+      "adminOnly": "Administrators only.",
+      "overLimit": "Orders over {limit} need an administrator."
     }
   },
   "app": {
@@ -119,13 +129,20 @@
     },
     "close": "Close",
     "language": "Language",
-    "permissions": {
-      "adminOnly": "Administrators only.",
-      "readOnly": "Your role can only look."
+    "roles": {
+      "label": "Role",
+      "admin": "Administrator",
+      "manager": "Manager",
+      "clerk": "Clerk",
+      "viewer": "Viewer"
     },
     "settings": {
       "title": "Settings",
-      "description": "A route of its own wins over the catch-all."
+      "description": "A route of its own wins over the catch-all.",
+      "forget": "Forget this browser",
+      "forgetTitle": "Forget this browser's favourites?",
+      "forgetDescription": "Pinned pages, recent pages and folded groups go back to how they started.",
+      "forgotten": "This browser forgot your favourites."
     },
     "notFound": {
       "title": "Not found",

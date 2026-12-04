@@ -7,6 +7,8 @@ import {
   idempotency,
   reauth,
   customPage,
+  approvalCode,
+  dialogsCode,
   install,
   messagesJson,
   more,
@@ -16,7 +18,10 @@ import {
   nextPage,
   nextProviders,
   nextSessionCode,
+  permissionsCode,
+  permissionsNext,
   plainLocale,
+  refreshCode,
   relations,
   resource,
   screen,
@@ -253,6 +258,63 @@ export default function AppSdk() {
         selected and only they run again.
       </P>
       <Pre code={bulkAction} />
+      <H2 id="permissions">Permissions with your own vocabulary</H2>
+      <P>
+        <Code>definePermissions</Code> takes the operations your app talks about: read and write, or create, edit,
+        delete, export and approve, or anything else, as an <Code>as const</Code> object. <Code>uses</Code> says which
+        operation each built-in use needs, <Code>rules.roles</Code> grant operations by role and{" "}
+        <Code>rules.resources</Code> narrow them for one resource, per row when a rule is a function. A rule may refuse
+        with a reason from the catalog. Its <Code>session</Code> is the <Code>DataLayer</Code>&apos;s, so every block
+        asks it: the New button, edit and delete, row and bulk actions, nav entries, columns and fields with{" "}
+        <Code>requires</Code>, and the routes.
+      </P>
+      <Pre code={permissionsCode} />
+      <P>
+        An action <Code>requires</Code> an operation instead of being asked by its id. With the vocabulary registered,{" "}
+        <Code>requires</Code> accepts only your operations, on actions, columns and fields alike.
+      </P>
+      <Pre code={approvalCode} />
+      <Ul>
+        <li>
+          What isn&apos;t allowed doesn&apos;t show (New, edit, delete, a nav entry, a column or a field) or is off with
+          the reason in its tooltip (a row or bulk action that one row refuses); an agent&apos;s step fails with it.
+        </li>
+        <li>
+          A screen the session can&apos;t open shows the catalog&apos;s <Code>forbiddenPage</Code> instead:{" "}
+          <Code>NavScreen</Code> checks the path&apos;s use (<Code>list</Code>, <Code>create</Code>, <Code>get</Code>,{" "}
+          <Code>update</Code>), and <Code>NavGuard</Code> wraps a page of your own by its nav item. On Next.js,{" "}
+          <Code>navPage</Code> doesn&apos;t read its data either.
+        </li>
+      </Ul>
+      <P>
+        Permissions often come from the server. <Code>nextPermissionSession</Code> reads the claims once per request for
+        pages and route handlers, and its <Code>payload</Code> is plain JSON a server component passes down;{" "}
+        <Code>usePermissionSession</Code> rebuilds the session in the browser from the same rules, so a hidden button
+        and a refused request agree.
+      </P>
+      <Pre code={permissionsNext} />
+
+      <H2 id="refresh">Keeping lists fresh</H2>
+      <P>
+        A resource&apos;s <Code>refresh</Code> says when its lists and records reload on their own: on focus, on
+        reconnect, every so many milliseconds while shown, and how long data stays fresh. A list can change it for
+        itself. When a reload in the background finds rows the table didn&apos;t show, the table doesn&apos;t move:
+        those rows wait behind a &quot;3 new rows&quot; button, worded by the catalog&apos;s <Code>newRows</Code>, and
+        pressing it puts them in. Rows that changed update in place, and the selection and the scroll stay. A reload
+        after a change made in this browser shows every row at once.
+      </P>
+      <Pre code={refreshCode} />
+
+      <H2 id="dialogs">Dialogs</H2>
+      <P>
+        <Code>useDialogs</Code> gives promise-based <Code>confirm</Code>, <Code>alert</Code> and <Code>prompt</Code>,
+        drawn by <Code>NavDialogs</Code> with alert dialog parts in the <Code>DataLayer</Code>&apos;s language.{" "}
+        <Code>confirm</Code> resolves true or false (Cancel and Escape are false), <Code>prompt</Code> the text or{" "}
+        <Code>null</Code>. One shows at a time and the rest wait in order; one opened over another modal stacks on it. A
+        destructive confirm&apos;s button carries <Code>data-agent-confirm</Code>, so an agent shows a person before
+        pressing it. It works in any client component, Next.js included.
+      </P>
+      <Pre code={dialogsCode} />
 
       <H2 id="navigation">Navigation and routes</H2>
       <P>

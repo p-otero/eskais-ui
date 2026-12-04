@@ -22,6 +22,8 @@ import { GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
 
 import { Tone } from "@/lib/tone"
 
+import { Op } from "./permissions"
+
 import {
   country,
   customer,
@@ -138,7 +140,9 @@ export const orders = defineResource<Order>()({
     { key: "lines" },
   ],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
-  actions: (): readonly unknown[] => [cancelOrder],
+  actions: (): readonly unknown[] => [approveOrder, cancelOrder],
+  // Spec: orders arrive while someone works the list; new ones wait behind "N new rows" instead of moving the table.
+  refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
 })
 
 const signal = () => new AbortController().signal
@@ -169,6 +173,25 @@ export const blockCustomer = defineAction<Customer>({
   undo: setStatus(CustomerStatus.active),
   invalidates: [orders],
   success: msg("customers.blocked"),
+})
+
+export const approveOrder = defineAction<Order>({
+  id: "orders.approve",
+  resource: orders,
+  scope: [ActionScope.row, ActionScope.bulk],
+  requires: Op.approve,
+  confirm: { title: msg("orders.approveTitle"), description: msg("orders.approveDescription") },
+  can: (row) =>
+    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPendingApproval") } : true,
+  run: async (target) => {
+    const rows =
+      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
+    await Promise.all(
+      rows.map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, { signal: signal() })),
+    )
+  },
+  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
+  success: msg("orders.approved"),
 })
 
 export const cancelOrder = defineBulkAction<Order>({
