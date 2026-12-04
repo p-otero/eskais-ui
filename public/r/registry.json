@@ -1967,7 +1967,8 @@
         "@eskais/button",
         "@eskais/alert",
         "@eskais/dialog",
-        "@eskais/spinner"
+        "@eskais/spinner",
+        "@eskais/action-refusal"
       ],
       "files": [
         {
