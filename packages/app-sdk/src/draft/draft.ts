@@ -47,13 +47,13 @@ export type DraftSnapshot = {
   error: unknown
 }
 
-type EventSource = Pick<EventTarget, "addEventListener" | "removeEventListener">
+type ListenerTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">
 
 export type DraftSources = {
   router?: RouterAdapter | undefined
   session?: Session | undefined
   /** Default the page's window. */
-  target?: EventSource | undefined
+  target?: ListenerTarget | undefined
 }
 
 export type Draft<V> = {
@@ -90,11 +90,11 @@ function storeOf(persist: DraftOptions["persist"]): PreferencesStore {
   return persist
 }
 
-function browserTarget(): EventSource | undefined {
+function browserTarget(): ListenerTarget | undefined {
   return typeof window === ValueType.undefined ? undefined : window
 }
 
-function listen(target: EventSource | undefined, type: string, listener: (event: Event) => void) {
+function listen(target: ListenerTarget | undefined, type: string, listener: (event: Event) => void) {
   target?.addEventListener(type, listener)
   return () => target?.removeEventListener(type, listener)
 }
