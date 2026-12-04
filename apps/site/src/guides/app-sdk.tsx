@@ -1,145 +1,28 @@
-import { backends, more, relations, session } from "./app-sdk-samples"
-import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
-
-const install = `npm install @eskais/app-sdk @tanstack/react-query zod
-npx shadcn@latest add @eskais/resource-page @eskais/nav-shell @eskais/nav-breadcrumb`
-
-const resource = `import { ColumnKind, defineResource, FilterKind, memoryService, MobileSlot, ResourceAction } from "@eskais/app-sdk"
-import { z } from "zod"
-
-export const CustomerStatus = { active: "active", blocked: "blocked" } as const
-
-const customer = z.object({
-  id: z.number(),
-  name: z.string().min(1).max(120).meta({ title: "Name" }),
-  email: z.email().meta({ title: "Email" }),
-  status: z.enum(CustomerStatus),
-  createdAt: z.iso.datetime(),
-})
-
-export const customers = defineResource<z.infer<typeof customer>>()({
-  key: "customers",
-  label: { one: "Customer", other: "Customers" },
-  schema: customer,
-  service: import.meta.env.DEV ? memoryService(customer, { seed: 7, count: 300 }) : restService("/api/customers"),
-  title: (c) => c.name,
-  columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title },
-    { key: "status", as: ColumnKind.status, tones: { [CustomerStatus.active]: Tone.success, [CustomerStatus.blocked]: Tone.destructive } },
-  ],
-  filters: [{ key: "status", as: FilterKind.select }],
-  can: (action, row) =>
-    action === ResourceAction.remove && row?.status === CustomerStatus.active
-      ? { allowed: false, reason: "Block the customer first." }
-      : true,
-})`
-
-const screen = `import { dataLabelsEn, hashRouter } from "@eskais/app-sdk"
-import { DataLayer } from "@eskais/app-sdk/react"
-import { createDataClient } from "@/components/ui/server-data"
-import { ResourcePage } from "@/components/ui/resource-page"
-
-<DataLayer client={createDataClient()} router={hashRouter()} labels={dataLabelsEn}>
-  <ResourcePage resource={customers} />
-</DataLayer>`
-
-const nav = `import { count, defineNav, localPreferences, navItem, tanstackRouter } from "@eskais/app-sdk"
-import { tanstackRoutes } from "@/components/ui/resource-routes"
-
-export const nav = defineNav({
-  router: tanstackRouter(() => router), // the router is created from nav.routes() below
+import {
+  action,
+  backends,
+  customPage,
+  install,
+  messagesJson,
+  more,
+  nav,
+  nextHandler,
+  nextIntl,
+  nextPage,
+  nextProviders,
+  nextSessionCode,
+  plainLocale,
+  relations,
+  resource,
+  screen,
   session,
-  preferences: localPreferences("backoffice"),
-  routes: tanstackRoutes({ parent: () => rootRoute, client }),
-  items: [
-    { group: "operations", label: "Operations", items: [
-      navItem(customers, { shortcut: "g c" }),
-      navItem(orders, { badge: count(orders, { status: OrderStatus.pending }) }),
-    ] },
-  ],
-})
-
-const routeTree = rootRoute.addChildren([...nav.routes()]) // /customers, /customers/new, /customers/$id, /customers/$id/edit
-const router = createRouter({ routeTree })`
-
-const nextPage = `// app/(admin)/[[...path]]/page.tsx: a server component
-import { dataLabelsEn } from "@eskais/app-sdk"
-import { navPage } from "@eskais/app-sdk/next/server"
-
-import { backend } from "@/admin/backend" // services that call the database on the server
-import { nav } from "@/admin/nav" // defineNav({ items }) with no router: it loads on the server too
-import { AdminScreen } from "@/admin/screen" // "use client": <NavScreen nav={nav} />
-import { getSession } from "@/admin/session"
-
-const page = navPage(nav, {
-  render: () => <AdminScreen />,
-  session: getSession,
-  services: backend,
-  labels: dataLabelsEn,
-})
-
-export default page.Page
-export const generateMetadata = page.generateMetadata`
-
-const nextSessionCode = `// admin/session.ts
-import { createSession } from "@eskais/app-sdk"
-import { nextSession } from "@eskais/app-sdk/next/server"
-
-export const getSession = nextSession(async ({ cookies }) => {
-  const user = await verify(cookies.get("session")?.value) // your auth library
-  return user ? createSession({ user, can: canFor(user.role) }) : undefined
-})`
-
-const nextProviders = `// admin/providers.tsx: app/(admin)/layout.tsx reads the session and renders it with the user
-"use client"
-import { createSession, dataLabelsEn } from "@eskais/app-sdk"
-import { useNextRouter } from "@eskais/app-sdk/next"
-import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
-
-function AdminShell({ children }) {
-  const routed = useRoutedNav(nav) // the manifest over the DataLayer's router
-  return (
-    <NavShell nav={routed} documentTitle={false}>
-      <NavBreadcrumb nav={routed} />
-      {children}
-    </NavShell>
-  )
-}
-
-export function AdminProviders({ user, children }) {
-  const router = useNextRouter()
-  const [client] = useState(() => createDataClient())
-  const session = useMemo(() => createSession({ user, can: canFor(user.role) }), [user])
-  return (
-    <DataLayer client={client} session={session} router={router} labels={dataLabelsEn}>
-      <AdminShell>{children}</AdminShell>
-    </DataLayer>
-  )
-}`
-
-const nextHandler = `// app/api/customers/[[...id]]/route.ts
-import { resourceHandler } from "@eskais/app-sdk/next/server"
-
-export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(customers, {
-  service: backend.customers,
-  session: getSession,
-})
-
-// customers.ts, shared: in the browser the resource calls that route
-service: restService("/api/customers")`
-
-const action = `export const blockCustomer = defineAction<Customer>({
-  id: "customers.block",
-  label: "Block",
-  resource: customers,
-  scope: [ActionScope.row, ActionScope.bulk],
-  confirm: { tone: Tone.destructive, description: "Blocks the customer" },
-  can: (c) => (c?.status === CustomerStatus.blocked ? { allowed: false, reason: "Already blocked." } : true),
-  run: (target, _input, { signal }) => api.block(idsOf(target), { signal }),
-  optimistic: (c) => ({ ...c, status: CustomerStatus.blocked }),
-})
-
-<ResourcePage resource={customers} rowActions={[blockCustomer]} bulkActions={[blockCustomer]} />`
+  shippedJson,
+  strictLocale,
+  thirdPartyAction,
+  thirdPartyResource,
+  thirdPartyTab,
+} from "./app-sdk-samples"
+import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
 
 export default function AppSdk() {
   return (
@@ -172,8 +55,8 @@ export default function AppSdk() {
 
       <H2 id="screen">A screen</H2>
       <P>
-        <Code>DataLayer</Code> gives every block the session, the router, the labels and the query client. There is no
-        default copy in any language: pass <Code>dataLabelsEn</Code>, <Code>dataLabelsEs</Code> or your own.
+        <Code>DataLayer</Code> gives every block the session, the router, the language and the query client. There is no
+        default copy in any language: give it a <Code>locale</Code> (see <A href="#i18n">Languages</A>).
       </P>
       <Pre code={screen} />
       <Ul>
@@ -187,6 +70,52 @@ export default function AppSdk() {
         </li>
         <li>Every list, record and count of a resource refreshes after a change to it.</li>
       </Ul>
+
+      <H2 id="i18n">Languages</H2>
+      <P>
+        The package ships ICU MessageFormat catalogs, <Code>@eskais/app-sdk/locales/en.json</Code> and{" "}
+        <Code>es.json</Code>: every generic text, with plurals and the resource&apos;s grammatical gender. Your own
+        resources need no text in their definitions: their key and field names are the message keys.
+      </P>
+      <Pre code={shippedJson} language="json" title="@eskais/app-sdk/locales/es.json (excerpt)" />
+      <DocTable
+        label="Message keys by convention"
+        head={["Key", "What it names"]}
+        rows={[
+          [<Code key="k">resources.orders.one / other / gender</Code>, "the resource, and which gender branch agrees"],
+          [
+            <Code key="k">resources.orders.fields.placedAt</Code>,
+            "a column, field or filter; a nested object takes its label from label",
+          ],
+          [
+            <Code key="k">resources.orders.values.status.pending</Code>,
+            "an enum value in pills, badges, radios and filters",
+          ],
+          [<Code key="k">resources.orders.actions.cancel</Code>, "the action orders.cancel"],
+          [<Code key="k">resources.orders.tabs.tracking</Code>, "a tab, or a section, of the record page"],
+        ]}
+      />
+      <P>
+        A string in a definition still wins. Any text of a <Code>define…</Code> (a label, a confirmation, a toast, a
+        refusal&apos;s reason, a nav group) can be <Code>msg(&quot;key&quot;)</Code> or a function of <Code>t</Code>,
+        worded at render in the <Code>DataLayer</Code>&apos;s language. Without a translation library, merge your JSON
+        over the shipped one with <Code>defineLocale</Code>:
+      </P>
+      <Pre code={messagesJson} language="json" title="messages/es.json" />
+      <Pre code={plainLocale} />
+      <P>
+        With next-intl, put the shipped catalog under a namespace and yours over it, then hand <Code>fromNextIntl</Code>{" "}
+        the translator, in the browser and on the server (titles from <Code>generateMetadata</Code>).{" "}
+        <Code>fromI18next(i18n)</Code> (with <Code>i18next-icu</Code>) and <Code>fromIntl(intl)</Code> (FormatJS, flat
+        keys from <Code>flattenCatalog</Code>) work the same way; none depends on its library.
+      </P>
+      <Pre code={nextIntl} />
+      <P>
+        <Code>defineLocale.strict</Code> makes a catalog that misses a key a type error, including each field and enum
+        value of the resources you give it. The older <Code>labels</Code> prop with <Code>dataLabelsEn</Code> or{" "}
+        <Code>dataLabelsEs</Code> still works, and is deprecated.
+      </P>
+      <Pre code={strictLocale} />
 
       <H2 id="backends">Backends and sessions</H2>
       <P>
@@ -345,6 +274,35 @@ export default function AppSdk() {
         Saved views and column choices live in the browser, so they load after hydration: the server render and the
         first client render show the same page.
       </P>
+
+      <H2 id="outside-the-pattern">Outside the pattern</H2>
+      <P>
+        The blocks cover the common screens; what they don&apos;t, you add next to them without leaving App SDK. A
+        service that can only read, an API you call from an action, a tab of someone else&apos;s data or a page of your
+        own each take a few lines.
+      </P>
+      <P>
+        A third-party API as a resource: <Code>readOnlyService</Code> takes the reading half of a service. The resource
+        refuses every write with its reason, so its buttons don&apos;t show and an agent learns why.
+      </P>
+      <Pre code={thirdPartyResource} />
+      <P>
+        An action that calls a third party: <Code>run</Code> does the call, and <Code>invalidates</Code> refreshes the
+        other resources it changed, besides its own (a function when they&apos;re defined later).
+      </P>
+      <Pre code={thirdPartyAction} />
+      <P>
+        Another system&apos;s data on the record page: <Code>detail</Code> adds tabs (each on its own path, before the{" "}
+        <Code>hasMany</Code> tabs), sections after the record&apos;s fields and a side column, and keeps the rest.
+      </P>
+      <Pre code={thirdPartyTab} />
+      <P>
+        A page of your own in the navigation is a nav item with a path and your route. To change one screen of a
+        resource, <Code>routes</Code> takes a component for <Code>list</Code>, <Code>create</Code>, <Code>detail</Code>{" "}
+        or <Code>edit</Code>; <Code>NavScreen</Code>, <Code>nav.routes()</Code>, <Code>resourceRoute</Code> and{" "}
+        <Code>navPage</Code> draw it instead.
+      </P>
+      <Pre code={customPage} />
 
       <H2 id="agents">Agents</H2>
       <DocTable
