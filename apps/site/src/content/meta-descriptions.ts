@@ -276,6 +276,8 @@ const metaDescriptions: Record<string, string> = {
     "A React screen for the current path from an App SDK manifest: list, new, record or edit, for one Next.js catch-all route.",
   "nav-dialogs":
     "Promise-based confirm, alert and prompt dialogs for App SDK apps in React: one at a time, Escape is false, agent-confirmed deletes.",
+  "nav-jobs":
+    "Background jobs for App SDK apps in React: progress, cancel and download in a popover, toasts when one ends, resumed after a reload.",
   "server-combobox":
     "A React combobox searched on the server as you type: debounced, aborted when replaced, paged as you scroll, single or multiple.",
   chart:

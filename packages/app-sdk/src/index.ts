@@ -239,6 +239,7 @@ export {
   type ImportCounts,
   type IssueText,
   type RowRange,
+  type WorkLabels,
 } from "./core/data-labels.ts"
 export { isOneOf, isRecord, valuesOf } from "./core/guards.ts"
 export {
@@ -350,3 +351,39 @@ export { appError, firebaseErrors, responseErrors, type ErrorAdapter } from "./e
 export { idempotencyKey } from "./errors/idempotency.ts"
 export { defineBulkAction, type BulkActionOptions } from "./action/action.ts"
 export { failedTarget, isBulkResult, type BulkFailure, type BulkResult } from "./action/bulk.ts"
+export * from "./async/constants.ts"
+export { pollUntil, type PollObserver, type PollOptions, type PollRead } from "./async/poll.ts"
+export {
+  createLease,
+  type Lease,
+  type LeaseContext,
+  type LeaseGrant,
+  type LeaseOptions,
+  type LeaseRunOptions,
+  type LeaseSnapshot,
+} from "./async/lease.ts"
+export { cooldownAt, epochOf, nowOf, subscribeNow, type Cooldown } from "./async/clock.ts"
+export { retryAtOf, retryAtOfResponse } from "./async/retry-after.ts"
+export { sessionPreferences } from "./async/session-preferences.ts"
+export {
+  defineLive,
+  type AnyLive,
+  type Live,
+  type LiveConnection,
+  type LiveConnectOptions,
+  type LiveEvent,
+  type LiveOptions,
+  type LiveSink,
+  type LiveSnapshot,
+} from "./live/live.ts"
+export {
+  defineJob,
+  isFinished,
+  type AnyJob,
+  type Job,
+  type JobOptions,
+  type JobProgress,
+  type JobRun,
+  type JobRunOptions,
+  type JobStatus,
+} from "./jobs/job.ts"

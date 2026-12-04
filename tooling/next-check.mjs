@@ -80,6 +80,16 @@ function apiCalls(page) {
 
 const marker = (page) => page.evaluate(() => window.nextCheckMarker === true)
 
+// Spec: the shell keeps the live order stream (`/api/live/orders`) open, which `networkidle` would wait on for ever;
+// the check reads the pages without it, as a browser whose stream hasn't connected yet.
+const withoutLiveStream = (context) =>
+  context.addInitScript(() => {
+    window.EventSource = class {
+      addEventListener() {}
+      close() {}
+    }
+  })
+
 try {
   const plain = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } })
   const html = await plain.newPage()
@@ -163,6 +173,7 @@ try {
   await english.close()
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  await withoutLiveStream(context)
   const page = await context.newPage()
   watch(page)
   const calls = apiCalls(page)
@@ -269,6 +280,7 @@ try {
   check("the root opens the first page", new URL(page.url()).pathname === "/customers" && root?.ok() === true)
 
   const viewer = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  await withoutLiveStream(viewer)
   await viewer.addCookies([{ name: "backoffice-role", value: "viewer", url: origin }])
   const refused = await viewer.request.patch(`${origin}/api/customers/5`, { data: { name: "x" } })
   const problem = await refused.json()

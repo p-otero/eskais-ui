@@ -1,6 +1,7 @@
 import { ErrorReason, ServiceErrorKind } from "../core/constants.ts"
 import { fieldErrorsOf, httpServiceError, isErrorReason, serviceError, type ServiceError } from "../core/errors.ts"
 import { isNumber, isRecord, isString, isText } from "../core/guards.ts"
+import { retryAtOfResponse } from "../async/retry-after.ts"
 
 /**
  * Turns what a transport threw into a `ServiceError`, or `undefined` when it isn't its shape, so the next adapter (and
@@ -44,7 +45,7 @@ export function appError(
  * read, since it may be read already; throw `await problemDetailError(response)` for its message and field errors.
  */
 export const responseErrors: ErrorAdapter = (raw) =>
-  raw instanceof Response ? httpServiceError(raw.status, undefined, raw.statusText) : undefined
+  raw instanceof Response ? httpServiceError(raw.status, undefined, raw.statusText, raw.headers) : undefined
 
 // Spec: Firebase's FunctionsErrorCode (gRPC canonical codes) and the Auth codes that mean "sign in again".
 const firebaseReasons: Readonly<Record<string, ErrorReason>> = {
@@ -90,10 +91,12 @@ export const firebaseErrors: ErrorAdapter = (raw) => {
   const fields = fieldErrorsOf(details)
   const code = isText(said) && !isErrorReason(said) ? said : undefined
   const status = isRecord(details) && isNumber(details.status) ? details.status : undefined
+  const retryAt = retryAtOfResponse(undefined, details)
   return appError(reason, isText(raw.message) ? raw.message : bare, {
     cause: raw,
     ...(fields ? { fields } : {}),
     ...(code === undefined ? {} : { code }),
     ...(status === undefined ? {} : { status }),
+    ...(retryAt === undefined ? {} : { retryAt }),
   })
 }

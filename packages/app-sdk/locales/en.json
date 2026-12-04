@@ -189,5 +189,27 @@
     "aborted": "Cancelled."
   },
   "bulkResult": "{succeeded} done, {failed} failed",
-  "retryFailed": "Retry failed ({count})"
+  "retryFailed": "Retry failed ({count})",
+  "work": {
+    "pollTimedOut": "It's taking longer than expected. Check again in a moment.",
+    "liveReconnecting": "Live updates are paused. Reconnecting…",
+    "jobs": "Background jobs",
+    "jobsRunning": "Background jobs, {count} running",
+    "noJobs": "No background jobs",
+    "jobStates": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "jobProgress": "{done} of {total}",
+    "cancelJob": "Cancel {label}",
+    "dismissJob": "Dismiss {label}",
+    "download": "Download {label}",
+    "jobDone": "{label} finished",
+    "jobFailed": "{label} failed",
+    "cantCancel": "This job can't be cancelled",
+    "availableIn": "Available again in {seconds} {seconds, plural, one {second} other {seconds}}"
+  }
 }

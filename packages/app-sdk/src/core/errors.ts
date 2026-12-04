@@ -1,3 +1,4 @@
+import { retryAtOfResponse } from "../async/retry-after.ts"
 import { ErrorReason, ServiceErrorKind } from "./constants.ts"
 import { isBoolean, isNumber, isRecord, isString, isText } from "./guards.ts"
 
@@ -15,6 +16,11 @@ export type ServiceError = {
   reason?: ErrorReason
   /** The backend's own stable code (`card_declined`), which `defineErrors({ codes })` words and classifies. */
   code?: string
+  /**
+   * When it may run again, as an epoch in ms: a `Retry-After` header, or a body's or Firebase `details`'
+   * `retryAfter` (seconds). `useCooldown(error.retryAt)` waits for it.
+   */
+  retryAt?: number
 }
 
 const kinds = new Set<string>(Object.values(ServiceErrorKind))
@@ -159,8 +165,9 @@ function messageOfBody(body: unknown): string | undefined {
   return text(body.detail) ?? text(body.message) ?? text(body.title) ?? text(body.error)
 }
 
-export function httpServiceError(status: number, body: unknown, statusText?: string): ServiceError {
+export function httpServiceError(status: number, body: unknown, statusText?: string, headers?: Headers): ServiceError {
   const kind = kindOfStatus(status)
+  const retryAt = retryAtOfResponse(headers, body)
   const fields = fieldErrorsOf(body)
   const message = messageOfBody(body) ?? text(statusText) ?? `Request failed with status ${String(status)}`
   const said = isRecord(body) ? body.reason : undefined
@@ -170,6 +177,7 @@ export function httpServiceError(status: number, body: unknown, statusText?: str
     status,
     ...(reason === undefined ? {} : { reason }),
     ...(code === undefined ? {} : { code }),
+    ...(retryAt === undefined ? {} : { retryAt }),
     ...(fields ? { fields } : {}),
     ...(kind === ServiceErrorKind.conflict && isRecord(body) && "current" in body ? { current: body.current } : {}),
     cause: body,
@@ -184,7 +192,7 @@ export async function problemDetailError(response: Response): Promise<ServiceFai
   } catch {
     body = undefined
   }
-  return new ServiceFailure(httpServiceError(response.status, body, response.statusText))
+  return new ServiceFailure(httpServiceError(response.status, body, response.statusText, response.headers))
 }
 
 function isAbort(error: unknown) {

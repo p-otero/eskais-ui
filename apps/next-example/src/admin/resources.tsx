@@ -22,6 +22,8 @@ import { GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
 
 import { Tone } from "@/lib/tone"
 
+import { exportOrders } from "./jobs"
+import { OrderAside } from "./order-aside"
 import { Op } from "./permissions"
 
 import {
@@ -140,7 +142,8 @@ export const orders = defineResource<Order>()({
     { key: "lines" },
   ],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
-  actions: (): readonly unknown[] => [approveOrder, cancelOrder],
+  actions: (): readonly unknown[] => [approveOrder, cancelOrder, exportSelectedOrders],
+  detail: { aside: (row) => <OrderAside order={row} /> },
   // Spec: orders arrive while someone works the list; new ones wait behind "N new rows" instead of moving the table.
   refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
 })
@@ -208,4 +211,20 @@ export const cancelOrder = defineBulkAction<Order>({
   each: (row, _input, context) => orders.service.update(row.id, { status: OrderStatus.cancelled }, context),
   optimistic: (row) => ({ ...row, status: OrderStatus.cancelled }),
   success: msg("orders.cancelled"),
+})
+
+function orderIds(target: ActionTarget<Order>) {
+  if (target.kind === ActionTargetKind.row) return [target.row.id]
+  if (target.kind === ActionTargetKind.rows) return target.rows.map((row) => row.id)
+  return []
+}
+
+/** Exports the selected orders as a background job, followed in the shell's jobs. */
+export const exportSelectedOrders = defineAction<Order>({
+  id: "orders.export",
+  resource: orders,
+  scope: ActionScope.bulk,
+  requires: Op.read,
+  run: (target, _input, context) => exportOrders.start({ ids: orderIds(target) }, context),
+  success: msg("orders.exportStarted"),
 })

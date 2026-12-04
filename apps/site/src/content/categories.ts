@@ -167,6 +167,7 @@ const categories = [
       "nav-breadcrumb",
       "nav-screen",
       "nav-dialogs",
+      "nav-jobs",
     ],
   },
   {
