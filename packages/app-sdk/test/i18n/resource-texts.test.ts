@@ -143,7 +143,7 @@ describe("a resource in a locale", () => {
     expect(paid.check(ResourceAction.update, row)).toEqual({ allowed: false, reason: "orders.paid" })
     const refund = defineAction<{ id: number; paid: boolean }>({
       id: "orders.refund",
-      can: (order) => (order?.paid === true ? true : { allowed: false, reason: msg("orders.paid") }),
+      can: (refunded) => (refunded?.paid === true ? true : { allowed: false, reason: msg("orders.paid") }),
       run: () => Promise.resolve(),
     })
     expect(refund.in(spanish).check({ kind: ActionTargetKind.row, row: { id: 2, paid: false } })).toEqual({
