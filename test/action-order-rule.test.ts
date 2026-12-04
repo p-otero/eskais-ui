@@ -4,12 +4,12 @@ import { expect, test } from "vitest"
 import { eskaisLinter } from "./helpers/eskais-lint"
 
 const { lint } = eskaisLinter("eskais-action-order-rule-")
-const flagged = (source: string, options?: Record<string, unknown>) =>
-  lint({ "eskais/action-order": options ? ["error", options] : "error" }, source).map(({ line }) => line)
+const flagged = (source: string, options?: Record<string, unknown>) => {
+  const diagnostics = lint({ "eskais/action-order": options ? ["error", options] : "error" }, source)
+  return () => diagnostics().map(({ line }) => line)
+}
 
-test("flags a primary action before the others in a footer or an end-aligned action row", () => {
-  expect(
-    flagged(`export const A = () => (
+const flagsPrimaryAction = flagged(`export const A = () => (
   <DialogFooter>
     <Button>Save</Button>
     <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
@@ -26,13 +26,12 @@ export const C = () => (
     <ConfirmButton variant="destructive">Delete</ConfirmButton>
     <Button variant="outline">Keep</Button>
   </div>
-)`),
-  ).toEqual([3, 9, 15])
+)`)
+test("flags a primary action before the others in a footer or an end-aligned action row", () => {
+  expect(flagsPrimaryAction()).toEqual([3, 9, 15])
 })
 
-test("accepts the primary at the end, ambiguous rows and rows that aren't action rows", () => {
-  expect(
-    flagged(`export const A = () => (
+const acceptsPrimaryAt = flagged(`export const A = () => (
   <DialogFooter>
     <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
     <Button>Save</Button>
@@ -55,12 +54,12 @@ export const D = () => (
     <Button>Save</Button>
     <Button variant="outline">Cancel</Button>
   </div>
-)`),
-  ).toEqual([])
+)`)
+test("accepts the primary at the end, ambiguous rows and rows that aren't action rows", () => {
+  expect(acceptsPrimaryAt()).toEqual([])
 })
 
-test("follows a project's preference: the primary first, or a named component", () => {
-  const source = `export const A = () => (
+const preferenceSource = `export const A = () => (
   <DialogFooter>
     <Button variant="outline">Cancel</Button>
     <SaveButton />
@@ -72,9 +71,16 @@ export const B = () => (
     <Button variant="outline">Cancel</Button>
   </ActionRow>
 )`
-  expect(flagged(source)).toEqual([])
-  expect(flagged(source, { primary: "start", primaryComponents: ["SaveButton"] })).toEqual([4])
-  expect(flagged(source, { footers: ["ActionRow"] })).toEqual([9])
+
+const followsProjectPreference = [
+  flagged(preferenceSource),
+  flagged(preferenceSource, { primary: "start", primaryComponents: ["SaveButton"] }),
+  flagged(preferenceSource, { footers: ["ActionRow"] }),
+] as const
+test("follows a project's preference: the primary first, or a named component", () => {
+  expect(followsProjectPreference[0]()).toEqual([])
+  expect(followsProjectPreference[1]()).toEqual([4])
+  expect(followsProjectPreference[2]()).toEqual([9])
 })
 
 test("FormActions and DialogFooter put the primary at the end, as the rule's default expects", () => {
