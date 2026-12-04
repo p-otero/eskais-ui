@@ -33,6 +33,7 @@ const sidebarDensity = (["default", "compact"] as const).find((density) => densi
 const sidebarGroupGap = params.get("groupGap") ?? undefined
 const sidebarGroupHeaderHeight = params.get("groupHeaderHeight") ?? undefined
 const placement = params.get("sidebarPlacement") === "below-topbar" ? "below-topbar" : "full-height"
+const planInFooter = params.get("footer") === "plan"
 
 const pages: ShellRoute[] = [
   { id: "inbox", label: "Inbox", href: "/inbox", icon: InboxIcon, group: "work", mobile: true, badge: 3 },
@@ -110,14 +111,23 @@ function ShellBlockDemo() {
           />
         }
         sidebarFooter={
-          <AccountMenu
-            placement="sidebar"
-            user={{ name: "Ana Ruiz", email: "ana@acme.example" }}
-            roleLabel="Admin"
-            items={[{ value: "devices", label: "Devices" }]}
-            signOutLabel="Sign out"
-            onSignOut={() => toast("Signed out")}
-          />
+          <>
+            {planInFooter && (
+              <div data-slot="demo-plan" className="flex flex-col gap-inline rounded-surface border p-inset-surface">
+                <span className="text-title-sm">Pro trial</span>
+                <span className="text-body-sm text-muted-foreground">12 days left on your workspace plan</span>
+                <Button size="sm">Upgrade</Button>
+              </div>
+            )}
+            <AccountMenu
+              placement="sidebar"
+              user={{ name: "Ana Ruiz", email: "ana@acme.example" }}
+              roleLabel="Admin"
+              items={[{ value: "devices", label: "Devices" }]}
+              signOutLabel="Sign out"
+              onSignOut={() => toast("Signed out")}
+            />
+          </>
         }
         actions={
           <Button variant="ghost" size="icon" aria-label="Notifications">

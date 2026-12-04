@@ -18,9 +18,13 @@ import { buttonVariants, type ButtonLookProps } from "@/components/ui/button"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { ControlTooltip } from "@/components/ui/tooltip"
 import {
+  DialogLabelsProvider,
   dialogControlsClearance,
   dialogLabels,
+  useDialogLabels,
   useDialogWindow,
+  type DialogButtonsProps,
+  type DialogFrameProps,
   type DialogLabels,
   type DialogWindowProps,
 } from "@/components/ui/dialog-window"
@@ -347,6 +351,7 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogLabelsProvider,
   DialogTitle,
   DialogTrigger,
   backdropClassName,
@@ -355,6 +360,14 @@ export {
   createDialogWindowController,
   dialogContentVariants,
   dialogLabels,
+  useDialogLabels,
   useFocusReturn,
 }
-export type { DialogContentProps, DialogLabels, DialogSize, DialogWindowController }
+export type {
+  DialogButtonsProps,
+  DialogContentProps,
+  DialogFrameProps,
+  DialogLabels,
+  DialogSize,
+  DialogWindowController,
+}

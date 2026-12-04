@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { listShortcuts, useShortcut, type ListedShortcut } from "@/components/ui/shortcuts"
 
@@ -42,7 +43,7 @@ type ShortcutsDialogProps = {
   className?: string
   /** A `ShortcutsDialogTrigger`, the way in without a keyboard. */
   children?: ReactNode
-}
+} & DialogButtonsProps
 
 const noExtra: readonly ListedShortcut[] = []
 
@@ -72,6 +73,9 @@ function ShortcutsDialog({
   extra = noExtra,
   className,
   children,
+  closeButton,
+  maximizable,
+  dialogLabels,
 }: ShortcutsDialogProps) {
   const labels = { ...shortcutsDialogLabels, ...labelOverrides }
   const [ownOpen, setOwnOpen] = useState(defaultOpen)
@@ -104,7 +108,12 @@ function ShortcutsDialog({
     <Dialog open={open} onOpenChange={(next) => setOpen(next)}>
       {children}
       <DialogBackdrop />
-      <DialogContent size="md" className={className} render={<div data-slot="shortcuts-dialog" />}>
+      <DialogContent
+        size="md"
+        className={className}
+        render={<div data-slot="shortcuts-dialog" />}
+        {...frameProps({ closeButton, maximizable, dialogLabels })}
+      >
         <DialogHeader>
           <DialogTitle>{labels.title}</DialogTitle>
           {labels.description !== undefined && <DialogDescription>{labels.description}</DialogDescription>}

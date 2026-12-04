@@ -93,7 +93,11 @@ type SidebarProps = {
   brand?: ReactNode
   /** Below the brand, like a caption or a search. Hidden in the icon rail. */
   header?: ReactNode
-  /** At the bottom, like an `AccountMenu placement="sidebar"`. It stays in the icon rail, clipped to its width. */
+  /**
+   * At the bottom, like an `AccountMenu placement="sidebar"` or a plan. In the icon rail only what carries
+   * `data-sidebar-rail` stays, with what's inside it and the elements around it: the account menu's avatar does.
+   * Give it to an element built for the rail's width, like an icon button; everything else hides there.
+   */
   footer?: ReactNode
   labels?: Partial<SidebarLabels>
   className?: string
@@ -101,6 +105,11 @@ type SidebarProps = {
 }
 
 const surfaceClassName = "group/sidebar flex min-h-0 flex-col gap-group text-foreground"
+
+const railFooterClassName = cn(
+  "flex min-w-0 flex-col gap-items",
+  "group-data-collapsed/sidebar:**:[&:not([data-sidebar-rail],[data-sidebar-rail]_*,:has([data-sidebar-rail]))]:hidden group-data-collapsed/sidebar:not-has-[[data-sidebar-rail]]:hidden",
+)
 
 function exactValue(spacing: SidebarGroupSpacing | undefined) {
   return spacing === undefined || spacing === "default" || spacing === "compact" ? undefined : spacing
@@ -262,7 +271,7 @@ function Sidebar({
         )}
         {body}
         {footer !== undefined && (
-          <div data-slot="sidebar-footer" className="flex min-w-0 flex-col gap-items">
+          <div data-slot="sidebar-footer" className={railFooterClassName}>
             {footer}
           </div>
         )}

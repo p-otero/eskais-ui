@@ -31,6 +31,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 import { FileUpload } from "@/components/ui/file-input"
 import { Progress, ProgressLabel, ProgressTrack, ProgressIndicator } from "@/components/ui/progress"
 import { issueFromSchema, resolveFormMessage } from "@/components/ui/form-messages"
@@ -70,7 +71,7 @@ type ResourceImportProps<T, Id, F> = {
   /** The trigger's content; "Import CSV" by default. */
   trigger?: ReactNode
   onDone?: (summary: ImportSummary) => void
-}
+} & DialogButtonsProps
 
 /**
  * Imports a CSV file into a resource, in four steps: choose the file; pair its columns with fields (by name, label
@@ -78,7 +79,14 @@ type ResourceImportProps<T, Id, F> = {
  * the invalid ones; and save the valid rows in batches, with progress, Stop, and a summary. Agents use "Customers
  * import": `import({ rows })`, refused with how many rows are invalid and the first three.
  */
-function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportProps<T, Id, F>) {
+function ResourceImport<T, Id, F>({
+  importer,
+  trigger,
+  onDone,
+  closeButton,
+  maximizable,
+  dialogLabels,
+}: ResourceImportProps<T, Id, F>) {
   const { labels, session, locale, i18n, resource } = useResourceLayer(importer.resource)
   const client = useQueryClient()
   const other = resource.label(2)
@@ -194,7 +202,11 @@ function ResourceImport<T, Id, F>({ importer, trigger, onDone }: ResourceImportP
           )}
         </DialogTrigger>
         <DialogBackdrop />
-        <DialogContent size="lg" data-slot="resource-import">
+        <DialogContent
+          size="lg"
+          data-slot="resource-import"
+          {...frameProps({ closeButton, maximizable, dialogLabels })}
+        >
           <DialogHeader>
             <DialogTitle>{labels.importTitle(other)}</DialogTitle>
             {preview && stage === ImportStage.preview ? (

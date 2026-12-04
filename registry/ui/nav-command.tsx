@@ -22,6 +22,7 @@ import {
   CommandDialogTrigger,
   createCommandDialogController,
 } from "@/components/ui/command-dialog"
+import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
 import { useText } from "@/components/ui/resource-kit"
 import { ShortcutHint } from "@/components/ui/shortcuts"
@@ -221,7 +222,7 @@ type NavCommandProps<Route> = NavCommandGroupsProps<Route> & {
   shortcut?: string
   title?: string
   placeholder?: string
-}
+} & DialogButtonsProps
 
 /** A ⌘K palette of its own, for an app without `NavShell`: pages, favourites, recents and global actions. */
 function NavCommand<Route>({
@@ -232,6 +233,9 @@ function NavCommand<Route>({
   title,
   placeholder,
   shortcuts = true,
+  closeButton,
+  maximizable,
+  dialogLabels,
 }: NavCommandProps<Route>) {
   const { labels } = useDataLayer()
   const [controller] = useState(createCommandDialogController)
@@ -243,7 +247,7 @@ function NavCommand<Route>({
           {trigger}
           {shortcut === undefined ? null : <CommandDialogShortcut />}
         </CommandDialogTrigger>
-        <CommandDialogContent title={title ?? labels.goTo}>
+        <CommandDialogContent title={title ?? labels.goTo} {...frameProps({ closeButton, maximizable, dialogLabels })}>
           <Command
             onAction={(value) => {
               controller.close()

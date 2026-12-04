@@ -1014,6 +1014,45 @@ async function railWidth(page) {
   return width
 }
 
+async function checkRailFooter(page) {
+  await shellBlock(page, 1100, "light", "&footer=plan")
+  const sidebar = page.getByRole("navigation", { name: "Main" })
+  const plan = page.locator('[data-slot="demo-plan"]')
+  const account = page.getByRole("button", { name: /Ana Ruiz/ })
+  const wideShown = (await plan.isVisible()) && (await account.isVisible())
+  await page.getByRole("main").click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press("ControlOrMeta+b")
+  await page.waitForTimeout(400)
+  const rail = await sidebar.evaluate((nav) => {
+    const box = nav.getBoundingClientRect()
+    const footer = nav.querySelector('[data-slot="sidebar-footer"]')
+    const avatar = footer?.querySelector("[data-sidebar-rail]")?.getBoundingClientRect()
+    return {
+      collapsed: nav.hasAttribute("data-collapsed"),
+      width: Math.round(box.width),
+      footerOverflow: footer ? Math.round(footer.scrollWidth - footer.clientWidth) : -1,
+      avatarInside: avatar !== undefined && avatar.width > 0 && avatar.left >= box.left && avatar.right <= box.right,
+    }
+  })
+  const planHidden = !(await plan.isVisible())
+  const accountShown = await account.isVisible()
+  await shot(page, "sidebar-rail-footer.png")
+  await page.keyboard.press("ControlOrMeta+b")
+  await page.waitForTimeout(400)
+  const restored = (await plan.isVisible()) && (await account.isVisible())
+  check(
+    "Shell 1100px rail: a plain footer card hides, the account menu keeps its avatar inside the rail",
+    wideShown &&
+      rail.collapsed &&
+      planHidden &&
+      accountShown &&
+      rail.avatarInside &&
+      rail.footerOverflow <= 0 &&
+      restored,
+    JSON.stringify({ wideShown, ...rail, planHidden, accountShown, restored }),
+  )
+}
+
 async function checkSidebarDensity(page) {
   let compactItem = 0
   for (const scheme of ["light", "dark"]) {
@@ -1151,6 +1190,7 @@ async function checkShell(page) {
   await checkFill(page, 1440)
   await checkFill(page, 390)
   await checkSidebarDensity(page)
+  await checkRailFooter(page)
 
   await shellBlock(page, 1440, "light", "&router=hash")
   const sidebar = page.getByRole("navigation", { name: "Main" })

@@ -4,6 +4,20 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `dialog`: `DialogLabelsProvider` names the close and maximize buttons of every dialog inside it, for a whole app's language: `<DialogLabelsProvider labels={{ close: "Cerrar", maximize: "Maximizar", restore: "Restaurar", window: "Tamaño del diálogo" }}>`. Dialog, FormDialog, StepDialog, TaskDetailDialog, CommandDialog and the dialogs other items render follow it; a dialog's own `labels` (`dialogLabels`) win, and a provider inside another changes only the names it gives. TaskDetailDialog's X keeps the board's `labels.panel.close`, which its own label sets translate. `useDialogLabels()` returns the names in effect.
+- `shell`: `searchCloseButton`, `searchMaximizable` and `searchDialogLabels` turn the palette's close button off, add its maximize button and name them (NavShell passes them on).
+- `document-workspace`, `nav-command`, `shortcuts-dialog`, `resource-import`: `closeButton`, `maximizable` and `dialogLabels` on `DocumentQuickOpen`, `NavCommand`, `ShortcutsDialog` and `ResourceImport` turn their dialog's buttons off or name them.
+- `command`: `CommandDialogContent maximizable` adds the maximize button the palette leaves out by default.
+- Docs site: the installation guide's "Upgrading" section lists the behaviour changes in 0.2.24: the full-height sidebar, the dialogs' close and maximize buttons and how to turn them off or translate them, and `appearanceScript` for the first paint.
+
+### Changed
+
+- `sidebar`, `shell`, `account-menu`: **in the icon rail, the sidebar footer keeps only what carries `data-sidebar-rail`** (with what's inside it and the elements around it) and hides the rest, so a footer built for the full width, like a plan card, no longer overflows the rail. `AccountMenu placement="sidebar"` marks its trigger, so its avatar stays. To keep a control of your own in the rail, build it for the rail's width and give it `data-sidebar-rail=""`.
+
 ## 0.2.25 (2026-12-04)
 
 ### Added
