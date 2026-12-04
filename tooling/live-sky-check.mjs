@@ -316,11 +316,10 @@ await withShowcaseDemo(
       window.longTasks = []
       new PerformanceObserver((list) => window.longTasks.push(...list.getEntries())).observe({ type: "longtask" })
     })
-    await page.goto(page.url().replace(/\/(\?.*)?$/, "/?demo=live-sky&live=0&background=photo&preset=downpour"))
-    await page.waitForFunction(
-      () => Number(document.querySelector('[data-slot="live-sky-scene"]')?.dataset.staticPaints) >= 2,
-    )
+    await page.goto(page.url().replace(/\/(\?.*)?$/, "/?demo=live-sky&live=0&background=street&preset=downpour"))
+    await page.locator('[data-slot="live-sky-scene"][data-background="street"]').first().waitFor()
     const readingFrom = await page.evaluate(() => performance.now())
+    await page.getByRole("radio", { name: "Photo" }).click()
     await photoShown(page)
     const longestWhileReading = await page.evaluate(
       (from) => Math.max(0, ...window.longTasks.filter((task) => task.startTime >= from).map((task) => task.duration)),
