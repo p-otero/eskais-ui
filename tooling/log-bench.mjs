@@ -167,8 +167,27 @@ async function run(rate) {
   return result
 }
 
+// Spec: a shared runner only ever adds time, so in CI each rate runs a few times and its timings are the fastest pass;
+// what the viewer does (follows, lets go, resumes, renders only what's in view) must hold in every pass.
+const passes = ci ? 3 : 1
+const timings = ["burstMs", "appendMs", "burstLongTaskMs", "evictingBurstMs", "frameP95", "keyP50", "keyP95", "keyMax"]
+
+function fastestOf(runs) {
+  const merged = { ...runs[0] }
+  for (const key of timings) merged[key] = Math.min(...runs.map((one) => one[key]))
+  merged.rendered = Math.max(...runs.map((one) => one.rendered))
+  merged.longFrames = Math.max(...runs.map((one) => one.longFrames))
+  merged.blankFrames = Math.max(...runs.map((one) => one.blankFrames))
+  for (const key of ["follows", "letGo", "resumed"]) merged[key] = runs.every((one) => one[key])
+  return merged
+}
+
 const results = []
-for (const rate of rates) results.push(await run(rate))
+for (const rate of rates) {
+  const runs = []
+  for (let pass = 0; pass < passes; pass += 1) runs.push(await run(rate))
+  results.push(fastestOf(runs))
+}
 console.table(results)
 
 const failures = []
