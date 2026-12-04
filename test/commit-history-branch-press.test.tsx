@@ -62,7 +62,7 @@ function Selectable({ onSelect, workingTree }: { onSelect: (id: string | null) =
 
 describe("a row press with branch set, in the trail view", () => {
   test("a pointer press opens the commit's details", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<CommitHistory aria-label="History" branch="main" commits={commits} now={NOW} />)
     expect(screen.getByRole("region", { name: "History" }).getAttribute("data-branch")).toBe("main")
     await pressWithoutErrors(() => user.click(labelOf(rowNamed(/^Initial commit/))))
@@ -70,7 +70,7 @@ describe("a row press with branch set, in the trail view", () => {
   })
 
   test("Enter opens the commit with onOpenCommit", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onOpenCommit = vi.fn()
     render(<CommitHistory aria-label="History" branch="main" commits={commits} now={NOW} onOpenCommit={onOpenCommit} />)
     rowNamed(/^Bump version/).focus()
@@ -81,7 +81,7 @@ describe("a row press with branch set, in the trail view", () => {
   })
 
   test("with selected and a working tree, a press or Space selects and a second press or Enter opens", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onSelect = vi.fn()
     render(<Selectable onSelect={onSelect} workingTree />)
     await pressWithoutErrors(() => user.click(labelOf(rowNamed(/^Add the feature/))))
@@ -117,7 +117,7 @@ describe("a row press with branch set, in the trail view", () => {
 
 describe("in the branches view, with branch set", () => {
   test("a pill press still focuses its branch, and a row press beside it opens the commit", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onFocusedBranchChange = vi.fn()
     render(
       <CommitHistory

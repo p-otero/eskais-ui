@@ -39,7 +39,7 @@ test("the field label names the thumb and the value part shows the formatted val
 })
 
 test("arrows step, Home and End jump, and each change reports step-key", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<VolumeField onValueChange={onValueChange} />)
   await user.tab()

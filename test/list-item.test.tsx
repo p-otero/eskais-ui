@@ -80,7 +80,7 @@ function Navigation({ onSelect }: { onSelect?: (id: string) => void }) {
 }
 
 test("a list of rows with groups, a selected row and its own actions", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelect = vi.fn()
   const { container } = render(<Navigation onSelect={onSelect} />)
   const proposed = screen.getByRole("list", { name: "Proposed 2" })
@@ -96,7 +96,7 @@ test("a list of rows with groups, a selected row and its own actions", async () 
 })
 
 test("a row's tooltip mounts only once its title is cut off, and its title keeps its element and focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let cutOff = false
   const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => (cutOff ? 40 : 20))
   const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 20)
@@ -196,7 +196,7 @@ test("the name is on the list itself, not on a group around it", () => {
 })
 
 test("a selectable list is a listbox, with arrow keys", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Selectable />)
   const listbox = screen.getByRole("listbox", { name: "Triage queue" })
   expect(listbox.dataset.slot).toBe("list")

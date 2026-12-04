@@ -30,7 +30,7 @@ function Components() {
 }
 
 test("keyName keeps the items' own id and keys rows by the chosen name", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <Form

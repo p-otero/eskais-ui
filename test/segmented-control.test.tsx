@@ -31,7 +31,7 @@ function ViewSwitch({ onValueChange }: { onValueChange?: (value: View | null) =>
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
 test("the field label names the radio group and only the checked item is tabbable", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ViewSwitch />)
   const group = screen.getByRole("radiogroup", { name: "View" })
   expect(group.dataset.orientation).toBe("horizontal")
@@ -45,7 +45,7 @@ test("the field label names the radio group and only the checked item is tabbabl
 })
 
 test("keyboard: arrows check the next item in both directions and skip disabled ones", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<ViewSwitch onValueChange={onValueChange} />)
   await user.tab()
@@ -63,7 +63,7 @@ test("keyboard: arrows check the next item in both directions and skip disabled 
 })
 
 test("a click checks an item and reports why", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<ViewSwitch onValueChange={onValueChange} />)
   await user.click(screen.getByRole("radio", { name: "Table" }))

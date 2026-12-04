@@ -37,7 +37,7 @@ function Tasks({ onReorder, onSelect }: { onReorder?: (ids: string[]) => void; o
 }
 
 test("each row gets a handle named after it; Space and the arrows on it reorder the rows", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onReorder = vi.fn()
   render(<Tasks onReorder={onReorder} />)
   expect(screen.getByRole("list", { name: "Tasks" }).getAttribute("aria-roledescription")).toBe("sortable list")
@@ -57,7 +57,7 @@ test("each row gets a handle named after it; Space and the arrows on it reorder 
 })
 
 test("the row's own button still selects it, and rows keep their single tab stop", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelect = vi.fn()
   render(<Tasks onSelect={onSelect} />)
   await user.click(screen.getByRole("button", { name: "Review the draft" }))
@@ -69,7 +69,7 @@ test("the row's own button still selects it, and rows keep their single tab stop
 })
 
 test("checked rows move together", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onReorder = vi.fn()
   render(<Tasks onReorder={onReorder} />)
   await user.click(screen.getByRole("checkbox", { name: "Select Write the brief" }))

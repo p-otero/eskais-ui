@@ -105,7 +105,7 @@ test("a toast's type maps onto the shared tones", async () => {
   expect(toastTone("error")).toBe("destructive")
   expect(toastTone("default")).toBe("neutral")
   expect(toastTone("loading")).toBe("neutral")
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Toasts />)
   await user.click(screen.getByRole("button", { name: "Fail" }))
   const item = within(screen.getByRole("region", { name: "Notifications" })).getByRole("listitem")

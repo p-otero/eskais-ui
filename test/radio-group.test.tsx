@@ -45,7 +45,7 @@ test("the field label names the group and each label names its radio", () => {
 })
 
 test("arrows check the next radio and a label press checks its radio, each with its reason", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<PlanField onValueChange={onValueChange} />)
   await user.tab()

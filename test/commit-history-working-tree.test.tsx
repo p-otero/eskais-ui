@@ -63,7 +63,7 @@ test("its label and counts take overrides", () => {
 })
 
 test("it shares roving focus and selection with the commits", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelect = vi.fn()
   render(<Dirty onSelect={onSelect} />)
   await user.tab()

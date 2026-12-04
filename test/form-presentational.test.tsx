@@ -33,7 +33,7 @@ function Gauges({ uploaded }: { uploaded: number | null }) {
 }
 
 test("a Label names a slider and a switch by htmlFor, and a press on it reaches the switch", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <>
       <Label htmlFor="volume">Volume</Label>

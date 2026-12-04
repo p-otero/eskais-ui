@@ -96,7 +96,7 @@ test("the actions still follow configured: an expired key keeps Replace and Dele
 })
 
 test("a row shows its description, its chips and its own actions before Replace and Delete", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Secrets />)
   const openai = row("OpenAI key")
   expect(within(openai).getByText("Summaries and search")).toBeTruthy()
@@ -167,7 +167,7 @@ function Chooser() {
 }
 
 test("a chooser shows each status and still selects; agents read statuses and the selection together", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Chooser />)
   expect(pillOf("AWS key")?.textContent).toBe("Expired")
   expect(screen.queryByRole("button")).toBeNull()

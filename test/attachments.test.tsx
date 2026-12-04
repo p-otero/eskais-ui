@@ -80,7 +80,7 @@ test("renders image thumbnails in both schemes and file chips with type and size
 })
 
 test("clicking an image opens the lightbox at it, and focus returns to that thumbnail", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpen = vi.fn()
   render(<AttachmentStrip aria-label="Attachments" attachments={files} onOpen={onOpen} />)
   const thumb = screen.getByRole("button", { name: "Open receipt.png" })
@@ -95,7 +95,7 @@ test("clicking an image opens the lightbox at it, and focus returns to that thum
 })
 
 test("a cancelled open keeps the link from following", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let defaultPrevented: boolean | undefined
   render(
     <AttachmentStrip
@@ -115,7 +115,7 @@ test("a cancelled open keeps the link from following", async () => {
 })
 
 test("max shows a +N button that reveals the rest and focuses the first one", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AttachmentStrip aria-label="Attachments" attachments={files} max={2} size="sm" />)
   expect(screen.queryByRole("link", { name: /build-log/ })).toBeNull()
   const more = screen.getByRole("button", { name: "Show 2 more attachments" })

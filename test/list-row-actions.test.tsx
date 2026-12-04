@@ -109,7 +109,7 @@ test("rows with actions form a grid: a row is a primary cell and one cell per ac
 })
 
 test("the grid is one tab stop; Left and Right reach a row's actions, Up and Down keep the column", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <>
       <button type="button">Before</button>
@@ -144,7 +144,7 @@ test("the grid is one tab stop; Left and Right reach a row's actions, Up and Dow
 })
 
 test("Enter on an action runs it without selecting the row; arrows in the primary column select", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log: Log[] = []
   const onValueChange = vi.fn()
   render(<Envs log={log} selectable onValueChange={onValueChange} />)
@@ -170,7 +170,7 @@ test("Enter on an action runs it without selecting the row; arrows in the primar
 })
 
 test("a press on an action runs it without selecting the row; a press on the row selects it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log: Log[] = []
   const onValueChange = vi.fn()
   render(<Envs log={log} selectable onValueChange={onValueChange} />)
@@ -184,7 +184,7 @@ test("a press on an action runs it without selecting the row; a press on the row
 })
 
 test("a disabled action stays focusable, says why, and doesn't run", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log: Log[] = []
   render(<Envs log={log} />)
   const start = within(rowOf("API staging")).getByRole("button", { name: "Start" })
@@ -241,7 +241,7 @@ test("an agent's action on a row that can't take it fails with why, and nothing 
 })
 
 test("in a MasterDetail, an action on another row doesn't change the detail", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log: Log[] = []
   const byId = new Map(envs.map((env) => [env.id, env]))
   render(

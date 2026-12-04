@@ -55,7 +55,7 @@ function chips() {
 }
 
 async function typeAtEnd(text: string) {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const editor = screen.getByRole("textbox", { name: "Labels" })
   await user.click(editor)
   act(() => {
@@ -210,7 +210,7 @@ test("without tokenType it holds UI SDK's text and tokens, from a readonly value
 test("inside FormField it binds string[] values, shows the schema's error and floats its label", async () => {
   const schema = z.object({ labels: z.array(z.string()).min(1) })
   const onSubmit = vi.fn()
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Form schema={schema} defaultValues={{ labels: [] }} onSubmit={onSubmit} label="Issue">
       <FormField name="labels" label="Labels" labelPlacement="in">

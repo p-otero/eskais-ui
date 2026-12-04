@@ -50,7 +50,7 @@ function SiteNav({ onValueChange }: { onValueChange?: (value: string | null) => 
 }
 
 test("is a named navigation whose triggers disclose panels of links", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<SiteNav />)
   expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy()
   expect(screen.getByRole("link", { name: "Docs" }).getAttribute("aria-current")).toBe("page")
@@ -63,7 +63,7 @@ test("is a named navigation whose triggers disclose panels of links", async () =
 })
 
 test("keyboard: Enter opens, arrows move between triggers, Escape closes and returns focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<SiteNav onValueChange={onValueChange} />)
   const agents = screen.getByRole("button", { name: "Agents" })
@@ -80,7 +80,7 @@ test("keyboard: Enter opens, arrows move between triggers, Escape closes and ret
 })
 
 test("has no axe violations closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<SiteNav />)
   expect(await axeViolations(container)).toEqual([])
   await user.click(screen.getByRole("button", { name: "Boards" }))

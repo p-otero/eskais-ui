@@ -73,7 +73,7 @@ afterEach(() => {
 
 describe("FilterField", () => {
   test("multiple options are checkboxes named by the field", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onChange = vi.fn()
     render(<Editor field={schema.status} onChange={onChange} />)
     expect(screen.getByRole("group", { name: "Status" })).toBeTruthy()
@@ -86,7 +86,7 @@ describe("FilterField", () => {
   })
 
   test("a single option and a boolean are selects with Any", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onChange = vi.fn()
     render(
       <>
@@ -103,7 +103,7 @@ describe("FilterField", () => {
   })
 
   test("a number takes a comparison; between takes two numbers", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onChange = vi.fn()
     render(<Editor field={schema.points} onChange={onChange} />)
     expect(screen.getByText("Value").tagName).toBe("LABEL")
@@ -123,7 +123,7 @@ describe("FilterField", () => {
   })
 
   test("a date range has a From and a To", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onChange = vi.fn()
     render(<Editor field={schema.created} onChange={onChange} />)
     const group = screen.getByRole("group", { name: "Created" })
@@ -150,7 +150,7 @@ function chipNames(toolbar: HTMLElement) {
 
 describe("FilterChips", () => {
   test("one chip per active filter; a pick applies at once; remove returns focus to Add filter", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(
       <Scope filter={{ status: ["open", "blocked"], q: "login" }}>
         <FilterChips />
@@ -175,7 +175,7 @@ describe("FilterChips", () => {
   })
 
   test("Add filter opens the field's editor; leaving it empty adds nothing; reset clears the chips", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(
       <Scope>
         <FilterChips />
@@ -202,7 +202,7 @@ describe("FilterChips", () => {
   })
 
   test("a chip keeps the place it was added in, not the schema's order, when set and when edited", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(
       <Scope filter={{ points: { op: "gte", value: 3 } }}>
         <FilterChips />
@@ -253,7 +253,7 @@ describe("FilterChips", () => {
 
 describe("FilterPanel", () => {
   test("a side panel on wide screens: the draft applies on Apply, Reset clears its fields", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const { container } = render(<Panel />)
     await user.click(screen.getByRole("button", { name: /Filters/ }))
     const panel = screen.getByRole("complementary", { name: "Filters" })
@@ -273,7 +273,7 @@ describe("FilterPanel", () => {
       addEventListener: () => {},
       removeEventListener: () => {},
     }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<Panel />)
     await user.click(screen.getByRole("button", { name: /Filters/ }))
     const sheet = await screen.findByRole("dialog", { name: "Filters" })
@@ -318,7 +318,7 @@ describe("ServerDataTable filter UIs", () => {
   })
 
   test("panel: a trigger with the count, the panel beside the table", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderTable("panel")
     await user.click(screen.getByRole("button", { name: "Filters" }))
     const panel = screen.getByRole("complementary", { name: "Filters" })

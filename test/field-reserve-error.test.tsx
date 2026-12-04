@@ -28,7 +28,7 @@ test("reserveError marks the Field, whose empty line holds only while no FieldEr
 })
 
 test("FormField passes reserveError to its Field, and the error replaces the reserved line", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Form schema={z.object({ name: z.string().min(1, "Required") })} defaultValues={{ name: "" }} onSubmit={() => {}}>
       <FormField name="name" label="Name" reserveError>

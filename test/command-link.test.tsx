@@ -54,7 +54,7 @@ test("an href renders the command as a link with the item's slot; plain items st
 })
 
 test("Enter on a highlighted link follows its hash route without running onAction", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onAction = vi.fn()
   render(<Palette onAction={onAction} />)
   await user.click(screen.getByRole("combobox", { name: "Find a page" }))
@@ -64,7 +64,7 @@ test("Enter on a highlighted link follows its hash route without running onActio
 })
 
 test("onFollow takes over Enter, a click, a mouse press and the shortcut, once each", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onFollow = vi.fn()
   const onAction = vi.fn()
   render(<Palette onAction={onAction} onFollow={onFollow} />)
@@ -114,7 +114,7 @@ test("fast={false} follows on the click, not the press", () => {
 })
 
 test("an onSelect that prevents the default keeps the link from following", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onFollow = vi.fn()
   render(
     <Command aria-label="Go to">
@@ -181,7 +181,7 @@ test("data-no-fast-link on an ancestor leaves the press to the click", () => {
 })
 
 test("a modified click on a link stays native and runs neither onFollow nor onAction", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onAction = vi.fn()
   const onFollow = vi.fn()
   render(<Palette onAction={onAction} onFollow={onFollow} />)

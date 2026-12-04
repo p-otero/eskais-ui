@@ -56,12 +56,12 @@ describe("relations in the blocks", () => {
       "countries.getMany": 1,
       "tags.getMany": 1,
     })
-    await userEvent.setup().click(link)
+    await userEvent.setup({ delay: null }).click(link)
     expect(store.router.location().pathname).toBe("/customers/1")
   })
 
   test("a customer's orders are a tab on a real path, and New starts with the customer", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const store = shop({ path: "/customers/2" })
     render(
       <Layer router={store.router} session={store.session}>
@@ -95,7 +95,7 @@ describe("relations in the blocks", () => {
   })
 
   test("an order's form edits its lines inline and its address, and saves them with it", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const store = shop({ path: "/orders/1/edit" })
     render(
       <Layer router={store.router} session={store.session}>
@@ -125,7 +125,7 @@ describe("relations in the blocks", () => {
   })
 
   test("a line that doesn't pass its schema stops the save with the error on its cell", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const store = shop({ path: "/orders/1/edit" })
     render(
       <Layer router={store.router} session={store.session}>
@@ -185,7 +185,7 @@ describe("relations in the blocks", () => {
   })
 
   test("changing a customer updates the orders that show it", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const store = shop()
     function Rename() {
       const mutations = useResourceMutations(store.customers)

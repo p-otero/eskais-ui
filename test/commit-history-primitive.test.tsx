@@ -97,7 +97,7 @@ test("no axe violations, collapsed, expanded and with details open", async () =>
 })
 
 test("Enter and Space on the copy button stay in the details", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.resolve() } })
   render(<CommitHistory aria-label="History" commits={commits} now={0} defaultDetails={["c1"]} />)
   const row = screen.getByRole("treeitem", { name: /^Start/ })

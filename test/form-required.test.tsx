@@ -84,7 +84,7 @@ test("required={false} drops the marker; requiredLabel adds words for screen rea
 const typed = createForm<typeof schema>()
 
 test("createForm types FormField names against the schema", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <typed.Form schema={schema} defaultValues={defaults} onSubmit={onSubmit} label="Profile">

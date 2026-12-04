@@ -89,7 +89,7 @@ test("an empty value shows a dash and reads the overridable empty label", () => 
 
 test("copyable details copy their text, announce it, and are named by their term", async () => {
   // Workaround: user-event's setup() installs a clipboard of its own, so stub it after.
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const writeText = stubClipboard()
   render(<Details />)
   const group = screen.getByRole("group", { name: "Commit" })
@@ -101,7 +101,7 @@ test("copyable details copy their text, announce it, and are named by their term
 
 test("copyValue copies something other than what shows", async () => {
   // Workaround: user-event's setup() installs a clipboard of its own, so stub it after.
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const writeText = stubClipboard()
   render(
     <DescriptionList>

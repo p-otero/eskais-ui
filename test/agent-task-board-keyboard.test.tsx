@@ -23,7 +23,7 @@ const focusedTask = () =>
   document.activeElement?.closest("[data-item-id]")?.getAttribute("data-item-id")
 
 test("the table's task buttons are one tab stop that j/k move through, and Enter opens the task", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   const onSelect = vi.fn()
   renderBoard({ defaultView: "table", onSelectTask: onSelect })
   const buttons = [...document.querySelectorAll<HTMLElement>("[data-task-select]")]
@@ -42,7 +42,7 @@ test("the table's task buttons are one tab stop that j/k move through, and Enter
 })
 
 test("the backlog's rows move with j/k across its groups", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   renderBoard({ tasks: generateTasks(40, 30), defaultView: "backlog" })
   const rows = [...document.querySelectorAll<HTMLElement>('[data-slot="list-item-title"]')].flatMap((title) => {
     const button = title.closest("button")
@@ -61,7 +61,7 @@ const columnCards = () =>
     .filter((cards) => cards.length > 0)
 
 test("the board's cards are one tab stop: ←/→ cross columns keeping the row, ↑/↓ and j/k stay in a column", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   const onSelect = vi.fn()
   renderBoard({ tasks: generateTasks(40, 7), onSelectTask: onSelect })
   const columns = columnCards()
@@ -94,7 +94,7 @@ const owned = (card: Element | null | undefined) =>
   )
 
 test("only the card holding the stop keeps its own controls in the tab order", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   renderBoard({ tasks: generateTasks(40, 7), onSelectTask: vi.fn() })
   const articles = [...document.querySelectorAll('[data-slot="task-card"]')]
   const withControls = articles.filter((article) => owned(article).length > 0)

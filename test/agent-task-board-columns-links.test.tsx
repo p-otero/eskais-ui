@@ -55,7 +55,7 @@ test("columns carry their tone by default; columnTones overrides it and the card
 })
 
 test("the collapse toggle ends the column header, names its column and shows a tooltip; an agent collapses by name", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onColumnsChange = vi.fn()
   render(<AgentTaskBoard {...snapshotBoard} labels={agentTaskBoardLabelsEs} onColumnsChange={onColumnsChange} />)
   await tick()
@@ -78,7 +78,7 @@ test("the collapse toggle ends the column header, names its column and shows a t
 })
 
 test("a thread opens from an 'Open thread' button that keeps its id in a tooltip, never as its text", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenThread = vi.fn()
   render(<AgentTaskBoard {...snapshotBoard} defaultSelectedTaskId="T-014" onOpenThread={onOpenThread} />)
   await tick()
@@ -92,7 +92,7 @@ test("a thread opens from an 'Open thread' button that keeps its id in a tooltip
 })
 
 test("links list in the detail with their state, the card gets a pull request link, and renderLink replaces them", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenLink = vi.fn()
   const { unmount } = render(
     <AgentTaskBoard {...snapshotBoard} defaultSelectedTaskId="T-014" onOpenLink={onOpenLink} />,
@@ -176,7 +176,7 @@ test("an agent opens a task's link by label or href; the action refuses unknown 
 })
 
 test("the detail dialog is xl and splits into a main and a side column; acceptance evidence is a disclosure", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AgentTaskBoard {...snapshotBoard} defaultSelectedTaskId="T-014" />)
   await tick()
   const dialog = screen.getByRole("dialog", { name: "T-014 Index the docs for search" })

@@ -69,7 +69,7 @@ function Chat({
 }
 
 test("Send becomes Stop in the same element, keeps focus, and Escape doesn't stop", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onStop = vi.fn()
   render(<Chat onStop={onStop} />)
   await user.type(field(), "Hello")
@@ -90,7 +90,7 @@ test("Send becomes Stop in the same element, keeps focus, and Escape doesn't sto
 })
 
 test("pressing Stop never submits the draft typed meanwhile", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSend = vi.fn()
   render(<Chat onSend={onSend} onStop={() => undefined} />)
   await user.type(field(), "First{Enter}")
@@ -103,7 +103,7 @@ test("pressing Stop never submits the draft typed meanwhile", async () => {
 })
 
 test("while busy, typing works and Enter doesn't send or queue", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSend = vi.fn()
   render(<Chat onSend={onSend} initial="streaming" />)
   await user.type(field(), "Next one{Enter}")
@@ -113,7 +113,7 @@ test("while busy, typing works and Enter doesn't send or queue", async () => {
 })
 
 test("a rejected send keeps the text and shows the error, announced", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Chat onSend={() => Promise.reject(new Error("offline"))} />)
   await user.type(field(), "Keep me{Enter}")
   await flush()
@@ -124,7 +124,7 @@ test("a rejected send keeps the text and shows the error, announced", async () =
 })
 
 test("a send that throws at once keeps the text and isn't left pending", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <ConversationComposer
       onSend={() => {
@@ -139,7 +139,7 @@ test("a send that throws at once keeps the text and isn't left pending", async (
 })
 
 test("text typed while a send is pending stays once it lands", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let resolve: () => void = noop
   render(<ConversationComposer onSend={() => new Promise<void>((done) => (resolve = done))} />)
   await user.type(field(), "First{Enter}")
@@ -150,7 +150,7 @@ test("text typed while a send is pending stays once it lands", async () => {
 })
 
 test("Cmd/Ctrl+Enter always sends; IME composition never does", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSend = vi.fn()
   render(<ConversationComposer onSend={onSend} submitShortcut="mod+enter" />)
   await user.type(field(), "Line{Enter}two")
@@ -175,7 +175,7 @@ function stubTouch({ keyboardOpen }: { keyboardOpen: boolean }) {
 }
 
 test('submitShortcut="auto": Enter starts a line on a touch keyboard and sends from a hardware one', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSend = vi.fn()
   render(<ConversationComposer onSend={onSend} submitShortcut="auto" />)
   stubTouch({ keyboardOpen: true })
@@ -206,7 +206,7 @@ function Drafts() {
 }
 
 test("a controlled draft survives unmounting, and text set without an input event is reported on pagehide", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Drafts />)
   expect(field().value).toBe("Saved draft")
   await user.type(field(), "!")
@@ -245,7 +245,7 @@ test("an agent can stop a reply but not send while one is on its way", async () 
 })
 
 test("message status: interrupted keeps its text, retry stays busy until it settles and can't run twice", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let finish: () => void = noop
   const onRetry = vi.fn(() => new Promise<void>((done) => (finish = done)))
   function Message() {
@@ -295,7 +295,7 @@ test("streaming stays an alias of status streaming", () => {
 })
 
 test("activity: announces its start and its end once, keeps one row, opens its details", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { rerender, container } = render(
     <ConversationActivity kind="tool" state="running" title="Search the docs" startedAt={Date.now()}>
       <pre>query: tokens</pre>

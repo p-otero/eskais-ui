@@ -74,7 +74,7 @@ test("a sidebar is a named navigation landmark with groups and a current item", 
 })
 
 test("the toggle collapses it to a rail of items named by tooltips, and expands it again", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCollapsedChange = vi.fn()
   const { container } = render(<Main onCollapsedChange={onCollapsedChange} />)
   await settle()
@@ -109,7 +109,7 @@ test("a controlled sidebar follows the app, and collapsible={false} has no toggl
 
 test("on a narrow screen it opens in a drawer that closes when a link is followed", async () => {
   mockNarrow(true)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { baseElement } = render(<Main labels={{ open: "Open menu" }} />)
   await settle()
   expect(screen.queryByRole("navigation")).toBeNull()
@@ -137,7 +137,7 @@ test("density gives the sidebar its own data-density, and follows the page when 
 
 test("on a narrow screen the drawer takes the sidebar's density, title and close button included", async () => {
   mockNarrow(true)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Main density="compact" />)
   await settle()
   await user.click(screen.getByRole("button", { name: "Open navigation" }))
@@ -215,7 +215,7 @@ test("the body scrolls in a ScrollArea named by the sidebar", async () => {
 })
 
 test("a collapsible group folds its items under a button named by its label", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Docs />)
   await settle()
   const start = screen.getByRole("button", { name: "Get started" })
@@ -240,7 +240,7 @@ test("a collapsible group folds its items under a button named by its label", as
 })
 
 test("a controlled group follows open and reports presses", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   const { rerender } = render(<Docs open={false} onOpenChange={onOpenChange} />)
   await settle()

@@ -81,7 +81,7 @@ test("primitive: renders on the server", () => {
 })
 
 test("a listbox of options: Space lifts, the arrows move, Space drops and focus stays on the moved item", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Fruits onValueChange={onValueChange} />)
   const list = screen.getByRole("listbox", { name: "Fruits" })
@@ -108,7 +108,7 @@ test("a listbox of options: Space lifts, the arrows move, Space drops and focus 
 })
 
 test("Escape puts the item back without a change; arrows only move focus until something is lifted", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Fruits onValueChange={onValueChange} />)
   await user.tab()
@@ -123,7 +123,7 @@ test("Escape puts the item back without a change; arrows only move focus until s
 })
 
 test("a controlled order that the parent keeps stays as it was after the drop", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Fruits frozen onValueChange={onValueChange} />)
   await user.tab()
@@ -134,7 +134,7 @@ test("a controlled order that the parent keeps stays as it was after the drop", 
 })
 
 test("moves are announced, in the words of overridable labels", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Fruits
       labels={{
@@ -152,7 +152,7 @@ test("moves are announced, in the words of overridable labels", async () => {
 })
 
 test("with a handle, items are list items, the handle is one tab stop and the item's own button still works", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Fruits handle onValueChange={onValueChange} />)
   expect(screen.getByRole("list", { name: "Fruits" })).toBeTruthy()
@@ -180,7 +180,7 @@ test("with a handle, items are list items, the handle is one tab stop and the it
 })
 
 test("a disabled item can't be picked up but makes room for others", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Fruits disabledKeys={["apple"]} onValueChange={onValueChange} />)
   await user.tab()
@@ -193,7 +193,7 @@ test("a disabled item can't be picked up but makes room for others", async () =>
 })
 
 test("Ctrl+Space checks items, and checked items move together", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(
     <Sortable aria-label="Steps" defaultValue={["a", "b", "c", "d"]} onValueChange={onValueChange}>

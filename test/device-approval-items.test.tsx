@@ -95,7 +95,7 @@ test("lists the items under their heading, with the detail, the marker badge and
 })
 
 test("Approve waits while nothing is selected, and says why beside the actions", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Approval />)
   expect(approveButton().getAttribute("aria-disabled")).toBe("true")
   expect(blockedReason()?.textContent).toBe("Choose at least one key to upload.")
@@ -106,7 +106,7 @@ test("Approve waits while nothing is selected, and says why beside the actions",
 })
 
 test("a selected marked item shows its confirmation, and Approve waits until it's ticked or deselected", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Approval />)
   expect(screen.queryByRole("checkbox", { name: "Replace the existing key" })).toBeNull()
   await user.click(checkbox("OpenAI key"))
@@ -125,7 +125,7 @@ test("a selected marked item shows its confirmation, and Approve waits until it'
 })
 
 test("the confirmation sits in a group marked data-agent-confirm, apart from the items", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Approval defaultSelected={["openai"]} />)
   const group = screen.getByRole("group", { name: "Confirmations" })
   expect(group.getAttribute("data-agent-confirm")).toBe("Confirms replacing something that already exists")
@@ -136,7 +136,7 @@ test("the confirmation sits in a group marked data-agent-confirm, apart from the
 })
 
 test("onApprove gets the selected ids and the confirmed marked ones", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onApprove = vi.fn()
   render(<Approval onApprove={onApprove} />)
   await user.click(checkbox("OpenAI key"))
@@ -147,7 +147,7 @@ test("onApprove gets the selected ids and the confirmed marked ones", async () =
 })
 
 test("deselecting a marked item clears its confirmation: selecting it again needs a new tick", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onApprove = vi.fn()
   render(<Approval onApprove={onApprove} />)
   await user.click(checkbox("OpenAI key"))
@@ -164,7 +164,7 @@ test("deselecting a marked item clears its confirmation: selecting it again need
 })
 
 test("a controlled selection that drops a marked item also clears its confirmation", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AppTogglesSelection />)
   await user.click(checkbox("Replace the existing key"))
   expect(approveButton().hasAttribute("aria-disabled")).toBe(false)
@@ -175,7 +175,7 @@ test("a controlled selection that drops a marked item also clears its confirmati
 })
 
 test("the zero-argument onApprove still works", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let called = 0
   render(
     <Approval
@@ -202,7 +202,7 @@ test("items sit beside granted and withheld, each under its own heading", () => 
 })
 
 test("Tab moves through the item checkboxes, Space ticks one, and Tab reaches its confirmation next", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Approval />)
   await user.tab()
   expect(document.activeElement).toBe(checkbox("OpenAI key"))
@@ -286,7 +286,7 @@ test("without text for the reasons, nothing shows and an agent still hears why",
 })
 
 test("once the device is approved, the items lock and an agent's select says why", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Approval defaultSelected={["github"]} />)
   await user.click(approveButton())
   await screen.findByText("Keys uploaded.")

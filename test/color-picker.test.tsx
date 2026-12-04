@@ -34,7 +34,7 @@ function BrandField({ onValueChange }: { onValueChange?: (value: string) => void
 }
 
 test("the default layout is an area, a hue slider, a swatch and a named text field", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<BrandField onValueChange={onValueChange} />)
   expect(screen.getByRole("group", { name: "Brand colour" })).toBeTruthy()
@@ -54,7 +54,7 @@ test("an oklch picker paints its area on a canvas, and labels translate the text
 })
 
 test("an OKLCH area paints its own canvas, mirrored in right to left, and keeps UI SDK's keyboard", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(
     <ColorPicker aria-label="Accent" space="oklch" defaultValue="oklch(0.5 0.1 250)" onValueChange={onValueChange}>
@@ -90,7 +90,7 @@ test("an area on other channels keeps UI SDK's canvas", () => {
 })
 
 test("presets select the matching colour, and channel inputs edit one channel", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(
     <ColorPicker
@@ -165,7 +165,7 @@ function inSrgb(value: string) {
 }
 
 test("End past the gamut's edge leaves the area thumb at the end, and the value is the closest colour inside", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<OklchPicker onValueChange={onValueChange} />)
   areaThumb().focus()
@@ -183,7 +183,7 @@ test("End past the gamut's edge leaves the area thumb at the end, and the value 
 })
 
 test("a hue step keeps the area thumb past the edge and the hue thumb at the end", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<OklchPicker />)
   areaThumb().focus()
   await user.keyboard("{End}")
@@ -253,7 +253,7 @@ test("a pointer that lifts in the frame it reached the edge leaves the thumb the
 })
 
 test("a gamut of false holds any colour, so nothing moves back", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <ColorPicker aria-label="Accent" space="oklch" gamut={false} defaultValue="oklch(0.62 0.19 259)">
       <ColorPickerArea>

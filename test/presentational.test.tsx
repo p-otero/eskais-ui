@@ -64,7 +64,7 @@ test("badge variants map to semantic tokens", () => {
 })
 
 test("a page built from the catalog has no axe violations, closed or with a dialog open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <h1>Projects</h1>

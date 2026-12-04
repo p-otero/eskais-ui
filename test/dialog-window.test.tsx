@@ -49,7 +49,7 @@ function Report(
 }
 
 test("a dialog has a close button and a maximize button at its top end", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   render(<Report onOpenChange={onOpenChange} />)
   const dialog = await screen.findByRole("dialog", { name: "Weekly report" })
@@ -77,7 +77,7 @@ test("closeButton={false} and maximizable={false} leave the top end empty", asyn
 })
 
 test("the maximized state can be controlled and the names overridden", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onMaximizedChange = vi.fn()
   function Controlled() {
     const [maximized, setMaximized] = useState(true)
@@ -168,7 +168,7 @@ test("a command dialog closes from its X but doesn't maximize", async () => {
 })
 
 test("a dirty FormDialog asks before its X closes it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   render(
     <FormDialog

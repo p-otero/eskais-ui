@@ -45,7 +45,7 @@ test("treeFileIcon picks folders open or closed and files by extension", () => {
 })
 
 test("arrow keys move and expand, and Enter runs the action", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onAction = vi.fn()
   render(<Tree aria-label="Project" paths={paths} onAction={onAction} />)
   await user.tab()
@@ -57,7 +57,7 @@ test("arrow keys move and expand, and Enter runs the action", async () => {
 })
 
 test("checkable trees cascade and report mixed branches", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCheckedChange = vi.fn()
   const items: TreeItemData[] = [
     {

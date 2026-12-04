@@ -17,7 +17,7 @@ function Shortcut({ keys, onRun, description }: { keys: string; onRun: () => voi
 }
 
 test("a plain key runs, but not while typing in a field or contenteditable", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const run = vi.fn()
   render(
     <>
@@ -53,7 +53,7 @@ test("IME composition never runs a shortcut", () => {
 })
 
 test("a sequence runs on its second key, and the second key alone keeps its own shortcut", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const inbox = vi.fn()
   const info = vi.fn()
   render(
@@ -78,7 +78,7 @@ test("a sequence runs on its second key, and the second key alone keeps its own 
 })
 
 test("a ShortcutScope runs its shortcuts only while focus is inside", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const run = vi.fn()
   function Region() {
     useShortcut("e", run, { description: "Edit" })
@@ -109,7 +109,7 @@ test("a ShortcutScope runs its shortcuts only while focus is inside", async () =
 })
 
 test("an always-active scope runs while mounted", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const run = vi.fn()
   function Panel() {
     useShortcut("p", run)
@@ -128,7 +128,7 @@ test("an always-active scope runs while mounted", async () => {
 })
 
 test("a Button with a shortcut shows the keys, sets aria-keyshortcuts and presses itself", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const markRead = vi.fn()
   render(
     <Button variant="outline" shortcut="u" onClick={markRead}>
@@ -144,7 +144,7 @@ test("a Button with a shortcut shows the keys, sets aria-keyshortcuts and presse
 })
 
 test("a disabled Button ignores its shortcut", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const pin = vi.fn()
   render(
     <Button shortcut="p" disabled onClick={pin}>
@@ -177,7 +177,7 @@ function Inbox() {
 }
 
 test("? opens a dialog that lists the shortcuts available where the person is, by scope", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <>
       <Inbox />
@@ -213,7 +213,7 @@ test("shortcuts add nothing for agents: the button is pressed by name", async ()
 })
 
 test("a menu item's shortcut presses it while the menu is open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const pin = vi.fn()
   render(
     <DropdownMenu>
@@ -294,7 +294,7 @@ function Message({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
 }
 
 test("ShortcutsDialogTrigger opens the dialog with its scope's shortcuts, and focus returns to it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Message />)
   const trigger = screen.getByRole("button", { name: "Keyboard shortcuts" })
   await user.click(trigger)
@@ -336,7 +336,7 @@ function Help() {
 }
 
 test("a controlled ShortcutsDialog opened from a Button lists the shortcuts", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Help />)
   await user.click(screen.getByRole("button", { name: "Help" }))
   const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })

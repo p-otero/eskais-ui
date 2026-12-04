@@ -50,7 +50,7 @@ describe("selection", () => {
   })
 
   test("a press selects; a press on the selected row opens its details", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onSelect = vi.fn()
     render(<Controlled onSelect={onSelect} />)
     await user.click(labelOf(rowNamed(/^Initial commit/)))
@@ -62,7 +62,7 @@ describe("selection", () => {
   })
 
   test("Enter and Space select; Enter on the selected row opens it; a merge expands the same way", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onSelect = vi.fn()
     render(<Controlled onSelect={onSelect} />)
     const head = rowNamed(/^Bump version/)
@@ -83,7 +83,7 @@ describe("selection", () => {
   })
 
   test("without selection props, rows aren't selectable and a press opens details as before", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<CommitHistory aria-label="History" commits={commits} now={NOW} />)
     await user.click(labelOf(rowNamed(/^Initial commit/)))
     expect(rowNamed(/^Initial commit/).hasAttribute("aria-selected")).toBe(false)

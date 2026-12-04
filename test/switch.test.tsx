@@ -31,7 +31,7 @@ test("the field label names the switch, which renders its own thumb and lays the
 })
 
 test("Space and a label press toggle it, each reported as a press", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCheckedChange = vi.fn()
   render(<NotifyField onCheckedChange={onCheckedChange} />)
   const control = screen.getByRole("switch", { name: "Email me when a task fails" })
@@ -46,7 +46,7 @@ test("Space and a label press toggle it, each reported as a press", async () => 
 })
 
 test("a cancelled change keeps it off", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Switch aria-label="Locked" onCheckedChange={(_, details) => details.cancel()} />)
   await user.click(screen.getByRole("switch", { name: "Locked" }))
   expect(screen.getByRole("switch", { name: "Locked" }).getAttribute("aria-checked")).toBe("false")

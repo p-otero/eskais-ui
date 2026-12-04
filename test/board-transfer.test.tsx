@@ -83,7 +83,7 @@ test("primitive: renders on the server", () => {
 })
 
 test("a card moves to the next column with the keyboard, and the change says from where to where", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Sprint onValueChange={onValueChange} />)
   expect(cardsIn("To do")).toEqual(["Card a", "Card b"])
@@ -111,7 +111,7 @@ test("a card moves to the next column with the keyboard, and the change says fro
 })
 
 test("Escape puts a card back in its column", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Sprint onValueChange={onValueChange} />)
   await user.tab()
@@ -123,7 +123,7 @@ test("Escape puts a card back in its column", async () => {
 })
 
 test("a column that doesn't accept the card is skipped", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Sprint onValueChange={onValueChange} accepts={(_key, list) => list !== "doing"} />)
   await user.tab()
@@ -133,7 +133,7 @@ test("a column that doesn't accept the card is skipped", async () => {
 })
 
 test("with handles, the handle moves the card and is the only tab stop among cards", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Sprint handle onValueChange={onValueChange} />)
   const handles = screen.getAllByRole("button", { name: /^Move Card / })
@@ -146,7 +146,7 @@ test("with handles, the handle moves the card and is the only tab stop among car
 })
 
 test('with handleFocus="card", each handle is a plain control of its card and still lifts it', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Sprint handle handleFocus="card" onValueChange={onValueChange} />)
   const handles = screen.getAllByRole("button", { name: /^Move Card / })

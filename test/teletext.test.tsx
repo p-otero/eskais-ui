@@ -69,7 +69,7 @@ test("a page is a region named by its title, with a heading, real text, a hidden
 })
 
 test("three digits tune: the header shows them as they're typed, and the new page has its own heading", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onPageChange = vi.fn()
   render(<Teletext label="Teletext" pages={pages} searchMs={0} clock={false} onPageChange={onPageChange} />)
   region().focus()
@@ -83,7 +83,7 @@ test("three digits tune: the header shows them as they're typed, and the new pag
 })
 
 test("a page that isn't broadcast leaves its number on the header and the page as it was", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Teletext label="Teletext" pages={pages} searchMs={0} clock={false} />)
   region().focus()
   await user.keyboard("999")
@@ -110,7 +110,7 @@ test("subpages turn by themselves and with Left and Right, shown as n/m on the h
   await act(() => vi.advanceTimersByTimeAsync(1000))
   expect(within(region()).getByText("Second story")).toBeTruthy()
   vi.useRealTimers()
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   region().focus()
   await user.keyboard("{ArrowRight}")
   expect(within(region()).getByText("First story")).toBeTruthy()
@@ -154,7 +154,7 @@ test("an agent goes to a page, presses a coloured key, and presses a key by its 
 })
 
 test("inside a RetroTv the set tunes as usual, and switching the TV off leaves the page inert", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <RetroTv label="Living room TV">
       <Teletext label="Teletext" pages={pages} screen="flat" searchMs={0} clock={false} />

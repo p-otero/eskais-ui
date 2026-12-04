@@ -79,7 +79,7 @@ test("a sensitive Input is an uncontrolled password field that opts out of fills
 })
 
 test("typing keeps the value out of attributes, storage and the agent snapshot, shown or hidden", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Field>
       <FieldLabel>Token</FieldLabel>
@@ -129,7 +129,7 @@ test("an agent can fill a sensitive Input but never read it back", async () => {
 
 test("a controller reads and clears it without putting it anywhere", async () => {
   const controller = createPasswordInputController()
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Input sensitive aria-label="Token" sensitiveController={controller} />)
   await user.type(screen.getByLabelText("Token"), SECRET)
   expect(controller.getValue()).toBe(SECRET)
@@ -138,7 +138,7 @@ test("a controller reads and clears it without putting it anywhere", async () =>
 })
 
 test("FormField: submit delivers the secret to onSubmit, then the field and the form's values are empty", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(<KeyForm onSubmit={onSubmit} />)
   await user.type(screen.getByLabelText(/^Key name/), "Billing")
@@ -153,7 +153,7 @@ test("FormField: submit delivers the secret to onSubmit, then the field and the 
 })
 
 test("FormField: the schema validates the secret on submit, and a failed submit keeps what's typed but not in the form's values", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(<KeyForm onSubmit={onSubmit} />)
   await user.type(screen.getByLabelText(/^Key name/), "Billing")
@@ -173,7 +173,7 @@ test("FormField: the schema validates the secret on submit, and a failed submit 
 })
 
 test("FormField: a failed onSubmit keeps the typed secret so the person can retry", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<KeyForm onSubmit={() => Promise.reject(new Error("The key was rejected."))} />)
   await user.type(screen.getByLabelText(/^Key name/), "Billing")
   await user.type(keyField(), SECRET)
@@ -184,7 +184,7 @@ test("FormField: a failed onSubmit keeps the typed secret so the person can retr
 })
 
 test("FormField: unmounting the field drops the secret from the form", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   const { rerender } = render(<KeyForm onSubmit={onSubmit} />)
   await user.type(keyField(), SECRET)
@@ -196,7 +196,7 @@ test("FormField: unmounting the field drops the secret from the form", async () 
 })
 
 test("FormField: a reset empties it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<KeyForm onSubmit={vi.fn()} />)
   await user.type(keyField(), SECRET)
   fireEvent.reset(keyField().form!)
@@ -204,7 +204,7 @@ test("FormField: a reset empties it", async () => {
 })
 
 test("FormField sensitive also binds a PasswordInput without its value", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <Form schema={z.object({ secret: z.string().min(1) })} onSubmit={onSubmit} label="Vault">
@@ -237,7 +237,7 @@ test("an agent fills a sensitive FormField and submits, and no step result holds
 })
 
 test("StepForm validates a sensitive field on Next without keeping it in the form's values", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <StepForm
@@ -278,7 +278,7 @@ test("StepForm validates a sensitive field on Next without keeping it in the for
 })
 
 test("has no axe violations, empty, filled and shown", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <KeyForm onSubmit={vi.fn()} />
@@ -291,7 +291,7 @@ test("has no axe violations, empty, filled and shown", async () => {
 })
 
 test("a sensitive Input passes id, data-* and aria-* through, and the value still never reaches the markup", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onFocus = vi.fn()
   const { container } = render(
     <>

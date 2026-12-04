@@ -86,7 +86,7 @@ function status() {
 
 describe("ServerDataTable", () => {
   test("loads, says what is shown, pages with the previous rows kept and focus on the pressed control", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderTable({ source: source({ delay: 30 }) })
     expect(screen.getByRole("table").getAttribute("aria-busy")).toBe("true")
     await waitFor(() => expect(titles()).toEqual(["Task A", "Task B", "Task C"]))
@@ -107,7 +107,7 @@ describe("ServerDataTable", () => {
   })
 
   test("sorts on the server and goes back to page 1; multi sort adds with Shift", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const tableSource = source()
     const fetchPage = vi.spyOn(tableSource, "fetchPage")
     renderTable({ source: tableSource, sortMode: "multi" })
@@ -132,7 +132,7 @@ describe("ServerDataTable", () => {
   })
 
   test("search is debounced and resets the page", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const tableSource = source()
     const fetchPage = vi.spyOn(tableSource, "fetchPage")
     renderTable({ source: tableSource })
@@ -147,7 +147,7 @@ describe("ServerDataTable", () => {
   })
 
   test("an error offers a retry, and empty is never shown while loading or after an error", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     let failing = true
     renderTable({
       source: source({ fail: () => (failing ? Object.assign(new Error("Bad gateway"), { status: 400 }) : undefined) }),
@@ -173,7 +173,7 @@ describe("ServerDataTable", () => {
   })
 
   test("reads and writes the URL", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const adapter = memoryUrlState("tab=1&status=done&sort=points.desc&page=1")
     renderTable({ source: source(), urlState: adapter })
     await waitFor(() => expect(titles()).toEqual(["Task F", "Task D", "Task B"]))
@@ -185,7 +185,7 @@ describe("ServerDataTable", () => {
   })
 
   test("previous and next without a total; page size changes go back to page 1", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderTable({ source: source({ total: "none" }) })
     await waitFor(() => expect(titles()).toHaveLength(3))
     expect(screen.queryByRole("button", { name: "Page 2" })).toBeNull()
@@ -198,7 +198,7 @@ describe("ServerDataTable", () => {
   })
 
   test("a cursor source loads more into the table", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderTable({ source: source({ position: "cursor", total: "none" }) })
     await waitFor(() => expect(titles()).toHaveLength(3))
     const loadMore = screen.getByRole("button", { name: "Load more" })

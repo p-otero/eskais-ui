@@ -53,7 +53,7 @@ function Deployments(props: Partial<Parameters<typeof DataTable<Deployment>>[0]>
 }
 
 test("sorts by a column, toggles the direction and marks the header with aria-sort", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSortChange = vi.fn()
   render(<Deployments onSortChange={onSortChange} />)
   const builds = screen.getByRole("columnheader", { name: /Builds/ })
@@ -79,7 +79,7 @@ function Controlled() {
 }
 
 test("a controlled sort follows the app, and a canceled change keeps it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Controlled />)
   expect(names()[0]).toBe("Eridanus")
   await user.click(screen.getByRole("button", { name: "Sort by Name" }))
@@ -92,7 +92,7 @@ test("a controlled sort follows the app, and a canceled change keeps it", async 
 })
 
 test("selects rows, and select-all checks the page, shows mixed and clears", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelectionChange = vi.fn()
   render(<Deployments selectable onSelectionChange={onSelectionChange} />)
   const all = screen.getByRole("checkbox", { name: "Select all rows on this page" })
@@ -113,7 +113,7 @@ test("selects rows, and select-all checks the page, shows mixed and clears", asy
 })
 
 test("pages with the built-in previous and next buttons, with page details", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onPageChange = vi.fn()
   render(<Deployments pageSize={2} onPageChange={onPageChange} />)
   expect(names()).toEqual(["Atlas", "Borealis"])
@@ -132,7 +132,7 @@ test("pages with the built-in previous and next buttons, with page details", asy
 })
 
 test("renderPagination replaces the built-in buttons and drives the page", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Deployments
       pageSize={2}

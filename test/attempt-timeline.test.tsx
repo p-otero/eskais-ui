@@ -31,7 +31,7 @@ function event(name: RegExp) {
 }
 
 test("T-014 shows the fallback route, fork context, repair link, blocker and checks", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Attempts onOpenThread={() => {}} />)
   await tick()
 
@@ -76,7 +76,7 @@ test("attempts render in chronological order whatever order they arrive in", () 
 })
 
 test("30 attempts collapse the older ones and the usage tables, and render fast", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const start = performance.now()
   render(<AttemptTimeline attempts={longTask.attempts} now={GENERATED_AT} locale="en-US" />)
   const firstRender = performance.now() - start
@@ -99,7 +99,7 @@ test("30 attempts collapse the older ones and the usage tables, and render fast"
 })
 
 test("arrow keys move between attempts, and through the earlier ones once shown", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AttemptTimeline attempts={longTask.attempts} now={GENERATED_AT} visibleAttempts={2} />)
   await tick()
 
@@ -119,7 +119,7 @@ test("arrow keys move between attempts, and through the earlier ones once shown"
 })
 
 test("the active attempt holds the timeline's tab stop", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Attempts />)
   await tick()
   expect(event(/^A1 · /).tabIndex).toBe(-1)
@@ -135,7 +135,7 @@ test("the active attempt holds the timeline's tab stop", async () => {
 })
 
 test("onOpenThread makes each thread a button; an href alone a link; renderThreadLink replaces both; never the bare id", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenThread = vi.fn()
   const { unmount } = render(<Attempts onOpenThread={onOpenThread} />)
   const button = screen.getByRole("button", { name: "Open thread th-2" })
@@ -184,7 +184,7 @@ test("labels translate the whole timeline", () => {
 })
 
 test("has no axe violations, with the earlier attempts and a route popover open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <>
       <Attempts onOpenThread={() => {}} />

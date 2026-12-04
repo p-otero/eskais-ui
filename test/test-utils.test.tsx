@@ -25,7 +25,7 @@ function renderStack() {
 }
 
 test("a closed toast's text stays in the live region, which the helpers skip", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const toaster = renderStack()
   await act(async () => {
     toaster.success("Task archived", { description: "Index the docs" })

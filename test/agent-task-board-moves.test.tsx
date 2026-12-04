@@ -53,7 +53,7 @@ test("without onMoveTask, cards have no handles", () => {
 })
 
 test("a card's handle moves it to the next column that takes it, which reports a status change", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onMove = vi.fn()
   render(<Movable onMove={onMove} />)
   const handle = screen.getByRole("button", { name: "Move Write the migration for the attempts table" })
@@ -68,7 +68,7 @@ test("a card's handle moves it to the next column that takes it, which reports a
 })
 
 test("a card's handle follows the board's tab stops: only the active card's handle is in the tab order", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onMove = vi.fn()
   render(<Movable onMove={onMove} />)
   const primary = screen.getByRole("button", { name: "Open T-012 Write the migration for the attempts table" })
@@ -88,7 +88,7 @@ test("a card's handle follows the board's tab stops: only the active card's hand
 })
 
 test("a proposal stays put by default, and nothing moves into Proposed", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onMove = vi.fn()
   render(<Movable onMove={onMove} />)
   act(() => screen.getByRole("button", { name: "Move Propose a cache layer for the price lookups" }).focus())

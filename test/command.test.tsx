@@ -67,7 +67,7 @@ function Palette({ onAction, shortcut }: { onAction: (value: string) => void; sh
 }
 
 test("opens a named dialog with the search focused; arrows move the highlight and Enter runs it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onAction = vi.fn()
   render(<Palette onAction={onAction} />)
   const trigger = screen.getByRole("button", { name: "Search commands" })
@@ -88,7 +88,7 @@ test("opens a named dialog with the search focused; arrows move the highlight an
 })
 
 test("typing filters, shows the empty state, and Escape closes the palette", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Palette onAction={vi.fn()} />)
   const trigger = screen.getByRole("button", { name: "Search commands" })
   await user.click(trigger)
@@ -104,7 +104,7 @@ test("typing filters, shows the empty state, and Escape closes the palette", asy
 })
 
 test("the open shortcut is opt-in on the trigger", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { unmount } = render(<Palette onAction={vi.fn()} />)
   await user.keyboard("{Control>}k{/Control}")
   expect(screen.queryByRole("dialog")).toBeNull()
@@ -120,7 +120,7 @@ test("the open shortcut is opt-in on the trigger", async () => {
 })
 
 test("has no axe violations closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Palette onAction={vi.fn()} />)
   expect(await axeViolations(container)).toEqual([])
   await user.click(screen.getByRole("button", { name: "Search commands" }))

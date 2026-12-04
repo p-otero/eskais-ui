@@ -34,7 +34,7 @@ function TaskBoard({ onUndo = noop }: { onUndo?: () => void }) {
 }
 
 test("shows a toast in the Notifications region with its title, description and action", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskBoard />)
   await user.click(screen.getByRole("button", { name: "Archive task" }))
   const region = screen.getByRole("region", { name: "Notifications" })
@@ -47,7 +47,7 @@ test("shows a toast in the Notifications region with its title, description and 
 })
 
 test("the action runs and dismisses the toast", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onUndo = vi.fn()
   render(<TaskBoard onUndo={onUndo} />)
   await user.click(screen.getByRole("button", { name: "Archive task" }))
@@ -58,7 +58,7 @@ test("the action runs and dismisses the toast", async () => {
 })
 
 test("the close button and Escape dismiss a toast", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskBoard />)
   await user.click(screen.getByRole("button", { name: "Archive task" }))
   await user.click(screen.getByRole("button", { name: "Dismiss" }))
@@ -77,7 +77,7 @@ test("the close button and Escape dismiss a toast", async () => {
 })
 
 test("a cancel option replaces the close icon and the close label is overridable", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { rerender } = render(<TaskBoard />)
   await user.click(screen.getByRole("button", { name: "Queue run" }))
   const item = screen.getByRole("listitem")
@@ -93,7 +93,7 @@ test("a cancel option replaces the close icon and the close label is overridable
 })
 
 test("has no axe violations with a toast showing", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <TaskBoard />
@@ -181,7 +181,7 @@ test("a touch doesn't pause the timer", async () => {
 })
 
 test("focus in a toast pauses its timer at once", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { item } = await showTimedToast(1000)
   await user.keyboard("{F6}")
   expect(document.activeElement).toBe(item)

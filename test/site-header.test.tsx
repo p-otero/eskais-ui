@@ -106,7 +106,7 @@ test("fitCount keeps the order and leaves room for More", () => {
 })
 
 test("is a header landmark with a named navigation, the current page and a dropdown", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Header />)
   resize(1000)
   expect(screen.getByRole("banner")).toBeTruthy()
@@ -131,7 +131,7 @@ test("the hidden row that measures the links is clipped, so it never widens the 
 })
 
 test("links that don't fit move into More, in order, and come back as the bar grows", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Header />)
   resize(1000)
   const nav = screen.getByRole("navigation", { name: "Main" })
@@ -196,7 +196,7 @@ test("data-scrolled follows the sentinel leaving the viewport", () => {
 })
 
 test("the menu button opens every link in a drawer, grouped, and a link closes it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Header menuLabel="Open site menu" />)
   await user.click(screen.getByRole("button", { name: "Open site menu" }))
   await settle()

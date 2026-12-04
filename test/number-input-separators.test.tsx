@@ -32,7 +32,7 @@ const weight = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Weig
 const submitted = () => document.querySelector<HTMLInputElement>("input[name=weight]")?.value
 
 async function typeIn(text: string) {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   await user.clear(weight())
   await user.type(weight(), text)
   return user
@@ -72,7 +72,7 @@ test("in es-ES the dot typed as a decimal never reaches the app as a group separ
 
 test("a paste with the other separator reads like typing it", async () => {
   render(<Weight locale="es-ES" />)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   await user.clear(weight())
   await user.paste("2.75")
   expect(weight().value).toBe("2.75")
@@ -124,7 +124,7 @@ test.each([
   async (locale, typed, example) => {
     const onValueCommit = vi.fn()
     render(<Weight locale={locale} defaultValue={7} onValueCommit={onValueCommit} />)
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await user.click(weight())
     await user.keyboard(`{Control>}a{/Control}${typed}`)
     await user.tab()

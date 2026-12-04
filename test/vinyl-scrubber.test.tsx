@@ -126,7 +126,7 @@ test("in perspective, the record's near edge is lower on the stage than its far 
 })
 
 test("the timeline is a slider in seconds: arrows by the step, Page Up 30 s, Home and End", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<VinylScrubber label="Track" duration={400} defaultValue={72} onValueChange={onValueChange} />)
   expect(position().getAttribute("aria-valuetext")).toBe("1:12 / 6:40")
@@ -141,7 +141,7 @@ test("the timeline is a slider in seconds: arrows by the step, Page Up 30 s, Hom
 })
 
 test("with media, it follows the element and seeks, plays and pauses it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const element = fakeMedia(240)
   const media = { current: element }
   render(<VinylScrubber label="Track" media={media} />)
@@ -209,7 +209,7 @@ test("a press off the record doesn't scratch", () => {
 })
 
 test("controlled, it shows the value and playing it is given", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ControlledPlayer />)
   position().focus()
   await user.keyboard("{ArrowLeft}")

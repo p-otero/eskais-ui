@@ -132,7 +132,7 @@ describe("review fixes", () => {
   })
 
   test("the card list has a views picker, and Spanish status text", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const { orders } = store()
     render(
       <Layer>

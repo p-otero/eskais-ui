@@ -106,7 +106,7 @@ test("sidebarDensity and the group knobs reach the sidebar while main keeps the 
 })
 
 test("the bottom bar holds the first four mobile routes and More opens the rest, the current one marked", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TestShell labels={{ more: "Más", mobileNav: "Barra inferior" }} currentHref="/settings" />)
   await settle()
   const bar = screen.getByRole("navigation", { name: "Barra inferior" })
@@ -125,7 +125,7 @@ test("the bottom bar holds the first four mobile routes and More opens the rest,
 })
 
 test("Ctrl+K opens the palette, whose Go to group lists every route and marks the current one", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onNavigate = vi.fn()
   const { baseElement } = render(
     <TestShell onNavigate={onNavigate} labels={{ goTo: "Ir a", palette: "Paleta", search: "Buscar" }} />,
@@ -149,7 +149,7 @@ test("Ctrl+K opens the palette, whose Go to group lists every route and marks th
 })
 
 test("onNavigate takes plain clicks from the sidebar and the bottom bar; modified clicks stay native", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onNavigate = vi.fn()
   render(<TestShell onNavigate={onNavigate} />)
   await settle()
@@ -202,7 +202,7 @@ test("a navigation re-renders only the routes whose current state changed", asyn
 })
 
 test("the skip link moves focus to main, and every string comes from labels", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TestShell labels={{ skipToContent: "Saltar al contenido", sidebar: "Principal", openSearch: "Buscar" }} />)
   await settle()
   await user.click(screen.getByRole("link", { name: "Saltar al contenido" }))
@@ -213,7 +213,7 @@ test("the skip link moves focus to main, and every string comes from labels", as
 
 test("on a narrow screen the topbar opens the sidebar drawer, which a route closes, and focus returns", async () => {
   mockNarrow(true)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onNavigate = vi.fn()
   const { baseElement } = render(<TestShell onNavigate={onNavigate} labels={{ openNavigation: "Abrir menú" }} />)
   await settle()
@@ -263,7 +263,7 @@ test("an agent finds every route by name, follows one and sees the palette's com
 })
 
 test("commandGroups add commands that onCommand runs before the palette closes", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCommand = vi.fn(() => Promise.resolve())
   render(
     <TestShell
@@ -286,7 +286,7 @@ test("commandGroups add commands that onCommand runs before the palette closes",
 })
 
 test("the palette reopens empty after a route is chosen, and one Escape closes it with text in the search", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onNavigate = vi.fn()
   render(<TestShell onNavigate={onNavigate} />)
   await settle()
@@ -310,7 +310,7 @@ test("the palette reopens empty after a route is chosen, and one Escape closes i
 })
 
 test("searchQuery controls the palette's search, and defaultSearchQuery starts every open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSearchQueryChange = vi.fn()
   const { rerender } = render(<TestShell defaultSearchQuery="set" />)
   await settle()
@@ -332,7 +332,7 @@ test("searchQuery controls the palette's search, and defaultSearchQuery starts e
 })
 
 test("sidebarShortcut toggles the sidebar and shows on the trigger; without it the keys do nothing", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { unmount } = render(<TestShell />)
   await settle()
   const sidebar = screen.getByRole("navigation", { name: "Main" })
@@ -356,7 +356,7 @@ test("sidebarShortcut toggles the sidebar and shows on the trigger; without it t
 
 test("on a narrow screen sidebarShortcut opens the drawer", async () => {
   mockNarrow(true)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TestShell sidebarShortcut="mod+b" />)
   await settle()
   await user.keyboard("{Control>}b{/Control}")
@@ -374,7 +374,7 @@ function CollapseFromPage() {
 }
 
 test("useShellSidebar reads and sets the Shell's sidebar from inside it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Shell routes={routes} groups={groups}>
       <CollapseFromPage />
@@ -405,7 +405,7 @@ function OwnSidebarState() {
 const mainNav = () => screen.getByRole("navigation", { name: "Main" })
 
 test("sidebar takes the app's own useSidebarState, which controls and follows the Shell's sidebar", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<OwnSidebarState />)
   await settle()
   expect(mainNav().hasAttribute("data-collapsed")).toBe(true)
@@ -427,7 +427,7 @@ test("an agent presses the sidebar's trigger by name, the shortcut adding nothin
 })
 
 test("mobile order places bottom bar routes apart from the sidebar's order, still four at most", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const reordered: Route[] = routes.map((route) => {
     const order = { reports: 1, calendar: 2, settings: 3, inbox: 4, tasks: 5 }[route.id]
     return order === undefined
@@ -475,7 +475,7 @@ const linkNames = (scope: HTMLElement) =>
     .map((link) => link.textContent)
 
 test("placements keep a route to the sidebar, out of More or out of the palette", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const placed: Route[] = routes.map((route) => {
     if (route.id === "settings") return { ...route, placements: ["sidebar"] }
     if (route.id === "old-reports") return { ...route, placements: ["sidebar", "palette"] }
@@ -516,7 +516,7 @@ test('placements decide the bottom bar over mobile: without "mobile" a route sta
   const bar = screen.getByRole("navigation", { name: "Bottom bar" })
   expect(linkNames(bar)).toEqual(["Tasks", "Projects", "Calendar", "Reports"])
   expect(linkNames(screen.getByRole("navigation", { name: "Main" }))).not.toContain("Archive")
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   await user.click(within(bar).getByRole("button", { name: "More" }))
   await settle()
   expect(linkNames(bar).slice(4)).toEqual(["Inbox", "Settings", "Old reports"])
@@ -546,7 +546,7 @@ test("sidebarHeader goes above the sidebar's routes, also in the narrow drawer",
   unmount()
 
   mockNarrow(true)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TestShell sidebarHeader={<p>Workspace: Acme</p>} />)
   await settle()
   await user.click(within(screen.getByRole("banner")).getByRole("button", { name: "Open navigation" }))
@@ -601,7 +601,7 @@ test("a shell that fills main hydrates, and its scroll area stays out of agents'
 })
 
 test("searchFooter sits at the bottom of the palette, after the list; there is none by default", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { unmount } = render(<TestShell />)
   await settle()
   await user.keyboard("{Control>}k{/Control}")
@@ -638,7 +638,7 @@ test("searchFooter sits at the bottom of the palette, after the list; there is n
 })
 
 test("the palette's routes are link commands: a click follows through onNavigate and closes, a modified click stays native", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onNavigate = vi.fn()
   render(<TestShell onNavigate={onNavigate} />)
   await settle()
@@ -668,7 +668,7 @@ test("the palette's routes are link commands: a click follows through onNavigate
 })
 
 test("without onNavigate, a palette route on a hash router sets the hash and closes the palette", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const hashRoutes = routes.map((route) => ({ ...route, href: `#${route.href}` }))
   render(<TestShell routes={hashRoutes} currentHref="#/tasks" />)
   await settle()
@@ -682,7 +682,7 @@ test("without onNavigate, a palette route on a hash router sets the hash and clo
 })
 
 test("commandGroups still run through onCommand next to the link commands", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCommand = vi.fn()
   const onNavigate = vi.fn()
   render(

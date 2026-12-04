@@ -32,7 +32,7 @@ const diffLabel = () =>
 const allChanges = () => screen.getByRole("button", { name: /^All changes/ })
 
 test("the changes section lists the branch's commits beside all changes against the base", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskDialog task={withBranch} onClose={() => {}} onOpenHistory={() => {}} />)
   await settle(20)
   const trigger = screen.getByRole("button", { name: /^Changes/ })
@@ -49,7 +49,7 @@ test("the changes section lists the branch's commits beside all changes against 
 })
 
 test("selecting a commit shows its diff, and All changes clears the selection", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskDialog task={withBranch} onClose={() => {}} onOpenHistory={() => {}} changesOpen />)
   await settle(20)
   const commit = screen.getByRole("treeitem", { name: /^Back off webhook retries exponentially/ })

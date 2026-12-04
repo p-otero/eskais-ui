@@ -64,7 +64,7 @@ test("the field label names the trigger and the placeholder shows until a choice
 })
 
 test("keyboard: arrows move the highlight, Enter chooses, disabled items are skipped", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<ModelSelect onValueChange={onValueChange} />)
   const trigger = screen.getByRole("combobox", { name: "Model" })
@@ -84,7 +84,7 @@ test("keyboard: arrows move the highlight, Enter chooses, disabled items are ski
 })
 
 test("a pointer choice marks the item selected and a canceled change keeps the value", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ModelSelect defaultValue="opus" onValueChange={(_value, details) => details.cancel()} />)
   const trigger = screen.getByRole("combobox", { name: "Model" })
   await user.click(trigger)
@@ -99,7 +99,7 @@ test("an invalid field marks the trigger", () => {
 })
 
 test("no axe violations, closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <ModelSelect defaultValue="opus" />

@@ -44,7 +44,7 @@ function pressContextMenuKey(target: Element) {
 }
 
 test("the area takes focus, and the context-menu key opens a menu the arrow keys and typeahead move through", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onAction = vi.fn()
   render(<TaskRow onAction={onAction} />)
   const area = screen.getByText("Index the docs")
@@ -66,7 +66,7 @@ test("the area takes focus, and the context-menu key opens a menu the arrow keys
 })
 
 test("a right-click opens it and Escape closes it, returning focus to the area", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskRow />)
   const area = screen.getByText("Index the docs")
   area.focus()

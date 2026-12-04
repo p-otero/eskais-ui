@@ -29,7 +29,7 @@ for (let index = 0; index < 30; index += 1) {
 }
 
 test("pages of commits continue one graph, count the source's total and load more", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const source = arraySource<Commit, { branch: string }>(commits, { key: ["test", "commits"] })
   render(
     <DataProvider client={createDataClient({ retryDelay: 0 })}>

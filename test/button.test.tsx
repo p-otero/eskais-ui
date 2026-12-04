@@ -22,7 +22,7 @@ test("variant and size are exposed as data attributes and classes", () => {
 })
 
 test("an async click keeps the button pending and ignores repeated presses", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const work = Promise.withResolvers<void>()
   const save = vi.fn(() => work.promise)
   render(<Button onClick={save}>Save</Button>)
@@ -42,7 +42,7 @@ test("an async click keeps the button pending and ignores repeated presses", asy
 })
 
 test("a state function className still receives the part state", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const work = Promise.withResolvers<void>()
   render(
     <Button
@@ -62,7 +62,7 @@ test("a state function className still receives the part state", async () => {
 })
 
 test("focusableWhenDisabled keeps it in the tab order without running the handler", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const publish = vi.fn()
   render(
     <Button disabled focusableWhenDisabled onClick={publish}>
@@ -77,7 +77,7 @@ test("focusableWhenDisabled keeps it in the tab order without running the handle
 })
 
 test("loading marks the button busy, keeps focus and ignores presses and submits", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const save = vi.fn()
   const submit = vi.fn((event: SubmitEvent) => event.preventDefault())
   const { rerender } = render(
@@ -124,7 +124,7 @@ test("loading marks the button busy, keeps focus and ignores presses and submits
 })
 
 test("an idle button renders no spinner; one appears while it's busy", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const pending = Promise.withResolvers<void>()
   render(<Button onClick={() => pending.promise}>Save</Button>)
   const button = screen.getByRole("button", { name: "Save" })
@@ -179,7 +179,7 @@ test("an icon button keeps its name and swaps its icon for the spinner", () => {
 })
 
 test("a Promise from onClick still shows the spinner while pending", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const work = Promise.withResolvers<void>()
   render(<Button onClick={() => work.promise}>Sync</Button>)
   const button = screen.getByRole("button", { name: "Sync" })

@@ -107,7 +107,7 @@ test("chips without onSelect are plain list items with the full label in title",
 })
 
 test("with onSelect, each chip is a button reachable and pressed by keyboard", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelect = vi.fn()
   render(<DependencyChips aria-label="Blocked by" items={blockers} onSelect={onSelect} />)
   const buttons = screen.getAllByRole("button")

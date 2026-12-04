@@ -46,7 +46,7 @@ function TaskDrawer({ side }: { side?: "right" | "bottom" }) {
 }
 
 test.each(["right", "bottom"] as const)("a %s drawer opens on that side and Escape returns focus", async (side) => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskDrawer side={side} />)
   const trigger = screen.getByRole("button", { name: "Open task" })
   expect(trigger.className).toContain("border-control-edge")
@@ -65,7 +65,7 @@ test.each(["right", "bottom"] as const)("a %s drawer opens on that side and Esca
 })
 
 test("Tab stays inside the open drawer and the Close part closes it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskDrawer side="right" />)
   await user.click(screen.getByRole("button", { name: "Open task" }))
   const drawer = screen.getByRole("dialog", { name: "Index the docs" })
@@ -79,14 +79,14 @@ test("Tab stays inside the open drawer and the Close part closes it", async () =
 })
 
 test("the handle of a bottom drawer has an overridable name", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskDrawer side="bottom" />)
   await user.click(screen.getByRole("button", { name: "Open task" }))
   expect(screen.getByRole("button", { name: "Resize" }).dataset.slot).toBe("drawer-handle")
 })
 
 test("has no axe violations closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <TaskDrawer side="bottom" />
@@ -124,7 +124,7 @@ test("the drawer's viewport takes the visible part of the page, not UI SDK's inn
   })
   vi.stubGlobal("visualViewport", viewport)
   try {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<TaskDrawer side="bottom" />)
     await user.click(screen.getByRole("button", { name: "Open task" }))
     const drawer = screen.getByRole("dialog", { name: "Index the docs" })

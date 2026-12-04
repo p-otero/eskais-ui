@@ -31,7 +31,7 @@ function Migration(props: Partial<PillDialogProps>) {
 const dialog = () => screen.getByRole("alertdialog", { name: "Migrate the database?" })
 
 test("it opens on the blue pill, and the blue pill closes without confirming and returns focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onConfirm = vi.fn()
   const onOpenChange = vi.fn()
   render(<Migration onConfirm={onConfirm} onOpenChange={onOpenChange} />)
@@ -52,7 +52,7 @@ test("it opens on the blue pill, and the blue pill closes without confirming and
 })
 
 test("while the red pill runs it stays open and busy, Escape can't close it, then it closes", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const work = Promise.withResolvers<void>()
   const onConfirm = vi.fn(() => work.promise)
   render(<Migration onConfirm={onConfirm} />)
@@ -74,7 +74,7 @@ test("while the red pill runs it stays open and busy, Escape can't close it, the
 })
 
 test("a failed confirmation stays open with the error", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onConfirm = vi.fn().mockRejectedValueOnce(new Error("The migration server didn't answer."))
   render(<Migration onConfirm={onConfirm} />)
   await user.click(screen.getByRole("button", { name: "Run migration" }))
@@ -84,7 +84,7 @@ test("a failed confirmation stays open with the error", async () => {
 })
 
 test("Escape cancels, and labels.cancel names the blue pill", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Migration labels={{ cancel: "Quedarme" }} />)
   await user.click(screen.getByRole("button", { name: "Run migration" }))
   expect(screen.getByRole("button", { name: "Quedarme" })).toBeTruthy()
@@ -93,14 +93,14 @@ test("Escape cancels, and labels.cancel names the blue pill", async () => {
 })
 
 test("triggerDisabled stops the trigger", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Migration triggerDisabled />)
   await user.click(screen.getByRole("button", { name: "Run migration" }))
   expect(screen.queryByRole("alertdialog")).toBeNull()
 })
 
 test("it has no axe violations", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Migration />)
   await user.click(screen.getByRole("button", { name: "Run migration" }))
   expect(await axeViolations(dialog())).toEqual([])

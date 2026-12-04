@@ -87,7 +87,7 @@ test("the mixer renders on the server with a fader per channel", () => {
 })
 
 test("starts split evenly, and arrow keys move one fader while the others make room", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueCommit = vi.fn()
   render(<Mixer label="Budget" channels={channels} onValueCommit={onValueCommit} />)
   expect(fader("Sales").value).toBe("25")
@@ -99,7 +99,7 @@ test("starts split evenly, and arrow keys move one fader while the others make r
 })
 
 test("a locked channel is read-only, and the lock is a named toggle", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onLockedChange = vi.fn()
   render(<Mixer label="Budget" channels={channels} defaultValue={start} onLockedChange={onLockedChange} />)
   const lock = screen.getByRole("button", { name: "Lock Brand" })
@@ -116,7 +116,7 @@ test("a locked channel is read-only, and the lock is a named toggle", async () =
 })
 
 test("controlled, a change the app cancels keeps the values", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<CancellingMixer />)
   fader("Sales").focus()
   await user.keyboard("{ArrowUp}")

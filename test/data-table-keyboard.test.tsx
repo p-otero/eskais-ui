@@ -74,7 +74,7 @@ function focusedRow() {
 }
 
 test("rows are one tab stop with j/k, arrows, Home/End and page keys; Enter opens, x and Space select", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpen = vi.fn()
   const { container } = render(<Invoices onOpen={onOpen} />)
   await user.tab()
@@ -100,7 +100,7 @@ test("rows are one tab stop with j/k, arrows, Home/End and page keys; Enter open
 })
 
 test("a checkbox inside a row keeps its own Space", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Invoices />)
   await user.click(screen.getByRole("checkbox", { name: /INV-3/ }))
   expect(screen.getByRole("status").textContent).toBe("INV-3")
@@ -131,7 +131,7 @@ const focusedCell = () => {
 }
 
 test('navigation="cells" makes the cells one tab stop: arrows by cell, Home/End, Space selects, Enter opens', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpen = vi.fn()
   render(<Invoices navigation="cells" onOpen={onOpen} />)
   expect(screen.getByRole("grid", { name: "Invoices" })).toBeTruthy()
@@ -164,7 +164,7 @@ test("cells reach rows a virtualized table hasn't rendered", async () => {
     Object.defineProperty(globalThis, "scrollY", { configurable: true, value: top })
     globalThis.dispatchEvent(new Event("scroll"))
   }) as typeof globalThis.scrollTo)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Invoices count={1000} navigation="cells" />)
   await settle()
   const start = [...document.querySelectorAll<HTMLElement>('[role="gridcell"]')].find((cell) => cell.tabIndex === 0)

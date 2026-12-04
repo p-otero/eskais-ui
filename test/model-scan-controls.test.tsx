@@ -112,7 +112,7 @@ const layer = () => document.querySelector('[data-slot="model-scan-points"]')
 
 describe("controls", () => {
   test("photo: the style picker on top and Make 3D, both named, with no axe violations", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onStart = vi.fn()
     const onStyleChange = vi.fn()
     function Styled() {
@@ -151,7 +151,7 @@ describe("controls", () => {
   })
 
   test("ready: the style picker and one toolbar of views, the clip, Download and Start over", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onDownload = vi.fn()
     const onStartOver = vi.fn()
     render(
@@ -185,7 +185,7 @@ describe("controls", () => {
   })
 
   test("ready: the views are one tab stop with their own arrows, then the toolbar's buttons", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<Scan stage="ready" model="figure.glb" onDownload={() => {}} onStartOver={() => {}} />)
     const toolbar = await screen.findByRole("toolbar", { name: "3D model controls" })
     const tabbable = () =>
@@ -205,7 +205,7 @@ describe("controls", () => {
   })
 
   test("error: the message over the stage, Try again and Start over", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onRetry = vi.fn()
     const onStartOver = vi.fn()
     render(<Scan stage="error" error="No full body in this photo" onRetry={onRetry} onStartOver={onStartOver} />)
@@ -345,7 +345,7 @@ describe("edges", () => {
 
 describe("viewer controls", () => {
   test('controls="gestures" keeps keys on the stage without the bar, and hands over the handle', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const handles: (ModelViewerHandle | null)[] = []
     render(<Gestures onHandle={(handle) => handles.push(handle)} />)
     await tick()

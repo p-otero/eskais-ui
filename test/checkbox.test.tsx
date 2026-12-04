@@ -53,7 +53,7 @@ test("a Field holding a checkbox lays out as a row without extra classes", () =>
 })
 
 test("Space toggles it, the label toggles it, and each change reports why", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCheckedChange = vi.fn()
   render(<ArchivedCheckbox onCheckedChange={onCheckedChange} />)
   const checkbox = screen.getByRole("checkbox", { name: "Show archived tasks" })
@@ -71,7 +71,7 @@ test("Space toggles it, the label toggles it, and each change reports why", asyn
 })
 
 test("an indeterminate checkbox is mixed and a press checks it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Checkbox aria-label="Select all" defaultChecked="indeterminate">
       <CheckboxIndicator />
@@ -85,7 +85,7 @@ test("an indeterminate checkbox is mixed and a press checks it", async () => {
 })
 
 test("a group keeps one list of checked values", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(
     <CheckboxGroup aria-label="Status" defaultValue={["open"]} onValueChange={onValueChange}>
