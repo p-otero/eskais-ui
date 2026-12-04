@@ -4,6 +4,8 @@ import { flushSync } from "react-dom"
 import cel from "./character-cel-outline.glb?url"
 import soft from "./character-soft-toon.glb?url"
 import recordingUrl from "./scan-replay.json?url"
+import type { ModelScanStage } from "@/components/ui/model-scan"
+
 import {
   idleScan,
   onBodyPhoto,
@@ -23,7 +25,11 @@ const loadRecording = () =>
     return response.json() as Promise<ScanRecording>
   }))
 
-function useScanReplay({ slowdown = 9, mask: withMask = true }: { slowdown?: number; mask?: boolean } = {}) {
+function useScanReplay({
+  slowdown = 9,
+  mask: withMask = true,
+  holdAt,
+}: { slowdown?: number; mask?: boolean; holdAt?: ModelScanStage } = {}) {
   const [state, dispatch] = useReducer(
     (current: typeof idleScan, event: ScanEvent | "reset" | "start") =>
       event === "reset" ? idleScan : event === "start" ? { ...idleScan, started: true } : reduceScan(current, event),
@@ -34,10 +40,12 @@ function useScanReplay({ slowdown = 9, mask: withMask = true }: { slowdown?: num
   // them into one render that skips a stage.
   const emit = (event: ScanEvent) => flushSync(() => dispatch(event))
   const [loaded, setLoaded] = useState<ScanRecording>()
+  const [held, setHeld] = useState(false)
   const run = useRef<AbortController>(undefined)
   useEffect(() => () => run.current?.abort(), [])
   const start = () => {
     run.current?.abort()
+    setHeld(false)
     dispatch("start")
     const controller = new AbortController()
     run.current = controller
@@ -45,7 +53,12 @@ function useScanReplay({ slowdown = 9, mask: withMask = true }: { slowdown?: num
       .then((next) => {
         if (controller.signal.aborted) return
         setLoaded(next)
-        return replayScan(next, emit, { glb: (file) => glbs[file] ?? file, slowdown, signal: controller.signal })
+        return replayScan(next, emit, {
+          glb: (file) => glbs[file] ?? file,
+          slowdown,
+          signal: controller.signal,
+          holdAt,
+        }).then(() => setHeld(holdAt !== undefined))
       })
       .catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === "AbortError")) throw error
@@ -53,6 +66,7 @@ function useScanReplay({ slowdown = 9, mask: withMask = true }: { slowdown?: num
   }
   const cancel = () => {
     run.current?.abort()
+    setHeld(false)
     dispatch("reset")
   }
   const place = useMemo(() => (loaded ? onBodyPhoto(loaded) : undefined), [loaded])
@@ -60,7 +74,7 @@ function useScanReplay({ slowdown = 9, mask: withMask = true }: { slowdown?: num
   const points = useMemo(() => place?.(state.landmarks) ?? [], [place, state.landmarks])
   const running = props.stage === "detecting" || props.stage === "building" || props.stage === "refining"
   const masks = withMask ? state.masks : undefined
-  return { props: { ...props, points, masks }, state, start, cancel, running }
+  return { props: { ...props, points, masks }, state, start, cancel, running, held }
 }
 
 export { useScanReplay }
