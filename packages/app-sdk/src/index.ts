@@ -240,6 +240,7 @@ export {
   type ImportCounts,
   type IssueText,
   type RowRange,
+  type WorkLabels,
 } from "./core/data-labels.ts"
 export { isOneOf, isRecord, valuesOf } from "./core/guards.ts"
 export {
@@ -365,3 +366,4 @@ export {
   type ConflictRecords,
 } from "./concurrency/concurrency.ts"
 export { sessionScope, type SessionScope } from "./session/scope.ts"
+export * from "./async/index.ts"

@@ -1142,14 +1142,85 @@ Las acciones (`shortcut`) y los elementos de navegación (`shortcut: "g c"`) se 
 ### 3.9 `defineLive`: tiempo real y presencia
 
 ```ts
-function defineLive(source: LiveSource, options?: { resources?: Resource[]; presence?: boolean }): Live
+function defineLive<T, Id, F>(resource: Resource<T, Id, F>, options: LiveOptions<T, Id>): Live<T, Id, F>
+
+type LiveOptions<T, Id> = {
+  subscribe(sink: LiveSink<T, Id>, ctx: CallContext): (() => void) | void // abre la fuente y devuelve cómo cerrarla
+  retry?: (attempt: number) => number // espera antes de suscribirse otra vez; exponencial de 1 s a 30 s
+  timeout?: number // lo que puede tardar en conectar antes de fallar con `timeout`; 20 s
+  coalesce?: number // lo que se juntan los cambios antes de recargar las listas; 100 ms
+}
+type LiveSink<T, Id> = {
+  emit(events: LiveEvent<T, Id> | readonly LiveEvent<T, Id>[]): void // un cambio o un lote (`docChanges()`)
+  ready(): void // conectada: primer snapshot, `open` de un EventSource
+  fail(error: unknown): void // se cierra y se suscribe otra vez con backoff, o al volver la red
+}
+type LiveEvent<T, Id> =
+  | { type: typeof LiveEventType.created | typeof LiveEventType.updated; row: T }
+  | {
+      type:
+        | typeof LiveEventType.created
+        | typeof LiveEventType.updated
+        | typeof LiveEventType.removed
+        | typeof LiveEventType.restored
+      id: Id
+    }
+  | { type: typeof LiveEventType.invalidate }
+
+function useLive(
+  live: Live,
+  options?: { enabled?: boolean },
+): {
+  status: LiveStatus // connecting, live, error, closed
+  error?: AppError
+  errorText?: string // el motivo y `work.liveReconnecting`
+  lastEventAt?: number
+}
 ```
+
+Es un `define…` aparte y no una opción de `defineResource`: el recurso se importa en el servidor (páginas, `resourceHandler`) y la fuente solo existe en el navegador, y su vida es la de los componentes que la usan, no la del recurso.
 
 **Qué da:**
 
-- Un evento `LiveEventType.updated` actualiza la fila en la caché y uno `LiveEventType.invalidate` refresca las consultas.
-- Si alguien cambia la fila que estás editando, `ResourceForm` lo avisa y ofrece cargar los cambios.
-- La presencia pinta avatares en la ficha y en el formulario: "Ana está editando". Si dos personas editan a la vez, se avisa antes de guardar.
+- Una fila (`row`) se escribe en la caché: cambia en su sitio en cada lista y ficha que la muestra.
+- Después, las consultas del recurso se recargan como una recarga en segundo plano: una lista con `NewRows.hold` deja la fila nueva tras su botón "N filas nuevas" en lugar de moverse, y los contadores (`count` de la navegación) se actualizan. Un id sin fila recarga su ficha.
+- Los componentes que usan la misma fuente comparten una suscripción, que se cierra un tick después del último (el segundo montaje de StrictMode no se suscribe dos veces).
+- Un fallo no se queda cargando: es `LiveStatus.error` con su motivo, y se suscribe otra vez con backoff, o en cuanto vuelve la red (`online`). Una fuente que no conecta falla con `timeout`.
+
+```ts
+export const ordersLive = defineLive(orders, {
+  subscribe(sink) {
+    const source = new EventSource("/api/live/orders")
+    source.addEventListener("open", () => sink.ready())
+    source.addEventListener("message", (event) => sink.emit(JSON.parse(event.data)))
+    source.addEventListener("error", () => sink.fail(new TypeError("The stream dropped.")))
+    return () => source.close()
+  },
+})
+
+// Firestore
+defineLive(orders, {
+  subscribe: (sink) =>
+    onSnapshot(
+      collection(db, "orders"),
+      (snapshot) => {
+        sink.emit(
+          snapshot.docChanges().map((change) =>
+            change.type === "removed"
+              ? { type: LiveEventType.removed, id: change.doc.id }
+              : {
+                  type: change.type === "added" ? LiveEventType.created : LiveEventType.updated,
+                  row: toOrder(change.doc),
+                },
+          ),
+        )
+      },
+      sink.fail,
+    ),
+})
+```
+
+La presencia ("Ana está editando") sigue pendiente; `useLease` (§3.13) cubre el bloqueo de edición.
 
 ### 3.10 `defineSettings`
 
@@ -1277,6 +1348,75 @@ Genera filas válidas a partir del esquema: emails, nombres, fechas en rango, en
 - documentación;
 - el CLI de mockup;
 - prototipos de pantallas antes de tener backend.
+
+### 3.13 Trabajo en segundo plano: sondeo, bloqueos, reloj y tareas
+
+```ts
+function usePollUntil<T>(
+  read: (ctx: CallContext) => Promise<T>,
+  isDone: (data: T) => boolean,
+  options?: {
+    interval?: number
+    backoff?: number
+    maxInterval?: number
+    timeout?: number
+    whileHidden?: boolean
+    enabled?: boolean
+    key?: string | number
+  },
+): {
+  status: PollStatus
+  data?: T
+  error?: AppError
+  errorText?: string
+  attempts: number
+  cancel(): void
+  restart(): void
+}
+
+function useLease(options: {
+  start(ctx: LeaseContext): Promise<LeaseGrant> // rechaza si otro lo tiene
+  heartbeat(ctx: LeaseContext): Promise<LeaseGrant>
+  end(ctx: LeaseContext & { unloading: boolean }): Promise<void> | void
+  every?: number // por defecto, la mitad del tiempo que le queda, o 30 s
+  backoff?: (attempt: number) => number
+  attempts?: number // fallos seguidos que lo pierden si la concesión no trae `expiresAt`; 5
+  enabled?: boolean
+  key?: string | number
+}): { status: LeaseStatus; expiresAt?: Date; error?: AppError; errorText?: string; release(): void; acquire(): void }
+type LeaseGrant = { expiresAt?: number | Date | string; token?: string } | void
+type LeaseContext = CallContext & { token?: string }
+
+function useNow(granularity?: Granularity): number | undefined // undefined en el servidor y al hidratar
+function useCooldown(nextAvailableAt: number | Date | string | undefined): { ready: boolean; remainingMs?: number }
+
+function defineJob<I, R>(options: {
+  id: string // "orders.export": dónde se guardan sus ids y su texto por defecto, `jobs.<id>`
+  label?: Text
+  start(input: I, ctx: CallContext): Promise<string | { id: string }>
+  status(id: string, ctx: CallContext): Promise<JobStatus<R>>
+  cancel?(id: string, ctx: CallContext): Promise<void>
+  result?(id: string, ctx: CallContext): Promise<R>
+  poll?: { interval?; backoff?; maxInterval?; timeout? } // cada segundo, ×1,5 hasta 10 s
+  store?: PreferencesStore // `sessionPreferences("app-sdk-jobs")`
+  invalidates?: Resource[] | (() => Resource[])
+}): Job<I, R>
+function useJob(job): { runs; latest; start(input); canCancel(key); cancel(key); dismiss(key) }
+function useJobs(jobs, options?: { onSettled?(run, job): void }): readonly JobRun[]
+```
+
+| Constante     | Valores                                                               |
+| ------------- | --------------------------------------------------------------------- |
+| `PollStatus`  | `idle`, `polling`, `paused`, `done`, `error`, `cancelled`             |
+| `LeaseStatus` | `idle`, `acquiring`, `held`, `renewing`, `lost`, `released`, `failed` |
+| `LiveStatus`  | `connecting`, `live`, `error`, `closed`                               |
+| `Granularity` | `second`, `minute`                                                    |
+
+- **`usePollUntil`** lee hasta que `isDone` dice que el resultado es final: verificar un pago al volver de la pasarela mientras el webhook no ha llegado. Lee a través de la política de errores del `DataLayer` (reintenta lo transitorio), las esperas crecen con `backoff`, se pausa con la pestaña oculta (`paused`) y `timeout` se rinde tras una última lectura con el texto `work.pollTimedOut`. La primera lectura espera un tick, así que el doble montaje de StrictMode no lee dos veces. `pollUntil` es el mismo bucle sin React.
+- **`useLease`** mantiene un bloqueo del servidor mientras la pantalla está abierta. Se toma una vez (StrictMode incluido: la liberación del desmontaje espera un tick y el montaje siguiente la cancela), se renueva con `heartbeat`, que reintenta con backoff un fallo transitorio hasta que caduca, y se devuelve al desmontar, en `pagehide` (`unloading: true`, para un `fetch` con `keepalive`), con otra `key` o al cerrar la sesión. Un fallo permanente (`conflict`, `forbidden`, `not-found`) lo pierde: `LeaseStatus.lost`. `createLease()` es el controlador sin React.
+- **`useNow`** comparte un temporizador por granularidad en toda la página: 200 filas con cuenta atrás no arrancan 200 intervalos. **`useCooldown`** cuenta segundos enteros hasta que algo puede volver a ejecutarse y deja de latir al llegar. `ServiceError.retryAt` lo alimenta desde `Retry-After` (cabecera, `retryAfter` del cuerpo o `details.retryAfter` de Firebase): `useCooldown(action.error?.retryAt)`.
+- **`defineJob`** describe una tarea larga del servidor: `start` da su id, `status` se sondea con `pollUntil` y da el progreso, `cancel` la para y `result` lee lo que produjo. Los ids en curso se guardan en `sessionStorage`, así que una recarga los sigue. Una acción la lanza desde su `run`: `run: (_target, input, ctx) => exportOrders.start(input, ctx)`.
+- **`NavJobs`** (item `nav-jobs`) pinta las tareas en un popover desde un botón de icono: barra de progreso, Cancelar, Descargar y Descartar, y un toast al terminar. Los agentes cancelan o descartan por su etiqueta, y un paso que no puede (sin `cancel`, una tarea en curso) falla con el motivo.
 
 ---
 

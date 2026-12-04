@@ -246,9 +246,18 @@ export function invalidateResource(client: QueryClient, resource: { key?: string
   ]).then(() => undefined)
 }
 
-export function writeRow<T, Id, F>(client: QueryClient, resource: Resource<T, Id, F>, row: T) {
+/**
+ * Writes a row into every cached page and record of its resource. By default it's this browser's change, so the next
+ * reloads show every row; `{ own: false }` (a live source's change) leaves held lists holding.
+ */
+export function writeRow<T, Id, F>(
+  client: QueryClient,
+  resource: Resource<T, Id, F>,
+  row: T,
+  { own = true }: { own?: boolean } = {},
+) {
   const id = resource.idKey(resource.idOf(row))
-  markOwnChange(client, resource.key)
+  if (own) markOwnChange(client, resource.key)
   const merged = (old: unknown) => (isRecord(old) && isRecord(row) ? { ...old, ...row } : row)
   client.setQueryData(resourceDetailKey(resource, id), row)
   client.setQueriesData<unknown>({ queryKey: [...resourceDetailKey(resource, id), "with"] }, merged)

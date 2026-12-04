@@ -22,6 +22,7 @@ import {
   thirdPartyResource,
   thirdPartyTab,
 } from "./app-sdk-samples"
+import { AppSdkAsync } from "./app-sdk/async"
 import { AppSdkBehaviour } from "./app-sdk/behaviour"
 import { AppSdkData } from "./app-sdk/data"
 import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
@@ -214,6 +215,7 @@ export default function AppSdk() {
       <AppSdkBehaviour />
 
       <AppSdkData />
+      <AppSdkAsync />
 
       <H2 id="navigation">Navigation and routes</H2>
       <P>

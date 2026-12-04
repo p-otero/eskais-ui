@@ -12438,6 +12438,39 @@
       ]
     },
     {
+      "name": "nav-jobs",
+      "type": "registry:ui",
+      "title": "Nav Jobs",
+      "description": "The runs of App SDK server jobs (defineJob: an export, a bulk recompute, a report) in a popover from an icon button: progress bars, Cancel, Download and Dismiss, a toast when one ends, and runs a reload left picked up again. Agents cancel or dismiss a run by its label through a group of their own.",
+      "docs": "`const exportOrders = defineJob({ id: \"orders.export\", start, status, cancel })` from `@eskais/app-sdk`, then `<NavJobs jobs={jobs} />` with `jobs` a module constant (`[exportOrders]`), in `NavShell`'s `actions`. Start a run from an action (`run: (_target, input, context) => exportOrders.start(input, context)`) or `useJob(exportOrders).start(input)`. Labels come from the job's `label` or the catalog's `jobs.<id>`; the texts from `work`. Agents use \"Background jobs\": `cancel(\"Export orders\")` fails with why when the job has no `cancel` or the run ended, and `dismiss` with why while it runs. `notify={false}` drops the toasts.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.2.0",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/tone",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/link",
+        "@eskais/popover",
+        "@eskais/progress",
+        "@eskais/toast"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-jobs-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-jobs.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "nav-shell",
       "type": "registry:block",
       "title": "Nav Shell",

@@ -1,4 +1,4 @@
-import type { ErrorReason } from "./constants.ts"
+import type { ErrorReason, JobState } from "./constants.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -29,6 +29,33 @@ export type ControlLabels = {
   date: { clear: string; previousMonth: string; nextMonth: string; start: string; end: string }
   time: string
   colorValue: string
+}
+
+/** Text of background work: polls, live sources, server jobs and cooldowns. */
+export type WorkLabels = {
+  /** A `usePollUntil` that gave up waiting. */
+  pollTimedOut: string
+  /** A `defineLive` source that failed and subscribes again. */
+  liveReconnecting: string
+  /** `NavJobs`' button and popover. */
+  jobs: string
+  /** `NavJobs`' button with runs going: "Background jobs, 2 running". */
+  jobsRunning: (count: number, locale?: string) => string
+  noJobs: string
+  /** A run's state, by `JobState`. */
+  jobStates: Readonly<Record<JobState, string>>
+  /** A run's progress: "3 of 10". */
+  jobProgress: (done: number, total: number, locale?: string) => string
+  cancelJob: (label: string) => string
+  dismissJob: (label: string) => string
+  download: (label: string) => string
+  /** The toast when a run ends. */
+  jobDone: (label: string) => string
+  jobFailed: (label: string) => string
+  /** Why a run can't be cancelled: it ended, or its job has no `cancel`. */
+  cantCancel: string
+  /** A control in its cooldown: "Available again in 42 seconds". */
+  availableIn: (seconds: number, locale?: string) => string
 }
 
 /** A schema issue as forms read it: a code (`required`, `email`, `minLength`…) with its params and the field's label. */
@@ -172,6 +199,7 @@ export type DataLabels = {
   bulkResult: (succeeded: number, failed: number, locale?: string) => string
   /** The button that runs a bulk action again on the rows that failed. */
   retryFailed: (count: number, locale?: string) => string
+  work: WorkLabels
   /** The dialog that settles an edit someone else saved first. */
   editConflict: EditConflictLabels
   /** Said when a change shown at once (`optimistic`) failed and was put back. */
@@ -378,6 +406,23 @@ export const dataLabelsEn: DataLabels = {
   },
   bulkResult: (succeeded, failed, locale) => `${count(succeeded, locale)} done, ${count(failed, locale)} failed`,
   retryFailed: (value, locale) => `Retry failed (${count(value, locale)})`,
+  work: {
+    pollTimedOut: "It's taking longer than expected. Check again in a moment.",
+    liveReconnecting: "Live updates are paused. Reconnecting…",
+    jobs: "Background jobs",
+    jobsRunning: (value, locale) => `Background jobs, ${count(value, locale)} running`,
+    noJobs: "No background jobs",
+    jobStates: { queued: "Queued", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled" },
+    jobProgress: (done, total, locale) => `${count(done, locale)} of ${count(total, locale)}`,
+    cancelJob: (label) => `Cancel ${label}`,
+    dismissJob: (label) => `Dismiss ${label}`,
+    download: (label) => `Download ${label}`,
+    jobDone: (label) => `${label} finished`,
+    jobFailed: (label) => `${label} failed`,
+    cantCancel: "This job can't be cancelled",
+    availableIn: (seconds, locale) =>
+      `Available again in ${count(seconds, locale)} ${seconds === 1 ? "second" : "seconds"}`,
+  },
   editConflict: {
     title: (title) => `${title} changed while you were editing`,
     description: "Someone saved a newer version. Choose what to keep in each field that differs.",
@@ -606,6 +651,29 @@ export const dataLabelsEs: DataLabels = {
   bulkResult: (succeeded, failed, locale) =>
     `${count(succeeded, locale)} correctos, ${count(failed, locale)} con error`,
   retryFailed: (value, locale) => `Reintentar los fallidos (${count(value, locale)})`,
+  work: {
+    pollTimedOut: "Está tardando más de lo previsto. Vuelve a comprobarlo en un momento.",
+    liveReconnecting: "Las actualizaciones en directo están en pausa. Reconectando…",
+    jobs: "Tareas en segundo plano",
+    jobsRunning: (value, locale) => `Tareas en segundo plano, ${count(value, locale)} en curso`,
+    noJobs: "No hay tareas en segundo plano",
+    jobStates: {
+      queued: "En cola",
+      running: "En curso",
+      done: "Terminada",
+      failed: "Fallida",
+      cancelled: "Cancelada",
+    },
+    jobProgress: (done, total, locale) => `${count(done, locale)} de ${count(total, locale)}`,
+    cancelJob: (label) => `Cancelar ${label}`,
+    dismissJob: (label) => `Descartar ${label}`,
+    download: (label) => `Descargar ${label}`,
+    jobDone: (label) => `${label} ha terminado`,
+    jobFailed: (label) => `${label} ha fallado`,
+    cantCancel: "Esta tarea no se puede cancelar",
+    availableIn: (seconds, locale) =>
+      `Disponible de nuevo en ${count(seconds, locale)} ${seconds === 1 ? "segundo" : "segundos"}`,
+  },
   editConflict: {
     title: (title) => `${title} ha cambiado mientras editabas`,
     description: "Alguien ha guardado una versión más reciente. Elige qué conservar en cada campo que difiere.",

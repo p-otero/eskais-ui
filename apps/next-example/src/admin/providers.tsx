@@ -1,21 +1,42 @@
 "use client"
 
-import { fromNextIntl, localPreferences, type SessionPayload } from "@eskais/app-sdk"
+import { fromNextIntl, LiveStatus, localPreferences, type SessionPayload } from "@eskais/app-sdk"
 import { useNextRouter } from "@eskais/app-sdk/next"
-import { DataLayer, usePermissionSession, useRoutedNav } from "@eskais/app-sdk/react"
+import { DataLayer, useLive, usePermissionSession, useRoutedNav } from "@eskais/app-sdk/react"
 import { useLocale, useTranslations } from "next-intl"
 import { useMemo, useState, type ReactNode } from "react"
 
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
+import { NavJobs } from "@/components/ui/nav-jobs"
 import { NavShell } from "@/components/ui/nav-shell"
 import { createDataClient } from "@/components/ui/server-data"
+import { StatusPill } from "@/components/ui/status-pill"
 import { ToastStack } from "@/components/ui/toast"
+import { Tone } from "@/lib/tone"
 
+import { jobs } from "./jobs"
 import { LanguageSwitch } from "./language-switch"
+import { ordersLive } from "./live"
 import { nav } from "./nav"
 import { errors } from "./errors"
 import { permissions, type Claims, type Role, type User } from "./permissions"
 import { RoleSwitch } from "./role-switch"
+
+function LiveOrders() {
+  const live = useLive(ordersLive)
+  const t = useTranslations("app.live")
+  const tone =
+    live.status === LiveStatus.live ? Tone.success : live.status === LiveStatus.error ? Tone.warning : Tone.neutral
+  return (
+    <StatusPill dot tone={tone} title={live.errorText}>
+      {live.status === LiveStatus.live
+        ? t("on")
+        : live.status === LiveStatus.error
+          ? t("reconnecting")
+          : t("connecting")}
+    </StatusPill>
+  )
+}
 
 function AdminShell({ role, children }: { role: Role; children: ReactNode }) {
   const routed = useRoutedNav(nav)
@@ -42,6 +63,8 @@ function AdminShell({ role, children }: { role: Role; children: ReactNode }) {
       labels={labels}
       actions={
         <div className="flex items-center gap-items">
+          <LiveOrders />
+          <NavJobs jobs={jobs} />
           <RoleSwitch role={role} />
           <LanguageSwitch />
         </div>

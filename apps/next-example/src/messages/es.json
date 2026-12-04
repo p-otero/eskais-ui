@@ -85,7 +85,7 @@
           "approve": "Aprobar",
           "cancel": "Cancelar pedido",
           "markPaid": "Marcar como pagado",
-          "sendReminder": "Enviar recordatorio de pago"
+          "export": "Exportar"
         }
       }
     },
@@ -107,8 +107,10 @@
       "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}",
       "onlyPendingPayment": "Solo se pueden marcar como pagados los pedidos pendientes.",
       "markedPaid": "{count, plural, one {Pedido marcado como pagado} other {# pedidos marcados como pagados}}",
-      "onlyPendingReminder": "Solo los pedidos pendientes necesitan recordatorio.",
-      "reminderSent": "Recordatorio de pago enviado"
+      "exportJob": "Exportar pedidos",
+      "exportStarted": "Exportación iniciada. Síguela en Tareas en segundo plano.",
+      "remind": "Enviar recordatorio de factura",
+      "onlyPendingReminder": "Solo los pedidos pendientes tienen una factura que recordar."
     },
     "nav": {
       "operations": "Operación",
@@ -162,6 +164,20 @@
     "notFound": {
       "title": "No existe",
       "description": "No hay ninguna página en esta dirección."
+    },
+    "live": {
+      "on": "En directo",
+      "connecting": "Conectando…",
+      "reconnecting": "Reconectando…"
+    },
+    "order": {
+      "handling": "Estás gestionando este pedido",
+      "taken": "Otra persona está gestionando este pedido",
+      "claiming": "Reservando el pedido…",
+      "claim": "Volver a intentarlo",
+      "remind": "Enviar recordatorio de factura",
+      "sending": "Enviando el recordatorio…",
+      "delivered": "Recordatorio entregado"
     }
   }
 }

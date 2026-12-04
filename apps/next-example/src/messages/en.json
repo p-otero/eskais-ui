@@ -84,7 +84,7 @@
           "approve": "Approve",
           "cancel": "Cancel order",
           "markPaid": "Mark as paid",
-          "sendReminder": "Send payment reminder"
+          "export": "Export"
         }
       }
     },
@@ -106,8 +106,10 @@
       "approved": "{count, plural, one {Order approved} other {# orders approved}}",
       "onlyPendingPayment": "Only pending orders can be marked as paid.",
       "markedPaid": "{count, plural, one {Order marked as paid} other {# orders marked as paid}}",
-      "onlyPendingReminder": "Only pending orders need a reminder.",
-      "reminderSent": "Payment reminder sent"
+      "exportJob": "Export orders",
+      "exportStarted": "Export started. Follow it in Background jobs.",
+      "remind": "Send invoice reminder",
+      "onlyPendingReminder": "Only pending orders have an invoice to remind."
     },
     "nav": {
       "operations": "Operations",
@@ -161,6 +163,20 @@
     "notFound": {
       "title": "Not found",
       "description": "There's no page at this address."
+    },
+    "live": {
+      "on": "Live",
+      "connecting": "Connecting…",
+      "reconnecting": "Reconnecting…"
+    },
+    "order": {
+      "handling": "You're handling this order",
+      "taken": "Someone else is handling this order",
+      "claiming": "Claiming the order…",
+      "claim": "Try again",
+      "remind": "Send invoice reminder",
+      "sending": "Sending the reminder…",
+      "delivered": "Reminder delivered"
     }
   }
 }

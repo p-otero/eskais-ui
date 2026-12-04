@@ -24,6 +24,8 @@ import { ResourceActionButton } from "@/components/ui/resource-actions"
 
 import { Tone } from "@/lib/tone"
 
+import { exportOrders } from "./jobs"
+import { OrderAside } from "./order-aside"
 import { Op } from "./permissions"
 import { RecentOrders } from "./recent-orders"
 
@@ -154,9 +156,14 @@ export const orders = defineResource<Order>()({
     { key: "lines" },
   ],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
-  actions: (): readonly unknown[] => [markOrderPaid, approveOrder, cancelOrder],
+  actions: (): readonly unknown[] => [markOrderPaid, approveOrder, cancelOrder, exportSelectedOrders],
   detail: {
-    aside: (row) => <ResourceActionButton action={sendPaymentReminder} target={{ kind: ActionTargetKind.row, row }} />,
+    aside: (row) => (
+      <>
+        <OrderAside order={row} />
+        <ResourceActionButton action={markOrderPaid} target={{ kind: ActionTargetKind.row, row }} />
+      </>
+    ),
   },
   // Spec: orders arrive while someone works the list; new ones wait behind "N new rows" instead of moving the table.
   refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
@@ -244,21 +251,6 @@ export const markOrderPaid = defineAction<Order>({
   success: msg("orders.markedPaid"),
 })
 
-const reminders = restService<{ orderId: number; sentAt: string }, number>("/api/reminders")
-
-export const sendPaymentReminder = defineAction<Order, void, { sentAt: string }>({
-  id: "orders.sendReminder",
-  resource: orders,
-  requires: Op.write,
-  can: (row) =>
-    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPendingReminder") } : true,
-  run: (target, _input, context) =>
-    target.kind === ActionTargetKind.row
-      ? reminders.create({ orderId: target.row.id }, context)
-      : Promise.reject(new TypeError("A reminder goes to one order.")),
-  success: msg("orders.reminderSent"),
-})
-
 const unversionedProducts = restService<Product, number>("/api/products")
 
 export const simulateConcurrentEdit = defineAction<Product>({
@@ -274,4 +266,20 @@ export const simulateConcurrentEdit = defineAction<Product>({
     await unversionedProducts.update(target.row.id, { price: target.row.price + 1 }, context)
   },
   success: msg("products.simulatedEdit"),
+})
+
+function orderIds(target: ActionTarget<Order>) {
+  if (target.kind === ActionTargetKind.row) return [target.row.id]
+  if (target.kind === ActionTargetKind.rows) return target.rows.map((row) => row.id)
+  return []
+}
+
+/** Exports the selected orders as a background job, followed in the shell's jobs. */
+export const exportSelectedOrders = defineAction<Order>({
+  id: "orders.export",
+  resource: orders,
+  scope: ActionScope.bulk,
+  requires: Op.read,
+  run: (target, _input, context) => exportOrders.start({ ids: orderIds(target) }, context),
+  success: msg("orders.exportStarted"),
 })

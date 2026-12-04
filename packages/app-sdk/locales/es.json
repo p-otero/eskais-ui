@@ -203,5 +203,27 @@
     "merge": "Guardar combinado",
     "choice": "Conservar en {field}"
   },
-  "reverted": "El cambio se ha deshecho."
+  "reverted": "El cambio se ha deshecho.",
+  "work": {
+    "pollTimedOut": "Está tardando más de lo previsto. Vuelve a comprobarlo en un momento.",
+    "liveReconnecting": "Las actualizaciones en directo están en pausa. Reconectando…",
+    "jobs": "Tareas en segundo plano",
+    "jobsRunning": "Tareas en segundo plano, {count} en curso",
+    "noJobs": "No hay tareas en segundo plano",
+    "jobStates": {
+      "queued": "En cola",
+      "running": "En curso",
+      "done": "Terminada",
+      "failed": "Fallida",
+      "cancelled": "Cancelada"
+    },
+    "jobProgress": "{done} de {total}",
+    "cancelJob": "Cancelar {label}",
+    "dismissJob": "Descartar {label}",
+    "download": "Descargar {label}",
+    "jobDone": "{label} ha terminado",
+    "jobFailed": "{label} ha fallado",
+    "cantCancel": "Esta tarea no se puede cancelar",
+    "availableIn": "Disponible de nuevo en {seconds} {seconds, plural, one {segundo} other {segundos}}"
+  }
 }
