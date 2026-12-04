@@ -3,8 +3,8 @@ import {
   ActionTargetKind,
   ColumnKind,
   createSession,
-  dataLabelsEn,
   defineAction,
+  defineLocale,
   defineNav,
   defineResource,
   FilterKind,
@@ -15,11 +15,14 @@ import {
   ResourceAction,
   SortDirection,
 } from "@eskais/app-sdk"
+import en from "@eskais/app-sdk/locales/en.json"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { GlobeIcon, UsersIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { z } from "zod"
+
+const locale = defineLocale("en", { base: en })
 
 const CustomerStatus = { active: "active", blocked: "blocked" } as const
 
@@ -126,7 +129,7 @@ function Backoffice({
   const [nav] = useState(() => makeNav(path))
   const [session] = useState(() => createSession({ user: { name: "Ana" } }))
   return (
-    <DataLayer client={client} session={session} router={nav.router} labels={dataLabelsEn} locale="en">
+    <DataLayer client={client} session={session} router={nav.router} locale={locale}>
       {children(nav)}
     </DataLayer>
   )
