@@ -34,7 +34,7 @@ beforeAll(() => {
 }, 180_000)
 
 describe("the @eskais/app-sdk package", () => {
-  it("packs the build and its types, and no source or tests", () => {
+  it("packs the build, its types and the API reference, and no source or tests", () => {
     for (const file of [
       "package.json",
       "README.md",
@@ -50,10 +50,13 @@ describe("the @eskais/app-sdk package", () => {
       "dist/cli/cli.js",
       "locales/en.json",
       "locales/es.json",
+      "docs/api.md",
     ])
       expect(packed).toContain(file)
     expect(
-      packed.filter((file) => !/^(dist\/|locales\/[a-z-]+\.json$|package\.json$|README\.md$|LICENSE$)/.test(file)),
+      packed.filter(
+        (file) => !/^(dist\/|docs\/api\.md$|locales\/[a-z-]+\.json$|package\.json$|README\.md$|LICENSE$)/.test(file),
+      ),
     ).toEqual([])
     expect(packed.filter((file) => /\.test\.|(^|\/)test\/|\.tsx?$/.test(file) && !file.endsWith(".d.ts"))).toEqual([])
     for (const file of packed.filter((path) => path.endsWith(".js")))
