@@ -4,8 +4,10 @@ import {
   Align,
   ColumnKind,
   defineAction,
+  defineBulkAction,
   defineResource,
   FilterKind,
+  Idempotency,
   MobileSlot,
   ResourceAction,
   belongsTo,
@@ -103,6 +105,7 @@ export const orders = defineResource<Order>()({
   icon: PackageIcon,
   schema: order,
   service: restService<Order, number>("/api/orders", { batch: true }),
+  idempotency: { create: Idempotency.key, update: Idempotency.idempotent },
   title: (row) => row.number,
   relations: {
     customer: belongsTo(() => customers, { key: "customerId" }),
@@ -168,10 +171,10 @@ export const blockCustomer = defineAction<Customer>({
   success: msg("customers.blocked"),
 })
 
-export const cancelOrder = defineAction<Order>({
+export const cancelOrder = defineBulkAction<Order>({
   id: "orders.cancel",
   resource: orders,
-  scope: [ActionScope.row, ActionScope.bulk],
+  idempotency: Idempotency.idempotent,
   confirm: {
     tone: Tone.destructive,
     title: msg("orders.cancelTitle"),
@@ -179,13 +182,7 @@ export const cancelOrder = defineAction<Order>({
   },
   can: (row) =>
     row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true,
-  run: async (target) => {
-    const rows =
-      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
-    await Promise.all(
-      rows.map((row) => orders.service.update(row.id, { status: OrderStatus.cancelled }, { signal: signal() })),
-    )
-  },
+  each: (row, _input, context) => orders.service.update(row.id, { status: OrderStatus.cancelled }, context),
   optimistic: (row) => ({ ...row, status: OrderStatus.cancelled }),
   success: msg("orders.cancelled"),
 })

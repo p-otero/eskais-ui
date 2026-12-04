@@ -333,3 +333,97 @@ export const orders = defineResource<Order>()({
   key: "orders",
   routes: { create: { segment: "nuevo", screen: OrderWizard }, detail: OrderPage },
 })`
+
+export const errorsPolicy = `import { defineErrors, ErrorReason, Feedback, firebaseErrors, msg } from "@eskais/app-sdk"
+
+export const errors = defineErrors({
+  adapters: [firebaseErrors], // HttpsError, Auth and Firestore codes; details.reason wins when it's a reason
+  codes: {
+    // the backend's own slug, classified and worded instead of shown raw
+    card_declined: { reason: ErrorReason.validation, message: msg("payments.cardDeclined") },
+  },
+  reasons: { [ErrorReason.conflict]: { feedback: Feedback.dialog } },
+  mutations: { success: Feedback.toast }, // an action's own feedback: { success, error } wins
+})
+
+<DataLayer locale={locale} session={session} errors={errors}>…</DataLayer>
+
+// Anywhere: classify by reason, never by message text
+const error = errors.classify(thrown) // { reason: "session-expired", code, fields, … }
+errors.text(error, locale) // the catalog's errors.session-expired, or the code's own message`
+
+export const reauth = `import { useReauthenticate } from "@eskais/app-sdk/react"
+
+// A 401 or session-expired error pauses the call; every call that fails meanwhile waits for the same
+// sign-in, then runs again once. A network error never asks: it retries, and nobody is signed out.
+function ReauthDialog({ email }: { email: string }) {
+  const [answer, setAnswer] = useState<((done: boolean) => void) | undefined>()
+  useReauthenticate(() => new Promise<boolean>((resolve) => setAnswer(() => resolve)))
+  const settle = (done: boolean) => {
+    answer?.(done)
+    setAnswer(undefined)
+  }
+  return (
+    <FormDialog
+      open={answer !== undefined}
+      onOpenChange={(open) => !open && settle(false)}
+      schema={passwordSchema}
+      onSubmit={async ({ password }) => {
+        await authClient.signIn.email({ email, password }) // or Firebase's reauthenticateWithCredential
+        settle(true)
+      }}
+      …
+    />
+  )
+}`
+
+export const idempotency = `import { defineAction, defineResource, Idempotency } from "@eskais/app-sdk"
+
+export const payments = defineResource<Payment>()({
+  key: "payments",
+  // create sends one Idempotency-Key per submit and retries on a network error with the same key
+  idempotency: { create: Idempotency.key, update: Idempotency.idempotent },
+  …
+})
+
+export const capture = defineAction<Payment>({
+  id: "payments.capture",
+  resource: payments,
+  idempotency: Idempotency.key, // never retried without it: a write runs once
+  run: (target, _input, { signal, idempotencyKey }) =>
+    api.capture(idOf(target), { signal, headers: { "Idempotency-Key": idempotencyKey! } }),
+})`
+
+export const actionDialog = `import { useActionDialog } from "@eskais/app-sdk/react"
+
+function RefundDialog({ order }: { order: Order }) {
+  const refund = useActionDialog(refundOrder, { target: { kind: ActionTargetKind.row, row: order } })
+  return (
+    <FormDialog
+      open={refund.open}
+      onOpenChange={refund.setOpen}
+      schema={refundInput}
+      onSubmit={refund.submit} // a second press joins the first; it closes when it succeeds
+      …
+    >
+      {refund.errorText ? <Alert tone="destructive">{refund.errorText}</Alert> : null}
+    </FormDialog>
+  )
+}`
+
+export const bulkAction = `import { defineBulkAction, Idempotency } from "@eskais/app-sdk"
+import { useBulkAction } from "@eskais/app-sdk/react"
+
+export const refundOrders = defineBulkAction<Order>({
+  id: "orders.refund",
+  resource: orders,
+  idempotency: Idempotency.key, // each row keeps its key, also when retrying the failed ones
+  parallel: 4,
+  each: (order, _input, { signal, idempotencyKey }) => api.refund(order.id, { signal, idempotencyKey }),
+})
+
+// ResourcePage's selection bar does this: a toast with "3 done, 2 failed", each reason, and "Retry failed"
+const bulk = useBulkAction(refundOrders, { selection: view.selection })
+await bulk.run(view.selection.actionTarget(rows)) // the failed rows stay selected
+bulk.failed // [{ row, error: { reason: "validation", code: "card_declined" } }]
+await bulk.retryFailed()`
