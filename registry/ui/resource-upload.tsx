@@ -48,10 +48,11 @@ function ResourceUpload<Ref>({
   onValueChange,
   label,
   disabled = false,
-  multiple = upload.multiple,
+  multiple: multipleProp,
   image = false,
   className,
 }: ResourceUploadProps<Ref>) {
+  const multiple = multipleProp ?? upload.multiple
   const { labels, locale } = useDataLayer()
   const text = labels.upload
   const stored = storedOf<Ref>(value, multiple)

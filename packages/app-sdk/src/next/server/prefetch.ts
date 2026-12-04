@@ -4,6 +4,7 @@ import { RelationKind, ResourceAction, ResourceScreen, ServiceErrorKind } from "
 import type { Page, ResourceService } from "../../core/contracts.ts"
 import { toServiceError } from "../../core/errors.ts"
 import type { AnyResource } from "../../resource/resource.ts"
+import { sessionScope } from "../../session/scope.ts"
 import type { Session } from "../../session/session.ts"
 import { defineView, type ViewOptions } from "../../view/view.ts"
 import { resourceDetailKey, resourceDetailWithKey, resourceTableQuery, shownPaths } from "../../react/keys.ts"
@@ -73,6 +74,9 @@ async function prefetchTable(
         })
       : undefined,
   ])
+  const page = client.getQueryData(table.page)
+  // Spec: `useResourceList` keys its pages by the session too; the same page serves it without a second read.
+  if (page !== undefined) client.setQueryData([...table.page, sessionScope(session)], page)
 }
 
 /**
