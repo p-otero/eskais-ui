@@ -9,6 +9,7 @@ declare global {
   var streamBench:
     | ((sizeKB: number, tokens: number, withCode?: boolean) => Promise<{ msPerToken: number; blocksKept: boolean }>)
     | undefined
+  var benchMark: ((phase: string) => Promise<void>) | undefined
 }
 
 const chunk = 12
@@ -39,6 +40,7 @@ async function streamBench(sizeKB: number, tokens: number, withCode = true) {
     changed = true
   })
   observer.observe(host, { subtree: true, childList: true, characterData: true })
+  await globalThis.benchMark?.("tokens")
   for (let step = 1; step <= tokens; step += 1) {
     const shown = text.slice(0, head.length + step * chunk)
     changed = false
@@ -48,6 +50,7 @@ async function streamBench(sizeKB: number, tokens: number, withCode = true) {
     for (let wait = 0; wait < 50 && !changed; wait += 1) await nextTask()
     total += performance.now() - start
   }
+  await globalThis.benchMark?.("done")
   observer.disconnect()
   const blocksKept = host.querySelector("h2") === first
   root.unmount()
