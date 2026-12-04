@@ -8,10 +8,6 @@ import { OrderStatus, type Order } from "./schemas"
 const sent = z.object({ sentAt: z.number(), nextAvailableAt: z.number() })
 export type Reminder = z.infer<typeof sent>
 
-/**
- * Emails the customer a reminder of an unpaid invoice. The server allows one a minute per order and answers sooner
- * calls with `429` and `Retry-After`, which the error's `retryAt` carries to the button's cooldown.
- */
 export const remindOrder = defineAction<Order, void, Reminder>({
   id: "orders.remind",
   label: msg("orders.remind"),

@@ -1,7 +1,6 @@
 import { problemDetailError } from "@eskais/app-sdk"
 import type { z } from "zod"
 
-/** A JSON call to the example's route handlers: a failure throws its problem as a `ServiceError`, `Retry-After` included. */
 export async function callJson<Schema extends z.ZodType>(
   schema: Schema,
   url: string,

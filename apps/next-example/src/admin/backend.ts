@@ -8,10 +8,6 @@ declare global {
   var backend: ReturnType<typeof createBackend> | undefined
 }
 
-/**
- * Calls each backend service answered since the last reset, by `service.method`; `GET /api/backend-calls` reads
- * them. On `globalThis`, so pages and route handlers count in one place whichever bundle loads this module.
- */
 export const backendCalls = (globalThis.backendCalls ??= new Map<string, number>())
 
 // Spec: counts every call, so the Next.js check can show a page reads each relation once, never once per row.

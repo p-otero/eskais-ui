@@ -18,10 +18,6 @@ function parse(data: unknown): LiveEvent<Order, number> {
   }
 }
 
-/**
- * Order changes pushed by the server (`app/api/live/orders`): the lists, records and the nav's pending count follow
- * them without polling. A dropped stream is closed and opened again by `defineLive`, with backoff.
- */
 export const ordersLive = defineLive(orders, {
   subscribe(sink) {
     const source = new EventSource("/api/live/orders")

@@ -8,10 +8,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
 import type { Order } from "./schemas"
 
-/**
- * A customer's orders as a feed, newest first, five at a time: the narrow-screen way to read a long history. Its
- * pages are cached per signed-in user, so switching role or account never shows the previous one's orders.
- */
 export function RecentOrders({ resource, customerId }: { resource: Resource<Order, number>; customerId: number }) {
   const orders = useLocalized(resource)
   const labels = useLabels(orders)

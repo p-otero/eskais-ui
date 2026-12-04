@@ -8,7 +8,6 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { chooseLocale } from "../i18n/actions"
 import { AppLocale, isAppLocale } from "../i18n/config"
 
-/** English or Spanish, kept in a cookie: the same paths render on the server in the chosen language. */
 export function LanguageSwitch() {
   const locale = useLocale()
   const t = useTranslations("app")

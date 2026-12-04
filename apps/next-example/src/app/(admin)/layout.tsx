@@ -9,7 +9,6 @@ import { payload as sessionPayload } from "../../admin/session"
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const payload = await sessionPayload()
   if (!payload?.user) return children
-  // Spec: the preferences cookie is read here, so the server renders the chosen density and page size.
   const settings = await readSettings(preferences)
   return (
     <SettingsHydration values={settings}>

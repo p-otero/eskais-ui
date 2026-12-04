@@ -8,7 +8,6 @@ export async function generateMetadata() {
   return { title: t("title") }
 }
 
-/** The document the new-customer flow's consent links to, at the version it records. */
 export default async function TermsPage() {
   const t = await getTranslations("app.terms")
   return (

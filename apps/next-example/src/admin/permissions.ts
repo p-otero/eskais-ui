@@ -2,7 +2,6 @@ import { definePermissions, msg, ResourceAction } from "@eskais/app-sdk"
 
 import type { Order } from "./schemas"
 
-/** What this app's roles can do: read, write (create, edit and delete), approve orders and configure the app. */
 export const Op = { read: "read", write: "write", approve: "approve", configure: "configure" } as const
 export type Op = (typeof Op)[keyof typeof Op]
 
@@ -17,16 +16,13 @@ export function isRole(value: unknown): value is Role {
 
 export type User = { name: string; role: Role }
 
-/** What the session carries to the browser: plain JSON, read on the server from the auth cookie. */
 export type Claims = { role: Role }
 
-/** The largest order a manager approves; an administrator approves any. */
 export const approvalLimit = 5_000
 
 const readOnly = { allowed: false, reason: msg("permissions.readOnly") } as const
 const adminOnly = { allowed: false, reason: msg("permissions.adminOnly") } as const
 
-// Spec: one definition for the server's session and the browser's, so a hidden button and a refused request agree.
 export const permissions = definePermissions({
   operations: Op,
   uses: {

@@ -10,7 +10,6 @@ const tokenOf = (request: Request) => request.headers.get("x-lease-token") ?? un
 
 const taken = () => problem(409, "Someone else is handling this order.", { reason: ErrorReason.conflict })
 
-/** Takes the order for this tab, unless another holds it. */
 export async function POST(_request: Request, { params }: Context) {
   const id = Number((await params).id)
   const now = Date.now()
@@ -21,7 +20,6 @@ export async function POST(_request: Request, { params }: Context) {
   return Response.json(lease)
 }
 
-/** Extends the holder's lease. */
 export async function PATCH(request: Request, { params }: Context) {
   const id = Number((await params).id)
   const held = work.leases.get(id)
@@ -30,7 +28,6 @@ export async function PATCH(request: Request, { params }: Context) {
   return Response.json(held)
 }
 
-/** Gives it back. */
 export async function DELETE(request: Request, { params }: Context) {
   const id = Number((await params).id)
   if (work.leases.get(id)?.token === tokenOf(request)) work.leases.delete(id)

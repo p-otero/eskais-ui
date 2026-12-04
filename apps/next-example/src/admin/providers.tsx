@@ -94,10 +94,6 @@ function AdminShell({ role, children }: { role: Role; children: ReactNode }) {
   )
 }
 
-/**
- * The browser's side of the app: the query cache, the Next.js router, and the session rebuilt from the server's
- * payload, so the same permissions hide what the server would refuse.
- */
 export function AdminProviders({ payload, children }: { payload: SessionPayload<User, Claims>; children: ReactNode }) {
   const router = useNextRouter()
   const [client] = useState(() => createDataClient())

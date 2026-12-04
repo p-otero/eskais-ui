@@ -13,7 +13,6 @@ const exportStatus = z.union([
 
 type ExportInput = { ids: readonly number[] }
 
-/** A server export of orders: it runs in the background, and its download shows in the shell's jobs. */
 export const exportOrders = defineJob<ExportInput, { rows: number }>({
   id: "orders.export",
   label: msg("orders.exportJob"),
@@ -30,5 +29,4 @@ export const exportOrders = defineJob<ExportInput, { rows: number }>({
   },
 })
 
-/** The jobs the shell follows; a module constant, so `NavJobs` subscribes once. */
 export const jobs = [exportOrders]

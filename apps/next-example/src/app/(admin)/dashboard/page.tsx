@@ -12,7 +12,6 @@ const filterState = defineUrlState(dashboardFilter)
 
 type Props = { searchParams: Promise<SearchParams> }
 
-// Spec: the server reads the same filter the browser's `useUrlState` does, so the title matches the list.
 export async function generateMetadata({ searchParams }: Props) {
   const t = await getTranslations("app.dashboard")
   const status = await getTranslations("eskais.resources.orders.values.status")

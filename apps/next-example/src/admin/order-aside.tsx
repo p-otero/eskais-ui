@@ -96,7 +96,6 @@ function OrderReminder({ order }: { order: Order }) {
   )
 }
 
-/** The order page's side column: who's handling it, and its invoice reminder. */
 export function OrderAside({ order }: { order: Order }) {
   return (
     <div className="flex flex-col gap-group">

@@ -35,10 +35,6 @@ function ForgetBrowser() {
   )
 }
 
-/**
- * The settings route of its own, behind the nav's guard: only a role that may `configure` opens it. The preferences
- * screen comes from their schema; saving the density changes the page at once.
- */
 export function SettingsPanel() {
   const routed = useRoutedNav(nav)
   return (

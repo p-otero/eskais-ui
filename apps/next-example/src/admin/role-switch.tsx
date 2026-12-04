@@ -8,7 +8,6 @@ import { Select } from "@/components/ui/select"
 import { roles, type Role } from "./permissions"
 import { chooseRole } from "./role-actions"
 
-/** The demo's sign-in: each role sees and may do something else, on the server and in the browser alike. */
 export function RoleSwitch({ role }: { role: Role }) {
   const t = useTranslations("app.roles")
   const [, startTransition] = useTransition()

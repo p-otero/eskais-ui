@@ -20,7 +20,6 @@ const createWork = () => ({
 
 export const work = (globalThis.work ??= createWork())
 
-/** How long an export takes, and how long a reminder waits before the next one for the same order. */
 export const exportMs = 8000
 export const reminderCooldownMs = 60_000
 export const reminderDeliveryMs = 3000
@@ -41,7 +40,6 @@ function publish(event: unknown) {
   for (const listener of work.liveListeners) listener(data)
 }
 
-/** The orders backend, telling the live stream about every write so open screens follow it. */
 export function withLiveEvents(service: ResourceService<Order, number>): ResourceService<Order, number> {
   return {
     ...service,

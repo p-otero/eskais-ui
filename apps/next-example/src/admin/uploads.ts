@@ -1,12 +1,7 @@
 import { defineUpload, problemDetailError, UploadTransportKind, type SignedTarget } from "@eskais/app-sdk"
 
-/** The largest invoice the backoffice stores: 10 MB. */
 export const invoiceMaxSize = 10_000_000
 
-/**
- * An order's invoice, as a PDF. The route handler in `app/api/uploads` signs a one-time URL and the browser PUTs the
- * file there with progress; the order keeps the file's URL. A real app signs an S3, GCS or R2 URL the same way.
- */
 export const invoicePdf = defineUpload<string>({
   accept: [".pdf", "application/pdf"],
   maxSize: invoiceMaxSize,

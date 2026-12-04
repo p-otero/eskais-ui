@@ -114,7 +114,6 @@ export const products = defineResource<Product>()({
   ],
   fields: [{ key: "name" }, { key: "price" }],
   audit: { updatedAt: "updatedAt" },
-  // Spec: two people editing one product: the second save finds a newer `updatedAt` and settles it in a dialog.
   concurrency: { version: (row) => row.updatedAt },
   actions: (): readonly unknown[] => (process.env.NODE_ENV === "production" ? [] : [simulateConcurrentEdit]),
 })
@@ -177,7 +176,6 @@ export const orders = defineResource<Order>()({
     ),
   },
   routes: { edit: guardedEditScreen((): Resource<Order, number> => orders) },
-  // Spec: orders arrive while someone works the list; new ones wait behind "N new rows" instead of moving the table.
   refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
 })
 
@@ -260,7 +258,6 @@ export const markOrderPaid = defineAction<Order>({
       target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
     await Promise.all(rows.map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, context)))
   },
-  // Spec: a bank transfer arrived: the order shows as paid at once and goes back if the server says no.
   optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
   success: msg("orders.markedPaid"),
 })
@@ -288,7 +285,6 @@ function orderIds(target: ActionTarget<Order>) {
   return []
 }
 
-/** Exports the selected orders as a background job, followed in the shell's jobs. */
 export const exportSelectedOrders = defineAction<Order>({
   id: "orders.export",
   resource: orders,
@@ -298,7 +294,6 @@ export const exportSelectedOrders = defineAction<Order>({
   success: msg("orders.exportStarted"),
 })
 
-/** Invoicing needs the customer's tax id: the action is off with the reason until it's there, for people and agents. */
 export const invoiceable = defineCapability<Customer>({
   id: "customers.invoiceable",
   requires: (row) => (row.taxId ?? "") !== "",

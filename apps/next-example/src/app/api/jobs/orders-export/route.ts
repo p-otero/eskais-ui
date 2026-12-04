@@ -4,7 +4,6 @@ import { backend } from "../../../../admin/backend"
 import { getSession } from "../../../../admin/session"
 import { problem, work } from "../../../../admin/work-backend"
 
-/** Starts an export of the orders the body names (`ids`), or of every order. */
 export async function POST(request: Request) {
   const session = await getSession()
   const allowed = session?.can(ResourceAction.export, { resource: "orders" })

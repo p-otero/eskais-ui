@@ -7,7 +7,6 @@ declare global {
   var invoiceNumber: number | undefined
 }
 
-// Spec: the server checks what the capability checks in the browser, so a hidden button and a refused request agree.
 export async function POST(request: Request) {
   const session = await getSession()
   const allowed = session?.can(ResourceAction.update, { resource: "customers" })

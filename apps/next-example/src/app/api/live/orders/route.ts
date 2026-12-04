@@ -1,6 +1,5 @@
 import { work } from "../../../../admin/work-backend"
 
-// Spec: a server-sent event stream of order changes for `defineLive`; every write through the orders backend sends one.
 export const dynamic = "force-dynamic"
 
 export function GET(request: Request) {

@@ -6,7 +6,6 @@ type Context = { params: Promise<{ id: string }> }
 
 const cell = (value: unknown) => `"${String(value).replaceAll('"', '""')}"`
 
-/** The finished export as CSV. */
 export async function GET(request: Request, { params }: Context) {
   const { id } = await params
   if (exportStatus(id)?.state !== JobState.done) return problem(409, "The export isn't ready.")

@@ -1,7 +1,6 @@
 import { invoiceMaxSize } from "../../../admin/uploads"
 import { pdfType, uploads } from "../../../admin/upload-store"
 
-/** Signs a one-time URL for a PDF of at most 10 MB: `{ url, method, ref }`, the `SignedTarget` the upload reads. */
 export async function POST(request: Request) {
   const body: unknown = await request.json()
   const name = typeof body === "object" && body !== null && "name" in body ? String(body.name) : ""

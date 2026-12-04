@@ -30,7 +30,6 @@ function ExportOrders({ status }: { status: string }) {
   const [exporting, setExporting] = useState(false)
   const run = async () => {
     setExporting(true)
-    // Spec: the idle timeout mustn't sign the person out while the export reads its pages.
     const release = sessionHolds.hold("export")
     try {
       const csv = await exportCsv(
@@ -61,10 +60,6 @@ function ExportOrders({ status }: { status: string }) {
   )
 }
 
-/**
- * The latest orders, filtered by a status kept in the URL, as many as the person's page size, with totals in euros
- * and placing times relative to now.
- */
 export function Dashboard() {
   const t = useTranslations("app.dashboard")
   const value = useTranslations("eskais.resources.orders.values.status")

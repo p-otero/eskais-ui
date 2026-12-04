@@ -8,7 +8,6 @@ type Context = { params: Promise<{ id: string }> }
 
 export const dynamic = "force-dynamic"
 
-/** Sends the invoice reminder, at most once a minute per order: sooner is a 429 with `Retry-After`. */
 export async function POST(_request: Request, { params }: Context) {
   const session = await getSession()
   const allowed = session?.can(Op.write, { resource: "orders" })
@@ -31,7 +30,6 @@ export async function POST(_request: Request, { params }: Context) {
   return Response.json({ sentAt: now, nextAvailableAt: now + reminderCooldownMs })
 }
 
-/** Whether the last reminder reached the customer's inbox yet. */
 export async function GET(_request: Request, { params }: Context) {
   const sentAt = work.reminders.get(Number((await params).id))
   if (sentAt === undefined) return problem(404, "No reminder was sent.")

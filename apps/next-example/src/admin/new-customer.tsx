@@ -28,7 +28,6 @@ type NewCustomer = z.infer<typeof newCustomer> & { terms?: ConsentRecord | null 
 
 export const termsOfService = defineConsent({ document: "terms", version: "2026-11", href: "/legal/terms" })
 
-/** A new customer in three steps: who they are (an email nobody has yet), billing, and the terms they accept. */
 export const newCustomerFlow = defineFlow<NewCustomer>({
   id: "newCustomer",
   schema: newCustomer,
@@ -73,7 +72,6 @@ function Created() {
   )
 }
 
-/** `/customers/new`: the onboarding flow instead of the plain form. Its progress resumes after a reload. */
 export function NewCustomerScreen() {
   const t = useTranslations("app.newCustomer")
   const fields = useTranslations("eskais.resources.customers.fields")
