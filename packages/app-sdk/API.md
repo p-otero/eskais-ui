@@ -293,6 +293,38 @@ const session = fromCasl(ability, { user: currentUser })
 session.can(ResourceAction.remove, { resource: "customers", row }) // → ability.can("remove", subject("customers", row))
 ```
 
+#### `definePermissions`: un vocabulario propio
+
+Cada aplicación habla de sus operaciones: una tiene `read` y `write` (que cubre crear, editar y borrar), otra `create`, `edit`, `delete`, `export` y `approve`. `definePermissions` las toma como objeto `as const` y da una `Session` cuyo `can` responde con ellas.
+
+```ts
+const Op = { read: "read", write: "write", approve: "approve" } as const
+
+const permissions = definePermissions({
+  operations: Op,
+  // la operación que pide cada uso; get, restore e import siguen a list, remove y create
+  uses: { create: Op.write, update: Op.write, remove: Op.write, list: Op.read, export: Op.read },
+  roles: (claims: Claims) => claims.roles, // los roles de los claims
+  grants: (claims) => claims.grants, // operaciones que el servidor concede: { orders: ["approve"], "*": ["read"] }
+  rules: {
+    roles: { admin: { read: true, write: true, approve: true }, clerk: { read: true, write: true } },
+    // las reglas de un recurso estrechan lo que dan los roles; con fila, por registro
+    resources: { orders: { write: (ctx, row?: Order) => row === undefined || row.ownerId === ctx.claims.id } },
+  },
+})
+
+defineAction({ id: "orders.approve", requires: Op.approve, … }) // se pregunta "approve", no el id
+permissions.check(Op.approve, { claims, resource: orders, row }) // true | Refusal
+const session = permissions.session({ user, claims, locale }) // para el DataLayer, el servidor y los agentes
+```
+
+- Una regla es `true`, `false` o una función `(ctx, row?)` que puede devolver un `Refusal` con un `msg()` del catálogo. Sin fila responde por el recurso entero (el botón Nuevo, una columna, una ruta).
+- Sin `rules.roles` ni `grants`, los roles no limitan nada y solo cuentan las reglas de cada recurso. Un uso que nada mapea (el id de una acción sin `requires`) se rechaza.
+- Columnas y campos aceptan `requires`: sin ella no están (tablas, listas, formularios, ficha, exportación de agentes). `permitted(items, session, resource)` y `allows(session, op, { resource, row })` lo preguntan desde código propio, y `usePermission(op, target)` desde React.
+- Tipado: `declare module "@eskais/app-sdk" { interface Register { permissions: typeof permissions } }` hace que `requires` solo acepte esas operaciones.
+- Desde el servidor: `nextPermissionSession(permissions, read)` (en `./next/server`) lee usuario y claims una vez por petición; su `payload()` es JSON que un componente de servidor pasa al cliente, y `usePermissionSession(permissions, payload, locale)` rehace allí la misma sesión. `sessionPayload(session)` hace lo mismo sin Next.
+- Rutas: `nav.checkPath(path, session)` pide el uso de la pantalla (`list`, `create`, `get`, `update`) o el `can` de su entrada. `NavScreen` y `NavGuard` muestran `forbiddenPage` del catálogo, y `navPage` no lee los datos de una pantalla prohibida.
+
 ### 2.6 `RouterAdapter`
 
 ```ts
@@ -1421,7 +1453,7 @@ Se abre con ⌘K.
 ```ts
 function useResourceList<T, F>(
   resource: Resource<T, any, F>,
-  options?: { view?: View<T, F>; filter?: Partial<F>; enabled?: boolean },
+  options?: { view?: View<T, F>; filter?: Partial<F>; enabled?: boolean; refresh?: RefreshPolicy },
 ): {
   rows: T[]
   total: TotalInfo
@@ -1430,6 +1462,8 @@ function useResourceList<T, F>(
   isLoading: boolean
   error?: ServiceError
   refetch(): void
+  newRows: number // filas que una recarga en segundo plano retiene
+  showNewRows(): void
 }
 
 function useResource<T, Id>(
@@ -1453,7 +1487,21 @@ function useAction<T, I, R>(
 
 function useNav(nav: Nav): { current?: NavItem; trail: NavItem[]; items: NavItem[]; navigate(id: string): void }
 function useSession(): Session
+
+function usePermission(operation: RegisteredOperation, target?: { resource?; row? }): true | Refusal
+function usePermissionSession(permissions, payload: SessionPayload | null, locale?: Locale): Session | undefined
+
+// confirm → true | false (Cancelar y Escape), prompt → texto | null, alert → void. Uno a la vez; NavDialogs los dibuja.
+function useDialogs(): {
+  confirm(request: { title; description?; destructive?; confirmLabel?; cancelLabel?; agentConfirm? }): Promise<boolean>
+  alert(request: { title; description?; confirmLabel? }): Promise<void>
+  prompt(request: { title; label?; defaultValue?; placeholder?; required? }): Promise<string | null>
+}
 ```
+
+#### Política de recarga
+
+`defineResource({ refresh: { onFocus, onReconnect, interval, staleTime, newRows } })` dice cuándo recargan solas sus listas y fichas; `ResourcePage`, `ResourceTable` y `useResourceList` aceptan `refresh` propio. Por defecto: sin recarga al enfocar, sí al reconectar, sin sondeo, 30 s frescos y `NewRows.hold`. Con `hold`, una recarga en segundo plano que trae filas que la tabla no mostraba no la reordena: las filas visibles se actualizan en su sitio y las nuevas esperan tras un botón "N filas nuevas" (`newRows` del catálogo) que las muestra; la selección y el scroll se mantienen. Una recarga tras un cambio hecho en este navegador las muestra directamente. `holdNewRows(shown, fresh, idOf)` es la mezcla pura, y `useHeldSource`/`useNewRows` la llevan a un `PageSource` propio.
 
 El proveedor:
 

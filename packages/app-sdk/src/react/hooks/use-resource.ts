@@ -9,12 +9,15 @@ import type { CallContext, Page, Query, Target, Version } from "../../core/contr
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isRecord } from "../../core/guards.ts"
 import type { Errors } from "../../errors/define-errors.ts"
-import { dependentsOf, type Resource } from "../../resource/resource.ts"
+import { dependentsOf, refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
+import type { ResolvedRefresh } from "../../resource/resource-types.ts"
 import { includeOf, resolveRelations } from "../../resource/relations.ts"
 import { warnInDevelopment } from "../../navigation/shortcuts.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { resourceCountKey, resourceDetailKey, resourceDetailWithKey, resourcePageKey } from "../keys.ts"
+import { heldRead, markOwnChange } from "../new-rows.ts"
+import { useNewRows } from "./use-new-rows.ts"
 
 const pageMeta = { serverData: "page" }
 const resourceMeta = { serverData: "resource" }
@@ -48,12 +51,28 @@ export type ResourceListState<T, F> = {
   isFetching: boolean
   error: ServiceError | undefined
   refetch(): void
+  /** Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`. */
+  newRows: number
+  /** Shows the held rows; the rows already shown keep their place. */
+  showNewRows(): void
 }
 
 export type ResourceListOptions<T, F, Id> = {
   view?: View<T, F, Id>
   filter?: Partial<F>
   enabled?: boolean
+  /** This list's own refresh policy, over the resource's. */
+  refresh?: RefreshPolicy
+}
+
+/** A refresh policy as TanStack Query's options. */
+export function refreshOptions(policy: ResolvedRefresh) {
+  return {
+    staleTime: policy.staleTime,
+    refetchOnWindowFocus: policy.onFocus,
+    refetchOnReconnect: policy.onReconnect,
+    refetchInterval: policy.interval,
+  }
 }
 
 const emptyFilter = {}
@@ -63,6 +82,8 @@ export function useResourceList<T, Id, F>(
   options: ResourceListOptions<T, F, Id> = {},
 ): ResourceListState<T, F> {
   const layer = useDataLayer()
+  const client = useQueryClient()
+  const policy = refreshPolicy(resource, options.refresh)
   const [own, setOwn] = useState<ViewState<F>>(() => ({
     filter: {},
     search: "",
@@ -90,21 +111,26 @@ export function useResourceList<T, Id, F>(
       position: { page: state.page },
     }
   }, [resource, view, state, fixed])
+  const queryKey = resourcePageKey(resource, query)
   const result = useQuery<Page<T>>({
-    queryKey: resourcePageKey(resource, query),
-    queryFn: ({ signal }) => read(layer, signal, (context) => resource.service.list(query, context)),
+    queryKey,
+    queryFn: ({ signal }) =>
+      heldRead(client, resource, queryKey, policy.newRows, () =>
+        read(layer, signal, (context) => resource.service.list(query, context)),
+      ),
     retry: false,
     enabled: options.enabled !== false,
-    staleTime: resource.staleTime,
+    ...refreshOptions(policy),
     placeholderData: keepPreviousData,
     meta: pageMeta,
   })
+  const held = useNewRows(queryKey)
   const setState = useCallback(
     (patch: Partial<ViewState<F>>) => {
       if (view) view.setState(patch)
       else setOwn((previous) => ({ ...previous, ...patch }))
     },
-    [view],
+    [view, setOwn],
   )
   const { refetch } = result
   return {
@@ -116,6 +142,8 @@ export function useResourceList<T, Id, F>(
     isFetching: result.isFetching,
     error: toError(result.error),
     refetch: () => void refetch(),
+    newRows: held.count,
+    showNewRows: held.apply,
   }
 }
 
@@ -139,6 +167,7 @@ export function useResource<T, Id, F>(
   const layer = useDataLayer()
   const { session } = layer
   const client = useQueryClient()
+  const { onFocus, onReconnect } = resource.refresh
   const key = id === undefined ? "" : resource.idKey(id)
   const include = includeOf(resource.relations, options.paths ?? [])
   const readPlain = (signal: AbortSignal) =>
@@ -170,6 +199,8 @@ export function useResource<T, Id, F>(
     },
     enabled: id !== undefined,
     staleTime: resource.staleTime,
+    refetchOnWindowFocus: onFocus,
+    refetchOnReconnect: onReconnect,
     retry: false,
     meta: resourceMeta,
   })
@@ -190,6 +221,8 @@ export function useResource<T, Id, F>(
  */
 export function invalidateResource(client: QueryClient, resource: { key?: string; queryKey: readonly unknown[] }) {
   const dependents = resource.key === undefined ? [] : dependentsOf({ key: resource.key })
+  for (const changed of [resource.key, ...dependents.map((entry) => entry.resource.key)])
+    if (changed !== undefined) markOwnChange(client, changed)
   return Promise.all([
     client.invalidateQueries({ queryKey: resource.queryKey }),
     ...dependents.map((entry) => client.invalidateQueries({ queryKey: entry.resource.queryKey })),
@@ -198,6 +231,7 @@ export function invalidateResource(client: QueryClient, resource: { key?: string
 
 export function writeRow<T, Id, F>(client: QueryClient, resource: Resource<T, Id, F>, row: T) {
   const id = resource.idKey(resource.idOf(row))
+  markOwnChange(client, resource.key)
   const merged = (old: unknown) => (isRecord(old) && isRecord(row) ? { ...old, ...row } : row)
   client.setQueryData(resourceDetailKey(resource, id), row)
   client.setQueriesData<unknown>({ queryKey: [...resourceDetailKey(resource, id), "with"] }, merged)

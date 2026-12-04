@@ -86,6 +86,11 @@ export type Nav<Route = unknown> = {
   visibleItems(): readonly NavItem[]
   find(id: string): NavItem | undefined
   check(item: NavItem): Allowed
+  /**
+   * Whether the session may open a path: a resource's screen asks for its use (`list`, `create`, `get`, `update`),
+   * any other page for its item's `can`. The nav's session by default; a route guard passes the `DataLayer`'s.
+   */
+  checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
   checkNavigate(id: string): Allowed
   navigate(id: string, options?: { replace?: boolean }): void
   current(pathname?: string): NavItem | undefined
@@ -105,6 +110,18 @@ export type Nav<Route = unknown> = {
   attach(): () => void
   /** The same manifest over another router, with its own favorites and recents. */
   withRouter(router: RouterAdapter): Nav<Route>
+}
+
+const screenUses = {
+  [ResourceScreen.list]: ResourceAction.list,
+  [ResourceScreen.create]: ResourceAction.create,
+  [ResourceScreen.detail]: ResourceAction.get,
+  [ResourceScreen.edit]: ResourceAction.update,
+} as const satisfies Record<ResourceScreen, ResourceAction>
+
+/** The use a resource's screen needs: its list `list`, `new` `create`, a record `get` and its edit `update`. */
+export function screenUse(screen: ResourceScreen): ResourceAction {
+  return screenUses[screen]
 }
 
 export function navItem(resource: AnyResource, overrides: Partial<NavItem> = {}): NavItem {
@@ -159,6 +176,15 @@ function matches(item: NavItem, pathname: string) {
 
 const unique = (ids: readonly string[]) => [...new Set(ids)]
 
+function checkWith(item: NavItem, asking: Session | undefined, notAllowed = ""): Allowed {
+  const can = item.can
+  if (can === undefined) return true
+  if (isFunction(can)) return toAllowed(can(), notAllowed)
+  if (item.resource && can === ResourceAction.list)
+    return item.resource.check(ResourceAction.list, undefined, asking, notAllowed)
+  return toAllowed(asking?.can(can), notAllowed)
+}
+
 const readIds = (value: unknown) => (Array.isArray(value) ? value.filter(isString) : [])
 
 export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route> {
@@ -190,14 +216,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     return result
   }
 
-  function check(item: NavItem): Allowed {
-    const can = item.can
-    if (can === undefined) return true
-    if (isFunction(can)) return toAllowed(can(), "")
-    if (item.resource && can === ResourceAction.list)
-      return item.resource.check(ResourceAction.list, undefined, session)
-    return toAllowed(session?.can(can), "")
-  }
+  const check = (item: NavItem) => checkWith(item, session)
 
   const visible = (items: readonly NavItem[]): NavItem[] =>
     items
@@ -318,6 +337,15 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     visibleItems: () => flatten(visible(groups().flatMap((group) => group.items))),
     find,
     check,
+    checkPath(given, asking = session, notAllowed = "") {
+      const path = pathname(given)
+      for (const item of allItems()) {
+        const match = item.resource?.match(path)
+        if (item.resource && match) return item.resource.check(screenUse(match.screen), undefined, asking, notAllowed)
+      }
+      const item = current(path)
+      return item ? checkWith(item, asking, notAllowed) : true
+    },
     checkNavigate,
     navigate(id, navigateOptions) {
       const item = find(id)

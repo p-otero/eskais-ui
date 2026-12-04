@@ -51,6 +51,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   errorTitle: [["Pedidos"]],
   notFound: [["Pedido"]],
   forbidden: [["Pedido"]],
+  newRows: [[1], [1200]],
   range: [
     [{ from: 1, to: 20 }],
     [{ from: 21, to: 40, total: 312 }],
@@ -117,6 +118,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
 
 const takesLocale = new Set([
   "range",
+  "newRows",
   "selected",
   "selectAllMatching",
   "allMatchingSelected",

@@ -14,10 +14,12 @@ export {
   resourcePageKey,
   resourceSourceKey,
   resourceTableQuery,
+  sourcePageKey,
   type ResourceTableQuery,
 } from "./keys.ts"
 export {
   invalidateResource,
+  refreshOptions,
   useResource,
   useResourceCount,
   useResourceList,
@@ -49,3 +51,7 @@ export { useView } from "./hooks/use-view.ts"
 export { useDocumentTitle, useNav, useRoutedNav, type NavState } from "./hooks/use-nav.ts"
 export { useDraft } from "./hooks/use-draft.ts"
 export { useBetterAuthSession, type BetterAuthSessionState } from "./hooks/use-better-auth.ts"
+export { usePermission, usePermissionSession } from "./hooks/use-permissions.ts"
+export { useDialogHost, useDialogs, type DialogHost } from "./hooks/use-dialogs.ts"
+export { useHeldSource, useNewRows, type NewRowsState } from "./hooks/use-new-rows.ts"
+export { applyNewRows, heldRead, markOwnChange, newRowsOf } from "./new-rows.ts"

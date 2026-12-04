@@ -65,6 +65,13 @@ export type DataLabels = {
   notFound: (one: string) => string
   forbidden: (one: string) => string
   notAllowed: string
+  /** A route guard's page, when the session may not open the path. */
+  forbiddenPage: string
+  /** The banner that shows rows a background reload held back. */
+  newRows: (count: number, locale?: string) => string
+  /** `useDialogs`: confirm's yes, and alert's button. */
+  confirm: string
+  ok: string
   range: (range: RowRange, locale?: string) => string
   loading: string
   search: (other: string) => string
@@ -195,6 +202,10 @@ export const dataLabelsEn: DataLabels = {
   notFound: (one) => `This ${one.toLocaleLowerCase()} doesn't exist`,
   forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}`,
   notAllowed: "You don't have permission",
+  forbiddenPage: "You don't have access to this page",
+  newRows: (value, locale) => `Show ${count(value, locale)} new ${value === 1 ? "row" : "rows"}`,
+  confirm: "Confirm",
+  ok: "OK",
   range: ({ from, to, total, estimate }, locale) => {
     const shown = `Showing ${count(from, locale)}–${count(to, locale)}`
     if (total === undefined) return shown
@@ -404,6 +415,10 @@ export const dataLabelsEs: DataLabels = {
   notFound: (one) => `Este ${one.toLocaleLowerCase()} no existe`,
   forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}`,
   notAllowed: "No tienes permiso",
+  forbiddenPage: "No tienes acceso a esta página",
+  newRows: (value, locale) => `Mostrar ${count(value, locale)} ${value === 1 ? "fila nueva" : "filas nuevas"}`,
+  confirm: "Confirmar",
+  ok: "Aceptar",
   range: ({ from, to, total, estimate }, locale) => {
     const shown = `Mostrando ${count(from, locale)}–${count(to, locale)}`
     if (total === undefined) return shown

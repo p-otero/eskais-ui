@@ -4,6 +4,7 @@ import { QueryClient, QueryClientContext, QueryClientProvider } from "@tanstack/
 import { createContext, use, useMemo, useState, type ReactNode } from "react"
 
 import type { DataLabels } from "../core/data-labels.ts"
+import { createDialogQueue, type DialogQueue } from "../dialogs/dialogs.ts"
 import { isString } from "../core/guards.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
@@ -23,6 +24,8 @@ export type DataLayerValue = {
   i18n: Locale | undefined
   /** The error policy every resource call and action goes through. */
   errors: Errors
+  /** The queue `useDialogs` adds to and `NavDialogs` draws. */
+  dialogs: DialogQueue
 }
 
 const DataLayerContext = createContext<DataLayerValue | null>(null)
@@ -68,6 +71,7 @@ function labelsFor(i18n: Locale | undefined, labels: DataLabels | undefined): Da
 export function DataLayer({ client, session, router, labels, preferences, locale, errors, children }: DataLayerProps) {
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
+  const [dialogs] = useState(createDialogQueue)
   const i18n = isString(locale) ? undefined : locale
   const code = isString(locale) ? locale : locale?.code
   const value = useMemo<DataLayerValue>(
@@ -79,8 +83,9 @@ export function DataLayer({ client, session, router, labels, preferences, locale
       locale: code,
       i18n,
       errors: errors ?? defaultErrors,
+      dialogs,
     }),
-    [session, router, labels, preferences, code, i18n, errors],
+    [session, router, labels, preferences, code, i18n, errors, dialogs],
   )
   const content = <DataLayerContext value={value}>{children}</DataLayerContext>
   if (existing && client === undefined) return content

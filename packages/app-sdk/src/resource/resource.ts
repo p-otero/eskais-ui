@@ -1,4 +1,4 @@
-import { JsonType, RelationKind, ResourceAction, ResourceScreen } from "../core/constants.ts"
+import { JsonType, NewRows, RelationKind, ResourceAction, ResourceScreen } from "../core/constants.ts"
 import { assumeType } from "../core/assume.ts"
 import type { CallContext, PageSourceLike, Query } from "../core/contracts.ts"
 import { isFunction, isRecord, isString, isText } from "../core/guards.ts"
@@ -16,6 +16,8 @@ import {
 import type {
   DefineResourceOptions,
   Resource,
+  RefreshPolicy,
+  ResolvedRefresh,
   ResourceOptions,
   ResourceScreens,
   RoutedScreen,
@@ -38,6 +40,20 @@ const writes = new Set<string>([
   ResourceAction.restore,
   ResourceAction.import,
 ])
+
+/** A resource's refresh policy with a list's own over it. */
+export function refreshPolicy(
+  resource: { readonly refresh: ResolvedRefresh },
+  overrides: RefreshPolicy = {},
+): ResolvedRefresh {
+  return {
+    onFocus: overrides.onFocus ?? resource.refresh.onFocus,
+    onReconnect: overrides.onReconnect ?? resource.refresh.onReconnect,
+    interval: overrides.interval ?? resource.refresh.interval,
+    staleTime: overrides.staleTime ?? resource.refresh.staleTime,
+    newRows: overrides.newRows ?? resource.refresh.newRows,
+  }
+}
 
 function segment(value: string) {
   return value.replace(/^\/+|\/+$/gu, "")
@@ -237,7 +253,14 @@ function createResource<T, Id, F, Key extends string>(
     service: options.service,
     schema: options.schema,
     icon: options.icon,
-    staleTime: options.staleTime ?? 30_000,
+    staleTime: options.refresh?.staleTime ?? options.staleTime ?? 30_000,
+    refresh: {
+      onFocus: options.refresh?.onFocus ?? false,
+      onReconnect: options.refresh?.onReconnect ?? true,
+      interval: options.refresh?.interval ?? false,
+      staleTime: options.refresh?.staleTime ?? options.staleTime ?? 30_000,
+      newRows: options.refresh?.newRows ?? NewRows.hold,
+    },
     exportLimit: options.exportLimit ?? 10_000,
     shortcuts: options.shortcuts ?? {},
     searchable: options.searchable ?? true,

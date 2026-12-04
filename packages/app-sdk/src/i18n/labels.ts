@@ -106,6 +106,10 @@ function build(locale: Locale, gender: string): DataLabels {
     notFound: (name) => t("notFound", one(name)),
     forbidden: (name) => t("forbidden", one(name)),
     notAllowed: t("notAllowed"),
+    forbiddenPage: t("forbiddenPage"),
+    newRows: (count) => t("newRows", { count }),
+    confirm: t("confirm"),
+    ok: t("ok"),
     range: ({ from, to, total, estimate }) =>
       t("range", {
         from,

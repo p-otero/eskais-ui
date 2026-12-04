@@ -278,3 +278,6 @@ export type Idempotency = (typeof Idempotency)[keyof typeof Idempotency]
 /** Where an action's last run is: not run yet, running, done or failed. */
 export const ActionStatus = { idle: "idle", pending: "pending", success: "success", error: "error" } as const
 export type ActionStatus = (typeof ActionStatus)[keyof typeof ActionStatus]
+/** What a background reload does with rows the list didn't show: hold them behind a "N new rows" banner, or show them. */
+export const NewRows = { hold: "hold", show: "show" } as const
+export type NewRows = (typeof NewRows)[keyof typeof NewRows]
