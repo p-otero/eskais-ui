@@ -4,7 +4,7 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
-## 0.2.24 (2026-12-04)
+## Unreleased
 
 ### Added
 
@@ -25,6 +25,25 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK `detail: { tabs, sections, aside }` on `defineResource`: the record page adds tabs (before the `hasMany` tabs, each on its own path, `/customers/7/tickets`, which `resource-routes` adds), sections after the record's fields (fields or content of their own) and a side column, without replacing it.
 - App SDK `routes: { list, create, detail, edit }`: any screen of a resource can be a component of its own, with `create` and `edit` keeping a segment (`{ segment: "nuevo", screen }`); `NavScreen`, `ResourcePage`, `nav.routes()`, `resourceRoute.*` and Next's `navPage` and `resourcePage` draw it instead (`resource.screens`).
 - `apps/next-example` speaks English and Spanish with next-intl and `fromNextIntl`: JSON messages (no text in its resource definitions), the shipped catalog merged under `eskais` in `i18n/request.ts`, a language switch kept in a cookie, and `next-check` asserting both languages render on the server from the same paths. The showcase's backoffice reads its words from a JSON catalog through `defineLocale`.
+
+### Changed
+
+- The App SDK items (`resource-*`, `nav-*`) pin `@eskais/app-sdk` 0.2.0, which this release publishes on npm with provenance.
+- App SDK: `DataLayer labels` is deprecated in favour of `locale` (a `Locale`); `DataLabels`, `dataLabelsEn` and `dataLabelsEs` stay exported and keep working, and `DataLayer locale` still takes a BCP 47 code alone. `navPage`'s and `resourcePage`'s `labels` likewise gives way to `locale`. A resource's `label` is optional (the locale's `resources.<key>` names it), `NavItem.label`, `NavGroup.label`, `ViewScope.label` and `ViewPreset.label` are a `Text` (read them with `resolveText(item.label, locale)`), and `ResourceOptions` and `Resource` take the key's literal type as a fourth parameter. `ActionOptions.label` is optional, `invalidates` also takes a function, and the resources it names also refresh after an undo (`action.refreshes()`, `invalidateAfter`). `ResourceField.group` is the group's legend in the locale.
+- Bundle budgets of the `resource-*` and `nav-*` items rise by about 3.5 KB gzip each, for the locale resolution and the ICU formatter: measured plus 5%.
+
+### Fixed
+
+- `resource-actions`: a `ResourceActionButton` without `onDone` (a record page's actions) ran nothing when pressed: `onDone?.(await run())` skipped the call along with its argument.
+- `analyzeSkyPhoto` (and so `LiveSky` and `SunArc` with a photo) reads the photo in a Web Worker where the browser can, so decoding it, finding its sky and encoding its masks no longer hold the page's frames, and a photo shows about three times sooner on a slow device.
+- `confirm-dialog`: with `triggerDisabled` or `triggerPending`, an agent's `setOpen` (or a press that opens it to choose a button) fails with why instead of reporting success while the dialog stays closed.
+- `markdown-editor`: Tab, Shift+Tab, Backspace on a marker, the heading shortcuts and the caret placed past a line's marks no longer fail on a line CodeMirror hasn't parsed yet. It parses each change for a fixed time and finishes later, so on a slow device or a long note Tab could move focus out of the editor instead of nesting the item, and the caret could start before a heading's `#`.
+- `sun-arc`: the stage carries `data-gliding` while the sun glides to a new time, so an app or a test can tell when it has arrived.
+
+## 0.2.24 (2026-12-04)
+
+### Added
+
 - App SDK, a declarative layer over Eskais UI, on npm as `@eskais/app-sdk` 0.1.0 with provenance (`npm install @eskais/app-sdk @tanstack/react-query zod`): ESM with its types, and `react`, `@tanstack/react-query`, `zod` and `@tanstack/react-router` as optional peers. It keeps its own version; the `resource-*` and `nav-*` items pin it exactly, and `shadcn add` installs it. The core has no React and no dependencies: the constants as `as const` objects, `ResourceService` with `Query`, `Page` and `Target`, `ServiceError` and `toServiceError` (RFC 9457, Spring and JSON:API field errors), `Session` with `createSession` and `fromCasl`, `hashRouter`, `historyRouter`, `memoryRouter` and `tanstackRouter`, `localPreferences` and `localViews`, `memoryService` (rows generated from a Zod schema, the same for the same seed), `restService`, `fromPageSource`, `defineResource` (columns, fields and filters read from the schema), `defineAction`, `defineView` (URL state, scopes, presets, saved views, selection by ids or by query), `defineNav` (`navItem`, `count`, favourites, recents, `nav.routes()`), `defineDraft`, client CSV export and `dataLabelsEn`/`dataLabelsEs`. `@eskais/app-sdk/react` adds `DataLayer`, `useResourceList`, `useResource`, `useResourceMutations`, `useResourceCount`, `useAction`, `useView`, `useNav` and `useDraft` on TanStack Query, sharing `server-data`'s cache. Its `app-sdk routes` command writes TanStack Router file routes for each resource (Node 22.18 or newer).
 - `resource-page`, `resource-table`, `resource-list`, `resource-form`, `resource-detail`, `resource-combobox`, `resource-actions`, `resource-kit` and `resource-routes`; `nav-shell`, `nav-command` and `nav-breadcrumb`: the App SDK's screens over `ServerDataTable`, `ServerList`, `Form`, `FormDialog`, `ServerCombobox`, `DescriptionList`, `Shell`, `CommandDialog` and `Breadcrumb`. Agents list, read, create, update, restore and export records, remove them with a person's approval, filter, sort, page, save views and select, run each action and navigate, and every refusal says why.
 - The App SDK guide on the docs site, and `?demo=backoffice` in the showcase.
@@ -86,8 +105,6 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
-- App SDK: `DataLayer labels` is deprecated in favour of `locale` (a `Locale`); `DataLabels`, `dataLabelsEn` and `dataLabelsEs` stay exported and keep working, and `DataLayer locale` still takes a BCP 47 code alone. `navPage`'s and `resourcePage`'s `labels` likewise gives way to `locale`. A resource's `label` is optional (the locale's `resources.<key>` names it), `NavItem.label`, `NavGroup.label`, `ViewScope.label` and `ViewPreset.label` are a `Text` (read them with `resolveText(item.label, locale)`), and `ResourceOptions` and `Resource` take the key's literal type as a fourth parameter. `ActionOptions.label` is optional, `invalidates` also takes a function, and the resources it names also refresh after an undo (`action.refreshes()`, `invalidateAfter`). `ResourceField.group` is the group's legend in the locale.
-- Bundle budgets of the `resource-*` and `nav-*` items rise by about 3.5 KB gzip each, for the locale resolution and the ICU formatter: measured plus 5%.
 - **Breaking** for an App SDK dictionary of your own: `DataLabels` now needs `controls` (the text of the Eskais UI controls the blocks render) and `issues` (schema issues by code). Spread `dataLabelsEn` or `dataLabelsEs` and override what you need: `{ ...dataLabelsEs, … }`.
 - `theme`: `item-highlight`, with `--item-highlight` and `--item-highlight-border`, a soft tint and a hairline for the highlighted item of a list, menu, tree or grid, layered over the item's own fill. Select, Combobox, Autocomplete and ServerCombobox options and chips, dropdown, context and menubar menus and the menubar's triggers, Command, the markdown editor's menus, `NavigationMenuLink variant="panel"`, MobileNav, TokenInput's selected tokens, ImageScan's region chips, Tree, ListItem rows, GitTree, GitDiffTree, the commit rows and TaskCard use it in place of the 2px `ring-ring` or the `bg-accent` fill, and keep their text colour (a destructive menu item stays red). A selected TaskCard keeps its `border-primary` without the extra ring, and MobileNav's overflow list marks the current page with `nav-current`. Standalone controls keep their focus ring.
 - `server-data`: `isTransientError` follows an error's own `retryable` when it has one, as App SDK's `ServiceError` does.
@@ -109,11 +126,6 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 - `markdown-editor`: PageDown keeps the caret in view: CodeMirror's height correction after the page jump now reaches the editor's scroll area, where the caret could end up just below the edge.
 - `docs-layout`: a page with a `toc` keeps its width while the browser parses the HTML. The table of contents comes after the page, so a first paint before the parser reached it gave the page its width and reflowed it when it arrived (a `DataTable`'s columns moved by 126px on the docs site, a CLS of 0.014); the table of contents now has its own grid track.
-- `resource-actions`: a `ResourceActionButton` without `onDone` (a record page's actions) ran nothing when pressed: `onDone?.(await run())` skipped the call along with its argument.
-- `analyzeSkyPhoto` (and so `LiveSky` and `SunArc` with a photo) reads the photo in a Web Worker where the browser can, so decoding it, finding its sky and encoding its masks no longer hold the page's frames, and a photo shows about three times sooner on a slow device.
-- `confirm-dialog`: with `triggerDisabled` or `triggerPending`, an agent's `setOpen` (or a press that opens it to choose a button) fails with why instead of reporting success while the dialog stays closed.
-- `markdown-editor`: Tab, Shift+Tab, Backspace on a marker, the heading shortcuts and the caret placed past a line's marks no longer fail on a line CodeMirror hasn't parsed yet. It parses each change for a fixed time and finishes later, so on a slow device or a long note Tab could move focus out of the editor instead of nesting the item, and the caret could start before a heading's `#`.
-- `sun-arc`: the stage carries `data-gliding` while the sun glides to a new time, so an app or a test can tell when it has arrived.
 - `invitation-panel` and `live-sky`: Copy/Copied and Locate/Locating no longer resize their button and move what's beside it.
 - `account-menu`: initials skip a suffix (Jr., III) and keep a letter with its accent mark.
 - `live-sky`: a photo's layers move to the worker that draws the sky instead of being copied on the page, which held it for over 100 ms on a slow device; `sky-photo` builds its masks on canvases in memory, so reading a photo no longer waits on the GPU process.
