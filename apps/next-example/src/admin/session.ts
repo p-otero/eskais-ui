@@ -1,15 +1,19 @@
-import { createSession } from "@eskais/app-sdk"
-import { nextSession } from "@eskais/app-sdk/next/server"
-import { getTranslations } from "next-intl/server"
+import { fromNextIntl } from "@eskais/app-sdk"
+import { nextPermissionSession } from "@eskais/app-sdk/next/server"
+import { getLocale, getTranslations } from "next-intl/server"
 
-import { canFor, Role, type User } from "./permissions"
+import { isRole, permissions, Role } from "./permissions"
 
 export const roleCookie = "backoffice-role"
 
-/** The request's user, from its cookie. A real app verifies a signed session cookie or token with its auth library. */
-export const getSession = nextSession<User>(async ({ cookies }) => {
-  const role = cookies.get(roleCookie)?.value === Role.viewer ? Role.viewer : Role.admin
-  const t = await getTranslations("app.permissions")
-  const words = { adminOnly: t("adminOnly"), readOnly: t("readOnly") }
-  return createSession({ user: { name: "Ana Ruiz", role }, can: canFor(role, words) })
+/**
+ * The request's user and claims, from its cookie, once per request: `getSession` for pages and route handlers,
+ * `payload` for the layout to hand the browser. A real app verifies a signed session cookie or token with its auth
+ * library and reads the role (or the grants its backend sends) from it.
+ */
+export const { getSession, payload } = nextPermissionSession(permissions, async ({ cookies }) => {
+  const stored = cookies.get(roleCookie)?.value
+  const role = isRole(stored) ? stored : Role.admin
+  const locale = fromNextIntl(await getTranslations("eskais"), { locale: await getLocale() })
+  return { user: { name: "Ana Ruiz", role }, claims: { role }, locale }
 })

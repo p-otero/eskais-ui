@@ -277,6 +277,16 @@ try {
     refused.status() === 403 && problem.detail === "Tu rol solo puede consultar.",
     `${String(refused.status())} ${JSON.stringify(problem)}`,
   )
+  const viewerPage = await viewer.newPage()
+  await viewerPage.goto(`${origin}/customers`)
+  await viewerPage.getByRole("table", { name: "Clientes" }).waitFor()
+  check(
+    "a viewer gets no New button, from the same permissions as the server",
+    (await viewerPage.getByRole("button", { name: "Nuevo cliente" }).count()) === 0,
+  )
+  await viewerPage.goto(`${origin}/settings`)
+  await viewerPage.getByRole("heading", { level: 2, name: "No tienes acceso a esta página" }).waitFor()
+  check("Settings shows the forbidden page to a role that can't configure", true)
   await viewer.close()
   await context.close()
 } finally {
