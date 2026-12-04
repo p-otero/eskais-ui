@@ -85,7 +85,8 @@ export interface ResourceService<
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   create(input: Create, context: CallContext): Promise<T>
   update(id: Id, patch: Update, context: CallContext & { version?: Version | undefined }): Promise<T>
-  remove(target: Target<Id, F>, context: CallContext): Promise<void>
+  /** `version` is the removed record's, when one record is removed and its resource is versioned. */
+  remove(target: Target<Id, F>, context: CallContext & { version?: Version | undefined }): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
   export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
   versionOf?(row: T): Version | undefined

@@ -12,6 +12,7 @@ import type { Locale } from "../i18n/locale.ts"
 import type { PreferencesStore } from "../view/preferences.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
+import { useSessionReset } from "./hooks/use-session-reset.ts"
 
 export type DataLayerValue = {
   session: Session | undefined
@@ -72,6 +73,7 @@ export function DataLayer({ client, session, router, labels, preferences, locale
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
   const [dialogs] = useState(createDialogQueue)
+  useSessionReset(client ?? existing ?? own, session)
   const i18n = isString(locale) ? undefined : locale
   const code = isString(locale) ? locale : locale?.code
   const value = useMemo<DataLayerValue>(

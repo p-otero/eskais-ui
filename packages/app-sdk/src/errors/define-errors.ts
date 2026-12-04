@@ -83,6 +83,7 @@ const defaultFeedback: Readonly<Record<ErrorReason, Feedback>> = {
   [ErrorReason.forbidden]: Feedback.toast,
   [ErrorReason.notFound]: Feedback.toast,
   [ErrorReason.conflict]: Feedback.inline,
+  [ErrorReason.editConflict]: Feedback.dialog,
   [ErrorReason.validation]: Feedback.inline,
   [ErrorReason.rateLimited]: Feedback.toast,
   [ErrorReason.server]: Feedback.toast,

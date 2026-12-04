@@ -1,4 +1,12 @@
-import { JsonFormat, JsonType, PagePositionKind, ServiceErrorKind, TargetKind, TotalKind } from "../core/constants.ts"
+import {
+  ErrorReason,
+  JsonFormat,
+  JsonType,
+  PagePositionKind,
+  ServiceErrorKind,
+  TargetKind,
+  TotalKind,
+} from "../core/constants.ts"
 import type { CallContext, Page, Query, ResourceService, Target, Version } from "../core/contracts.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isNumber, isRecord } from "../core/guards.ts"
@@ -212,6 +220,17 @@ export function memoryService<T, Id = IdOf<T>>(
   const notFound = (id: Id) =>
     new ServiceFailure(serviceError(ServiceErrorKind.notFound, `There is no record ${idKey(id)}.`, { status: 404 }))
 
+  const stale = (id: Id, version: Version | undefined) =>
+    options.versioned === true && version !== undefined && version !== (versions.get(idKey(id)) ?? 1)
+  const changed = (current: T) =>
+    new ServiceFailure(
+      serviceError(ServiceErrorKind.conflict, "The record changed since it was read.", {
+        status: 409,
+        reason: ErrorReason.editConflict,
+        current: expand(current),
+      }),
+    )
+
   async function checked(value: unknown): Promise<T> {
     const result = await validate(schema, value)
     if (!isValidationFailure(result)) return result.value
@@ -305,13 +324,7 @@ export function memoryService<T, Id = IdOf<T>>(
       const current = find(id)
       if (current === undefined || deleted.has(idKey(id))) throw notFound(id)
       const version = versions.get(idKey(id)) ?? 1
-      if (options.versioned === true && context.version !== undefined && context.version !== version)
-        throw new ServiceFailure(
-          serviceError(ServiceErrorKind.conflict, "The record changed since it was read.", {
-            status: 409,
-            current: expand(current),
-          }),
-        )
+      if (stale(id, context.version)) throw changed(current)
       const draft: Record<string, unknown> = {
         ...(isRecord(current) ? current : {}),
         ...(isRecord(patch) ? patch : {}),
@@ -325,6 +338,9 @@ export function memoryService<T, Id = IdOf<T>>(
     },
     async remove(target, context) {
       await call(context)
+      const [only] = target.kind === TargetKind.ids && target.ids.length === 1 ? target.ids : []
+      const removed = only === undefined ? undefined : find(only)
+      if (only !== undefined && removed !== undefined && stale(only, context.version)) throw changed(removed)
       const gone = new Set(targetRows(target).map((row) => idKey(idOf(row))))
       if (options.softDelete === true) for (const id of gone) deleted.add(id)
       else rows = rows.filter((row) => !gone.has(idKey(idOf(row))))

@@ -182,6 +182,7 @@
     "forbidden": "No tienes permiso para hacer esto.",
     "not-found": "Ya no existe.",
     "conflict": "Alguien lo ha cambiado mientras tanto. Revísalo y vuelve a intentarlo.",
+    "edit-conflict": "Alguien ha guardado una versión más reciente mientras editabas.",
     "validation": "Revisa los campos marcados.",
     "rate-limited": "Demasiadas peticiones. Espera un momento y vuelve a intentarlo.",
     "server": "El servidor ha tenido un problema. Vuelve a intentarlo más tarde.",
@@ -189,5 +190,18 @@
     "aborted": "Cancelado."
   },
   "bulkResult": "{succeeded} correctos, {failed} con error",
-  "retryFailed": "Reintentar los fallidos ({count})"
+  "retryFailed": "Reintentar los fallidos ({count})",
+  "editConflict": {
+    "title": "{title} ha cambiado mientras editabas",
+    "description": "Alguien ha guardado una versión más reciente. Elige qué conservar en cada campo que difiere.",
+    "field": "Campo",
+    "yours": "Tuyo",
+    "theirs": "Suyo",
+    "original": "Original",
+    "keepMine": "Mantener lo mío",
+    "takeTheirs": "Usar lo suyo",
+    "merge": "Guardar combinado",
+    "choice": "Conservar en {field}"
+  },
+  "reverted": "El cambio se ha deshecho."
 }

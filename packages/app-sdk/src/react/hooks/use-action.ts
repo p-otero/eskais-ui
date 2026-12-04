@@ -1,6 +1,6 @@
 "use client"
 
-import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useRef, useState } from "react"
 
 import type { Action, ActionTarget } from "../../action/action.ts"
@@ -15,18 +15,16 @@ import {
   Operation,
   ServiceErrorKind,
 } from "../../core/constants.ts"
-import type { Page } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError } from "../../core/errors.ts"
 import type { Allowed } from "../../core/refusal.ts"
 import type { AppError } from "../../errors/define-errors.ts"
 import { idempotencyKey } from "../../errors/idempotency.ts"
 import type { AnyResource } from "../../resource/resource.ts"
 import { useDataLayer, type DataLayerValue } from "../data-layer.tsx"
+import { changeCachedRows, restoreCache, type CacheSnapshot } from "../optimistic.ts"
 import { invalidateResource } from "./use-resource.ts"
 
 const noTarget = { kind: ActionTargetKind.none } as const
-
-type Snapshot = [QueryKey, unknown][]
 
 function applyOptimistic<T, I>(
   client: QueryClient,
@@ -34,18 +32,9 @@ function applyOptimistic<T, I>(
   rows: readonly T[],
   update: (row: T, input: I) => T,
   input: I,
-): Snapshot {
-  const ids = new Set(rows.map((row) => resource.idKey(resource.idOf(row))))
-  const snapshot: Snapshot = client.getQueriesData({ queryKey: resource.queryKey })
-  client.setQueriesData<Page<T>>({ queryKey: [...resource.queryKey, "page"] }, (page) =>
-    page
-      ? {
-          ...page,
-          items: page.items.map((row) => (ids.has(resource.idKey(resource.idOf(row))) ? update(row, input) : row)),
-        }
-      : page,
-  )
-  return snapshot
+): Promise<CacheSnapshot> {
+  const ids = rows.map((row) => resource.idKey(resource.idOf(row)))
+  return changeCachedRows<T, unknown>(client, resource, ids, (row) => update(row, input))
 }
 
 /** Refreshes what an action changed: its resource, the resources showing it, and its `invalidates`. */
@@ -66,11 +55,12 @@ async function perform<T, I, R>(
   key: string | undefined,
 ): Promise<Outcome<R>> {
   const resource = action.options.resource
-  let snapshot: Snapshot = []
+  let snapshot: CacheSnapshot = []
   try {
     const parsed = await action.parseInput(input)
     const optimistic = action.options.optimistic
-    if (optimistic && resource) snapshot = applyOptimistic(client, resource, action.rowsOf(target), optimistic, parsed)
+    if (optimistic && resource)
+      snapshot = await applyOptimistic(client, resource, action.rowsOf(target), optimistic, parsed)
     const result = await action.execute(target, parsed, {
       session: layer.session,
       errors: layer.errors,
@@ -79,10 +69,27 @@ async function perform<T, I, R>(
     await invalidateAfter(client, action)
     return { ok: true, result }
   } catch (failure) {
-    for (const [queryKey, data] of snapshot) client.setQueryData(queryKey, data)
+    restoreCache(client, snapshot)
     const error = layer.errors.classify(failure)
     return { ok: false, error, failure: failure instanceof ServiceFailure ? failure : new ServiceFailure(error) }
   }
+}
+
+/**
+ * Runs an action outside `useAction` (a menu, the command palette): its input parsed, its `optimistic` change shown
+ * and put back if it fails, through the `DataLayer`'s error policy, and what it changed refreshed. Rejects with a
+ * `ServiceFailure` whose error has its reason.
+ */
+export async function runAction<T, I, R>(
+  client: QueryClient,
+  action: Action<T, I, R>,
+  target: ActionTarget<T>,
+  input: unknown,
+  layer: Layer & { idempotencyKey?: string | undefined },
+): Promise<R> {
+  const outcome = await perform(client, action, target, input, layer, layer.idempotencyKey)
+  if (outcome.ok) return outcome.result
+  throw outcome.failure
 }
 
 function fingerprint(target: ActionTarget<unknown>, input: unknown) {

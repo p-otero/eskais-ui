@@ -1,9 +1,10 @@
 import type { QueryKey } from "@tanstack/react-query"
 
-import type { Query } from "../core/contracts.ts"
+import type { Query, SortSpec } from "../core/contracts.ts"
 import { isBoolean, isRecord, isString } from "../core/guards.ts"
 import { includeOf } from "../resource/relations.ts"
 import { searchKey, type Resource } from "../resource/resource.ts"
+import type { SessionScope } from "../session/scope.ts"
 import type { View } from "../view/view.ts"
 
 /** The key `server-data` gives a page, so a `ServerDataTable` over `resource.source` shares the cached page. */
@@ -18,6 +19,19 @@ export function sourcePageKey(
   request: { filter: unknown; sort: unknown; position: unknown; size: number },
 ): QueryKey {
   return [...source.key, "page", request.filter, request.sort, request.position, request.size]
+}
+
+/**
+ * The key a feed (`useResourceFeed`) caches its pages under: the session's scope is part of it, so another user's
+ * feed never starts from these rows.
+ */
+export function resourceFeedKey<F>(
+  resource: { queryKey: readonly unknown[] },
+  scope: SessionScope,
+  query: { filter: F; search?: string | undefined; sort: readonly SortSpec[]; size: number },
+): QueryKey {
+  const filter = { ...query.filter, ...(query.search === undefined ? {} : { [searchKey]: query.search }) }
+  return [...resource.queryKey, "feed", scope, filter, query.sort, query.size]
 }
 
 export function resourceDetailKey(resource: { queryKey: readonly unknown[] }, id: string): QueryKey {

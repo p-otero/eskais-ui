@@ -1,0 +1,75 @@
+import { describe, expect, test } from "vitest"
+import { z } from "zod"
+
+import {
+  defineResource,
+  ErrorReason,
+  isOneOf,
+  memoryService,
+  restService,
+  TargetKind,
+  type ResourceService,
+} from "../../src/index.ts"
+import { resourceHandler } from "../../src/next/server/handler.ts"
+import { failure, signal } from "../fixtures.ts"
+
+const methods = ["GET", "POST", "PATCH", "PUT", "DELETE"] as const
+
+const product = z.object({ id: z.number(), name: z.string(), price: z.number(), updatedAt: z.iso.datetime() })
+type Product = z.infer<typeof product>
+
+function wire() {
+  const backend = memoryService(product, {
+    rows: [
+      { id: 1, name: "Chair", price: 89, updatedAt: "2026-06-01T09:00:00.000Z" },
+      { id: 2, name: "Table", price: 420, updatedAt: "2026-06-01T09:00:00.000Z" },
+    ],
+  })
+  const client: ResourceService<Product, number> = restService<Product, number>("/api/products", {
+    fetch: async (input, init) => {
+      const url = new URL(String(input), "http://app.test")
+      const id = url.pathname.split("/").slice(3)
+      const method = init?.method ?? "GET"
+      if (!isOneOf(methods, method)) throw new Error(`No ${method} handler.`)
+      return handler[method](new Request(url, init), { params: Promise.resolve(id.length === 0 ? {} : { id }) })
+    },
+  })
+  const products = defineResource<Product>()({
+    key: "products",
+    schema: product,
+    service: client,
+    concurrency: { version: (row) => row.updatedAt },
+  })
+  const handler = resourceHandler(products, { service: backend })
+  return { backend, client, products }
+}
+
+describe("resourceHandler with a resource's concurrency", () => {
+  test("refuses an update from an older version with a 412 that carries the record, and takes the current one", async () => {
+    const { backend, client, products } = wire()
+    const read = await client.get(1, { signal: signal() })
+    expect(products.versioned).toBe(true)
+    const version = products.versionOf(read)
+    await backend.update(1, { price: 95 }, { signal: signal() })
+    const stale = await failure(client.update(1, { name: "Nordic chair" }, { signal: signal(), version }))
+    expect(stale).toMatchObject({ status: 412, reason: ErrorReason.editConflict, current: { price: 95 } })
+    const current = await client.get(1, { signal: signal() })
+    const saved = await client.update(
+      1,
+      { name: "Nordic chair" },
+      { signal: signal(), version: products.versionOf(current) },
+    )
+    expect(saved).toMatchObject({ name: "Nordic chair", price: 95 })
+  })
+
+  test("refuses a delete from an older version, and writes without a version as before", async () => {
+    const { backend, client, products } = wire()
+    const version = products.versionOf(await client.get(2, { signal: signal() }))
+    await client.update(2, { price: 400 }, { signal: signal() })
+    const stale = await failure(client.remove({ kind: TargetKind.ids, ids: [2] }, { signal: signal(), version }))
+    expect(stale.reason).toBe(ErrorReason.editConflict)
+    expect(backend.rows().map((row) => row.id)).toContain(2)
+    await client.remove({ kind: TargetKind.ids, ids: [2] }, { signal: signal() })
+    expect(backend.rows().map((row) => row.id)).not.toContain(2)
+  })
+})

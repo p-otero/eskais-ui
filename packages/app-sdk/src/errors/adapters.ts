@@ -16,6 +16,7 @@ const kindOfReason: Record<ErrorReason, ServiceErrorKind> = {
   [ErrorReason.forbidden]: ServiceErrorKind.forbidden,
   [ErrorReason.notFound]: ServiceErrorKind.notFound,
   [ErrorReason.conflict]: ServiceErrorKind.conflict,
+  [ErrorReason.editConflict]: ServiceErrorKind.conflict,
   [ErrorReason.validation]: ServiceErrorKind.validation,
   [ErrorReason.rateLimited]: ServiceErrorKind.server,
   [ErrorReason.server]: ServiceErrorKind.server,

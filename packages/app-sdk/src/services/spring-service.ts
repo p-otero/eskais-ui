@@ -21,7 +21,7 @@ export type SpringPage<T> = {
 
 export type SpringServiceOptions<T, F> = Omit<
   RestServiceOptions<T, F>,
-  "pageBase" | "position" | "read" | "sortStyle" | "total"
+  "pageBase" | "position" | "read" | "sortStyle" | "total" | "includeParams"
 > & {
   /** A `Slice<T>` backend: no count query, so no total, only whether another slice follows. */
   slice?: boolean

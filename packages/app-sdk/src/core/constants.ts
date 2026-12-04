@@ -252,6 +252,7 @@ export const ErrorReason = {
   forbidden: "forbidden",
   notFound: "not-found",
   conflict: "conflict",
+  editConflict: "edit-conflict",
   validation: "validation",
   rateLimited: "rate-limited",
   server: "server",

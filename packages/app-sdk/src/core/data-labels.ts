@@ -172,6 +172,25 @@ export type DataLabels = {
   bulkResult: (succeeded: number, failed: number, locale?: string) => string
   /** The button that runs a bulk action again on the rows that failed. */
   retryFailed: (count: number, locale?: string) => string
+  /** The dialog that settles an edit someone else saved first. */
+  editConflict: EditConflictLabels
+  /** Said when a change shown at once (`optimistic`) failed and was put back. */
+  reverted: string
+}
+
+/** The texts of the dialog that settles an edit conflict: yours, theirs and the original, field by field. */
+export type EditConflictLabels = {
+  title: (title: string) => string
+  description: string
+  field: string
+  yours: string
+  theirs: string
+  original: string
+  keepMine: string
+  takeTheirs: string
+  merge: string
+  /** The choice for one field, for people using a screen reader and agents. */
+  choice: (field: string) => string
 }
 
 const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).format(value)
@@ -350,6 +369,7 @@ export const dataLabelsEn: DataLabels = {
     forbidden: "You don't have permission to do this.",
     "not-found": "It doesn't exist anymore.",
     conflict: "Someone changed this in the meantime. Review it and try again.",
+    "edit-conflict": "Someone saved a newer version while you were editing.",
     validation: "Check the highlighted fields.",
     "rate-limited": "Too many requests. Wait a moment and try again.",
     server: "The server ran into a problem. Try again later.",
@@ -358,6 +378,19 @@ export const dataLabelsEn: DataLabels = {
   },
   bulkResult: (succeeded, failed, locale) => `${count(succeeded, locale)} done, ${count(failed, locale)} failed`,
   retryFailed: (value, locale) => `Retry failed (${count(value, locale)})`,
+  editConflict: {
+    title: (title) => `${title} changed while you were editing`,
+    description: "Someone saved a newer version. Choose what to keep in each field that differs.",
+    field: "Field",
+    yours: "Yours",
+    theirs: "Theirs",
+    original: "Original",
+    keepMine: "Keep mine",
+    takeTheirs: "Take theirs",
+    merge: "Save merged",
+    choice: (field) => `Keep for ${field}`,
+  },
+  reverted: "The change was undone.",
 }
 
 const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
@@ -563,6 +596,7 @@ export const dataLabelsEs: DataLabels = {
     forbidden: "No tienes permiso para hacer esto.",
     "not-found": "Ya no existe.",
     conflict: "Alguien lo ha cambiado mientras tanto. Revísalo y vuelve a intentarlo.",
+    "edit-conflict": "Alguien ha guardado una versión más reciente mientras editabas.",
     validation: "Revisa los campos marcados.",
     "rate-limited": "Demasiadas peticiones. Espera un momento y vuelve a intentarlo.",
     server: "El servidor ha tenido un problema. Vuelve a intentarlo más tarde.",
@@ -572,4 +606,17 @@ export const dataLabelsEs: DataLabels = {
   bulkResult: (succeeded, failed, locale) =>
     `${count(succeeded, locale)} correctos, ${count(failed, locale)} con error`,
   retryFailed: (value, locale) => `Reintentar los fallidos (${count(value, locale)})`,
+  editConflict: {
+    title: (title) => `${title} ha cambiado mientras editabas`,
+    description: "Alguien ha guardado una versión más reciente. Elige qué conservar en cada campo que difiere.",
+    field: "Campo",
+    yours: "Tuyo",
+    theirs: "Suyo",
+    original: "Original",
+    keepMine: "Mantener lo mío",
+    takeTheirs: "Usar lo suyo",
+    merge: "Guardar combinado",
+    choice: (field) => `Conservar en ${field}`,
+  },
+  reverted: "El cambio se ha deshecho.",
 }

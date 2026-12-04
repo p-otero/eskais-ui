@@ -69,6 +69,7 @@ function errorsOf(t: (key: string) => string): DataLabels["errors"] {
     [ErrorReason.forbidden]: e(ErrorReason.forbidden),
     [ErrorReason.notFound]: e(ErrorReason.notFound),
     [ErrorReason.conflict]: e(ErrorReason.conflict),
+    [ErrorReason.editConflict]: e(ErrorReason.editConflict),
     [ErrorReason.validation]: e(ErrorReason.validation),
     [ErrorReason.rateLimited]: e(ErrorReason.rateLimited),
     [ErrorReason.server]: e(ErrorReason.server),
@@ -213,6 +214,19 @@ function build(locale: Locale, gender: string): DataLabels {
     errors: errorsOf(t),
     bulkResult: (succeeded, failed) => t("bulkResult", { succeeded, failed }),
     retryFailed: (count) => t("retryFailed", { count }),
+    editConflict: {
+      title: (title) => t("editConflict.title", { title, gender }),
+      description: t("editConflict.description"),
+      field: t("editConflict.field"),
+      yours: t("editConflict.yours"),
+      theirs: t("editConflict.theirs"),
+      original: t("editConflict.original"),
+      keepMine: t("editConflict.keepMine"),
+      takeTheirs: t("editConflict.takeTheirs"),
+      merge: t("editConflict.merge"),
+      choice: (field) => t("editConflict.choice", { field }),
+    },
+    reverted: t("reverted"),
   }
 }
 

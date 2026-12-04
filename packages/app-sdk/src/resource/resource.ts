@@ -275,6 +275,8 @@ function createResource<T, Id, F, Key extends string>(
     inputFromText: (text) => (firstText ? assumeType<Partial<T>>({ [firstText.key]: text }) : undefined),
     description: (row) => options.description?.(row),
     idOf,
+    versionOf: (row) => (options.concurrency ? options.concurrency.version(row) : options.service.versionOf?.(row)),
+    versioned: options.concurrency !== undefined || options.service.capabilities.versioned === true,
     idKey,
     parseId,
     source: sourceFor(undefined),

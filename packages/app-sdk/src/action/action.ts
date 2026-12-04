@@ -75,6 +75,10 @@ export type ActionOptions<T, I, R> = {
    */
   requires?: RegisteredOperation
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
+  /**
+   * The target rows as they'll be: every cached copy (lists, feeds, records) shows it while `run` goes, and goes back
+   * if it fails. Needs a `resource`.
+   */
   optimistic?: (row: T, input: I) => T
   undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
   /**

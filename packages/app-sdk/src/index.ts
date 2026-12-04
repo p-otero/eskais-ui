@@ -235,6 +235,7 @@ export {
   dataLabelsEn,
   dataLabelsEs,
   type ControlLabels,
+  type EditConflictLabels,
   type DataLabels,
   type ImportCounts,
   type IssueText,
@@ -350,3 +351,17 @@ export { appError, firebaseErrors, responseErrors, type ErrorAdapter } from "./e
 export { idempotencyKey } from "./errors/idempotency.ts"
 export { defineBulkAction, type BulkActionOptions } from "./action/action.ts"
 export { failedTarget, isBulkResult, type BulkFailure, type BulkResult } from "./action/bulk.ts"
+export {
+  ConflictChange,
+  ConflictChoice,
+  conflictFields,
+  defaultChoices,
+  EditConflict,
+  isEditConflict,
+  isEditConflictError,
+  mergeConflict,
+  type ConcurrencyOptions,
+  type ConflictField,
+  type ConflictRecords,
+} from "./concurrency/concurrency.ts"
+export { sessionScope, type SessionScope } from "./session/scope.ts"

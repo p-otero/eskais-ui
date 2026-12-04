@@ -1,6 +1,7 @@
 import { assumeType } from "../core/assume.ts"
 import {
   CursorDirection,
+  ErrorReason,
   PagePositionKind,
   ServiceErrorKind,
   TargetKind,
@@ -52,6 +53,11 @@ export type RestServiceOptions<T, F> = {
   read?: (raw: unknown, response: Response) => Page<T>
   /** `PATCH` (default) or `PUT` for updates. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
+  /**
+   * How it reads a record's version (its `ETag`, or a field) and sends it back on updates and deletes (`If-Match`, or
+   * the field in the body). A version a resource's `concurrency` passes goes as `If-Match` without it. A 412 answer
+   * to a write that sent one is an `ErrorReason.editConflict`.
+   */
   version?: { read: VersionRead; send: VersionSend; field?: string }
   total?: TotalKind
   maxPageSize?: number
@@ -129,6 +135,10 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
     return `${base.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
   }
   const itemPath = (id: Id) => `/${encodeURIComponent(String(id))}`
+  const versionField = options.version?.field ?? "version"
+  const sendsField = options.version?.send === VersionSend.field
+  const versioned = (headers: Record<string, string>, body: unknown) =>
+    headers["if-match"] !== undefined || (sendsField && isRecord(body) && body[versionField] !== undefined)
 
   async function call(
     method: HttpMethod,
@@ -159,7 +169,11 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
     } catch (error) {
       throw fail(toServiceError(error))
     }
-    if (!response.ok) throw fail((await problemDetailError(response)).error)
+    if (!response.ok) {
+      const error = (await problemDetailError(response)).error
+      const stale = versioned(extra, body) && error.status === 412 && error.reason === undefined
+      throw fail(stale ? { ...error, reason: ErrorReason.editConflict } : error)
+    }
     return response
   }
 
@@ -260,15 +274,19 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
       const version = context.version
       const headers: Record<string, string> = {}
       let body: unknown = patch
-      if (options.version && version !== undefined) {
-        if (options.version.send === VersionSend.ifMatch) headers["if-match"] = String(version)
-        else body = { ...(isRecord(patch) ? patch : {}), [options.version.field ?? "version"]: version }
+      if (version !== undefined) {
+        if (sendsField) body = { ...(isRecord(patch) ? patch : {}), [versionField]: version }
+        else headers["if-match"] = String(version)
       }
       return readRow(await call(options.updateMethod ?? HttpMethod.patch, url(itemPath(id)), context, body, headers))
     },
     async remove(target, context) {
       if (target.kind === TargetKind.ids) {
-        await Promise.all(target.ids.map((id) => call(HttpMethod.delete, url(itemPath(id)), context)))
+        const version = target.ids.length === 1 ? context.version : undefined
+        const headers: Record<string, string> = version === undefined ? {} : { "if-match": String(version) }
+        await Promise.all(
+          target.ids.map((id) => call(HttpMethod.delete, url(itemPath(id)), context, undefined, headers)),
+        )
         return
       }
       if (options.bulkByQuery !== true)

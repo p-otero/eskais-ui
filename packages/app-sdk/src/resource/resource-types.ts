@@ -14,13 +14,14 @@ import type {
   ResourceAction,
   ResourceScreen,
 } from "../core/constants.ts"
-import type { Page, PageSourceLike, Query, ResourceService, SortSpec } from "../core/contracts.ts"
+import type { Page, PageSourceLike, Query, ResourceService, SortSpec, Version } from "../core/contracts.ts"
 import type { Allowed, Refusal } from "../core/refusal.ts"
 import type { Introspect, SchemaProperty, StandardSchema } from "./schema.ts"
 import type { Locale, Text, TextRefusal } from "../i18n/locale.ts"
 import type { RelationContext, RelationRows, Relations } from "./relations.ts"
 import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
+import type { ConcurrencyOptions } from "../concurrency/concurrency.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -250,6 +251,12 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   idempotency?: Partial<Readonly<Record<ResourceAction, Idempotency>>>
   /** Reloading on focus, on reconnect and by polling, and what a reload does with new rows. */
   refresh?: RefreshPolicy
+  /**
+   * Optimistic concurrency: `version` reads a record's version (`(row) => row.updatedAt`, a number, an ETag), which
+   * updates and deletes send, so a newer record on the server fails them with an `EditConflict`. The service's
+   * `versionOf` without it.
+   */
+  concurrency?: ConcurrencyOptions<T>
   /** Shows "show deleted" and restore. Default: the service's `capabilities.restore`. */
   softDelete?: boolean
   audit?: ResourceAudit<T>
@@ -377,6 +384,10 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   inputFromText(text: string): Partial<T> | undefined
   description(row: T): string | undefined
   idOf(row: T): Id
+  /** The record's version, which updates and deletes send: `concurrency.version`, or the service's `versionOf`. */
+  versionOf(row: T): Version | undefined
+  /** Whether its writes send a version: it has `concurrency`, or its service is versioned. */
+  readonly versioned: boolean
   idKey(id: Id): string
   parseId(raw: string): Id
   readonly source: PageSourceLike<T, F & { q?: string | undefined }>
