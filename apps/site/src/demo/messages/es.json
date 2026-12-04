@@ -116,7 +116,7 @@
       "blocked": "{count, plural, one {Cliente bloqueado} other {# clientes bloqueados}}",
       "emailTaken": "Ya hay un cliente con este email.",
       "taxIdMissing": "Añade el NIF del cliente para facturarle.",
-      "invoiceIssued": "Factura emitida"
+      "invoiceIssued": "Factura {number} emitida"
     },
     "orders": {
       "onlyPending": "Solo se pueden cancelar los pedidos pendientes.",

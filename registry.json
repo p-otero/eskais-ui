@@ -12291,6 +12291,10 @@
         {
           "path": "registry/ui/resource-actions.tsx",
           "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-target.ts",
+          "type": "registry:ui"
         }
       ]
     },

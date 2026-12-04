@@ -55,7 +55,9 @@ export type RestServiceOptions<T, F> = {
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
   /**
    * Sent back on updates and deletes as `If-Match`, or as `field` in the body. A version a resource's `concurrency`
-   * passes goes as `If-Match` without it. A 412 to a write that sent one is an `ErrorReason.editConflict`.
+   * passes goes as `If-Match` without it. A 412 to a write that sent one is an `ErrorReason.editConflict`. The
+   * version is the row's own `field`, or the `ETag` of the response it came in; a copy of that row (the cache makes
+   * them) has the last `ETag` read for its `id`.
    */
   version?: { read: VersionRead; send: VersionSend; field?: string }
   total?: TotalKind
@@ -104,6 +106,11 @@ function appendValue(params: URLSearchParams, name: string, value: unknown) {
   params.append(name, isRecord(value) ? JSON.stringify(value) : String(value))
 }
 
+function etagKey(row: unknown) {
+  const id = valueAt(row, "id")
+  return isString(id) || isNumber(id) ? String(id) : undefined
+}
+
 /**
  * `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` and `DELETE /x/:id`. RFC 9457 problem details,
  * Spring validation and JSON:API errors become `ServiceError`s with their fields.
@@ -125,6 +132,7 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
   }
   const pageBase = options.pageBase ?? 1
   const etags = new WeakMap<object, string>()
+  const lastEtags = new Map<string, string>()
   const url = (path = "", params?: URLSearchParams) => {
     const query = params?.toString() ?? ""
     return `${base.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
@@ -175,7 +183,11 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
   async function readRow(response: Response): Promise<T> {
     const row = await json(response)
     const etag = response.headers.get("etag")
-    if (etag !== null && isRecord(row)) etags.set(row, etag)
+    if (etag !== null && isRecord(row)) {
+      etags.set(row, etag)
+      const key = etagKey(row)
+      if (key !== undefined) lastEtags.set(key, etag)
+    }
     // Workaround: the server answers with the row as JSON; nothing here can check it against `T`.
     return assumeType<T>(row)
   }
@@ -226,7 +238,11 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
 
   const versionOf = (row: T): Version | undefined => {
     if (!options.version) return undefined
-    if (options.version.read === VersionRead.etag) return isRecord(row) ? etags.get(row) : undefined
+    if (options.version.read === VersionRead.etag) {
+      if (!isRecord(row)) return undefined
+      const key = etagKey(row)
+      return etags.get(row) ?? (key === undefined ? undefined : lastEtags.get(key))
+    }
     const value = valueAt(row, options.version.field ?? "version")
     return isString(value) || isNumber(value) ? value : undefined
   }

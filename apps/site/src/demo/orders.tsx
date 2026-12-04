@@ -64,7 +64,6 @@ export const orders = defineResource<Order>()({
   fields: [{ key: "number" }, { key: "customer" }, { key: "total" }, { key: "status" }, { key: "placedAt" }],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
   audit: { updatedAt: "updatedAt" },
-  concurrency: { version: (row) => row.updatedAt },
   actions: (): readonly unknown[] => [markOrderPaid, approveOrder, cancelOrder, exportSelectedOrders],
   detail: { aside: (row) => <OrderAside order={row} /> },
   routes: { edit: orderEditScreen((): Resource<Order, number> => orders) },

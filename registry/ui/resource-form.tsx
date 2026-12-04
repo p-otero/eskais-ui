@@ -18,6 +18,7 @@ import {
   type FieldDef,
   FormLayout,
   type Resource,
+  type Version,
 } from "@eskais/app-sdk"
 import { useDataLayer, useDraft, useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
@@ -203,6 +204,9 @@ function ResourceForm<T, Id, F>({
   )
   const [formKey, setFormKey] = useState(0)
   const [conflict, setConflict] = useState<{ error: EditConflict<T>; values: Values }>()
+  const [readFor, setReadFor] = useState<{ formKey: number; version: Version | undefined }>()
+  if (record.row !== undefined && readFor?.formKey !== formKey) setReadFor({ formKey, version: record.version })
+  const readVersion = readFor?.formKey === formKey ? readFor.version : record.version
   const one = resource.label(1)
   const shown = permitted(pickFields(resource.fields(stage), chosen, i18n), session, resource)
   const keys = shown.map((field) => field.key)
@@ -259,7 +263,7 @@ function ResourceForm<T, Id, F>({
     )
     const input = resource.inputOf(stage === FormStage.create ? { ...unshown, ...own } : own)
     const saved = await save(
-      id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: record.version }),
+      id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: readVersion }),
       labels.failed,
       (error) => {
         setConflict({ error, values })

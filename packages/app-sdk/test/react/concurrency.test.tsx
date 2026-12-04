@@ -61,14 +61,17 @@ describe("edit conflicts in useResourceMutations", () => {
   test("a versioned update from an older version rejects with the server's record, the base and the edit", async () => {
     const { customers, customerService } = backoffice({ versioned: true })
     const { wrapper } = layer()
-    const { result } = renderHook(
+    const { result, rerender } = renderHook(
       () => ({ record: useResource(customers, 1), mutations: useResourceMutations(customers) }),
       { wrapper },
     )
     await waitFor(() => expect(result.current.record.row).toBeDefined())
     const base = result.current.record.row!
-    expect(result.current.record.version).toBe(1)
+    const read = result.current.record.version
+    expect(read).toBeDefined()
     await customerService.update(1, { name: "Cambiado por otro" }, { signal: signal() })
+    rerender()
+    expect(result.current.record.version).toBe(read)
     const rejected = await result.current.mutations
       .update(1, { name: "Mío" }, { version: result.current.record.version })
       .catch((error: unknown) => error)

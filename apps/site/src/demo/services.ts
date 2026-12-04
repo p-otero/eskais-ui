@@ -1,11 +1,4 @@
-import {
-  ErrorReason,
-  memoryService,
-  ServiceErrorKind,
-  ServiceFailure,
-  serviceError,
-  type MemoryService,
-} from "@eskais/app-sdk"
+import { memoryService } from "@eskais/app-sdk"
 
 import {
   country,
@@ -56,28 +49,9 @@ export const productService = memoryService(product, {
   latency: [60, 200],
 })
 
-function rejectStaleUpdates<T extends { updatedAt: string }, Id>(service: MemoryService<T, Id>): MemoryService<T, Id> {
-  return {
-    ...service,
-    async update(id, patch, context) {
-      if (context.version !== undefined) {
-        const current = await service.get(id, context)
-        if (current.updatedAt !== context.version)
-          throw new ServiceFailure(
-            serviceError(ServiceErrorKind.conflict, "The record changed since it was read.", {
-              status: 409,
-              reason: ErrorReason.editConflict,
-              current,
-            }),
-          )
-      }
-      return service.update(id, patch, context)
-    },
-  }
-}
-
-const orderRows = memoryService(order, {
+export const orderService = memoryService(order, {
   seed: 23,
+  versioned: true,
   count: orderCount,
   latency: [80, 300],
   now: new Date(startedAt),
@@ -89,8 +63,6 @@ const orderRows = memoryService(order, {
     placedAt: (rng, index) => new Date(startedAt - index * 3 * 60 * minute - rng.int(1, 150) * minute).toISOString(),
   },
 })
-
-export const orderService = rejectStaleUpdates(orderRows)
 
 /** The next order as the shop's checkout would place it: a pending order from a known customer. */
 export function placeOrder(): Promise<Order> {

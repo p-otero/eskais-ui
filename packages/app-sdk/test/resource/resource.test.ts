@@ -170,6 +170,7 @@ describe("defineResource", () => {
     expect(calls[0]?.url).toBe("/api/customers?status=a&status=b&q=acme&sort=name%2Cdesc&size=20&page=2")
     const row = await service.get(7, { signal: signal() })
     expect(service.versionOf?.(row)).toBe('"v3"')
+    expect(service.versionOf?.({ ...row })).toBe('"v3"')
     await service.update(7, { name: "Ocho" }, { signal: signal(), version: '"v3"' })
     expect(calls.at(-1)?.init?.headers).toMatchObject({ "if-match": '"v3"' })
     await expect(service.create({ name: "x" }, { signal: signal() })).rejects.toMatchObject({

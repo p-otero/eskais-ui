@@ -108,7 +108,7 @@
       "blocked": "{count, plural, one {Customer blocked} other {# customers blocked}}",
       "emailTaken": "A customer with this email already exists.",
       "taxIdMissing": "Add the customer's tax id to invoice them.",
-      "invoiceIssued": "Invoice issued"
+      "invoiceIssued": "Invoice {number} issued"
     },
     "orders": {
       "onlyPending": "Only pending orders can be cancelled.",

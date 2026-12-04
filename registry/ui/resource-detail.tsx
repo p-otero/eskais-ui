@@ -304,7 +304,7 @@ function ResourceDetail<T, Id, F>({
         </DescriptionList>
       ) : null}
       {own.map((action) => (
-        <ResourceActionAgent key={action.id} action={action} resource={resource} />
+        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={() => target} />
       ))}
     </ResourceAgent>
   )

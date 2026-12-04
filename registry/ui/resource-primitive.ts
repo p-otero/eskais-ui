@@ -201,24 +201,60 @@ const resourceQuickCreate = definePrimitive({
 })
 
 type ResourceActionHandle = {
+  /** Why the action can't run on this target (its shape, a missing row, a refusal), or nothing. */
   gate(target: unknown): Gate
   run(target: unknown, input: unknown): Promise<unknown>
+}
+
+const runArguments = new Set(["target", "input"])
+
+function argumentsProblem(args: unknown): Gate {
+  if (args === undefined || args === null) return undefined
+  const example = "pass run({ target: { id }, input })"
+  if (!isRecord(args)) return `its argument is an object; ${example}`
+  const unknown = Object.keys(args).filter((key) => !runArguments.has(key))
+  if (unknown.length === 0) return undefined
+  return `${unknown.map((key) => `"${key}"`).join(", ")} isn't an argument of run; ${example}`
 }
 
 const resourceAction = definePrimitive({
   name: "resource-action",
   options: { handle: "value", actionId: "string" },
-  state: (options: { handle?: ResourceActionHandle; actionId?: string }) => ({ id: options.actionId ?? "" }),
+  state: (options: {
+    handle?: ResourceActionHandle
+    actionId?: string
+  }): { id: string; pending: boolean; error: unknown } => ({ id: options.actionId ?? "", pending: false, error: null }),
   sync: (options) => ({ id: options.actionId ?? "" }),
-  api: (context) => ({
-    run(args?: unknown) {
-      const { handle, actionId: id = "run" } = context.options()
-      if (!handle) return unavailable(id, notReady)
-      const target = isRecord(args) ? args.target : undefined
-      const input = isRecord(args) ? args.input : undefined
-      return gated(id, handle.gate(target), () => handle.run(target, input))
-    },
-  }),
+  api: (context) => {
+    let destroyed = false
+    context.onDestroy(() => {
+      destroyed = true
+    })
+    const track = (running: Promise<unknown>) => {
+      context.store.set({ pending: true, error: null })
+      running.then(
+        () => {
+          if (!destroyed) context.store.set({ pending: false })
+        },
+        (error: unknown) => {
+          if (!destroyed) context.store.set({ pending: false, error })
+        },
+      )
+      return running
+    }
+    return {
+      /** Settles before an agent's step ends: the step fails with why the action didn't run. */
+      run(args?: unknown) {
+        const { handle, actionId: id = "run" } = context.options()
+        if (!handle) return unavailable(id, notReady)
+        const problem = argumentsProblem(args)
+        if (problem !== undefined) return unavailable(id, `isn't available: ${problem}`)
+        const target = isRecord(args) ? args.target : undefined
+        const input = isRecord(args) ? args.input : undefined
+        return gated(id, handle.gate(target), () => track(handle.run(target, input)))
+      },
+    }
+  },
   slots: (slot) => ({ root: slot({ role: "group", attrs: (state) => ({ "data-action": state.id }) }) }),
   agent: { actions: ["run"] },
 })

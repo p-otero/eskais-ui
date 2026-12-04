@@ -19,6 +19,8 @@ import {
   msg,
   navItem,
   resolveText,
+  serviceError,
+  ServiceErrorKind,
 } from "../../src/index.ts"
 import { defineResource } from "../../src/resource/resource.ts"
 
@@ -130,6 +132,26 @@ describe("a resource in a locale", () => {
     expect(cancel.in(locale).label).toBe("Cancelar línea")
     expect(cancel.in(locale).successText(undefined, 2)).toBe("2 canceladas")
     expect(cancel.in(locale)).toBe(cancel.in(locale))
+  })
+
+  test("words a result in the reader's language when success and failure return a message", () => {
+    const { orders } = resources()
+    const worded = defineLocale("es", {
+      base: locale,
+      messages: { orders: { issued: "Factura {number} emitida ({count})", refused: "No se emitió: {reason}" } },
+    })
+    const issue = defineAction<unknown, void, { number: string }>({
+      id: "orders.issue",
+      resource: orders,
+      run: () => Promise.resolve({ number: "INV-7" }),
+      success: (result) => msg("orders.issued", { number: result.number }),
+      failure: (error) => msg("orders.refused", { reason: error.message }),
+    })
+    expect(issue.in(worded).successText({ number: "INV-7" }, 1)).toBe("Factura INV-7 emitida (1)")
+    expect(issue.successText({ number: "INV-7" }, 1)).toBe("orders.issued")
+    expect(issue.in(worded).failureText(serviceError(ServiceErrorKind.server, "sin conexión"))).toBe(
+      "No se emitió: sin conexión",
+    )
   })
 
   test("words a refusal's reason given as a message, for people and agents", () => {
