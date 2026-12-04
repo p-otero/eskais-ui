@@ -62,16 +62,22 @@ function useSunArcScene(
       return
     }
     const started = performance.now()
+    const gliding = stage.current
+    gliding?.setAttribute("data-gliding", "")
     let frame = 0
     const step = (now: number) => {
       const t = Math.min(1, (now - started) / glideMs)
       shown.current = from + (minutes - from) * ease(t)
       paintAt(shown.current, place, locate)
       if (t < 1) frame = requestAnimationFrame(step)
+      else gliding?.removeAttribute("data-gliding")
     }
     frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [minutes, instant, place, locate])
+    return () => {
+      cancelAnimationFrame(frame)
+      gliding?.removeAttribute("data-gliding")
+    }
+  }, [stage, minutes, instant, place, locate])
 }
 
 export { useSunArcScene }
