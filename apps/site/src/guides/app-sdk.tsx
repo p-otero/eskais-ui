@@ -23,6 +23,7 @@ import {
   thirdPartyTab,
 } from "./app-sdk-samples"
 import { AppSdkBehaviour } from "./app-sdk/behaviour"
+import { AppSdkFiles } from "./app-sdk/files"
 import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
 
 export default function AppSdk() {
@@ -147,8 +148,8 @@ export default function AppSdk() {
           form (<Code>CreateMode.form</Code>), and chooses the new record.
         </li>
         <li>
-          <Code>defineImport</Code> reads a CSV file, pairs its columns with fields, previews the rows checked with the
-          schema and saves the valid ones in batches, with progress and Stop.
+          <Code>defineImport</Code> reads a CSV or Excel file, pairs its columns with fields, previews the rows checked
+          with the schema and saves the valid ones in batches, with progress and Stop.
         </li>
         <li>
           Every field kind has its control and its cell: date and time, time, duration, colour, file and image, and
@@ -211,6 +212,8 @@ export default function AppSdk() {
       <Pre code={action} />
 
       <AppSdkBehaviour />
+
+      <AppSdkFiles />
 
       <H2 id="navigation">Navigation and routes</H2>
       <P>

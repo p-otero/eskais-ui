@@ -66,6 +66,7 @@
           "total": "Total",
           "status": "Status",
           "placedAt": "Placed",
+          "invoice": "Invoice (PDF)",
           "lines": "Lines"
         },
         "values": {

@@ -2,7 +2,7 @@ import type { Query } from "../core/contracts.ts"
 import type { RelationContext } from "../resource/relations.ts"
 import { isBoolean, isNumber, isString } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
-import { refuse, type Refusal } from "../core/refusal.ts"
+import { isRefusal, refuse, type Refusal } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
 
 export type CsvColumn<T> = {
@@ -40,6 +40,9 @@ export function toCsv<T>(rows: readonly T[], columns: readonly CsvColumn<T>[]): 
   return [header, ...lines].join("\r\n")
 }
 
+/** What an export reads: a list's query without its page. */
+export type ExportQuery<F> = Omit<Query<F>, "position" | "size">
+
 export type CsvExportOptions<T> = {
   columns: readonly CsvColumn<T>[]
   context: RelationContext
@@ -51,15 +54,15 @@ export type CsvExportOptions<T> = {
 }
 
 /**
- * Exports what a query matches as CSV in the browser, page after page, up to the resource's `exportLimit`. Over the
- * limit it answers with a refusal before reading the rest: a server export (`service.export`) is needed then.
+ * Reads what a query matches for an export, page after page, up to the resource's `exportLimit`. Over the limit it
+ * answers with a refusal before reading the rest: a server export (`service.export`) is needed then.
  */
-export async function exportCsv<T, Id, F>(
+export async function readExportRows<T, Id, F>(
   resource: Resource<T, Id, F>,
-  query: Omit<Query<F>, "position" | "size">,
-  options: CsvExportOptions<T>,
+  query: ExportQuery<F>,
+  options: Omit<CsvExportOptions<T>, "columns"> & { columns: readonly { key: string }[] },
   tooLarge: (count: number, limit: number) => string,
-): Promise<string | Refusal> {
+): Promise<T[] | Refusal> {
   const limit = resource.exportLimit
   const size = Math.min(options.pageSize ?? 500, resource.service.capabilities.maxPageSize ?? Number.POSITIVE_INFINITY)
   const rows: T[] = []
@@ -82,5 +85,19 @@ export async function exportCsv<T, Id, F>(
     if (!more || result.items.length === 0) break
     page += 1
   }
-  return toCsv(rows, options.columns)
+  return rows
+}
+
+/**
+ * Exports what a query matches as CSV in the browser, page after page, up to the resource's `exportLimit`. Over the
+ * limit it answers with a refusal before reading the rest: a server export (`service.export`) is needed then.
+ */
+export async function exportCsv<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  query: ExportQuery<F>,
+  options: CsvExportOptions<T>,
+  tooLarge: (count: number, limit: number) => string,
+): Promise<string | Refusal> {
+  const rows = await readExportRows(resource, query, options, tooLarge)
+  return isRefusal(rows) ? rows : toCsv(rows, options.columns)
 }

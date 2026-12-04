@@ -230,7 +230,43 @@ export {
 } from "./draft/draft.ts"
 export { fieldsSchema, formSchemaOf, issueText } from "./resource/form-schema.ts"
 export { schemaFields } from "./resource/resource-schema.ts"
-export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions } from "./export/csv.ts"
+export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions, type ExportQuery } from "./export/csv.ts"
+export { exportXlsx, toXlsx, xlsxMediaType, type SheetColumn, type XlsxExportOptions } from "./export/xlsx.ts"
+export {
+  fileFormatOf,
+  readImportFile,
+  readXlsx,
+  type ImportFile,
+  type ReadFileOptions,
+  type XlsxBook,
+} from "./import/xlsx.ts"
+export { FileReadError } from "./files/bytes.ts"
+export {
+  defineUpload,
+  fileSizeText,
+  uploadedFileOf,
+  UploadIssueCode,
+  UploadTransportKind,
+  type CustomTransport,
+  type MultipartTransport,
+  type SignedTarget,
+  type SignedUrlTransport,
+  type Upload,
+  type UploadCheck,
+  type UploadCheckOptions,
+  type UploadedFile,
+  type UploadIssue,
+  type UploadOptions,
+  type UploadSendContext,
+  type UploadTransport,
+} from "./upload/upload.ts"
+export {
+  createUploadQueue,
+  type UploadItem,
+  type UploadQueue,
+  type UploadQueueOptions,
+  type UploadSnapshot,
+} from "./upload/queue.ts"
 export {
   dataLabelsEn,
   dataLabelsEs,
@@ -239,6 +275,7 @@ export {
   type ImportCounts,
   type IssueText,
   type RowRange,
+  type UploadLabels,
 } from "./core/data-labels.ts"
 export { isOneOf, isRecord, valuesOf } from "./core/guards.ts"
 export {

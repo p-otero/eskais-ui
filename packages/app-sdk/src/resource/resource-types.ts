@@ -21,6 +21,7 @@ import type { Locale, Text, TextRefusal } from "../i18n/locale.ts"
 import type { RelationContext, RelationRows, Relations } from "./relations.ts"
 import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
+import type { Upload } from "../upload/upload.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -96,6 +97,11 @@ export type FieldDef<T> = {
   colSpan?: 1 | 2
   /** The operation the session needs on the resource to see it, in forms and the record page. */
   requires?: RegisteredOperation
+  /**
+   * For `FieldKind.file` and `FieldKind.image`: a `defineUpload`, so the form sends each file as it's chosen and the
+   * value is the stored reference (an array with `multiple`), never the bytes. `as` defaults to `FieldKind.file`.
+   */
+  upload?: Upload<unknown>
 }
 
 /** A `FieldSet`: `group` is its id, and its legend unless `label` or `resources.<key>.groups.<group>` says otherwise. */
@@ -335,6 +341,7 @@ export type ResolvedField<T> = {
   group?: string
   groupDescription?: string
   requires?: string
+  upload?: Upload<unknown>
 }
 
 export type ResolvedFilter = {

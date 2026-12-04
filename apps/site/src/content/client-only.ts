@@ -12,6 +12,7 @@ const clientOnlyExamples: Record<string, { wide: number; narrow: number }> = {
   "resource-detail": { wide: 420, narrow: 560 },
   "resource-form": { wide: 360, narrow: 420 },
   "resource-import": { wide: 32, narrow: 32 },
+  "resource-upload": { wide: 138, narrow: 138 },
   "resource-list": { wide: 384, narrow: 384 },
   "resource-page": { wide: 900, narrow: 900 },
   "resource-table": { wide: 820, narrow: 900 },

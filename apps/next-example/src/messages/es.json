@@ -67,6 +67,7 @@
           "total": "Total",
           "status": "Estado",
           "placedAt": "Fecha",
+          "invoice": "Factura (PDF)",
           "lines": "Líneas"
         },
         "values": {

@@ -2,7 +2,7 @@
 
 import { ResourceFormMode, ResourceScreen, isRefusal, type Nav } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
-import { useSyncExternalStore, type ReactNode } from "react"
+import { Fragment, useSyncExternalStore, type ReactNode } from "react"
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { isScreen } from "@/components/ui/resource-kit"
@@ -16,6 +16,12 @@ type NavScreenProps<Route> = {
   fallback?: ReactNode
   /** What shows on a path the session may not open; `NavForbidden` with the reason by default. */
   forbidden?: (reason: string) => ReactNode
+  /**
+   * A resource's list screen of your own, by its key, over the block's: `{ customers: <CustomersList /> }`, a
+   * `ResourcePage` with an importer or more export formats. Unlike the resource's `routes.list`, it keeps the
+   * resource's module from importing the screen.
+   */
+  lists?: Readonly<Record<string, ReactNode>>
 }
 
 type NavForbiddenProps = {
@@ -84,7 +90,13 @@ function NavGuard<Route>({ nav, pathname: given, forbidden, headingLevel, childr
  * one catch-all route for every resource (Next.js `app/[[...path]]/page.tsx`, a history or hash router). A screen
  * the session may not open (its list, `create`, `get` or `update`) shows `NavForbidden` instead.
  */
-function NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback = null, forbidden }: NavScreenProps<Route>) {
+function NavScreen<Route>({
+  nav,
+  form = ResourceFormMode.page,
+  fallback = null,
+  forbidden,
+  lists,
+}: NavScreenProps<Route>) {
   const { session, labels } = useDataLayer()
   const pathname = useRouterPath(nav)
   const resource = nav.resources().find((entry) => entry.match(pathname) !== undefined)
@@ -92,6 +104,9 @@ function NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback = null, 
   if (!resource || !match) return fallback
   const allowed = nav.checkPath(pathname, session, labels.notAllowed)
   if (isRefusal(allowed)) return forbidden ? forbidden(allowed.reason) : <NavForbidden reason={allowed.reason} />
+  const ownList = lists?.[resource.key]
+  if (match.screen === ResourceScreen.list && ownList !== undefined)
+    return <Fragment key={resource.key}>{ownList}</Fragment>
   const OwnList = resource.screens.list
   if (match.screen === ResourceScreen.list && isScreen<Record<never, never>>(OwnList))
     return <OwnList key={resource.key} />

@@ -12039,7 +12039,7 @@
       "type": "registry:ui",
       "title": "Resource Form",
       "description": "Create or edit an App SDK resource's record inline, in a dialog or in a drawer: fields from the resource and its schema (text, email, number, select, radio, switch, date, tags, a ResourceCombobox for references), validation with the schema, the server's field errors on their fields, a draft that warns before changes are lost and can come back, and a toast with Undo after an edit.",
-      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are rows edited in a table and saved with the record (each row checked with its schema), and an embedded subdocument its fields. A combobox whose resource the session can't read is off.",
+      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`, or with the field's `upload`, a `ResourceUpload` that sends it and keeps the stored reference). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are rows edited in a table and saved with the record (each row checked with its schema), and an embedded subdocument its fields. A combobox whose resource the session can't read is off.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12074,7 +12074,8 @@
         "@eskais/color-picker",
         "@eskais/file-input",
         "@eskais/token-input",
-        "@eskais/table"
+        "@eskais/table",
+        "@eskais/resource-upload"
       ],
       "files": [
         {
@@ -12137,7 +12138,7 @@
       "type": "registry:ui",
       "title": "Resource Table",
       "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
-      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`.",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12261,7 +12262,7 @@
       "name": "resource-import",
       "type": "registry:ui",
       "title": "Resource Import",
-      "description": "Import a CSV file into an App SDK resource: choose the file, pair its columns with fields (by name, label and aliases), preview every row checked with the resource's schema with its errors and a CSV of the invalid ones, then create (or upsert) the valid rows in batches with progress, Stop and a summary. Agents import rows through a group of their own.",
+      "description": "Import a CSV or Excel (.xlsx) file into an App SDK resource: choose the file (and a workbook's sheet), pair its columns with fields (by name, label and aliases), preview every row checked with the resource's schema with its errors and a CSV of the invalid ones, then create (or upsert) the valid rows in batches with progress, Stop and a summary. Agents import rows through a group of their own.",
       "docs": "`const customerImport = defineImport(customers, { match: { \"E-mail\": \"email\" }, mode: ImportMode.upsert, key: \"email\" })`, then `<ResourceImport importer={customerImport} />` or `<ResourcePage importer={customerImport} />`. The button is off with the reason when the session can't `ResourceAction.import`. Agents use \"Customers import\": `import({ rows })`, which fails with how many rows are invalid and the first three (`import isn't valid: 2 rows aren't valid: row 1 (email: …)`). `closeButton={false}`, `maximizable={false}` and `dialogLabels` change the dialog's close and maximize buttons, which a `DialogLabelsProvider` names too.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
@@ -12295,11 +12296,42 @@
       ]
     },
     {
+      "name": "resource-upload",
+      "type": "registry:ui",
+      "title": "Resource Upload",
+      "description": "A file field that sends each file as it's chosen, through an App SDK defineUpload: the drop zone and picker, each file's progress with Cancel, Retry and Remove, the stored files, and why a file was left out, in the DataLayer's language. The value is the stored reference, never the bytes. Agents cancel, retry and remove files through a group of their own.",
+      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.2.0",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/action-refusal",
+        "@eskais/attachments",
+        "@eskais/button",
+        "@eskais/file-input",
+        "@eskais/progress",
+        "@eskais/utils"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-upload-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-upload.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-page",
       "type": "registry:block",
       "title": "Resource Page",
       "description": "An App SDK resource's whole screen: a header with New, scopes as tabs with counts, the ResourceTable (ResourceList on narrow screens), and create, edit and the record's page as a dialog, a drawer or pages of their own; with a router in the DataLayer it resolves /x/new, /x/:id and /x/:id/edit itself.",
-      "docs": "`<ResourcePage resource={customers} />`. `form={ResourceFormMode.drawer}` or `ResourceFormMode.page`, `detail={false}` to edit on open, `baseFilter`, `scopes={[{ id, label, filter, count: true }]}`, `rowActions`, `bulkActions`, `headerActions`, `exporter={false}`, `title`, `description`, `eyebrow`. Dialog and drawer modes keep the URL; page mode goes to `/customers/new` and `/customers/7/edit`. `importer={defineImport(customers)}` adds Import CSV to the header. A resource's `shortcuts.create` (`\"n\"`) presses New.",
+      "docs": "`<ResourcePage resource={customers} />`. `form={ResourceFormMode.drawer}` or `ResourceFormMode.page`, `detail={false}` to edit on open, `baseFilter`, `scopes={[{ id, label, filter, count: true }]}`, `rowActions`, `bulkActions`, `headerActions`, `exporter={false}` (or `{ formats: [FileFormat.csv, FileFormat.xlsx] }`), `title`, `description`, `eyebrow`. Dialog and drawer modes keep the URL; page mode goes to `/customers/new` and `/customers/7/edit`. `importer={defineImport(customers)}` adds Import (CSV and .xlsx) to the header. A resource's `shortcuts.create` (`\"n\"`) presses New.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12458,7 +12490,7 @@
       "type": "registry:ui",
       "title": "Nav Screen",
       "description": "The screen of the current path from an App SDK navigation manifest: a resource's list, new, record or edit page, for one catch-all route (Next.js App Router, history or hash).",
-      "docs": "`<NavScreen nav={nav} />` inside a `DataLayer` with a router. It renders the resource's `ResourcePage` with page forms, or its `routes.detail` on a record's path; `fallback` shows on a path no resource has. In Next.js, render it from a `\"use client\"` file that `navPage` from `@eskais/app-sdk/next/server` renders.",
+      "docs": "`<NavScreen nav={nav} />` inside a `DataLayer` with a router. It renders the resource's `ResourcePage` with page forms, or its `routes.detail` on a record's path; `fallback` shows on a path no resource has. In Next.js, render it from a `\"use client\"` file that `navPage` from `@eskais/app-sdk/next/server` renders. `lists={{ customers: <ResourcePage resource={customers} importer={customerImport} /> }}` draws a list screen of your own by the resource's key without the resource's module importing it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",

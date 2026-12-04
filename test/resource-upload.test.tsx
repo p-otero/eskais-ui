@@ -1,0 +1,139 @@
+import {
+  dataLabelsEs,
+  defineResource,
+  defineUpload,
+  memoryRouter,
+  memoryService,
+  UploadTransportKind,
+  type UploadSendContext,
+} from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { QueryClient } from "@tanstack/react-query"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { createAgent } from "@ui-sdk/react/agent"
+import { useState, type ReactNode } from "react"
+import { afterEach, describe, expect, test } from "vitest"
+import { z } from "zod"
+
+import { ResourceForm } from "@/components/ui/resource-form"
+import { ResourceUpload } from "@/components/ui/resource-upload"
+import { parseActionRefusal } from "@/lib/action-refusal"
+
+const agent = createAgent()
+
+afterEach(cleanup)
+
+function Layer({ children }: { children: ReactNode }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return (
+    <DataLayer client={client} router={memoryRouter("/invoices/new")} labels={dataLabelsEs} locale="es">
+      {children}
+    </DataLayer>
+  )
+}
+
+const invoice = z.object({
+  id: z.number(),
+  number: z.string().min(1).meta({ title: "Número" }),
+  document: z.string().meta({ title: "Factura en PDF" }),
+})
+type Invoice = z.infer<typeof invoice>
+
+const stored = (file: File) => `https://files.test/${encodeURIComponent(file.name)}`
+
+function refOf(component: string) {
+  const entry = agent.snapshot().find((item) => item.component === component && !item.offPage)
+  if (!entry) throw new Error(`No ${component} on the page.`)
+  return entry.ref
+}
+
+describe("ResourceUpload", () => {
+  test("a form's file field sends the file as it's chosen and saves the stored reference", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0, applyAccept: false })
+    const service = memoryService(invoice, { rows: [] })
+    const pdfUpload = defineUpload<string>({
+      accept: [".pdf", "application/pdf"],
+      maxSize: 1_000_000,
+      maxFiles: 1,
+      transport: { kind: UploadTransportKind.custom, send: async (file) => stored(file) },
+    })
+    const invoices = defineResource<Invoice>()({
+      key: "invoices",
+      label: { one: "Factura", other: "Facturas" },
+      schema: invoice,
+      service,
+      title: (row) => row.number,
+      fields: [{ key: "number" }, { key: "document", upload: pdfUpload }],
+    })
+    render(
+      <Layer>
+        <ResourceForm resource={invoices} />
+      </Layer>,
+    )
+    const form = await screen.findByRole("form", { name: "Nuevo factura" })
+    const group = within(form).getByRole("group", { name: "Subidas de Factura en PDF" })
+    const input = group.querySelector<HTMLInputElement>('input[type="file"]')!
+    await user.upload(input, new File(["%PDF"], "virus.exe", { type: "application/x-msdownload" }))
+    expect(await within(group).findByText("virus.exe no es un tipo de archivo admitido.")).toBeTruthy()
+    await user.upload(input, new File(["%PDF-1.7"], "F-2026-001.pdf", { type: "application/pdf" }))
+    const link = await within(group).findByRole("link", { name: /F-2026-001\.pdf/u })
+    expect(link.getAttribute("href")).toBe("https://files.test/F-2026-001.pdf")
+    await user.type(within(form).getByRole("textbox", { name: /Número/u }), "F-2026-001")
+    await user.click(within(form).getByRole("button", { name: "Guardar" }))
+    await waitFor(() => expect(service.rows()).toHaveLength(1))
+    expect(service.rows()[0]).toMatchObject({ number: "F-2026-001", document: "https://files.test/F-2026-001.pdf" })
+  })
+
+  test("agents cancel, retry and remove files by name, and get why when they can't", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
+    const gates: (() => void)[] = []
+    const photos = defineUpload<string>({
+      accept: ["image/*"],
+      transport: {
+        kind: UploadTransportKind.custom,
+        send: (file, { signal }: UploadSendContext) =>
+          new Promise((resolve, reject) => {
+            gates.push(() => resolve(stored(file)))
+            signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")))
+          }),
+      },
+    })
+    const values: unknown[] = []
+    function Photos() {
+      const [value, setValue] = useState<unknown>(["https://files.test/front.png"])
+      const change = (next: unknown) => {
+        values.push(next)
+        setValue(next)
+      }
+      return <ResourceUpload upload={photos} value={value} onValueChange={change} label="Fotos" image />
+    }
+    render(
+      <Layer>
+        <Photos />
+      </Layer>,
+    )
+    const group = await screen.findByRole("group", { name: "Subidas de Fotos" })
+    const input = group.querySelector<HTMLInputElement>('input[type="file"]')!
+    await user.upload(input, new File(["png"], "side.png", { type: "image/png" }))
+    expect(await within(group).findByText("Subiendo side.png")).toBeTruthy()
+    const ref = refOf("resource-upload")
+    const cancelled = await agent.act({ steps: [{ ref, action: "cancel", args: ["side.png"] }] })
+    expect(cancelled.ok).toBe(true)
+    expect(await within(group).findByText("Cancelada")).toBeTruthy()
+    const again = await agent.act({ steps: [{ ref, action: "cancel", args: ["side.png"] }] })
+    expect(again.ok).toBe(false)
+    expect(parseActionRefusal(again.error)).toMatchObject({ action: "cancel", kind: "unavailable" })
+    expect(again.error?.message).toContain("side.png isn't waiting or uploading")
+    const retried = await agent.act({ steps: [{ ref, action: "retry", args: ["side.png"] }] })
+    expect(retried.ok).toBe(true)
+    await waitFor(() => expect(gates).toHaveLength(2))
+    gates[1]?.()
+    await waitFor(() => expect(values.at(-1)).toEqual(["https://files.test/front.png", "https://files.test/side.png"]))
+    const removed = await agent.act({ steps: [{ ref, action: "remove", args: ["front.png"] }] })
+    expect(removed.ok).toBe(true)
+    await waitFor(() => expect(values.at(-1)).toEqual(["https://files.test/side.png"]))
+    const missing = await agent.act({ steps: [{ ref, action: "retry", args: ["nope.png"] }] })
+    expect(missing.error?.message).toContain("there's no file nope.png to send again")
+  })
+})

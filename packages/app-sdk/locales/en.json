@@ -189,5 +189,26 @@
     "aborted": "Cancelled."
   },
   "bulkResult": "{succeeded} done, {failed} failed",
-  "retryFailed": "Retry failed ({count})"
+  "retryFailed": "Retry failed ({count})",
+  "importFile": "Import file",
+  "importUnreadable": "This file can't be read. Choose a CSV or Excel (.xlsx) file.",
+  "sheet": "Sheet",
+  "exportXlsx": "Export Excel",
+  "exportFile": "Export",
+  "upload": {
+    "tool": "{label} uploads",
+    "waiting": "Waiting",
+    "uploading": "Uploading {name}",
+    "done": "{name} uploaded",
+    "cancelled": "Cancelled",
+    "cancel": "Cancel uploading {name}",
+    "retry": "Retry {name}",
+    "remove": "Remove {name}",
+    "issues": {
+      "type": "{name} isn't a type of file this takes.",
+      "size": "{name} is larger than {max}.",
+      "count": "{name} wasn't added: up to {max} {max, plural, one {file} other {files}}.",
+      "invalid": "{name} can't be added."
+    }
+  }
 }

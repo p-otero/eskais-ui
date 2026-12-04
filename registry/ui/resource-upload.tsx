@@ -1,0 +1,255 @@
+"use client"
+
+import { JobState, type Upload, type UploadItem } from "@eskais/app-sdk"
+import { useDataLayer, useUpload } from "@eskais/app-sdk/react"
+import { createParts } from "@ui-sdk/react/primitive"
+import { RotateCcwIcon, UploadIcon, XIcon } from "lucide-react"
+import { useRef } from "react"
+
+import { AttachmentThumb } from "@/components/ui/attachment-thumb"
+import { Button } from "@/components/ui/button"
+import { FileInput, FileInputDropzone, FileInputTrigger } from "@/components/ui/file-input"
+import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "@/components/ui/progress"
+import { resourceUpload, type ResourceUploadHandle } from "@/components/ui/resource-upload-primitive"
+import { cn } from "@/lib/utils"
+
+const { Root: UploadRoot } = createParts(resourceUpload, { root: "div" })
+
+const noFiles: File[] = []
+
+type ResourceUploadProps<Ref> = {
+  upload: Upload<Ref>
+  /** The stored reference, or the references when it holds more than one. */
+  value: unknown
+  onValueChange: (value: Ref | Ref[] | undefined) => void
+  /** Names the group of files, for people and agents: the field's label. */
+  label: string
+  disabled?: boolean
+  /** Holds a list of references; the upload's `maxFiles` decides by default. */
+  multiple?: boolean
+  /** Shows stored files as images. */
+  image?: boolean
+  className?: string
+}
+
+function storedOf<Ref>(value: unknown, multiple: boolean): Ref[] {
+  if (value === undefined || value === null || value === "") return []
+  const list: unknown[] = multiple ? (Array.isArray(value) ? value : []) : [value]
+  return list.filter((entry): entry is Ref => entry !== undefined && entry !== null)
+}
+
+/**
+ * A file field that sends each file as it's chosen, through a `defineUpload`: the drop zone and picker, each file's
+ * progress with Cancel, Retry and Remove, and the stored files. The value is the stored reference (a list with
+ * `multiple`), never the bytes. Agents use "<label> uploads": `cancel`, `retry` and `remove` by a file's id or name.
+ */
+function ResourceUpload<Ref>({
+  upload,
+  value,
+  onValueChange,
+  label,
+  disabled = false,
+  multiple = upload.multiple,
+  image = false,
+  className,
+}: ResourceUploadProps<Ref>) {
+  const { labels, locale } = useDataLayer()
+  const text = labels.upload
+  const stored = storedOf<Ref>(value, multiple)
+  const committed = useRef<{ from: unknown; next: Ref[] } | undefined>(undefined)
+  const current = () => {
+    const last = committed.current
+    return last !== undefined && last.from === value ? last.next : stored
+  }
+  const commit = (next: Ref[]) => {
+    committed.current = { from: value, next }
+    onValueChange(multiple ? next : next.at(-1))
+  }
+  const state = useUpload(upload, {
+    existing: multiple ? stored.length : 0,
+    onDone: (item) => {
+      if (item.ref === undefined) return
+      commit(multiple ? [...current(), item.ref] : [item.ref])
+      state.remove(item.id)
+    },
+  })
+  const pending = state.items
+  const files = stored.map((ref, index) => ({ id: `stored-${String(index)}`, ref, file: upload.describe(ref) }))
+
+  const find = (key: string) => pending.find((item) => item.id === key || item.name === key)
+  const handle: ResourceUploadHandle = {
+    entries: () => [
+      ...pending.map((item) => ({ value: item.id, label: `${item.name} (${item.state})` })),
+      ...files.map((entry) => ({ value: entry.id, label: `${entry.file.name} (${JobState.done})` })),
+    ],
+    cancel(key) {
+      const item = find(key)
+      if (!item) return `there's no file ${key} being sent`
+      const answer = state.cancel(item.id)
+      return answer === true ? true : answer.reason
+    },
+    retry(key) {
+      const item = find(key)
+      if (!item) return `there's no file ${key} to send again`
+      const answer = state.retry(item.id)
+      return answer === true ? true : answer.reason
+    },
+    remove(key) {
+      if (disabled) return "the field is read-only"
+      const item = find(key)
+      if (item) {
+        const answer = state.remove(item.id)
+        return answer === true ? true : answer.reason
+      }
+      const kept = files.find((entry) => entry.id === key || entry.file.name === key)
+      if (!kept) return `there's no file ${key}`
+      commit(current().filter((_ref, index) => `stored-${String(index)}` !== kept.id))
+      return true
+    },
+  }
+
+  const status = (item: UploadItem<Ref>) => {
+    if (item.state === JobState.queued) return text.waiting
+    if (item.state === JobState.cancelled) return text.cancelled
+    return item.message
+  }
+
+  return (
+    <UploadRoot
+      handle={handle}
+      aria-label={text.tool(label)}
+      data-slot="resource-upload"
+      className={cn("flex flex-col gap-items", className)}
+    >
+      {files.length > 0 ? (
+        <ul data-slot="resource-upload-files" className="flex flex-wrap gap-items">
+          {files.map((entry) => (
+            <li key={entry.id} className="relative flex">
+              <AttachmentThumb
+                size="sm"
+                locale={locale}
+                attachment={{
+                  id: entry.id,
+                  name: entry.file.name,
+                  kind: image || entry.file.type?.startsWith("image/") === true ? "image" : "file",
+                  src: entry.file.url ?? "",
+                  alt: entry.file.name,
+                  ...(entry.file.url === undefined ? {} : { href: entry.file.url }),
+                  ...(entry.file.size === undefined ? {} : { size: entry.file.size }),
+                  ...(entry.file.type === undefined ? {} : { mimeType: entry.file.type }),
+                }}
+              />
+              {disabled ? null : (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={text.remove(entry.file.name)}
+                  onClick={() => handle.remove(entry.id)}
+                >
+                  <XIcon />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {pending.length > 0 ? (
+        <ul data-slot="resource-upload-queue" className="flex flex-col gap-items">
+          {pending.map((item) => {
+            const failed = item.state === JobState.failed || item.state === JobState.cancelled
+            return (
+              <li
+                key={item.id}
+                data-state={item.state}
+                className="flex items-center gap-items rounded-control border px-inset-item py-inset-item"
+              >
+                <Progress
+                  value={item.state === JobState.queued ? null : Math.round(item.progress * 100)}
+                  tone={item.state === JobState.failed ? "destructive" : undefined}
+                  className="min-w-0 flex-1"
+                >
+                  <span className="flex items-center gap-inline text-body-sm">
+                    <ProgressLabel className="min-w-0 flex-1 truncate">
+                      {item.state === JobState.running ? text.uploading(item.name) : item.name}
+                    </ProgressLabel>
+                    {item.state === JobState.running ? <ProgressValue /> : null}
+                  </span>
+                  <ProgressTrack>
+                    <ProgressIndicator />
+                  </ProgressTrack>
+                  {status(item) === undefined ? null : (
+                    <span
+                      className={cn(
+                        "text-caption",
+                        item.state === JobState.failed ? "text-destructive" : "text-muted-foreground",
+                      )}
+                    >
+                      {status(item)}
+                    </span>
+                  )}
+                </Progress>
+                {failed ? (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={text.retry(item.name)}
+                      disabled={disabled}
+                      onClick={() => handle.retry(item.id)}
+                    >
+                      <RotateCcwIcon />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={text.remove(item.name)}
+                      disabled={disabled}
+                      onClick={() => handle.remove(item.id)}
+                    >
+                      <XIcon />
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={text.cancel(item.name)}
+                    onClick={() => handle.cancel(item.id)}
+                  >
+                    <XIcon />
+                  </Button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+      <FileInput
+        multiple={multiple}
+        accept={[...upload.accept]}
+        disabled={disabled}
+        value={noFiles}
+        announcement={() => null}
+        onValueChange={(_value, details) => state.add(details.added)}
+        onReject={(rejected) => state.add(rejected.map((entry) => entry.file))}
+      >
+        <FileInputDropzone data-invalid={state.rejected.length > 0 ? "" : undefined}>
+          <UploadIcon aria-hidden className="size-5" />
+          <span className="text-body font-medium text-foreground">{labels.dropFile}</span>
+          <FileInputTrigger>{labels.browseFiles}</FileInputTrigger>
+        </FileInputDropzone>
+      </FileInput>
+      <output
+        data-slot="resource-upload-rejections"
+        className="flex flex-col gap-inline rounded-control border border-destructive-border bg-destructive-soft px-inset-item py-inset-item text-body-sm text-destructive-soft-foreground empty:hidden"
+      >
+        {state.rejected.map((issue) => (
+          <span key={`${issue.file}-${issue.code}`}>{issue.message}</span>
+        ))}
+      </output>
+    </UploadRoot>
+  )
+}
+
+export { ResourceUpload }
+export type { ResourceUploadProps }

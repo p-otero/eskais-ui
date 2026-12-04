@@ -1,5 +1,5 @@
 import { ErrorReason } from "../core/constants.ts"
-import type { ControlLabels, DataLabels } from "../core/data-labels.ts"
+import type { ControlLabels, DataLabels, UploadLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
 import type { MessageValues } from "./format.ts"
@@ -56,6 +56,26 @@ function controlsOf(t: (key: string, values?: MessageValues) => string): Control
     },
     time: c("time"),
     colorValue: c("colorValue"),
+  }
+}
+
+function uploadOf(t: (key: string, values?: MessageValues) => string): UploadLabels {
+  const u = (key: string, values?: MessageValues) => t(`upload.${key}`, values)
+  return {
+    tool: (label) => u("tool", { label }),
+    waiting: u("waiting"),
+    uploading: (name) => u("uploading", { name }),
+    done: (name) => u("done", { name }),
+    cancelled: u("cancelled"),
+    cancel: (name) => u("cancel", { name }),
+    retry: (name) => u("retry", { name }),
+    remove: (name) => u("remove", { name }),
+    issues: {
+      type: (name) => u("issues.type", { name }),
+      size: (name, max) => u("issues.size", { name, max }),
+      count: (name, max) => u("issues.count", { name, max }),
+      invalid: (name) => u("issues.invalid", { name }),
+    },
   }
 }
 
@@ -213,6 +233,12 @@ function build(locale: Locale, gender: string): DataLabels {
     errors: errorsOf(t),
     bulkResult: (succeeded, failed) => t("bulkResult", { succeeded, failed }),
     retryFailed: (count) => t("retryFailed", { count }),
+    importFile: t("importFile"),
+    importUnreadable: t("importUnreadable"),
+    sheet: t("sheet"),
+    exportXlsx: t("exportXlsx"),
+    exportFile: t("exportFile"),
+    upload: uploadOf(t),
   }
 }
 

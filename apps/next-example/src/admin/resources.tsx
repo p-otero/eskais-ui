@@ -38,6 +38,7 @@ import {
   type OrderLine,
   type Product,
 } from "./schemas"
+import { invoicePdf } from "./uploads"
 
 // Spec: the definitions load on the server (pages, metadata, route handlers) and in the browser. Their services call
 // the route handlers in `app/api`; on the server, `navPage` and `resourceHandler` use the backend in `backend.ts`.
@@ -137,6 +138,7 @@ export const orders = defineResource<Order>()({
     { key: "total" },
     { key: "status" },
     { key: "placedAt" },
+    { key: "invoice", upload: invoicePdf },
     { key: "lines" },
   ],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
