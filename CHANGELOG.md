@@ -57,6 +57,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
+- `@eskais/app-sdk` 0.3.0: every App SDK block pins it.
 - App SDK `ResourceService.remove` takes `version` in its context, and `restService` sends a version given to `update` as `If-Match` even without its `version` option. `ErrorReason` has `editConflict` (`edit-conflict`), whose feedback is a dialog by default; a `Record<ErrorReason, …>` of your own needs its entry. `resourceHandler`'s problem bodies carry the error's `reason`.
 - App SDK: the API reference moved to `docs/api.md`, rewritten in English to match the code, and ships in the npm package (`node_modules/@eskais/app-sdk/docs/api.md`). Each section ends with the real signatures of its exports, generated from the type declarations and checked by a test.
 - App SDK no longer exports `MetricCompare`, `SettingsSave` or `ReadAll`: nothing in the package or its blocks read them. `ResourceForm`'s and `SettingsScreen`'s `layout` are typed as `FormLayout`.
