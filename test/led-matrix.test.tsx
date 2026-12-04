@@ -75,7 +75,7 @@ test("held messages take turns, and the text screen readers find follows the sig
 })
 
 test("the pause toggle stops the sign, and live polite reads each message", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onPausedChange = vi.fn()
   render(<LedMatrix label="Pharmacy" live="polite" defaultMessages={["Open"]} onPausedChange={onPausedChange} />)
   expect(sign().getAttribute("aria-live")).toBe("polite")

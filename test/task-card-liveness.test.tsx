@@ -23,7 +23,7 @@ function withLiveness(liveness: Liveness, livenessEvidence?: string): TaskView {
 const chip = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-slot="task-card-liveness"]')!
 
 test("a stuck attempt with evidence explains its verdict in a tooltip", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <TaskCard task={withLiveness("suspect_dead", evidence)} now={GENERATED_AT} locale="en-US" />,
   )
@@ -37,7 +37,7 @@ test("a stuck attempt with evidence explains its verdict in a tooltip", async ()
 })
 
 test("a waiting attempt with evidence explains it too", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <TaskCard task={withLiveness("waiting_input", "Asked to approve a migration")} now={GENERATED_AT} />,
   )

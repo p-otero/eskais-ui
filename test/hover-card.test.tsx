@@ -28,7 +28,7 @@ function Author() {
 }
 
 test("the trigger stays a link and focus opens the preview on a glass-ready surface", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Author />)
   const link = screen.getByRole("link", { name: "planner" })
   expect(link.getAttribute("href")).toBe("/agents/planner")
@@ -43,7 +43,7 @@ test("the trigger stays a link and focus opens the preview on a glass-ready surf
 })
 
 test("Escape closes it and focus stays on the link", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Author />)
   await user.tab()
   await settle(20)
@@ -55,7 +55,7 @@ test("Escape closes it and focus stays on the link", async () => {
 })
 
 test("has no axe violations closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Author />)
   expect(await axeViolations(container)).toEqual([])
   await user.tab()

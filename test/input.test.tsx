@@ -19,7 +19,7 @@ test("a field names and describes its input", () => {
 })
 
 test("the clear button empties the input, reports why, and returns focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(
     <InputGroup>

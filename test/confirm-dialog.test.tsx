@@ -26,7 +26,7 @@ function DeleteProject({ onConfirm }: { onConfirm: () => unknown }) {
 }
 
 test("Cancel closes without confirming and returns focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onConfirm = vi.fn()
   render(<DeleteProject onConfirm={onConfirm} />)
   const trigger = screen.getByRole("button", { name: "Delete project" })
@@ -42,7 +42,7 @@ test("Cancel closes without confirming and returns focus", async () => {
 })
 
 test("while confirming it stays open, blocks dismissal and double submits, then closes", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const work = Promise.withResolvers<void>()
   const onConfirm = vi.fn(() => work.promise)
   render(<DeleteProject onConfirm={onConfirm} />)
@@ -64,7 +64,7 @@ test("while confirming it stays open, blocks dismissal and double submits, then 
 })
 
 test("a failed confirmation stays open with the error, and a retry can succeed", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onConfirm = vi
     .fn()
     .mockRejectedValueOnce(new Error("Couldn't delete the project."))
@@ -100,7 +100,7 @@ test("an agent needs a person's approval to confirm a destructive action", async
 })
 
 test("children render as a callout in the dialog's tone; labels.cancel names Cancel", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <ConfirmDialog
       trigger="Archive"
@@ -125,7 +125,7 @@ test("children render as a callout in the dialog's tone; labels.cancel names Can
 })
 
 test("a default-tone callout is info; no children, no callout", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { rerender } = render(
     <ConfirmDialog trigger="Publish" title="Publish?" confirmLabel="Publish" onConfirm={() => {}}>
       Readers see it at once.
@@ -140,7 +140,7 @@ test("a default-tone callout is info; no children, no callout", async () => {
 })
 
 test("triggerDisabled and triggerPending stop the trigger, and agents can't open it either", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onConfirm = vi.fn()
   const props = {
     trigger: "Delete project",
@@ -189,7 +189,7 @@ test("triggerDisabled and triggerPending stop the trigger, and agents can't open
 })
 
 test("a long description scrolls in the dialog body, and the actions stay outside it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<DeleteProject onConfirm={() => {}} />)
   await user.click(screen.getByRole("button", { name: "Delete project" }))
   const dialog = screen.getByRole("alertdialog", { name: "Delete Apollo?" })

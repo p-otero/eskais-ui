@@ -91,7 +91,7 @@ test("an overflowing list marks the edges it can scroll to, and the buttons scro
 })
 
 test("the buttons stay out of the tab order and the accessibility tree; arrow keys still move through every tab", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Views />)
   await settle()
   expect(screen.queryByRole("button", { name: /Scroll tabs/ })).toBeNull()

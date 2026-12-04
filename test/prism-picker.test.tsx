@@ -37,7 +37,7 @@ test("the picker renders on the server, with the dial at its value", () => {
 })
 
 test("the dial is a slider with arrows, Page Up and Down, Home and End, and a value text", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<PrismPicker label="Prism colour" />)
   expect(dial().getAttribute("aria-valuetext")).toBe("520 nm, green")
   dial().focus()
@@ -53,7 +53,7 @@ test("the dial is a slider with arrows, Page Up and Down, Home and End, and a va
 })
 
 test("controlled, it reports the value and the colour and shows what it is given", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onColorChange = vi.fn()
   function Controlled() {
     const [value, setValue] = useState(600)

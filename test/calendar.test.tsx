@@ -13,7 +13,7 @@ import { settle } from "./overlay-helpers"
 const agent = createAgent()
 
 test("a calendar moves by day, week and month with the keyboard and selects with Enter", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(
     <Calendar
@@ -56,7 +56,7 @@ test("a calendar follows its locale and names its month buttons", async () => {
   await settle()
   expect(screen.getByRole("heading", { name: /octubre/i })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Mes anterior" })).toBeTruthy()
-  await userEvent.setup().click(screen.getByRole("button", { name: "Mes siguiente" }))
+  await userEvent.setup({ delay: null }).click(screen.getByRole("button", { name: "Mes siguiente" }))
   expect(screen.getByRole("heading", { name: /noviembre/i })).toBeTruthy()
 })
 
@@ -71,7 +71,7 @@ test("a range calendar and two months have no axe violations", async () => {
 })
 
 test("a date picker opens from its trigger, picks a day with the keyboard and returns focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<DatePicker label="Due date" defaultValue="2026-10-16" locale="en-US" onValueChange={onValueChange} />)
   await settle()
@@ -91,7 +91,7 @@ test("a date picker opens from its trigger, picks a day with the keyboard and re
 })
 
 test("a typed date commits on Enter, and Clear empties it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<DatePicker label="Start" locale="en-US" clearable labels={{ clear: "Clear start" }} />)
   await settle()
   const input = screen.getByRole<HTMLInputElement>("textbox", { name: "Start" })

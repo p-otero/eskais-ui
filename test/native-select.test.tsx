@@ -32,7 +32,7 @@ test("primitive: renders on the server", () => {
 })
 
 test("a Field label names it; the placeholder shows until a choice", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   const { container } = render(
     <Field>
@@ -65,7 +65,7 @@ function Controlled() {
 }
 
 test("controlled: a refused change keeps the old value, clearable sets null", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Controlled />)
   const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "Country" })
   await user.selectOptions(select, "mx")

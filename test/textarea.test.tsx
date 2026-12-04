@@ -35,7 +35,7 @@ test("the field label names the textarea and the description describes it", () =
 })
 
 test("typing reports each change and Enter starts a new line", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<NotesField onValueChange={onValueChange} />)
   const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Task notes" })

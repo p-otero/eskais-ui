@@ -204,7 +204,7 @@ test("photo: the photo, named by its alt, with no scene loaded and no progress",
 })
 
 test("detecting: points light up, a determinate bar, Cancel, and the scene starts loading", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCancel = vi.fn()
   render(<Scan stage="detecting" points={points} progress={0.5} onCancel={onCancel} />)
   await tick()
@@ -306,7 +306,7 @@ function StartableScan() {
 }
 
 test("start: Make 3D goes while a run goes, focus moves to Cancel, and back to Make 3D after cancelling", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<StartableScan />)
   await tick()
   await user.click(screen.getByRole("button", { name: "Make 3D" }))
@@ -318,7 +318,7 @@ test("start: Make 3D goes while a run goes, focus moves to Cancel, and back to M
 })
 
 test("focus the person moved away stays there when the stage changes", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <>
       <StartableScan />
@@ -355,7 +355,7 @@ test("building and refining hand the model and the weights to the viewer; ready 
 })
 
 test("error: the message, Retry, and an assertive announcement", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onRetry = vi.fn()
   const { rerender } = render(<Scan stage="building" model="figure.glb" onRetry={onRetry} onCancel={() => {}} />)
   rerender(<Scan stage="error" error="No face in this photo" onRetry={onRetry} onCancel={() => {}} />)

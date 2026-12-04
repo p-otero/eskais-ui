@@ -21,7 +21,7 @@ function ReviewField({ onValueChange }: { onValueChange?: (value: number | null)
 }
 
 test("stars are radios in a group the field names, filled up to the score", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<ReviewField onValueChange={onValueChange} />)
   expect(screen.getByRole("radiogroup", { name: "Your rating" })).toBeTruthy()

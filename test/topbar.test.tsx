@@ -55,7 +55,7 @@ test("is a banner landmark with its slots, and the sidebar's own toggle can step
 })
 
 test("SidebarTrigger toggles the sidebar through its controller and names the next step", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Shell />)
   await settle()
   const nav = screen.getByRole("navigation", { name: "Main" })
@@ -70,7 +70,7 @@ test("SidebarTrigger toggles the sidebar through its controller and names the ne
 })
 
 test("without the state it is a plain Toggle sidebar button, and on narrow screens it becomes the drawer button", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { unmount } = render(<Shell known={false} />)
   await settle()
   const trigger = screen.getByRole("button", { name: "Toggle sidebar" })
@@ -114,7 +114,7 @@ function stubNarrow() {
 
 test("on narrow screens the Topbar's SidebarTrigger opens the sidebar's drawer, and the sidebar drops its own button", async () => {
   stubNarrow()
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Shell />)
   await settle()
   const trigger = screen.getByRole("button", { name: "Open navigation" })

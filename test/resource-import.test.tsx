@@ -41,7 +41,7 @@ const csv = [
 
 describe("ResourceImport", () => {
   test("pairs the columns, previews the errors and creates the valid rows", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
     const office = backoffice({ count: 2 })
     const importer = defineImport(office.customers, { match: { "E-mail": "email", País: "countryId" } })
     render(
@@ -70,7 +70,7 @@ describe("ResourceImport", () => {
   })
 
   test("the preview shows an enum's values with the field's valueLabels", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
     const office = backoffice({ count: 2, statusLabels: { active: "Activo", blocked: "Bloqueado" } })
     const importer = defineImport(office.customers, { match: { "E-mail": "email", País: "countryId" } })
     render(

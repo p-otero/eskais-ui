@@ -59,7 +59,7 @@ test("primitive: renders on the server", () => {
 })
 
 test("Enter searches, Escape clears and keeps focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSearch = vi.fn()
   render(<SearchField label="Search projects" onSearch={onSearch} />)
   const input = screen.getByRole<HTMLInputElement>("searchbox", { name: "Search projects" })
@@ -75,7 +75,7 @@ test("Enter searches, Escape clears and keeps focus", async () => {
 })
 
 test("Escape on an empty field still closes the enclosing dialog", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Dialog>
       <DialogTrigger>Find</DialogTrigger>

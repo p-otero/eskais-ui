@@ -79,7 +79,7 @@ async function finish(user: ReturnType<typeof userEvent.setup>) {
 }
 
 test("a submit that resolves shows the result in the dialog, with focus on its heading", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   render(<Wizard onOpenChange={onOpenChange} />)
   await finish(user)
@@ -104,7 +104,7 @@ test("a submit that resolves shows the result in the dialog, with focus on its h
 })
 
 test("Escape closes the result step with the escape reason", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   render(<Wizard onOpenChange={onOpenChange} />)
   await finish(user)
@@ -115,7 +115,7 @@ test("Escape closes the result step with the escape reason", async () => {
 })
 
 test("restart goes back to the first step with the default values", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onStepChange = vi.fn()
   render(<Wizard onStepChange={onStepChange} labels={{ done: "Finish" }} />)
   await finish(user)
@@ -129,7 +129,7 @@ test("restart goes back to the first step with the default values", async () => 
 })
 
 test("without resultStep it still closes on submit with the submit reason", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   render(<Wizard resultStep={undefined} onOpenChange={onOpenChange} />)
   await finish(user)
@@ -138,7 +138,7 @@ test("without resultStep it still closes on submit with the submit reason", asyn
 })
 
 test("a failed submit stays on the steps, not the result", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Wizard onSubmit={() => Promise.reject(new Error("Quota reached."))} />)
   await finish(user)
   expect(await screen.findByText("Quota reached.")).toBeTruthy()

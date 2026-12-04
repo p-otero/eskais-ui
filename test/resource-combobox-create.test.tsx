@@ -82,7 +82,7 @@ function refOf(component: string) {
 
 describe("ResourceCombobox create", () => {
   test("creates what's typed from the text, chooses it, and shows why it couldn't", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const { tags, tagService } = setup()
     render(
       <Layer>
@@ -122,7 +122,7 @@ describe("ResourceCombobox create", () => {
   })
 
   test("a session that can't create gets no option, and agents get its reason", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const { tags } = setup()
     const session = createSession({
       user: null,
@@ -143,7 +143,7 @@ describe("ResourceCombobox create", () => {
   })
 
   test("inside a ResourceForm, CreateMode.form opens a quick-create form filled with the text", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const { notes, tagService } = setup()
     render(
       <Layer>

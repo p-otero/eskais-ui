@@ -28,7 +28,7 @@ function Formatting({ onValueChange }: { onValueChange?: (value: string[]) => vo
 }
 
 test("a toggle keeps its name, reports aria-pressed and data-pressed, and Enter presses it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onPressedChange = vi.fn()
   render(
     <Toggle variant="outline" size="icon" aria-label="Pin" onPressedChange={onPressedChange}>
@@ -48,7 +48,7 @@ test("a toggle keeps its name, reports aria-pressed and data-pressed, and Enter 
 })
 
 test("the field label names the group; arrows move focus and Space presses", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Formatting onValueChange={onValueChange} />)
   expect(screen.getByRole("group", { name: "Text formatting" }).dataset.slot).toBe("toggle-group")
@@ -65,7 +65,7 @@ test("the field label names the group; arrows move focus and Space presses", asy
 })
 
 test("a single-choice group with deselectable false keeps one pressed", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <ToggleGroup aria-label="Alignment" defaultValue={["start"]} deselectable={false}>
       <Toggle value="start">Start</Toggle>

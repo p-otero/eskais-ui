@@ -64,7 +64,7 @@ test("the board is a named region holding a list of columns, each named by its h
 })
 
 test("a column collapses and expands from the keyboard and keeps its title and count", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Sprint />)
   await tick()
   const toggle = screen.getByRole("button", { name: "Collapse Backlog" })
@@ -90,7 +90,7 @@ test("a column collapses and expands from the keyboard and keeps its title and c
 })
 
 test("uncontrolled columns start from defaultCollapsed and report each change", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCollapsedChange = vi.fn()
   render(
     <Board aria-label="Sprint">
@@ -108,7 +108,7 @@ test("uncontrolled columns start from defaultCollapsed and report each change", 
 })
 
 test("a controlled column follows its collapsed prop, and a canceled change keeps a column open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCollapsedChange = vi.fn()
   function Controlled() {
     const [collapsed, setCollapsed] = useState(false)

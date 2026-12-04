@@ -128,7 +128,7 @@ function List({ onReject }: { onReject?: (id: string) => void }) {
 }
 
 test("a rejected proposal leaves at once, announced, and focus goes to the next memory", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<List />)
   await user.click(screen.getByRole("button", { name: "Reject: Prefers metric units" }))
   await waitFor(() => expect(screen.queryByRole("article", { name: "Prefers metric units" })).toBeNull())
@@ -137,7 +137,7 @@ test("a rejected proposal leaves at once, announced, and focus goes to the next 
 })
 
 test("editing: Escape cancels, Cmd/Ctrl+Enter saves, focus comes back to Edit", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onEdit = vi.fn()
   render(<Card memory={memories[2]!} onEdit={onEdit} />)
   await user.click(screen.getByRole("button", { name: "Edit: Reviews in the morning" }))
@@ -156,7 +156,7 @@ test("editing: Escape cancels, Cmd/Ctrl+Enter saves, focus comes back to Edit", 
 })
 
 test("a failed action keeps the card and says so", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Card memory={memories[2]!} onPause={() => Promise.reject(new Error("offline"))} />)
   await user.click(screen.getByRole("button", { name: "Pause: Reviews in the morning" }))
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Something went wrong"))
@@ -187,7 +187,7 @@ function Forgetting({ onForget }: { onForget: (id: string, options: { deleteConv
 }
 
 test("forget asks first with the switch off, and the related memories it left take focus afterwards", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onForget = vi.fn()
   render(<Forgetting onForget={onForget} />)
   await user.click(screen.getByRole("button", { name: "Forget: Reviews in the morning" }))

@@ -34,7 +34,7 @@ function Upload({ onValueChange }: { onValueChange?: (files: File[]) => void }) 
 }
 
 test("the field label names the trigger, and picked files show as chips with named remove buttons", async () => {
-  const user = userEvent.setup({ applyAccept: false, pointerEventsCheck: 0 })
+  const user = userEvent.setup({ applyAccept: false, delay: null, pointerEventsCheck: 0 })
   const onValueChange = vi.fn()
   const { container } = render(<Upload onValueChange={onValueChange} />)
   expect(screen.getByRole("button", { name: /^Contracts/ }).textContent).toBe("Browse")
@@ -48,7 +48,7 @@ test("the field label names the trigger, and picked files show as chips with nam
 })
 
 test("rejected files say why in the destructive tone and mark the drop zone", async () => {
-  const user = userEvent.setup({ applyAccept: false, pointerEventsCheck: 0 })
+  const user = userEvent.setup({ applyAccept: false, delay: null, pointerEventsCheck: 0 })
   const { container } = render(<Upload />)
   await user.upload(fileInputOf(container), [
     pdf("big.pdf", 5000),
@@ -64,7 +64,7 @@ test("rejected files say why in the destructive tone and mark the drop zone", as
 })
 
 test("labels translate the list, remove buttons and messages", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   const { container } = render(
     <FileInput multiple>
       <FileInputTrigger>Elegir</FileInputTrigger>
@@ -78,7 +78,7 @@ test("labels translate the list, remove buttons and messages", async () => {
 })
 
 test("no axe violations", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   const { container } = render(
     <main>
       <Upload />
@@ -89,7 +89,7 @@ test("no axe violations", async () => {
 })
 
 test("an agent finds the file input by its label", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   const { container } = render(<Upload />)
   await user.upload(fileInputOf(container), [pdf("lease.pdf", 100)])
   await settle()

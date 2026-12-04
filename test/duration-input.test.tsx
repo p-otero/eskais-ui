@@ -82,7 +82,7 @@ test("formats hours only past sixty minutes, or never with ms", () => {
 })
 
 test("digits fill from the right, stay as typed until blur, then show and say the time", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Length onValueChange={onValueChange} />)
   expect(field().inputMode).toBe("numeric")
@@ -95,7 +95,7 @@ test("digits fill from the right, stay as typed until blur, then show and say th
 })
 
 test("ninety typed as digits normalises to 1:30 on blur, and on Enter", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Length text={{ ...text, duration: (seconds) => `${String(seconds)} seconds in all` }} />)
   await user.type(field(), "90{Tab}")
   expect(field().value).toBe("1:30")
@@ -106,7 +106,7 @@ test("ninety typed as digits normalises to 1:30 on blur, and on Enter", async ()
 })
 
 test.each(["1:90", "soon", "1h"])("%s stays as typed, invalid, with null as the value", async (typed) => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Length name="length" defaultValue={60} onValueChange={onValueChange} />)
   await user.clear(field())
@@ -121,7 +121,7 @@ test.each(["1:90", "soon", "1h"])("%s stays as typed, invalid, with null as the 
 })
 
 test("a value outside the bounds is kept and flagged, not clamped", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Length min={60} max={600} name="length" />)
   await user.type(field(), "30{Tab}")
   expect(field().value).toBe("0:30")
@@ -138,7 +138,7 @@ test("a value outside the bounds is kept and flagged, not clamped", async () => 
 })
 
 test("controlled: a new value replaces the text; a refused one puts the value's text back", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { rerender } = render(<Length value={90} />)
   expect(field().value).toBe("1:30")
   rerender(<Length value={120} />)
@@ -148,7 +148,7 @@ test("controlled: a new value replaces the text; a refused one puts the value's 
 })
 
 test("a native form submits whole seconds, and reset returns to the default", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const submitted = vi.fn()
   render(
     <form
@@ -176,7 +176,7 @@ test("a native form submits whole seconds, and reset returns to the default", as
 })
 
 test("in a Form: text that isn't a duration reaches the schema, shows its error, and a fixed one submits seconds", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <Form

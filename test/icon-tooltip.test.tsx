@@ -72,7 +72,7 @@ test("tooltip text other than the name describes the button and keeps its name",
 })
 
 test("keyboard focus opens the tooltip at once, and moving on opens the next", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Toolbar />)
   await user.tab()
   const bold = screen.getByRole("button", { name: "Bold" })
@@ -85,7 +85,7 @@ test("keyboard focus opens the tooltip at once, and moving on opens the next", a
 })
 
 test("resting the pointer on an icon button opens its tooltip", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Toolbar />)
   const copy = screen.getByRole("button", { name: "Copy" })
   await user.hover(copy)
@@ -173,7 +173,7 @@ test("a Button that is already a TooltipTrigger's render keeps that one tooltip"
 })
 
 test("a dialog's icon close button shows its tooltip above the dialog, and the dialog has no axe violations", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Dialog>
       <DialogTrigger size="icon" aria-label="Open settings">
@@ -201,7 +201,7 @@ test("a dialog's icon close button shows its tooltip above the dialog, and the d
 })
 
 test("the toolbar has no axe violations, closed or with a tooltip open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <Toolbar />

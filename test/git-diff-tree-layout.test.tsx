@@ -66,7 +66,7 @@ test("the file tree is --diff-tree-width wide, 13rem by default", async () => {
 })
 
 test("a collapsible tree has a toggle at the start of the toolbar", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onFileTreeOpenChange = vi.fn()
   render(
     <GitDiff aria-label="Review" patch={patch} fileTree="collapsible" onFileTreeOpenChange={onFileTreeOpenChange} />,
@@ -82,7 +82,7 @@ test("a collapsible tree has a toggle at the start of the toolbar", async () => 
 })
 
 test("groups show as tree sections with their counts, and a file in either opens", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCurrentFileChange = vi.fn()
   render(
     <GitDiff

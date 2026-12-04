@@ -7,7 +7,7 @@ import { AgentTaskBoard, type AgentTaskBoardProps } from "@/components/ui/agent-
 import { GENERATED_AT, sampleTasks } from "./fixtures/agent-tasks"
 
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-const user = () => userEvent.setup({ pointerEventsCheck: 0 })
+const user = () => userEvent.setup({ delay: null, pointerEventsCheck: 0 })
 const openButton = (id: string) => screen.getByRole("button", { name: new RegExp(`^Open ${id} `) })
 const scope = () => document.querySelector('[data-slot="agent-task-board-density"]')
 const detail = () => document.querySelector<HTMLElement>("[data-task-detail]")

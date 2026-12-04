@@ -201,7 +201,7 @@ test("the stage is a named image, described by the hint and the summary, with na
 })
 
 test("controls call the viewer: views, play, the clip and reset", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onViewChange = vi.fn()
   const onPlayingChange = vi.fn()
   const onClipChange = vi.fn()

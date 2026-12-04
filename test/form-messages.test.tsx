@@ -77,7 +77,7 @@ const t = (key: string, params: Record<string, unknown>) =>
   dictionary[key]?.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name])) ?? key
 
 test("an Effect-like schema with no codes: empty is required, a key message passes through as the code", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<HandleForm messages={createFormMessages(t)} />)
   await user.click(screen.getByRole("button", { name: "Save" }))
   expect(await screen.findByText("Handle hace falta")).toBeTruthy()
@@ -106,7 +106,7 @@ test("a schema message can be a key or a built-in code with JSON params", async 
   expect(formIssueMessage("form.handle.min", { min: 3 })).toBe('@@form:form.handle.min|{"min":3}')
   expect(formIssueMessage("form.handle.taken")).toBe("@@form:form.handle.taken")
   expect(formIssueMessage("email")).toBe("@@form:email")
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Form
       schema={keyedSchema}
@@ -132,7 +132,7 @@ test("a schema message can be a key or a built-in code with JSON params", async 
 })
 
 test("without messages, a keyed issue shows its key, not the params", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Form schema={keyedSchema} defaultValues={{ handle: "" }} onSubmit={ignore}>
       <FormField name="handle" label="Handle">
@@ -154,7 +154,7 @@ async function rejectWithCodes() {
 }
 
 test("a server error with a code goes through the messages function, with its params", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<HandleForm messages={createFormMessages(t)} onSubmit={rejectWithCodes} />)
   await user.type(screen.getByRole("textbox", { name: "Handle" }), "ada")
   await user.click(screen.getByRole("button", { name: "Save" }))
@@ -163,7 +163,7 @@ test("a server error with a code goes through the messages function, with its pa
 })
 
 test("a field's messages win over the form's, and undefined falls back to the defaults", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <HandleForm
       messages={formMessagesEs}
@@ -179,7 +179,7 @@ test("a field's messages win over the form's, and undefined falls back to the de
 })
 
 test("Zod issues get stable codes and params", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const schema = z.object({ name: z.string().max(4), seats: z.number().min(2), site: z.url() })
   const seen: string[] = []
   render(
@@ -217,7 +217,7 @@ test("toFormErrors reads issue lists, objects and FormServerError-like shapes", 
 })
 
 test("a root error alone takes focus; a plain Error shows its message", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <HandleForm
       onSubmit={async () => {
@@ -233,7 +233,7 @@ test("a root error alone takes focus; a plain Error shows its message", async ()
 })
 
 test("pending: fields disabled, button busy, a second submit is ignored", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let finish!: () => void
   const onSubmit = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
   render(<HandleForm onSubmit={onSubmit} />)
@@ -250,7 +250,7 @@ test("pending: fields disabled, button busy, a second submit is ignored", async 
 })
 
 test("disableWhilePending={false} keeps fields editable", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Form
       schema={handleSchema}

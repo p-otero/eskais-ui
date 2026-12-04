@@ -85,7 +85,7 @@ test("it never shows empty while pending or after an error", () => {
 })
 
 test("an error shows its message in an alert and retries through the button", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const retry = vi.fn()
   const { container } = render(<Projects status="error" error={new Error("Network down")} onRetry={retry} />)
   const alert = screen.getByRole("alert")
@@ -124,7 +124,7 @@ test("keepPreviousData={false} shows loading during a refetch", () => {
 })
 
 test("custom loading, empty and error slots replace the defaults", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const retry = vi.fn()
   function Custom({ status, data }: { status: DataStatus; data?: string[] }) {
     return (
@@ -302,7 +302,7 @@ test("LoadingState is busy, with its label for screen readers only", async () =>
 })
 
 test("ErrorState hides details behind a disclosure", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <ErrorState
       title="Couldn't save"

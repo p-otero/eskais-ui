@@ -70,7 +70,7 @@ function Switch({ onStop, onResume }: { onStop: () => Promise<unknown>; onResume
 }
 
 test("the first press sends the stop, without confirming, and it never says stopped until the app does", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onStop = vi.fn(() => Promise.resolve())
   const { container } = render(<Switch onStop={onStop} />)
   expect(status()).toBe("Running")
@@ -84,7 +84,7 @@ test("the first press sends the stop, without confirming, and it never says stop
 })
 
 test("a failed stop says plainly it has not arrived, never duplicates, and goes again when the network returns", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let fail: (error: Error) => void = ignore
   const onStop = vi.fn(() => new Promise((_resolve, reject) => (fail = reject)))
   render(<Switch onStop={onStop} />)
@@ -105,7 +105,7 @@ test("a failed stop says plainly it has not arrived, never duplicates, and goes 
 })
 
 test("an unsent order can be taken back, and nothing retries once it's gone", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onStop = vi.fn(() => Promise.reject(new Error("down")))
   const { unmount } = render(<Switch onStop={onStop} />)
   await user.click(stopButton())
@@ -138,7 +138,7 @@ test("an agent can stop; it can't resume", async () => {
 })
 
 test("resume asks a person first", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onResume = vi.fn()
   render(<Switch onStop={() => Promise.resolve()} onResume={onResume} />)
   await user.click(stopButton())

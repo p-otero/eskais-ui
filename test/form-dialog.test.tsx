@@ -47,7 +47,7 @@ async function fill(user: ReturnType<typeof userEvent.setup>) {
 }
 
 test("closes on success and returns focus to the trigger", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(<ProjectDialog onSubmit={onSubmit} />)
   const trigger = screen.getByRole("button", { name: "New project" })
@@ -62,7 +62,7 @@ test("closes on success and returns focus to the trigger", async () => {
 })
 
 test("Escape and outside presses are blocked while pending; one submit runs", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let finish!: () => void
   const onSubmit = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
   render(<ProjectDialog onSubmit={onSubmit} />)
@@ -81,7 +81,7 @@ test("Escape and outside presses are blocked while pending; one submit runs", as
 })
 
 test("a server error keeps it open with the error on its field", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ProjectDialog onSubmit={rejectOwner} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
   await fill(user)
@@ -93,7 +93,7 @@ test("a server error keeps it open with the error on its field", async () => {
 })
 
 test("unsaved changes ask before closing; keep editing keeps the values", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <ProjectDialog confirmDiscard="Discard this project?" discardLabel="Discard" keepEditingLabel="Keep editing" />,
   )
@@ -130,7 +130,7 @@ const reviewStep = {
 }
 
 test("review step: submit validates and reviews, edit keeps values, confirm submits", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(<ProjectDialog onSubmit={onSubmit} submitLabel="Review" reviewStep={reviewStep} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
@@ -151,7 +151,7 @@ test("review step: submit validates and reviews, edit keeps values, confirm subm
 })
 
 test("review step: a field error from the server returns to the fields", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ProjectDialog onSubmit={rejectOwner} submitLabel="Review" reviewStep={reviewStep} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
   await fill(user)
@@ -185,7 +185,7 @@ test("an agent opens it, fills it and confirms the review", async () => {
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
 test("onOpenChange and onOpenChangeComplete say why it closed", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   const onOpenChangeComplete = vi.fn()
   render(<ProjectDialog onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete} />)
@@ -232,7 +232,7 @@ test("onOpenChange and onOpenChangeComplete say why it closed", async () => {
 })
 
 test("closing after confirmDiscard keeps the reason that asked", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   render(<ProjectDialog confirmDiscard="Discard this project?" onOpenChange={onOpenChange} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
@@ -245,7 +245,7 @@ test("closing after confirmDiscard keeps the reason that asked", async () => {
 })
 
 test("review step: prepare runs pending before the review and its values reach onSubmit", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let finish!: (result: { values: z.output<typeof schema> }) => void
   const prepare = vi.fn(
     (_values: z.output<typeof schema>) =>
@@ -267,7 +267,7 @@ test("review step: prepare runs pending before the review and its values reach o
 })
 
 test("review step: prepare errors stay on the fields or the root error", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const prepare = vi
     .fn()
     .mockResolvedValueOnce({ error: { fieldErrors: { owner: "Not on this team." } } })
@@ -284,7 +284,7 @@ test("review step: prepare errors stay on the fields or the root error", async (
 })
 
 test("review step: editable hides Edit, a title follows the step", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn().mockRejectedValue(new Error("Delivery failed."))
   render(
     <ProjectDialog

@@ -12,7 +12,7 @@ import { axeViolations } from "./axe"
 import { GENERATED_AT, generateTasks, sampleTasks } from "./fixtures/agent-tasks"
 
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-const user = () => userEvent.setup({ pointerEventsCheck: 0 })
+const user = () => userEvent.setup({ delay: null, pointerEventsCheck: 0 })
 
 function renderBoard(props: Partial<AgentTaskBoardProps> = {}) {
   const all = {

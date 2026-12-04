@@ -71,7 +71,7 @@ function focused() {
 }
 
 test("rows are one tab stop; j/k and arrows move, Home/End jump", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Rows />)
   await user.tab()
   expect(focused()).toBe("Row 1")
@@ -103,7 +103,7 @@ test("rows are one tab stop; j/k and arrows move, Home/End jump", async () => {
 })
 
 test("Enter opens the focused row through its own button", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpen = vi.fn()
   render(<Rows onOpen={onOpen} />)
   await user.tab()
@@ -112,7 +112,7 @@ test("Enter opens the focused row through its own button", async () => {
 })
 
 test("x and Space toggle a row's check without leaving it; the boxes add no tab stops", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpen = vi.fn()
   const { container } = render(<Rows checkable onOpen={onOpen} />)
   await user.tab()
@@ -129,7 +129,7 @@ test("x and Space toggle a row's check without leaving it; the boxes add no tab 
 })
 
 test("keys typed in a row's own control stay with that control", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <List aria-label="Rows with fields">
       <ListItem id="a" title="Alpha" onSelect={() => {}} actions={<input aria-label="Rename Alpha" />} />
@@ -142,7 +142,7 @@ test("keys typed in a row's own control stay with that control", async () => {
 })
 
 test("link rows navigate the same way", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <List aria-label="Projects">
       <ListItem id="atlas" title="Atlas" href="#atlas" />
@@ -171,7 +171,7 @@ function Pick() {
 }
 
 test("a listbox list takes j/k as its arrow keys", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Pick />)
   await user.tab()
   await user.keyboard("jj")

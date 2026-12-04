@@ -60,7 +60,7 @@ test("shows one image with its caption, counter and original link", async () => 
 })
 
 test("previous and next buttons, arrow keys and the zoom toggle", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onIndexChange = vi.fn()
   render(<Opened onIndexChange={onIndexChange} />)
   await screen.findByRole("dialog")
@@ -105,7 +105,7 @@ function Thumbs() {
 }
 
 test("focus returns to the thumbnail that opened it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Thumbs />)
   const thumb = screen.getByRole("button", { name: "Open Mobile layout" })
   await user.click(thumb)

@@ -25,7 +25,7 @@ function PasswordField({ onValueChange }: { onValueChange?: (value: string) => v
 const password = () => screen.getByLabelText<HTMLInputElement>(/^Password/, { selector: "input" })
 
 test("the toggle shows and hides the password and keeps its name", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<PasswordField />)
   await user.type(password(), "hunter2")
   expect(password().type).toBe("password")
@@ -50,7 +50,7 @@ test("the toggle's name is overridable, and composed parts take a placeholder", 
 })
 
 test("FormField binds the value and floats the label", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <Form

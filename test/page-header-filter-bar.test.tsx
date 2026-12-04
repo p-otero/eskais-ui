@@ -66,7 +66,7 @@ function Filters({ onReset }: { onReset?: () => void }) {
 }
 
 test("a filter bar is one toolbar tab stop, and its reset shows only while filtered", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onReset = vi.fn()
   const { container } = render(<Filters onReset={onReset} />)
   await settle()
@@ -107,7 +107,7 @@ test("an agent searches and resets the filters", async () => {
 })
 
 test("a page header shows an eyebrow above the title and a tabs slot under the title row", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <Tabs defaultValue="overview">
       <PageHeader

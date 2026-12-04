@@ -35,7 +35,7 @@ function Layer({ children, router, session }: { children: ReactNode; router: Rou
 
 describe("App SDK shortcuts", () => {
   test("a page's sequence navigates, never while typing in a field, and the palette shows it", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const office = backoffice({ path: "/countries" })
     render(
       <Layer router={office.router} session={office.session}>
@@ -74,7 +74,7 @@ describe("App SDK shortcuts", () => {
   })
 
   test("an action's shortcut opens its confirmation on the record and shows in its button", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const office = backoffice({ count: 3 })
     const active = office.customerService.rows().find((row) => row.status === "active")!
     const archive = defineAction<typeof active>({
@@ -97,7 +97,7 @@ describe("App SDK shortcuts", () => {
   })
 
   test("a resource's create shortcut opens a new record on its page", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const office = backoffice({ count: 3 })
     const customers = { ...office.customers, shortcuts: { create: "n" } }
     render(

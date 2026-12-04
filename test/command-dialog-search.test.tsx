@@ -92,7 +92,7 @@ function GlobalSearch({
 }
 
 test("global search: mod+K opens it, results load as you type, Enter runs one and focus returns", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onAction = vi.fn()
   const onOpenChange = vi.fn()
   render(<GlobalSearch onAction={onAction} onOpenChange={onOpenChange} />)
@@ -123,7 +123,7 @@ test("global search: mod+K opens it, results load as you type, Enter runs one an
 })
 
 test("a second way in, like a narrow-screen icon, opens the same dialog and gets the focus back", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<GlobalSearch onAction={vi.fn()} />)
   const compact = screen.getByRole("button", { name: "Search" })
   await user.click(compact)
@@ -186,7 +186,7 @@ function Palette({
 }
 
 test("one Escape closes the palette while the search holds text, and focus returns to the trigger", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Palette />)
   const trigger = screen.getByRole("button", { name: "Open palette" })
   await user.click(trigger)
@@ -236,7 +236,7 @@ for (const keepMounted of [false, true]) {
   const how = keepMounted ? "with the content kept mounted" : "with the content unmounted"
 
   test(`after a command runs, the palette reopens empty, first command highlighted, focus in the search (${how})`, async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onAction = vi.fn()
     render(<ReopenPalette keepMounted={keepMounted} onAction={onAction} />)
     const trigger = screen.getByRole("button", { name: "Open palette" })
@@ -261,7 +261,7 @@ for (const keepMounted of [false, true]) {
   })
 
   test(`a moved highlight and an open page don't survive a reopen (${how})`, async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<ReopenPalette keepMounted={keepMounted} onAction={vi.fn()} />)
     await user.keyboard("{Control>}k{/Control}")
     await user.keyboard("{ArrowDown}")
@@ -288,7 +288,7 @@ for (const keepMounted of [false, true]) {
 }
 
 test("escapeKey clear keeps UI SDK's order: the first Escape clears the search, the second closes", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Palette escapeKey="clear" />)
   await user.click(screen.getByRole("button", { name: "Open palette" }))
   await user.keyboard("atl{Escape}")
@@ -301,7 +301,7 @@ test("escapeKey clear keeps UI SDK's order: the first Escape clears the search, 
 })
 
 test("a palette that isn't dismissible keeps Escape for the search", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Palette dismissible={false} />)
   await user.click(screen.getByRole("button", { name: "Open palette" }))
   await user.keyboard("atl{Escape}")
@@ -316,7 +316,7 @@ function ControlledPalette() {
 }
 
 test("a controlled palette hears the Escape close through onOpenChange", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ControlledPalette />)
   const trigger = screen.getByRole("button", { name: "Open palette" })
   await user.click(trigger)

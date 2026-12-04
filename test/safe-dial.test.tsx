@@ -52,7 +52,7 @@ test("the dial renders on the server with a slot per digit", () => {
 })
 
 test("arrow keys turn the dial and wrap round; Enter enters the number and Backspace takes it back", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onComplete = vi.fn()
   render(<SafeDial label="Vault" length={2} onComplete={onComplete} />)
   dial().focus()
@@ -73,7 +73,7 @@ test("arrow keys turn the dial and wrap round; Enter enters the number and Backs
 })
 
 test("digits typed on the dial go straight into the code, and a full code starts over", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<SafeDial label="Vault" length={2} defaultValue="1234" />)
   dial().focus()
   await user.keyboard("7")
@@ -105,7 +105,7 @@ test("releasing a drag that turned the dial enters the number under the index", 
 })
 
 test("controlled, a typed number off the dial is refused", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ControlledVault />)
   await user.click(code())
   await user.keyboard("12")

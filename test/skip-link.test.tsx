@@ -12,7 +12,7 @@ import { axeViolations } from "./axe"
 const agent = createAgent()
 
 test("a skip link is the first tab stop, hidden until focused, and targets #main", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <>
       <SkipLink>Skip to content</SkipLink>
@@ -50,7 +50,7 @@ test("agents see no control in a skip link", () => {
 })
 
 test("activating it focuses the target and keeps the URL, so hash routes survive", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   window.location.hash = "#/projects/42"
   render(
     <>
@@ -68,7 +68,7 @@ test("activating it focuses the target and keeps the URL, so hash routes survive
 })
 
 test("Enter on the focused link moves focus without touching the hash", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   window.location.hash = "#/inbox"
   render(
     <>
@@ -84,7 +84,7 @@ test("Enter on the focused link moves focus without touching the hash", async ()
 })
 
 test("a target without a tabindex gets tabIndex -1 so it can take focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <>
       <SkipLink target="results">Skip to results</SkipLink>
@@ -114,7 +114,7 @@ function RefPage() {
 }
 
 test("target takes a ref", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<RefPage />)
   const link = screen.getByRole("link", { name: "Skip to content" })
   expect(link.getAttribute("href")).toBe("#main")
@@ -152,7 +152,7 @@ test("it stays a plain link when the target is missing or the click opens elsewh
 })
 
 test("an onClick that prevents default keeps the link from moving focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <>
       <SkipLink onClick={(event) => event.preventDefault()}>Skip to content</SkipLink>

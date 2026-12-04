@@ -108,7 +108,7 @@ test("the tail renders, follows, and with full highlighting colours come from SG
 })
 
 test("error lines are marked, counted and stepped through with F8 and the buttons", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Viewer store={environment()} />)
   await settle()
   expect(container.querySelector('[data-line-id="11"]')).toBeNull()
@@ -132,7 +132,7 @@ test("the isError pattern marks lines without a level", async () => {
 })
 
 test("scrolling up lets go of the end and counts new lines; End follows again", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const store = environment()
   const { container } = render(<Viewer store={store} />)
   await settle()
@@ -153,7 +153,7 @@ test("scrolling up lets go of the end and counts new lines; End follows again", 
 })
 
 test("the source filter and search narrow the lines; copy writes them as plain text", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const writeText = vi.fn(() => Promise.resolve())
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
   const onCopy = vi.fn()

@@ -46,7 +46,7 @@ function RenameDialog(props: { dismissible?: boolean; onDismissAttempt?: () => v
 }
 
 test("opens named and described, and Escape returns focus to the trigger", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<RenameDialog />)
   const trigger = screen.getByRole("button", { name: "Rename project" })
   expect(trigger.className).toContain("border-control-edge")
@@ -62,7 +62,7 @@ test("opens named and described, and Escape returns focus to the trigger", async
 })
 
 test("each close button closes the dialog", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<RenameDialog />)
   for (const name of ["Cancel", "Save"]) {
     await user.click(screen.getByRole("button", { name: "Rename project" }))
@@ -72,7 +72,7 @@ test("each close button closes the dialog", async () => {
 })
 
 test("a non-dismissible dialog refuses Escape and reports the attempt", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onDismissAttempt = vi.fn()
   render(<RenameDialog dismissible={false} onDismissAttempt={onDismissAttempt} />)
   await user.click(screen.getByRole("button", { name: "Rename project" }))

@@ -124,7 +124,7 @@ test("primitive: renders on the server", () => {
 })
 
 test("onNavigate routes a plain click and Enter on the client; a modified click stays the browser's", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onNavigate = vi.fn()
   render(
     <Link href="/docs/list" onNavigate={onNavigate}>

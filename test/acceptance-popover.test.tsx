@@ -24,7 +24,7 @@ test("the trigger shows the label, a bar and n/m, and its name carries the count
 })
 
 test("a press opens the criteria with their state and evidence", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AcceptancePopover criteria={criteria} />)
   await user.click(screen.getByRole("button", { name: /^Acceptance:/ }))
   const popover = screen.getByRole("dialog", { name: "Acceptance" })
@@ -37,7 +37,7 @@ test("a press opens the criteria with their state and evidence", async () => {
 })
 
 test("it opens on hover without moving focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AcceptancePopover criteria={criteria} delay={10} />)
   const trigger = screen.getByRole("button", { name: /^Acceptance:/ })
   await user.hover(trigger)
@@ -47,7 +47,7 @@ test("it opens on hover without moving focus", async () => {
 })
 
 test("Enter opens it and moves focus in", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AcceptancePopover criteria={criteria} labels={{ title: "Criteria" }} />)
   await user.tab()
   expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Criteria:/ }))
@@ -67,7 +67,7 @@ test("labels and formatSummary word the trigger", () => {
 })
 
 test("has no axe violations closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <AcceptancePopover criteria={criteria} />

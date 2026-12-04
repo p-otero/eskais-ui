@@ -97,7 +97,7 @@ const emailSchema: StandardSchemaV1<{ handle: string }, { handle: string }> = {
 const preferMessage = (given: FormIssue) => given.message ?? `[${given.code}]`
 
 test("a built-in code without params reaches messages as that code, with no message", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Form schema={emailSchema} defaultValues={{ handle: "" }} onSubmit={() => {}} label="Profile">
       <FormField name="handle" label="Email">

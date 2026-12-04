@@ -63,7 +63,7 @@ describe("TextDiff", () => {
   })
 
   test("folds unchanged lines behind Expand and opens them", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<TextDiff oldText={before} newText={after} />)
     await settle()
     expect(screen.queryByText("Line 15")).toBeNull()
@@ -73,7 +73,7 @@ describe("TextDiff", () => {
   })
 
   test("one tab stop; arrows move, j jumps to the next hunk, Enter selects a line, Shift extends it", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onLineSelect = vi.fn()
     render(<TextDiff oldText={before} newText={after} onLineSelect={onLineSelect} />)
     await settle()
@@ -242,7 +242,7 @@ describe("GitDiff", () => {
   })
 
   test("viewed folds a file away; the toggle opens it again", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onViewedChange = vi.fn()
     render(<GitDiff patch={patch} onViewedChange={onViewedChange} />)
     await settle()
@@ -258,7 +258,7 @@ describe("GitDiff", () => {
   })
 
   test("the layout control switches to split", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<GitDiff patch={patch} />)
     await settle()
     await user.click(screen.getByRole("radio", { name: "Split" }))

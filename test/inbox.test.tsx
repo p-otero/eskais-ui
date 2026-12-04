@@ -51,7 +51,7 @@ function Panel() {
 }
 
 test("SidePanel: a named complementary region whose shortcuts run while it's open; Escape closes it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Panel />)
   await user.keyboard("u")
   expect(screen.getByRole("status").textContent).toBe("")
@@ -69,7 +69,7 @@ test("SidePanel: a named complementary region whose shortcuts run while it's ope
 })
 
 test("SidePanel: closing with focus outside leaves focus where it is", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Panel />)
   await user.click(screen.getByRole("button", { name: "Open detail" }))
   await user.click(screen.getByRole("button", { name: "Close" }))
@@ -80,7 +80,7 @@ const rowButton = (id: string) =>
   document.querySelector<HTMLElement>(`[data-item-id="${id}"] [data-slot="list-item-title"]`)?.closest("button")
 
 test("Inbox: j/k move, Enter opens the inspector that follows focus, U and P act, Escape returns to the row", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const items = sampleInboxItems(1500)
   render(<Inbox items={items} locale="en-US" timeZone="UTC" />)
   expect(screen.getAllByRole("listitem").length).toBeLessThan(100)
@@ -105,7 +105,7 @@ test("Inbox: j/k move, Enter opens the inspector that follows focus, U and P act
 })
 
 test("Inbox: x selects rows for a bulk action and ? lists the keys by scope", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const items = sampleInboxItems(40)
   render(<Inbox items={items} locale="en-US" timeZone="UTC" />)
   rowButton(items[0]!.id)?.focus()

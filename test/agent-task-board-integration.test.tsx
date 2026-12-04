@@ -16,7 +16,7 @@ import { GENERATED_AT, generateTasks, sampleStages, sampleTasks } from "./fixtur
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-const user = () => userEvent.setup({ pointerEventsCheck: 0 })
+const user = () => userEvent.setup({ delay: null, pointerEventsCheck: 0 })
 const onPage = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
 const cardOf = (id: string) => document.querySelector<HTMLElement>(`[data-slot="task-card"][data-task-id="${id}"]`)
 const detail = () => document.querySelector<HTMLElement>("[data-task-detail], [data-slot='task-detail-panel']")

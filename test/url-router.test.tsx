@@ -134,7 +134,7 @@ function Devices(props: {
 }
 
 test("MasterDetail keeps its selection in an app router's query through the adapter", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const router = memoryRouter("/devices?view=grid")
   render(<Devices router={router} />)
   await user.click(screen.getByRole("button", { name: "Hall camera" }))
@@ -163,7 +163,7 @@ function RoutedDevices({ router }: { router: UrlRouter }) {
 }
 
 test("controlled selection follows a route of the app's own shape", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   history.replaceState(null, "", "/#/devices/d2")
   const router = hashRouter()
   render(<RoutedDevices router={router} />)

@@ -65,7 +65,7 @@ test("without slots it renders the same title row and body as before", async () 
 })
 
 test("keeps focus, Escape and the close button with slots", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onClose = vi.fn()
   const { unmount } = render(<Detail onClose={onClose} renderHeader={() => <Button>Branch history</Button>} />)
   await settle(20)

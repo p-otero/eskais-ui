@@ -95,7 +95,7 @@ function Settings(props: Partial<SettingsPageProps>) {
 }
 
 test("SettingsPage: the nav lists the sections, marks the one being read and jumps to one by id", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSectionChange = vi.fn()
   const { container } = render(<Settings onSectionChange={onSectionChange} />)
   const nav = screen.getByRole("navigation", { name: "Settings sections" })
@@ -119,7 +119,7 @@ test("SettingsPage: the nav lists the sections, marks the one being read and jum
 })
 
 test("SettingsPage: unmounting during a jump stops its timer and its listeners", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { unmount } = render(<Settings />)
   await user.click(
     within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("link", { name: "Security" }),
@@ -152,7 +152,7 @@ test("SettingsPage: rows name their control, and the danger zone is a destructiv
 })
 
 test("SettingsPage: a deep link in a hash route scrolls to its section, and going to one records it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   history.replaceState(null, "", "/#/settings?section=security")
   const url = createUrlParam("section", { in: "hash", history: "replace" })
   render(<Settings url={url} />)
@@ -200,7 +200,7 @@ test("SettingsPage: agents go to sections and need a person to confirm a danger 
 })
 
 test("SettingsPage: with a router adapter, section links are the app's route and a click keeps it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   history.replaceState(null, "", "/#/settings")
   render(<Settings url={createUrlParam("section", { router: hashRouter() })} />)
   const nav = screen.getByRole("navigation", { name: "Settings sections" })
@@ -220,7 +220,7 @@ test("SettingsPage: without a url, links stay in-page anchors; getHref still win
 })
 
 test('SettingsPage: navigation="buttons" scrolls by button, and agents press them by name', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSectionChange = vi.fn()
   render(<Settings navigation="buttons" onSectionChange={onSectionChange} />)
   const nav = screen.getByRole("navigation", { name: "Settings sections" })

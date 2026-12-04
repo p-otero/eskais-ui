@@ -83,7 +83,7 @@ function Filter() {
 }
 
 test("the filter is a toggle group with a count per stage and several choices", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Filter />)
   const group = screen.getByRole("group", { name: "Filter by stage" })
   const dev = within(group).getByRole("button", { name: "In Dev 1" })

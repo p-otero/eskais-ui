@@ -42,7 +42,7 @@ test("renders a named navigation with the current page marked and the first step
 })
 
 test("Next, a page button and the keyboard move the current page and report why", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onPageChange = vi.fn()
   render(<Results onPageChange={onPageChange} />)
 

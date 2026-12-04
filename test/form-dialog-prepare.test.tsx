@@ -73,7 +73,7 @@ async function review(user: ReturnType<typeof userEvent.setup>) {
 const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Project name" })
 
 test("returned values replace the form values: Edit shows them and they are submitted", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   const prepare = vi.fn((values: Output) => ({ values: { ...values, name: `${values.name} (EU)` } }))
   render(<ProjectDialog reviewStep={{ ...base, prepare }} onSubmit={onSubmit} />)
@@ -89,7 +89,7 @@ test("returned values replace the form values: Edit shows them and they are subm
 })
 
 test("prepare gets the form: values it writes show in the review, after Edit and in onSubmit", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <ProjectDialog
@@ -108,7 +108,7 @@ test("prepare gets the form: values it writes show in the review, after Edit and
 })
 
 test("returned values win over what prepare wrote through the form", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(<ProjectDialog reviewStep={{ ...base, prepare: writeAndReturn }} onSubmit={onSubmit} />)
   await review(user)
@@ -118,7 +118,7 @@ test("returned values win over what prepare wrote through the form", async () =>
 })
 
 test("a value prepare writes that fails the schema stays on the fields", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ProjectDialog reviewStep={{ ...base, prepare: writeInvalid }} />)
   await review(user)
   const owner = screen.getByRole<HTMLInputElement>("textbox", { name: "Owner email" })

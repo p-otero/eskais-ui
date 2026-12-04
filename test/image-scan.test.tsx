@@ -187,7 +187,7 @@ function Scan(props: Partial<ImageScanProps>) {
 }
 
 test("uploaded: a preview with Scan, which calls onScan", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onScan = vi.fn()
   render(<Scan onScan={onScan} />)
   const group = screen.getByRole("group", { name: "A potted plant" })
@@ -201,7 +201,7 @@ test("uploaded: a preview with Scan, which calls onScan", async () => {
 })
 
 test("scanning: an indeterminate bar, then a determinate one with steps, and Cancel", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCancel = vi.fn()
   const steps = [
     { id: "load", label: "Load" },
@@ -239,7 +239,7 @@ test("scanning: an indeterminate bar, then a determinate one with steps, and Can
 })
 
 test("result: regions are named toggle buttons in reading order, and the legend mirrors the selection", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelectedRegionChange = vi.fn()
   render(<Scan status="result" regions={regions} onSelectedRegionChange={onSelectedRegionChange} />)
   const list = screen.getByRole("list", { name: "Detected regions" })
@@ -280,7 +280,7 @@ function Controlled() {
 }
 
 test("a controlled selection follows the prop and can be refused", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Controlled />)
   const leaf = screen.getByRole("button", { name: "Leaf 92%" })
   expect(leaf.getAttribute("aria-pressed")).toBe("true")
@@ -292,7 +292,7 @@ test("a controlled selection follows the prop and can be refused", async () => {
 })
 
 test("error: the message, Retry, and an assertive announcement", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onRetry = vi.fn()
   const { rerender } = render(<Scan status="scanning" onRetry={onRetry} />)
   rerender(<Scan status="error" error="The model could not read this image" onRetry={onRetry} />)

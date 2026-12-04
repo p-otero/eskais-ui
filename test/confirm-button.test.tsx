@@ -92,7 +92,7 @@ test("it disarms after the timeout and keeps its width with both labels in one c
 })
 
 test("a returned Promise marks the button pending until it settles", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { promise, resolve: finish } = Promise.withResolvers<void>()
   const onConfirm = () => promise
   render(
@@ -148,7 +148,7 @@ test("holding the button confirms, and the release doesn't arm it again", async 
 })
 
 test("no axe violations, idle or armed", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <ConfirmButton agentConfirm="Deletes the project" onConfirm={() => {}}>

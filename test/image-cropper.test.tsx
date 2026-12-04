@@ -48,7 +48,7 @@ test("a frame has no handles, and labels translate the buttons", () => {
 })
 
 test("rotating once the image loads reports the turned crop", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCropChange = vi.fn()
   render(<ImageCropper aria-label="Photo" src={src} alt="" onCropChange={onCropChange} />)
   load()

@@ -51,7 +51,7 @@ function TaskActions({ onAction = noop }: { onAction?: (value: string) => void }
 }
 
 test("the trigger looks like a button and opens a menu that the arrow keys move through", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onAction = vi.fn()
   render(<TaskActions onAction={onAction} />)
   const trigger = screen.getByRole("button", { name: "Actions for Index the docs" })
@@ -73,7 +73,7 @@ test("the trigger looks like a button and opens a menu that the arrow keys move 
 })
 
 test("Escape closes the menu and returns focus to the trigger", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskActions />)
   const trigger = screen.getByRole("button", { name: "Actions for Index the docs" })
   await user.click(trigger)
@@ -84,7 +84,7 @@ test("Escape closes the menu and returns focus to the trigger", async () => {
 })
 
 test("a checkbox item toggles, stays open and shows its indicator", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskActions />)
   await user.click(screen.getByRole("button", { name: "Actions for Index the docs" }))
   const watch = screen.getByRole("menuitemcheckbox", { name: "Watch" })
@@ -96,7 +96,7 @@ test("a checkbox item toggles, stays open and shows its indicator", async () => 
 })
 
 test("the destructive item is styled and marked for agent confirmation", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskActions />)
   await user.click(screen.getByRole("button", { name: "Actions for Index the docs" }))
   const remove = screen.getByRole("menuitem", { name: "Delete forever" })
@@ -106,7 +106,7 @@ test("the destructive item is styled and marked for agent confirmation", async (
 })
 
 test("has no axe violations closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <TaskActions />

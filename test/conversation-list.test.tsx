@@ -79,7 +79,7 @@ test("rows read title, state and time in order, the current one marked, with a m
 })
 
 test("arrows and j/k move between rows; Enter opens one", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Threads />)
   screen.getByRole("button", { name: "Release checklist" }).focus()
   await user.keyboard("j")
@@ -91,7 +91,7 @@ test("arrows and j/k move between rows; Enter opens one", async () => {
 })
 
 test("rename in place from the row's menu: Enter saves, Escape cancels, focus returns to the menu", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Threads />)
   await user.click(screen.getByRole("button", { name: "Actions for Pricing copy" }))
   await user.click(await screen.findByRole("menuitem", { name: "Rename" }))
@@ -111,7 +111,7 @@ test("rename in place from the row's menu: Enter saves, Escape cancels, focus re
 })
 
 test("a failed rename keeps the field with the error", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Threads onRename={() => Promise.reject(new Error("offline"))} />)
   await user.click(screen.getByRole("button", { name: "Actions for Pricing copy" }))
   await user.click(await screen.findByRole("menuitem", { name: "Rename" }))
@@ -122,7 +122,7 @@ test("a failed rename keeps the field with the error", async () => {
 })
 
 test("delete asks first, then focus goes to the next row", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onDelete = vi.fn()
   render(<Threads onDelete={onDelete} />)
   await user.click(screen.getByRole("button", { name: "Actions for Flaky upload test" }))

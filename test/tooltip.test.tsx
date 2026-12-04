@@ -41,7 +41,7 @@ test("names an icon-only trigger and describes a labelled one", async () => {
 })
 
 test("keyboard focus opens it, Escape closes it and keeps focus on the trigger", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ModelId />)
   await user.tab()
   const copy = screen.getByRole("button", { name: "Copy model ID" })
@@ -57,7 +57,7 @@ test("keyboard focus opens it, Escape closes it and keeps focus on the trigger",
 })
 
 test("resting the pointer on the trigger opens it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ModelId />)
   const save = screen.getByRole("button", { name: "Save" })
   await user.hover(save)
@@ -66,7 +66,7 @@ test("resting the pointer on the trigger opens it", async () => {
 })
 
 test("has no axe violations closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <ModelId />

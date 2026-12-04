@@ -87,7 +87,7 @@ test("DashboardCard: an object style and a function style both apply beside the 
 })
 
 test("DashboardGrid: loading draws placeholders, an error offers Retry", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onRetry = vi.fn()
   const { rerender, container } = render(<Dashboard status="pending" onRetry={onRetry} />)
   const runs = screen.getByRole("region", { name: "Runs" })

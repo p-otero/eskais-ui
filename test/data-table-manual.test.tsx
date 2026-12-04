@@ -61,7 +61,7 @@ function ManualInvoices({
 }
 
 test("manual: shows the rows as given and only reports sort and page changes", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSortChange = vi.fn()
   const onPageChange = vi.fn()
   render(<ManualInvoices onSortChange={onSortChange} onPageChange={onPageChange} />)

@@ -44,7 +44,7 @@ test("is a named navigation with the current page marked and the badge in its na
 })
 
 test("past five, or with overflow, the fifth slot is More and opens the rest", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <MobileNav
       label="Primary"
@@ -119,7 +119,7 @@ test("five routes and no overflow fill all five slots, without More", () => {
 })
 
 test("five routes with overflow keep four in the bar, and More opens the fifth before the overflow", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <MobileNav
       label="Primary"

@@ -42,7 +42,7 @@ test("triggers sit in headings, control their panels and rotate their chevron", 
 })
 
 test("Tab moves between triggers and Enter or Space opens one, closing the other", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Faq onValueChange={onValueChange} />)
   await user.tab()
@@ -59,7 +59,7 @@ test("Tab moves between triggers and Enter or Space opens one, closing the other
 })
 
 test("has no axe violations open and closed", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Faq />)
   expect(await axeViolations(container)).toEqual([])
   await user.click(screen.getByRole("button", { name: "What are the rate limits?" }))

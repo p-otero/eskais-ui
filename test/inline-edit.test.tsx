@@ -63,7 +63,7 @@ function ProjectName({ onValueChange, blur }: { onValueChange?: (value: string) 
 }
 
 test("a press opens the field with the text, Enter saves and focus returns to the text", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<ProjectName onValueChange={onValueChange} />)
   expect(screen.getByRole("group", { name: "Project name" })).toBeTruthy()
@@ -78,7 +78,7 @@ test("a press opens the field with the text, Enter saves and focus returns to th
 })
 
 test("Escape puts the text back, and an empty name keeps editing", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<ProjectName onValueChange={onValueChange} />)
   await user.click(screen.getByRole("button", { name: "Apollo" }))
@@ -91,7 +91,7 @@ test("Escape puts the text back, and an empty name keeps editing", async () => {
 })
 
 test("leaving the field saves, or cancels with blur=cancel", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const saved = vi.fn()
   const { unmount } = render(<ProjectName onValueChange={saved} />)
   await user.click(screen.getByRole("button", { name: "Apollo" }))
@@ -110,14 +110,14 @@ test("leaving the field saves, or cancels with blur=cancel", async () => {
 })
 
 test("the edit button has an overridable name and starts editing", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<InlineEdit label="Tab title" defaultValue="Notes" labels={{ edit: (label) => `Renombrar ${label}` }} />)
   await user.click(screen.getByRole("button", { name: "Renombrar Tab title" }))
   expect(screen.getByRole("textbox", { name: "Tab title" })).toBeTruthy()
 })
 
 test("no axe violations, showing or editing", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <ProjectName />

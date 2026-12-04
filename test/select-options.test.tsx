@@ -27,7 +27,7 @@ const teams: SelectOptions = [
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
 test("renders the trigger and grouped options from data", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <Field>
       <FieldLabel>Team</FieldLabel>
@@ -47,7 +47,7 @@ test("renders the trigger and grouped options from data", async () => {
 })
 
 test("clearable adds a none choice that sets null", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   function Controlled() {
     const [value, setValue] = useState<string | null>("web")

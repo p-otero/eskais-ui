@@ -50,7 +50,7 @@ function Outside({ onChange }: { onChange: (path: string | null) => void }) {
 }
 
 test("the diff reports the file in view, and setting currentFile scrolls to it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onChange = vi.fn()
   render(<Outside onChange={onChange} />)
   await settle()
@@ -70,7 +70,7 @@ test("the diff reports the file in view, and setting currentFile scrolls to it",
 })
 
 test("the tree beside the diff opens a file and reports it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onChange = vi.fn()
   render(<GitDiff aria-label="Review" patch={patch} onCurrentFileChange={onChange} />)
   await settle()

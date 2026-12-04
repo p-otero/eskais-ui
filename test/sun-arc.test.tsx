@@ -85,7 +85,7 @@ test("the picker renders on the server with the sky and the sun at its value", (
 })
 
 test("the arc is a slider in minutes: arrows by the step, Page Up an hour, Home and End the day's ends", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<SunArc label="Meeting time" {...coruna} defaultValue={860} locale="en-US" />)
   expect(arc().getAttribute("aria-valuetext")).toBe("2:20 PM")
   arc().focus()
@@ -106,7 +106,7 @@ test("the time and the altitude are written in the locale", () => {
 })
 
 test("the presets move the sun to sunrise, solar noon and sunset, controlled", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   function Controlled() {
     const [minutes, setMinutes] = useState(600)
@@ -195,7 +195,7 @@ describe("photo", () => {
   const photo = { src: "/sky/cebu-skyline.jpg" }
 
   test("without a heading the calibration opens, and its named sliders report the view", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onPhotoChange = vi.fn()
     render(<SunArc label="Meeting time" {...coruna} photo={photo} onPhotoChange={onPhotoChange} />)
     expect(screen.getByRole("slider", { name: "Field of view" })).toBeTruthy()
@@ -209,7 +209,7 @@ describe("photo", () => {
   })
 
   test("with a heading the calibration stays closed until Calibrate is pressed", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<SunArc label="Meeting time" {...coruna} photo={{ ...photo, heading: 225 }} />)
     expect(screen.queryByRole("slider", { name: "Heading" })).toBeNull()
     await user.click(screen.getByRole("button", { name: "Calibrate" }))
@@ -217,7 +217,7 @@ describe("photo", () => {
   })
 
   test("marking the sun turns and tilts the view so the sun at the capture time stands where it was pressed", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onPhotoChange = vi.fn()
     const capturedAt = "2026-11-25T17:30:00+01:00"
     const { container } = render(
