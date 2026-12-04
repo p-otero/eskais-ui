@@ -38,18 +38,24 @@ export const generateMetadata = page.generateMetadata
 The guide's [Next.js section](https://ui.eskais.com/docs/guides/app-sdk/#nextjs) has the layout, the session and the route handlers.
 
 ```tsx
-import { dataLabelsEn, defineResource, hashRouter, memoryService } from "@eskais/app-sdk"
+import en from "@eskais/app-sdk/locales/en.json"
+import { defineLocale, defineResource, hashRouter, memoryService } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { z } from "zod"
 
 import { ResourcePage } from "@/components/ui/resource-page"
 import { createDataClient } from "@/components/ui/server-data"
 
-const customer = z.object({ id: z.number(), name: z.string().meta({ title: "Name" }) })
+const customer = z.object({ id: z.number(), name: z.string() })
+
+// The shipped catalog, with your resources by their key: { resources: { customers: { one, other, fields } } }
+const locale = defineLocale("en", {
+  base: en,
+  messages: { resources: { customers: { one: "Customer", other: "Customers", fields: { name: "Name" } } } },
+})
 
 const customers = defineResource<z.infer<typeof customer>>()({
   key: "customers",
-  label: { one: "Customer", other: "Customers" },
   schema: customer,
   service: memoryService(customer, { seed: 7, count: 40 }),
   title: (c) => c.name,
@@ -57,7 +63,7 @@ const customers = defineResource<z.infer<typeof customer>>()({
 
 export function App() {
   return (
-    <DataLayer client={createDataClient()} router={hashRouter()} labels={dataLabelsEn}>
+    <DataLayer client={createDataClient()} router={hashRouter()} locale={locale}>
       <ResourcePage resource={customers} />
     </DataLayer>
   )

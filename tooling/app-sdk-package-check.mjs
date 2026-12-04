@@ -69,7 +69,8 @@ async function main() {
       },
     },
     "pnpm-workspace.yaml": "minimumReleaseAge: 0\n",
-    "check.mjs": `import { defineResource, memoryService, ResourceAction } from "@eskais/app-sdk"
+    "check.mjs": `import { dataLabelsOf, defineLocale, defineResource, memoryService, ResourceAction } from "@eskais/app-sdk"
+import es from "@eskais/app-sdk/locales/es.json" with { type: "json" }
 import { DataLayer, useResourceList } from "@eskais/app-sdk/react"
 import { z } from "zod"
 
@@ -86,9 +87,14 @@ const page = await customers.service.list(query, { signal: new AbortController()
 if (page.items.length !== 5) throw new Error("memoryService listed " + String(page.items.length) + " rows")
 if (typeof DataLayer !== "function" || typeof useResourceList !== "function") throw new Error("react entry")
 if (ResourceAction.remove !== "remove") throw new Error("constants")
+const people = defineResource()({ key: "people", schema: customer, service: customers.service })
+const locale = defineLocale("es", { base: es, messages: { resources: { people: { one: "Persona", other: "Personas" } } } })
+if (people.in(locale).label(2) !== "Personas") throw new Error("a resource in a locale")
+if (dataLabelsOf(locale).create("Cliente") !== "Nuevo cliente") throw new Error("the shipped catalog")
 console.log("imports ok")
 `,
-    "src/check.ts": `import { defineResource, memoryService, type ResourceService } from "@eskais/app-sdk"
+    "src/check.ts": `import { defineLocale, defineResource, memoryService, type ResourceService } from "@eskais/app-sdk"
+import en from "@eskais/app-sdk/locales/en.json" with { type: "json" }
 import { DataLayer, useResourceList } from "@eskais/app-sdk/react"
 import { z } from "zod"
 
@@ -102,6 +108,10 @@ export const customers = defineResource<z.infer<typeof customer>>()({
 })
 export const service: ResourceService<z.infer<typeof customer>, number> = customers.service
 export const parts = [DataLayer, useResourceList] as const
+export const locale = defineLocale.strict("en", {
+  resources: [customers],
+  messages: { ...en, resources: { customers: { one: "Customer", other: "Customers", fields: { name: "Name" } } } },
+})
 `,
     "next-src/next.ts": `import { useNextRouter, ScreenHydration, type NextScreen } from "@eskais/app-sdk/next"
 import { navPage, nextSession, resourceHandler, resourcePage, type NextPage } from "@eskais/app-sdk/next/server"
@@ -127,6 +137,7 @@ export const client = [useNextRouter, ScreenHydration] as const
         lib: ["ES2023", "DOM"],
         types: [],
         allowImportingTsExtensions: true,
+        resolveJsonModule: true,
       },
       include: ["src"],
     },
@@ -176,16 +187,22 @@ export default async function Layout({ children }: { children: ReactNode }) {
   )
 }
 `,
+  "app/locale.ts": `import { defineLocale } from "@eskais/app-sdk"
+import en from "@eskais/app-sdk/locales/en.json"
+
+export const locale = defineLocale("en", { base: en })
+`,
   "app/providers.tsx": `"use client"
-import { dataLabelsEn } from "@eskais/app-sdk"
 import { useNextRouter } from "@eskais/app-sdk/next"
 import { DataLayer } from "@eskais/app-sdk/react"
 import type { ReactNode } from "react"
 
+import { locale } from "./locale"
+
 export function Providers({ children }: { children: ReactNode }) {
   const router = useNextRouter()
   return (
-    <DataLayer router={router} labels={dataLabelsEn}>
+    <DataLayer router={router} locale={locale}>
       {children}
     </DataLayer>
   )
@@ -216,10 +233,11 @@ export function Screen() {
 `,
   "app/[[...path]]/page.tsx": `import { navPage } from "@eskais/app-sdk/next/server"
 
+import { locale } from "../locale"
 import { nav } from "../resources"
 import { Screen } from "../screen"
 
-const page = navPage(nav, { render: () => <Screen /> })
+const page = navPage(nav, { render: () => <Screen />, locale })
 export default page.Page
 export const generateMetadata = page.generateMetadata
 `,
@@ -244,6 +262,9 @@ async function nextApp(app, exec) {
     if (!html.includes("<li>Server Rendered Ltd</li>"))
       throw new Error(`The list isn't in the server's HTML:\n${html.slice(0, 500)}`)
     if (!html.includes("<title>Customers</title>")) throw new Error("generateMetadata didn't title the list")
+    const create = await (await fetch(`http://localhost:${port}/customers/new`)).text()
+    if (!create.includes("<title>New customer</title>"))
+      throw new Error("the shipped catalog didn't title the create page")
     const missing = await fetch(`http://localhost:${port}/customers/999`)
     if (missing.status !== 404) throw new Error(`An unknown id answered ${String(missing.status)}`)
     console.log("Next.js app on the packed package: list server-rendered, title set, unknown id 404")

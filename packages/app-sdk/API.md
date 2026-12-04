@@ -56,12 +56,12 @@ Eskais UI está entre los dos.
 
 ### Distribución
 
-| Paquete                 | Dónde                                                                                                                                                                          | Qué lleva                                                                                                                                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@eskais/app-sdk`       | npm (organización `eskais`), desde `packages/app-sdk`; se publica en cada release, como `eskais-mockup`                                                                        | Núcleo en TypeScript, sin React y sin dependencias: `define*`, contratos, constantes, adaptadores (`restService`, `springService`, `memoryService`, `fromEffect`), errores y consultas. Su `bin` es el comando `app-sdk` (`app-sdk routes`) |
-| `@eskais/app-sdk/react` | El mismo paquete, entrada `react`                                                                                                                                              | Hooks y proveedor, sobre TanStack Query (dependencia fija, §8). Reutiliza `server-data` (`DataProvider`, `createDataClient`)                                                                                                                |
-| `@eskais/app-sdk/next`  | El mismo paquete, entradas `next` (cliente) y `next/server`                                                                                                                    | Next.js App Router: `useNextRouter`, `ScreenHydration`, `navPage`, `resourcePage`, `nextSession` y `resourceHandler`. `next` es un peer opcional                                                                                            |
-| Bloques                 | Items del registry (`resource-page`, `resource-table`, `resource-form`, `resource-combobox`, `resource-list`, `resource-detail`, `nav-shell`, `nav-command`, `nav-breadcrumb`) | Componentes de interfaz copiados al proyecto con `shadcn add`. Cada proyecto los puede modificar                                                                                                                                            |
+| Paquete                 | Dónde                                                                                                                                                                          | Qué lleva                                                                                                                                                                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@eskais/app-sdk`       | npm (organización `eskais`), desde `packages/app-sdk`; se publica en cada release, como `eskais-mockup`                                                                        | Núcleo en TypeScript, sin React y sin dependencias: `define*`, contratos, constantes, adaptadores (`restService`, `springService`, `memoryService`, `fromEffect`), errores, consultas e idiomas (`defineLocale`, catálogos en `locales/*.json`). Su `bin` es el comando `app-sdk` (`app-sdk routes`) |
+| `@eskais/app-sdk/react` | El mismo paquete, entrada `react`                                                                                                                                              | Hooks y proveedor, sobre TanStack Query (dependencia fija, §8). Reutiliza `server-data` (`DataProvider`, `createDataClient`)                                                                                                                                                                         |
+| `@eskais/app-sdk/next`  | El mismo paquete, entradas `next` (cliente) y `next/server`                                                                                                                    | Next.js App Router: `useNextRouter`, `ScreenHydration`, `navPage`, `resourcePage`, `nextSession` y `resourceHandler`. `next` es un peer opcional                                                                                                                                                     |
+| Bloques                 | Items del registry (`resource-page`, `resource-table`, `resource-form`, `resource-combobox`, `resource-list`, `resource-detail`, `nav-shell`, `nav-command`, `nav-breadcrumb`) | Componentes de interfaz copiados al proyecto con `shadcn add`. Cada proyecto los puede modificar                                                                                                                                                                                                     |
 
 ¿Por qué separarlo así? El núcleo es lógica que no se toca en cada proyecto: contratos, caché, consultas y errores, y se actualiza con una versión. Los bloques son interfaz y cada aplicación acaba ajustándolos, así que se copian como el resto de Eskais UI.
 
@@ -135,6 +135,8 @@ export type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErr
 | `RelationDenied`     | `showId`, `hide` (qué muestra una relación que la sesión no puede leer)                                                                                                                                  |
 | `RowsMode`           | `tab`, `inline` (dónde se edita un `hasMany`)                                                                                                                                                            |
 | `ReadAll`            | `all` (para `FeedService.markRead`)                                                                                                                                                                      |
+| `Gender`             | `feminine` (`"f"`), `masculine` (`"m"`), `neuter` (`"n"`): el género de un recurso para un `select` (§2.10)                                                                                              |
+| `IssueCode`          | `required`, `minLength`, `maxLength`, `minItems`, `maxItems`, `min`, `max`, `email`, `url`, `pattern`, `invalid` (los `issues.*` de un catálogo)                                                         |
 
 `Tone` ya existe en `@/lib/tone` y se usa igual (`Tone.success`).
 
@@ -216,6 +218,8 @@ type Target<Id, F> =
   | { kind: typeof TargetKind.ids; ids: readonly Id[] }
   | { kind: typeof TargetKind.query; filter: F; search?: string; except: readonly Id[] } // "todos los que cumplen el filtro"
 ```
+
+Un servicio que no escribe se envuelve con `readOnlyService` (§2.9) en lugar de dejar `create`, `update` y `remove` opcionales: el contrato no cambia para quien ya lo implementa o llama a `service.create`, y el recurso sabe por `capabilities.readOnly` que debe rechazarlos con su motivo.
 
 Si el servicio no tiene `bulkByQuery`, la capa recorre las páginas y envía los ids por lotes. Esa operación va como tarea, con progreso (ver `JobService`).
 
@@ -468,7 +472,99 @@ live.subscribe({ resource: "orders" }, (event) => {
 | `springService(base, options)`     | Spring Data `Pageable` (`page` desde 0, `size`, `sort=campo,asc` repetido), `Page`, `PagedModel` (`page: {…}`) y `Slice` (`slice: true`); el filtro como parámetros del data binder (`springParams`) o `filter=` de spring-filter (`springFilter: true`); `ProblemDetail` y errores de Bean Validation con sus campos. Está construido sobre `restService`, porque el núcleo no puede importar `page-source-spring` |
 | `memoryService(resource, options)` | En memoria, con datos generados desde el esquema (ver 3.12)                                                                                                                                                                                                                                                                                                                                                         |
 | `fromEffect(effects, runtime)`     | Implementa el contrato con programas de Effect; el error tipado de Effect se convierte en `ServiceError`                                                                                                                                                                                                                                                                                                            |
+| `readOnlyService(service)`         | Un servicio que solo lee (una API de terceros, un informe, un log): basta con `capabilities`, `list` y `get`. El recurso rechaza `create`, `update`, `remove`, `restore` e `import` con el motivo (`capabilities.readOnly`), así que sus botones no salen y el paso de un agente falla diciéndolo; una escritura que llegue al servicio lanza un `ServiceError` `forbidden`                                         |
 | `fromPageSource(source, crud)`     | Convierte una `PageSource` existente en un `ResourceService`, añadiendo `get`, `create`…                                                                                                                                                                                                                                                                                                                            |
+
+### 2.10 Idiomas
+
+Ninguna pantalla trae texto en un idioma concreto: el idioma es un `Locale` que se da a `DataLayer`.
+
+```ts
+type Locale = {
+  code: string // BCP 47, para Intl: "es", "en-GB"
+  t: (key: string, values?: Record<string, unknown>) => string
+  has: (key: string) => boolean
+}
+```
+
+**Catálogos del paquete.** `@eskais/app-sdk/locales/en.json` y `es.json` son catálogos ICU MessageFormat con todos los textos genéricos: los de `DataLabels`, los de los controles de Eskais UI que pintan los bloques (`controls.*`) y los de los errores de esquema (`issues.*`). Usan plurales y `select` por género:
+
+```json
+{
+  "create": "{gender, select, f {Nueva {one}} other {Nuevo {one}}}",
+  "importRows": "Importar {count} {count, plural, one {fila} other {filas}}",
+  "range": "{shape, select, partial {Mostrando {from}–{to}} estimate {Mostrando {from}–{to} de unos {total}} other {Mostrando {from}–{to} de {total}}}"
+}
+```
+
+`{one}` y `{other}` son el nombre del recurso en minúsculas y `{One}` y `{Other}` tal como se escribe (para idiomas que no lo pasan a minúsculas). `gender` es el del recurso (`Gender.feminine`, `"f"`). Un test comprueba que los catálogos tienen las mismas claves que `DataLabels` y dicen lo mismo que `dataLabelsEn` y `dataLabelsEs`.
+
+**`defineLocale(code, { base, messages })`.** Une un catálogo propio sobre una base clave a clave: lo que falta sale de `base`, así que una clave nueva de una versión no rompe la aplicación. Comprueba cada mensaje al arrancar.
+
+```ts
+import es from "@eskais/app-sdk/locales/es.json"
+import mine from "./messages/es.json"
+
+export const locale = defineLocale("es", { base: es, messages: mine })
+
+<DataLayer locale={locale}>…</DataLayer>
+```
+
+`defineLocale.strict(code, { resources, messages, base? })` exige por tipos cada clave: todos los mensajes genéricos y, de cada recurso de `resources`, su nombre, cada campo de sus filas y cada valor de sus enums. El formateador es propio y pequeño (≈1,9 KB gzip): argumentos, `number` (`integer`, `percent`), `date` y `time` con `Intl`, `plural` (con `offset` y `=N`), `selectordinal` y `select`.
+
+**Recursos por convención.** La `key` del recurso y los nombres de sus campos son las claves:
+
+| Clave                                        | Qué nombra                                                                                   |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `resources.<key>.one`, `other`, `gender`     | El recurso y la rama de género que concuerda                                                 |
+| `resources.<key>.create`                     | El botón Nuevo cuando "Nuevo {one}" no encaja                                                |
+| `resources.<key>.fields.<campo>`             | Columna, campo y filtro. Un objeto anidado (`shipping`, `customer.country`) lleva su `label` |
+| `resources.<key>.descriptions.<campo>`       | La ayuda de un campo                                                                         |
+| `resources.<key>.values.<campo>.<valor>`     | Un valor de un enum en pastillas, badges, radios y filtros                                   |
+| `resources.<key>.groups.<grupo>`             | La leyenda de un `FieldGroup`                                                                |
+| `resources.<key>.actions.<id>`               | La acción `<key>.<id>` (`orders.cancel` lee `resources.orders.actions.cancel`)               |
+| `resources.<key>.tabs.<id>`, `sections.<id>` | Pestañas y secciones propias de la ficha (`detail`)                                          |
+
+Un texto escrito en la definición sigue funcionando y gana. Cualquier texto visible de un `define…` (etiquetas, confirmaciones, toasts, motivos de un `can`, grupos y elementos de navegación, ámbitos y presets) acepta además `msg("clave", valores?)` o una función `(t, locale) => string`, que se resuelven al pintar con el idioma del `DataLayer`. Sin `Locale`, `msg` muestra la clave.
+
+```ts
+can: (row) => (row?.status === OrderStatus.pending ? true : { allowed: false, reason: msg("orders.onlyPending") }),
+success: msg("orders.cancelled"), // recibe { count }
+```
+
+Por dentro, `resource.in(locale)` y `action.in(locale)` dan el mismo recurso o acción con sus textos en ese idioma, cacheado por idioma; los bloques los piden con `useResourceLayer(resource)` y `useLocalized(x)`.
+
+**Adaptadores para la librería de la aplicación.** Son estructurales: no dependen de la librería.
+
+| Adaptador                            | Para                    | Notas                                                                                                                                                   |
+| ------------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fromNextIntl(t, { locale, base? })` | next-intl               | `useTranslations("eskais")` en el cliente o `await getTranslations("eskais")` en el servidor (`navPage`, `generateMetadata`). next-intl formatea el ICU |
+| `fromI18next(i18n, { namespace? })`  | i18next con i18next-icu | El espacio de nombres es `eskais` por defecto                                                                                                           |
+| `fromIntl(intl, { prefix? })`        | FormatJS (react-intl)   | Claves planas con prefijo `eskais.`; `flattenCatalog(es, "eskais")` aplana el catálogo                                                                  |
+
+Con next-intl, el catálogo del paquete va bajo un espacio de nombres y el de la aplicación encima, en `i18n/request.ts`:
+
+```ts
+import es from "@eskais/app-sdk/locales/es.json"
+import mine from "../messages/es.json"
+
+export default getRequestConfig(async () => ({
+  locale: "es",
+  messages: { ...mine, eskais: { ...es, ...mine.eskais } },
+}))
+
+// en el cliente
+const locale = fromNextIntl(useTranslations("eskais"), { locale: useLocale() })
+// en la página del servidor
+navPage(nav, {
+  render,
+  locale: async () => fromNextIntl(await getTranslations("eskais"), { locale: await getLocale() }),
+})
+```
+
+`locale` es obligatorio en los adaptadores que no lo saben (next-intl): sin él, `Intl` formatearía con el idioma del proceso y el servidor y el navegador no coincidirían.
+
+**Compatibilidad.** `DataLayer labels` sigue funcionando y está obsoleto en favor de `locale`; `DataLabels`, `dataLabelsEn` y `dataLabelsEs` siguen exportados. `DataLayer locale` acepta también un código BCP 47 solo (formatea números y fechas, con `labels` para las palabras), como antes.
 
 ---
 
@@ -494,37 +590,38 @@ function defineResource<T>(): <Id, F, const C extends ColumnDef<T>[], const Fi e
 
 Se invoca dos veces (`defineResource<T>()({ … })`) para poder dar `T` a mano e inferir lo demás.
 
-| Opción                         | Tipo                                                                                    | Por defecto                                  | Qué hace                                                                                                                                                                                                                                                           |
-| ------------------------------ | --------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `key`                          | `string`                                                                                | requerido                                    | Nombre estable: clave de caché, ids de agente, URL de vistas guardadas                                                                                                                                                                                             |
-| `service`                      | `ResourceService<T, Id, F>`                                                             | requerido                                    | De dónde salen y adónde van los datos                                                                                                                                                                                                                              |
-| `schema`                       | Standard Schema de `T`                                                                  | opcional                                     | Valida formularios, deduce etiquetas y tipos de campo (ver §6)                                                                                                                                                                                                     |
-| `createSchema`, `updateSchema` | Standard Schema                                                                         | `schema` sin `id` ni campos de solo lectura  | Cuando alta y edición validan distinto                                                                                                                                                                                                                             |
-| `id`                           | `(row: T) => Id`                                                                        | `row.id`                                     |                                                                                                                                                                                                                                                                    |
-| `label`                        | `{ one: string; other: string; create?: string }` o `(count) => string`                 | requerido                                    | Nombre del recurso; no hay texto por defecto en ningún idioma. `create` nombra "Nueva línea" cuando el "Nuevo {one}" del diccionario no concuerda                                                                                                                  |
-| `icon`                         | `Icon`                                                                                  | —                                            | En navegación, ⌘K y cabeceras                                                                                                                                                                                                                                      |
-| `title`                        | `(row: T) => string`                                                                    | primer campo de texto                        | Cómo se nombra una fila: migas, combobox, confirmaciones, toasts                                                                                                                                                                                                   |
-| `description`                  | `(row: T) => string`                                                                    | —                                            | Segunda línea en combobox, listas y búsqueda                                                                                                                                                                                                                       |
-| `columns`                      | `ColumnDef<T>[]`                                                                        | todos los campos del esquema                 | Columnas de la tabla                                                                                                                                                                                                                                               |
-| `fields`                       | `FieldDef<T>[]` o `FieldGroup<T>[]`                                                     | todos los editables del esquema              | Campos del formulario                                                                                                                                                                                                                                              |
-| `filters`                      | `FilterDef<T, F>[]`                                                                     | —                                            | Filtros; se convierten en el `filter` de `Query`                                                                                                                                                                                                                   |
-| `searchable`                   | `boolean`                                                                               | `true`                                       | Caja de búsqueda; el texto llega como `query.search`                                                                                                                                                                                                               |
-| `defaultSort`                  | `SortSpec[]`                                                                            | —                                            |                                                                                                                                                                                                                                                                    |
-| `can`                          | `(action: ResourceAction, row?) => boolean \| Refusal`                                  | —                                            | Se combina con `Session.can(action, { resource: key, row })`                                                                                                                                                                                                       |
-| `actions`                      | `Action<T>[]`                                                                           | —                                            | Acciones propias (ver `defineAction`)                                                                                                                                                                                                                              |
-| `routes`                       | `{ base?: string; create?: string; edit?: string; detail?: ComponentType<{ id: Id }> }` | `base: key`, `create: "new"`, `edit: "edit"` | Segmentos de ruta: `/customers`, `/customers/new`, `/customers/$id`, `/customers/$id/edit`. Los usan `nav.routes()`, `resourceRoutes`, `resourceRoute.*`, `ResourcePage` con `ResourceFormMode.page`, `navItem` y la búsqueda. `resource.paths.edit(id)` da la URL |
-| `staleTime`                    | `number` (ms)                                                                           | 30 000                                       | Cuánto se consideran frescos los datos                                                                                                                                                                                                                             |
-| `softDelete`                   | `boolean`                                                                               | `capabilities.restore`                       | Muestra el filtro "ver eliminados" y la acción restaurar                                                                                                                                                                                                           |
-| `audit`                        | `{ createdAt?; createdBy?; updatedAt?; updatedBy? }` (claves de `T`)                    | —                                            | Columnas de auditoría, ocultas por defecto, y el pie de `ResourceDetail`                                                                                                                                                                                           |
-| `search`                       | `false` o `{ to?: (row) => string }`                                                    | `{}`                                         | Aporta un `SearchProvider` a `NavCommand`                                                                                                                                                                                                                          |
-| `exportLimit`                  | `number`                                                                                | 10 000                                       | Máximo de filas que se exportan en el cliente (§8, decisión 7)                                                                                                                                                                                                     |
-| `shortcuts`                    | `{ list?: string; create?: string }`                                                    | —                                            | `list` lo toma `navItem` (`"g c"`); `create` pulsa "Nuevo" en su `ResourcePage` (`"n"`)                                                                                                                                                                            |
-| `labels`                       | `ResourceLabels`                                                                        | —                                            | Textos accesibles y de interfaz que se pueden sobrescribir (ver §6.3)                                                                                                                                                                                              |
+| Opción                         | Tipo                                                                                  | Por defecto                                  | Qué hace                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`                          | `string`                                                                              | requerido                                    | Nombre estable: clave de caché, ids de agente, URL de vistas guardadas                                                                                                                                                                                                                                                                                                                                                                         |
+| `service`                      | `ResourceService<T, Id, F>`                                                           | requerido                                    | De dónde salen y adónde van los datos                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `schema`                       | Standard Schema de `T`                                                                | opcional                                     | Valida formularios, deduce etiquetas y tipos de campo (ver §6)                                                                                                                                                                                                                                                                                                                                                                                 |
+| `createSchema`, `updateSchema` | Standard Schema                                                                       | `schema` sin `id` ni campos de solo lectura  | Cuando alta y edición validan distinto                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `id`                           | `(row: T) => Id`                                                                      | `row.id`                                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `label`                        | `{ one: Text; other: Text; create?: Text; gender?: string }` o `(count, t) => string` | `resources.<key>` del idioma                 | Nombre del recurso; no hay texto por defecto en ningún idioma. Sin `label`, sale del `Locale` (§2.10). `gender` elige la rama de género de los mensajes; `create` nombra el botón cuando "Nuevo {one}" no encaja                                                                                                                                                                                                                               |
+| `icon`                         | `Icon`                                                                                | —                                            | En navegación, ⌘K y cabeceras                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `title`                        | `(row: T) => string`                                                                  | primer campo de texto                        | Cómo se nombra una fila: migas, combobox, confirmaciones, toasts                                                                                                                                                                                                                                                                                                                                                                               |
+| `description`                  | `(row: T) => string`                                                                  | —                                            | Segunda línea en combobox, listas y búsqueda                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `columns`                      | `ColumnDef<T>[]`                                                                      | todos los campos del esquema                 | Columnas de la tabla                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `fields`                       | `FieldDef<T>[]` o `FieldGroup<T>[]`                                                   | todos los editables del esquema              | Campos del formulario                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `filters`                      | `FilterDef<T, F>[]`                                                                   | —                                            | Filtros; se convierten en el `filter` de `Query`                                                                                                                                                                                                                                                                                                                                                                                               |
+| `searchable`                   | `boolean`                                                                             | `true`                                       | Caja de búsqueda; el texto llega como `query.search`                                                                                                                                                                                                                                                                                                                                                                                           |
+| `defaultSort`                  | `SortSpec[]`                                                                          | —                                            |                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `can`                          | `(action: ResourceAction, row?) => boolean \| Refusal`                                | —                                            | Se combina con `Session.can(action, { resource: key, row })`. El motivo puede ser un `msg(…)`, que se resuelve en el idioma del `DataLayer`                                                                                                                                                                                                                                                                                                    |
+| `actions`                      | `Action<T>[]`                                                                         | —                                            | Acciones propias (ver `defineAction`)                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `routes`                       | `{ base?; list?; create?; detail?; edit? }`                                           | `base: key`, `create: "new"`, `edit: "edit"` | Segmentos y pantallas: `/customers`, `/customers/new`, `/customers/$id`, `/customers/$id/edit`. `create` y `edit` son un segmento (`"nuevo"`), un componente que sustituye esa pantalla o los dos (`{ segment, screen }`); `list` y `detail`, un componente. Los usan `NavScreen`, `nav.routes()`, `resourceRoutes`, `resourceRoute.*`, `ResourcePage`, `navPage`/`resourcePage`, `navItem` y la búsqueda. `resource.paths.edit(id)` da la URL |
+| `detail`                       | `{ tabs?; sections?; aside? }`                                                        | —                                            | Añade a la ficha, sin sustituirla, pestañas (antes de las de `hasMany`, cada una en su ruta: `/customers/7/tickets`), secciones tras los campos del registro (campos o contenido propio) y una columna lateral                                                                                                                                                                                                                                 |
+| `staleTime`                    | `number` (ms)                                                                         | 30 000                                       | Cuánto se consideran frescos los datos                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `softDelete`                   | `boolean`                                                                             | `capabilities.restore`                       | Muestra el filtro "ver eliminados" y la acción restaurar                                                                                                                                                                                                                                                                                                                                                                                       |
+| `audit`                        | `{ createdAt?; createdBy?; updatedAt?; updatedBy? }` (claves de `T`)                  | —                                            | Columnas de auditoría, ocultas por defecto, y el pie de `ResourceDetail`                                                                                                                                                                                                                                                                                                                                                                       |
+| `search`                       | `false` o `{ to?: (row) => string }`                                                  | `{}`                                         | Aporta un `SearchProvider` a `NavCommand`                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `exportLimit`                  | `number`                                                                              | 10 000                                       | Máximo de filas que se exportan en el cliente (§8, decisión 7)                                                                                                                                                                                                                                                                                                                                                                                 |
+| `shortcuts`                    | `{ list?: string; create?: string }`                                                  | —                                            | `list` lo toma `navItem` (`"g c"`); `create` pulsa "Nuevo" en su `ResourcePage` (`"n"`)                                                                                                                                                                                                                                                                                                                                                        |
+| `labels`                       | `ResourceLabels`                                                                      | —                                            | Textos accesibles y de interfaz que se pueden sobrescribir (ver §6.3)                                                                                                                                                                                                                                                                                                                                                                          |
 
 ```ts
 type ColumnDef<T> = {
   key: Path<T>                                     // tipado: "name", "country.name"…
-  label?: string                                   // si no, del esquema o de labels
+  label?: Text                                     // si no, resources.<key>.fields.<columna>, el esquema o la clave
   as?: ColumnKind
   tones?: Partial<Record<string, Tone>>            // para ColumnKind.status/badge, con claves de un as const del dominio
   cell?: (row: T) => ReactNode                     // salida: celda propia
@@ -536,7 +633,7 @@ type ColumnDef<T> = {
 
 type FieldDef<T> = {
   key: Path<T>
-  label?: string; description?: string; placeholder?: string
+  label?: Text; description?: Text; placeholder?: Text   // Text = string | msg("clave") | (t) => string
   as?: FieldKind
   resource?: () => Resource<any, any>             // FieldKind.resource → ResourceCombobox (función: permite ciclos)
   create?: boolean | CreateMode                   // FieldKind.resource: crear lo que se escribe (CreateMode.text o .form)
@@ -548,7 +645,7 @@ type FieldDef<T> = {
   render?: (field: FormFieldState) => ReactNode   // salida: control propio dentro de FormField
   colSpan?: 1 | 2
 }
-type FieldGroup<T> = { group: string; description?: string; fields: FieldDef<T>[] }   // FieldSet
+type FieldGroup<T> = { group: string; label?: Text; description?: Text; fields: FieldDef<T>[] }   // FieldSet
 
 type FilterDef<T, F> = {
   key: keyof F & string
@@ -615,8 +712,23 @@ export const customers = defineResource<Customer>()({
   ],
   can: (action, row) =>
     action === ResourceAction.remove && row?.status === CustomerStatus.active
-      ? { allowed: false, reason: "Bloquéalo antes de borrarlo." }
+      ? { allowed: false, reason: msg("customers.blockFirst") }
       : true,
+})
+```
+
+Ni `label` ni las etiquetas de columnas, campos o valores hacen falta si el `Locale` tiene `resources.customers` (§2.10); los textos de arriba en la definición ganan al catálogo.
+
+```ts
+export const customers = defineResource<Customer>()({
+  key: "customers",
+  // …
+  detail: {
+    tabs: [{ id: "tickets", content: (c) => <ZendeskTickets email={c.email} /> }], // /customers/7/tickets
+    sections: [{ id: "billing", content: (c) => <BillingSummary customerId={c.id} /> }],
+    aside: (c) => <CustomerHealth customer={c} />,
+  },
+  routes: { create: { segment: "nuevo", screen: CustomerWizard } }, // el resto de pantallas siguen siendo las del bloque
 })
 ```
 
@@ -696,23 +808,23 @@ Cualquier operación con consecuencias: confirmar, quedar pendiente, actualizar 
 function defineAction<T, I = void, R = void>(options: ActionOptions<T, I, R>): Action<T, I, R>
 ```
 
-| Opción                         | Tipo                                                                  | Qué hace                                                                                                 |
-| ------------------------------ | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `id`                           | `string`                                                              | `"customers.block"`; también es el nombre de la herramienta para agentes                                 |
-| `label`, `icon`, `description` |                                                                       | En menús, botones, ⌘K y tooltips                                                                         |
-| `resource`                     | `Resource<T>`                                                         | Dónde aparece: fila, ficha y acciones masivas                                                            |
-| `scope`                        | `ActionScope` o `ActionScope[]`                                       | `ActionScope.row` por defecto si hay `resource`                                                          |
-| `input`                        | Standard Schema de `I`                                                | Si existe, pide los datos en un `FormDialog` antes de ejecutar                                           |
-| `confirm`                      | `boolean \| { title?; description?; tone?: Tone; confirmLabel? }`     | `ConfirmDialog`; con `Tone.destructive` lleva `data-agent-confirm`                                       |
-| `can`                          | `(row?: T) => boolean \| Refusal`                                     | Se combina con `Session.can(id, …)`. Si rechaza, el botón se desactiva y el motivo aparece en un tooltip |
-| `run`                          | `(target: ActionTarget<T>, input: I, ctx: CallContext) => Promise<R>` | La operación                                                                                             |
-| `optimistic`                   | `(row: T, input: I) => T`                                             | La fila cambia al momento y se revierte si falla                                                         |
-| `undo`                         | `(target, result, ctx) => Promise<void>`                              | Botón "Deshacer" en el toast                                                                             |
-| `invalidates`                  | `Resource[]`                                                          | Qué recursos se refrescan al terminar (el propio, siempre)                                               |
-| `success`, `failure`           | `string \| ((result) => string) \| false`                             | Textos del toast; sin valor por defecto en ningún idioma                                                 |
-| `shortcut`                     | `string`                                                              | `"mod+b"`; se registra con `defineShortcuts`                                                             |
-| `concurrency`                  | `Concurrency`                                                         | Si se lanza otra vez mientras va: `block` no lo permite, `switch` cancela la anterior, `queue` la encola |
-| `job`                          | `boolean`                                                             | Lo ejecuta como tarea en `JobService`, con progreso                                                      |
+| Opción                         | Tipo                                                                          | Qué hace                                                                                                 |
+| ------------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `id`                           | `string`                                                                      | `"customers.block"`; también es el nombre de la herramienta para agentes                                 |
+| `label`, `icon`, `description` | `Text`                                                                        | En menús, botones, ⌘K y tooltips. Sin `label`, `resources.<recurso>.actions.<id>` del idioma             |
+| `resource`                     | `Resource<T>`                                                                 | Dónde aparece: fila, ficha y acciones masivas                                                            |
+| `scope`                        | `ActionScope` o `ActionScope[]`                                               | `ActionScope.row` por defecto si hay `resource`                                                          |
+| `input`                        | Standard Schema de `I`                                                        | Si existe, pide los datos en un `FormDialog` antes de ejecutar                                           |
+| `confirm`                      | `boolean \| { title?: Text; description?: Text; tone?; confirmLabel?: Text }` | `ConfirmDialog`; con `Tone.destructive` lleva `data-agent-confirm`                                       |
+| `can`                          | `(row?: T) => boolean \| Refusal`                                             | Se combina con `Session.can(id, …)`. Si rechaza, el botón se desactiva y el motivo aparece en un tooltip |
+| `run`                          | `(target: ActionTarget<T>, input: I, ctx: CallContext) => Promise<R>`         | La operación                                                                                             |
+| `optimistic`                   | `(row: T, input: I) => T`                                                     | La fila cambia al momento y se revierte si falla                                                         |
+| `undo`                         | `(target, result, ctx) => Promise<void>`                                      | Botón "Deshacer" en el toast                                                                             |
+| `invalidates`                  | `Resource[]` o `() => Resource[]`                                             | Qué recursos se refrescan al terminar `run` y al deshacer, además del propio y de los que lo muestran    |
+| `success`, `failure`           | `string \| msg(…) \| ((result) => string) \| false`                           | Textos del toast; sin valor por defecto en ningún idioma. Un `msg` recibe `{ count }`                    |
+| `shortcut`                     | `string`                                                                      | `"mod+b"`; se registra con `defineShortcuts`                                                             |
+| `concurrency`                  | `Concurrency`                                                                 | Si se lanza otra vez mientras va: `block` no lo permite, `switch` cancela la anterior, `queue` la encola |
+| `job`                          | `boolean`                                                                     | Lo ejecuta como tarea en `JobService`, con progreso                                                      |
 
 ```ts
 type ActionTarget<T> =
@@ -1013,7 +1125,7 @@ function defineNav(options: {
 
 type NavItem = {
   id: string
-  label: string
+  label: Text // msg("nav.settings"); navItem(resource) da el nombre del recurso en el idioma
   to: string
   icon?: Icon
   match?: NavMatch | ((pathname: string) => boolean) // por defecto NavMatch.prefix
@@ -1026,7 +1138,7 @@ type NavItem = {
   placements?: ShellPlacement[]
   crumb?: (params: Record<string, string>) => string | Promise<string> // migas con el nombre del registro
 }
-type NavGroup = { group: string; label?: string; collapsible?: boolean; items: NavItem[] }
+type NavGroup = { group: string; label?: Text; collapsible?: boolean; items: NavItem[] }
 type NavBadge = ReactNode | { count: () => Promise<number>; refresh?: number; tone?: Tone }
 
 function navItem(resource: Resource, overrides?: Partial<NavItem>): NavItem // label, icon, to, can, crumb y search salen del recurso
@@ -1598,9 +1710,9 @@ Todo se puede sobrescribir en `fields` y `columns`.
 ### 6.3 Textos e idiomas
 
 - **Ningún texto visible por defecto en un idioma concreto**, igual que en el resto de Eskais UI. Las etiquetas salen del esquema, de `label` o de `labels`.
-- Los textos genéricos ("Nuevo {one}", "Editar", "Eliminar", "Deshacer", "No hay {other}", "Mostrando 21–40 de 312", "Solo en este navegador") van en un diccionario `dataLabels` que se pasa a `DataLayer`. Se publican `dataLabelsEn` y `dataLabelsEs`, como `formMessagesEn` y `formMessagesEs`.
+- Los textos genéricos ("Nuevo {one}", "Editar", "Eliminar", "Deshacer", "No hay {other}", "Mostrando 21–40 de 312", "Solo en este navegador") van en los catálogos ICU del paquete (`locales/en.json`, `locales/es.json`), que se dan a `DataLayer` como un `Locale` (§2.10). `dataLabelsEn` y `dataLabelsEs` siguen funcionando con la prop `labels`, obsoleta.
 - Las únicas excepciones son las etiquetas accesibles, que se pueden sobrescribir. Llevan un valor en inglés, como el resto del registry.
-- Funciona con cualquier librería de traducción: `label` acepta un `string` o una función `(t) => string`.
+- Funciona con cualquier librería de traducción: `fromNextIntl`, `fromI18next` y `fromIntl`, y cualquier texto de un `define…` acepta un `string`, `msg("clave")` o una función `(t) => string` (§2.10).
 
 ---
 
