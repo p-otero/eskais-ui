@@ -21,6 +21,7 @@ import {
 import {
   invalidateAfter,
   resourceDetailKey,
+  runAction,
   useAction,
   useDataLayer,
   useLocalized,
@@ -46,7 +47,8 @@ const { Root: ActionRoot } = createParts(resourceAction, { root: "span" })
 
 type ActionDialogProps = {
   action: AnyAction
-  target: ActionTarget<unknown>
+  /** The row or rows it runs on; none (a global action) by default. */
+  target?: ActionTarget<unknown>
   children?: ReactNode
   variant?: "default" | "secondary" | "outline" | "ghost" | "destructive"
   size?: "default" | "sm"
@@ -97,7 +99,11 @@ function reportFailure(toasting: Toasting, raw: unknown) {
     toasting.showDialog(error)
     return
   }
-  toast.error(action.failureText(error) ?? layer.labels.failed, { description: errorTextOf(layer, error) })
+  const reverted = action.options.optimistic !== undefined && action.options.resource !== undefined
+  const description = errorTextOf(layer, error)
+  toast.error(action.failureText(error) ?? layer.labels.failed, {
+    description: reverted ? `${description} ${layer.labels.reverted}` : description,
+  })
 }
 
 function reportBulk(toasting: Toasting, result: BulkResult<unknown>, input: unknown) {
@@ -171,13 +177,8 @@ function runActionNow(client: QueryClient, given: AnyAction, target: ActionTarge
     const chosen = options.target ?? target
     const allowed = action.check(chosen, layer.session, layer.labels.notAllowed)
     if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
-    const result: unknown = await action.execute(chosen, await action.parseInput(undefined), {
-      session: layer.session,
-      errors: layer.errors,
-      idempotencyKey: options.idempotencyKey,
-    })
-    await invalidateAfter(client, action)
-    return result
+    const { session, errors } = layer
+    return runAction<unknown, unknown, unknown>(client, action, chosen, undefined, { ...options, session, errors })
   }
   return runWithToast({ action, target, run, layer, client }, undefined)
 }
@@ -213,13 +214,17 @@ function useRunAction(
   return { ...state, run, runInDialog }
 }
 
+const noTarget: ActionTarget<unknown> = { kind: ActionTargetKind.none }
+
 /**
- * The action's trigger: a button that runs it, behind a `ConfirmDialog` when it confirms and a `FormDialog` when it
- * takes input. When the action isn't allowed, the button is off and says why in its tooltip.
+ * Any `defineAction` as a button, for a record page, a toolbar or a card: it runs on `target` (a row, rows, or none
+ * for a global action), behind a `ConfirmDialog` when it confirms and a `FormDialog` when it takes input. It shows
+ * its pending state and a toast with Undo when it's done, words a failure by its reason, and puts back an
+ * `optimistic` change that failed. When the action isn't allowed, the button is off and says why in its tooltip.
  */
 function ResourceActionButton({
   action: actionProp,
-  target,
+  target = noTarget,
   children,
   variant,
   size = "sm",
@@ -267,6 +272,18 @@ function ResourceActionButton({
       <ShortcutHint keys={shortcut} className="ms-auto" />
     </>
   )
+  if (reason !== undefined && !hideTrigger)
+    return (
+      <Button
+        variant={variant ?? (action.destructive ? "destructive" : "outline")}
+        size={size}
+        disabled
+        focusableWhenDisabled
+        tooltip={reason}
+      >
+        {content}
+      </Button>
+    )
   if (input && isStandard(input)) {
     const fields = schemaFields(input)
     return (

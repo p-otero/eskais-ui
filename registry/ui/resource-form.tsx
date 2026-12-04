@@ -1,8 +1,11 @@
 "use client"
 
 import {
+  ErrorReason,
   FieldKind,
   FormStage,
+  isEditConflict,
+  type EditConflict,
   permitted,
   ResourceAction,
   ResourceFormMode,
@@ -11,13 +14,9 @@ import {
   isStoredDraft,
   toServiceError,
   valueAt,
-  resolveText,
   type DraftOptions,
   type FieldDef,
-  type ResolvedField,
   type Resource,
-  type StandardSchema,
-  type Locale,
 } from "@eskais/app-sdk"
 import { useDataLayer, useDraft, useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
@@ -35,18 +34,25 @@ import {
   type QuickCreateOpener,
   type QuickCreateRequest,
 } from "@/components/ui/resource-combobox"
+import { ResourceConflictDialog } from "@/components/ui/resource-conflict"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { resourceDraft, type ResourceDraftHandle } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
 import { useResourceChildren } from "@/components/ui/resource-form-children"
+import {
+  emptyValue,
+  isBlank,
+  passThrough,
+  pickFields,
+  withoutBlankObjects,
+  type Values,
+} from "@/components/ui/resource-form-values"
 import { useResourceDraftSync } from "@/components/ui/use-resource-draft"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const { Root: DraftRoot } = createParts(resourceDraft, { root: "div" })
-
-type Values = Record<string, unknown>
 
 type ResourceFormProps<T, Id, F> = {
   resource: Resource<T, Id, F>
@@ -66,76 +72,6 @@ type ResourceFormProps<T, Id, F> = {
   className?: string
 }
 
-function emptyValue<T>(field: ResolvedField<T>): unknown {
-  switch (field.kind) {
-    case FieldKind.switch:
-    case FieldKind.checkbox:
-      return false
-    case FieldKind.tags:
-    case FieldKind.rows:
-      return []
-    case FieldKind.object:
-      return undefined
-    case FieldKind.number:
-    case FieldKind.currency:
-    case FieldKind.resource:
-    case FieldKind.select:
-    case FieldKind.radio:
-    case FieldKind.date:
-      return field.multiple ? [] : null
-    default:
-      return ""
-  }
-}
-
-function pickFields<T>(
-  all: readonly ResolvedField<T>[],
-  chosen: ResourceFormProps<T, unknown, unknown>["fields"],
-  i18n: Locale | undefined,
-): readonly ResolvedField<T>[] {
-  if (!chosen) return all
-  return chosen.flatMap((entry) => {
-    const key = typeof entry === "string" ? entry : entry.key
-    const base = all.find((field) => field.key === key)
-    if (!base) return []
-    if (typeof entry === "string") return [base]
-    return [
-      {
-        ...base,
-        ...(entry.label === undefined ? {} : { label: resolveText(entry.label, i18n) }),
-        ...(entry.description === undefined ? {} : { description: resolveText(entry.description, i18n) }),
-        ...(entry.placeholder === undefined ? {} : { placeholder: resolveText(entry.placeholder, i18n) }),
-        ...(entry.as === undefined ? {} : { kind: entry.as }),
-      },
-    ]
-  })
-}
-
-const passThrough: StandardSchema<Values, Values> = {
-  "~standard": { version: 1, vendor: "resource-form", validate: (value) => ({ value: isRecord(value) ? value : {} }) },
-}
-
-const isBlank = (value: unknown) =>
-  isRecord(value) && Object.values(value).every((entry) => entry === undefined || entry === null || entry === "")
-
-function withoutBlankObjects(
-  schema: StandardSchema<Values, Values>,
-  keys: readonly string[],
-): StandardSchema<Values, Values> {
-  if (keys.length === 0) return schema
-  const strip = (value: unknown) =>
-    isRecord(value)
-      ? Object.fromEntries(Object.entries(value).filter(([key, entry]) => !(keys.includes(key) && isBlank(entry))))
-      : value
-  return {
-    "~standard": {
-      version: 1,
-      vendor: "resource-form",
-      validate: (value) => schema["~standard"].validate(strip(value)),
-    },
-  }
-}
-
 function serverError(error: unknown, conflict: string) {
   const failure = toServiceError(error)
   if (failure.kind === ServiceErrorKind.conflict) return new FormServerError(conflict)
@@ -143,10 +79,15 @@ function serverError(error: unknown, conflict: string) {
   return new FormServerError(failure.message, fields)
 }
 
-async function save<T>(write: () => Promise<T>, conflict: string): Promise<T> {
+async function save<T>(
+  write: () => Promise<T>,
+  conflict: string,
+  onEditConflict?: (error: EditConflict<T>) => FormServerError,
+): Promise<T> {
   try {
     return await write()
   } catch (error) {
+    if (onEditConflict && isEditConflict<T>(error)) throw onEditConflict(error)
     throw serverError(error, conflict)
   }
 }
@@ -261,6 +202,7 @@ function ResourceForm<T, Id, F>({
         },
   )
   const [formKey, setFormKey] = useState(0)
+  const [conflict, setConflict] = useState<{ error: EditConflict<T>; values: Values }>()
   const one = resource.label(1)
   const shown = permitted(pickFields(resource.fields(stage), chosen, i18n), session, resource)
   const keys = shown.map((field) => field.key)
@@ -289,21 +231,7 @@ function ResourceForm<T, Id, F>({
     }),
   )
 
-  const submit = async (values: Values) => {
-    const unshown = Object.fromEntries(
-      Object.entries(isRecord(defaults) ? defaults : {}).filter(([key]) => !keys.includes(key)),
-    )
-    await children.check(values)
-    const own = Object.fromEntries(
-      Object.entries(values).filter(
-        ([key, value]) => !children.keys.includes(key) && !(objectKeys.includes(key) && isBlank(value)),
-      ),
-    )
-    const input = resource.inputOf(stage === FormStage.create ? { ...unshown, ...own } : own)
-    const saved = await save(
-      id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: record.version }),
-      labels.failed,
-    )
+  const finish = async (saved: T, values: Values) => {
     await save(() => children.save(resource.idOf(saved), values), labels.failed)
     draft.draft?.discard()
     const previous = row
@@ -318,6 +246,45 @@ function ResourceForm<T, Id, F>({
     setFormKey((key) => key + 1)
     onSaved?.(saved)
   }
+
+  const submit = async (values: Values) => {
+    const unshown = Object.fromEntries(
+      Object.entries(isRecord(defaults) ? defaults : {}).filter(([key]) => !keys.includes(key)),
+    )
+    await children.check(values)
+    const own = Object.fromEntries(
+      Object.entries(values).filter(
+        ([key, value]) => !children.keys.includes(key) && !(objectKeys.includes(key) && isBlank(value)),
+      ),
+    )
+    const input = resource.inputOf(stage === FormStage.create ? { ...unshown, ...own } : own)
+    const saved = await save(
+      id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: record.version }),
+      labels.failed,
+      (error) => {
+        setConflict({ error, values })
+        return new FormServerError(labels.errors[ErrorReason.editConflict])
+      },
+    )
+    await finish(saved, values)
+  }
+
+  const conflictDialog =
+    id === undefined ? null : (
+      <ResourceConflictDialog
+        resource={resource}
+        id={id}
+        conflict={conflict?.error}
+        fields={shown}
+        onResolved={(settled, saved) => {
+          const values = conflict?.values ?? {}
+          setConflict(undefined)
+          if (saved) void finish(settled, values)
+          else setFormKey((key) => key + 1)
+        }}
+        onDismiss={() => setConflict(undefined)}
+      />
+    )
 
   const draftLabel = labels.draft(title)
   const body = (
@@ -368,6 +335,7 @@ function ResourceForm<T, Id, F>({
         >
           {body}
         </FormDialog>
+        {conflictDialog}
       </ResourceQuickCreate>
     )
 
@@ -409,10 +377,16 @@ function ResourceForm<T, Id, F>({
             {form}
           </DrawerContent>
         </Drawer>
+        {conflictDialog}
       </ResourceQuickCreate>
     )
 
-  return <ResourceQuickCreate>{form}</ResourceQuickCreate>
+  return (
+    <ResourceQuickCreate>
+      {form}
+      {conflictDialog}
+    </ResourceQuickCreate>
+  )
 }
 
 export { ResourceForm, ResourceQuickCreate }

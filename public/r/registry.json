@@ -12039,7 +12039,7 @@
       "type": "registry:ui",
       "title": "Resource Form",
       "description": "Create or edit an App SDK resource's record inline, in a dialog or in a drawer: fields from the resource and its schema (text, email, number, select, radio, switch, date, tags, a ResourceCombobox for references), validation with the schema, the server's field errors on their fields, a draft that warns before changes are lost and can come back, and a toast with Undo after an edit.",
-      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are rows edited in a table and saved with the record (each row checked with its schema), and an embedded subdocument its fields. A combobox whose resource the session can't read is off.",
+      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are rows edited in a table and saved with the record (each row checked with its schema), and an embedded subdocument its fields. A combobox whose resource the session can't read is off. A save over a newer version (the resource's `concurrency`) opens `ResourceConflictDialog`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12051,6 +12051,7 @@
       "registryDependencies": [
         "@eskais/resource-kit",
         "@eskais/resource-combobox",
+        "@eskais/resource-conflict",
         "@eskais/form",
         "@eskais/form-dialog",
         "@eskais/field",
@@ -12090,6 +12091,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-form-values.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-fields.tsx",
           "type": "registry:ui"
         },
@@ -12104,11 +12109,42 @@
       ]
     },
     {
+      "name": "resource-conflict",
+      "type": "registry:ui",
+      "title": "Resource Conflict",
+      "description": "The dialog that settles an App SDK edit someone else saved first: each field that differs with yours, theirs and the original, and keep mine, take theirs, or a merge chosen field by field. Agents choose and settle it, refused with why.",
+      "docs": "`ResourceForm` opens it when a save rejects with an `EditConflict` (a resource with `concurrency: { version }`, or a versioned service). On its own: `<ResourceConflictDialog resource={products} id={7} conflict={error} onResolved={(row, saved) => …} onDismiss={…} />`. A field only the other side changed starts on theirs, one you changed on yours. Agents use the conflict's group: `choose(field, \"mine\" | \"theirs\")`, `keepMine()`, `takeTheirs()` and `merge()`; `choose` refuses a field that doesn't differ (`choose isn't available: no field named \"color\" differs.`), and every action refuses while it saves.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.2.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/narrow",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/dialog",
+        "@eskais/label",
+        "@eskais/radio-group"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-conflict-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-conflict.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-actions",
       "type": "registry:ui",
       "title": "Resource Actions",
       "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or a FormDialog for its input, off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
-      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />`. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
+      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
