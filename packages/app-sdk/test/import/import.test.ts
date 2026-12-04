@@ -80,7 +80,7 @@ describe("defineImport", () => {
     expect(cancelled).toMatchObject({ created: 2, cancelled: true })
   })
 
-  test("upserts by a natural key, reports failed rows, and refuses xlsx", async () => {
+  test("upserts by a natural key, reports failed rows, and refuses a format it doesn't take", async () => {
     const { customers, customerService } = backoffice({ count: 3 })
     const existing = customerService.rows()[0]!
     const importer = defineImport(customers, { mode: ImportMode.upsert, key: "email" })
@@ -99,9 +99,10 @@ describe("defineImport", () => {
       [2, ServiceErrorKind.server],
       [3, ServiceErrorKind.server],
     ])
-    expect(importer.checkFormat(FileFormat.xlsx)).toEqual({
+    expect(importer.checkFormat(FileFormat.xlsx)).toBe(true)
+    expect(defineImport(customers, { formats: [FileFormat.csv] }).checkFormat(FileFormat.xlsx)).toEqual({
       allowed: false,
-      reason: "xlsx files can't be read in the browser yet",
+      reason: "this import takes csv files",
     })
     expect(importer.checkFormat(FileFormat.csv)).toBe(true)
   })

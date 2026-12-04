@@ -49,7 +49,7 @@ describe("ResourceImport", () => {
         <ResourcePage resource={office.customers} importer={importer} />
       </Layer>,
     )
-    await user.click(await screen.findByRole("button", { name: "Importar CSV" }))
+    await user.click(await screen.findByRole("button", { name: "Importar archivo" }))
     const dialog = await screen.findByRole("dialog", { name: "Importar clientes" })
     const input = dialog.querySelector<HTMLInputElement>('input[type="file"]')!
     await user.upload(input, new File([csv], "clientes.csv", { type: "text/csv" }))
@@ -78,7 +78,7 @@ describe("ResourceImport", () => {
         <ResourcePage resource={office.customers} importer={importer} />
       </Layer>,
     )
-    await user.click(await screen.findByRole("button", { name: "Importar CSV" }))
+    await user.click(await screen.findByRole("button", { name: "Importar archivo" }))
     const dialog = await screen.findByRole("dialog", { name: "Importar clientes" })
     const input = dialog.querySelector<HTMLInputElement>('input[type="file"]')!
     await user.upload(input, new File([csv], "clientes.csv", { type: "text/csv" }))
@@ -119,7 +119,7 @@ describe("ResourceImport", () => {
         <ResourcePage resource={office.customers} importer={defineImport(office.customers)} />
       </Layer>,
     )
-    const button = await screen.findByRole("button", { name: "Importar CSV" })
+    const button = await screen.findByRole("button", { name: "Importar archivo" })
     expect(button.getAttribute("aria-disabled") ?? button.getAttribute("disabled")).not.toBeNull()
     const refused = await agent.act({
       steps: [{ ref: refOf("resource-import"), action: "import", args: [{ rows: [] }] }],

@@ -92,6 +92,25 @@ describe("memoryService", () => {
     expect(conflict).toMatchObject({ kind: ServiceErrorKind.conflict, retryable: false, current: { name: "Primero" } })
   })
 
+  test("a versioned service reads the version from the copy, so a copy read before another save stays stale", async () => {
+    const { customerService } = backoffice({ versioned: true })
+    const read = await customerService.get(1, context())
+    const version = customerService.versionOf?.(read)
+    await customerService.update(1, { name: "Un compañero" }, context())
+    expect(customerService.versionOf?.(read)).toBe(version)
+    expect(customerService.versionOf?.(structuredClone(read))).toBe(version)
+    const conflict = await failure(customerService.update(1, { name: "Mío" }, { ...context(), version }))
+    expect(conflict).toMatchObject({ kind: ServiceErrorKind.conflict, current: { name: "Un compañero" } })
+    const fresh = await customerService.get(1, context())
+    expect(customerService.versionOf?.(fresh)).not.toBe(version)
+    const saved = await customerService.update(
+      1,
+      { name: "Mío" },
+      { ...context(), version: customerService.versionOf?.(fresh) },
+    )
+    expect(saved.name).toBe("Mío")
+  })
+
   test("aborts a call in flight, and fails on purpose with failRate", async () => {
     const slow = memoryService(customer, { count: 2, latency: 50 })
     const controller = new AbortController()

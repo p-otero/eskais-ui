@@ -6,7 +6,7 @@ import {
   permitted,
   RelationKind,
   ResourceAction,
-  ServiceErrorKind,
+  isEditConflictError,
   TargetKind,
   exportCsv,
   failedError,
@@ -180,7 +180,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
         ...(isRecord(current) ? current : {}),
         ...(isRecord(args) && isRecord(args.values) ? args.values : {}),
       })
-      const version = resource.service.versionOf?.(current)
+      const version = resource.versionOf(current)
       try {
         const row = await resource.service.update(id, resource.inputOf(values), { ...call(), version })
         writeRow(context.client, resource, row)
@@ -188,7 +188,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
         return row
       } catch (error) {
         const failure = toServiceError(error)
-        if (failure.kind === ServiceErrorKind.conflict)
+        if (isEditConflictError(failure, version !== undefined))
           throw refusedError("update", "the record changed since it was read")
         throw failedError("update", failure.message, error)
       }

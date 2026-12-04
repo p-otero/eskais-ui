@@ -1,17 +1,18 @@
 import { NavMatch, ResourceAction, ResourceScreen } from "../core/constants.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import type { PreferencesStore } from "../view/preferences.ts"
+import type { PreferencesStore } from "../preferences/stores.ts"
 import { firstRefusal, refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { memoryRouter, type RouterAdapter } from "./router.ts"
 import type { Session } from "../session/session.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
+import { entriesOf, shortcutsOf, type ShortcutDef, type Shortcuts } from "./define-shortcuts.ts"
 
 export type NavCount = {
   readonly resource: AnyResource
   readonly filter: Record<string, unknown>
   readonly tone?: ToneName
-  /** Polls every so many ms besides; off by default. */
+  /** In ms; off by default. */
   readonly refresh?: number
 }
 
@@ -19,28 +20,23 @@ export type NavBadge = NavCount | { count: () => Promise<number>; refresh?: numb
 
 export type NavItem = {
   id: string
-  /** Shown with `resolveText(item.label, locale)`; `navItem` gives the resource's name in the locale. */
   label: Text
   to: string
   icon?: unknown
-  /** `NavMatch.prefix` by default: `/customers/7` keeps Customers current. */
+  /** `NavMatch.prefix` by default. */
   match?: NavMatch | ((pathname: string) => boolean)
   children?: readonly NavItem[]
   badge?: NavBadge
-  /** Without permission the item doesn't show. A string asks the session's `can`. */
+  /** Without permission the item doesn't show; a string asks the session's `can`. */
   can?: ResourceAction | string | (() => boolean | Refusal)
   shortcut?: string
   keywords?: readonly string[]
   mobile?: boolean | { order: number }
   placements?: readonly string[]
-  crumb?: (params: Record<string, string>) => string | Promise<string>
   resource?: AnyResource
 }
 
-/**
- * A section of the sidebar. A `collapsible` one folds under its label; whether it's folded is kept in `preferences`,
- * and it opens by itself when the current page is in it.
- */
+/** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
 export type NavGroup = { group: string; label?: Text; collapsible?: boolean; items: readonly NavItem[] }
 
 export type TrailEntry = {
@@ -55,19 +51,17 @@ export type TrailEntry = {
 export type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
 
 export type NavOptions<Route = unknown> = {
-  /**
-   * Where the app's paths live. Leave it out in a definition shared with server code (Next.js), where the router only
-   * exists in a client component, and bind one there with `nav.withRouter(router)` or `useRoutedNav(nav)`.
-   */
+  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
   router?: RouterAdapter
   items: readonly (NavGroup | NavItem)[]
   session?: Session
   preferences?: PreferencesStore
   title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
-  /** Builds `nav.routes()`: `tanstackRoutes({ parent: () => rootRoute })` from the `resource-routes` item. */
   routes?: NavRouteBuilder<Route>
-  /** How many recent pages to keep. Default 5. */
+  /** Default 5. */
   recents?: number
+  /** `nav.shortcuts()` puts the pages' own before them. */
+  shortcuts?: Shortcuts | readonly ShortcutDef[]
 }
 
 export type NavSnapshot = {
@@ -86,10 +80,7 @@ export type Nav<Route = unknown> = {
   visibleItems(): readonly NavItem[]
   find(id: string): NavItem | undefined
   check(item: NavItem): Allowed
-  /**
-   * Whether the session may open a path: a resource's screen asks for its use (`list`, `create`, `get`, `update`),
-   * any other page for its item's `can`. The nav's session by default; a route guard passes the `DataLayer`'s.
-   */
+  /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
   checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
   checkNavigate(id: string): Allowed
   navigate(id: string, options?: { replace?: boolean }): void
@@ -105,11 +96,15 @@ export type Nav<Route = unknown> = {
   unpin(id: string): Allowed
   isCollapsed(group: string): boolean
   setCollapsed(group: string, collapsed: boolean): void
-  /** The group an item is in, nested items included. */
   groupOf(id: string): NavGroup | undefined
   attach(): () => void
-  /** The same manifest over another router, with its own favorites and recents. */
+  /** With its own favorites and recents. */
   withRouter(router: RouterAdapter): Nav<Route>
+  /**
+   * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
+   * the manifest's own, run under this nav's router.
+   */
+  shortcuts(): Shortcuts
 }
 
 const screenUses = {
@@ -119,7 +114,6 @@ const screenUses = {
   [ResourceScreen.edit]: ResourceAction.update,
 } as const satisfies Record<ResourceScreen, ResourceAction>
 
-/** The use a resource's screen needs: its list `list`, `new` `create`, a record `get` and its edit `update`. */
 export function screenUse(screen: ResourceScreen): ResourceAction {
   return screenUses[screen]
 }
@@ -184,6 +178,8 @@ function checkWith(item: NavItem, asking: Session | undefined, notAllowed = ""):
     return item.resource.check(ResourceAction.list, undefined, asking, notAllowed)
   return toAllowed(asking?.can(can), notAllowed)
 }
+
+const goToGroup: Text = (t, locale) => (locale === undefined ? "" : t("goTo"))
 
 const readIds = (value: unknown) => (Array.isArray(value) ? value.filter(isString) : [])
 
@@ -421,6 +417,30 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       }
     },
     withRouter: (next) => defineNav({ ...options, router: next }),
+    shortcuts() {
+      const pages: ShortcutDef[] = flatten(visible(groups().flatMap((group) => group.items))).flatMap((item) =>
+        item.shortcut === undefined
+          ? []
+          : [
+              {
+                id: item.id,
+                keys: item.shortcut,
+                label: item.label,
+                group: goToGroup,
+                palette: false,
+                when: () => checkNavigate(item.id),
+                run: () => nav.navigate(item.id),
+              },
+            ],
+      )
+      const own = options.shortcuts ?? []
+      const entries = [...pages, ...entriesOf(own)].map((entry) => ({
+        ...entry,
+        run: (context: Parameters<ShortcutDef["run"]>[0]) =>
+          entry.run({ ...context, router: context.router ?? router }),
+      }))
+      return shortcutsOf(entries)
+    },
   }
   return nav
 }

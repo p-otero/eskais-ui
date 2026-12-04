@@ -1,0 +1,219 @@
+# Languages and formatting
+
+No screen carries text in a given language. Every visible string comes from a catalog, and the `DataLayer` takes it as `locale` (and throws without one). The package ships `@eskais/app-sdk/locales/en.json` and `es.json`, ICU MessageFormat catalogs of every generic text (buttons, empty states, errors, schema issues). Your catalog goes over it, key by key.
+
+## Your catalog
+
+A resource's key and field names are its message keys, under `resources.<key>`:
+
+| Key                          | Names                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `one`, `other`, `gender`     | the resource ("Customer", "Customers"), and the gender messages agree with            |
+| `create`                     | the New button, when "New {one}" doesn't fit                                          |
+| `fields.<field>`             | a column, field and filter                                                            |
+| `descriptions.<field>`       | a field's help                                                                        |
+| `values.<field>.<value>`     | an enum value in pills, badges, radios and filters                                    |
+| `actions.<id>`               | the action `<key>.<id>` (`orders.markPaid` reads `resources.orders.actions.markPaid`) |
+| `tabs.<id>`, `sections.<id>` | the record page's own tabs and sections                                               |
+
+Everything else is a key of yours, used with `msg("key", values)` wherever a `define…` takes a text: labels, confirmations, toasts, refusal reasons, nav groups, scopes and presets.
+
+```ts
+// admin/messages.ts
+export const enMessages = {
+  resources: {
+    customers: {
+      one: "Customer",
+      other: "Customers",
+      fields: { name: "Name", email: "Email", country: "Country", taxId: "Tax ID", status: "Status" },
+      values: { status: { active: "Active", blocked: "Blocked" } },
+      actions: { block: "Block" },
+    },
+    orders: {
+      one: "Order",
+      other: "Orders",
+      fields: { number: "Number", customer: "Customer", total: "Total", status: "Status", placedAt: "Placed" },
+      values: { status: { pending: "Pending", paid: "Paid", shipped: "Shipped", cancelled: "Cancelled" } },
+      actions: { markPaid: "Mark paid", cancel: "Cancel order" },
+    },
+    countries: { one: "Country", other: "Countries" },
+  },
+  nav: {
+    operations: "Operations",
+    reference: "Reference",
+    system: "System",
+    dashboard: "Dashboard",
+    settings: "Settings",
+  },
+  customers: {
+    blockFirst: "Block the customer before deleting it.",
+    alreadyBlocked: "This customer is already blocked.",
+    blockTitle: "Block {count, plural, one {this customer} other {# customers}}?",
+    blockDescription: "They can't place orders until unblocked.",
+    blocked: "{count, plural, one {Customer blocked} other {# customers blocked}}",
+  },
+  orders: {
+    onlyPending: "Only pending orders can be marked paid.",
+    markedPaid: "{count, plural, one {Order marked paid} other {# orders marked paid}}",
+    alreadyShipped: "A shipped order can't be cancelled.",
+    cancelTitle: "Cancel {count, plural, one {this order} other {# orders}}?",
+  },
+  permissions: {
+    readOnly: "Your role can only read.",
+    adminOnly: "Only an admin can do this.",
+    overLimit: "Orders over {limit, number} need an admin.",
+  },
+}
+```
+
+```ts
+// admin/locale.ts
+import en from "@eskais/app-sdk/locales/en.json"
+import es from "@eskais/app-sdk/locales/es.json"
+import { defineLocale } from "@eskais/app-sdk"
+
+import { enMessages } from "./messages"
+
+export const locale = defineLocale("en", { base: en, messages: enMessages, timeZone: "Europe/Madrid" })
+
+export const spanish = defineLocale("es", {
+  base: es,
+  messages: { resources: { customers: { one: "Cliente", other: "Clientes", gender: "m" } } },
+  timeZone: "Europe/Madrid",
+})
+```
+
+- Every message is checked when the locale is made: an invalid ICU message throws a `SyntaxError` that says where.
+- A key no catalog has shows as the key itself, so a missing text is visible, not blank.
+- `defineLocale.strict(code, { resources, messages, base })` requires, by type, every generic key and each resource's name, fields and enum values. Use it once the app's catalog is complete.
+- Keep catalogs as JSON files in the app (`messages/en.json`) if your translators work in JSON. `defineLocale` takes the parsed object.
+
+## Texts in definitions
+
+A `Text` is a string, `msg("key", values)`, or `(t, locale) => string`. It is worded at render in the `DataLayer`'s language. Write `msg()`, never a literal sentence:
+
+```ts
+// admin/remind.ts
+import { defineAction, msg } from "@eskais/app-sdk"
+
+import { orders } from "./resources"
+import { OrderStatus, type Order } from "./schemas"
+
+export const remindOrder = defineAction<Order>({
+  id: "orders.remind",
+  resource: orders,
+  label: msg("orders.remind"),
+  can: (row) => row?.status === OrderStatus.pending || { allowed: false, reason: msg("orders.onlyPendingReminder") },
+  run: async (target, _input, { signal }) => {
+    await fetch("/api/orders/remind", { method: "POST", body: JSON.stringify(target), signal })
+  },
+  success: msg("orders.reminded"),
+})
+```
+
+`resolveText(text, locale)` and `refusalIn(answer, locale)` word a `Text` or a refusal yourself. For your own components, a small hook over the `DataLayer`'s locale reads like any `t`. The other references use this one:
+
+```ts
+// admin/use-text.ts
+"use client"
+
+import { msg, resolveText, type MessageValues } from "@eskais/app-sdk"
+import { useDataLayer } from "@eskais/app-sdk/react"
+
+export function useText() {
+  const { i18n } = useDataLayer()
+  return (key: string, values?: MessageValues) => resolveText(msg(key, values), i18n)
+}
+```
+
+With next-intl or i18next, use their own `t` for your texts instead, and keep `resources.*` in the `eskais` namespace.
+
+## Your app's i18n library
+
+The adapters are structural and depend on no library.
+
+| Library                  | Adapter                                                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| next-intl                | `fromNextIntl(t, { locale, timeZone })`, with `t = useTranslations("eskais")` or `await getTranslations("eskais")` |
+| i18next with i18next-icu | `fromI18next(i18n, { namespace: "eskais" })`                                                                       |
+| FormatJS (react-intl)    | `fromIntl(intl, { prefix: "eskais" })`; `flattenCatalog(en, "eskais")` flattens the shipped catalog                |
+
+With next-intl, merge the shipped catalog under an `eskais` namespace in `i18n/request.ts` (`{ eskais: { ...en, ...yours }, app: … }`), then adapt `t` where the `DataLayer` renders:
+
+```tsx
+// admin/intl-providers.tsx
+"use client"
+
+import { fromNextIntl } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { useLocale, useTimeZone, useTranslations } from "next-intl"
+import { useMemo, type ReactNode } from "react"
+
+export function IntlProviders({ children }: { children: ReactNode }) {
+  const t = useTranslations("eskais")
+  const code = useLocale()
+  const timeZone = useTimeZone()
+  const locale = useMemo(
+    () => fromNextIntl(t, { locale: code, ...(timeZone === undefined ? {} : { timeZone }) }),
+    [t, code, timeZone],
+  )
+  return <DataLayer locale={locale}>{children}</DataLayer>
+}
+```
+
+`locale` is required for next-intl. Without it, `Intl` formats in the process's language and the server and browser disagree.
+
+## Time zone
+
+`defineLocale(code, { timeZone })`, the adapters' `timeZone` or `DataLayer timeZone` set the IANA zone dates show in. Without one it's `UTC`, never the runtime's zone, which differs between server and browser.
+
+## Formatting
+
+`useFormat()` formats dates, relative times, numbers, currencies, percents, file sizes and lists in the `DataLayer`'s language and time zone. It prints the same on the server and in the browser. Never call `toLocaleString()` or `new Intl.DateTimeFormat()` in render.
+
+```tsx
+// admin/order-summary.tsx
+"use client"
+
+import { DateLength } from "@eskais/app-sdk"
+import { useFormat } from "@eskais/app-sdk/react"
+
+import type { Order } from "./schemas"
+
+export function OrderSummary({ order }: { order: Order }) {
+  const fmt = useFormat({ currency: "EUR" })
+  return (
+    <p className="text-body-sm text-muted-foreground">
+      {fmt.currency(order.total)} · {fmt.relative(order.placedAt)} · {fmt.date(order.placedAt, DateLength.long)}
+    </p>
+  )
+}
+```
+
+- `relative` prints the date until the page has hydrated, so both renders agree. After that it re-renders once a minute on the shared clock.
+- `currency(value)` without a code, and without `currency` in the options, throws.
+- `format(locale, options)` is the same formatter without React, on the server.
+
+## Links inside a sentence
+
+A message with tags keeps the link inside each language's sentence, instead of concatenating fragments:
+
+```tsx
+// admin/terms-note.tsx
+"use client"
+
+import { msg, resolveText } from "@eskais/app-sdk"
+import { RichText, useDataLayer } from "@eskais/app-sdk/react"
+
+export function TermsNote() {
+  const { i18n } = useDataLayer()
+  return (
+    <RichText
+      text={resolveText(msg("legal.readTerms"), i18n)}
+      tags={{ link: <a href="/legal/terms" className="text-link underline" /> }}
+    />
+  )
+}
+```
+
+The message reads `"Read the <link>terms of service</link>."`. Only the tags named in `tags` become elements, so a value can't add markup.

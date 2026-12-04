@@ -23,10 +23,6 @@ import { isRecord } from "@/lib/narrow"
 
 const { Root: QuickCreateRoot } = createParts(resourceQuickCreate, { root: "span" })
 
-/**
- * Opens a quick-create form for a resource with some values filled in; `onSaved` gets the new row, and the promise
- * settles once the form closes. `ResourceForm` provides one, so a combobox inside it creates in a form.
- */
 type QuickCreateOpener = <T, Id, F>(request: QuickCreateRequest<T, Id, F>) => Promise<void>
 
 type QuickCreateRequest<T, Id, F> = {
@@ -158,9 +154,8 @@ function useQuickCreate<T, Id, F>(
 }
 
 /**
- * A `ServerCombobox` over a resource: searched on the server as you type, each option its `title`. What's chosen
- * shows by name even when it isn't in the loaded page, read with `getMany` (or `get`). With `create`, what's typed
- * and matches nothing can be created and chosen.
+ * A `ServerCombobox` over a resource, searched on the server. What's chosen shows by its `title` even when it isn't
+ * in the loaded page, read with `getMany` (or `get`).
  */
 function ResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>) {
   const { filter, placeholder, disabled, labels: own } = props

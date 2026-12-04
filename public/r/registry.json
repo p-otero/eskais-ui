@@ -11797,6 +11797,65 @@
       ]
     },
     {
+      "name": "eskais-app-sdk-skill",
+      "type": "registry:file",
+      "title": "App SDK skill",
+      "description": "Agent skill for @eskais/app-sdk: when a task is screens over data (an admin or back office, CRUD, tables with filters, role permissions, imports and exports, uploads, wizards, settings, jobs, live data, the idle timeout, a Next.js App Router dashboard), declare resources, actions, navigation and permissions once and render them with the resource-* and nav-* blocks. Lands in .agents/skills/eskais-app-sdk; every App SDK block installs it.",
+      "docs": "Every App SDK block (`resource-*`, `nav-*`) lists this item, so adding one installs the skill too; add it alone with `npx shadcn@latest add @eskais/eskais-app-sdk-skill`. The same files ship in the npm package: `cp -r node_modules/@eskais/app-sdk/skills/eskais-app-sdk .agents/skills/` copies the version you installed. Codex and Cursor read `.agents/skills` as it is. Claude Code reads `.claude/skills` instead: link the folder with `mkdir -p .claude/skills && ln -s ../../.agents/skills/eskais-app-sdk .claude/skills/eskais-app-sdk`, or on Windows, in PowerShell, `New-Item -ItemType Junction -Path .claude\\skills\\eskais-app-sdk -Target .agents\\skills\\eskais-app-sdk`. It builds on the `eskais-ui` skill (`@eskais/eskais-ui-skill`).",
+      "files": [
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/SKILL.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/SKILL.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/actions-and-errors.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/actions-and-errors.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/async-and-live.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/async-and-live.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/data-and-services.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/data-and-services.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/files.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/files.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/forms-flows-drafts.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/forms-flows-drafts.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/i18n-and-formatting.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/i18n-and-formatting.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/nextjs.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/nextjs.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/permissions-and-nav.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/permissions-and-nav.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/session-and-app-state.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/session-and-app-state.md"
+        }
+      ]
+    },
+    {
       "name": "eskais-ui-skill",
       "type": "registry:file",
       "title": "Eskais UI skill",
@@ -11958,7 +12017,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -11977,7 +12036,8 @@
         "@eskais/link",
         "@eskais/shortcuts",
         "@eskais/hover-card",
-        "@eskais/select"
+        "@eskais/select",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12019,13 +12079,14 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/resource-kit",
         "@eskais/server-combobox",
-        "@eskais/form"
+        "@eskais/form",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12039,11 +12100,11 @@
       "type": "registry:ui",
       "title": "Resource Form",
       "description": "Create or edit an App SDK resource's record inline, in a dialog or in a drawer: fields from the resource and its schema (text, email, number, select, radio, switch, date, tags, a ResourceCombobox for references), validation with the schema, the server's field errors on their fields, a draft that warns before changes are lost and can come back, and a toast with Undo after an edit.",
-      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are rows edited in a table and saved with the record (each row checked with its schema), and an embedded subdocument its fields. A combobox whose resource the session can't read is off.",
+      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`, or with the field's `upload`, a `ResourceUpload` that sends it and keeps the stored reference). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are rows edited in a table and saved with the record (each row checked with its schema), and an embedded subdocument its fields. A combobox whose resource the session can't read is off. A save over a newer version (the resource's `concurrency`) opens `ResourceConflictDialog`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12051,6 +12112,7 @@
       "registryDependencies": [
         "@eskais/resource-kit",
         "@eskais/resource-combobox",
+        "@eskais/resource-conflict",
         "@eskais/form",
         "@eskais/form-dialog",
         "@eskais/field",
@@ -12074,7 +12136,9 @@
         "@eskais/color-picker",
         "@eskais/file-input",
         "@eskais/token-input",
-        "@eskais/table"
+        "@eskais/table",
+        "@eskais/resource-upload",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12087,6 +12151,10 @@
         },
         {
           "path": "registry/ui/resource-form-children.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-form-values.ts",
           "type": "registry:ui"
         },
         {
@@ -12104,15 +12172,108 @@
       ]
     },
     {
+      "name": "resource-conflict",
+      "type": "registry:ui",
+      "title": "Resource Conflict",
+      "description": "The dialog that settles an App SDK edit someone else saved first: each field that differs with yours, theirs and the original, and keep mine, take theirs, or a merge chosen field by field. Agents choose and settle it, refused with why.",
+      "docs": "`ResourceForm` opens it when a save rejects with an `EditConflict` (a resource with `concurrency: { version }`, or a versioned service). On its own: `<ResourceConflictDialog resource={products} id={7} conflict={error} onResolved={(row, saved) => …} onDismiss={…} />`. A field only the other side changed starts on theirs, one you changed on yours. Agents use the conflict's group: `choose(field, \"mine\" | \"theirs\")`, `keepMine()`, `takeTheirs()` and `merge()`; `choose` refuses a field that doesn't differ (`choose isn't available: no field named \"color\" differs.`), and every action refuses while it saves.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.3.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/narrow",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/dialog",
+        "@eskais/label",
+        "@eskais/radio-group",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-conflict-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-conflict.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-consent",
+      "type": "registry:ui",
+      "title": "Resource Consent",
+      "description": "A versioned legal acceptance in an Eskais UI Form: a checkbox whose label links the document inside the catalog's sentence, submitting { document, version, acceptedAt } and refusing to submit when a required one is unchecked.",
+      "docs": "`const terms = defineConsent({ document: \"terms\", version: \"2026-11\", href: \"/legal/terms\" })` from `@eskais/app-sdk`, then `<ConsentField consent={terms} />` inside a `Form` whose schema is `withConsents(schema, [terms])` (a `defineFlow` step's `consents` do it, and `ResourceFlow` renders them). The label is the catalog's `consent.accept` with the document's name inside `<link>…</link>`, so each language places the link itself; the name is `title`, or `consents.<document>` in the locale. Unchecked and required, the field shows `consent.required` and the form doesn't submit; checked, it submits `{ document, version, acceptedAt }`. `showVersion` adds the version under the label; the checkbox carries `data-consent` and `data-consent-version`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.3.0"
+      ],
+      "registryDependencies": [
+        "@eskais/form",
+        "@eskais/checkbox",
+        "@eskais/link",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-consent.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-flow",
+      "type": "registry:ui",
+      "title": "Resource Flow",
+      "description": "An App SDK defineFlow wizard: a progress list, one step's fields at a time, Next checking only that step (fields, consents and an async guard whose refusal shows), Back keeping every value, steps skipped by the values, progress that resumes after a reload, a guard before leaving, and agent actions that refuse with the step's reason.",
+      "docs": "`<ResourceFlow flow={signup} label=\"New customer\" steps={{ details: <>{nameField}{emailField}</>, billing: taxIdField }} completed={done} />` renders `defineFlow`'s steps with `FormField`s, adding each step's `consents` as `ConsentField`s. Next validates the step with `flow.stepSchema(step)` and runs its `guard`; a refusal shows in `FormRootError`. The last step's button finishes through `onComplete`. With `persist: DraftPersist.local` a reload resumes where the person was, with a notice and Start over; leaving a flow that has begun asks with the `DataLayer`'s confirm (render `NavDialogs`, which `NavShell` does). `progressKey` keeps one user's progress apart. Agents call `next`, `back`, `goTo` (a step id) and `complete` on its group; a move that can't happen fails with why (`next was refused: This email is already registered.`).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.3.0"
+      ],
+      "registryDependencies": [
+        "@eskais/narrow",
+        "@eskais/utils",
+        "@eskais/action-refusal",
+        "@eskais/form",
+        "@eskais/alert",
+        "@eskais/button",
+        "@eskais/step-dialog",
+        "@eskais/resource-consent",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-flow-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-resource-flow.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-flow.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-actions",
       "type": "registry:ui",
       "title": "Resource Actions",
       "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or a FormDialog for its input, off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
-      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />`. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
+      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0"
       ],
@@ -12123,11 +12284,16 @@
         "@eskais/confirm-dialog",
         "@eskais/form-dialog",
         "@eskais/toast",
-        "@eskais/narrow"
+        "@eskais/narrow",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
           "path": "registry/ui/resource-actions.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-target.ts",
           "type": "registry:ui"
         }
       ]
@@ -12137,11 +12303,11 @@
       "type": "registry:ui",
       "title": "Resource Table",
       "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
-      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`.",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12162,7 +12328,8 @@
         "@eskais/toast",
         "@eskais/relative-time",
         "@eskais/narrow",
-        "@eskais/page-source"
+        "@eskais/page-source",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12196,14 +12363,15 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/resource-kit",
         "@eskais/server-list",
         "@eskais/list-item",
-        "@eskais/relative-time"
+        "@eskais/relative-time",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12221,7 +12389,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12240,7 +12408,8 @@
         "@eskais/relative-time",
         "@eskais/resource-table",
         "@eskais/resource-form",
-        "@eskais/table"
+        "@eskais/table",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12261,12 +12430,12 @@
       "name": "resource-import",
       "type": "registry:ui",
       "title": "Resource Import",
-      "description": "Import a CSV file into an App SDK resource: choose the file, pair its columns with fields (by name, label and aliases), preview every row checked with the resource's schema with its errors and a CSV of the invalid ones, then create (or upsert) the valid rows in batches with progress, Stop and a summary. Agents import rows through a group of their own.",
+      "description": "Import a CSV or Excel (.xlsx) file into an App SDK resource: choose the file (and a workbook's sheet), pair its columns with fields (by name, label and aliases), preview every row checked with the resource's schema with its errors and a CSV of the invalid ones, then create (or upsert) the valid rows in batches with progress, Stop and a summary. Agents import rows through a group of their own.",
       "docs": "`const customerImport = defineImport(customers, { match: { \"E-mail\": \"email\" }, mode: ImportMode.upsert, key: \"email\" })`, then `<ResourceImport importer={customerImport} />` or `<ResourcePage importer={customerImport} />`. The button is off with the reason when the session can't `ResourceAction.import`. Agents use \"Customers import\": `import({ rows })`, which fails with how many rows are invalid and the first three (`import isn't valid: 2 rows aren't valid: row 1 (email: …)`). `closeButton={false}`, `maximizable={false}` and `dialogLabels` change the dialog's close and maximize buttons, which a `DialogLabelsProvider` names too.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12281,7 +12450,8 @@
         "@eskais/table",
         "@eskais/toast",
         "@eskais/narrow",
-        "@eskais/form"
+        "@eskais/form",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12295,15 +12465,47 @@
       ]
     },
     {
+      "name": "resource-upload",
+      "type": "registry:ui",
+      "title": "Resource Upload",
+      "description": "A file field that sends each file as it's chosen, through an App SDK defineUpload: the drop zone and picker, each file's progress with Cancel, Retry and Remove, the stored files, and why a file was left out, in the DataLayer's language. The value is the stored reference, never the bytes. Agents cancel, retry and remove files through a group of their own.",
+      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.3.0",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/action-refusal",
+        "@eskais/attachments",
+        "@eskais/button",
+        "@eskais/file-input",
+        "@eskais/progress",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-upload-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-upload.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-page",
       "type": "registry:block",
       "title": "Resource Page",
       "description": "An App SDK resource's whole screen: a header with New, scopes as tabs with counts, the ResourceTable (ResourceList on narrow screens), and create, edit and the record's page as a dialog, a drawer or pages of their own; with a router in the DataLayer it resolves /x/new, /x/:id and /x/:id/edit itself.",
-      "docs": "`<ResourcePage resource={customers} />`. `form={ResourceFormMode.drawer}` or `ResourceFormMode.page`, `detail={false}` to edit on open, `baseFilter`, `scopes={[{ id, label, filter, count: true }]}`, `rowActions`, `bulkActions`, `headerActions`, `exporter={false}`, `title`, `description`, `eyebrow`. Dialog and drawer modes keep the URL; page mode goes to `/customers/new` and `/customers/7/edit`. `importer={defineImport(customers)}` adds Import CSV to the header. A resource's `shortcuts.create` (`\"n\"`) presses New.",
+      "docs": "`<ResourcePage resource={customers} />`. `form={ResourceFormMode.drawer}` or `ResourceFormMode.page`, `detail={false}` to edit on open, `baseFilter`, `scopes={[{ id, label, filter, count: true }]}`, `rowActions`, `bulkActions`, `headerActions`, `exporter={false}` (or `{ formats: [FileFormat.csv, FileFormat.xlsx] }`), `title`, `description`, `eyebrow`. Dialog and drawer modes keep the URL; page mode goes to `/customers/new` and `/customers/7/edit`. `importer={defineImport(customers)}` adds Import (CSV and .xlsx) to the header. A resource's `shortcuts.create` (`\"n\"`) presses New.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12317,7 +12519,8 @@
         "@eskais/page-header",
         "@eskais/tabs",
         "@eskais/badge",
-        "@eskais/button"
+        "@eskais/button",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12335,7 +12538,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1",
         "@tanstack/react-router@1.170.46"
       ],
@@ -12345,7 +12548,8 @@
         "@eskais/resource-form",
         "@eskais/page-layout",
         "@eskais/page-header",
-        "@eskais/narrow"
+        "@eskais/narrow",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12358,17 +12562,18 @@
       "name": "nav-command",
       "type": "registry:ui",
       "title": "Nav Command",
-      "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page and the global actions (one that confirms or takes input opens its dialog); NavCommandGroups puts the same groups in Shell's palette.",
-      "docs": "`<NavCommand nav={nav} actions={[newCustomer]} trigger=\"Search\" shortcut=\"mod+k\" />`. `NavShell` uses `NavCommandGroups` in the Shell's palette instead. It registers the pages' and actions' shortcuts and shows them beside each entry; pass `shortcuts={false}` beside a `NavShell`, which does it already. `closeButton={false}`, `maximizable` and `dialogLabels` change the palette's close and maximize buttons, which a `DialogLabelsProvider` names too.",
+      "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page, the global actions (one that confirms or takes input opens its dialog) and the defineShortcuts commands by group; NavCommandGroups puts the same groups in Shell's palette.",
+      "docs": "`<NavCommand nav={nav} actions={[newCustomer]} trigger=\"Search\" shortcut=\"mod+k\" />`. `NavShell` uses `NavCommandGroups` in the Shell's palette instead. It registers `nav.shortcuts()` (each page's `shortcut`, then `defineNav({ shortcuts: defineShortcuts([...]) })`) and the actions' shortcuts, lists them in `ShortcutsDialog` under their `group` and shows them beside each entry; a shortcut whose `when` refuses lets the key through and leaves the palette. Pass `shortcuts={false}` beside a `NavShell`, which does it already. `closeButton={false}`, `maximizable` and `dialogLabels` change the palette's close and maximize buttons, which a `DialogLabelsProvider` names too.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/command",
-        "@eskais/resource-actions"
+        "@eskais/resource-actions",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12386,17 +12591,109 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0"
+        "@eskais/app-sdk@0.3.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
         "@eskais/button",
         "@eskais/dialog",
-        "@eskais/input"
+        "@eskais/input",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
           "path": "registry/ui/nav-dialogs.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-jobs",
+      "type": "registry:ui",
+      "title": "Nav Jobs",
+      "description": "The runs of App SDK server jobs (defineJob: an export, a bulk recompute, a report) in a popover from an icon button: progress bars, Cancel, Download and Dismiss, a toast when one ends, and runs a reload left picked up again. Agents cancel or dismiss a run by its label through a group of their own.",
+      "docs": "`const exportOrders = defineJob({ id: \"orders.export\", start, status, cancel })` from `@eskais/app-sdk`, then `<NavJobs jobs={jobs} />` with `jobs` a module constant (`[exportOrders]`), in `NavShell`'s `actions`. Start a run from an action (`run: (_target, input, context) => exportOrders.start(input, context)`) or `useJob(exportOrders).start(input)`. Labels come from the job's `label` or the catalog's `jobs.<id>`; the texts from `work`. Agents use \"Background jobs\": `cancel(\"Export orders\")` fails with why when the job has no `cancel` or the run ended, and `dismiss` with why while it runs. `notify={false}` drops the toasts.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.3.0",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/tone",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/link",
+        "@eskais/popover",
+        "@eskais/progress",
+        "@eskais/toast",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-jobs-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-jobs.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-idle-timeout",
+      "type": "registry:ui",
+      "title": "Nav Idle Timeout",
+      "description": "Signs the person out after a time without activity in any of the app's tabs, with a warning dialog and its countdown (\"You'll be signed out in 0:42\", Stay signed in, Sign out) in the DataLayer's language; named holds keep it from ending during an upload or an export.",
+      "docs": "`<NavIdleTimeout after={15 * 60_000} warnFor={60_000} onIdle={() => authClient.signOut()} />` once under the `DataLayer`. Activity in any tab counts in all of them (`crossTab`), and one tab running out signs every tab out. `useIdleHold(\"upload\", uploading)` or `sessionHolds.hold(\"export\")` holds the session meanwhile. Before `onIdle`, `onSessionEnd` listeners run, so drafts flush. Sign out carries `data-agent-confirm`; Stay signed in doesn't.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.3.0"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/button",
+        "@eskais/dialog",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-idle-timeout.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-settings",
+      "type": "registry:ui",
+      "title": "Nav Settings",
+      "description": "A settings screen drawn from an App SDK defineSettings schema with the resource form's fields: the catalog words each field and value, saving shows at once and rolls back with the error if the store fails, and agents read and set the values through it.",
+      "docs": "`<NavSettings settings={preferences} />` on a page the nav reaches with `settingsItem(preferences, { to: \"/settings\" })`. Labels come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`). App-wide settings (`scope: SettingsScope.app`) the session may not change show read-only with why. Agents use the settings' group: `values()` and `set({ pageSize: 50 })`, which fails with the schema's or the permission's reason. Restore defaults carries `data-agent-confirm`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.3.0"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/alert",
+        "@eskais/button",
+        "@eskais/form",
+        "@eskais/toast",
+        "@eskais/action-refusal",
+        "@eskais/resource-kit",
+        "@eskais/resource-form",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-settings-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-settings.tsx",
           "type": "registry:ui"
         }
       ]
@@ -12410,7 +12707,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12418,7 +12715,8 @@
         "@eskais/nav-command",
         "@eskais/resource-kit",
         "@eskais/action-refusal",
-        "@eskais/nav-dialogs"
+        "@eskais/nav-dialogs",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12440,11 +12738,12 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
-        "@eskais/breadcrumb"
+        "@eskais/breadcrumb",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12458,16 +12757,17 @@
       "type": "registry:ui",
       "title": "Nav Screen",
       "description": "The screen of the current path from an App SDK navigation manifest: a resource's list, new, record or edit page, for one catch-all route (Next.js App Router, history or hash).",
-      "docs": "`<NavScreen nav={nav} />` inside a `DataLayer` with a router. It renders the resource's `ResourcePage` with page forms, or its `routes.detail` on a record's path; `fallback` shows on a path no resource has. In Next.js, render it from a `\"use client\"` file that `navPage` from `@eskais/app-sdk/next/server` renders.",
+      "docs": "`<NavScreen nav={nav} />` inside a `DataLayer` with a router. It renders the resource's `ResourcePage` with page forms, or its `routes.detail` on a record's path; `fallback` shows on a path no resource has. In Next.js, render it from a `\"use client\"` file that `navPage` from `@eskais/app-sdk/next/server` renders. `lists={{ customers: <ResourcePage resource={customers} importer={customerImport} /> }}` draws a list screen of your own by the resource's key without the resource's module importing it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.2.0",
+        "@eskais/app-sdk@0.3.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/resource-page",
-        "@eskais/empty"
+        "@eskais/empty",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {

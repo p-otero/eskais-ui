@@ -1,4 +1,12 @@
-import { JsonFormat, JsonType, PagePositionKind, ServiceErrorKind, TargetKind, TotalKind } from "../core/constants.ts"
+import {
+  ErrorReason,
+  JsonFormat,
+  JsonType,
+  PagePositionKind,
+  ServiceErrorKind,
+  TargetKind,
+  TotalKind,
+} from "../core/constants.ts"
 import type { CallContext, Page, Query, ResourceService, Target, Version } from "../core/contracts.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isNumber, isRecord } from "../core/guards.ts"
@@ -19,22 +27,26 @@ import {
 type IdOf<T> = T extends { id: infer Id } ? Id : string
 
 export type MemoryServiceOptions<T> = {
-  /** The same seed gives the same rows. Default 1. */
+  /** Default 1. */
   seed?: number
-  /** How many rows to generate. Default 50. */
+  /** Default 50. */
   count?: number
   rows?: readonly T[]
   generate?: Partial<Record<string, (rng: Rng, index: number) => unknown>>
-  /** A delay per call, in ms, or a range: to see the loading states. */
+  /** In ms, or a range to pick from. */
   latency?: number | readonly [min: number, max: number]
-  /** The share of calls that fail with a retryable server error: to see the error states. */
+  /** From 0 to 1: the share of calls that fail with a retryable server error. */
   failRate?: number
+  /**
+   * `versionOf` reads a version from the copy it's given, made from the record's content as it was read, so a write
+   * from a copy read before someone else's save is an `ErrorReason.editConflict`.
+   */
   versioned?: boolean
   softDelete?: boolean
-  /** Adds what a server would join on read, like `country` from `countryId`. Never stored. */
+  /** Runs on every read; what it adds is never stored. */
   expand?: (row: T) => T
   introspect?: Introspect
-  /** The time generated dates count back from. A fixed date by default, so fixtures don't drift. */
+  /** A fixed date by default. */
   now?: Date
 }
 
@@ -163,6 +175,23 @@ function idKey(id: unknown) {
   return String(id)
 }
 
+function sortedJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(sortedJson).join(",")}]`
+  if (isRecord(value))
+    return `{${Object.keys(value)
+      .toSorted()
+      .map((key) => `${JSON.stringify(key)}:${sortedJson(value[key])}`)
+      .join(",")}}`
+  return JSON.stringify(value) ?? "null"
+}
+
+function contentVersion(values: readonly unknown[]): string {
+  const text = sortedJson(values)
+  let hash = 0x81_1c_9d_c5
+  for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01_00_01_93)
+  return (hash >>> 0).toString(36)
+}
+
 function schemaOf<T>(resource: { schema: StandardSchema<unknown, T> } | StandardSchema<unknown, T>) {
   return isStandardSchema(resource) ? resource : resource.schema
 }
@@ -189,7 +218,6 @@ export function memoryService<T, Id = IdOf<T>>(
   }
   let rows = make()
   let deleted = new Set<string>()
-  let versions = new Map<string, number>()
   // Spec: an id is taken before the row is validated, so creates that overlap never share one.
   let issued = 0
   const jitter = createRng((options.seed ?? 1) + 1)
@@ -211,6 +239,26 @@ export function memoryService<T, Id = IdOf<T>>(
   const find = (id: Id) => rows.find((row) => idKey(idOf(row)) === idKey(id))
   const notFound = (id: Id) =>
     new ServiceFailure(serviceError(ServiceErrorKind.notFound, `There is no record ${idKey(id)}.`, { status: 404 }))
+
+  const versionKeys = (row: T) => {
+    if (properties.length > 0) return properties.map((property) => property.key)
+    const stored = find(idOf(row)) ?? row
+    return isRecord(stored) ? Object.keys(stored) : []
+  }
+  const versionOf = (row: T): Version | undefined =>
+    options.versioned === true
+      ? contentVersion(versionKeys(row).map((key) => (isRecord(row) ? row[key] : undefined)))
+      : undefined
+  const stale = (current: T, version: Version | undefined) =>
+    options.versioned === true && version !== undefined && version !== versionOf(expand(current))
+  const changed = (current: T) =>
+    new ServiceFailure(
+      serviceError(ServiceErrorKind.conflict, "The record changed since it was read.", {
+        status: 409,
+        reason: ErrorReason.editConflict,
+        current: expand(current),
+      }),
+    )
 
   async function checked(value: unknown): Promise<T> {
     const result = await validate(schema, value)
@@ -256,7 +304,6 @@ export function memoryService<T, Id = IdOf<T>>(
       rows = make()
       deleted = new Set()
       issued = 0
-      versions = new Map()
     },
     async list(query: Query<Record<string, unknown>>, context) {
       await call(context)
@@ -297,21 +344,13 @@ export function memoryService<T, Id = IdOf<T>>(
       stamp(draft, true)
       const row = await checked(draft)
       rows = [...rows, row]
-      versions.set(idKey(idOf(row)), 1)
       return expand(row)
     },
     async update(id, patch, context) {
       await call(context)
       const current = find(id)
       if (current === undefined || deleted.has(idKey(id))) throw notFound(id)
-      const version = versions.get(idKey(id)) ?? 1
-      if (options.versioned === true && context.version !== undefined && context.version !== version)
-        throw new ServiceFailure(
-          serviceError(ServiceErrorKind.conflict, "The record changed since it was read.", {
-            status: 409,
-            current: expand(current),
-          }),
-        )
+      if (stale(current, context.version)) throw changed(current)
       const draft: Record<string, unknown> = {
         ...(isRecord(current) ? current : {}),
         ...(isRecord(patch) ? patch : {}),
@@ -320,11 +359,13 @@ export function memoryService<T, Id = IdOf<T>>(
       stamp(draft, false)
       const row = await checked(draft)
       rows = rows.map((entry) => (idKey(idOf(entry)) === idKey(id) ? row : entry))
-      versions.set(idKey(id), version + 1)
       return expand(row)
     },
     async remove(target, context) {
       await call(context)
+      const [only] = target.kind === TargetKind.ids && target.ids.length === 1 ? target.ids : []
+      const removed = only === undefined ? undefined : find(only)
+      if (only !== undefined && removed !== undefined && stale(removed, context.version)) throw changed(removed)
       const gone = new Set(targetRows(target).map((row) => idKey(idOf(row))))
       if (options.softDelete === true) for (const id of gone) deleted.add(id)
       else rows = rows.filter((row) => !gone.has(idKey(idOf(row))))
@@ -339,8 +380,7 @@ export function memoryService<T, Id = IdOf<T>>(
               .map((row) => idKey(idOf(row)))
       for (const id of back) deleted.delete(id)
     },
-    versionOf: (row): Version | undefined =>
-      options.versioned === true ? (versions.get(idKey(idOf(row))) ?? 1) : undefined,
+    versionOf,
   }
   return service
 }

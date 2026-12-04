@@ -10,10 +10,7 @@ import { applyNewRows, heldRead, newRowsOf, subscribeNewRows } from "../new-rows
 
 type Identified<T, Id> = { readonly key: string; idOf(row: T): Id; idKey(id: Id): string }
 
-/**
- * A resource's `PageSource` whose reloads don't move the rows on screen: rows that changed update in place, and rows
- * the list didn't show wait for `useNewRows(key).apply()`. The key stays the source's, so the cache is shared.
- */
+/** Rows that changed update in place; rows the list didn't show wait for `useNewRows(key).apply()`. */
 export function useHeldSource<T, Id, F, Source extends PageSourceLike<T, F>>(
   resource: Identified<T, Id>,
   source: Source,

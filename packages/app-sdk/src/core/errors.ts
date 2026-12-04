@@ -1,3 +1,4 @@
+import { retryAtOfResponse } from "../async/retry-after.ts"
 import { ErrorReason, ServiceErrorKind } from "./constants.ts"
 import { isBoolean, isNumber, isRecord, isString, isText } from "./guards.ts"
 
@@ -11,10 +12,12 @@ export type ServiceError = {
   current?: unknown
   status?: number
   cause?: unknown
-  /** Why it failed, when the transport says more than `kind`: `session-expired`, `rate-limited`, `timeout`. */
+  /** Set when the transport says more than `kind`. */
   reason?: ErrorReason
-  /** The backend's own stable code (`card_declined`), which `defineErrors({ codes })` words and classifies. */
+  /** The backend's own code, which `defineErrors({ codes })` words and classifies. */
   code?: string
+  /** When it may run again, as an epoch in ms, from `Retry-After` or a body's `retryAfter`. */
+  retryAt?: number
 }
 
 const kinds = new Set<string>(Object.values(ServiceErrorKind))
@@ -29,10 +32,7 @@ export function isServiceError(value: unknown): value is ServiceError {
   )
 }
 
-/**
- * A `ServiceError` you can throw: services and adapters reject with it, so `toServiceError` gets the same object
- * back, and `status` and `retryable` stay readable by retry rules (`isTransientError` from `server-data`).
- */
+/** `toServiceError` reads its `error` back unchanged. */
 export class ServiceFailure extends Error {
   override name = "ServiceFailure"
   readonly error: ServiceError
@@ -100,7 +100,7 @@ const reasonOfKind: Record<ServiceErrorKind, ErrorReason> = {
   [ServiceErrorKind.aborted]: ErrorReason.aborted,
 }
 
-/** Its `reason`, or the one its status and kind tell: a 401 is `unauthorized`, a 429 `rate-limited`. */
+/** Its `reason`, else the one its status and kind tell (a 401 is `unauthorized`, a 429 `rate-limited`). */
 export function reasonOf(error: ServiceError): ErrorReason {
   if (error.reason !== undefined) return error.reason
   const byStatus = error.status === undefined ? undefined : reasonOfStatus(error.status)
@@ -127,9 +127,8 @@ function fieldEntry(entry: unknown): ServiceFieldError | undefined {
 }
 
 /**
- * Field errors from the shapes servers send: Spring's `errors`/`fieldErrors` (`field`, `defaultMessage`) and
- * constraint violations (`propertyPath`), RFC 9457
- * `invalid-params` or `violations`, JSON:API `errors[].source.pointer`, and `{ fieldErrors: { name: message } }`.
+ * Reads Spring's `errors`/`fieldErrors` and constraint violations, RFC 9457 `invalid-params` or `violations`, JSON:API
+ * `errors[].source.pointer` and `{ fieldErrors: { name: message } }`; `undefined` for any other body.
  */
 export function fieldErrorsOf(body: unknown): ServiceFieldError[] | undefined {
   if (!isRecord(body)) return undefined
@@ -159,8 +158,9 @@ function messageOfBody(body: unknown): string | undefined {
   return text(body.detail) ?? text(body.message) ?? text(body.title) ?? text(body.error)
 }
 
-export function httpServiceError(status: number, body: unknown, statusText?: string): ServiceError {
+export function httpServiceError(status: number, body: unknown, statusText?: string, headers?: Headers): ServiceError {
   const kind = kindOfStatus(status)
+  const retryAt = retryAtOfResponse(headers, body)
   const fields = fieldErrorsOf(body)
   const message = messageOfBody(body) ?? text(statusText) ?? `Request failed with status ${String(status)}`
   const said = isRecord(body) ? body.reason : undefined
@@ -170,6 +170,7 @@ export function httpServiceError(status: number, body: unknown, statusText?: str
     status,
     ...(reason === undefined ? {} : { reason }),
     ...(code === undefined ? {} : { code }),
+    ...(retryAt === undefined ? {} : { retryAt }),
     ...(fields ? { fields } : {}),
     ...(kind === ServiceErrorKind.conflict && isRecord(body) && "current" in body ? { current: body.current } : {}),
     cause: body,
@@ -184,7 +185,7 @@ export async function problemDetailError(response: Response): Promise<ServiceFai
   } catch {
     body = undefined
   }
-  return new ServiceFailure(httpServiceError(response.status, body, response.statusText))
+  return new ServiceFailure(httpServiceError(response.status, body, response.statusText, response.headers))
 }
 
 function isAbort(error: unknown) {
@@ -198,9 +199,8 @@ function isTimeout(error: unknown) {
 }
 
 /**
- * Normalizes anything a service threw: a `ServiceFailure` or `ServiceError` as it is, an abort `aborted`, a timeout
- * and fetch's `TypeError` `network`, an HTTP `status` by status (`kindOfStatus`), anything else `server` with the
- * `unknown` reason.
+ * A `ServiceFailure` or `ServiceError` as it is, an abort as `aborted`, a timeout and fetch's `TypeError` as `network`,
+ * an HTTP `status` by `kindOfStatus`, anything else as `server` with the `unknown` reason.
  */
 export function toServiceError(error: unknown): ServiceError {
   if (error instanceof ServiceFailure) return error.error

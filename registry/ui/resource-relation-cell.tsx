@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { isRecord } from "@/lib/narrow"
 
-/** Where a record's page is, and how to go there without a reload. */
 type RelationLink = (path: string) => { href: string; follow: () => void }
 
 type RelationCellOptions = {

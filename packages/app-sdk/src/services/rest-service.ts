@@ -1,6 +1,7 @@
 import { assumeType } from "../core/assume.ts"
 import {
   CursorDirection,
+  ErrorReason,
   PagePositionKind,
   ServiceErrorKind,
   TargetKind,
@@ -28,14 +29,14 @@ export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
 export type RestServiceOptions<T, F> = {
   fetch?: typeof fetch
   /**
-   * Headers for every call; `session.token()` becomes `Authorization: Bearer …` unless you set it, and a write's
-   * `idempotencyKey` `Idempotency-Key`.
+   * `session.token()` is sent as `Authorization: Bearer …` unless set here, and a write's `idempotencyKey` as
+   * `Idempotency-Key`.
    */
   headers?: (context: CallContext) => Record<string, string> | Promise<Record<string, string>>
   position?: PagePositionKind
-  /** The first page's number: 1 (default) or 0. */
+  /** Default 1. */
   pageBase?: 0 | 1
-  /** Query parameter names; `include` carries the relations to embed (`?include=customer,tags`). */
+  /** `include` carries the relations to embed: `?include=customer,tags`. */
   params?: {
     page?: string
     size?: string
@@ -45,26 +46,28 @@ export type RestServiceOptions<T, F> = {
     before?: string
     include?: string
   }
-  /** Writes `Query.include` as parameters; `?include=a,b` by default, `false` sends nothing. */
+  /** `?include=a,b` by default; `false` sends nothing. */
   includeParams?: false | ((include: readonly string[]) => Record<string, string>)
   filterParams?: (filter: F) => Record<string, unknown>
   sortStyle?: (field: string, direction: SortDirection) => string
   read?: (raw: unknown, response: Response) => Page<T>
-  /** `PATCH` (default) or `PUT` for updates. */
+  /** Default `PATCH`. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
+  /**
+   * Sent back on updates and deletes as `If-Match`, or as `field` in the body. A version a resource's `concurrency`
+   * passes goes as `If-Match` without it. A 412 to a write that sent one is an `ErrorReason.editConflict`. The
+   * version is the row's own `field`, or the `ETag` of the response it came in; a copy of that row (the cache makes
+   * them) has the last `ETag` read for its `id`.
+   */
   version?: { read: VersionRead; send: VersionSend; field?: string }
   total?: TotalKind
   maxPageSize?: number
-  /** Sends bulk removes and restores as `DELETE /x?…` with the filter, not one call per id. */
+  /** `DELETE /x?…` with the filter instead of one call per id. */
   bulkByQuery?: boolean
-  /**
-   * Reads many records in one request, `GET /x?ids=1&ids=2` (`param` renames it), so relations and comboboxes never
-   * read one id at a time; `size` is the most ids per request. `resourceHandler` serves it.
-   */
+  /** `GET /x?ids=1&ids=2`; `size` is the most ids per request. */
   batch?: boolean | { param?: string; size?: number }
-  /** Has `POST /x/restore` with `{ ids }`. */
+  /** The server has `POST /x/restore` with `{ ids }`. */
   restore?: boolean
-  /** Adjusts every error before it's thrown, like a backend's own field paths. */
   mapError?: (error: ServiceError) => ServiceError
 }
 
@@ -103,9 +106,14 @@ function appendValue(params: URLSearchParams, name: string, value: unknown) {
   params.append(name, isRecord(value) ? JSON.stringify(value) : String(value))
 }
 
+function etagKey(row: unknown) {
+  const id = valueAt(row, "id")
+  return isString(id) || isNumber(id) ? String(id) : undefined
+}
+
 /**
- * A REST backend: `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` and `DELETE /x/:id`. Errors
- * (RFC 9457 `ProblemDetail`, Spring validation, JSON:API) become `ServiceError`s with their fields.
+ * `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` and `DELETE /x/:id`. RFC 9457 problem details,
+ * Spring validation and JSON:API errors become `ServiceError`s with their fields.
  */
 export function restService<T, Id = string, F = Record<string, unknown>>(
   base: string,
@@ -124,11 +132,16 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
   }
   const pageBase = options.pageBase ?? 1
   const etags = new WeakMap<object, string>()
+  const lastEtags = new Map<string, string>()
   const url = (path = "", params?: URLSearchParams) => {
     const query = params?.toString() ?? ""
     return `${base.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
   }
   const itemPath = (id: Id) => `/${encodeURIComponent(String(id))}`
+  const versionField = options.version?.field ?? "version"
+  const sendsField = options.version?.send === VersionSend.field
+  const versioned = (headers: Record<string, string>, body: unknown) =>
+    headers["if-match"] !== undefined || (sendsField && isRecord(body) && body[versionField] !== undefined)
 
   async function call(
     method: HttpMethod,
@@ -159,14 +172,22 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
     } catch (error) {
       throw fail(toServiceError(error))
     }
-    if (!response.ok) throw fail((await problemDetailError(response)).error)
+    if (!response.ok) {
+      const error = (await problemDetailError(response)).error
+      const stale = versioned(extra, body) && error.status === 412 && error.reason === undefined
+      throw fail(stale ? { ...error, reason: ErrorReason.editConflict } : error)
+    }
     return response
   }
 
   async function readRow(response: Response): Promise<T> {
     const row = await json(response)
     const etag = response.headers.get("etag")
-    if (etag !== null && isRecord(row)) etags.set(row, etag)
+    if (etag !== null && isRecord(row)) {
+      etags.set(row, etag)
+      const key = etagKey(row)
+      if (key !== undefined) lastEtags.set(key, etag)
+    }
     // Workaround: the server answers with the row as JSON; nothing here can check it against `T`.
     return assumeType<T>(row)
   }
@@ -217,7 +238,11 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
 
   const versionOf = (row: T): Version | undefined => {
     if (!options.version) return undefined
-    if (options.version.read === VersionRead.etag) return isRecord(row) ? etags.get(row) : undefined
+    if (options.version.read === VersionRead.etag) {
+      if (!isRecord(row)) return undefined
+      const key = etagKey(row)
+      return etags.get(row) ?? (key === undefined ? undefined : lastEtags.get(key))
+    }
     const value = valueAt(row, options.version.field ?? "version")
     return isString(value) || isNumber(value) ? value : undefined
   }
@@ -260,15 +285,19 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
       const version = context.version
       const headers: Record<string, string> = {}
       let body: unknown = patch
-      if (options.version && version !== undefined) {
-        if (options.version.send === VersionSend.ifMatch) headers["if-match"] = String(version)
-        else body = { ...(isRecord(patch) ? patch : {}), [options.version.field ?? "version"]: version }
+      if (version !== undefined) {
+        if (sendsField) body = { ...(isRecord(patch) ? patch : {}), [versionField]: version }
+        else headers["if-match"] = String(version)
       }
       return readRow(await call(options.updateMethod ?? HttpMethod.patch, url(itemPath(id)), context, body, headers))
     },
     async remove(target, context) {
       if (target.kind === TargetKind.ids) {
-        await Promise.all(target.ids.map((id) => call(HttpMethod.delete, url(itemPath(id)), context)))
+        const version = target.ids.length === 1 ? context.version : undefined
+        const headers: Record<string, string> = version === undefined ? {} : { "if-match": String(version) }
+        await Promise.all(
+          target.ids.map((id) => call(HttpMethod.delete, url(itemPath(id)), context, undefined, headers)),
+        )
         return
       }
       if (options.bulkByQuery !== true)

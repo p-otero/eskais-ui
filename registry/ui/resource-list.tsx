@@ -39,10 +39,7 @@ type ResourceListProps<T, Id, F> = {
   className?: string
 }
 
-/**
- * A resource as a list of cards (`ServerList` of `ListItem`s) that loads as it scrolls, for narrow screens and side
- * panels. Each card comes from the columns' `mobile` slots (title, description, meta) unless `item` says otherwise.
- */
+/** A resource as cards that load as it scrolls, from the columns' `mobile` slots unless `item` says otherwise. */
 function ResourceList<T, Id, F>({
   resource: resourceProp,
   view: viewProp,

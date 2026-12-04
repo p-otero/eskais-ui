@@ -1,27 +1,53 @@
 "use client"
 
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
-import { defineDraft, type Draft, type DraftOptions, type DraftSnapshot } from "../../draft/draft.ts"
+import type { DataLabels } from "../../core/data-labels.ts"
+import type { Dialogs } from "../../dialogs/dialogs.ts"
+import { defineDraft, DraftStatus, type Draft, type DraftOptions, type DraftSnapshot } from "../../draft/draft.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
+/** Resolves true to leave. Asks through `useDialogs`, or the browser's `confirm` without a dialog host. */
+export function leaveConfirm(dialogs: Dialogs, labels: DataLabels): () => Promise<boolean> {
+  return () =>
+    dialogs
+      .confirm({
+        title: labels.unsavedChanges,
+        confirmLabel: labels.discard,
+        cancelLabel: labels.keepEditing,
+        destructive: true,
+      })
+      .catch(() => globalThis.confirm(labels.unsavedChanges))
+}
+
+/**
+ * Loads what a previous visit stored, guards the tab (and, with `guard`, in-app navigation through the `DataLayer`'s
+ * router) and saves at once on each `flushOn` event.
+ */
 export function useDraft<V>(options: DraftOptions | undefined): {
   draft: Draft<V> | undefined
   snapshot: DraftSnapshot
 } {
-  const { router } = useDataLayer()
-  const [draft] = useState(() => (options ? defineDraft<V>(options) : undefined))
+  const { router, session, dialogs, labels } = useDataLayer()
+  const [own] = useState(() => (options ? { draft: defineDraft<V>(options), options } : undefined))
+  const draft = own?.draft
   const snapshot = useSyncExternalStore(
     (listener) => draft?.subscribe(listener) ?? (() => {}),
     () => draft?.getSnapshot() ?? idle,
     () => draft?.getSnapshot() ?? idle,
   )
+  const ask = useMemo(
+    () => own?.options.ask ?? (own?.options.guard === true ? leaveConfirm(dialogs, labels) : undefined),
+    [own, dialogs, labels],
+  )
   useEffect(() => {
     if (!draft) return undefined
     void draft.load()
-    return draft.guard(router)
-  }, [draft, router])
+    return undefined
+  }, [draft])
+  useEffect(() => draft?.guard(router, ask), [draft, router, ask])
+  useEffect(() => draft?.watch({ router, session }), [draft, router, session])
   return { draft, snapshot }
 }
 
-const idle: DraftSnapshot = { dirty: false, stored: undefined }
+const idle: DraftSnapshot = { dirty: false, stored: undefined, status: DraftStatus.idle, error: undefined }

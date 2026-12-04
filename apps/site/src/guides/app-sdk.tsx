@@ -1,35 +1,29 @@
 import {
-  action,
   backends,
   customPage,
   install,
-  messagesJson,
   more,
   nav,
   nextHandler,
-  nextIntl,
   nextPage,
   nextProviders,
   nextSessionCode,
-  plainLocale,
   relations,
   resource,
   screen,
   session,
-  shippedJson,
-  strictLocale,
   thirdPartyAction,
   thirdPartyResource,
   thirdPartyTab,
 } from "./app-sdk-samples"
-import { AppSdkBehaviour } from "./app-sdk/behaviour"
+import { AppSdkAreas } from "./app-sdk/areas"
 import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
 
 export default function AppSdk() {
   return (
     <Article>
       <DocTitle
-        eyebrow="Guides"
+        eyebrow="App SDK"
         title="App SDK"
         description="Describe your data and what can be done with it; the resource and nav blocks give you the screens: lists, forms, records, navigation, actions and permissions."
       />
@@ -46,6 +40,8 @@ export default function AppSdk() {
       </P>
       <Pre code={install} language="bash" />
 
+      <AppSdkAreas />
+
       <H2 id="resource">A resource</H2>
       <P>
         A resource names a service and a schema. Columns, fields and filters left out come from the Zod schema through
@@ -57,7 +53,8 @@ export default function AppSdk() {
       <H2 id="screen">A screen</H2>
       <P>
         <Code>DataLayer</Code> gives every block the session, the router, the language and the query client. There is no
-        default copy in any language: give it a <Code>locale</Code> (see <A href="#i18n">Languages</A>).
+        default copy in any language: give it a <Code>locale</Code> (see{" "}
+        <A to="/docs/app-sdk-i18n">Languages and formatting</A>).
       </P>
       <Pre code={screen} />
       <Ul>
@@ -71,52 +68,6 @@ export default function AppSdk() {
         </li>
         <li>Every list, record and count of a resource refreshes after a change to it.</li>
       </Ul>
-
-      <H2 id="i18n">Languages</H2>
-      <P>
-        The package ships ICU MessageFormat catalogs, <Code>@eskais/app-sdk/locales/en.json</Code> and{" "}
-        <Code>es.json</Code>: every generic text, with plurals and the resource&apos;s grammatical gender. Your own
-        resources need no text in their definitions: their key and field names are the message keys.
-      </P>
-      <Pre code={shippedJson} language="json" title="@eskais/app-sdk/locales/es.json (excerpt)" />
-      <DocTable
-        label="Message keys by convention"
-        head={["Key", "What it names"]}
-        rows={[
-          [<Code key="k">resources.orders.one / other / gender</Code>, "the resource, and which gender branch agrees"],
-          [
-            <Code key="k">resources.orders.fields.placedAt</Code>,
-            "a column, field or filter; a nested object takes its label from label",
-          ],
-          [
-            <Code key="k">resources.orders.values.status.pending</Code>,
-            "an enum value in pills, badges, radios and filters",
-          ],
-          [<Code key="k">resources.orders.actions.cancel</Code>, "the action orders.cancel"],
-          [<Code key="k">resources.orders.tabs.tracking</Code>, "a tab, or a section, of the record page"],
-        ]}
-      />
-      <P>
-        A string in a definition still wins. Any text of a <Code>define…</Code> (a label, a confirmation, a toast, a
-        refusal&apos;s reason, a nav group) can be <Code>msg(&quot;key&quot;)</Code> or a function of <Code>t</Code>,
-        worded at render in the <Code>DataLayer</Code>&apos;s language. Without a translation library, merge your JSON
-        over the shipped one with <Code>defineLocale</Code>:
-      </P>
-      <Pre code={messagesJson} language="json" title="messages/es.json" />
-      <Pre code={plainLocale} />
-      <P>
-        With next-intl, put the shipped catalog under a namespace and yours over it, then hand <Code>fromNextIntl</Code>{" "}
-        the translator, in the browser and on the server (titles from <Code>generateMetadata</Code>).{" "}
-        <Code>fromI18next(i18n)</Code> (with <Code>i18next-icu</Code>) and <Code>fromIntl(intl)</Code> (FormatJS, flat
-        keys from <Code>flattenCatalog</Code>) work the same way; none depends on its library.
-      </P>
-      <Pre code={nextIntl} />
-      <P>
-        <Code>defineLocale.strict</Code> makes a catalog that misses a key a type error, including each field and enum
-        value of the resources you give it. The older <Code>labels</Code> prop with <Code>dataLabelsEn</Code> or{" "}
-        <Code>dataLabelsEs</Code> still works, and is deprecated.
-      </P>
-      <Pre code={strictLocale} />
 
       <H2 id="backends">Backends and sessions</H2>
       <P>
@@ -147,8 +98,8 @@ export default function AppSdk() {
           form (<Code>CreateMode.form</Code>), and chooses the new record.
         </li>
         <li>
-          <Code>defineImport</Code> reads a CSV file, pairs its columns with fields, previews the rows checked with the
-          schema and saves the valid ones in batches, with progress and Stop.
+          <Code>defineImport</Code> reads a CSV or Excel file, pairs its columns with fields, previews the rows checked
+          with the schema and saves the valid ones in batches, with progress and Stop.
         </li>
         <li>
           Every field kind has its control and its cell: date and time, time, duration, colour, file and image, and
@@ -203,15 +154,6 @@ export default function AppSdk() {
         ]}
       />
 
-      <H2 id="actions">Actions and permissions</H2>
-      <P>
-        <Code>can</Code> on the resource and the session&apos;s <Code>can</Code> decide what shows and what runs. A
-        refusal carries its reason: the button is off with it in a tooltip, and an agent&apos;s step fails with it.
-      </P>
-      <Pre code={action} />
-
-      <AppSdkBehaviour />
-
       <H2 id="navigation">Navigation and routes</H2>
       <P>
         One manifest feeds the sidebar, the bottom bar, the breadcrumb, the palette and <Code>document.title</Code>.
@@ -265,12 +207,15 @@ export default function AppSdk() {
       </P>
       <Pre code={nextProviders} />
       <P>
-        On the server, services call the backend directly (<Code>services</Code>). In the browser, the resource&apos;s
-        own service calls a route handler: <Code>resourceHandler</Code> answers <Code>restService</Code>&apos;s
-        requests, checks the resource&apos;s <Code>can</Code> with the request&apos;s session first, and sends every
-        error as an RFC 9457 problem that <Code>restService</Code> reads back into the same <Code>ServiceError</Code>: a
-        field error stays on its field, a refusal keeps its reason. Validating the body stays with the backend service,
-        as in any API.
+        On the server, services call the backend directly (<Code>services</Code>
+        ). In the browser, the resource&apos;s own service calls a route handler: <Code>
+          resourceHandler
+        </Code> answers{" "}
+        <Code>restService</Code>
+        &apos;s requests, checks the resource&apos;s <Code>can</Code> with the request&apos;s session first, and sends
+        every error as an RFC 9457 problem that <Code>restService</Code> reads back into the same{" "}
+        <Code>ServiceError</Code>: a field error stays on its field, a refusal keeps its reason. Validating the body
+        stays with the backend service, as in any API.
       </P>
       <Pre code={nextHandler} />
       <P>

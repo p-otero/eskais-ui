@@ -1,6 +1,5 @@
 import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
 
-/** The values a message's arguments read: `{ one: "pedido", gender: "m", count: 3 }`. */
 export type MessageValues = Readonly<Record<string, unknown>>
 
 const PartKind = {
@@ -219,10 +218,19 @@ function numberFormat(code: string, style: string) {
   return cached(`n|${code}|${style}`, () => new Intl.NumberFormat(code, options), isNumberFormat)
 }
 
-function dateFormat(code: string, kind: typeof PartKind.date | typeof PartKind.time, style: string) {
+function dateFormat(
+  code: string,
+  kind: typeof PartKind.date | typeof PartKind.time,
+  style: string,
+  timeZone: string | undefined,
+) {
   const chosen: DateStyle = isOneOf(dateStyles, style) ? style : DateStyle.medium
   const options: Intl.DateTimeFormatOptions = kind === PartKind.date ? { dateStyle: chosen } : { timeStyle: chosen }
-  return cached(`${kind}|${code}|${chosen}`, () => new Intl.DateTimeFormat(code, options), isDateFormat)
+  return cached(
+    `${kind}|${code}|${chosen}|${timeZone ?? ""}`,
+    () => new Intl.DateTimeFormat(code, timeZone === undefined ? options : { ...options, timeZone }),
+    isDateFormat,
+  )
 }
 
 function plurals(code: string, ordinal: boolean) {
@@ -239,16 +247,20 @@ function toDate(value: unknown): Date | undefined {
   return undefined
 }
 
-function plain(value: unknown, code: string): string {
+type Where = { code: string; timeZone: string | undefined }
+
+function plain(value: unknown, where: Where): string {
+  const { code } = where
   if (isNumber(value)) return numberFormat(code, "").format(value)
-  if (value instanceof Date) return dateFormat(code, PartKind.date, DateStyle.medium).format(value)
+  if (value instanceof Date) return dateFormat(code, PartKind.date, DateStyle.medium, where.timeZone).format(value)
   if (value === undefined || value === null) return ""
   if (isString(value)) return value
   if (isRecord(value) || Array.isArray(value)) return JSON.stringify(value)
   return String(value)
 }
 
-function render(parts: readonly Part[], values: MessageValues, code: string, pound: number | undefined): string {
+function render(parts: readonly Part[], values: MessageValues, where: Where, pound: number | undefined): string {
+  const { code } = where
   let out = ""
   for (const part of parts) {
     if (isString(part)) {
@@ -260,15 +272,15 @@ function render(parts: readonly Part[], values: MessageValues, code: string, pou
       continue
     }
     const value = values[part.name]
-    if (part.kind === PartKind.argument) out += plain(value, code)
+    if (part.kind === PartKind.argument) out += plain(value, where)
     else if (part.kind === PartKind.number || part.kind === PartKind.date || part.kind === PartKind.time) {
       const date = part.kind === PartKind.number ? undefined : toDate(value)
       if (part.kind === PartKind.number)
-        out += isNumber(value) ? numberFormat(code, part.style).format(value) : plain(value, code)
-      else out += date ? dateFormat(code, part.kind, part.style).format(date) : plain(value, code)
+        out += isNumber(value) ? numberFormat(code, part.style).format(value) : plain(value, where)
+      else out += date ? dateFormat(code, part.kind, part.style, where.timeZone).format(date) : plain(value, where)
     } else if (part.kind === PartKind.select) {
-      const branch = part.branches[plain(value, code)] ?? part.branches[Other] ?? []
-      out += render(branch, values, code, pound)
+      const branch = part.branches[plain(value, where)] ?? part.branches[Other] ?? []
+      out += render(branch, values, where, pound)
     } else {
       const count = Number(value)
       const exact = part.branches[`${Exact}${String(count)}`]
@@ -278,19 +290,18 @@ function render(parts: readonly Part[], values: MessageValues, code: string, pou
         part.branches[plurals(code, part.kind === PartKind.selectordinal).select(shifted)] ??
         part.branches[Other] ??
         []
-      out += render(branch, values, code, shifted)
+      out += render(branch, values, where, shifted)
     }
   }
   return out
 }
 
 /**
- * Formats an ICU MessageFormat message in `code`'s language: `{name}`, `{n, number}` (`integer`, `percent`),
- * `{d, date, short}` and `{d, time, short}`, `{n, plural, =0 {…} one {# item} other {# items}}` (with `offset:`),
- * `{n, selectordinal, …}` and `{gender, select, f {…} other {…}}`. Quotes escape as in ICU: `''` and `'{literal}'`.
+ * Supports arguments, `number` (`integer`, `percent`), `date` and `time`, `plural` (with `offset:`), `selectordinal`
+ * and `select`, with ICU quoting. Dates show in `timeZone`, else the runtime's.
  */
-export function formatMessage(message: string, values: MessageValues = {}, code = "en"): string {
-  return render(parse(message), values, code, undefined)
+export function formatMessage(message: string, values: MessageValues = {}, code = "en", timeZone?: string): string {
+  return render(parse(message), values, { code, timeZone }, undefined)
 }
 
 /** Throws a `SyntaxError` that says where, when `message` isn't valid ICU MessageFormat. */

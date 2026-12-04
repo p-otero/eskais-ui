@@ -7,13 +7,13 @@ export type NavigateOptions = { replace?: boolean | undefined }
 
 export interface RouterAdapter {
   kind: RouterKind
-  /** The current location; the same object until it changes, so it can feed `useSyncExternalStore`. */
+  /** The same object until it changes. */
   location(): RouterLocation
   subscribe(listener: () => void): () => void
-  /** `to` is a path with an optional query: `/customers/7?tab=orders`. */
+  /** `to` may carry a query: `/customers/7?tab=orders`. */
   navigate(to: string, options?: NavigateOptions): void
   href(to: string): string
-  /** Asks before leaving while `when()` holds (unsaved changes); `ask` resolves to true to leave. */
+  /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
   block?(when: () => boolean, ask: () => Promise<boolean>): () => void
 }
 
@@ -84,15 +84,12 @@ function beforeUnloadBlock(target: BrowserWindow | undefined, when: () => boolea
 }
 
 export type HashRouterOptions = {
-  /** What comes before the path in the fragment. Default `"#"`, so `#/customers/7`. */
+  /** Default `"#"`. */
   prefix?: string
   window?: BrowserWindow
 }
 
-/**
- * Routes in the fragment (`/#/customers/7`): no server configuration, reload and links work, but the server never
- * sees the route (no server rendering) and it clashes with OAuth's implicit flow.
- */
+/** The server never sees the route, so there's no server rendering, and it clashes with OAuth's implicit flow. */
 export function hashRouter(options: HashRouterOptions = {}): RouterAdapter {
   const prefix = options.prefix ?? "#"
   const target = options.window ?? browserWindow()
@@ -144,10 +141,7 @@ export type HistoryRouterOptions = {
   window?: BrowserWindow
 }
 
-/**
- * Clean URLs with `pushState` and no library. The server must answer every path with `index.html` (an SPA rewrite),
- * or a reload of `/customers/7` is a 404.
- */
+/** The server must answer every path with `index.html`, or a reload of `/customers/7` is a 404. */
 export function historyRouter(options: HistoryRouterOptions = {}): RouterAdapter {
   const base = (options.base ?? "").replace(/\/$/u, "")
   const target = options.window ?? browserWindow()
@@ -252,10 +246,7 @@ function ownSearch(search: string) {
   return search.slice(0, -page.length)
 }
 
-/**
- * TanStack Router as a `RouterAdapter`. Pass the router, or a function that returns it when the router is created
- * after the navigation manifest (its route tree comes from `nav.routes()`).
- */
+/** A function gives a router created after the navigation manifest. */
 export function tanstackRouter(router: TanstackRouterLike | (() => TanstackRouterLike)): RouterAdapter {
   const get = isFunction(router) ? router : () => router
   const location = cachedLocation(() => {

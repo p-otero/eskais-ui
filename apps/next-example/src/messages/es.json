@@ -21,7 +21,8 @@
           },
           "status": "Estado",
           "createdAt": "Alta",
-          "updatedAt": "Modificado"
+          "updatedAt": "Modificado",
+          "taxId": "NIF"
         },
         "values": {
           "status": {
@@ -30,7 +31,8 @@
           }
         },
         "actions": {
-          "block": "Bloquear"
+          "block": "Bloquear",
+          "issueInvoice": "Emitir factura"
         }
       },
       "products": {
@@ -38,7 +40,11 @@
         "other": "Productos",
         "fields": {
           "name": "Producto",
-          "price": "Precio"
+          "price": "Precio",
+          "updatedAt": "Actualizado"
+        },
+        "actions": {
+          "simulateEdit": "Simular una edición simultánea"
         }
       },
       "order-lines": {
@@ -67,6 +73,7 @@
           "total": "Total",
           "status": "Estado",
           "placedAt": "Fecha",
+          "invoice": "Factura (PDF)",
           "lines": "Líneas"
         },
         "values": {
@@ -79,7 +86,9 @@
         },
         "actions": {
           "approve": "Aprobar",
-          "cancel": "Cancelar pedido"
+          "cancel": "Cancelar pedido",
+          "markPaid": "Marcar como pagado",
+          "export": "Exportar"
         }
       }
     },
@@ -88,7 +97,10 @@
       "alreadyBlocked": "Ya está bloqueado.",
       "blockTitle": "¿Bloquear al cliente?",
       "blockDescription": "Bloquea al cliente",
-      "blocked": "{count, plural, one {Cliente bloqueado} other {# clientes bloqueados}}"
+      "blocked": "{count, plural, one {Cliente bloqueado} other {# clientes bloqueados}}",
+      "emailTaken": "Ya hay un cliente con este correo.",
+      "taxIdMissing": "Añade el NIF del cliente para facturarle.",
+      "invoiceIssued": "Factura emitida"
     },
     "orders": {
       "onlyPending": "Solo se cancelan pedidos pendientes.",
@@ -98,18 +110,69 @@
       "approveTitle": "¿Aprobar el pedido?",
       "approveDescription": "Marca el pedido como pagado, listo para enviar.",
       "onlyPendingApproval": "Solo se aprueban pedidos pendientes.",
-      "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}"
+      "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}",
+      "onlyPendingPayment": "Solo se pueden marcar como pagados los pedidos pendientes.",
+      "markedPaid": "{count, plural, one {Pedido marcado como pagado} other {# pedidos marcados como pagados}}",
+      "exportJob": "Exportar pedidos",
+      "exportStarted": "Exportación iniciada. Síguela en Tareas en segundo plano.",
+      "remind": "Enviar recordatorio de factura",
+      "onlyPendingReminder": "Solo los pedidos pendientes tienen una factura que recordar."
     },
     "nav": {
       "operations": "Operación",
       "reference": "Datos maestros",
       "system": "Sistema",
-      "settings": "Ajustes"
+      "settings": "Ajustes",
+      "dashboard": "Panel"
     },
     "permissions": {
       "readOnly": "Tu rol solo puede consultar.",
       "adminOnly": "Solo administración.",
       "overLimit": "Los pedidos de más de {limit} los aprueba administración."
+    },
+    "products": {
+      "simulateEditDescription": "Cambia el producto en el servidor sin que esta pestaña lo sepa, como haría un compañero.",
+      "simulatedEdit": "Cambiado en el servidor. Guarda una edición aquí para ver el conflicto."
+    },
+    "flows": {
+      "newCustomer": {
+        "steps": {
+          "details": "Datos",
+          "billing": "Facturación",
+          "terms": "Condiciones"
+        },
+        "descriptions": {
+          "details": "Quién es el cliente y cómo contactarle.",
+          "billing": "Dónde está, y su NIF si quiere facturas.",
+          "terms": "Lo que acepta."
+        }
+      }
+    },
+    "consents": {
+      "terms": "las condiciones del servicio"
+    },
+    "settings": {
+      "preferences": {
+        "title": "Preferencias",
+        "fields": {
+          "density": "Densidad",
+          "pageSize": "Filas por página",
+          "notificationEmail": "Correo de avisos"
+        },
+        "descriptions": {
+          "notificationEmail": "Adónde van los avisos de pedidos nuevos. Déjalo vacío para no recibirlos."
+        },
+        "values": {
+          "density": {
+            "default": "Cómoda",
+            "compact": "Compacta"
+          }
+        }
+      }
+    },
+    "shortcuts": {
+      "orders": "Pedidos",
+      "newOrder": "Nuevo pedido"
     }
   },
   "app": {
@@ -148,6 +211,50 @@
     "notFound": {
       "title": "No existe",
       "description": "No hay ninguna página en esta dirección."
+    },
+    "live": {
+      "on": "En directo",
+      "connecting": "Conectando…",
+      "reconnecting": "Reconectando…"
+    },
+    "order": {
+      "handling": "Estás gestionando este pedido",
+      "taken": "Otra persona está gestionando este pedido",
+      "claiming": "Reservando el pedido…",
+      "claim": "Volver a intentarlo",
+      "remind": "Enviar recordatorio de factura",
+      "sending": "Enviando el recordatorio…",
+      "delivered": "Recordatorio entregado"
+    },
+    "newCustomer": {
+      "title": "Nuevo cliente",
+      "created": "El cliente ya está dado de alta.",
+      "toList": "Volver a clientes",
+      "chooseCountry": "Elige un país",
+      "taxIdHint": "Hace falta para facturarle; puedes añadirlo después."
+    },
+    "terms": {
+      "title": "Condiciones del servicio",
+      "version": "Versión 2026-11",
+      "body": "Estas son las condiciones del servicio del ejemplo. Una aplicación real muestra aquí su propio documento, en la versión que registra el consentimiento."
+    },
+    "dashboard": {
+      "title": "Panel",
+      "description": "Los últimos pedidos, filtrados por estado en la barra de direcciones.",
+      "latest": "Últimos pedidos",
+      "status": "Estado",
+      "all": "Todos",
+      "summary": "{count, plural, one {# pedido} other {# pedidos}} · {total}",
+      "export": "Exportar CSV",
+      "exporting": "Exportando…",
+      "number": "Número",
+      "total": "Total",
+      "placedAt": "Fecha"
+    },
+    "signedOut": {
+      "title": "Sesión cerrada",
+      "description": "Se ha cerrado tu sesión tras un rato sin actividad.",
+      "signIn": "Volver a entrar"
     }
   }
 }

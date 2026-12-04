@@ -1,12 +1,14 @@
 "use client"
 
 import {
+  FileFormat,
   invalidRowsText,
   ResourceAction,
   valueAt,
   unavailableError,
   type CsvTable,
   type Import,
+  type ImportFile,
   type ImportMapping,
   type ImportPreview,
   type ImportSummary,
@@ -68,16 +70,15 @@ function download(name: string, text: string) {
 
 type ResourceImportProps<T, Id, F> = {
   importer: Import<T, Id, F>
-  /** The trigger's content; "Import CSV" by default. */
+  /** The trigger's content; "Import file" by default ("Import CSV" when the importer only takes CSV). */
   trigger?: ReactNode
   onDone?: (summary: ImportSummary) => void
 } & DialogButtonsProps
 
 /**
- * Imports a CSV file into a resource, in four steps: choose the file; pair its columns with fields (by name, label
- * and the importer's aliases); preview the rows checked with the resource's schema, with their errors and a CSV of
- * the invalid ones; and save the valid rows in batches, with progress, Stop, and a summary. Agents use "Customers
- * import": `import({ rows })`, refused with how many rows are invalid and the first three.
+ * Imports a CSV or `.xlsx` file into a resource: pair columns with fields, preview the rows checked with the schema,
+ * and save the valid ones in batches. Agents use "Customers import": `import({ rows })`, refused with how many rows
+ * are invalid and the first three.
  */
 function ResourceImport<T, Id, F>({
   importer,
@@ -93,6 +94,7 @@ function ResourceImport<T, Id, F>({
   const [open, setOpen] = useState(false)
   const [stage, setStage] = useState<ImportStage>(ImportStage.file)
   const [table, setTable] = useState<CsvTable | undefined>()
+  const [source, setSource] = useState<{ file: File; read: ImportFile } | undefined>()
   const [mapping, setMapping] = useState<ImportMapping>({})
   const [preview, setPreview] = useState<ImportPreview<T> | undefined>()
   const [progress, setProgress] = useState({ done: 0, total: 0 })
@@ -105,22 +107,43 @@ function ResourceImport<T, Id, F>({
   const reset = () => {
     setStage(ImportStage.file)
     setTable(undefined)
+    setSource(undefined)
     setPreview(undefined)
     setSummary(undefined)
     setProblem(undefined)
   }
 
-  const choose = async (file: File | undefined) => {
-    if (!file) return
-    const read = importer.read(await file.text())
-    if (read.rows.length === 0) {
+  const showTable = (read: ImportFile) => {
+    if (read.table.rows.length === 0) {
       setProblem(labels.importNoRows)
-      return
+      return false
     }
     setProblem(undefined)
-    setTable(read)
-    setMapping(importer.match(read.header, i18n))
-    setStage(ImportStage.map)
+    setTable(read.table)
+    setMapping(importer.match(read.table.header, i18n))
+    return true
+  }
+
+  const choose = async (file: File | undefined) => {
+    if (!file) return
+    const read = await importer.readFile(file).catch(() => undefined)
+    if (!read) {
+      setProblem(labels.importUnreadable)
+      return
+    }
+    setSource({ file, read })
+    if (showTable(read)) setStage(ImportStage.map)
+  }
+
+  const chooseSheet = async (sheet: string) => {
+    if (!source) return
+    const read = await importer.readFile(source.file, { sheet }).catch(() => undefined)
+    if (!read) {
+      setProblem(labels.importUnreadable)
+      return
+    }
+    setSource({ file: source.file, read })
+    showTable(read)
   }
 
   const check = async () => {
@@ -197,7 +220,9 @@ function ResourceImport<T, Id, F>({
           {trigger ?? (
             <>
               <UploadIcon />
-              {labels.importCsv}
+              {importer.formats.length === 1 && importer.formats[0] === FileFormat.csv
+                ? labels.importCsv
+                : labels.importFile}
             </>
           )}
         </DialogTrigger>
@@ -217,20 +242,30 @@ function ResourceImport<T, Id, F>({
           </DialogHeader>
           <DialogBody>
             {stage === ImportStage.file ? (
-              <>
-                <FileUpload
-                  title={labels.dropFile}
-                  browseLabel={labels.browseFiles}
-                  accept={[".csv", "text/csv"]}
-                  onValueChange={(files) => void choose(files[0])}
-                  locale={locale}
-                />
-                {problem === undefined ? null : (
-                  <p role="alert" className="text-body-sm text-destructive">
-                    {problem}
-                  </p>
-                )}
-              </>
+              <FileUpload
+                title={labels.dropFile}
+                browseLabel={labels.browseFiles}
+                accept={[...importer.accept]}
+                onValueChange={(files) => void choose(files[0])}
+                locale={locale}
+              />
+            ) : null}
+            {stage === ImportStage.map && source && source.read.sheets.length > 1 ? (
+              <Select
+                aria-label={labels.sheet}
+                size="sm"
+                options={source.read.sheets.map((sheet) => ({ value: sheet, label: sheet }))}
+                value={source.read.sheet ?? null}
+                onValueChange={(sheet) => {
+                  if (sheet !== null) void chooseSheet(sheet)
+                }}
+                triggerProps={{ className: "w-48" }}
+              />
+            ) : null}
+            {(stage === ImportStage.file || stage === ImportStage.map) && problem !== undefined ? (
+              <p role="alert" className="text-body-sm text-destructive">
+                {problem}
+              </p>
             ) : null}
             {stage === ImportStage.map && table ? (
               <ul data-slot="resource-import-columns" className="flex flex-col gap-items">

@@ -179,6 +179,33 @@ describe("ResourceTable", () => {
       expect(office.customerService.rows().find((row) => row.id === active.id)?.status).toBe(CustomerStatus.blocked),
     )
   })
+
+  test("an action's agent refuses a run it can't resolve to a row, and reports success once it has run", async () => {
+    const office = backoffice()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceTable resource={office.customers} actions={[office.blockCustomer]} />
+      </Layer>,
+    )
+    await screen.findByRole("table", { name: "Clientes" })
+    approve = true
+    const active = office.customerService.rows().find((row) => row.status === CustomerStatus.active)!
+    const ref = refOf("resource-action", "customers.block")
+    const run = (...args: unknown[]) => agent.act({ steps: [{ ref, action: "run", args }] })
+    const bare = await run()
+    expect(parseActionRefusal(bare.error)).toMatchObject({ action: "customers.block", kind: "unavailable" })
+    expect(bare.error?.message).toContain("it needs a row; pass run({ target: { id } })")
+    const flat = await run({ id: active.id })
+    expect(flat.error?.message).toContain(`"id" isn't an argument of run`)
+    const shapeless = await run({ target: { row: active.id } })
+    expect(shapeless.error?.message).toContain(`its target is { id }, { ids: [...] } or "selection"`)
+    const missing = await run({ target: { id: 9999 } })
+    expect(missing.error?.message).toContain("there is no row with the id 9999")
+    expect(office.customerService.rows().find((row) => row.id === active.id)?.status).toBe(CustomerStatus.active)
+    const done = await run({ target: { id: active.id } })
+    expect(done.ok).toBe(true)
+    expect(office.customerService.rows().find((row) => row.id === active.id)?.status).toBe(CustomerStatus.blocked)
+  })
 })
 
 describe("ResourceForm", () => {

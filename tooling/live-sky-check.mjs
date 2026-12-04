@@ -48,6 +48,24 @@ const framesDrawn = async (page, count = framesProvingTheLoopRuns) => {
   return frames
 }
 
+// Spec: a frame already drawing when the sky pauses still reports; the count starts once two browser frames pass with none.
+const framesStop = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((stopped) => {
+        let seen = window.skyProbe.frames.length
+        let quiet = 0
+        const tick = () => {
+          const now = window.skyProbe.frames.length
+          quiet = now === seen ? quiet + 1 : 0
+          seen = now
+          if (quiet >= 2) stopped()
+          else requestAnimationFrame(() => setTimeout(tick))
+        }
+        requestAnimationFrame(() => setTimeout(tick))
+      }),
+  )
+
 const framesOver = async (page, ms) => {
   await page.evaluate(() => (window.skyProbe.frames.length = 0))
   await page.waitForTimeout(ms)
@@ -284,6 +302,7 @@ await withShowcaseDemo(
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
     await page.locator('[data-slot="live-sky-scene"][data-mode="paused"]').first().waitFor()
+    await framesStop(page)
     const hidden = await framesOver(page, 1500)
     console.log(`Off screen: ${String(hidden.length)} frames in 1.5 s`)
     expect(hidden.length === 0, "The sky draws while it's off screen")

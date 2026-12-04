@@ -22,9 +22,7 @@ function settle<Output>(
 }
 
 /**
- * A Standard Schema that validates only `keys` of a record against the full schema: a create form that has no `id`,
- * no timestamps and no read-only fields still checks every field it shows, with the schema's own messages. A
- * schema that answers synchronously still does.
+ * Validates only `keys` of a record against the full schema, with its messages; a synchronous schema stays synchronous.
  */
 export function fieldsSchema(
   schema: StandardSchema,

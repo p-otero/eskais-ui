@@ -18,10 +18,7 @@ type ResourceEmbeddedProps = {
   locale: string | undefined
 }
 
-/**
- * What a record keeps inside it (`embeds`), on its page: a subdocument as a card of its fields, a list as a small
- * table. One that's empty says so.
- */
+/** A record's `embeds` on its page: a subdocument as a card of its fields, a list as a small table. */
 function ResourceEmbedded({ relations, row, titleOf, labelOf, labels, locale }: ResourceEmbeddedProps) {
   const embedded = Object.entries(relations).flatMap(([name, relation]) =>
     relation.kind === RelationKind.embeds ? [{ name, schema: relation.schema }] : [],

@@ -11,10 +11,7 @@ import type { Session } from "../session/session.ts"
 export type CallContext = {
   signal: AbortSignal
   session?: Session | undefined
-  /**
-   * One key for a write's submit, the same on every retry of it, when it's declared `Idempotency.key`: send it as the
-   * `Idempotency-Key` header (`restService` does) so the server runs it once.
-   */
+  /** The same on every retry of one submit, for an `Idempotency.key` write: send it as `Idempotency-Key`. */
   idempotencyKey?: string | undefined
 }
 
@@ -28,10 +25,7 @@ export type Query<F = Record<string, unknown>> = {
   sort: readonly SortSpec[]
   size: number
   position: PagePosition
-  /**
-   * Relations the screen shows (`customer`, `tags`), so a server that can embeds them in the page (a JOIN, Prisma's
-   * `include`, Mongo's `$lookup`). Services may ignore it: the rest is read in batches.
-   */
+  /** Relations to embed in the page if the server can; a service may ignore it, and the rest is read in batches. */
   include?: readonly string[] | undefined
 }
 
@@ -49,9 +43,9 @@ export type SourceCapabilities = {
   position: PagePositionKind
   total?: TotalKind
   maxPageSize?: number
-  /** The most ids one `getMany` takes (Firestore's `in` 30, DynamoDB's BatchGetItem 100); unlimited by default. */
+  /** The most ids one `getMany` takes; unlimited by default. */
   batchSize?: number
-  /** Sorts by a related record's field (`sort=customer.name`), like a JOIN does; off by default. */
+  /** Sorts by a related record's field (`customer.name`); off by default. */
   relationSort?: boolean
 }
 
@@ -62,7 +56,7 @@ export type Target<Id, F> =
   | { kind: typeof TargetKind.query; filter: F; search?: string | undefined; except: readonly Id[] }
 
 export type ResourceCapabilities = SourceCapabilities & {
-  /** It can't write: `create`, `update`, `remove`, `restore` and `import` are refused. `readOnlyService` sets it. */
+  /** `create`, `update`, `remove`, `restore` and `import` are refused. */
   readOnly?: boolean
   restore?: boolean
   versioned?: boolean
@@ -85,9 +79,11 @@ export interface ResourceService<
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   create(input: Create, context: CallContext): Promise<T>
   update(id: Id, patch: Update, context: CallContext & { version?: Version | undefined }): Promise<T>
-  remove(target: Target<Id, F>, context: CallContext): Promise<void>
+  /** `version` is given only when one record of a versioned resource is removed. */
+  remove(target: Target<Id, F>, context: CallContext & { version?: Version | undefined }): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
   export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
+  /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
 }
 

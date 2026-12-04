@@ -20,7 +20,7 @@ import {
 } from "@eskais/app-sdk"
 import {
   invalidateAfter,
-  resourceDetailKey,
+  runAction,
   useAction,
   useDataLayer,
   useLocalized,
@@ -36,6 +36,11 @@ import { FormDialog } from "@/components/ui/form-dialog"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { resourceAction, type ResourceActionHandle } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
+import {
+  actionTargetProblem,
+  resolveActionTarget,
+  type ActionTargetContext,
+} from "@/components/ui/resource-action-target"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 import { useAppShortcut, useShortcutOwner } from "@/components/ui/use-app-shortcut"
 import { toast } from "@/components/ui/toast"
@@ -46,7 +51,8 @@ const { Root: ActionRoot } = createParts(resourceAction, { root: "span" })
 
 type ActionDialogProps = {
   action: AnyAction
-  target: ActionTarget<unknown>
+  /** The row or rows it runs on; none (a global action) by default. */
+  target?: ActionTarget<unknown>
   children?: ReactNode
   variant?: "default" | "secondary" | "outline" | "ghost" | "destructive"
   size?: "default" | "sm"
@@ -97,7 +103,11 @@ function reportFailure(toasting: Toasting, raw: unknown) {
     toasting.showDialog(error)
     return
   }
-  toast.error(action.failureText(error) ?? layer.labels.failed, { description: errorTextOf(layer, error) })
+  const reverted = action.options.optimistic !== undefined && action.options.resource !== undefined
+  const description = errorTextOf(layer, error)
+  toast.error(action.failureText(error) ?? layer.labels.failed, {
+    description: reverted ? `${description} ${layer.labels.reverted}` : description,
+  })
 }
 
 function reportBulk(toasting: Toasting, result: BulkResult<unknown>, input: unknown) {
@@ -171,13 +181,8 @@ function runActionNow(client: QueryClient, given: AnyAction, target: ActionTarge
     const chosen = options.target ?? target
     const allowed = action.check(chosen, layer.session, layer.labels.notAllowed)
     if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
-    const result: unknown = await action.execute(chosen, await action.parseInput(undefined), {
-      session: layer.session,
-      errors: layer.errors,
-      idempotencyKey: options.idempotencyKey,
-    })
-    await invalidateAfter(client, action)
-    return result
+    const { session, errors } = layer
+    return runAction<unknown, unknown, unknown>(client, action, chosen, undefined, { ...options, session, errors })
   }
   return runWithToast({ action, target, run, layer, client }, undefined)
 }
@@ -213,13 +218,16 @@ function useRunAction(
   return { ...state, run, runInDialog }
 }
 
+const noTarget: ActionTarget<unknown> = { kind: ActionTargetKind.none }
+
 /**
- * The action's trigger: a button that runs it, behind a `ConfirmDialog` when it confirms and a `FormDialog` when it
- * takes input. When the action isn't allowed, the button is off and says why in its tooltip.
+ * Any `defineAction` as a button: behind a `ConfirmDialog` when it confirms and a `FormDialog` when it takes input,
+ * with a toast and Undo when it's done, and an `optimistic` change put back when it fails. When the action isn't
+ * allowed, the button is off and says why in its tooltip.
  */
 function ResourceActionButton({
   action: actionProp,
-  target,
+  target = noTarget,
   children,
   variant,
   size = "sm",
@@ -267,6 +275,18 @@ function ResourceActionButton({
       <ShortcutHint keys={shortcut} className="ms-auto" />
     </>
   )
+  if (reason !== undefined && !hideTrigger)
+    return (
+      <Button
+        variant={variant ?? (action.destructive ? "destructive" : "outline")}
+        size={size}
+        disabled
+        focusableWhenDisabled
+        tooltip={reason}
+      >
+        {content}
+      </Button>
+    )
   if (input && isStandard(input)) {
     const fields = schemaFields(input)
     return (
@@ -354,8 +374,8 @@ type ActionAgentProps = {
 
 /**
  * The action for agents: a group named by the action's id (`customers.block`) whose `run({ target, input })` takes
- * `{ id }`, `{ ids }`, `"selection"` or nothing; it checks `can` on every row first, and a destructive one needs a
- * person's approval.
+ * `{ id }`, `{ ids }`, `"selection"` or, for a global action, nothing; it checks `can` on every row first, and a
+ * destructive one needs a person's approval. A target it can't resolve to rows fails the step with why.
  */
 function ResourceActionAgent({ action: actionProp, resource, selection }: ActionAgentProps) {
   const { labels, session, errors, i18n } = useDataLayer()
@@ -363,32 +383,13 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
   const client = useQueryClient()
   const state = useAction(action)
   const handle = useMemo<ResourceActionHandle>(() => {
-    const rowsOf = async (ids: readonly unknown[]): Promise<unknown[]> => {
-      if (!resource) return []
-      return Promise.all(
-        ids.map((raw) => {
-          const id: unknown = resource.parseId(String(raw))
-          return client.fetchQuery<unknown>({
-            queryKey: resourceDetailKey(resource, resource.idKey(id)),
-            queryFn: ({ signal }) => resource.service.get(id, { signal, session }),
-            staleTime: resource.staleTime,
-          })
-        }),
-      )
-    }
-    const targetOf = async (raw: unknown): Promise<ActionTarget<unknown>> => {
-      if (raw === "selection" && selection) return selection()
-      if (isRecord(raw) && raw.id !== undefined) {
-        const [row] = await rowsOf([raw.id])
-        return { kind: ActionTargetKind.row, row }
-      }
-      if (isRecord(raw) && Array.isArray(raw.ids)) return { kind: ActionTargetKind.rows, rows: await rowsOf(raw.ids) }
-      return { kind: ActionTargetKind.none }
-    }
+    const targeting: ActionTargetContext = { action, resource, selection, client, layer: { session, errors } }
     return {
-      gate: () => reasonOf(action.check({ kind: ActionTargetKind.none }, session, labels.notAllowed)),
+      gate: (raw) =>
+        actionTargetProblem(raw, targeting) ??
+        reasonOf(action.check({ kind: ActionTargetKind.none }, session, labels.notAllowed)),
       async run(raw, input) {
-        const target = await targetOf(raw)
+        const target = await resolveActionTarget(raw, targeting)
         const allowed = action.check(target, session, labels.notAllowed)
         if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
         try {

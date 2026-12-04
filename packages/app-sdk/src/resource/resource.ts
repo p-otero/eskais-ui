@@ -41,7 +41,7 @@ const writes = new Set<string>([
   ResourceAction.import,
 ])
 
-/** A resource's refresh policy with a list's own over it. */
+/** A list's own policy wins over the resource's. */
 export function refreshPolicy(
   resource: { readonly refresh: ResolvedRefresh },
   overrides: RefreshPolicy = {},
@@ -60,8 +60,8 @@ function segment(value: string) {
 }
 
 /**
- * Declares a resource. Called twice, `defineResource<Customer>()({ … })`, so `T` is given by hand and the rest is
- * inferred. Columns, fields and filters left out come from the schema (Zod 4 first).
+ * Curried, `defineResource<Customer>()({ … })`, so `T` is given and the rest inferred. Columns, fields and filters left
+ * out come from the schema.
  */
 export function defineResource<T>() {
   return function define<
@@ -275,6 +275,8 @@ function createResource<T, Id, F, Key extends string>(
     inputFromText: (text) => (firstText ? assumeType<Partial<T>>({ [firstText.key]: text }) : undefined),
     description: (row) => options.description?.(row),
     idOf,
+    versionOf: (row) => (options.concurrency ? options.concurrency.version(row) : options.service.versionOf?.(row)),
+    versioned: options.concurrency !== undefined || options.service.capabilities.versioned === true,
     idKey,
     parseId,
     source: sourceFor(undefined),

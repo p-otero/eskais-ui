@@ -1,0 +1,254 @@
+import { pollUntil, type PollOptions } from "../async/poll.ts"
+import { sessionPreferences } from "../preferences/stores.ts"
+import { isAbortFailure } from "../async/wait.ts"
+import { ErrorReason, JobState, Operation } from "../core/constants.ts"
+import type { CallContext } from "../core/contracts.ts"
+import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
+import { appError } from "../errors/adapters.ts"
+import { classifyError, type AppError, type Errors } from "../errors/define-errors.ts"
+import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
+import type { AnyResource } from "../resource/resource-types.ts"
+import type { Session } from "../session/session.ts"
+import type { PreferencesStore } from "../preferences/stores.ts"
+
+export type JobProgress = { done: number; total?: number | undefined }
+
+export type JobStatus<R = unknown> =
+  | {
+      state: typeof JobState.queued | typeof JobState.running
+      progress?: JobProgress | undefined
+      message?: string | undefined
+    }
+  | { state: typeof JobState.done; result?: R | undefined; download?: string | undefined }
+  | { state: typeof JobState.failed; error?: unknown; message?: string | undefined }
+  | { state: typeof JobState.cancelled }
+
+export type JobOptions<I, R> = {
+  /** Keys the stored running ids, and the `jobs.<id>` message the label defaults to. */
+  id: string
+  label?: Text | undefined
+  start(input: I, context: CallContext): Promise<string | { id: string }>
+  status(id: string, context: CallContext): Promise<JobStatus<R>>
+  /** A job without it can't be cancelled. */
+  cancel?: ((id: string, context: CallContext) => Promise<void>) | undefined
+  /** Read once it's done, when `status` doesn't carry the result. */
+  result?: ((id: string, context: CallContext) => Promise<R>) | undefined
+  /** Default every second, growing by 1.5 up to 10 s. */
+  poll?: Omit<PollOptions, "signal"> | undefined
+  /** Where running ids outlive a reload. Default this tab's `sessionStorage`. */
+  store?: PreferencesStore | undefined
+  /** Refreshed once a run is done. */
+  invalidates?: readonly AnyResource[] | (() => readonly AnyResource[]) | undefined
+}
+
+export type JobRun<R = unknown> = {
+  /** The job's id and the server's. */
+  key: string
+  job: string
+  id: string
+  state: JobState
+  progress: JobProgress | undefined
+  message: string | undefined
+  result: R | undefined
+  download: string | undefined
+  error: AppError | undefined
+  startedAt: number
+}
+
+export type JobRunOptions = {
+  session?: Session | undefined
+  errors?: Errors | undefined
+  /** Aborts the `start` call only; the run goes on. */
+  signal?: AbortSignal | undefined
+}
+
+export type Job<I = void, R = unknown> = {
+  readonly id: string
+  readonly options: JobOptions<I, R>
+  label(locale: Locale | undefined): string
+  /** Resolves once the server gave its id; the run is followed until it ends. */
+  start(input: I, options?: JobRunOptions): Promise<JobRun<R>>
+  /** Follows the runs a reload left in `store`. Later calls do nothing. */
+  resume(options?: JobRunOptions): void
+  canCancel(key: string): boolean
+  /** Rejects when `canCancel` is false. */
+  cancel(key: string, options?: JobRunOptions): Promise<void>
+  dismiss(key: string): void
+  runs(): readonly JobRun<R>[]
+  subscribe(listener: () => void): () => void
+}
+
+// oxlint-disable-next-line typescript/no-explicit-any -- a list of jobs mixes input and result types; each runs with its own
+export type AnyJob = Job<any, any>
+
+const finished = new Set<JobState>([JobState.done, JobState.failed, JobState.cancelled])
+
+export const isFinished = (run: { state: JobState }) => finished.has(run.state)
+
+type Stored = { id: string; startedAt: number }
+
+function isStored(value: unknown): value is Stored {
+  return isRecord(value) && isString(value.id) && isNumber(value.startedAt)
+}
+
+let defaultStore: PreferencesStore | undefined
+
+function call<Value>(run: JobRunOptions, signal: AbortSignal, read: (context: CallContext) => Promise<Value>) {
+  return run.errors
+    ? run.errors.run(read, { operation: Operation.query, signal, session: run.session })
+    : read({ signal, session: run.session })
+}
+
+function failureOf(status: { error?: unknown; message?: string | undefined }, errors: Errors | undefined): AppError {
+  return classifyError(status.error ?? appError(ErrorReason.server, status.message ?? "The job failed."), errors)
+}
+
+export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job<I, R> {
+  const listeners = new Set<() => void>()
+  const followed = new Map<string, AbortController>()
+  let runs: readonly JobRun<R>[] = []
+  let resumed = false
+  const store = () => {
+    if (options.store) return options.store
+    defaultStore ??= sessionPreferences("app-sdk-jobs")
+    return defaultStore
+  }
+
+  const notify = () => {
+    for (const listener of listeners) listener()
+  }
+  const keyOf = (id: string) => `${options.id}:${id}`
+  const find = (key: string) => runs.find((run) => run.key === key)
+  const update = (key: string, patch: Partial<JobRun<R>>) => {
+    runs = runs.map((run) => (run.key === key ? { ...run, ...patch } : run))
+    notify()
+  }
+
+  async function stored(): Promise<Stored[]> {
+    const value: unknown = await store().get(options.id)
+    return Array.isArray(value) ? value.filter(isStored) : []
+  }
+
+  async function remember(entry: Stored) {
+    await store().set(options.id, [...(await stored()).filter((known) => known.id !== entry.id), entry])
+  }
+
+  async function forget(id: string) {
+    const left = (await stored()).filter((known) => known.id !== id)
+    await store().set(options.id, left.length === 0 ? null : left)
+  }
+
+  function settle(key: string, id: string, patch: Partial<JobRun<R>>) {
+    followed.delete(key)
+    update(key, patch)
+    void forget(id)
+  }
+
+  async function follow(key: string, id: string, run: JobRunOptions) {
+    const controller = new AbortController()
+    followed.set(key, controller)
+    const { signal } = controller
+    try {
+      const status = await pollUntil(
+        () => call(run, signal, (context) => options.status(id, context)),
+        (read) => finished.has(read.state),
+        { interval: 1000, maxInterval: 10_000, ...options.poll, signal },
+        {
+          read(read) {
+            if (read.state === JobState.queued || read.state === JobState.running)
+              update(key, { state: read.state, progress: read.progress, message: read.message })
+          },
+        },
+      )
+      if (status.state === JobState.failed) {
+        settle(key, id, { state: JobState.failed, error: failureOf(status, run.errors) })
+        return
+      }
+      if (status.state !== JobState.done) {
+        settle(key, id, { state: JobState.cancelled })
+        return
+      }
+      const readResult = options.result
+      const result =
+        status.result ?? (readResult ? await call(run, signal, (context) => readResult(id, context)) : undefined)
+      settle(key, id, { state: JobState.done, result, download: status.download })
+    } catch (raw) {
+      if (isAbortFailure(raw) && signal.aborted) return
+      settle(key, id, { state: JobState.failed, error: classifyError(raw, run.errors) })
+    }
+  }
+
+  function track(id: string, startedAt: number, run: JobRunOptions): JobRun<R> {
+    const key = keyOf(id)
+    const known = find(key)
+    if (known) return known
+    const entry: JobRun<R> = {
+      key,
+      job: options.id,
+      id,
+      state: JobState.queued,
+      progress: undefined,
+      message: undefined,
+      result: undefined,
+      download: undefined,
+      error: undefined,
+      startedAt,
+    }
+    runs = [...runs, entry]
+    notify()
+    void follow(key, id, run)
+    return entry
+  }
+
+  return {
+    id: options.id,
+    options,
+    label: (locale) => resolveText(options.label, locale) ?? lookup(locale, `jobs.${options.id}`) ?? options.id,
+    async start(input, run = {}) {
+      const signal = run.signal ?? new AbortController().signal
+      const started = await call(run, signal, (context) => options.start(input, context))
+      const id = isString(started) ? started : started.id
+      const startedAt = Date.now()
+      await remember({ id, startedAt })
+      return track(id, startedAt, run)
+    },
+    resume(run = {}) {
+      if (resumed) return
+      resumed = true
+      void stored().then((entries) => {
+        for (const entry of entries) track(entry.id, entry.startedAt, run)
+      })
+    },
+    canCancel(key) {
+      const run = find(key)
+      return options.cancel !== undefined && run !== undefined && !isFinished(run)
+    },
+    async cancel(key, run = {}) {
+      const target = find(key)
+      const cancel = options.cancel
+      if (!target || !cancel || isFinished(target)) throw new TypeError(`${key} can't be cancelled.`)
+      const controller = new AbortController()
+      await call(run, controller.signal, (context) => cancel(target.id, context))
+      followed.get(key)?.abort()
+      settle(key, target.id, { state: JobState.cancelled })
+    },
+    dismiss(key) {
+      const target = find(key)
+      if (!target || !isFinished(target)) return
+      runs = runs.filter((entry) => entry.key !== key)
+      notify()
+    },
+    runs: () => runs,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
+
+export function refreshesOf(job: { options: { invalidates?: JobOptions<never, unknown>["invalidates"] } }) {
+  const declared = job.options.invalidates
+  return isFunction(declared) ? declared() : (declared ?? [])
+}

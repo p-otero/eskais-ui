@@ -4,11 +4,11 @@ import type { Text } from "../i18n/locale.ts"
 export const DialogKind = { confirm: "confirm", alert: "alert", prompt: "prompt" } as const
 export type DialogKind = (typeof DialogKind)[keyof typeof DialogKind]
 
-/** A dialog's words. Each may be a message (`msg("orders.approveTitle")`), worded in the `DataLayer`'s locale. */
+/** Each text may be a message (`msg("orders.approveTitle")`), worded in the `DataLayer`'s locale. */
 export type DialogTexts = {
   title: Text
   description?: Text
-  /** The button that answers yes; the catalog's `confirm` (or `ok` for an alert) by default. */
+  /** Default the catalog's `confirm`, or `ok` for an alert. */
   confirmLabel?: Text
 }
 
@@ -23,7 +23,7 @@ export type ConfirmRequest = DialogTexts & {
 export type AlertRequest = DialogTexts
 
 export type PromptRequest = DialogTexts & {
-  /** The field's name; the title by default. */
+  /** Default the title. */
   label?: Text
   defaultValue?: string
   placeholder?: Text
@@ -41,11 +41,10 @@ export type DialogEntry =
 export type DialogAnswer = boolean | string | null | undefined
 
 export type DialogsSnapshot = {
-  /** The dialog on screen: one at a time, the others wait their turn in order. */
+  /** One at a time; the others wait in order. */
   current: DialogEntry | undefined
-  /** How many wait behind it. */
   waiting: number
-  /** The host that draws them: the first one attached. */
+  /** The first host attached. */
   host: object | undefined
 }
 
@@ -58,9 +57,9 @@ export type Dialogs = {
 export type DialogQueue = Dialogs & {
   getSnapshot(): DialogsSnapshot
   subscribe(listener: () => void): () => void
-  /** Answers a dialog and shows the next. A dialog answered twice keeps its first answer. */
+  /** A dialog answered twice keeps its first answer. */
   settle(id: number, answer: DialogAnswer): void
-  /** A component that draws the dialogs, by a token of its own; only the first one attached does. Returns detach. */
+  /** Only the first host attached draws. Returns detach. */
   attach(host: object): () => void
   /** Answers every dialog as dismissed: `false`, `null` or nothing. */
   clear(): void
@@ -70,11 +69,7 @@ type Waiting = { entry: DialogEntry; resolve: (answer: DialogAnswer) => void }
 
 const dismissed = { [DialogKind.confirm]: false, [DialogKind.alert]: undefined, [DialogKind.prompt]: null } as const
 
-/**
- * The queue behind `useDialogs`: `confirm`, `alert` and `prompt` return promises, and a host (`NavDialogs` in the
- * blocks) draws the first one waiting. A request made while one is open waits for it; a dialog opened above another
- * modal stacks over it.
- */
+/** A request made while one is open waits for it. */
 export function createDialogQueue(): DialogQueue {
   const waiting: Waiting[] = []
   const hosts: object[] = []

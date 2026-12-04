@@ -262,12 +262,18 @@ const metaDescriptions: Record<string, string> = {
     "A React card list for an App SDK resource that loads as you scroll, each card from the columns' mobile slots and its status.",
   "resource-form":
     "A React form for an App SDK resource: fields from its Zod schema, server errors on their fields, drafts, dialogs and drawers.",
+  "resource-flow":
+    "A React wizard for an App SDK flow: one step's fields at a time, async guards, skipped steps and progress that resumes.",
+  "resource-consent":
+    "A React consent checkbox for App SDK: the document linked inside the sentence, a versioned record, and no submit unchecked.",
   "resource-detail":
     "A React record page for an App SDK resource: title, status, actions, properties in description lists, tabs and audit dates.",
   "resource-combobox":
     "A React combobox over an App SDK resource: searched on the server as you type, with chosen records named before they load.",
   "resource-import":
-    "A React CSV import for an App SDK resource: columns paired with fields, rows checked with its schema, batches with progress and Stop.",
+    "A React CSV and Excel import for an App SDK resource: columns paired with fields, rows checked with its schema, batches with progress.",
+  "resource-upload":
+    "A React file field for an App SDK upload: each file sent as it's chosen, with progress, Cancel and Retry, keeping the stored reference.",
   "nav-shell":
     "A React app frame from an App SDK navigation manifest: sidebar groups, favourites, live counts, the palette and the page title.",
   "nav-breadcrumb":
@@ -276,6 +282,12 @@ const metaDescriptions: Record<string, string> = {
     "A React screen for the current path from an App SDK manifest: list, new, record or edit, for one Next.js catch-all route.",
   "nav-dialogs":
     "Promise-based confirm, alert and prompt dialogs for App SDK apps in React: one at a time, Escape is false, agent-confirmed deletes.",
+  "nav-jobs":
+    "Background jobs for App SDK apps in React: progress, cancel and download in a popover, toasts when one ends, resumed after a reload.",
+  "nav-idle-timeout":
+    "An idle sign-out for App SDK apps in React: one timer, activity shared across tabs, a countdown warning and named holds.",
+  "nav-settings":
+    "A React settings screen from an App SDK schema: catalog labels, optimistic saves that roll back, and agents that set values.",
   "server-combobox":
     "A React combobox searched on the server as you type: debounced, aborted when replaced, paged as you scroll, single or multiple.",
   chart:

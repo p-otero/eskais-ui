@@ -2,7 +2,6 @@ import { isFunction, isRecord, isString } from "../core/guards.ts"
 import type { Refusal } from "../core/refusal.ts"
 import type { PermissionSubject, Session } from "./session.ts"
 
-/** What Better Auth's `useSession()` gives as `data`, and `auth.api.getSession({ headers })` returns. */
 export type BetterAuthSessionData<User = BetterAuthUser> = {
   user: User
   session: { activeOrganizationId?: string | null; token?: string; [key: string]: unknown }
@@ -10,57 +9,49 @@ export type BetterAuthSessionData<User = BetterAuthUser> = {
 
 export type BetterAuthUser = { id: string; role?: string | null; [key: string]: unknown }
 
-/** Better Auth's statements: `{ project: ["create", "update"] }`. */
 export type BetterAuthPermissions = Record<string, string[]>
 
-/** A role made with Better Auth's access control (`ac.newRole({ … })`). */
 export type BetterAuthRoleLike = {
   authorize(request: BetterAuthPermissions): { success: boolean; error?: string | undefined }
 }
 
-/** `authClient.useSession` in Better Auth's vanilla client: a store of `{ data }`. */
 export type BetterAuthStoreLike<User = BetterAuthUser> = {
   get(): { data: BetterAuthSessionData<User> | undefined; isPending?: boolean }
   listen?(listener: () => void): () => void
   subscribe?(listener: () => void): () => void
 }
 
-/** `auth` on the server: `auth.api.getSession({ headers })`. */
 export type BetterAuthServerLike<User = BetterAuthUser> = {
   api: { getSession(input: { headers: Headers }): Promise<BetterAuthSessionData<User> | undefined> }
 }
 
 export type BetterAuthSessionOptions<User = BetterAuthUser> = {
   /**
-   * The person's roles: the admin plugin's `user.role` by default (`"admin,support"` gives two). With the
-   * organization plugin, pass the active member's role, which the session doesn't carry.
+   * The admin plugin's `user.role` by default, comma-separated. With the organization plugin, pass the active
+   * member's role, which the session doesn't carry.
    */
   role?:
     | string
     | readonly string[]
     | ((data: NonNullable<BetterAuthSessionData<User>>) => string | readonly string[] | undefined)
-  /** The access control roles by name (`{ admin, member }` from `ac.newRole`); a role may grant what's asked. */
   roles?: Record<string, BetterAuthRoleLike>
-  /**
-   * Checks a role instead of `roles`: `authClient.organization.checkRolePermission` or
-   * `authClient.admin.checkRolePermission`, called with `{ role, permissions }`.
-   */
+  /** Used instead of `roles`. */
   checkRolePermission?: (input: { role: string; permissions: BetterAuthPermissions }) => boolean
-  /**
-   * What an action asks for. By default `customers.block` asks `{ customers: ["block"] }`, and a resource action
-   * (`create` on customers) `{ customers: ["create"] }`; an action with no resource is allowed.
-   */
+  /** `betterAuthPermissions` by default; `undefined` allows the action. */
   permissions?: (action: string, subject?: PermissionSubject) => BetterAuthPermissions | undefined
-  /** The refusal's reason when nobody is signed in; a plain `false` (the dictionary's "not allowed") without it. */
+  /** The refusal's reason when nobody is signed in; a plain `false` without it. */
   signedOut?: string
-  /** The refusal's reason when no role grants it, unless the access control gave one. */
+  /** Unless the access control gave a reason. */
   denied?: string
   token?: () => Promise<string | undefined>
 }
 
 const roleSplit = /\s*,\s*/u
 
-/** `customers.block` asks `{ customers: ["block"] }`; `create` on customers asks `{ customers: ["create"] }`. */
+/**
+ * `customers.block` asks `{ customers: ["block"] }`, `create` on customers `{ customers: ["create"] }`; an action
+ * with no resource is `undefined`.
+ */
 export function betterAuthPermissions(action: string, subject?: PermissionSubject): BetterAuthPermissions | undefined {
   const dot = action.lastIndexOf(".")
   const resource = dot > 0 ? action.slice(0, dot) : subject?.resource
@@ -102,11 +93,7 @@ function organizationOf<User>(data: BetterAuthSessionData<User> | undefined) {
   return isString(id) ? id : undefined
 }
 
-/**
- * A session from Better Auth's session data: the `data` of `authClient.useSession()` in a component, or what
- * `auth.api.getSession({ headers })` returns on the server. `can` asks the person's roles (`user.role` by default)
- * through your access control (`roles`) or `checkRolePermission`; the organization is the active one.
- */
+/** The organization is the active one. */
 export function betterAuthSession<User = BetterAuthUser>(
   data: BetterAuthSessionData<User> | undefined,
   options: BetterAuthSessionOptions<User> = {},
@@ -119,10 +106,7 @@ export function betterAuthSession<User = BetterAuthUser>(
   }
 }
 
-/**
- * A live session over the vanilla client's store (`authClient.useSession` from `better-auth/client`): `user`,
- * `organization` and `can` read the latest data, and `subscribe` follows sign-in, sign-out and organization changes.
- */
+/** `user`, `organization` and `can` read the store's latest data. */
 export function betterAuthStoreSession<User = BetterAuthUser>(
   store: BetterAuthStoreLike<User>,
   options: BetterAuthSessionOptions<User> = {},
@@ -150,7 +134,6 @@ export function betterAuthStoreSession<User = BetterAuthUser>(
   }
 }
 
-/** The request's session on the server: `auth.api.getSession({ headers })`, as a `Session`. */
 export async function betterAuthServerSession<User = BetterAuthUser>(
   auth: BetterAuthServerLike<User>,
   headers: Headers,

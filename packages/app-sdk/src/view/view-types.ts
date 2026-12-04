@@ -1,7 +1,8 @@
 import type { ActionTarget } from "../action/action.ts"
 import type { SelectionKind, SelectionMode } from "../core/constants.ts"
 import type { CallContext, Query, SortSpec, Target } from "../core/contracts.ts"
-import type { PreferencesStore, SavedView, ViewStore } from "./preferences.ts"
+import type { PreferencesStore } from "../preferences/stores.ts"
+import type { SavedView, ViewStore } from "./saved-views.ts"
 import type { Allowed } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
@@ -13,35 +14,34 @@ export type ViewState<F> = {
   sort: readonly SortSpec[]
   page: number
   size: number
-  /** Visible columns, in order; every column that isn't hidden by default when unset. */
+  /** In order. Unset: every column that isn't hidden by default. */
   columns?: readonly string[] | undefined
   scope?: string | undefined
-  /** The saved view or preset applied; it stays when the state moves away from it, which `views.modified()` tells. */
+  /** Stays when the state moves away from it; `views.modified()` tells. */
   view?: string | undefined
 }
 
-/** A tab over the list; its label shows with `resolveText`, so it may be a message. */
 export type ViewScope<F> = { id: string; label: Text; filter: Partial<F>; count?: boolean }
 
 export type ViewPreset<F> = { id: string; label: Text; state: Partial<ViewState<F>> }
 
 export type ViewOptions<F> = {
-  /** Keeps the state in the URL through the `RouterAdapter`. Default true. */
+  /** Through the `RouterAdapter`. Default true. */
   url?: boolean
   urlPrefix?: string
   scopes?: readonly ViewScope<F>[]
   presets?: readonly ViewPreset<F>[]
-  /** Where saved views live. Default: this browser (`localViews`), marked "only in this browser". */
+  /** Default `localViews`, in this browser. */
   store?: ViewStore<F>
   preferences?: PreferencesStore
-  /** Rows per page. Default 25. */
+  /** Default 25. */
   size?: number
   selection?: SelectionMode
-  /** A filter that always applies and never shows, like a tenant. */
+  /** Always applies and never shows. */
   baseFilter?: Partial<F>
   /**
-   * The URL's query when the view is created (`?status=blocked&page=2`), so the first state is the URL's, not the
-   * default: a server render, the prefetch and the first client render then ask for the same page.
+   * The URL's query at creation (`?status=blocked&page=2`), so a server render, the prefetch and the first client
+   * render ask for the same page.
    */
   search?: string
 }
@@ -67,7 +67,7 @@ export type View<T, F, Id = unknown> = {
   getSnapshot(): ViewSnapshot<F>
   getState(): ViewState<F>
   subscribe(listener: () => void): () => void
-  /** Changes the state; a new filter, search, sort, size or scope goes back to page 1 and clears a query selection. */
+  /** A new filter, search, sort, size or scope goes back to page 1 and clears a query selection. */
   setState(patch: Partial<ViewState<F>>): void
   setFilter(key: string, value: unknown): void
   clearFilters(): void
@@ -94,25 +94,23 @@ export type View<T, F, Id = unknown> = {
   }
   readonly views: {
     list(): readonly SavedView<F>[]
-    /** Reads the store; when the state is still the initial one, applies the default view. */
+    /** Applies the default view when the state is still the initial one. */
     load(context: CallContext): Promise<readonly SavedView<F>[]>
-    /** Saves the current state as a new view and applies it. */
+    /** Applies the new view. */
     save(label: string, context: CallContext, extra?: Pick<SavedView<F>, "shared" | "isDefault">): Promise<SavedView<F>>
     apply(id: string): Allowed
-    /** The applied view's id, saved view or preset. */
     current(): string | undefined
-    /** Whether the state moved away from the applied view: another filter, search, sort, scope or columns. */
+    /** Another filter, search, sort, scope or columns than the applied view's. */
     modified(): boolean
-    /** A saved view (not a preset) by id, or why there's none to change. */
+    /** Refuses a preset or an unknown id. */
     checkSaved(id: string): Allowed
-    /** Writes the current state into a saved view. */
     update(id: string, context: CallContext): Promise<SavedView<F>>
     rename(id: string, label: string, context: CallContext): Promise<SavedView<F>>
-    /** Makes a saved view the one applied on load, or none with `undefined`; only one is the default. */
+    /** `undefined` clears it; only one view is the default. */
     setDefault(id: string | undefined, context: CallContext): Promise<void>
     defaultView(): SavedView<F> | undefined
     remove(id: string, context: CallContext): Promise<void>
   }
-  /** Follows and writes the URL. Returns the cleanup; call it from an effect. */
+  /** Returns the cleanup; call it from an effect. */
   attach(router: RouterAdapter): () => void
 }

@@ -17,7 +17,6 @@ import { prefetchScreen, type AnyService } from "./prefetch.ts"
 
 export type SearchParams = Record<string, string | readonly string[] | undefined>
 
-/** The props Next.js passes a page; `params` holds the catch-all's segments. */
 export type NextPageProps = {
   params: Promise<RouteParams>
   searchParams: Promise<SearchParams>
@@ -26,33 +25,28 @@ export type NextPageProps = {
 export type NextMetadata = { title?: string }
 
 export type NextPageOptions = {
-  /** The client component that draws the screen (`NavPage` or `ResourcePage` inside a `"use client"` file). */
   render: (screen: NextScreen) => ReactNode
-  /** The request's session, as `nextSession(…)` gives it; services get it in their `CallContext`. */
+  /** Services get it in their `CallContext`. */
   session?: () => Session | undefined | Promise<Session | undefined>
-  /** Services that answer on the server, by resource key, when the resources' own call the backend over HTTP. */
+  /** By resource key; the resources' own otherwise. */
   services?: Readonly<Record<string, AnyService>>
-  /** The view options the client screen gives each resource (scopes, base filter, page size). */
+  /** Must match the client screen's. */
   view?: (resource: AnyResource) => ViewOptions<unknown> | undefined
-  /** Where the app is mounted (`/admin`), as given to `useNextRouter`. */
+  /** As given to `useNextRouter`. */
   base?: string
-  /**
-   * The request's language, for the titles: a `Locale`, or a function that reads it per request, such as
-   * `async () => fromNextIntl(await getTranslations("eskais"), { locale: await getLocale() })`.
-   */
+  /** A function is read once per request. */
   locale?: Locale | (() => Locale | Promise<Locale>)
-  /** @deprecated Use `locale`. The words of the default titles without one: `dataLabelsEn` by default. */
+  /** @deprecated Use `locale`. */
   labels?: DataLabels
-  /** A screen's title, instead of the resource's label, "New …", the record's title or "Edit …". */
+  /** `undefined` keeps the default title. */
   title?: (screen: NextScreen, row: unknown) => string | undefined
-  /** The request's query client; by default a new one per request (React's `cache`). */
+  /** A new one per request by default. */
   client?: () => QueryClient
 }
 
 export type NextPage = {
-  /** The page component: `export default page.Page`. */
   Page: (props: NextPageProps) => Promise<ReactNode>
-  /** `export const generateMetadata = page.generateMetadata`: the screen's title, from the same fetch as the page. */
+  /** Shares the page's fetch. */
   generateMetadata: (props: NextPageProps) => Promise<NextMetadata>
 }
 
@@ -123,11 +117,7 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
   }
 }
 
-/**
- * One optional catch-all page (`app/(admin)/[[...path]]/page.tsx`) for every resource of the manifest: it fetches the
- * path's screen (list, `new`, a record, its `edit`) with the request's session and renders `render(screen)` already
- * hydrated. An unknown path or record is `notFound()`; the bare root redirects to the manifest's first page.
- */
+/** For an optional catch-all. An unknown path or record is `notFound()`; the bare root redirects to the first page. */
 export function navPage<Route>(nav: Nav<Route>, options: NextPageOptions): NextPage {
   return screenPage((params) => {
     const pathname = pathOfParams(params)
@@ -135,11 +125,7 @@ export function navPage<Route>(nav: Nav<Route>, options: NextPageOptions): NextP
   }, options)
 }
 
-/**
- * A Next.js page for one resource. In an optional catch-all of its own (`app/customers/[[...slug]]/page.tsx`) it
- * reads the screen from the segments; in a folder per screen (`app/customers/[id]/edit/page.tsx`) give `screen`, and
- * the record's id comes from the `id` param.
- */
+/** Without `screen` it reads the screen from a catch-all's segments; with it, the record's id from the `id` param. */
 export function resourcePage(resource: AnyResource, options: NextPageOptions & { screen?: ResourceScreen }): NextPage {
   const fixed = options.screen
   return screenPage((params) => {

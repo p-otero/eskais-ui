@@ -5,6 +5,7 @@ import {
   ColumnKind,
   defineAction,
   defineBulkAction,
+  defineCapability,
   defineResource,
   FilterKind,
   Idempotency,
@@ -16,13 +17,25 @@ import {
   restService,
   RowsMode,
   SortDirection,
+  httpServiceError,
+  ServiceFailure,
   type ActionTarget,
+  type Resource,
 } from "@eskais/app-sdk"
-import { GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+import { BoxIcon, GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+import { z } from "zod"
+
+import { ResourceActionButton } from "@/components/ui/resource-actions"
 
 import { Tone } from "@/lib/tone"
 
+import { guardedEditScreen } from "./guarded-edit"
+import { exportOrders } from "./jobs"
+import { NewCustomerScreen } from "./new-customer"
+import { OrderAside } from "./order-aside"
 import { Op } from "./permissions"
+import { RecentOrders } from "./recent-orders"
+import { customerService } from "./services"
 
 import {
   country,
@@ -38,6 +51,7 @@ import {
   type OrderLine,
   type Product,
 } from "./schemas"
+import { invoicePdf } from "./uploads"
 
 // Spec: the definitions load on the server (pages, metadata, route handlers) and in the browser. Their services call
 // the route handlers in `app/api`; on the server, `navPage` and `resourceHandler` use the backend in `backend.ts`.
@@ -56,7 +70,7 @@ export const customers = defineResource<Customer>()({
   key: "customers",
   icon: UsersIcon,
   schema: customer,
-  service: restService<Customer, number>("/api/customers", { batch: true }),
+  service: customerService,
   title: (row) => row.name,
   description: (row) => row.email,
   relations: {
@@ -74,11 +88,13 @@ export const customers = defineResource<Customer>()({
     },
     { key: "createdAt", as: ColumnKind.relativeTime, sortable: true },
   ],
-  fields: [{ key: "name" }, { key: "email" }, { key: "country" }, { key: "status" }],
+  fields: [{ key: "name" }, { key: "email" }, { key: "country" }, { key: "taxId" }, { key: "status" }],
   filters: [{ key: "status", as: FilterKind.select }, { key: "country" }],
+  routes: { create: NewCustomerScreen },
   defaultSort: [{ field: "name", direction: SortDirection.asc }],
   audit: { createdAt: "createdAt", updatedAt: "updatedAt" },
-  actions: (): readonly unknown[] => [blockCustomer],
+  actions: (): readonly unknown[] => [blockCustomer, issueInvoice],
+  detail: { aside: (row) => <RecentOrders resource={orders} customerId={row.id} /> },
   can: (action, row) =>
     action === ResourceAction.remove && row?.status === CustomerStatus.active
       ? { allowed: false, reason: msg("customers.blockFirst") }
@@ -87,10 +103,19 @@ export const customers = defineResource<Customer>()({
 
 export const products = defineResource<Product>()({
   key: "products",
+  icon: BoxIcon,
   schema: product,
   service: restService<Product, number>("/api/products", { batch: true }),
   title: (row) => row.name,
-  columns: [{ key: "name" }, { key: "price", as: ColumnKind.currency, align: Align.end }],
+  columns: [
+    { key: "name", mobile: MobileSlot.title },
+    { key: "price", as: ColumnKind.currency, align: Align.end, mobile: MobileSlot.meta },
+    { key: "updatedAt", as: ColumnKind.relativeTime },
+  ],
+  fields: [{ key: "name" }, { key: "price" }],
+  audit: { updatedAt: "updatedAt" },
+  concurrency: { version: (row) => row.updatedAt },
+  actions: (): readonly unknown[] => (process.env.NODE_ENV === "production" ? [] : [simulateConcurrentEdit]),
 })
 
 export const orderLines = defineResource<OrderLine>()({
@@ -137,15 +162,26 @@ export const orders = defineResource<Order>()({
     { key: "total" },
     { key: "status" },
     { key: "placedAt" },
+    { key: "invoice", upload: invoicePdf },
     { key: "lines" },
   ],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
-  actions: (): readonly unknown[] => [approveOrder, cancelOrder],
-  // Spec: orders arrive while someone works the list; new ones wait behind "N new rows" instead of moving the table.
+  actions: (): readonly unknown[] => [markOrderPaid, approveOrder, cancelOrder, exportSelectedOrders],
+  detail: {
+    aside: (row) => (
+      <>
+        <OrderAside order={row} />
+        <ResourceActionButton action={markOrderPaid} target={{ kind: ActionTargetKind.row, row }} />
+      </>
+    ),
+  },
+  routes: { edit: guardedEditScreen((): Resource<Order, number> => orders) },
   refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
 })
 
 const signal = () => new AbortController().signal
+
+const invoiceSchema = z.object({ number: z.string() })
 
 function customerIds(target: ActionTarget<Customer>) {
   if (target.kind === ActionTargetKind.row) return [target.row.id]
@@ -208,4 +244,77 @@ export const cancelOrder = defineBulkAction<Order>({
   each: (row, _input, context) => orders.service.update(row.id, { status: OrderStatus.cancelled }, context),
   optimistic: (row) => ({ ...row, status: OrderStatus.cancelled }),
   success: msg("orders.cancelled"),
+})
+
+export const markOrderPaid = defineAction<Order>({
+  id: "orders.markPaid",
+  resource: orders,
+  requires: Op.write,
+  scope: [ActionScope.row, ActionScope.bulk],
+  can: (row) =>
+    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPendingPayment") } : true,
+  run: async (target, _input, context) => {
+    const rows =
+      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
+    await Promise.all(rows.map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, context)))
+  },
+  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
+  success: msg("orders.markedPaid"),
+})
+
+const unversionedProducts = restService<Product, number>("/api/products")
+
+export const simulateConcurrentEdit = defineAction<Product>({
+  id: "products.simulateEdit",
+  scope: ActionScope.row,
+  requires: Op.write,
+  description: msg("products.simulateEditDescription"),
+  label: msg("resources.products.actions.simulateEdit"),
+  // Spec: a dev helper. It changes the product on the server without this tab's cache knowing, so the next save here
+  // sends an old `updatedAt` and opens the conflict dialog, as a colleague's save in another tab would.
+  run: async (target, _input, context) => {
+    if (target.kind !== ActionTargetKind.row) return
+    await unversionedProducts.update(target.row.id, { price: target.row.price + 1 }, context)
+  },
+  success: msg("products.simulatedEdit"),
+})
+
+function orderIds(target: ActionTarget<Order>) {
+  if (target.kind === ActionTargetKind.row) return [target.row.id]
+  if (target.kind === ActionTargetKind.rows) return target.rows.map((row) => row.id)
+  return []
+}
+
+export const exportSelectedOrders = defineAction<Order>({
+  id: "orders.export",
+  resource: orders,
+  scope: ActionScope.bulk,
+  requires: Op.read,
+  run: (target, _input, context) => exportOrders.start({ ids: orderIds(target) }, context),
+  success: msg("orders.exportStarted"),
+})
+
+export const invoiceable = defineCapability<Customer>({
+  id: "customers.invoiceable",
+  requires: (row) => (row.taxId ?? "") !== "",
+  reason: msg("customers.taxIdMissing"),
+  permission: Op.write,
+})
+
+export const issueInvoice = defineAction<Customer, void, { number: string }>({
+  id: "customers.issueInvoice",
+  resource: customers,
+  capabilities: [invoiceable],
+  run: async (target, _input, context) => {
+    const response = await fetch("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customerId: customerIds(target)[0] }),
+      signal: context.signal,
+    })
+    const body: unknown = await response.json()
+    if (!response.ok) throw new ServiceFailure(httpServiceError(response.status, body))
+    return invoiceSchema.parse(body)
+  },
+  success: msg("customers.invoiceIssued"),
 })

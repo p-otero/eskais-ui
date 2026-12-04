@@ -10,6 +10,7 @@ import { DurationInput } from "@/components/ui/duration-input"
 import { FileUpload } from "@/components/ui/file-input"
 import type { FormFieldState } from "@/components/ui/form"
 import { durationText } from "@/components/ui/resource-cell"
+import { ResourceUpload } from "@/components/ui/resource-upload"
 
 const pad = (part: number) => String(part).padStart(2, "0")
 
@@ -97,6 +98,18 @@ function ColorControl<T>({ state, readOnly }: ControlProps<T>) {
 function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
   const { labels, locale } = useDataLayer()
   const image = field.kind === FieldKind.image
+  if (field.upload)
+    return (
+      <ResourceUpload
+        upload={field.upload}
+        value={state.value}
+        onValueChange={(next) => state.onChange(next)}
+        label={field.label}
+        disabled={readOnly || state.disabled}
+        multiple={field.multiple}
+        image={image}
+      />
+    )
   const files = filesOf(state.value)
   const stored = files.length === 0 && typeof state.value === "string" && state.value !== "" ? state.value : undefined
   return (
@@ -148,7 +161,6 @@ function timeControl(readOnly: boolean) {
   return <TimeInput readOnly={readOnly} />
 }
 
-/** The date and date-time pickers' text, from the dictionary. */
 function dateLabels(labels: DataLabels) {
   const { date, time } = labels.controls
   return {

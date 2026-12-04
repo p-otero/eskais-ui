@@ -47,12 +47,13 @@ import { searchField } from "@/components/ui/search-field-primitive"
 import { secretList } from "@/components/ui/secret-list-primitive"
 import { serverFilters } from "@/components/ui/server-filters-primitive"
 import { navAgent } from "@/components/ui/nav-primitive"
-import { resourceAgent, resourceDraft, resourceView } from "@/components/ui/resource-primitive"
+import { resourceAction, resourceAgent, resourceDraft, resourceView } from "@/components/ui/resource-primitive"
 import { sidebar } from "@/components/ui/sidebar-primitive"
 import { sortable } from "@/components/ui/sortable-primitive"
 import { teletext } from "@/components/ui/teletext-primitive"
 import { terminal, terminalInput } from "@/components/ui/terminal-primitive"
 import { ActionRefusedError, parseActionRefusal } from "@/lib/action-refusal"
+import { isRecord } from "@/lib/narrow"
 
 import { sampleTasks } from "./fixtures/agent-tasks"
 
@@ -1037,6 +1038,41 @@ test("App SDK resource: an action the resource's can refuses fails with why, and
   expect(handle.create).not.toHaveBeenCalled()
   expect((await agent.act({ steps: [{ ref: "Customer records", action: "list" }] })).ok).toBe(true)
   expect(listed).toHaveBeenCalledOnce()
+})
+
+function later<Value>(ms: number, settle: () => Value) {
+  return new Promise<Value>((resolve, reject) =>
+    setTimeout(() => {
+      try {
+        resolve(settle())
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    }, ms),
+  )
+}
+
+test("App SDK action: run with its row outside target fails with the shape, and the step waits for the run", async () => {
+  const ran: unknown[] = []
+  const handle = {
+    gate: (target: unknown) => (target === undefined ? "it needs a row" : undefined),
+    run: (target: unknown) =>
+      later(120, () => {
+        if (isRecord(target) && target.id === 9) throw new ActionRefusedError("orders.ship", "unavailable", "no row 9.")
+        ran.push(target)
+        return "shipped"
+      }),
+  }
+  mounted(mount(resourceAction, { handle, actionId: "orders.ship" }, `<root aria-label="orders.ship"></root>`))
+  await failsWith("orders.ship", "run", `"id" isn't an argument of run; pass run({ target: { id }, input })`, [
+    { id: 1 },
+  ])
+  await failsWith("orders.ship", "run", "orders.ship isn't available: it needs a row.")
+  await failsWith("orders.ship", "run", "no row 9.", [{ target: { id: 9 } }])
+  expect(ran).toEqual([])
+  const done = await agent.act({ steps: [{ ref: "orders.ship", action: "run", args: [{ target: { id: 1 } }] }] })
+  expect(done.ok).toBe(true)
+  expect(ran).toEqual([{ id: 1 }])
 })
 
 test("App SDK list, draft and navigation: an unknown filter, a missing draft and a forbidden page fail with why", async () => {

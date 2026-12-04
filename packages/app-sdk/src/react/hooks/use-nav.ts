@@ -39,10 +39,7 @@ export function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabl
   }, [nav, pathname, enabled, i18n])
 }
 
-/**
- * The manifest over the `DataLayer`'s router, for a `defineNav` without one: a definition shared with server code,
- * as in Next.js, where the router exists only in a client component.
- */
+/** For a `defineNav` without a `router`, as one shared with server code: binds it to the `DataLayer`'s router. */
 export function useRoutedNav<Route>(nav: Nav<Route>): Nav<Route> {
   const { router } = useDataLayer()
   return useMemo(() => (router === undefined || router === nav.router ? nav : nav.withRouter(router)), [nav, router])

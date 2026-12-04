@@ -6,7 +6,6 @@ import type { Action, ActionTarget } from "../../action/action.ts"
 import { failedTarget, type BulkResult } from "../../action/bulk.ts"
 import { useAction, type ActionState } from "./use-action.ts"
 
-/** What keeps the rows selected: a view's `selection`, or anything with `select(ids)`. */
 export type BulkSelection = { select(ids: readonly string[]): void }
 
 export type UseBulkActionOptions = { selection?: BulkSelection | undefined }
@@ -14,13 +13,11 @@ export type UseBulkActionOptions = { selection?: BulkSelection | undefined }
 export type BulkActionState<T> = Omit<ActionState<BulkResult<T>>, "run"> & {
   /** Runs it on `target`; the rows that failed stay selected, the others leave the selection. */
   run(target: ActionTarget<T>, input?: unknown): Promise<BulkResult<T> | undefined>
-  /** Runs it again on the rows that failed only, with each row's idempotency key. */
+  /** Runs it on the failed rows only, each with its own idempotency key. */
   retryFailed(input?: unknown): Promise<BulkResult<T> | undefined>
-  /** The rows that failed last time, with their reasons. */
   failed: BulkResult<T>["failed"]
 }
 
-/** A `defineBulkAction` run over selected rows, reporting per row and offering a retry of the failed ones. */
 export function useBulkAction<T, I>(
   action: Action<T, I, BulkResult<T>>,
   options: UseBulkActionOptions = {},

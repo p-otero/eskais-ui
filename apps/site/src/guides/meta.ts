@@ -1,4 +1,4 @@
-const guideGroups = ["Get started", "Theming", "Guides"] as const
+const guideGroups = ["Get started", "Theming", "Guides", "App SDK"] as const
 
 type GuideGroup = (typeof guideGroups)[number]
 
@@ -106,12 +106,84 @@ const guides: GuideMeta[] = [
   },
   {
     slug: "app-sdk",
-    group: "Guides",
+    group: "App SDK",
     title: "App SDK",
     metaTitle: "App SDK: React screens from your data",
     description:
       "Declare resources, actions and navigation once; get tables, forms, records, a shell and agent tools over any backend.",
-    covers: ["resource-kit", "resource-actions", "resource-routes", "nav-command"],
+    covers: ["resource-kit", "resource-actions", "resource-conflict", "resource-routes", "nav-command"],
+  },
+  {
+    slug: "app-sdk-demo",
+    group: "App SDK",
+    title: "Demo app",
+    metaTitle: "App SDK demo: a live shop back office",
+    description:
+      "A shop's back office built with App SDK, running in your browser: orders, customers, products, jobs, live data, roles and two languages.",
+  },
+  {
+    slug: "app-sdk-data",
+    group: "App SDK",
+    title: "Data and views",
+    metaTitle: "App SDK data: resources, views and feeds",
+    description:
+      "Resources over any service, saved views, endless feeds, edit conflicts and optimistic updates, with examples for each.",
+  },
+  {
+    slug: "app-sdk-actions",
+    group: "App SDK",
+    title: "Actions and errors",
+    metaTitle: "App SDK actions, bulk actions and errors",
+    description:
+      "Row, bulk and global actions with confirmation and undo, error reasons, retries, idempotency keys and dialogs, by example.",
+  },
+  {
+    slug: "app-sdk-permissions",
+    group: "App SDK",
+    title: "Permissions and navigation",
+    metaTitle: "App SDK permissions, navigation and shortcuts",
+    description:
+      "Roles and operations in your own words, one nav manifest for sidebar, palette and breadcrumbs, and keyboard shortcuts.",
+  },
+  {
+    slug: "app-sdk-forms",
+    group: "App SDK",
+    title: "Forms and flows",
+    metaTitle: "App SDK forms: drafts, flows and consent",
+    description:
+      "Drafts that survive a reload, multi-step flows with guards, capabilities that explain why, and versioned legal consent.",
+  },
+  {
+    slug: "app-sdk-files",
+    group: "App SDK",
+    title: "Files",
+    metaTitle: "App SDK uploads, imports and Excel export",
+    description:
+      "Uploads with progress and retries over signed URLs or your own transport, CSV and Excel import, and workbook export.",
+  },
+  {
+    slug: "app-sdk-async",
+    group: "App SDK",
+    title: "Async and live",
+    metaTitle: "App SDK live data, jobs, polling and locks",
+    description:
+      "Push sources into the cache, background jobs with progress, polling until done, server locks, shared clocks and cooldowns.",
+  },
+  {
+    slug: "app-sdk-session",
+    group: "App SDK",
+    title: "Session and app state",
+    metaTitle: "App SDK idle timeout, settings and URL state",
+    description:
+      "Sign out after inactivity across tabs, typed settings with a generated screen, and typed state kept in the URL.",
+  },
+  {
+    slug: "app-sdk-i18n",
+    group: "App SDK",
+    title: "Languages and formatting",
+    metaTitle: "App SDK languages, locales and formatting",
+    description:
+      "Shipped ICU catalogs in English and Spanish, strict locales for your resources, and dates, money and sizes in one time zone.",
   },
   {
     slug: "git-views",
@@ -162,8 +234,8 @@ const guides: GuideMeta[] = [
     title: "Agent skills",
     metaTitle: "Agent skills for coding agents",
     description:
-      "Install the eskais-ui, eskais-mockup and eskais-perf skills with shadcn into .agents/skills, and point your coding agent at them.",
-    covers: ["eskais-ui-skill", "eskais-mockup-skill", "eskais-perf-skill"],
+      "Install the eskais-ui, eskais-app-sdk, eskais-mockup and eskais-perf skills into .agents/skills, and point your coding agent at them.",
+    covers: ["eskais-ui-skill", "eskais-app-sdk-skill", "eskais-mockup-skill", "eskais-perf-skill"],
   },
   {
     slug: "mockups",

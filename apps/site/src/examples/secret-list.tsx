@@ -34,8 +34,8 @@ const seeded: StoredSecret[] = [
     lastUsedAt: Date.now() - 2 * HOUR,
   },
   {
-    id: "stripe",
-    name: "Stripe webhook secret",
+    id: "webhook",
+    name: "Webhook signing secret",
     configured: true,
     fingerprint: "9f2c",
     status: { label: "Expired", tone: "destructive" },
@@ -61,8 +61,8 @@ const local: StoredSecret[] = [
     fingerprint: "9f2c",
   },
   {
-    id: "stripe",
-    name: "Stripe live key",
+    id: "payments",
+    name: "Payments live key",
     configured: true,
     fingerprint: "41dd",
     disabled: { reason: "Live payment keys stay on this device." },

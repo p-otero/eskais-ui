@@ -1,8 +1,15 @@
-import type { ErrorReason } from "./constants.ts"
+import type { ErrorReason, JobState } from "./constants.ts"
+import {
+  consentLabelsEn,
+  consentLabelsEs,
+  flowLabelsEn,
+  flowLabelsEs,
+  type ConsentLabels,
+  type FlowLabels,
+} from "./flow-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
-/** Text of the Eskais UI controls the blocks render: list status, filters, comboboxes, file and date fields. */
 export type ControlLabels = {
   refreshing: string
   filters: {
@@ -31,15 +38,50 @@ export type ControlLabels = {
   colorValue: string
 }
 
-/** A schema issue as forms read it: a code (`required`, `email`, `minLength`…) with its params and the field's label. */
+export type WorkLabels = {
+  pollTimedOut: string
+  liveReconnecting: string
+  jobs: string
+  /** "Background jobs, 2 running". */
+  jobsRunning: (count: number, locale?: string) => string
+  noJobs: string
+  jobStates: Readonly<Record<JobState, string>>
+  /** "3 of 10". */
+  jobProgress: (done: number, total: number, locale?: string) => string
+  cancelJob: (label: string) => string
+  dismissJob: (label: string) => string
+  download: (label: string) => string
+  jobDone: (label: string) => string
+  jobFailed: (label: string) => string
+  cantCancel: string
+  /** "Available again in 42 seconds". */
+  availableIn: (seconds: number, locale?: string) => string
+}
+
+export type UploadLabels = {
+  /** "Invoice uploads": the group agents reach a field's uploads through. */
+  tool: (label: string) => string
+  waiting: string
+  uploading: (name: string) => string
+  done: (name: string) => string
+  cancelled: string
+  cancel: (name: string) => string
+  retry: (name: string) => string
+  remove: (name: string) => string
+  issues: {
+    type: (name: string) => string
+    /** `max` is already formatted: "5 MB". */
+    size: (name: string, max: string) => string
+    count: (name: string, max: number, locale?: string) => string
+    invalid: (name: string) => string
+  }
+}
+
 export type IssueText = { code: string; params: Record<string, unknown>; label?: string; message?: string }
 
 export type RowRange = { from: number; to: number; total?: number | undefined; estimate?: boolean | undefined }
 
-/**
- * Every generic text the App SDK shows, passed to `DataLayer`. `{ one }` and `{ other }` are the resource's label in
- * the singular and the plural. Nothing has a default in any language: pass `dataLabelsEn`, `dataLabelsEs` or yours.
- */
+/** `one` and `other` are the resource's label in the singular and the plural. */
 export type DataLabels = {
   create: (one: string) => string
   edit: string
@@ -56,7 +98,7 @@ export type DataLabels = {
   listTool: (other: string) => string
   removeRecords: (other: string) => string
   rowActions: (title: string) => string
-  /** The group agents create a record through from a combobox: "Quick create country". */
+  /** "Quick create country": the group agents create a record through from a combobox. */
   quickCreate: (one: string) => string
   createOption: (text: string) => string
   creatingOption: (text: string) => string
@@ -65,11 +107,9 @@ export type DataLabels = {
   notFound: (one: string) => string
   forbidden: (one: string) => string
   notAllowed: string
-  /** A route guard's page, when the session may not open the path. */
   forbiddenPage: string
-  /** The banner that shows rows a background reload held back. */
   newRows: (count: number, locale?: string) => string
-  /** `useDialogs`: confirm's yes, and alert's button. */
+  /** Confirm's yes and alert's button. */
   confirm: string
   ok: string
   range: (range: RowRange, locale?: string) => string
@@ -109,7 +149,7 @@ export type DataLabels = {
   exportCsv: string
   importCsv: string
   importTitle: (other: string) => string
-  /** The group agents import rows through, apart from the dialog's name. */
+  /** The group agents import rows through. */
   importTool: (other: string) => string
   importNoRows: string
   columnField: (column: string) => string
@@ -140,6 +180,8 @@ export type DataLabels = {
   draft: (title: string) => string
   restoreDraft: string
   discardDraft: string
+  flow: FlowLabels
+  consent: ConsentLabels
   favorites: string
   recents: string
   pin: (label: string) => string
@@ -152,26 +194,57 @@ export type DataLabels = {
   yes: string
   no: string
   notSet: string
-  /** The drop zone of a file or image field. */
   dropFile: string
   browseFiles: string
   controls: ControlLabels
-  /**
-   * A schema issue's text in the dictionary's language, for forms (their `messages`) and the importer;
-   * `undefined` keeps the form's own English text.
-   */
+  /** `undefined` keeps the form's own English text. */
   issues: (issue: IssueText) => string | undefined
-  /** An id that no related record has, in an import. */
   missingRecord: (id: string) => string
   addRow: string
   removeRow: (row: number) => string
   invalidDuration: string
-  /** What a person reads about a failed call, by its reason; `defineErrors` can word one otherwise. */
   errors: Readonly<Record<ErrorReason, string>>
-  /** A bulk action's outcome: "3 done, 2 failed". */
+  /** "3 done, 2 failed". */
   bulkResult: (succeeded: number, failed: number, locale?: string) => string
-  /** The button that runs a bulk action again on the rows that failed. */
   retryFailed: (count: number, locale?: string) => string
+  session: {
+    idleTitle: string
+    /** `time` is what's left: "0:42". */
+    idleCountdown: (time: string) => string
+    staySignedIn: string
+    signOut: string
+  }
+  /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
+  settingsScreen: {
+    title: string
+    saved: string
+    reset: string
+  }
+  /** The import button when it takes more than CSV. */
+  importFile: string
+  importUnreadable: string
+  sheet: string
+  exportXlsx: string
+  /** The export menu's button, when it offers more than one format. */
+  exportFile: string
+  upload: UploadLabels
+  work: WorkLabels
+  editConflict: EditConflictLabels
+  /** When an optimistic change failed and was put back. */
+  reverted: string
+}
+
+export type EditConflictLabels = {
+  title: (title: string) => string
+  description: string
+  field: string
+  yours: string
+  theirs: string
+  original: string
+  keepMine: string
+  takeTheirs: string
+  merge: string
+  choice: (field: string) => string
 }
 
 const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).format(value)
@@ -281,6 +354,8 @@ export const dataLabelsEn: DataLabels = {
   draft: (title) => `${title} draft`,
   restoreDraft: "Restore",
   discardDraft: "Discard",
+  flow: flowLabelsEn,
+  consent: consentLabelsEn,
   favorites: "Favorites",
   recents: "Recent",
   pin: (label) => `Pin ${label}`,
@@ -350,6 +425,7 @@ export const dataLabelsEn: DataLabels = {
     forbidden: "You don't have permission to do this.",
     "not-found": "It doesn't exist anymore.",
     conflict: "Someone changed this in the meantime. Review it and try again.",
+    "edit-conflict": "Someone saved a newer version while you were editing.",
     validation: "Check the highlighted fields.",
     "rate-limited": "Too many requests. Wait a moment and try again.",
     server: "The server ran into a problem. Try again later.",
@@ -358,6 +434,69 @@ export const dataLabelsEn: DataLabels = {
   },
   bulkResult: (succeeded, failed, locale) => `${count(succeeded, locale)} done, ${count(failed, locale)} failed`,
   retryFailed: (value, locale) => `Retry failed (${count(value, locale)})`,
+  work: {
+    pollTimedOut: "It's taking longer than expected. Check again in a moment.",
+    liveReconnecting: "Live updates are paused. Reconnecting…",
+    jobs: "Background jobs",
+    jobsRunning: (value, locale) => `Background jobs, ${count(value, locale)} running`,
+    noJobs: "No background jobs",
+    jobStates: { queued: "Queued", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled" },
+    jobProgress: (done, total, locale) => `${count(done, locale)} of ${count(total, locale)}`,
+    cancelJob: (label) => `Cancel ${label}`,
+    dismissJob: (label) => `Dismiss ${label}`,
+    download: (label) => `Download ${label}`,
+    jobDone: (label) => `${label} finished`,
+    jobFailed: (label) => `${label} failed`,
+    cantCancel: "This job can't be cancelled",
+    availableIn: (seconds, locale) =>
+      `Available again in ${count(seconds, locale)} ${seconds === 1 ? "second" : "seconds"}`,
+  },
+  editConflict: {
+    title: (title) => `${title} changed while you were editing`,
+    description: "Someone saved a newer version. Choose what to keep in each field that differs.",
+    field: "Field",
+    yours: "Yours",
+    theirs: "Theirs",
+    original: "Original",
+    keepMine: "Keep mine",
+    takeTheirs: "Take theirs",
+    merge: "Save merged",
+    choice: (field) => `Keep for ${field}`,
+  },
+  reverted: "The change was undone.",
+  importFile: "Import file",
+  importUnreadable: "This file can't be read. Choose a CSV or Excel (.xlsx) file.",
+  sheet: "Sheet",
+  exportXlsx: "Export Excel",
+  exportFile: "Export",
+  upload: {
+    tool: (label) => `${label} uploads`,
+    waiting: "Waiting",
+    uploading: (name) => `Uploading ${name}`,
+    done: (name) => `${name} uploaded`,
+    cancelled: "Cancelled",
+    cancel: (name) => `Cancel uploading ${name}`,
+    retry: (name) => `Retry ${name}`,
+    remove: (name) => `Remove ${name}`,
+    issues: {
+      type: (name) => `${name} isn't a type of file this takes.`,
+      size: (name, max) => `${name} is larger than ${max}.`,
+      count: (name, max, locale) =>
+        `${name} wasn't added: up to ${count(max, locale)} ${max === 1 ? "file" : "files"}.`,
+      invalid: (name) => `${name} can't be added.`,
+    },
+  },
+  session: {
+    idleTitle: "Are you still there?",
+    idleCountdown: (time) => `You'll be signed out in ${time}.`,
+    staySignedIn: "Stay signed in",
+    signOut: "Sign out",
+  },
+  settingsScreen: {
+    title: "Settings",
+    saved: "Settings saved",
+    reset: "Restore defaults",
+  },
 }
 
 const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
@@ -494,6 +633,8 @@ export const dataLabelsEs: DataLabels = {
   draft: (title) => `Borrador de ${title.toLocaleLowerCase()}`,
   restoreDraft: "Recuperar",
   discardDraft: "Descartar",
+  flow: flowLabelsEs,
+  consent: consentLabelsEs,
   favorites: "Favoritos",
   recents: "Recientes",
   pin: (label) => `Fijar ${label}`,
@@ -563,6 +704,7 @@ export const dataLabelsEs: DataLabels = {
     forbidden: "No tienes permiso para hacer esto.",
     "not-found": "Ya no existe.",
     conflict: "Alguien lo ha cambiado mientras tanto. Revísalo y vuelve a intentarlo.",
+    "edit-conflict": "Alguien ha guardado una versión más reciente mientras editabas.",
     validation: "Revisa los campos marcados.",
     "rate-limited": "Demasiadas peticiones. Espera un momento y vuelve a intentarlo.",
     server: "El servidor ha tenido un problema. Vuelve a intentarlo más tarde.",
@@ -572,4 +714,73 @@ export const dataLabelsEs: DataLabels = {
   bulkResult: (succeeded, failed, locale) =>
     `${count(succeeded, locale)} correctos, ${count(failed, locale)} con error`,
   retryFailed: (value, locale) => `Reintentar los fallidos (${count(value, locale)})`,
+  work: {
+    pollTimedOut: "Está tardando más de lo previsto. Vuelve a comprobarlo en un momento.",
+    liveReconnecting: "Las actualizaciones en directo están en pausa. Reconectando…",
+    jobs: "Tareas en segundo plano",
+    jobsRunning: (value, locale) => `Tareas en segundo plano, ${count(value, locale)} en curso`,
+    noJobs: "No hay tareas en segundo plano",
+    jobStates: {
+      queued: "En cola",
+      running: "En curso",
+      done: "Terminada",
+      failed: "Fallida",
+      cancelled: "Cancelada",
+    },
+    jobProgress: (done, total, locale) => `${count(done, locale)} de ${count(total, locale)}`,
+    cancelJob: (label) => `Cancelar ${label}`,
+    dismissJob: (label) => `Descartar ${label}`,
+    download: (label) => `Descargar ${label}`,
+    jobDone: (label) => `${label} ha terminado`,
+    jobFailed: (label) => `${label} ha fallado`,
+    cantCancel: "Esta tarea no se puede cancelar",
+    availableIn: (seconds, locale) =>
+      `Disponible de nuevo en ${count(seconds, locale)} ${seconds === 1 ? "segundo" : "segundos"}`,
+  },
+  editConflict: {
+    title: (title) => `${title} ha cambiado mientras editabas`,
+    description: "Alguien ha guardado una versión más reciente. Elige qué conservar en cada campo que difiere.",
+    field: "Campo",
+    yours: "Tuyo",
+    theirs: "Suyo",
+    original: "Original",
+    keepMine: "Mantener lo mío",
+    takeTheirs: "Usar lo suyo",
+    merge: "Guardar combinado",
+    choice: (field) => `Conservar en ${field}`,
+  },
+  reverted: "El cambio se ha deshecho.",
+  importFile: "Importar archivo",
+  importUnreadable: "No se puede leer este archivo. Elige un CSV o un Excel (.xlsx).",
+  sheet: "Hoja",
+  exportXlsx: "Exportar Excel",
+  exportFile: "Exportar",
+  upload: {
+    tool: (label) => `Subidas de ${label}`,
+    waiting: "En espera",
+    uploading: (name) => `Subiendo ${name}`,
+    done: (name) => `${name} subido`,
+    cancelled: "Cancelada",
+    cancel: (name) => `Cancelar la subida de ${name}`,
+    retry: (name) => `Reintentar ${name}`,
+    remove: (name) => `Quitar ${name}`,
+    issues: {
+      type: (name) => `${name} no es un tipo de archivo admitido.`,
+      size: (name, max) => `${name} ocupa más de ${max}.`,
+      count: (name, max, locale) =>
+        `${name} no se ha añadido: como máximo ${count(max, locale)} ${max === 1 ? "archivo" : "archivos"}.`,
+      invalid: (name) => `${name} no se puede añadir.`,
+    },
+  },
+  session: {
+    idleTitle: "¿Sigues ahí?",
+    idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,
+    staySignedIn: "Seguir conectado",
+    signOut: "Cerrar sesión",
+  },
+  settingsScreen: {
+    title: "Ajustes",
+    saved: "Ajustes guardados",
+    reset: "Restaurar los valores predeterminados",
+  },
 }

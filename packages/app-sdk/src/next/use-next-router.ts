@@ -6,14 +6,13 @@ import { useLayoutEffect, useState } from "react"
 import { RouterKind, ValueType } from "../core/constants.ts"
 import { splitPath, type RouterAdapter, type RouterLocation } from "../navigation/router.ts"
 
-/** The part of Next's `useRouter()` the adapter uses. */
 export type NextAppRouter = {
   push(href: string, options?: { scroll?: boolean }): void
   replace(href: string, options?: { scroll?: boolean }): void
 }
 
 export type NextRouterOptions = {
-  /** Where the app is mounted, as `app/admin/[[...path]]` is at `/admin`. The resources' paths go below it. */
+  /** Where the app is mounted: `/admin` for `app/admin/[[...path]]`. */
   base?: string
 }
 
@@ -97,10 +96,9 @@ function nextAdapter(initial: NextAppRouter, pathname: string, search: string, b
 }
 
 /**
- * The Next.js App Router as a `RouterAdapter`: the location from `usePathname` and `useSearchParams` (the server and
- * the first client render agree), a new path through `useRouter().push`, a new query alone through the History API.
- * Render it in a dynamic layout (one that reads cookies, headers or `connection()`), not under `<Suspense>`: a stream
- * that starts before the page's `notFound()` answers 200.
+ * A change of the query alone goes through the History API, without a server round trip. Render it in a dynamic
+ * layout (one that reads cookies, headers or `connection()`), not under `<Suspense>`: a stream that starts before the
+ * page's `notFound()` answers 200.
  */
 export function useNextRouter(options: NextRouterOptions = {}): RouterAdapter {
   const base = (options.base ?? "").replace(/\/+$/u, "")

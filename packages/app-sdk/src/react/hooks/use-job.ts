@@ -1,0 +1,101 @@
+"use client"
+
+import { useQueryClient } from "@tanstack/react-query"
+import { useCallback, useEffect, useEffectEvent, useMemo, useSyncExternalStore } from "react"
+
+import { JobState } from "../../core/constants.ts"
+import { refreshesOf, type AnyJob, type Job, type JobRun } from "../../jobs/job.ts"
+import { useDataLayer } from "../data-layer.tsx"
+import { invalidateResource } from "./use-resource.ts"
+
+type RunsStore = { subscribe(listener: () => void): () => void; get(): readonly JobRun[] }
+
+const noRuns: readonly JobRun[] = []
+
+function runsOf(jobs: readonly AnyJob[]): RunsStore {
+  let parts: readonly (readonly JobRun[])[] = []
+  let merged = noRuns
+  return {
+    subscribe(listener) {
+      const stops = jobs.map((job) => job.subscribe(listener))
+      return () => {
+        for (const stop of stops) stop()
+      }
+    },
+    get() {
+      const now = jobs.map((job): readonly JobRun[] => job.runs())
+      if (now.length === parts.length && now.every((runs, index) => runs === parts[index])) return merged
+      parts = now
+      merged = now.flat().toSorted((a, b) => a.startedAt - b.startedAt)
+      return merged
+    },
+  }
+}
+
+export type JobsOptions = {
+  /** Called once per run that ends while this component shows. */
+  onSettled?: ((run: JobRun, job: AnyJob) => void) | undefined
+}
+
+/** Oldest first. A run that ends refreshes the job's `invalidates`. Empty on the server and while hydrating. */
+export function useJobs(jobs: readonly AnyJob[], options: JobsOptions = {}): readonly JobRun[] {
+  const { session, errors } = useDataLayer()
+  const client = useQueryClient()
+  const store = useMemo(() => runsOf(jobs), [jobs])
+  const runs = useSyncExternalStore(store.subscribe, store.get, () => noRuns)
+  const settled = useEffectEvent((run: JobRun, job: AnyJob) => {
+    if (run.state === JobState.done) for (const resource of refreshesOf(job)) void invalidateResource(client, resource)
+    options.onSettled?.(run, job)
+  })
+
+  useEffect(() => {
+    const seen = new Map<string, JobState>()
+    const stops = jobs.map((job) => {
+      const check = () => {
+        for (const run of job.runs()) {
+          const before = seen.get(run.key)
+          seen.set(run.key, run.state)
+          const ended = run.state === JobState.done || run.state === JobState.failed || run.state === JobState.cancelled
+          if (ended && before !== undefined && before !== run.state) settled(run, job)
+        }
+      }
+      check()
+      return job.subscribe(check)
+    })
+    for (const job of jobs) job.resume({ session, errors })
+    return () => {
+      for (const stop of stops) stop()
+    }
+  }, [jobs, session, errors])
+
+  return runs
+}
+
+export type JobHandle<I, R> = {
+  /** Oldest first. */
+  runs: readonly JobRun<R>[]
+  latest: JobRun<R> | undefined
+  /** Resolves once the server gave the run's id. */
+  start(input: I): Promise<JobRun<R>>
+  canCancel(key: string): boolean
+  cancel(key: string): Promise<void>
+  dismiss(key: string): void
+}
+
+export function useJob<I, R>(job: Job<I, R>, options: JobsOptions = {}): JobHandle<I, R> {
+  const { session, errors } = useDataLayer()
+  const jobs = useMemo(() => [job], [job])
+  const all = useJobs(jobs, options)
+  // Workaround: `useJobs` merges the runs of jobs with any result; these are all this job's.
+  const runs = all.filter((run): run is JobRun<R> => run.job === job.id)
+  const start = useCallback((input: I) => job.start(input, { session, errors }), [job, session, errors])
+  const cancel = useCallback((key: string) => job.cancel(key, { session, errors }), [job, session, errors])
+  return {
+    runs,
+    latest: runs.at(-1),
+    start,
+    canCancel: (key) => job.canCancel(key),
+    cancel,
+    dismiss: (key) => job.dismiss(key),
+  }
+}

@@ -1,0 +1,447 @@
+# Data and services
+
+A resource is one kind of record: its schema, its service, and how it lists, reads and writes. Every block, hook, route and agent tool reads it. The samples below build the definitions the other references import from `@/admin/…`.
+
+## Schemas and enums
+
+Enums are `as const` objects, never bare string unions, so code compares with `OrderStatus.paid`.
+
+```ts
+// admin/schemas.ts
+import { z } from "zod"
+
+export const CustomerStatus = { active: "active", blocked: "blocked" } as const
+export const OrderStatus = { pending: "pending", paid: "paid", shipped: "shipped", cancelled: "cancelled" } as const
+
+export const country = z.object({ id: z.number(), code: z.string().length(2), name: z.string() })
+export type Country = z.infer<typeof country>
+
+export const customer = z.object({
+  id: z.number(),
+  name: z.string().min(1).max(120),
+  email: z.email(),
+  countryId: z.number(),
+  taxId: z.string().max(20).optional(),
+  status: z.enum(CustomerStatus),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+})
+export type Customer = z.infer<typeof customer>
+
+export const order = z.object({
+  id: z.number(),
+  number: z.string(),
+  customerId: z.number(),
+  total: z.number().min(0),
+  status: z.enum(OrderStatus),
+  placedAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+})
+export type Order = z.infer<typeof order>
+
+export const orderLine = z.object({
+  id: z.number(),
+  orderId: z.number(),
+  product: z.string(),
+  quantity: z.number().int().min(1),
+})
+export type OrderLine = z.infer<typeof orderLine>
+```
+
+## Resources
+
+`defineResource<T>()({ … })` is curried: give the row type, and the id, filter, relations and key are inferred. Columns, fields and filters you leave out come from the schema. Column keys are checked against the row and its relations (`"customer.name"`).
+
+```ts
+// admin/resources.ts
+import {
+  Align,
+  belongsTo,
+  ColumnKind,
+  defineResource,
+  FilterKind,
+  hasMany,
+  Idempotency,
+  MobileSlot,
+  msg,
+  ResourceAction,
+  restService,
+  RowsMode,
+  SortDirection,
+} from "@eskais/app-sdk"
+import { GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+
+import { Tone } from "@/lib/tone"
+
+import {
+  country,
+  customer,
+  CustomerStatus,
+  order,
+  orderLine,
+  OrderStatus,
+  type Country,
+  type Customer,
+  type Order,
+  type OrderLine,
+} from "./schemas"
+
+export const countries = defineResource<Country>()({
+  key: "countries",
+  icon: GlobeIcon,
+  schema: country,
+  service: restService<Country, number>("/api/countries", { batch: true }),
+  title: (row) => row.name,
+  can: (action) =>
+    action === ResourceAction.list ||
+    action === ResourceAction.get || { allowed: false, reason: msg("countries.readOnly") },
+  staleTime: 60 * 60_000,
+})
+
+export const customers = defineResource<Customer>()({
+  key: "customers",
+  icon: UsersIcon,
+  schema: customer,
+  service: restService<Customer, number>("/api/customers", { batch: true }),
+  title: (row) => row.name,
+  description: (row) => row.email,
+  relations: {
+    country: belongsTo(() => countries, { key: "countryId" }),
+    orders: hasMany("orders", { foreignKey: "customerId" }),
+  },
+  columns: [
+    { key: "name", sortable: true, mobile: MobileSlot.title },
+    { key: "email", mobile: MobileSlot.description },
+    { key: "country.name", mobile: MobileSlot.meta },
+    {
+      key: "status",
+      as: ColumnKind.status,
+      tones: { [CustomerStatus.active]: Tone.success, [CustomerStatus.blocked]: Tone.destructive },
+    },
+    { key: "createdAt", as: ColumnKind.relativeTime, sortable: true },
+  ],
+  fields: [{ key: "name" }, { key: "email" }, { key: "country" }, { key: "taxId" }, { key: "status" }],
+  filters: [{ key: "status", as: FilterKind.select }, { key: "country" }],
+  defaultSort: [{ field: "name", direction: SortDirection.asc }],
+  audit: { createdAt: "createdAt", updatedAt: "updatedAt" },
+  can: (action, row) =>
+    action === ResourceAction.remove && row?.status === CustomerStatus.active
+      ? { allowed: false, reason: msg("customers.blockFirst") }
+      : true,
+})
+
+export const orderLines = defineResource<OrderLine>()({
+  key: "order-lines",
+  schema: orderLine,
+  service: restService<OrderLine, number>("/api/order-lines", { batch: true }),
+  title: (row) => row.product,
+})
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  icon: PackageIcon,
+  schema: order,
+  service: restService<Order, number>("/api/orders", { batch: true }),
+  title: (row) => row.number,
+  relations: {
+    customer: belongsTo(() => customers, { key: "customerId" }),
+    lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
+  },
+  columns: [
+    { key: "number", sortable: true, mobile: MobileSlot.title },
+    { key: "customer", mobile: MobileSlot.description },
+    { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
+    {
+      key: "status",
+      as: ColumnKind.status,
+      tones: { [OrderStatus.pending]: Tone.warning, [OrderStatus.paid]: Tone.success },
+    },
+    { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
+  ],
+  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
+  defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
+  idempotency: { create: Idempotency.key, update: Idempotency.idempotent },
+  refresh: { interval: 20_000, onFocus: true },
+  concurrency: { version: (row) => row.updatedAt },
+})
+```
+
+- `key` is stable. It names the cache entries, the agents' tools, saved views, the routes (`/customers`) and the catalog's `resources.<key>` texts.
+- `can(action, row)` runs after the session's permissions. Without a row it answers for the resource (the New button, a route); with one, for that record. Return a refusal with a `msg()` reason, never `false`.
+- `relations` are read in batches (`getMany`, or `?ids=` with `batch: true`), never one request per row:
+  - `belongsTo` is the related title in a column and a combobox in forms;
+  - `hasMany` is a tab on the record page (`/customers/7/orders`), or a sub-table with `RowsMode.inline`;
+  - `manyToMany` is chips;
+  - `embeds(schema)` is a subdocument (`shipping.city`).
+- `detail: { tabs, sections, aside }` adds to the record page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component.
+- `refresh` reloads lists on an interval or on focus. With the default `NewRows.hold`, new rows wait behind "Show N new rows" instead of moving the table.
+
+## Services
+
+A service is a `ResourceService`: `list`, `get`, `create`, `update` and `remove` are required, and `count`, `getMany`, `restore`, `export` and `versionOf` are optional. Every method takes a `CallContext` (`signal`, `session`, `idempotencyKey`). Pass `signal` to `fetch`.
+
+| Backend                         | Use                                                                                                   |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Plain REST                      | `restService(base, { batch, pageBase, params, filterParams, read, updateMethod, version, mapError })` |
+| Spring Data                     | `springService(base, { springFilter, slice })`                                                        |
+| Prototype, tests, demos         | `memoryService(schema, { seed, count, latency, failRate, versioned })`                                |
+| A read-only API, report or log  | `readOnlyService({ capabilities, list, get })`: every write is refused with a reason                  |
+| An existing Eskais `PageSource` | `fromPageSource(source, { get, create, update, remove })`                                             |
+| Anything else                   | an object with the contract's methods; throw `problemDetailError(response)` on a failed response      |
+
+```ts
+// admin/services.ts
+import {
+  isPagePosition,
+  memoryService,
+  PagePositionKind,
+  problemDetailError,
+  readOnlyService,
+  restService,
+  type CallContext,
+  type Page,
+  type Query,
+} from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { customer, type Customer } from "./schemas"
+
+export const customerApi = restService<Customer, number>("/api/v2/customers", {
+  batch: { size: 50 },
+  pageBase: 0,
+  params: { page: "page", size: "limit", search: "q" },
+  updateMethod: "PUT",
+})
+
+export const demoCustomers = memoryService(customer, { seed: 7, count: 200, latency: [80, 400], versioned: true })
+
+const auditEntry = z.object({ id: z.string(), actor: z.string(), message: z.string(), at: z.iso.datetime() })
+export type AuditEntry = z.infer<typeof auditEntry>
+
+async function getJson(url: string, { signal, session }: CallContext): Promise<unknown> {
+  const response = await fetch(url, {
+    signal,
+    headers: { authorization: `Bearer ${(await session?.token?.()) ?? ""}` },
+  })
+  if (!response.ok) throw await problemDetailError(response)
+  return response.json()
+}
+
+export const auditLog = readOnlyService<AuditEntry, string>({
+  capabilities: { position: PagePositionKind.page },
+  async list(query: Query<Record<string, unknown>>, context: CallContext): Promise<Page<AuditEntry>> {
+    const page = isPagePosition(query.position) ? query.position.page : 1
+    const body = z
+      .object({ items: z.array(auditEntry), total: z.number() })
+      .parse(await getJson(`/api/audit?page=${String(page)}&size=${String(query.size)}`, context))
+    return { items: body.items, total: body.total, hasMore: page * query.size < body.total }
+  },
+  async get(id, context) {
+    return auditEntry.parse(await getJson(`/api/audit/${encodeURIComponent(id)}`, context))
+  },
+})
+```
+
+Swap a resource's service for `memoryService` while the API doesn't exist yet; the screens don't change.
+
+## Screens
+
+`ResourcePage` is a whole screen. It has:
+
+- a header with New, Import and Export;
+- scopes as tabs;
+- the table, which becomes a card list on narrow screens;
+- search, filters and saved views in the URL;
+- row and bulk actions;
+- create and edit forms.
+
+```tsx
+// admin/customers-screen.tsx
+"use client"
+
+import { FileFormat, ResourceDetailMode, ResourceFormMode } from "@eskais/app-sdk"
+
+import { ResourcePage } from "@/components/ui/resource-page"
+
+import { customers } from "./resources"
+
+export function CustomersScreen() {
+  return (
+    <ResourcePage
+      resource={customers}
+      form={ResourceFormMode.drawer}
+      detail={ResourceDetailMode.page}
+      exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}
+      refresh={{ interval: 30_000 }}
+    />
+  )
+}
+```
+
+Use the single blocks for a screen of your own: a master and its detail, a record with a related list, or a form on its own page.
+
+```tsx
+// admin/customer-panel.tsx
+"use client"
+
+import { ResourceFormMode } from "@eskais/app-sdk"
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import { ResourceCombobox } from "@/components/ui/resource-combobox"
+import { ResourceDetail } from "@/components/ui/resource-detail"
+import { ResourceForm } from "@/components/ui/resource-form"
+import { ResourceTable } from "@/components/ui/resource-table"
+
+import { countries, customers, orders } from "./resources"
+import { useText } from "./use-text"
+
+export function CustomerPanel({ id }: { id: number }) {
+  const t = useText()
+  const [countryId, setCountryId] = useState<number | null>(null)
+  return (
+    <div className="flex flex-col gap-group">
+      <ResourceDetail resource={customers} id={id} sections={[{ id: "contact", fields: ["email", "country.name"] }]} />
+      <ResourceTable
+        resource={orders}
+        filter={{ customerId: id }}
+        columns={["number", "total", "status"]}
+        toolbar={false}
+      />
+      <ResourceForm
+        resource={customers}
+        id={id}
+        mode={ResourceFormMode.dialog}
+        trigger={<Button variant="outline">{t("customers.edit")}</Button>}
+        fields={["name", "email"]}
+      />
+      <ResourceCombobox resource={countries} value={countryId} onValueChange={setCountryId} />
+    </div>
+  )
+}
+```
+
+`useText` is the small catalog hook from `references/i18n-and-formatting.md`: every text in a sample comes from the catalog.
+
+- `ResourceForm`:
+  - without `id` it creates;
+  - `mode` is `inline` (the default), `dialog`, `drawer` or `page`;
+  - server field errors land on their fields;
+  - a conflicting save opens the conflict dialog;
+  - `draft` keeps unsaved changes.
+- `ResourceTable filter` is fixed (master–detail) and never shows; `ResourcePage baseFilter` does the same for a whole page.
+- `ResourceCombobox create` (`true` or `CreateMode.form`) offers "Create “x”" for a missing record.
+
+## Views
+
+A view is a list's state: filter, search, sort, page, size, columns, scope and selection. It lives in the URL, with presets and saved views.
+
+```ts
+// admin/views.ts
+import { defineView, localViews, msg, SortDirection } from "@eskais/app-sdk"
+
+import { orders } from "./resources"
+import { OrderStatus } from "./schemas"
+
+export const orderViews = defineView(orders, {
+  scopes: [
+    { id: "pending", label: msg("orders.scopes.pending"), filter: { status: [OrderStatus.pending] }, count: true },
+    { id: "paid", label: msg("orders.scopes.paid"), filter: { status: [OrderStatus.paid] } },
+  ],
+  presets: [
+    {
+      id: "big",
+      label: msg("orders.presets.big"),
+      state: { sort: [{ field: "total", direction: SortDirection.desc }] },
+    },
+  ],
+  size: 50,
+  store: localViews(),
+})
+```
+
+Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`. A `ViewStore` over your server shares them with the team.
+
+## Hooks
+
+Use them for your own widgets: a dashboard card, a feed, an inline toggle. They share the cache with the blocks, are keyed by the session's user and organization, and follow the resource's refresh policy.
+
+```tsx
+// admin/pending-orders.tsx
+"use client"
+
+import { useFormat, useLocalized, useResourceCount, useResourceList, useView } from "@eskais/app-sdk/react"
+
+import { Badge } from "@/components/ui/badge"
+import { Skeleton } from "@/components/ui/skeleton"
+
+import { orders } from "./resources"
+import { OrderStatus } from "./schemas"
+
+const pending = { status: [OrderStatus.pending] }
+
+export function PendingOrders() {
+  const resource = useLocalized(orders)
+  const fmt = useFormat({ currency: "EUR" })
+  const { view } = useView(orders, undefined, { url: false, size: 10 })
+  const list = useResourceList(orders, { view, filter: pending })
+  const count = useResourceCount(orders, pending)
+  if (list.isLoading) return <Skeleton className="h-control" />
+  return (
+    <section className="flex flex-col gap-items" aria-label={resource.label(2)}>
+      <Badge>{fmt.number(count.count ?? 0)}</Badge>
+      <ul className="flex flex-col gap-items">
+        {list.rows.map((row) => (
+          <li key={row.id} className="flex justify-between gap-inline">
+            <span>{resource.title(row)}</span>
+            <span>{fmt.currency(row.total)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+```
+
+Write through `useResourceMutations`, never a bare `fetch`: it goes through the error policy, sends the version, and refreshes every list that shows the record.
+
+```tsx
+// admin/ship-switch.tsx
+"use client"
+
+import { useLocalized, useResourceMutations } from "@eskais/app-sdk/react"
+
+import { Switch } from "@/components/ui/switch"
+
+import { orders } from "./resources"
+import { OrderStatus, type Order } from "./schemas"
+
+export function ShipSwitch({ order }: { order: Order }) {
+  const resource = useLocalized(orders)
+  const { update } = useResourceMutations(orders)
+  return (
+    <Switch
+      aria-label={resource.fieldLabel("status")}
+      checked={order.status === OrderStatus.shipped}
+      onCheckedChange={(shipped) =>
+        void update(
+          order.id,
+          { status: shipped ? OrderStatus.shipped : OrderStatus.paid },
+          { optimistic: true, version: order.updatedAt },
+        )
+      }
+    />
+  )
+}
+```
+
+| Hook                                                   | Gives                                                                                    |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `useResourceList(resource, { view, filter, refresh })` | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows` |
+| `useResource(resource, id, { paths })`                 | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it       |
+| `useResourceCount(resource, filter)`                   | a count, for tabs and badges                                                             |
+| `useResourceFeed(resource, { filter, sort, size })`    | an endless list: `rows`, `hasMore`, `loadMore()`                                         |
+| `useResourceMutations(resource)`                       | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`              |
+| `useView(resource, view?, options)`                    | `{ view, snapshot }`, attached to the router                                             |
+
+Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.

@@ -105,7 +105,6 @@ export function jsonSchemaProperties(jsonSchema: unknown): SchemaProperty[] | un
   return node ? propertiesOf(node) : undefined
 }
 
-/** Whether a Zod schema (or one with Standard JSON Schema) is a list: `z.array(line)`. */
 export function isListSchema(schema: unknown): boolean {
   try {
     const node = unwrap(zodJsonSchema(schema))
@@ -131,8 +130,8 @@ function zodJsonSchema(schema: unknown): unknown {
 }
 
 /**
- * Reads a Zod 4 schema through its own JSON Schema (`schema.toJSONSchema()`), or any schema that implements Standard
- * JSON Schema. A schema it can't read still validates; only the deduced columns and fields need declaring by hand.
+ * Through `schema.toJSONSchema()`, or Standard JSON Schema. A schema it can't read still validates; only deduced
+ * columns and fields need declaring.
  */
 export const zodIntrospect: Introspect = (schema) => {
   try {

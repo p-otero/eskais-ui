@@ -52,6 +52,24 @@ const countDraws = () => {
 }
 
 const draws = (page) => page.evaluate(() => ({ ...globalThis.modelDraws }))
+// Spec: a moving scene draws once per browser frame, and a loaded CI box may give it few frames in a wall-clock window:
+// "keeps drawing" counts draws over a number of frames, so a slow frame rate can't pass for a stopped loop.
+const drawsOverFrames = (page, frames) =>
+  page.evaluate(
+    (count) =>
+      new Promise((done) => {
+        const start = globalThis.modelDraws.all
+        let left = count
+        const tick = () => {
+          left -= 1
+          if (left === 0) done(globalThis.modelDraws.all - start)
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+    frames,
+  )
+
 async function drawsDuring(page, ms) {
   const before = await draws(page)
   await page.waitForTimeout(ms)
@@ -356,8 +374,8 @@ await withShowcaseDemo(
 
     await open(page, { width: 1440 })
     await viewerReady(page)
-    const playing = await drawsDuring(page, 600)
-    check("a playing clip keeps drawing", playing.all > 10, JSON.stringify(playing))
+    const playing = await drawsOverFrames(page, 30)
+    check("a playing clip keeps drawing", playing >= 20, `${String(playing)} draws in 30 frames`)
 
     await page.getByTestId("spacer").evaluate((element) => element.scrollIntoView({ block: "end" }))
     await untilStill(page)
@@ -365,13 +383,13 @@ await withShowcaseDemo(
     check("off screen, the canvas draws nothing", away.all === 0, JSON.stringify(away))
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.waitForTimeout(300)
-    check("back in view, it draws again", (await drawsDuring(page, 500)).all > 5)
+    check("back in view, it draws again", (await drawsOverFrames(page, 20)) >= 10)
 
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" })
       document.dispatchEvent(new Event("visibilitychange"))
     })
-    await page.waitForTimeout(200)
+    await untilStill(page)
     const hidden = await drawsDuring(page, 1000)
     check("in a hidden tab, the canvas draws nothing", hidden.all === 0, JSON.stringify(hidden))
     await page.evaluate(() => {
@@ -390,7 +408,7 @@ await withShowcaseDemo(
       await page.waitForTimeout(400)
       const waving = await probe(page, "expr.jawOpen")
       check("the wave clip plays", wave?.clip === "wave" && waving.time !== wave.time, JSON.stringify([wave, waving]))
-      check("waving keeps drawing", (await drawsDuring(page, 500)).all > 5)
+      check("waving keeps drawing", (await drawsOverFrames(page, 20)) >= 10)
       if (shots) await page.getByTestId("viewer").screenshot({ path: join(shots, "model-viewer-wave.png") })
     }
 

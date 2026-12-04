@@ -12,8 +12,9 @@ function useResourceDraftSync(draft: Draft<Record<string, unknown>> | undefined)
     let timer: ReturnType<typeof setTimeout> | undefined
     const subscription = form.watch((values) => {
       draft.setDirty(form.formState.isDirty)
+      draft.change({ ...values })
       if (timer !== undefined) clearTimeout(timer)
-      timer = setTimeout(() => draft.save({ ...values }), 400)
+      timer = setTimeout(() => void draft.flush(), 400)
     })
     return () => {
       if (timer !== undefined) clearTimeout(timer)

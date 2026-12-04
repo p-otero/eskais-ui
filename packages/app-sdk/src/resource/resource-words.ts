@@ -30,7 +30,6 @@ type WordsContext<T, Id, F, Key extends string> = {
 const always = () => true
 const never = () => false
 
-/** What a resource says in words, in one locale or (without one) its definition's own text. */
 export function resourceWords<T, Id, F, Key extends string>({
   options,
   properties,
@@ -155,9 +154,10 @@ export function resourceWords<T, Id, F, Key extends string>({
       return {
         key: field.key,
         label: texts.text(field.label) ?? texts.field(field.key) ?? property?.title ?? field.key,
-        kind: field.as ?? (field.resource ? FieldKind.resource : fieldKindOf(property)),
+        kind: field.as ?? (field.resource ? FieldKind.resource : field.upload ? FieldKind.file : fieldKindOf(property)),
         required: property?.required ?? false,
         multiple: field.multiple ?? property?.type === JsonType.array,
+        ...(field.upload ? { upload: field.upload } : {}),
         readOnly: isFunction(readOnly) ? readOnly : readOnly === true || property?.readOnly === true ? always : never,
         hidden: isFunction(hidden) ? hidden : hidden === true ? always : never,
         colSpan: field.colSpan ?? 1,

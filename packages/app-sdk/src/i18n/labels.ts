@@ -1,7 +1,8 @@
-import { ErrorReason } from "../core/constants.ts"
-import type { ControlLabels, DataLabels } from "../core/data-labels.ts"
+import { ErrorReason, JobState } from "../core/constants.ts"
+import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
+import { consentLabelsOf, flowLabelsOf } from "./flow-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -59,6 +60,26 @@ function controlsOf(t: (key: string, values?: MessageValues) => string): Control
   }
 }
 
+function uploadOf(t: (key: string, values?: MessageValues) => string): UploadLabels {
+  const u = (key: string, values?: MessageValues) => t(`upload.${key}`, values)
+  return {
+    tool: (label) => u("tool", { label }),
+    waiting: u("waiting"),
+    uploading: (name) => u("uploading", { name }),
+    done: (name) => u("done", { name }),
+    cancelled: u("cancelled"),
+    cancel: (name) => u("cancel", { name }),
+    retry: (name) => u("retry", { name }),
+    remove: (name) => u("remove", { name }),
+    issues: {
+      type: (name) => u("issues.type", { name }),
+      size: (name, max) => u("issues.size", { name, max }),
+      count: (name, max) => u("issues.count", { name, max }),
+      invalid: (name) => u("issues.invalid", { name }),
+    },
+  }
+}
+
 function errorsOf(t: (key: string) => string): DataLabels["errors"] {
   const e = (reason: ErrorReason) => t(`errors.${reason}`)
   return {
@@ -69,11 +90,39 @@ function errorsOf(t: (key: string) => string): DataLabels["errors"] {
     [ErrorReason.forbidden]: e(ErrorReason.forbidden),
     [ErrorReason.notFound]: e(ErrorReason.notFound),
     [ErrorReason.conflict]: e(ErrorReason.conflict),
+    [ErrorReason.editConflict]: e(ErrorReason.editConflict),
     [ErrorReason.validation]: e(ErrorReason.validation),
     [ErrorReason.rateLimited]: e(ErrorReason.rateLimited),
     [ErrorReason.server]: e(ErrorReason.server),
     [ErrorReason.unknown]: e(ErrorReason.unknown),
     [ErrorReason.aborted]: e(ErrorReason.aborted),
+  }
+}
+
+function workOf(t: (key: string, values?: MessageValues) => string): WorkLabels {
+  const w = (key: string, values?: MessageValues) => t(`work.${key}`, values)
+  const state = (value: JobState) => w(`jobStates.${value}`)
+  return {
+    pollTimedOut: w("pollTimedOut"),
+    liveReconnecting: w("liveReconnecting"),
+    jobs: w("jobs"),
+    jobsRunning: (count) => w("jobsRunning", { count }),
+    noJobs: w("noJobs"),
+    jobStates: {
+      [JobState.queued]: state(JobState.queued),
+      [JobState.running]: state(JobState.running),
+      [JobState.done]: state(JobState.done),
+      [JobState.failed]: state(JobState.failed),
+      [JobState.cancelled]: state(JobState.cancelled),
+    },
+    jobProgress: (done, total) => w("jobProgress", { done, total }),
+    cancelJob: (label) => w("cancelJob", { label }),
+    dismissJob: (label) => w("dismissJob", { label }),
+    download: (label) => w("download", { label }),
+    jobDone: (label) => w("jobDone", { label }),
+    jobFailed: (label) => w("jobFailed", { label }),
+    cantCancel: w("cantCancel"),
+    availableIn: (seconds) => w("availableIn", { seconds }),
   }
 }
 
@@ -184,6 +233,8 @@ function build(locale: Locale, gender: string): DataLabels {
     draft: (title) => t("draft", { title: lower(title), Title: title, gender }),
     restoreDraft: t("restoreDraft"),
     discardDraft: t("discardDraft"),
+    flow: flowLabelsOf(t),
+    consent: consentLabelsOf(t),
     favorites: t("favorites"),
     recents: t("recents"),
     pin: (label) => t("pin", { label }),
@@ -213,14 +264,44 @@ function build(locale: Locale, gender: string): DataLabels {
     errors: errorsOf(t),
     bulkResult: (succeeded, failed) => t("bulkResult", { succeeded, failed }),
     retryFailed: (count) => t("retryFailed", { count }),
+    editConflict: {
+      title: (title) => t("editConflict.title", { title, gender }),
+      description: t("editConflict.description"),
+      field: t("editConflict.field"),
+      yours: t("editConflict.yours"),
+      theirs: t("editConflict.theirs"),
+      original: t("editConflict.original"),
+      keepMine: t("editConflict.keepMine"),
+      takeTheirs: t("editConflict.takeTheirs"),
+      merge: t("editConflict.merge"),
+      choice: (field) => t("editConflict.choice", { field }),
+    },
+    reverted: t("reverted"),
+    work: workOf(t),
+    importFile: t("importFile"),
+    importUnreadable: t("importUnreadable"),
+    sheet: t("sheet"),
+    exportXlsx: t("exportXlsx"),
+    exportFile: t("exportFile"),
+    upload: uploadOf(t),
+    session: {
+      idleTitle: t("session.idleTitle"),
+      idleCountdown: (time) => t("session.idleCountdown", { time }),
+      staySignedIn: t("session.staySignedIn"),
+      signOut: t("session.signOut"),
+    },
+    settingsScreen: {
+      title: t("settingsScreen.title"),
+      saved: t("settingsScreen.saved"),
+      reset: t("settingsScreen.reset"),
+    },
   }
 }
 
 const built = new WeakMap<Locale, Map<string, DataLabels>>()
 
 /**
- * The `DataLabels` the blocks read, from a locale's messages. Messages about a resource get its `gender` too
- * (`Gender.feminine`, `"f"`), for a `select`; `{one}` and `{other}` are its name in lower case, `{One}` and `{Other}`
+ * Messages about a resource get its `gender`; `{one}` and `{other}` are its name in lower case, `{One}` and `{Other}`
  * as written.
  */
 export function dataLabelsOf(locale: Locale, gender: string = NoGender): DataLabels {

@@ -2,10 +2,15 @@
 
 import {
   ActionScope,
+  ColumnKind,
+  FileFormat,
   ResourceAction,
   SelectionKind,
   TargetKind,
   exportCsv,
+  exportXlsx,
+  isRefusal,
+  valueAt,
   type Target,
   type ResolvedColumn,
   type Resource,
@@ -15,7 +20,7 @@ import {
 } from "@eskais/app-sdk"
 import { useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
-import { Columns3Icon, DownloadIcon } from "lucide-react"
+import { ChevronDownIcon, Columns3Icon, DownloadIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -24,6 +29,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuItemIndicator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -33,14 +39,45 @@ import { exportText } from "@/components/ui/resource-cell"
 import { ResourceSavedViews } from "@/components/ui/resource-saved-views"
 import { toast } from "@/components/ui/toast"
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }))
+function download(name: string, content: Blob) {
+  const url = URL.createObjectURL(content)
   const link = document.createElement("a")
   link.href = url
   link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
+
+const isoDay = /^\d{4}-\d{2}-\d{2}$/u
+
+function sheetValue<T>(column: ResolvedColumn<T>, row: T, text: string): unknown {
+  if (column.relation) return text
+  const raw = valueAt(row, column.key)
+  switch (column.kind) {
+    case ColumnKind.number:
+    case ColumnKind.currency:
+      return typeof raw === "number" ? raw : text
+    case ColumnKind.boolean:
+      return typeof raw === "boolean" ? raw : text
+    case ColumnKind.date:
+    case ColumnKind.datetime:
+    case ColumnKind.relativeTime: {
+      if (typeof raw !== "string" && !(raw instanceof Date)) return text
+      const date =
+        typeof raw === "string" && isoDay.test(raw)
+          ? new Date(Number(raw.slice(0, 4)), Number(raw.slice(5, 7)) - 1, Number(raw.slice(8, 10)))
+          : new Date(raw)
+      return Number.isNaN(date.getTime()) ? text : date
+    }
+    default:
+      return text
+  }
+}
+
+const exportFormats = (exporter: ExporterOption): readonly FileFormat[] =>
+  exporter === false ? [] : exporter === true ? [FileFormat.csv] : exporter.formats
+
+type ExporterOption = boolean | { formats: readonly FileFormat[] }
 
 function removalOf<T, Id, F>(resource: Resource<T, Id, F>, selected: Target<string, Partial<F>>): Target<Id, F> {
   if (selected.kind === TargetKind.ids)
@@ -59,7 +96,7 @@ type ToolbarProps<T, Id, F> = {
   snapshot: ViewSnapshot<F>
   columns: readonly ResolvedColumn<T>[]
   visible: readonly string[]
-  exporter: boolean
+  exporter: ExporterOption
 }
 
 function ResourceTableToolbar<T, Id, F>({
@@ -74,31 +111,38 @@ function ResourceTableToolbar<T, Id, F>({
   const client = useQueryClient()
   const [exporting, setExporting] = useState(false)
   const exportAllowed = reasonOf(resource.check(ResourceAction.export, undefined, session, labels.notAllowed))
-  const runExport = async () => {
+  const formats = exportFormats(exporter)
+  const runExport = async (format: FileFormat) => {
     setExporting(true)
     const query = view.query()
-    const csv = await exportCsv(
-      resource,
-      { filter: resource.filterOf(query.filter), search: query.search, sort: query.sort },
-      {
-        columns: columns
-          .filter((column) => visible.includes(column.key))
-          .map((column) => ({
-            key: column.key,
-            label: column.label,
-            format: (row: T) => exportText(column, row, locale),
-          })),
-        context: { ...relationContext(client, session), signal: new AbortController().signal, session },
-      },
-      (count, limit) => labels.exportTooLarge(count, limit, locale),
+    const shown = columns.filter((column) => visible.includes(column.key))
+    const sheetColumns = shown.map((column) => ({
+      key: column.key,
+      label: column.label,
+      format: (row: T) => exportText(column, row, locale),
+      value: (row: T) => sheetValue(column, row, exportText(column, row, locale)),
+    }))
+    const options = {
+      columns: sheetColumns,
+      context: { ...relationContext(client, session), signal: new AbortController().signal, session },
+    }
+    const filters = { filter: resource.filterOf(query.filter), search: query.search, sort: query.sort }
+    const tooLarge = (count: number, limit: number) => labels.exportTooLarge(count, limit, locale)
+    const file = await (
+      format === FileFormat.xlsx
+        ? exportXlsx(resource, filters, { ...options, sheet: resource.label(2) }, tooLarge)
+        : exportCsv(resource, filters, options, tooLarge).then((csv) =>
+            isRefusal(csv) ? csv : new Blob([csv], { type: "text/csv;charset=utf-8" }),
+          )
     ).catch((error: unknown) => ({
       allowed: false as const,
       reason: error instanceof Error ? error.message : labels.failed,
     }))
     setExporting(false)
-    if (typeof csv === "string") download(`${resource.key}.csv`, csv)
-    else toast.error(labels.failed, { description: csv.reason })
+    if (isRefusal(file)) toast.error(labels.failed, { description: file.reason })
+    else download(`${resource.key}.${format}`, file)
   }
+  const exportLabel = (format: FileFormat) => (format === FileFormat.xlsx ? labels.exportXlsx : labels.exportCsv)
   return (
     <div data-slot="resource-table-toolbar" className="flex flex-wrap items-center gap-items">
       <ResourceSavedViews view={view} snapshot={snapshot} />
@@ -127,7 +171,7 @@ function ResourceTableToolbar<T, Id, F>({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      {exporter ? (
+      {formats.length === 1 ? (
         <Button
           variant="outline"
           size="sm"
@@ -135,11 +179,33 @@ function ResourceTableToolbar<T, Id, F>({
           disabled={exportAllowed !== undefined}
           focusableWhenDisabled={exportAllowed !== undefined}
           tooltip={exportAllowed}
-          onClick={runExport}
+          onClick={() => runExport(formats[0]!)}
         >
           <DownloadIcon />
-          {labels.exportCsv}
+          {exportLabel(formats[0]!)}
         </Button>
+      ) : null}
+      {formats.length > 1 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            variant="outline"
+            size="sm"
+            disabled={exportAllowed !== undefined || exporting}
+            focusableWhenDisabled={exportAllowed !== undefined}
+            tooltip={exportAllowed ?? false}
+          >
+            <DownloadIcon />
+            {labels.exportFile}
+            <ChevronDownIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {formats.map((format) => (
+              <DropdownMenuItem key={format} onClick={() => void runExport(format)}>
+                {exportLabel(format)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       ) : null}
     </div>
   )
@@ -228,3 +294,4 @@ function ResourceSelectionBar<T, Id, F>({
 }
 
 export { ResourceSelectionBar, ResourceTableToolbar }
+export type { ExporterOption }

@@ -34,7 +34,7 @@ import {
   viewPageController,
 } from "@/components/ui/resource-kit"
 import { ResourceRowActions, type ResourceRowActionsProps } from "@/components/ui/resource-row-actions"
-import { ResourceSelectionBar, ResourceTableToolbar } from "@/components/ui/resource-table-toolbar"
+import { ResourceSelectionBar, ResourceTableToolbar, type ExporterOption } from "@/components/ui/resource-table-toolbar"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
 import { ServerDataTable, type ServerDataTableLabels } from "@/components/ui/server-data-table"
 import { useNow } from "@/components/ui/use-now"
@@ -60,8 +60,8 @@ type ResourceTableProps<T, Id, F> = {
   onRowOpen?: (row: T) => void
   onRowEdit?: (row: T) => void
   toolbar?: boolean | ReactNode
-  /** Shows "Export CSV". Default true. */
-  exporter?: boolean
+  /** Shows "Export CSV" (`true`, the default), or a menu of `formats`: `{ formats: [FileFormat.csv, FileFormat.xlsx] }`. */
+  exporter?: ExporterOption
   pageSize?: number
   labels?: Partial<ServerDataTableLabels>
   /**
@@ -115,9 +115,8 @@ function resolveColumns<T, Id, F>(
 }
 
 /**
- * A resource's table: `ServerDataTable` over its source, with its search and filters, saved views, a column picker,
- * CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach
- * "every row that matches". The state lives in a view, in the URL. Agents get the records, the list and each action.
+ * A resource's `ServerDataTable`. Its state lives in a view, in the URL; bulk actions can reach every row that
+ * matches. Agents get the records, the list and each action.
  */
 function ResourceTable<T, Id, F>({
   resource: resourceProp,

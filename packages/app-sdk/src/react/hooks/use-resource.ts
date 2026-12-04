@@ -4,7 +4,15 @@ import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@t
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 
 import { assumeType } from "../../core/assume.ts"
-import { Idempotency, Operation, ResourceAction, ServiceErrorKind, TotalKind } from "../../core/constants.ts"
+import {
+  Idempotency,
+  Operation,
+  ResourceAction,
+  ServiceErrorKind,
+  TargetKind,
+  TotalKind,
+} from "../../core/constants.ts"
+import { EditConflict, isEditConflictError } from "../../concurrency/concurrency.ts"
 import type { CallContext, Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isRecord } from "../../core/guards.ts"
@@ -13,10 +21,12 @@ import { dependentsOf, refreshPolicy, type RefreshPolicy, type Resource } from "
 import type { ResolvedRefresh } from "../../resource/resource-types.ts"
 import { includeOf, resolveRelations } from "../../resource/relations.ts"
 import { warnInDevelopment } from "../../navigation/shortcuts.ts"
+import { sessionScope, type SessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { resourceCountKey, resourceDetailKey, resourceDetailWithKey, resourcePageKey } from "../keys.ts"
 import { heldRead, markOwnChange } from "../new-rows.ts"
+import { changeCachedRows, restoreCache } from "../optimistic.ts"
 import { useNewRows } from "./use-new-rows.ts"
 
 const pageMeta = { serverData: "page" }
@@ -53,7 +63,7 @@ export type ResourceListState<T, F> = {
   refetch(): void
   /** Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`. */
   newRows: number
-  /** Shows the held rows; the rows already shown keep their place. */
+  /** The rows already shown keep their place. */
   showNewRows(): void
 }
 
@@ -61,11 +71,9 @@ export type ResourceListOptions<T, F, Id> = {
   view?: View<T, F, Id>
   filter?: Partial<F>
   enabled?: boolean
-  /** This list's own refresh policy, over the resource's. */
   refresh?: RefreshPolicy
 }
 
-/** A refresh policy as TanStack Query's options. */
 export function refreshOptions(policy: ResolvedRefresh) {
   return {
     staleTime: policy.staleTime,
@@ -76,6 +84,9 @@ export function refreshOptions(policy: ResolvedRefresh) {
 }
 
 const emptyFilter = {}
+
+const sameScope = (key: unknown, scope: SessionScope) =>
+  Array.isArray(key) && key.length === scope.length && key.every((part, index) => part === scope[index])
 
 export function useResourceList<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -111,7 +122,8 @@ export function useResourceList<T, Id, F>(
       position: { page: state.page },
     }
   }, [resource, view, state, fixed])
-  const queryKey = resourcePageKey(resource, query)
+  const scope = sessionScope(layer.session)
+  const queryKey = [...resourcePageKey(resource, query), scope]
   const result = useQuery<Page<T>>({
     queryKey,
     queryFn: ({ signal }) =>
@@ -121,7 +133,10 @@ export function useResourceList<T, Id, F>(
     retry: false,
     enabled: options.enabled !== false,
     ...refreshOptions(policy),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery !== undefined && sameScope(previousQuery.queryKey.at(-1), scope)
+        ? keepPreviousData(previous)
+        : undefined,
     meta: pageMeta,
   })
   const held = useNewRows(queryKey)
@@ -156,8 +171,8 @@ export type ResourceState<T> = {
 }
 
 /**
- * One record. With `paths` (the fields a record's page shows), its relations come with it: the related records are
- * read in one request per relation, through the cache, and the plain record stays cached on its own.
+ * With `paths`, the related records come with it, one request per relation through the cache, and the plain record
+ * stays cached on its own.
  */
 export function useResource<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -208,17 +223,14 @@ export function useResource<T, Id, F>(
   const { refetch } = result
   return {
     row,
-    version: row === undefined ? undefined : resource.service.versionOf?.(row),
+    version: row === undefined ? undefined : resource.versionOf(row),
     isLoading: id !== undefined && result.isPending,
     error: toError(result.error),
     refetch: () => void refetch(),
   }
 }
 
-/**
- * Refreshes every query of a resource and of the resources that show its records through a relation (orders show
- * their customer, so a customer's change refreshes the orders lists too).
- */
+/** Also refreshes the resources that show its records through a relation. */
 export function invalidateResource(client: QueryClient, resource: { key?: string; queryKey: readonly unknown[] }) {
   const dependents = resource.key === undefined ? [] : dependentsOf({ key: resource.key })
   for (const changed of [resource.key, ...dependents.map((entry) => entry.resource.key)])
@@ -229,9 +241,18 @@ export function invalidateResource(client: QueryClient, resource: { key?: string
   ]).then(() => undefined)
 }
 
-export function writeRow<T, Id, F>(client: QueryClient, resource: Resource<T, Id, F>, row: T) {
+/**
+ * By default it's this browser's change, so the next reloads show every row; `{ own: false }` leaves held lists
+ * holding.
+ */
+export function writeRow<T, Id, F>(
+  client: QueryClient,
+  resource: Resource<T, Id, F>,
+  row: T,
+  { own = true }: { own?: boolean } = {},
+) {
   const id = resource.idKey(resource.idOf(row))
-  markOwnChange(client, resource.key)
+  if (own) markOwnChange(client, resource.key)
   const merged = (old: unknown) => (isRecord(old) && isRecord(row) ? { ...old, ...row } : row)
   client.setQueryData(resourceDetailKey(resource, id), row)
   client.setQueriesData<unknown>({ queryKey: [...resourceDetailKey(resource, id), "with"] }, merged)
@@ -265,24 +286,44 @@ function withRelated(item: unknown, relation: string, id: string, row: unknown):
   return sameId(shown) ? { ...item, [relation]: row } : item
 }
 
-/** A write's own signal, and the submit's idempotency key when it outlives the call (a form's next submit). */
 export type WriteOptions = { signal?: AbortSignal | undefined; idempotencyKey?: string | undefined }
 
+export type UpdateOptions<T> = WriteOptions & {
+  /** A newer version on the server is an `EditConflict`. */
+  version?: Version | undefined
+  /** The conflict's `base`; default the cached record. */
+  base?: T | undefined
+  /** Shows the change in every cached copy at once and puts it back on failure: `true` merges the patch. */
+  optimistic?: boolean | ((row: T) => T)
+}
+
 /**
- * Writes through the `DataLayer`'s policy: an expired session signs in again and the write runs once more, and it
- * retries on a network error only when the resource declares it `idempotency` for that write.
+ * An expired session signs in again and the write runs once more; a network error retries only for a write the
+ * resource declares `idempotency` for. A versioned write that finds a newer record rejects with an `EditConflict`.
  */
 export type ResourceMutations<T, Id, F> = {
   create(input: Partial<T>, options?: WriteOptions): Promise<T>
-  update(id: Id, patch: Partial<T>, options?: WriteOptions & { version?: Version | undefined }): Promise<T>
-  remove(target: Target<Id, F>, options?: WriteOptions): Promise<void>
+  update(id: Id, patch: Partial<T>, options?: UpdateOptions<T>): Promise<T>
+  remove(target: Target<Id, F>, options?: WriteOptions & { version?: Version | undefined }): Promise<void>
   restore(target: Target<Id, F>, options?: WriteOptions): Promise<void>
+}
+
+function isServerRow<T>(value: unknown): value is T {
+  return value !== undefined
 }
 
 export function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): ResourceMutations<T, Id, F> {
   const { session, errors } = useDataLayer()
   const client = useQueryClient()
   return useMemo(() => {
+    const conflictOf = async (raw: unknown, versioned: boolean, id: Id, base: T | undefined, mine: Partial<T>) => {
+      const error = errors.classify(raw)
+      if (!isEditConflictError(error, versioned)) return raw
+      const current = isServerRow<T>(error.current)
+        ? error.current
+        : await errors.run((context) => resource.service.get(id, context), { operation: Operation.query, session })
+      return new EditConflict<T>(error, { current, base, mine })
+    }
     const write = <Value>(
       action: ResourceAction,
       options: WriteOptions,
@@ -302,15 +343,34 @@ export function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): Re
         return row
       },
       async update(id, patch, options = {}) {
-        const row = await write(ResourceAction.update, options, (context) =>
-          resource.service.update(id, patch, { ...context, version: options.version }),
-        )
-        writeRow(client, resource, row)
-        void invalidateResource(client, resource)
-        return row
+        const key = resource.idKey(id)
+        const base = options.base ?? client.getQueryData<T>(resourceDetailKey(resource, key))
+        const { optimistic = false } = options
+        const show = optimistic === true ? (row: T): T => Object.assign({}, row, patch) : optimistic
+        const snapshot = show === false ? [] : await changeCachedRows(client, resource, [key], show)
+        try {
+          const row = await write(ResourceAction.update, options, (context) =>
+            resource.service.update(id, patch, { ...context, version: options.version }),
+          )
+          writeRow(client, resource, row)
+          void invalidateResource(client, resource)
+          return row
+        } catch (error) {
+          restoreCache(client, snapshot)
+          throw await conflictOf(error, options.version !== undefined, id, base, patch)
+        }
       },
       async remove(target, options = {}) {
-        await write(ResourceAction.remove, options, (context) => resource.service.remove(target, context))
+        try {
+          await write(ResourceAction.remove, options, (context) =>
+            resource.service.remove(target, { ...context, version: options.version }),
+          )
+        } catch (error) {
+          const [only] = target.kind === TargetKind.ids ? target.ids : []
+          if (only === undefined) throw error
+          const base = client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(only)))
+          throw await conflictOf(error, options.version !== undefined, only, base, {})
+        }
         void invalidateResource(client, resource)
       },
       async restore(target, options = {}) {

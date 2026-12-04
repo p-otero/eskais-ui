@@ -3,7 +3,7 @@ import { ActionTargetKind, FilterKind, SelectionKind, SelectionMode, TargetKind 
 import type { CallContext } from "../core/contracts.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { isActive } from "../services/memory-query.ts"
-import { localViews, type SavedView } from "./preferences.ts"
+import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, decodeSort, encodeSort, encodeValue, parseJson, same } from "./view-url.ts"
 import { refuse } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"

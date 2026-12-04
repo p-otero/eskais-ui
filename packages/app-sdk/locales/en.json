@@ -93,6 +93,24 @@
   "draft": "{Title} draft",
   "restoreDraft": "Restore",
   "discardDraft": "Discard",
+  "flow": {
+    "progress": "Step {step, number} of {total, number}",
+    "finish": "Finish",
+    "restart": "Start over",
+    "resumed": "You're continuing what you started on {date, date, medium}.",
+    "firstStep": "this is the first step",
+    "lastStep": "this is the last step",
+    "busy": "a step is being checked",
+    "unknownStep": "there is no step {step}",
+    "skippedStep": "the step {step} doesn't apply",
+    "refused": "this step can't go on",
+    "completed": "the flow is already finished"
+  },
+  "consent": {
+    "accept": "I accept the <link>{document}</link>",
+    "required": "Accept the {document} to continue.",
+    "version": "Version {version}"
+  },
   "favorites": "Favorites",
   "recents": "Recent",
   "pin": "Pin {label}",
@@ -182,6 +200,7 @@
     "forbidden": "You don't have permission to do this.",
     "not-found": "It doesn't exist anymore.",
     "conflict": "Someone changed this in the meantime. Review it and try again.",
+    "edit-conflict": "Someone saved a newer version while you were editing.",
     "validation": "Check the highlighted fields.",
     "rate-limited": "Too many requests. Wait a moment and try again.",
     "server": "The server ran into a problem. Try again later.",
@@ -189,5 +208,72 @@
     "aborted": "Cancelled."
   },
   "bulkResult": "{succeeded} done, {failed} failed",
-  "retryFailed": "Retry failed ({count})"
+  "retryFailed": "Retry failed ({count})",
+  "editConflict": {
+    "title": "{title} changed while you were editing",
+    "description": "Someone saved a newer version. Choose what to keep in each field that differs.",
+    "field": "Field",
+    "yours": "Yours",
+    "theirs": "Theirs",
+    "original": "Original",
+    "keepMine": "Keep mine",
+    "takeTheirs": "Take theirs",
+    "merge": "Save merged",
+    "choice": "Keep for {field}"
+  },
+  "reverted": "The change was undone.",
+  "work": {
+    "pollTimedOut": "It's taking longer than expected. Check again in a moment.",
+    "liveReconnecting": "Live updates are paused. Reconnecting…",
+    "jobs": "Background jobs",
+    "jobsRunning": "Background jobs, {count} running",
+    "noJobs": "No background jobs",
+    "jobStates": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "jobProgress": "{done} of {total}",
+    "cancelJob": "Cancel {label}",
+    "dismissJob": "Dismiss {label}",
+    "download": "Download {label}",
+    "jobDone": "{label} finished",
+    "jobFailed": "{label} failed",
+    "cantCancel": "This job can't be cancelled",
+    "availableIn": "Available again in {seconds} {seconds, plural, one {second} other {seconds}}"
+  },
+  "importFile": "Import file",
+  "importUnreadable": "This file can't be read. Choose a CSV or Excel (.xlsx) file.",
+  "sheet": "Sheet",
+  "exportXlsx": "Export Excel",
+  "exportFile": "Export",
+  "upload": {
+    "tool": "{label} uploads",
+    "waiting": "Waiting",
+    "uploading": "Uploading {name}",
+    "done": "{name} uploaded",
+    "cancelled": "Cancelled",
+    "cancel": "Cancel uploading {name}",
+    "retry": "Retry {name}",
+    "remove": "Remove {name}",
+    "issues": {
+      "type": "{name} isn't a type of file this takes.",
+      "size": "{name} is larger than {max}.",
+      "count": "{name} wasn't added: up to {max} {max, plural, one {file} other {files}}.",
+      "invalid": "{name} can't be added."
+    }
+  },
+  "session": {
+    "idleTitle": "Are you still there?",
+    "idleCountdown": "You'll be signed out in {time}.",
+    "staySignedIn": "Stay signed in",
+    "signOut": "Sign out"
+  },
+  "settingsScreen": {
+    "title": "Settings",
+    "saved": "Settings saved",
+    "reset": "Restore defaults"
+  }
 }
