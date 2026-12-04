@@ -41,11 +41,12 @@ function selectionSpans(state: EditorState): Span[] {
 function decorateLines(state: EditorState, from: number, to: number, config: PreviewConfig) {
   const ranges: Range<Decoration>[] = []
   const atomic: Range<Decoration>[] = []
-  const marks = blockMarks(state, from, to)
+  const tree = syntaxTree(state)
+  const marks = blockMarks(tree, from, to)
   for (let pos = from; pos <= to;) {
     const current = state.doc.lineAt(pos)
     pos = current.to + 1
-    const structure = lineStructure(state, current, marks)
+    const structure = lineStructure(state, current, tree, marks)
     const attributes: Record<string, string> = {}
     if (structure.depth) attributes["data-md-depth"] = String(Math.min(structure.depth, 8))
     if (structure.bullet || structure.ordered || structure.task) attributes["data-md-item"] = ""

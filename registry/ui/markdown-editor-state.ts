@@ -1,13 +1,6 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
 import { commonmarkLanguage, markdownKeymap } from "@codemirror/lang-markdown"
-import {
-  Language,
-  LanguageDescription,
-  LanguageSupport,
-  ParseContext,
-  syntaxHighlighting,
-  syntaxTree,
-} from "@codemirror/language"
+import { Language, LanguageDescription, LanguageSupport, ParseContext, syntaxHighlighting } from "@codemirror/language"
 import { parseCode, type MarkdownParser } from "@lezer/markdown"
 import { Annotation, Compartment, EditorState, Text, type Extension } from "@codemirror/state"
 import {
@@ -18,6 +11,7 @@ import {
   type PluginValue,
   type ViewUpdate,
 } from "@codemirror/view"
+import type { SyntaxNode } from "@lezer/common"
 import { classHighlighter } from "@lezer/highlight"
 
 import { menuAwareKeymap } from "@/components/ui/markdown-editor-adapter"
@@ -25,7 +19,7 @@ import { blockPreview } from "@/components/ui/markdown-editor-blocks"
 import { lineSeparatorExtension, toggleFormat } from "@/components/ui/markdown-editor-commands"
 import { deleteMarker, indentList, outdentList, setHeading } from "@/components/ui/markdown-editor-lines"
 import { livePreview, previewConfig, toggleTaskAt, type PreviewConfig } from "@/components/ui/markdown-editor-preview"
-import { caretOutOfPrefix, frontmatterEnd } from "@/components/ui/markdown-editor-structure"
+import { caretOutOfPrefix, frontmatterEnd, parsedThrough } from "@/components/ui/markdown-editor-structure"
 import { provisionalTriggers } from "@/components/ui/markdown-editor-provisional"
 import { markdownEditorTheme } from "@/components/ui/markdown-editor-theme"
 import { markdownExtensions } from "@/components/ui/markdown-syntax"
@@ -129,12 +123,9 @@ const nonceExtension = (nonce?: string) => (nonce ? EditorView.cspNonce.of(nonce
 const placeholderExtension = (text?: string) => (text ? placeholderText(text) : [])
 
 function wikilinkAt(state: EditorState, pos: number) {
+  const tree = parsedThrough(state, state.doc.lineAt(pos).to)
   for (const side of [1, -1] as const) {
-    for (
-      let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, side);
-      node;
-      node = node.parent
-    ) {
+    for (let node: SyntaxNode | null = tree.resolveInner(pos, side); node; node = node.parent) {
       if (node.name !== "Wikilink" && node.name !== "Embed") continue
       const target = node.getChild("WikilinkTarget")
       if (target) return { slug: state.sliceDoc(target.from, target.to).trim(), from: node.from, to: node.to }
