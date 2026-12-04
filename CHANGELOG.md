@@ -63,6 +63,12 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK `defineImport`: **`formats` defaults to CSV and `.xlsx`**, so `ResourceImport`'s button reads "Import file" and its picker takes workbooks. Pass `formats: [FileFormat.csv]` to keep CSV only and the "Import CSV" button. The catalogs have new keys (`importFile`, `importUnreadable`, `sheet`, `exportXlsx`, `exportFile`, `upload.*`): a catalog of your own that doesn't build on the shipped ones needs them.
 - `sidebar`, `shell`, `account-menu`: **in the icon rail, the sidebar footer keeps only what carries `data-sidebar-rail`** (with what's inside it and the elements around it) and hides the rest, so a footer built for the full width, like a plan card, no longer overflows the rail. `AccountMenu placement="sidebar"` marks its trigger, so its avatar stays. To keep a control of your own in the rail, build it for the rail's width and give it `data-sidebar-rail=""`.
 
+### Fixed
+
+- App SDK `memoryService({ versioned: true })` reports edit conflicts: `versionOf` read the server's current version instead of the version of the copy it was given, so a form saved over someone else's change. The version now comes from the copy's content, `ResourceForm` sends the version of the record it opened with even after a reload brings a newer one, and a `restService` row copied by the cache keeps the last `ETag` read for its `id`.
+- `resource-actions`: an agent's `run` on a row or bulk action without a row, with the row outside `target` (`{ id }` instead of `{ target: { id } }`) or with an id no record has fails the step with why, instead of running on nothing and reporting success. The step ends once the action has run or been refused, not while it's still running. On `ResourceDetail`, `target: "selection"` is the record shown.
+- App SDK actions: `success` and `failure` functions can return a message, `msg("invoices.issued", { number: result.number })`, so a toast that names the result is worded in the reader's language.
+
 ## 0.2.25 (2026-12-04)
 
 ### Added

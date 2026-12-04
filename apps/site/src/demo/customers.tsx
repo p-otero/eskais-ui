@@ -111,5 +111,5 @@ export const issueInvoice = defineAction<Customer, void, { number: string }>({
     invoiceNumber += 1
     return { number: `INV-${String(invoiceNumber)}` }
   },
-  success: msg("demo.customers.invoiceIssued"),
+  success: (result) => msg("demo.customers.invoiceIssued", { number: result.number }),
 })

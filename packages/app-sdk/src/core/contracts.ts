@@ -83,6 +83,7 @@ export interface ResourceService<
   remove(target: Target<Id, F>, context: CallContext & { version?: Version | undefined }): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
   export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
+  /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
 }
 

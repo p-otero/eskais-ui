@@ -1,9 +1,9 @@
 import { dataLabelsEs, defineResource, memoryRouter, memoryService } from "@eskais/app-sdk"
-import { DataLayer } from "@eskais/app-sdk/react"
+import { DataLayer, resourceDetailKey } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
@@ -38,8 +38,8 @@ function shop() {
   return { service, products }
 }
 
-function Layer({ children }: { children: ReactNode }) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function Layer({ children, client: given }: { children: ReactNode; client?: QueryClient }) {
+  const client = given ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
     <DataLayer client={client} router={memoryRouter("/products/1/edit")} labels={dataLabelsEs} locale="es">
       {children}
@@ -139,5 +139,39 @@ describe("ResourceConflictDialog", () => {
     await waitFor(() => expect(service.rows()[0]).toMatchObject({ name: "Silla nórdica", price: 89 }))
     const gone = await agent.act({ steps: [{ ref: conflict, action: "keepMine" }] })
     expect(gone.ok).toBe(false)
+  })
+
+  test("the form sends the version it read, through a render or a reload after someone else's save", async () => {
+    const { service, products } = shop()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    function EditPage() {
+      const [colleagueSaved, setColleagueSaved] = useState(false)
+      const colleagueSaves = async () => {
+        await service.update(1, { price: 120 }, { signal: signal() })
+        await client.invalidateQueries({ queryKey: products.queryKey })
+        setColleagueSaved(true)
+      }
+      return (
+        <>
+          <button type="button" onClick={() => void colleagueSaves()}>
+            {colleagueSaved ? "Guardado por otro" : "Otro guarda"}
+          </button>
+          <ResourceForm resource={products} id={1} draft={false} />
+        </>
+      )
+    }
+    render(
+      <Layer client={client}>
+        <EditPage />
+      </Layer>,
+    )
+    const name = await screen.findByRole("textbox", { name: "Nombre" })
+    fireEvent.click(screen.getByRole("button", { name: "Otro guarda" }))
+    await screen.findByRole("button", { name: "Guardado por otro" })
+    await waitFor(() => expect(client.getQueryData(resourceDetailKey(products, "1"))).toMatchObject({ price: 120 }))
+    fireEvent.input(name, { target: { value: "Silla nórdica" } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    expect(await screen.findByRole("dialog", { name: "Silla ha cambiado mientras editabas" })).toBeTruthy()
+    expect(service.rows()[0]).toMatchObject({ name: "Silla", price: 120 })
   })
 })

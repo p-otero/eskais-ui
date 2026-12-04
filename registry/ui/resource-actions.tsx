@@ -20,7 +20,6 @@ import {
 } from "@eskais/app-sdk"
 import {
   invalidateAfter,
-  resourceDetailKey,
   runAction,
   useAction,
   useDataLayer,
@@ -37,6 +36,11 @@ import { FormDialog } from "@/components/ui/form-dialog"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { resourceAction, type ResourceActionHandle } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
+import {
+  actionTargetProblem,
+  resolveActionTarget,
+  type ActionTargetContext,
+} from "@/components/ui/resource-action-target"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 import { useAppShortcut, useShortcutOwner } from "@/components/ui/use-app-shortcut"
 import { toast } from "@/components/ui/toast"
@@ -370,8 +374,8 @@ type ActionAgentProps = {
 
 /**
  * The action for agents: a group named by the action's id (`customers.block`) whose `run({ target, input })` takes
- * `{ id }`, `{ ids }`, `"selection"` or nothing; it checks `can` on every row first, and a destructive one needs a
- * person's approval.
+ * `{ id }`, `{ ids }`, `"selection"` or, for a global action, nothing; it checks `can` on every row first, and a
+ * destructive one needs a person's approval. A target it can't resolve to rows fails the step with why.
  */
 function ResourceActionAgent({ action: actionProp, resource, selection }: ActionAgentProps) {
   const { labels, session, errors, i18n } = useDataLayer()
@@ -379,32 +383,13 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
   const client = useQueryClient()
   const state = useAction(action)
   const handle = useMemo<ResourceActionHandle>(() => {
-    const rowsOf = async (ids: readonly unknown[]): Promise<unknown[]> => {
-      if (!resource) return []
-      return Promise.all(
-        ids.map((raw) => {
-          const id: unknown = resource.parseId(String(raw))
-          return client.fetchQuery<unknown>({
-            queryKey: resourceDetailKey(resource, resource.idKey(id)),
-            queryFn: ({ signal }) => resource.service.get(id, { signal, session }),
-            staleTime: resource.staleTime,
-          })
-        }),
-      )
-    }
-    const targetOf = async (raw: unknown): Promise<ActionTarget<unknown>> => {
-      if (raw === "selection" && selection) return selection()
-      if (isRecord(raw) && raw.id !== undefined) {
-        const [row] = await rowsOf([raw.id])
-        return { kind: ActionTargetKind.row, row }
-      }
-      if (isRecord(raw) && Array.isArray(raw.ids)) return { kind: ActionTargetKind.rows, rows: await rowsOf(raw.ids) }
-      return { kind: ActionTargetKind.none }
-    }
+    const targeting: ActionTargetContext = { action, resource, selection, client, layer: { session, errors } }
     return {
-      gate: () => reasonOf(action.check({ kind: ActionTargetKind.none }, session, labels.notAllowed)),
+      gate: (raw) =>
+        actionTargetProblem(raw, targeting) ??
+        reasonOf(action.check({ kind: ActionTargetKind.none }, session, labels.notAllowed)),
       async run(raw, input) {
-        const target = await targetOf(raw)
+        const target = await resolveActionTarget(raw, targeting)
         const allowed = action.check(target, session, labels.notAllowed)
         if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
         try {

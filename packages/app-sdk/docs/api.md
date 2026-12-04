@@ -654,6 +654,7 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
   ): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
   export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
+  /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
 }
 
@@ -1191,6 +1192,10 @@ type MemoryServiceOptions<T> = {
   latency?: number | readonly [min: number, max: number]
   /** From 0 to 1: the share of calls that fail with a retryable server error. */
   failRate?: number
+  /**
+   * `versionOf` reads a version from the copy it's given, made from the record's content as it was read, so a write
+   * from a copy read before someone else's save is an `ErrorReason.editConflict`.
+   */
   versioned?: boolean
   softDelete?: boolean
   /** Runs on every read; what it adds is never stored. */
@@ -1270,7 +1275,9 @@ type RestServiceOptions<T, F> = {
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
   /**
    * Sent back on updates and deletes as `If-Match`, or as `field` in the body. A version a resource's `concurrency`
-   * passes goes as `If-Match` without it. A 412 to a write that sent one is an `ErrorReason.editConflict`.
+   * passes goes as `If-Match` without it. A 412 to a write that sent one is an `ErrorReason.editConflict`. The
+   * version is the row's own `field`, or the `ETag` of the response it came in; a copy of that row (the cache makes
+   * them) has the last `ETag` read for its `id`.
    */
   version?: {
     read: VersionRead
@@ -3219,7 +3226,7 @@ The same definitions work over SQL (foreign keys, joins for `include`), document
 
 ### 8.4 Edit conflicts
 
-With a version (`concurrency.version`, or a service's `versionOf`), an update or delete sends what the record was when the edit began: `restService` and `springService` send it as `If-Match`, and `memoryService` with `versioned: true` checks it. A newer record on the server rejects the write with an `EditConflict`, a `ServiceFailure` that also carries:
+With a version (`concurrency.version`, or a service's `versionOf`), an update or delete sends what the record was when the edit began: `restService` and `springService` send it as `If-Match`, and `memoryService` with `versioned: true` checks it. The version is read from the copy the edit began from, never from the server afterwards: a field of the row, the `ETag` of the response it came in, or, for `memoryService`, its content. `ResourceForm` keeps the version of the record it opened with, even when a reload brings a newer one. A newer record on the server rejects the write with an `EditConflict`, a `ServiceFailure` that also carries:
 
 - `current`: the server's record now;
 - `base`: the record the edit started from, when it was known (the cached one by default);
@@ -4023,7 +4030,7 @@ export const markOrderPaid = defineAction<Order>({
 - Permissions: the session's permission comes first (`requires` names an operation instead of the action's id), then `capabilities` ([Drafts, flows, capabilities and consent](#11-drafts-flows-capabilities-and-consent)), then `can(row)`. The first refusal's reason turns the control off and makes an agent's step fail with it. `action.check(target, session)` asks the same from your code.
 - `optimistic(row, input)` shows the change in every cached copy of the target rows (pages, feeds, the record) while `run` goes, after stopping reloads in flight, and puts every copy back if it fails; the error toast says it was undone. It needs a `resource`.
 - `undo(target, result, context)` offers Undo in the success toast. After `run` or `undo`, the action's resource, the resources showing it through a relation and `invalidates` refresh.
-- `success` and `failure`: a string, a `msg(…)` (which gets `{ count }`), a function of the result and count, or `false` for no toast. `feedback` overrides where the outcome shows ([Errors and retries](#4-errors-and-retries)).
+- `success` and `failure`: a string, a `msg(…)` (which gets `{ count }`), a function of the result and count (or of the error) that returns either, or `false` for no toast. A function that returns a message words the result in the reader's language: `success: (invoice) => msg("invoices.issued", { number: invoice.number })`. `feedback` overrides where the outcome shows ([Errors and retries](#4-errors-and-retries)).
 - `concurrency`: a second run while one is going is refused (`Concurrency.block`, the default), aborts the first (`switch`) or waits (`queue`).
 - `idempotency`: never retried by default; `Idempotency.idempotent` retries, and `Idempotency.key` retries with one `idempotencyKey` per submit.
 - `shortcut` registers a key for it in the palette and the record page.
@@ -4118,8 +4125,11 @@ type ActionConfirmDef = {
   confirmLabel?: Text
 }
 
-/** A message gets `{ count }`; `false` shows no toast. */
-type ActionMessage<Value extends unknown[]> = string | MessageRef | ((...values: Value) => string) | false
+/**
+ * A message gets `{ count }`; `false` shows no toast. A function may return a message, `msg(key, values)`, to word a
+ * result in the reader's language; it gets `{ count }` too.
+ */
+type ActionMessage<Value extends unknown[]> = string | MessageRef | ((...values: Value) => string | MessageRef) | false
 
 type ActionOptions<T, I, R> = {
   id: string
@@ -7710,7 +7720,7 @@ Main props:
 - `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`FormLayout.stack` by default, or `FormLayout.grid`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`.
 - `ResourceCombobox`: `value`/`onValueChange` (an id, or ids with `multiple`), `filter`, `placeholder`, `labels`. `create` (`true` or `CreateMode.text`) creates from the typed text at once, in the resource's `titleField` unless a function prop builds the values from the text; `CreateMode.form` opens a quick-create form, from a `ResourceForm` or under `ResourceQuickCreate`. Either asks the session's `create` first, and the new record is chosen.
 - `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `onEdit`, `onRemoved`, `headingLevel`. A record that doesn't exist and one the session can't see get states of their own.
-- `ResourceActionButton`: `action`, `target`, `variant`, `size`, `open`/`onOpenChange`, `onDone`, `hideTrigger`. Off with the reason in its tooltip when the action isn't allowed. Agents run an action through the group named by its id: `run({ target, input })`, `target` being `{ id }`, `{ ids }`, `"selection"` or nothing.
+- `ResourceActionButton`: `action`, `target`, `variant`, `size`, `open`/`onOpenChange`, `onDone`, `hideTrigger`. Off with the reason in its tooltip when the action isn't allowed. Agents run an action through the group named by its id: `run({ target, input })`, `target` being `{ id }`, `{ ids }`, `"selection"` (on a detail page, its record) or, for a global action, nothing. A run without a row, with the row outside `target` or with an id no record has fails the step with why, and the step ends once the action has run.
 - `ResourceImport`: `importer`, `trigger`, `onDone(summary)`.
 - `ResourceUpload`: `upload`, `value`, `onValueChange`, `label` (names the group for people and agents), `multiple` (from the upload's `maxFiles` by default), `image`, `disabled`. Agents `cancel`, `retry` and `remove` a file by id or name.
 - `ResourceFlow`: `flow`, `label`, `steps` (each step's fields by its id), `completed`, `progressKey` (one person's progress apart from another's), `headingLevel`. Agents `next`, `back`, `goTo` and `complete`; a move that doesn't happen fails with why.

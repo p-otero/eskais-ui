@@ -51,8 +51,15 @@ export type ActionConfirmDef = {
   confirmLabel?: Text
 }
 
-/** A message gets `{ count }`; `false` shows no toast. */
-export type ActionMessage<Value extends unknown[]> = string | MessageRef | ((...values: Value) => string) | false
+/**
+ * A message gets `{ count }`; `false` shows no toast. A function may return a message, `msg(key, values)`, to word a
+ * result in the reader's language; it gets `{ count }` too.
+ */
+export type ActionMessage<Value extends unknown[]> =
+  | string
+  | MessageRef
+  | ((...values: Value) => string | MessageRef)
+  | false
 
 export type ActionOptions<T, I, R> = {
   id: string
@@ -154,9 +161,9 @@ function textOf<Value extends unknown[]>(
   ...args: Value
 ): string | undefined {
   if (message === undefined || message === false) return undefined
-  if (isMessageRef(message)) return locale ? locale.t(message.key, { ...values, ...message.values }) : message.key
-  if (isString(message)) return message
-  return message(...args)
+  const made = isFunction(message) ? message(...args) : message
+  if (isMessageRef(made)) return locale ? locale.t(made.key, { ...values, ...made.values }) : made.key
+  return made
 }
 
 type Runner<T, I, R> = (target: ActionTarget<T>, input: I, run: ActionRunOptions, signal: AbortSignal) => Promise<R>
