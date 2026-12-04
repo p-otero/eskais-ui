@@ -143,6 +143,21 @@ describe("useFormat", () => {
     await act(() => vi.advanceTimersByTimeAsync(60_000))
     expect(screen.getByText("2 minutes ago")).toBeTruthy()
   })
+
+  test("a component that never shows a relative time doesn't render again when the minute ticks", async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 4, 10, 0, 30) })
+    let renders = 0
+    function Total() {
+      renders += 1
+      const fmt = useFormat({ currency: "EUR" })
+      return <p>{fmt.currency(12)}</p>
+    }
+    render(<Total />, { wrapper: wrap() })
+    const afterMount = renders
+    await act(() => vi.advanceTimersByTimeAsync(3 * 60_000))
+    expect(renders).toBe(afterMount)
+    expect(screen.getByText("€12.00")).toBeTruthy()
+  })
 })
 
 describe("useIdleTimeout", () => {
