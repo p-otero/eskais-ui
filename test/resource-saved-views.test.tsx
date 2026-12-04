@@ -8,7 +8,7 @@ import {
 } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
@@ -42,8 +42,12 @@ function refOf(component: string) {
   return entry.ref
 }
 
+function agentStep(ref: string, action: string, ...args: unknown[]) {
+  return act(() => agent.act({ steps: [{ ref, action, args }] }))
+}
+
 function setup() {
-  const office = backoffice()
+  const office = backoffice({ count: 3 })
   const store = localViews(memoryPreferences())
   const view = defineView(office.customers, {
     store,
@@ -58,23 +62,31 @@ function setup() {
 }
 
 describe("saved views", () => {
-  test("saves the state as a view, marks it modified, saves changes, renames and deletes it", async () => {
-    const user = userEvent.setup()
+  test("saves the state as a view, marks it modified and saves the changes", async () => {
+    const user = userEvent.setup({ delay: null })
     const { view, store } = setup()
     await screen.findByRole("table", { name: "Clientes" })
-    view.setFilter("status", CustomerStatus.blocked)
+    act(() => view.setFilter("status", CustomerStatus.blocked))
     await user.click(screen.getByRole("button", { name: "Guardar vista" }))
     const dialog = await screen.findByRole("dialog", { name: "Guardar vista" })
     await user.type(within(dialog).getByRole("textbox", { name: /Nombre de la vista/u }), "Bloqueados")
     await user.click(within(dialog).getByRole("button", { name: "Guardar" }))
     await waitFor(() => expect(view.views.list()).toHaveLength(1))
-    const saved = view.views.list()[0]!
+    expect(view.views.list()[0]?.label).toBe("Bloqueados")
     expect(screen.queryByText("Modificada")).toBeNull()
-    view.setSearch("ana")
+    act(() => view.setSearch("ana"))
     expect(await screen.findByText("Modificada")).toBeTruthy()
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }))
     await waitFor(() => expect(screen.queryByText("Modificada")).toBeNull())
     expect((await store.list("customers", { signal: new AbortController().signal }))[0]?.state.search).toBe("ana")
+  })
+
+  test("a saved view's menu sets it as the default, renames it and deletes it", async () => {
+    const user = userEvent.setup({ delay: null })
+    const { view } = setup()
+    await screen.findByRole("table", { name: "Clientes" })
+    act(() => view.setFilter("status", CustomerStatus.blocked))
+    const saved = await act(() => view.views.save("Bloqueados", { signal: new AbortController().signal }))
     await user.click(screen.getByRole("button", { name: "Opciones de la vista Bloqueados" }))
     await user.click(await screen.findByRole("menuitem", { name: "Usar por defecto" }))
     await waitFor(() => expect(view.views.defaultView()?.id).toBe(saved.id))
@@ -89,7 +101,9 @@ describe("saved views", () => {
     await waitFor(() => expect(view.views.list()[0]?.label).toBe("Bloqueadas"))
     await user.click(screen.getByRole("button", { name: "Opciones de la vista Bloqueadas" }))
     await user.click(await screen.findByRole("menuitem", { name: "Eliminar" }))
-    const confirm = await screen.findByRole("alertdialog", { name: "¿Eliminar la vista Bloqueadas?" })
+    const confirm = await screen.findByRole("alertdialog", {
+      name: "¿Eliminar la vista Bloqueadas?",
+    })
     await user.click(within(confirm).getByRole("button", { name: "Eliminar" }))
     await waitFor(() => expect(view.views.list()).toHaveLength(0))
   })
@@ -98,29 +112,29 @@ describe("saved views", () => {
     const { view } = setup()
     await screen.findByRole("table", { name: "Clientes" })
     const list = refOf("resource-view")
-    view.setFilter("status", CustomerStatus.active)
-    const saved = await agent.act({ steps: [{ ref: list, action: "saveView", args: ["Activos"] }] })
+    act(() => view.setFilter("status", CustomerStatus.active))
+    const saved = await agentStep(list, "saveView", "Activos")
     expect(saved.ok).toBe(true)
     const id = view.views.list()[0]!.id
-    view.setSearch("x")
-    expect((await agent.act({ steps: [{ ref: list, action: "updateView", args: [id] }] })).ok).toBe(true)
+    act(() => view.setSearch("x"))
+    expect((await agentStep(list, "updateView", id)).ok).toBe(true)
     expect(view.views.modified()).toBe(false)
-    expect((await agent.act({ steps: [{ ref: list, action: "renameView", args: [id, "Activas"] }] })).ok).toBe(true)
+    expect((await agentStep(list, "renameView", id, "Activas")).ok).toBe(true)
     expect(view.views.list()[0]?.label).toBe("Activas")
-    expect((await agent.act({ steps: [{ ref: list, action: "setDefaultView", args: [id] }] })).ok).toBe(true)
+    expect((await agentStep(list, "setDefaultView", id)).ok).toBe(true)
     expect(view.views.defaultView()?.id).toBe(id)
-    const preset = await agent.act({ steps: [{ ref: list, action: "renameView", args: ["es", "X"] }] })
+    const preset = await agentStep(list, "renameView", "es", "X")
     expect(parseActionRefusal(preset.error)).toMatchObject({ action: "renameView", kind: "unavailable" })
     expect(preset.error?.message).toContain("is a preset from the code")
-    const nameless = await agent.act({ steps: [{ ref: list, action: "renameView", args: [id, " "] }] })
+    const nameless = await agentStep(list, "renameView", id, " ")
     expect(nameless.error?.message).toContain("a view needs a name")
     const remover = refOf("resource-view-remove")
-    expect((await agent.act({ steps: [{ ref: remover, action: "removeView", args: [id] }] })).ok).toBe(false)
+    expect((await agentStep(remover, "removeView", id)).ok).toBe(false)
     expect(view.views.list()).toHaveLength(1)
     approve = true
-    const unknown = await agent.act({ steps: [{ ref: remover, action: "removeView", args: ["nope"] }] })
+    const unknown = await agentStep(remover, "removeView", "nope")
     expect(unknown.error?.message).toContain('no view named "nope"')
-    expect((await agent.act({ steps: [{ ref: remover, action: "removeView", args: [id] }] })).ok).toBe(true)
+    expect((await agentStep(remover, "removeView", id)).ok).toBe(true)
     expect(view.views.list()).toHaveLength(0)
   })
 })
