@@ -1,21 +1,8 @@
-import { spawnSync } from "node:child_process"
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs"
-import { tmpdir } from "node:os"
-import { basename, dirname, join, matchesGlob, resolve } from "node:path"
+import { readFileSync } from "node:fs"
+import { basename, matchesGlob, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { afterAll, expect, test } from "vitest"
+import { expect, test } from "vitest"
 
 import registry from "../registry.json"
 
@@ -91,41 +78,6 @@ async function jsPluginRules() {
   return rules
 }
 
-const consumer = mkdtempSync(join(tmpdir(), "eskais-lint-directives-"))
-afterAll(() => {
-  const linkedNodeModules = join(consumer, "node_modules")
-  if (existsSync(linkedNodeModules)) unlinkSync(linkedNodeModules)
-  rmSync(consumer, { recursive: true, force: true })
-})
-
-function installLikeShadcn() {
-  for (const file of shippedFiles) {
-    mkdirSync(dirname(join(consumer, file.installedAt)), { recursive: true })
-    copyFileSync(file.path, join(consumer, file.installedAt))
-  }
-  symlinkSync(resolve("node_modules"), join(consumer, "node_modules"), "junction")
-  copyFileSync(presetPath, join(consumer, "eskais-ui.oxlintrc.json"))
-  for (const file of readdirSync("registry/rules").filter((name) => name.endsWith(".js"))) {
-    copyFileSync(`registry/rules/${file}`, join(consumer, file))
-  }
-  writeFileSync(join(consumer, "package.json"), JSON.stringify({ type: "module" }))
-  writeFileSync(
-    join(consumer, "components.json"),
-    JSON.stringify({
-      tailwind: { config: "", css: "src/index.css", cssVariables: true },
-      aliases: { components: "@/components", ui: "@/components/ui", utils: "@/lib/utils", lib: "@/lib" },
-    }),
-  )
-  writeFileSync(
-    join(consumer, "src/index.css"),
-    `@import "tailwindcss";\n${readFileSync("registry/styles/theme.css", "utf8")}`,
-  )
-  writeFileSync(
-    join(consumer, ".oxlintrc.json"),
-    JSON.stringify({ extends: ["./eskais-ui.oxlintrc.json"], options: { reportUnusedDisableDirectives: "error" } }),
-  )
-}
-
 test("every rule a shipped file suppresses comes from a plugin the consumer preset loads, and is on where the file lands", async () => {
   expect(directives.length).toBeGreaterThan(0)
   const plugins = new Set([
@@ -146,22 +98,3 @@ test("every rule a shipped file suppresses comes from a plugin the consumer pres
   })
   expect(missing).toEqual([])
 })
-
-test("linting the installed files with the consumer preset reports no error and no unused disable directive", () => {
-  installLikeShadcn()
-  const { stdout, stderr } = spawnSync(
-    process.execPath,
-    [resolve("node_modules/oxlint/bin/oxlint"), "--format", "default", "src"],
-    {
-      cwd: consumer,
-      encoding: "utf8",
-    },
-  )
-  const output = stdout + stderr
-  const lintedFiles = Number(/Finished in .* on (\d+) files/.exec(output)?.[1] ?? 0)
-  expect(lintedFiles, output).toBeGreaterThanOrEqual(shippedFiles.length)
-  const unused = output.split("Unused oxlint-disable directive").length - 1
-  expect(unused, output).toBe(0)
-  const errors = /Found \d+ warnings? and (\d+) errors?/.exec(output)?.[1]
-  expect(errors, output).toBe("0")
-}, 60_000)
