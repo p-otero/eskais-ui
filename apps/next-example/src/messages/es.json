@@ -38,7 +38,11 @@
         "other": "Productos",
         "fields": {
           "name": "Producto",
-          "price": "Precio"
+          "price": "Precio",
+          "updatedAt": "Actualizado"
+        },
+        "actions": {
+          "simulateEdit": "Simular una edición simultánea"
         }
       },
       "order-lines": {
@@ -79,7 +83,9 @@
         },
         "actions": {
           "approve": "Aprobar",
-          "cancel": "Cancelar pedido"
+          "cancel": "Cancelar pedido",
+          "markPaid": "Marcar como pagado",
+          "sendReminder": "Enviar recordatorio de pago"
         }
       }
     },
@@ -98,7 +104,11 @@
       "approveTitle": "¿Aprobar el pedido?",
       "approveDescription": "Marca el pedido como pagado, listo para enviar.",
       "onlyPendingApproval": "Solo se aprueban pedidos pendientes.",
-      "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}"
+      "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}",
+      "onlyPendingPayment": "Solo se pueden marcar como pagados los pedidos pendientes.",
+      "markedPaid": "{count, plural, one {Pedido marcado como pagado} other {# pedidos marcados como pagados}}",
+      "onlyPendingReminder": "Solo los pedidos pendientes necesitan recordatorio.",
+      "reminderSent": "Recordatorio de pago enviado"
     },
     "nav": {
       "operations": "Operación",
@@ -110,6 +120,10 @@
       "readOnly": "Tu rol solo puede consultar.",
       "adminOnly": "Solo administración.",
       "overLimit": "Los pedidos de más de {limit} los aprueba administración."
+    },
+    "products": {
+      "simulateEditDescription": "Cambia el producto en el servidor sin que esta pestaña lo sepa, como haría un compañero.",
+      "simulatedEdit": "Cambiado en el servidor. Guarda una edición aquí para ver el conflicto."
     }
   },
   "app": {

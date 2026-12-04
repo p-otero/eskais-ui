@@ -1,7 +1,7 @@
 import { count, defineNav, msg, navItem } from "@eskais/app-sdk"
 import { SettingsIcon } from "lucide-react"
 
-import { countries, customers, orders } from "./resources"
+import { countries, customers, orders, products } from "./resources"
 import { OrderStatus } from "./schemas"
 
 // Spec: no router here. The manifest loads on the server too (the catch-all page resolves its paths); the browser
@@ -16,7 +16,7 @@ export const nav = defineNav({
         navItem(orders, { shortcut: "g o", mobile: true, badge: count(orders, { status: [OrderStatus.pending] }) }),
       ],
     },
-    { group: "reference", label: msg("nav.reference"), items: [navItem(countries)] },
+    { group: "reference", label: msg("nav.reference"), items: [navItem(countries), navItem(products)] },
     {
       group: "system",
       label: msg("nav.system"),

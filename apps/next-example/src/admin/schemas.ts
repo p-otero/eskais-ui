@@ -35,6 +35,7 @@ export const product = z.object({
   id: z.number(),
   name: z.string().min(1),
   price: z.number().min(0),
+  updatedAt: z.iso.datetime(),
 })
 export type Product = z.infer<typeof product>
 
@@ -47,10 +48,10 @@ export const orderLine = z.object({
 export type OrderLine = z.infer<typeof orderLine>
 
 export const seedProducts: Product[] = [
-  { id: 1, name: "Silla Nórdica", price: 89 },
-  { id: 2, name: "Mesa de roble", price: 420 },
-  { id: 3, name: "Lámpara de pie", price: 129 },
-  { id: 4, name: "Estantería modular", price: 260 },
+  { id: 1, name: "Silla Nórdica", price: 89, updatedAt: "2026-06-01T09:00:00.000Z" },
+  { id: 2, name: "Mesa de roble", price: 420, updatedAt: "2026-06-01T09:00:00.000Z" },
+  { id: 3, name: "Lámpara de pie", price: 129, updatedAt: "2026-06-01T09:00:00.000Z" },
+  { id: 4, name: "Estantería modular", price: 260, updatedAt: "2026-06-01T09:00:00.000Z" },
 ]
 
 export const seedCountries: Country[] = [

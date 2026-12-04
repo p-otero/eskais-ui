@@ -38,7 +38,11 @@
         "other": "Products",
         "fields": {
           "name": "Product",
-          "price": "Price"
+          "price": "Price",
+          "updatedAt": "Updated"
+        },
+        "actions": {
+          "simulateEdit": "Simulate a concurrent edit"
         }
       },
       "order-lines": {
@@ -78,7 +82,9 @@
         },
         "actions": {
           "approve": "Approve",
-          "cancel": "Cancel order"
+          "cancel": "Cancel order",
+          "markPaid": "Mark as paid",
+          "sendReminder": "Send payment reminder"
         }
       }
     },
@@ -97,7 +103,11 @@
       "approveTitle": "Approve the order?",
       "approveDescription": "Marks the order as paid, ready to ship.",
       "onlyPendingApproval": "Only pending orders can be approved.",
-      "approved": "{count, plural, one {Order approved} other {# orders approved}}"
+      "approved": "{count, plural, one {Order approved} other {# orders approved}}",
+      "onlyPendingPayment": "Only pending orders can be marked as paid.",
+      "markedPaid": "{count, plural, one {Order marked as paid} other {# orders marked as paid}}",
+      "onlyPendingReminder": "Only pending orders need a reminder.",
+      "reminderSent": "Payment reminder sent"
     },
     "nav": {
       "operations": "Operations",
@@ -109,6 +119,10 @@
       "readOnly": "Your role can only look.",
       "adminOnly": "Administrators only.",
       "overLimit": "Orders over {limit} need an administrator."
+    },
+    "products": {
+      "simulateEditDescription": "Changes the product on the server behind this tab’s back, as a colleague would.",
+      "simulatedEdit": "Changed on the server. Save an edit here to see the conflict."
     }
   },
   "app": {

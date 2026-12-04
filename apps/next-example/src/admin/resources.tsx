@@ -18,11 +18,14 @@ import {
   SortDirection,
   type ActionTarget,
 } from "@eskais/app-sdk"
-import { GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+import { BoxIcon, GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+
+import { ResourceActionButton } from "@/components/ui/resource-actions"
 
 import { Tone } from "@/lib/tone"
 
 import { Op } from "./permissions"
+import { RecentOrders } from "./recent-orders"
 
 import {
   country,
@@ -79,6 +82,7 @@ export const customers = defineResource<Customer>()({
   defaultSort: [{ field: "name", direction: SortDirection.asc }],
   audit: { createdAt: "createdAt", updatedAt: "updatedAt" },
   actions: (): readonly unknown[] => [blockCustomer],
+  detail: { aside: (row) => <RecentOrders resource={orders} customerId={row.id} /> },
   can: (action, row) =>
     action === ResourceAction.remove && row?.status === CustomerStatus.active
       ? { allowed: false, reason: msg("customers.blockFirst") }
@@ -87,10 +91,20 @@ export const customers = defineResource<Customer>()({
 
 export const products = defineResource<Product>()({
   key: "products",
+  icon: BoxIcon,
   schema: product,
   service: restService<Product, number>("/api/products", { batch: true }),
   title: (row) => row.name,
-  columns: [{ key: "name" }, { key: "price", as: ColumnKind.currency, align: Align.end }],
+  columns: [
+    { key: "name", mobile: MobileSlot.title },
+    { key: "price", as: ColumnKind.currency, align: Align.end, mobile: MobileSlot.meta },
+    { key: "updatedAt", as: ColumnKind.relativeTime },
+  ],
+  fields: [{ key: "name" }, { key: "price" }],
+  audit: { updatedAt: "updatedAt" },
+  // Spec: two people editing one product: the second save finds a newer `updatedAt` and settles it in a dialog.
+  concurrency: { version: (row) => row.updatedAt },
+  actions: (): readonly unknown[] => (process.env.NODE_ENV === "production" ? [] : [simulateConcurrentEdit]),
 })
 
 export const orderLines = defineResource<OrderLine>()({
@@ -140,7 +154,10 @@ export const orders = defineResource<Order>()({
     { key: "lines" },
   ],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
-  actions: (): readonly unknown[] => [approveOrder, cancelOrder],
+  actions: (): readonly unknown[] => [markOrderPaid, approveOrder, cancelOrder],
+  detail: {
+    aside: (row) => <ResourceActionButton action={sendPaymentReminder} target={{ kind: ActionTargetKind.row, row }} />,
+  },
   // Spec: orders arrive while someone works the list; new ones wait behind "N new rows" instead of moving the table.
   refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
 })
@@ -208,4 +225,53 @@ export const cancelOrder = defineBulkAction<Order>({
   each: (row, _input, context) => orders.service.update(row.id, { status: OrderStatus.cancelled }, context),
   optimistic: (row) => ({ ...row, status: OrderStatus.cancelled }),
   success: msg("orders.cancelled"),
+})
+
+export const markOrderPaid = defineAction<Order>({
+  id: "orders.markPaid",
+  resource: orders,
+  requires: Op.write,
+  scope: [ActionScope.row, ActionScope.bulk],
+  can: (row) =>
+    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPendingPayment") } : true,
+  run: async (target, _input, context) => {
+    const rows =
+      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
+    await Promise.all(rows.map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, context)))
+  },
+  // Spec: a bank transfer arrived: the order shows as paid at once and goes back if the server says no.
+  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
+  success: msg("orders.markedPaid"),
+})
+
+const reminders = restService<{ orderId: number; sentAt: string }, number>("/api/reminders")
+
+export const sendPaymentReminder = defineAction<Order, void, { sentAt: string }>({
+  id: "orders.sendReminder",
+  resource: orders,
+  requires: Op.write,
+  can: (row) =>
+    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPendingReminder") } : true,
+  run: (target, _input, context) =>
+    target.kind === ActionTargetKind.row
+      ? reminders.create({ orderId: target.row.id }, context)
+      : Promise.reject(new TypeError("A reminder goes to one order.")),
+  success: msg("orders.reminderSent"),
+})
+
+const unversionedProducts = restService<Product, number>("/api/products")
+
+export const simulateConcurrentEdit = defineAction<Product>({
+  id: "products.simulateEdit",
+  scope: ActionScope.row,
+  requires: Op.write,
+  description: msg("products.simulateEditDescription"),
+  label: msg("resources.products.actions.simulateEdit"),
+  // Spec: a dev helper. It changes the product on the server without this tab's cache knowing, so the next save here
+  // sends an old `updatedAt` and opens the conflict dialog, as a colleague's save in another tab would.
+  run: async (target, _input, context) => {
+    if (target.kind !== ActionTargetKind.row) return
+    await unversionedProducts.update(target.row.id, { price: target.row.price + 1 }, context)
+  },
+  success: msg("products.simulatedEdit"),
 })

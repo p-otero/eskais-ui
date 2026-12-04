@@ -1,6 +1,6 @@
 # App SDK: diseño de la API
 
-> Estado: **propuesta para revisión**. No hay código todavía. Los nombres de código van en inglés; el texto, en español.
+> Estado: **implementado (fase 1)**; lo marcado como fase 2 aún no existe. Los nombres de código van en inglés; el texto, en español.
 
 App SDK (`@eskais/app-sdk`) es una capa declarativa sobre Eskais UI. Describes **qué datos** tiene tu aplicación y **qué se puede hacer con ellos**, y la capa te da pantallas completas: listas, formularios, fichas, navegación, acciones, permisos, importaciones o ajustes. Esas pantallas ya resuelven lo que todas las aplicaciones acaban resolviendo a mano.
 
@@ -124,7 +124,7 @@ export type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErr
 | `MetricCompare`      | `previous`, `year`                                                                                                                                                                                       |
 | `SettingsSave`       | `section`, `field`                                                                                                                                                                                       |
 | `NavMatch`           | `exact`, `prefix`                                                                                                                                                                                        |
-| `RouterKind`         | `tanstack`, `hash`, `history`, `react`, `next`                                                                                                                                                           |
+| `RouterKind`         | `tanstack`, `hash`, `history`, `memory`, `react`, `next`                                                                                                                                                 |
 | `VersionRead`        | `etag`, `field`                                                                                                                                                                                          |
 | `VersionSend`        | `ifMatch`, `field`                                                                                                                                                                                       |
 | `ResourceFormMode`   | `inline`, `dialog`, `drawer`, `page`                                                                                                                                                                     |
@@ -137,6 +137,15 @@ export type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErr
 | `ReadAll`            | `all` (para `FeedService.markRead`)                                                                                                                                                                      |
 | `Gender`             | `feminine` (`"f"`), `masculine` (`"m"`), `neuter` (`"n"`): el género de un recurso para un `select` (§2.10)                                                                                              |
 | `IssueCode`          | `required`, `minLength`, `maxLength`, `minItems`, `maxItems`, `min`, `max`, `email`, `url`, `pattern`, `invalid` (los `issues.*` de un catálogo)                                                         |
+| `ErrorReason`        | `network`, `timeout`, `unauthorized`, `sessionExpired`, `forbidden`, `notFound`, `conflict`, `editConflict`, `validation`, `rateLimited`, `server`, `unknown`, `aborted`                                 |
+| `Feedback`           | `toast`, `inline`, `dialog`, `silent` (dónde se cuenta el resultado)                                                                                                                                     |
+| `Operation`          | `query`, `mutation`                                                                                                                                                                                      |
+| `Idempotency`        | `none`, `idempotent`, `key`                                                                                                                                                                              |
+| `ActionStatus`       | `idle`, `pending`, `success`, `error`                                                                                                                                                                    |
+| `NewRows`            | `hold`, `show` (qué hace una recarga con filas nuevas)                                                                                                                                                   |
+| `ResourceScreen`     | `list`, `create`, `detail`, `edit`                                                                                                                                                                       |
+| `ConflictChoice`     | `mine`, `theirs` (qué lado conserva un campo de un conflicto de edición, §3.5)                                                                                                                           |
+| `ConflictChange`     | `mine`, `theirs`, `both` (quién cambió un campo desde la versión de partida)                                                                                                                             |
 
 `Tone` ya existe en `@/lib/tone` y se usa igual (`Tone.success`).
 
@@ -146,6 +155,7 @@ export type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErr
 type CallContext = {
   signal: AbortSignal
   session?: Session
+  idempotencyKey?: string // una por envío con Idempotency.key, la misma en cada reintento
 }
 ```
 
@@ -165,7 +175,7 @@ class InvoiceService implements ResourceService<Invoice, string> {
       signal,
       headers: { authorization: `Bearer ${await session?.token()}` },
     })
-    if (!response.ok) throw await problemDetailError(response) // → ServiceError
+    if (!response.ok) throw await problemDetailError(response) // un ServiceFailure con su ServiceError
     return (await response.json()) as Page<Invoice>
   }
   // get, create, update, remove…
@@ -186,6 +196,7 @@ type Query<F = Record<string, unknown>> = {
   sort: readonly SortSpec[]
   size: number
   position: PagePosition
+  include?: readonly string[] // las relaciones que muestra la pantalla, para que el servidor las incluya
 }
 
 type Page<T> = PageResult<T> // items, total | totalEstimate, hasMore, next/prevCursor
@@ -208,7 +219,7 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
   getMany?(ids: readonly Id[], ctx: CallContext): Promise<T[]> // combobox: cargar lo elegido
   create(input: Create, ctx: CallContext): Promise<T>
   update(id: Id, patch: Update, ctx: CallContext & { version?: Version }): Promise<T>
-  remove(target: Target<Id, F>, ctx: CallContext): Promise<void>
+  remove(target: Target<Id, F>, ctx: CallContext & { version?: Version }): Promise<void> // version: al borrar un registro de un recurso versionado
   restore?(target: Target<Id, F>, ctx: CallContext): Promise<void>
   export?(query: Query<F>, format: FileFormat, ctx: CallContext): Promise<{ download: string } | { job: string }>
   versionOf?(row: T): Version
@@ -234,12 +245,15 @@ type ServiceError = {
   retryable: boolean // network y 5xx sí; validation, forbidden o conflict no
   fields?: readonly { path: string; message: string; code?: string }[] // para FormServerError / toFormErrors
   current?: unknown // en un conflict: la fila del servidor
+  status?: number
+  reason?: ErrorReason // por qué falló, cuando el transporte dice más que `kind`
+  code?: string // el código propio del backend (`card_declined`), que `defineErrors({ codes })` redacta
   cause?: unknown
 }
 
 function toServiceError(error: unknown): ServiceError
 
-if (error.kind === ServiceErrorKind.conflict) showConflict(error.current)
+if (isEditConflict<Customer>(error)) showConflict(error.current, error.base, error.mine) // §3.5
 ```
 
 Los formularios colocan `fields` en su campo, con el `FormServerError` y el `toFormErrors` que ya tiene `form`. Las acciones ofrecen reintentar cuando `retryable` es verdadero. `isTransientError` de `server-data` lee `retryable`.
@@ -643,6 +657,11 @@ Se invoca dos veces (`defineResource<T>()({ … })`) para poder dar `T` a mano e
 | `routes`                       | `{ base?; list?; create?; detail?; edit? }`                                           | `base: key`, `create: "new"`, `edit: "edit"` | Segmentos y pantallas: `/customers`, `/customers/new`, `/customers/$id`, `/customers/$id/edit`. `create` y `edit` son un segmento (`"nuevo"`), un componente que sustituye esa pantalla o los dos (`{ segment, screen }`); `list` y `detail`, un componente. Los usan `NavScreen`, `nav.routes()`, `resourceRoutes`, `resourceRoute.*`, `ResourcePage`, `navPage`/`resourcePage`, `navItem` y la búsqueda. `resource.paths.edit(id)` da la URL |
 | `detail`                       | `{ tabs?; sections?; aside? }`                                                        | —                                            | Añade a la ficha, sin sustituirla, pestañas (antes de las de `hasMany`, cada una en su ruta: `/customers/7/tickets`), secciones tras los campos del registro (campos o contenido propio) y una columna lateral                                                                                                                                                                                                                                 |
 | `staleTime`                    | `number` (ms)                                                                         | 30 000                                       | Cuánto se consideran frescos los datos                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `concurrency`                  | `{ version: (row: T) => Version }`                                                    | el `versionOf` del servicio                  | Concurrencia optimista: las actualizaciones y los borrados envían la versión y una más nueva en el servidor es un `EditConflict` (§3.5)                                                                                                                                                                                                                                                                                                        |
+| `refresh`                      | `RefreshPolicy`                                                                       |                                              | Recarga al enfocar, al reconectar y por sondeo, y qué hace con filas nuevas (§4.10)                                                                                                                                                                                                                                                                                                                                                            |
+| `idempotency`                  | `Partial<Record<ResourceAction, Idempotency>>`                                        | ninguna                                      | Qué escrituras pueden repetirse tras un fallo                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `relations`                    | `Relations`                                                                           |                                              | `belongsTo`, `hasMany`, `manyToMany` y `embeds` (§3.1.1)                                                                                                                                                                                                                                                                                                                                                                                       |
+| `introspect`                   | `Introspect`                                                                          | Zod 4                                        | Cómo se leen las propiedades del esquema                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `softDelete`                   | `boolean`                                                                             | `capabilities.restore`                       | Muestra el filtro "ver eliminados" y la acción restaurar                                                                                                                                                                                                                                                                                                                                                                                       |
 | `audit`                        | `{ createdAt?; createdBy?; updatedAt?; updatedBy? }` (claves de `T`)                  | —                                            | Columnas de auditoría, ocultas por defecto, y el pie de `ResourceDetail`                                                                                                                                                                                                                                                                                                                                                                       |
 | `search`                       | `false` o `{ to?: (row) => string }`                                                  | `{}`                                         | Aporta un `SearchProvider` a `NavCommand`                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -818,7 +837,7 @@ export const orders = defineResource<Order>()({
 
 **Agentes.** Las celdas nombran el registro relacionado ("Cliente: Acme"), `get` añade `related: { customer: "Acme" }` y `openRelated({ id, relation })` abre el registro relacionado (o la pestaña de un `hasMany`).
 
-**En Next.js.** `navPage` y `resourcePage` precargan en el servidor las relaciones de la lista (con los `services` del servidor, un `getMany` por relación), el registro con las de su ficha y la primera página de la pestaña `hasMany` de la ruta (`/customers/7/orders`), con las claves que leen los bloques: la página se hidrata sin pedir nada. `restService({ batch: true })` pide varios ids en una llamada (`GET /x?ids=1&ids=2`), que `resourceHandler` sirve con `getMany`.
+**En Next.js.** `navPage` y `resourcePage` precargan en el servidor las relaciones de la lista (con los `services` del servidor, un `getMany` por relación), el registro con las de su ficha y la primera página de la pestaña `hasMany` de la ruta (`/customers/7/orders`), con las claves que leen los bloques: la página se hidrata sin pedir nada. `restService("/api/x", { batch: true })` pide varios ids en una llamada (`GET /x?ids=1&ids=2`), que `resourceHandler` sirve con `getMany`.
 
 #### Cómo encaja con cada base de datos
 
@@ -850,11 +869,11 @@ function defineAction<T, I = void, R = void>(options: ActionOptions<T, I, R>): A
 | `confirm`                      | `boolean \| { title?: Text; description?: Text; tone?; confirmLabel?: Text }` | `ConfirmDialog`; con `Tone.destructive` lleva `data-agent-confirm`                                       |
 | `can`                          | `(row?: T) => boolean \| Refusal`                                             | Se combina con `Session.can(id, …)`. Si rechaza, el botón se desactiva y el motivo aparece en un tooltip |
 | `run`                          | `(target: ActionTarget<T>, input: I, ctx: CallContext) => Promise<R>`         | La operación                                                                                             |
-| `optimistic`                   | `(row: T, input: I) => T`                                                     | La fila cambia al momento y se revierte si falla                                                         |
+| `optimistic`                   | `(row: T, input: I) => T`                                                     | Cada copia en caché (listas, feeds, la ficha) cambia al momento; si falla se revierte y el toast lo dice |
 | `undo`                         | `(target, result, ctx) => Promise<void>`                                      | Botón "Deshacer" en el toast                                                                             |
 | `invalidates`                  | `Resource[]` o `() => Resource[]`                                             | Qué recursos se refrescan al terminar `run` y al deshacer, además del propio y de los que lo muestran    |
 | `success`, `failure`           | `string \| msg(…) \| ((result) => string) \| false`                           | Textos del toast; sin valor por defecto en ningún idioma. Un `msg` recibe `{ count }`                    |
-| `shortcut`                     | `string`                                                                      | `"mod+b"`; se registra con `defineShortcuts`                                                             |
+| `shortcut`                     | `string`                                                                      | `"mod+b"`; se registra con `appShortcuts`                                                                |
 | `concurrency`                  | `Concurrency`                                                                 | Si se lanza otra vez mientras va: `block` no lo permite, `switch` cancela la anterior, `queue` la encola |
 | `job`                          | `boolean`                                                                     | Lo ejecuta como tarea en `JobService`, con progreso                                                      |
 
@@ -927,7 +946,7 @@ type ViewState<F> = {
 | `urlPrefix` | —                        | Para tener dos tablas en una página sin que choquen                                                                                          |
 | `scopes`    | —                        | Pestañas: `{ id, label, filter, count?: boolean }[]`                                                                                         |
 | `presets`   | —                        | Vistas fijas del código                                                                                                                      |
-| `store`     | `localPreferences`       | `ViewStore`. Sin uno propio, las vistas se guardan en el navegador y se marcan "solo en este navegador" (§8, decisión 6)                     |
+| `store`     | `localViews()`           | `ViewStore`. Sin uno propio, las vistas se guardan en el navegador y se marcan "solo en este navegador" (§8, decisión 6)                     |
 | `size`      | 25                       |                                                                                                                                              |
 | `selection` | `SelectionMode.multiple` | `SelectionMode`                                                                                                                              |
 
@@ -941,7 +960,7 @@ type ViewState<F> = {
 
 Dónde se guarda:
 
-- **Sin `ViewStore`:** con `localPreferences`, la pestaña muestra "solo en este navegador". No se ve en otro equipo ni la ven los compañeros.
+- **Sin `ViewStore`:** con `localViews()`, la pestaña muestra "solo en este navegador". No se ve en otro equipo ni la ven los compañeros.
 - **Con `ViewStore`:** la vista se guarda en el servidor, se puede marcar como compartida (todo el equipo la ve) y como vista por defecto del recurso.
 
 ```ts
@@ -991,7 +1010,7 @@ function defineDraft<V>(options: {
   key: string | (() => string)
   persist?: DraftPersist | PreferencesStore // por defecto DraftPersist.memory
   ttl?: number
-  ask?: (ctx) => Promise<boolean>
+  ask?: () => Promise<boolean>
 }): Draft<V>
 ```
 
@@ -1007,22 +1026,33 @@ function defineDraft<V>(options: {
 
 ### 3.5 Conflictos de edición
 
-No es un `define…` aparte: se activa cuando el servicio tiene `capabilities.versioned` y `versionOf`.
-
-1. `useResource` guarda la versión que se leyó.
-2. `update` la envía.
-3. Si el servicio responde con un `ServiceError` de tipo `ServiceErrorKind.conflict` y la fila actual en `current`, `ResourceForm` abre el diálogo de conflicto:
-   - una lista de campos con "tu valor" y "el suyo";
-   - las opciones "mantener lo mío", "usar lo suyo" o elegir campo a campo.
-   - Después se reintenta con la versión nueva.
+No es un `define…` aparte: se activa con la opción `concurrency` del recurso, o cuando el servicio tiene `capabilities.versioned` y `versionOf`.
 
 ```ts
-const service = restService<Customer>("/api/customers", {
-  version: { read: VersionRead.etag, send: VersionSend.ifMatch },
+export const products = defineResource<Product>()({
+  key: "products",
+  service: restService<Product, number>("/api/products"),
+  concurrency: { version: (row) => row.updatedAt }, // o un número de versión, o un ETag
 })
 ```
 
-**Agentes:** `update` rechaza con `` `update` was refused: the record changed since it was read. `` y el agente vuelve a leer y reintenta.
+1. `resource.versionOf(row)` lee la versión (`concurrency.version`, o el `versionOf` del servicio) y `resource.versioned` dice si la hay. `useResource` devuelve la versión que se leyó.
+2. `useResourceMutations().update(id, patch, { version })` y `remove(target, { version })` la envían. `restService` y `springService` la mandan como `If-Match` en actualizaciones y borrados, o como campo del cuerpo en las actualizaciones con `version: { send: VersionSend.field }`.
+3. `resourceHandler`, con la `concurrency` del recurso, compara `If-Match` con la versión guardada y responde 412 con el registro actual en `current`, sea cual sea el servicio de detrás. `memoryService({ versioned: true })` hace lo mismo con su número de versión.
+4. Solo un conflicto de verdad cuenta como tal (`isEditConflictError(error, versioned)`): un 412 a una escritura que envió su versión, un conflicto que trae `current`, o la razón `ErrorReason.editConflict` (también desde `defineErrors({ codes })`). Un 409 por un slug repetido o un `failed-precondition` de Firebase siguen siendo `ErrorReason.conflict`.
+5. La escritura rechaza con un `EditConflict<T>` (un `ServiceFailure` con `current`, `base` y `mine`); si el servidor no mandó `current`, se lee.
+6. `ResourceForm` abre `ResourceConflictDialog` (ítem `resource-conflict`):
+   - cada campo que difiere, con "tuyo", "suyo" y el original;
+   - "mantener lo mío" (reintenta con la versión nueva), "usar lo suyo" o "guardar combinado" eligiendo campo a campo; un campo que solo cambió el otro empieza en "suyo".
+
+```ts
+function conflictFields<T>(records: ConflictRecords<T>, keys?: readonly string[]): ConflictField[] // { key, base, mine, theirs, changed: ConflictChange }
+function defaultChoices(fields: readonly ConflictField[]): Record<string, ConflictChoice>
+function mergeConflict<T>(records: ConflictRecords<T>, choices?: Record<string, ConflictChoice>): Partial<T>
+function isEditConflict<T>(value: unknown): value is EditConflict<T>
+```
+
+**Agentes:** el grupo del diálogo tiene `choose(field, "mine" | "theirs")`, `keepMine()`, `takeTheirs()` y `merge()`; `choose` rechaza un campo que no difiere (`` `choose` isn't available: no field named "color" differs. ``) y todo se rechaza mientras guarda. El `update` del agente del recurso rechaza con `` `update` was refused: the record changed since it was read. `` y el agente vuelve a leer y reintenta.
 
 ### 3.6 `defineFlow`: asistentes por pasos
 
@@ -1460,33 +1490,100 @@ function useResourceList<T, F>(
   state: ViewState<F>
   setState(patch: Partial<ViewState<F>>): void
   isLoading: boolean
+  isFetching: boolean
   error?: ServiceError
   refetch(): void
   newRows: number // filas que una recarga en segundo plano retiene
   showNewRows(): void
 }
 
+// Una lista sin fin para feeds y pantallas estrechas: por cursor si el servicio lee por cursor, por página si no;
+// cada fila una vez. La organización y el usuario de la sesión (`sessionScope`) van en su clave.
+function useResourceFeed<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  options?: {
+    filter?: Partial<F>
+    search?: string
+    sort?: SortSpec[]
+    size?: number
+    enabled?: boolean
+    refresh?: RefreshPolicy
+  },
+): {
+  rows: T[]
+  hasMore: boolean
+  loadMore(): void
+  isLoading: boolean
+  isFetching: boolean
+  isLoadingMore: boolean
+  error?: ServiceError
+  refetch(): void
+}
+
 function useResource<T, Id>(
   resource: Resource<T, Id>,
   id: Id | undefined,
-): { row?: T; version?: Version; isLoading: boolean; error?: ServiceError }
+  options?: { paths?: readonly string[] },
+): { row?: T; version?: Version; isLoading: boolean; error?: ServiceError; refetch(): void }
 
 function useResourceMutations<T, Id>(
   resource: Resource<T, Id>,
 ): {
-  create(input): Promise<T>
-  update(id: Id, patch, options?: { version?: Version }): Promise<T>
-  remove(target): Promise<void>
-  restore(target): Promise<void>
+  create(input, options?: WriteOptions): Promise<T>
+  // version: la que se leyó (un EditConflict si hay otra más nueva); base: el registro de partida para el conflicto;
+  // optimistic: true mezcla el patch en cada copia en caché al momento, o una función da la fila; se revierte si falla
+  update(
+    id: Id,
+    patch,
+    options?: WriteOptions & { version?: Version; base?: T; optimistic?: boolean | ((row: T) => T) },
+  ): Promise<T>
+  remove(target, options?: WriteOptions & { version?: Version }): Promise<void>
+  restore(target, options?: WriteOptions): Promise<void>
 }
+// WriteOptions = { signal?: AbortSignal; idempotencyKey?: string }
 
 function useAction<T, I, R>(
   action: Action<T, I, R>,
   target?: ActionTarget<T>,
-): { run(input?: I): Promise<R | undefined>; pending: boolean; allowed: true | Refusal; error?: ServiceError }
+): {
+  run(input?: I, options?: { target?: ActionTarget<T>; idempotencyKey?: string }): Promise<R | undefined>
+  status: ActionStatus
+  pending: boolean
+  allowed: true | Refusal
+  error?: AppError
+  errorText?: string
+  feedback?: Feedback
+  result?: R
+  reset(): void
+}
 
-function useNav(nav: Nav): { current?: NavItem; trail: NavItem[]; items: NavItem[]; navigate(id: string): void }
-function useSession(): Session
+// Una acción fuera de useAction (un menú, la paleta): su `optimistic` y su revertido, la política de errores y el refresco.
+function runAction<T, I, R>(
+  client: QueryClient,
+  action: Action<T, I, R>,
+  target: ActionTarget<T>,
+  input: unknown,
+  layer: { session; errors; idempotencyKey? },
+): Promise<R>
+
+// Las piezas del cambio optimista, para un hook propio: cada copia en caché de esas filas, y su vuelta atrás.
+function changeCachedRows<T, Id>(
+  client: QueryClient,
+  resource: Resource<T, Id>,
+  ids: Iterable<string>,
+  change: (row: T) => T,
+): Promise<CacheSnapshot>
+function restoreCache(client: QueryClient, snapshot: CacheSnapshot): void
+
+function useNav(nav: Nav): {
+  current?: NavItem
+  trail: TrailEntry[]
+  items: NavItem[]
+  location
+  snapshot
+  navigate(id: string): void
+}
+function useSession(): Session | undefined
 
 function usePermission(operation: RegisteredOperation, target?: { resource?; row? }): true | Refusal
 function usePermissionSession(permissions, payload: SessionPayload | null, locale?: Locale): Session | undefined
@@ -1506,12 +1603,36 @@ function useDialogs(): {
 El proveedor:
 
 ```tsx
-<DataLayer client={createDataClient()} session={session} router={router} live={live} jobs={jobs} uploads={uploads}>
+<DataLayer
+  client={createDataClient()}
+  session={session}
+  router={router}
+  locale={locale}
+  errors={errors}
+  preferences={preferences}
+>
   <App />
 </DataLayer>
 ```
 
-`DataLayer` envuelve el `DataProvider` de `server-data`, de modo que los componentes `Server…` y `Resource…` comparten la misma caché.
+`DataLayer` usa el `QueryClient` de `server-data` (`createDataClient()` del ítem `server-data`), de modo que los componentes `Server…` y `Resource…` comparten la misma caché. `locale` es obligatorio (un `Locale` de `defineLocale`). Cuando cambian el usuario o la organización de la sesión, descarta todas las lecturas del App SDK antes de pintar y vuelve a leer lo que hay en pantalla; las listas y los feeds, además, llevan `sessionScope(session)` en su clave, así que otro usuario nunca ve las filas del anterior.
+
+### 4.11 `ResourceActionButton`: cualquier acción como botón
+
+Del ítem `resource-actions`. Es la forma de poner una acción en una ficha, una tarjeta o una barra, sin copiar botones de descarga o de recordatorio:
+
+```tsx
+<ResourceActionButton action={sendReminder} target={{ kind: ActionTargetKind.row, row }} />
+<ResourceActionButton action={remind} target={{ kind: ActionTargetKind.rows, rows }} /> // masiva
+<ResourceActionButton action={exportReport} /> // sin destino: una acción global
+```
+
+- Muestra la ejecución como pendiente, y una segunda pulsación espera a la primera.
+- Está desactivado con el motivo de `can` y de la sesión en su tooltip, también cuando confirma o pide datos; un agente que lo pulsa recibe el rechazo.
+- Confirma antes (una destructiva lleva `data-agent-confirm`) o abre un `FormDialog` con su `input`.
+- Avisa del resultado con un toast con Deshacer, redacta el error por su razón y revierte un `optimistic` que falla, diciéndolo (`reverted`).
+
+`ResourceActionAgent` la registra para agentes, y `runActionNow` la lanza desde un menú o la paleta.
 
 ---
 

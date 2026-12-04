@@ -19,10 +19,10 @@ export function AppSdkBehaviour() {
       <P>
         <Code>defineErrors</Code> classifies every failure by a stable reason (<Code>network</Code>,{" "}
         <Code>timeout</Code>, <Code>unauthorized</Code>, <Code>session-expired</Code>, <Code>forbidden</Code>,{" "}
-        <Code>not-found</Code>, <Code>conflict</Code>, <Code>validation</Code>, <Code>rate-limited</Code>,{" "}
-        <Code>server</Code>, <Code>unknown</Code>), never by its message. Each reason has a message in the catalog (
-        <Code>errors.&lt;reason&gt;</Code>) and a place to show it: a toast, inline, a dialog or nowhere. Adapters read
-        a transport&apos;s own errors, and <Code>codes</Code> word the backend&apos;s slugs.
+        <Code>not-found</Code>, <Code>conflict</Code>, <Code>edit-conflict</Code>, <Code>validation</Code>,{" "}
+        <Code>rate-limited</Code>, <Code>server</Code>, <Code>unknown</Code>), never by its message. Each reason has a
+        message in the catalog (<Code>errors.&lt;reason&gt;</Code>) and a place to show it: a toast, inline, a dialog or
+        nowhere. Adapters read a transport&apos;s own errors, and <Code>codes</Code> word the backend&apos;s slugs.
       </P>
       <Pre code={errorsPolicy} />
       <H3 id="errors-reauth">An expired session</H3>

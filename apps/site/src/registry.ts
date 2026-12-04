@@ -47,6 +47,7 @@ const guideItems = [
   "mobile-nav-height",
   "resource-kit",
   "resource-actions",
+  "resource-conflict",
   "resource-routes",
   "nav-command",
   "elapsed-seconds",
