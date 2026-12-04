@@ -99,6 +99,11 @@ async function run(rate) {
   let result
   await withShowcaseDemo(async (page) => {
     const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Performance.enable")
+    const threadTime = async () => {
+      const { metrics } = await cdp.send("Performance.getMetrics")
+      return (metrics.find((entry) => entry.name === "ThreadTime")?.value ?? 0) * 1000
+    }
     const url = new URL(page.url())
     await page.goto(`${url.origin}/?demo=log-bench&max=10000`)
     await page.waitForFunction(() => globalThis.logBench !== undefined)
@@ -106,7 +111,9 @@ async function run(rate) {
     await page.waitForTimeout(300)
     await cdp.send("Emulation.setCPUThrottlingRate", { rate })
 
+    const beforeBurst = await threadTime()
     const first = await burst(page, 10_000)
+    const burstCpuMs = (await threadTime()) - beforeBurst
     const rendered = await page.locator('[data-slot="log-viewer-line"]').count()
     const followsBurst = await newestInView(page)
     const second = await burst(page, 10_000)
@@ -149,6 +156,7 @@ async function run(rate) {
     result = {
       cpu: `${String(rate)}×`,
       burstMs: round(first.painted),
+      burstCpuMs: round(burstCpuMs),
       appendMs: round(first.appended),
       burstLongTaskMs: round(first.longest),
       evictingBurstMs: round(second.painted),
@@ -167,10 +175,22 @@ async function run(rate) {
   return result
 }
 
+// Perf: the burst is judged by the main thread's CPU time until its frame paints (CDP ThreadTime), not the wall clock a
+// loaded runner stretches with waits that aren't the page's.
 // Spec: a shared runner only ever adds time, so in CI each rate runs a few times and its timings are the fastest pass;
 // what the viewer does (follows, lets go, resumes, renders only what's in view) must hold in every pass.
 const passes = ci ? 3 : 1
-const timings = ["burstMs", "appendMs", "burstLongTaskMs", "evictingBurstMs", "frameP95", "keyP50", "keyP95", "keyMax"]
+const timings = [
+  "burstMs",
+  "burstCpuMs",
+  "appendMs",
+  "burstLongTaskMs",
+  "evictingBurstMs",
+  "frameP95",
+  "keyP50",
+  "keyP95",
+  "keyMax",
+]
 
 function fastestOf(runs) {
   const merged = { ...runs[0] }
@@ -202,7 +222,8 @@ for (const result of results) {
 }
 const baseline = results.find((result) => result.cpu === "1×")
 if (ci && baseline) {
-  if (baseline.burstMs >= 100) failures.push(`a 10,000-line burst took ${String(baseline.burstMs)} ms to paint at 1×`)
+  if (baseline.burstCpuMs >= 100)
+    failures.push(`a 10,000-line burst took ${String(baseline.burstCpuMs)} ms of main-thread CPU to paint at 1×`)
   if (baseline.keyP95 >= 25)
     failures.push(`key to paint while streaming has a p95 of ${String(baseline.keyP95)} ms at 1×`)
 }
