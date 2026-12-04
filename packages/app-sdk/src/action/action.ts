@@ -1,7 +1,18 @@
 import { assumeType } from "../core/assume.ts"
-import { ActionScope, ActionTargetKind, Concurrency, ServiceErrorKind } from "../core/constants.ts"
+import {
+  ActionScope,
+  ActionTargetKind,
+  Concurrency,
+  Feedback,
+  Idempotency,
+  Operation,
+  ServiceErrorKind,
+} from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { ServiceFailure, serviceError, type ServiceError } from "../core/errors.ts"
+import { reasonOf, ServiceFailure, serviceError, toServiceError, type ServiceError } from "../core/errors.ts"
+import type { AppError, Errors } from "../errors/define-errors.ts"
+import { idempotencyKey } from "../errors/idempotency.ts"
+import { mapLimited, type BulkFailure, type BulkResult } from "./bulk.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { firstRefusal, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
@@ -70,12 +81,33 @@ export type ActionOptions<T, I, R> = {
   shortcut?: string
   /** What a second run does while one is going: `block` refuses it, `switch` aborts the first, `queue` waits. */
   concurrency?: Concurrency
+  /**
+   * Whether it may run again after a failure: never by default; `Idempotency.idempotent` retries it, and
+   * `Idempotency.key` sends one `idempotencyKey` in its `CallContext`, the same on every retry of a submit.
+   */
+  idempotency?: Idempotency
+  /** Where its outcome shows, over the `defineErrors` defaults: `{ success: Feedback.silent }`. */
+  feedback?: { success?: Feedback; error?: Feedback }
+}
+
+/** A bulk action: `each` changes one row, and the action reports per row what changed and what didn't. */
+export type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run" | "optimistic"> & {
+  each: (row: T, input: I, context: CallContext) => Promise<unknown>
+  /** How many rows run at once; 4 by default. */
+  parallel?: number
 }
 
 // oxlint-disable-next-line typescript/no-explicit-any -- a list of actions mixes row, input and result types; each runs with its own
 export type AnyAction = Action<any, any, any>
 
-export type ActionRunOptions = { session?: Session | undefined; signal?: AbortSignal | undefined }
+export type ActionRunOptions = {
+  session?: Session | undefined
+  signal?: AbortSignal | undefined
+  /** The app's policy, which retries, re-authenticates and classifies; the `DataLayer` passes its own. */
+  errors?: Errors | undefined
+  /** The submit's idempotency key, kept by a dialog or a bulk retry; a new one per run otherwise. */
+  idempotencyKey?: string | undefined
+}
 
 export type Action<T = unknown, I = void, R = unknown> = {
   readonly id: string
@@ -130,7 +162,32 @@ function textOf<Value extends unknown[]>(
   return message(...args)
 }
 
+function classified(error: unknown, errors: Errors | undefined): AppError {
+  if (errors) return errors.classify(error)
+  const normalized = toServiceError(error)
+  return { ...normalized, reason: reasonOf(normalized) }
+}
+
+type Each<T, I> = Pick<BulkActionOptions<T, I>, "each" | "parallel">
+
 export function defineAction<T = unknown, I = void, R = unknown>(options: ActionOptions<T, I, R>): Action<T, I, R> {
+  return createAction(options, undefined)
+}
+
+/**
+ * An action over many rows that reports each one: it resolves with the rows it changed and the ones it didn't, with
+ * their reasons, instead of failing whole. Run it again on `failedTarget(result)` with `result.idempotencyKey`.
+ */
+export function defineBulkAction<T = unknown, I = void>(options: BulkActionOptions<T, I>): Action<T, I, BulkResult<T>> {
+  const { each, parallel, ...rest } = options
+  const unused = () => Promise.reject(new TypeError(`${options.id} runs row by row.`))
+  return createAction<T, I, BulkResult<T>>(
+    { scope: [ActionScope.row, ActionScope.bulk], ...rest, run: unused },
+    { each, ...(parallel === undefined ? {} : { parallel }) },
+  )
+}
+
+function createAction<T, I, R>(options: ActionOptions<T, I, R>, bulk: Each<T, I> | undefined): Action<T, I, R> {
   const scopes = scopesOf(options.scope, options.resource !== undefined)
   const declared = options.confirm === true ? {} : options.confirm === false ? undefined : options.confirm
   const resourceKey = options.resource?.key
@@ -156,9 +213,60 @@ export function defineAction<T = unknown, I = void, R = unknown>(options: Action
     throw new ServiceFailure(serviceError(ServiceErrorKind.validation, message, { fields }))
   }
 
+  function invoke<Value>(
+    call: (context: CallContext) => Promise<Value>,
+    run: ActionRunOptions,
+    signal: AbortSignal,
+    key: string | undefined,
+  ): Promise<Value> {
+    if (run.errors)
+      return run.errors.run(call, {
+        operation: Operation.mutation,
+        signal,
+        session: run.session,
+        idempotency: options.idempotency,
+        idempotencyKey: key,
+      })
+    return call({ signal, session: run.session, ...(key === undefined ? {} : { idempotencyKey: key }) })
+  }
+
+  const submitKey = (run: ActionRunOptions) =>
+    run.idempotencyKey ?? (options.idempotency === Idempotency.key ? idempotencyKey() : undefined)
+
+  async function runEach(
+    each: Each<T, I>,
+    target: ActionTarget<T>,
+    input: I,
+    run: ActionRunOptions,
+    signal: AbortSignal,
+  ): Promise<BulkResult<T>> {
+    if (target.kind === ActionTargetKind.query)
+      throw new ServiceFailure(serviceError(ServiceErrorKind.validation, `${options.id} runs on listed rows only.`))
+    const key = submitKey(run)
+    const resource = options.resource
+    const rowKey = (row: T, index: number) => (resource ? resource.idKey(resource.idOf(row)) : String(index))
+    const outcomes = await mapLimited(rowsOf(target), each.parallel ?? 4, async (row, index) => {
+      try {
+        const rowKeyed = key === undefined ? undefined : `${key}:${rowKey(row, index)}`
+        await invoke((context) => each.each(row, input, context), run, signal, rowKeyed)
+        return { row }
+      } catch (error) {
+        if (signal.aborted) throw error
+        return { row, error: classified(error, run.errors) }
+      }
+    })
+    const failed = outcomes.filter((outcome): outcome is BulkFailure<T> => outcome.error !== undefined)
+    const succeeded = outcomes.filter((outcome) => outcome.error === undefined).map((outcome) => outcome.row)
+    return { succeeded, failed, ...(key === undefined ? {} : { idempotencyKey: key }) }
+  }
+
   function start(target: ActionTarget<T>, input: I, run: ActionRunOptions): Promise<R> {
     const controller = new AbortController()
-    const done = options.run(target, input, { signal: linked(run.signal, controller), session: run.session })
+    const signal = linked(run.signal, controller)
+    const done = bulk
+      ? // Workaround: `defineBulkAction` makes the action with `R` as `BulkResult<T>`, which `runEach` resolves.
+        runEach(bulk, target, input, run, signal).then((result) => assumeType<R>(result))
+      : invoke((context) => options.run(target, input, context), run, signal, submitKey(run))
     const entry = { controller, done }
     inFlight = entry
     const clear = () => {

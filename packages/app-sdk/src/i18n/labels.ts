@@ -1,3 +1,4 @@
+import { ErrorReason } from "../core/constants.ts"
 import type { ControlLabels, DataLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
@@ -55,6 +56,24 @@ function controlsOf(t: (key: string, values?: MessageValues) => string): Control
     },
     time: c("time"),
     colorValue: c("colorValue"),
+  }
+}
+
+function errorsOf(t: (key: string) => string): DataLabels["errors"] {
+  const e = (reason: ErrorReason) => t(`errors.${reason}`)
+  return {
+    [ErrorReason.network]: e(ErrorReason.network),
+    [ErrorReason.timeout]: e(ErrorReason.timeout),
+    [ErrorReason.unauthorized]: e(ErrorReason.unauthorized),
+    [ErrorReason.sessionExpired]: e(ErrorReason.sessionExpired),
+    [ErrorReason.forbidden]: e(ErrorReason.forbidden),
+    [ErrorReason.notFound]: e(ErrorReason.notFound),
+    [ErrorReason.conflict]: e(ErrorReason.conflict),
+    [ErrorReason.validation]: e(ErrorReason.validation),
+    [ErrorReason.rateLimited]: e(ErrorReason.rateLimited),
+    [ErrorReason.server]: e(ErrorReason.server),
+    [ErrorReason.unknown]: e(ErrorReason.unknown),
+    [ErrorReason.aborted]: e(ErrorReason.aborted),
   }
 }
 
@@ -187,6 +206,9 @@ function build(locale: Locale, gender: string): DataLabels {
     addRow: t("addRow"),
     removeRow: (row) => t("removeRow", { row }),
     invalidDuration: t("invalidDuration"),
+    errors: errorsOf(t),
+    bulkResult: (succeeded, failed) => t("bulkResult", { succeeded, failed }),
+    retryFailed: (count) => t("retryFailed", { count }),
   }
 }
 

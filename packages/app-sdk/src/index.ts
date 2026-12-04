@@ -289,3 +289,20 @@ export {
   type NextIntlTranslator,
   type NextIntlValue,
 } from "./i18n/adapters.ts"
+export { isErrorReason, reasonOf } from "./core/errors.ts"
+export {
+  defineErrors,
+  type AppError,
+  type CallOptions,
+  type CodePolicy,
+  type Errors,
+  type ErrorsOptions,
+  type FeedbackOptions,
+  type Reauthenticate,
+  type ReasonPolicy,
+  type RetryOptions,
+} from "./errors/define-errors.ts"
+export { appError, firebaseErrors, responseErrors, type ErrorAdapter } from "./errors/adapters.ts"
+export { idempotencyKey } from "./errors/idempotency.ts"
+export { defineBulkAction, type BulkActionOptions } from "./action/action.ts"
+export { failedTarget, isBulkResult, type BulkFailure, type BulkResult } from "./action/bulk.ts"

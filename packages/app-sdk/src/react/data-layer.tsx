@@ -5,6 +5,7 @@ import { createContext, use, useMemo, useState, type ReactNode } from "react"
 
 import type { DataLabels } from "../core/data-labels.ts"
 import { isString } from "../core/guards.ts"
+import { defineErrors, type Errors } from "../errors/define-errors.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import type { Locale } from "../i18n/locale.ts"
 import type { PreferencesStore } from "../view/preferences.ts"
@@ -20,6 +21,8 @@ export type DataLayerValue = {
   locale: string | undefined
   /** The messages resources and blocks read, when `DataLayer` got a `Locale`. */
   i18n: Locale | undefined
+  /** The error policy every resource call and action goes through. */
+  errors: Errors
 }
 
 const DataLayerContext = createContext<DataLayerValue | null>(null)
@@ -40,8 +43,15 @@ export type DataLayerProps = {
   /** @deprecated Give `locale` a `Locale` instead: `dataLabelsEn`, `dataLabelsEs` or your own still work here. */
   labels?: DataLabels
   preferences?: PreferencesStore
+  /**
+   * The app's `defineErrors` policy: how errors classify, read and show, when calls retry and how an expired session
+   * signs in again. `defineErrors()`'s defaults without it.
+   */
+  errors?: Errors
   children: ReactNode
 }
+
+const defaultErrors = defineErrors()
 
 function newClient() {
   return new QueryClient({
@@ -55,14 +65,22 @@ function labelsFor(i18n: Locale | undefined, labels: DataLabels | undefined): Da
   throw new Error("<DataLayer> needs a `locale` from defineLocale(…) (or the deprecated `labels`).")
 }
 
-export function DataLayer({ client, session, router, labels, preferences, locale, children }: DataLayerProps) {
+export function DataLayer({ client, session, router, labels, preferences, locale, errors, children }: DataLayerProps) {
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
   const i18n = isString(locale) ? undefined : locale
   const code = isString(locale) ? locale : locale?.code
   const value = useMemo<DataLayerValue>(
-    () => ({ session, router, labels: labelsFor(i18n, labels), preferences, locale: code, i18n }),
-    [session, router, labels, preferences, code, i18n],
+    () => ({
+      session,
+      router,
+      labels: labelsFor(i18n, labels),
+      preferences,
+      locale: code,
+      i18n,
+      errors: errors ?? defaultErrors,
+    }),
+    [session, router, labels, preferences, code, i18n, errors],
   )
   const content = <DataLayerContext value={value}>{children}</DataLayerContext>
   if (existing && client === undefined) return content

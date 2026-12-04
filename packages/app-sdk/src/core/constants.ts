@@ -239,3 +239,42 @@ export type JsonFormat = (typeof JsonFormat)[keyof typeof JsonFormat]
 
 export const RefusalKind = { refused: "refused", unavailable: "unavailable" } as const
 export type RefusalKind = (typeof RefusalKind)[keyof typeof RefusalKind]
+
+/**
+ * Why a call failed, by a stable code and never by its message: what `defineErrors` words, retries and re-authenticates
+ * by.
+ */
+export const ErrorReason = {
+  network: "network",
+  timeout: "timeout",
+  unauthorized: "unauthorized",
+  sessionExpired: "session-expired",
+  forbidden: "forbidden",
+  notFound: "not-found",
+  conflict: "conflict",
+  validation: "validation",
+  rateLimited: "rate-limited",
+  server: "server",
+  unknown: "unknown",
+  aborted: "aborted",
+} as const
+export type ErrorReason = (typeof ErrorReason)[keyof typeof ErrorReason]
+
+/** Where a person learns how a call went: a toast, next to what they used, a dialog, or nowhere. */
+export const Feedback = { toast: "toast", inline: "inline", dialog: "dialog", silent: "silent" } as const
+export type Feedback = (typeof Feedback)[keyof typeof Feedback]
+
+/** A read retries on its own; a write only when repeating it can't do it twice. */
+export const Operation = { query: "query", mutation: "mutation" } as const
+export type Operation = (typeof Operation)[keyof typeof Operation]
+
+/**
+ * Whether a write may run again after a failure: `none` never retries, `idempotent` repeats safely (a PUT, a "set
+ * status"), `key` sends one idempotency key for the submit, the same on every retry, so the server runs it once.
+ */
+export const Idempotency = { none: "none", idempotent: "idempotent", key: "key" } as const
+export type Idempotency = (typeof Idempotency)[keyof typeof Idempotency]
+
+/** Where an action's last run is: not run yet, running, done or failed. */
+export const ActionStatus = { idle: "idle", pending: "pending", success: "success", error: "error" } as const
+export type ActionStatus = (typeof ActionStatus)[keyof typeof ActionStatus]

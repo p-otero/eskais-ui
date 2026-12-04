@@ -1,3 +1,5 @@
+import type { ErrorReason } from "./constants.ts"
+
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
 /** Text of the Eskais UI controls the blocks render: list status, filters, comboboxes, file and date fields. */
@@ -157,6 +159,12 @@ export type DataLabels = {
   addRow: string
   removeRow: (row: number) => string
   invalidDuration: string
+  /** What a person reads about a failed call, by its reason; `defineErrors` can word one otherwise. */
+  errors: Readonly<Record<ErrorReason, string>>
+  /** A bulk action's outcome: "3 done, 2 failed". */
+  bulkResult: (succeeded: number, failed: number, locale?: string) => string
+  /** The button that runs a bulk action again on the rows that failed. */
+  retryFailed: (count: number, locale?: string) => string
 }
 
 const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).format(value)
@@ -323,6 +331,22 @@ export const dataLabelsEn: DataLabels = {
   addRow: "Add row",
   removeRow: (row) => `Remove row ${String(row)}`,
   invalidDuration: "Enter a duration, like 1:30",
+  errors: {
+    network: "Couldn't reach the server. Check your connection and try again.",
+    timeout: "The server took too long to answer. Try again.",
+    unauthorized: "Sign in to continue.",
+    "session-expired": "Your session has expired. Sign in again.",
+    forbidden: "You don't have permission to do this.",
+    "not-found": "It doesn't exist anymore.",
+    conflict: "Someone changed this in the meantime. Review it and try again.",
+    validation: "Check the highlighted fields.",
+    "rate-limited": "Too many requests. Wait a moment and try again.",
+    server: "The server ran into a problem. Try again later.",
+    unknown: "Something went wrong.",
+    aborted: "Cancelled.",
+  },
+  bulkResult: (succeeded, failed, locale) => `${count(succeeded, locale)} done, ${count(failed, locale)} failed`,
+  retryFailed: (value, locale) => `Retry failed (${count(value, locale)})`,
 }
 
 const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
@@ -516,4 +540,20 @@ export const dataLabelsEs: DataLabels = {
   addRow: "Añadir fila",
   removeRow: (row) => `Quitar la fila ${String(row)}`,
   invalidDuration: "Escribe una duración, como 1:30",
+  errors: {
+    network: "No se ha podido conectar con el servidor. Comprueba la conexión y vuelve a intentarlo.",
+    timeout: "El servidor ha tardado demasiado en responder. Vuelve a intentarlo.",
+    unauthorized: "Inicia sesión para continuar.",
+    "session-expired": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+    forbidden: "No tienes permiso para hacer esto.",
+    "not-found": "Ya no existe.",
+    conflict: "Alguien lo ha cambiado mientras tanto. Revísalo y vuelve a intentarlo.",
+    validation: "Revisa los campos marcados.",
+    "rate-limited": "Demasiadas peticiones. Espera un momento y vuelve a intentarlo.",
+    server: "El servidor ha tenido un problema. Vuelve a intentarlo más tarde.",
+    unknown: "Algo ha fallado.",
+    aborted: "Cancelado.",
+  },
+  bulkResult: (succeeded, failed, locale) => `${count(succeeded, locale)} correctos, ${count(failed, locale)} con error`,
+  retryFailed: (value, locale) => `Reintentar los fallidos (${count(value, locale)})`,
 }

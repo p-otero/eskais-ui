@@ -169,5 +169,21 @@
   "missingRecord": "No hay ningún registro con el id {id}",
   "addRow": "Añadir fila",
   "removeRow": "Quitar la fila {row}",
-  "invalidDuration": "Escribe una duración, como 1:30"
+  "invalidDuration": "Escribe una duración, como 1:30",
+  "errors": {
+    "network": "No se ha podido conectar con el servidor. Comprueba la conexión y vuelve a intentarlo.",
+    "timeout": "El servidor ha tardado demasiado en responder. Vuelve a intentarlo.",
+    "unauthorized": "Inicia sesión para continuar.",
+    "session-expired": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+    "forbidden": "No tienes permiso para hacer esto.",
+    "not-found": "Ya no existe.",
+    "conflict": "Alguien lo ha cambiado mientras tanto. Revísalo y vuelve a intentarlo.",
+    "validation": "Revisa los campos marcados.",
+    "rate-limited": "Demasiadas peticiones. Espera un momento y vuelve a intentarlo.",
+    "server": "El servidor ha tenido un problema. Vuelve a intentarlo más tarde.",
+    "unknown": "Algo ha fallado.",
+    "aborted": "Cancelado."
+  },
+  "bulkResult": "{succeeded} correctos, {failed} con error",
+  "retryFailed": "Reintentar los fallidos ({count})"
 }
