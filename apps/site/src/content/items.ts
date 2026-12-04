@@ -295,7 +295,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "Reach for it to put a rendered sky, a sun or weather into a photo of a real place. Everything runs on the device: nothing is uploaded and no model is downloaded. SunArc's photo mode is built on it.",
     a11y: [
       "It draws nothing itself; a component that shows the photo gives it alt text or hides it as decoration.",
-      "The sky finder yields to the page between its stages, so reading a photo never blocks input for long.",
+      "A photo is read in a Web Worker where the browser can, and in slices of a few ms on the page otherwise, so reading it never blocks input for long.",
     ],
     related: ["sun-arc", "file-input"],
   },

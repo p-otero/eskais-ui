@@ -110,6 +110,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `markdown-editor`: PageDown keeps the caret in view: CodeMirror's height correction after the page jump now reaches the editor's scroll area, where the caret could end up just below the edge.
 - `docs-layout`: a page with a `toc` keeps its width while the browser parses the HTML. The table of contents comes after the page, so a first paint before the parser reached it gave the page its width and reflowed it when it arrived (a `DataTable`'s columns moved by 126px on the docs site, a CLS of 0.014); the table of contents now has its own grid track.
 - `resource-actions`: a `ResourceActionButton` without `onDone` (a record page's actions) ran nothing when pressed: `onDone?.(await run())` skipped the call along with its argument.
+- `analyzeSkyPhoto` (and so `LiveSky` and `SunArc` with a photo) reads the photo in a Web Worker where the browser can, so decoding it, finding its sky and encoding its masks no longer hold the page's frames, and a photo shows about three times sooner on a slow device.
 - `invitation-panel` and `live-sky`: Copy/Copied and Locate/Locating no longer resize their button and move what's beside it.
 - `account-menu`: initials skip a suffix (Jr., III) and keep a letter with its accent mark.
 - `live-sky`: a photo's layers move to the worker that draws the sky instead of being copied on the page, which held it for over 100 ms on a slow device; `sky-photo` builds its masks on canvases in memory, so reading a photo no longer waits on the GPU process.
