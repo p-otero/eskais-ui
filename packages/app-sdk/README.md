@@ -1,6 +1,9 @@
 # @eskais/app-sdk
 
-A declarative application layer over [Eskais UI](https://ui.eskais.com/). Describe your data and what can be done with it (resources, actions, views, navigation and permissions) and the Eskais UI resource and nav blocks give you the screens. The full guide is [ui.eskais.com/docs/app-sdk](https://ui.eskais.com/docs/app-sdk/).
+A declarative application layer over [Eskais UI](https://ui.eskais.com/). Describe your data and what can be done with it (resources, actions, views, navigation and permissions), and the package handles loading, filtering, saving, retries, permissions, languages and navigation; the Eskais UI `resource-*` and `nav-*` blocks draw the screens. The package itself is headless.
+
+- The API reference, with every export's signature: [`docs/api.md`](docs/api.md), also in `node_modules/@eskais/app-sdk/docs/api.md`.
+- The guide: [ui.eskais.com/docs/app-sdk](https://ui.eskais.com/docs/app-sdk/).
 
 ## Install
 
@@ -9,33 +12,44 @@ npm install @eskais/app-sdk @tanstack/react-query zod
 npx shadcn@latest add @eskais/resource-page @eskais/nav-shell @eskais/nav-breadcrumb
 ```
 
-The blocks pin the version of this package they were built with, and `shadcn add` installs it.
+The blocks pin the version of this package they were built with, and `shadcn add` installs it. React 19, `@tanstack/react-query` 5, Zod 4, `@tanstack/react-router` 1 and Next.js 15 or 16 are optional peers: the core needs none of them.
 
 ## Entries
 
-| Entry                         | What it has                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@eskais/app-sdk`             | No React and no dependencies: `defineResource`, `defineAction`, `defineBulkAction`, `defineErrors` (error reasons, feedback, retries, re-authentication and idempotency keys), `definePermissions`, `defineView`, `defineNav`, `defineDraft`, `defineImport`, `defineJob` and `defineLive` (server jobs and push sources), `pollUntil` and `createLease`, `defineSettings`, `defineShortcuts`, `defineUrlState`, `createIdleTimeout` and `onSessionEnd`, `format`, relations (`belongsTo`, `hasMany`, `manyToMany`, `embeds`, `resolveRelations`), the `ResourceService` contract with `memoryService`, `restService`, `springService` and `fromPageSource`, sessions (`createSession`, `fromCasl`, `betterAuthSession`), routers, shortcuts, errors and labels |
-| `@eskais/app-sdk/react`       | `DataLayer` and the hooks (`useResourceList`, `useResource`, `useResourceMutations`, `useAction`, `useActionDialog`, `useBulkAction`, `useReauthenticate`, `useView`, `useNav`, `useDraft`, `usePermission`, `usePermissionSession`, `useDialogs`, `useBetterAuthSession`, `usePollUntil`, `useLease`, `useNow`, `useCooldown`, `useLive`, `useJob`, `useIdleTimeout`, `useSettings`, `useUrlState`, `useFormat`…) on TanStack Query                                                                                                                                                                                                                                                                                                                            |
-| `@eskais/app-sdk/next`        | The Next.js App Router in the browser: `useNextRouter`, `ScreenHydration` and the path helpers (`navScreen`, `pathOfParams`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `@eskais/app-sdk/next/server` | Server components and route handlers: `navPage` and `resourcePage` (a catch-all page with its query prefetched and hydrated, `generateMetadata` and `notFound()`), `nextSession`, `nextPermissionSession`, `readSettings` and `resourceHandler`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `app-sdk` (bin)               | `app-sdk routes`: TanStack Router file routes for each resource                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Entry                            | What it has                                                                                  |
+| -------------------------------- | -------------------------------------------------------------------------------------------- |
+| `@eskais/app-sdk`                | The core, with no React and no dependencies: every `define…`, contracts, services, sessions. |
+| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query.                                                |
+| `@eskais/app-sdk/next`           | Next.js App Router in the browser: `useNextRouter`, `ScreenHydration`.                       |
+| `@eskais/app-sdk/next/server`    | Server components and route handlers: `navPage`, `resourcePage`, `resourceHandler`.          |
+| `@eskais/app-sdk/locales/*.json` | The English and Spanish message catalogs.                                                    |
+| `app-sdk` (bin)                  | `app-sdk routes`: TanStack Router file routes for each resource.                             |
 
-React 19, `@tanstack/react-query` 5, Zod 4, `@tanstack/react-router` 1 and Next.js 15 or 16 are optional peers: the core needs none of them.
+## Every define at a glance
 
-On Next.js, one optional catch-all serves every resource of the manifest, rendered on the server with its data:
+| Define              | What it declares                                                    | Hook                             |
+| ------------------- | ------------------------------------------------------------------- | -------------------------------- |
+| `defineResource`    | Data: its schema, service, columns, fields, filters and relations   | `useResourceList`, `useResource` |
+| `defineAction`      | Something to do with rows or a record, with permissions and confirm | `useAction`, `useActionDialog`   |
+| `defineBulkAction`  | An action over many rows that reports each row that failed          | `useBulkAction`                  |
+| `defineView`        | A list's filters, sort, columns and saved views                     | `useView`                        |
+| `defineNav`         | The navigation manifest: groups, items, counts, routes              | `useNav`, `useRoutedNav`         |
+| `defineErrors`      | How failures classify, read, show and retry                         | `useErrorText`                   |
+| `definePermissions` | Operations, roles and rules over your own vocabulary                | `usePermission`                  |
+| `defineLocale`      | A message catalog over the shipped one                              | `useLabels`, `useFormat`         |
+| `defineDraft`       | Unsaved changes kept and flushed                                    | `useDraft`                       |
+| `defineFlow`        | A multi-step form with guards                                       | `useFlow`                        |
+| `defineCapability`  | A feature gated by state, not by role                               | `useCapability`                  |
+| `defineConsent`     | A versioned legal acceptance                                        |                                  |
+| `defineImport`      | CSV and Excel import with mapping and checks                        |                                  |
+| `defineUpload`      | Files sent as they're chosen, with progress and retry               | `useUpload`                      |
+| `defineJob`         | A long server job, followed across reloads                          | `useJob`, `useJobs`              |
+| `defineLive`        | A push source that writes changes into the cache                    | `useLive`                        |
+| `defineSettings`    | Typed preferences in a store of your choice                         | `useSettings`                    |
+| `defineShortcuts`   | The app's keyboard shortcuts                                        |                                  |
+| `defineUrlState`    | Typed state in the URL's search params                              | `useUrlState`                    |
 
-```tsx
-// app/(admin)/[[...path]]/page.tsx
-import { navPage } from "@eskais/app-sdk/next/server"
-
-const page = navPage(nav, { render: () => <AdminScreen />, session: getSession, services: backend })
-
-export default page.Page
-export const generateMetadata = page.generateMetadata
-```
-
-The guide's [Next.js section](https://ui.eskais.com/docs/guides/app-sdk/#nextjs) has the layout, the session and the route handlers.
+## Example
 
 ```tsx
 import en from "@eskais/app-sdk/locales/en.json"
@@ -48,7 +62,6 @@ import { createDataClient } from "@/components/ui/server-data"
 
 const customer = z.object({ id: z.number(), name: z.string() })
 
-// The shipped catalog, with your resources by their key: { resources: { customers: { one, other, fields } } }
 const locale = defineLocale("en", {
   base: en,
   messages: { resources: { customers: { one: "Customer", other: "Customers", fields: { name: "Name" } } } },

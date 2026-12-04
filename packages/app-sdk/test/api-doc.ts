@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url"
 import { format } from "oxfmt"
 
 const packageRoot = resolve(import.meta.dirname, "..")
-export const apiPath = join(packageRoot, "API.md")
+export const apiPath = join(packageRoot, "docs", "api.md")
 
 const entryModules = {
   ".": "index.d.ts",
@@ -89,7 +89,8 @@ function statementsOf(source: string): string[] {
       if (char === "(" || char === "[" || char === "{") depth += 1
       if (char === ")" || char === "]" || char === "}") depth -= 1
       index += 1
-      const closesBlock = char === "}" && depth === 0 && blockStatement.test(withoutLeadingComments(source.slice(start)))
+      const closesBlock =
+        char === "}" && depth === 0 && blockStatement.test(withoutLeadingComments(source.slice(start)))
       if (closesBlock || (char === ";" && depth === 0)) end(index)
     }
   }
@@ -187,15 +188,23 @@ async function blockCode(bindings: readonly Binding[]): Promise<string> {
 }
 
 function groupKey(entry: string, entryFile: string, binding: Binding, dist: string): string {
-  const path = relative(dirname(entryFile), binding.module).replaceAll("\\", "/").replace(/\.d\.ts$/u, "")
+  const path = relative(dirname(entryFile), binding.module)
+    .replaceAll("\\", "/")
+    .replace(/\.d\.ts$/u, "")
   if (entry === ".") return `. ${path.split("/")[0]!}`
   if (entry === "/react") return `/react ${path.replace(/^hooks\//u, "")}`
-  return `${entry} ${relative(dist, entryFile).replaceAll("\\", "/").replace(/\/index\.d\.ts$/u, "")}`
+  return `${entry} ${relative(dist, entryFile)
+    .replaceAll("\\", "/")
+    .replace(/\/index\.d\.ts$/u, "")}`
 }
 
 function buildDeclarations(): string {
   const out = mkdtempSync(join(tmpdir(), "app-sdk-api-"))
-  const tsc = join(dirname(createRequire(join(packageRoot, "package.json")).resolve("typescript/package.json")), "bin", "tsc")
+  const tsc = join(
+    dirname(createRequire(join(packageRoot, "package.json")).resolve("typescript/package.json")),
+    "bin",
+    "tsc",
+  )
   const built = spawnSync(
     process.execPath,
     [tsc, "-p", join(packageRoot, "tsconfig.build.json"), "--outDir", out, "--emitDeclarationOnly"],
@@ -205,7 +214,7 @@ function buildDeclarations(): string {
   return out
 }
 
-/** The reference blocks API.md must hold, generated from the declarations `tsc` emits for each entry. */
+/** The reference blocks docs/api.md must hold, generated from the declarations `tsc` emits for each entry. */
 export async function referenceBlocks(): Promise<ReferenceBlock[]> {
   const dist = buildDeclarations()
   try {
@@ -222,10 +231,13 @@ export async function referenceBlocks(): Promise<ReferenceBlock[]> {
         groups.set(key, group)
       }
     }
-    const blocks: ReferenceBlock[] = []
-    for (const [key, group] of groups)
-      blocks.push({ key, names: [...group.keys()].sort(), code: await blockCode([...group.values()]) })
-    return blocks
+    return await Promise.all(
+      [...groups].map(async ([key, group]) => ({
+        key,
+        names: [...group.keys()].toSorted(),
+        code: await blockCode([...group.values()]),
+      })),
+    )
   } finally {
     rmSync(dist, { recursive: true, force: true })
   }
@@ -235,7 +247,7 @@ function findStarOwner(parsed: Module, name: string): string | undefined {
   return parsed.stars.find((star) => exportsOf(star).has(name))
 }
 
-const blockPattern = /<!-- reference (\S+ \S+) -->\n```ts\n([\s\S]*?)\n```\n<!-- \/reference -->/gu
+const blockPattern = /<!-- reference (\S+ \S+) -->\n\n?```ts\n([\s\S]*?)\n```\n\n?<!-- \/reference -->/gu
 
 export function documentedBlocks(markdown: string): Map<string, string> {
   return new Map([...markdown.matchAll(blockPattern)].map((match) => [match[1]!, match[2]!]))
@@ -243,16 +255,23 @@ export function documentedBlocks(markdown: string): Map<string, string> {
 
 export type ReferenceProblems = { missing: string[]; unknown: string[]; stale: string[] }
 
-/** Compares API.md's reference blocks with the code: blocks missing from it, blocks for no entry, and stale ones. */
+/** Compares docs/api.md's reference blocks with the code: blocks missing from it, blocks for no entry, and stale ones. */
 export function compareReference(markdown: string, blocks: readonly ReferenceBlock[]): ReferenceProblems {
   const documented = documentedBlocks(markdown)
   const expected = new Map(blocks.map((block) => [block.key, block]))
   return {
     missing: blocks.filter((block) => !documented.has(block.key)).map((block) => block.key),
     unknown: [...documented.keys()].filter((key) => !expected.has(key)),
-    stale: blocks.filter((block) => documented.has(block.key) && documented.get(block.key) !== block.code).map((block) => block.key),
+    stale: blocks
+      .filter((block) => documented.has(block.key) && documented.get(block.key) !== block.code)
+      .map((block) => block.key),
   }
 }
+
+const fence = "```"
+
+const referenceText = (key: string, code: string) =>
+  `<!-- reference ${key} -->\n\n${fence}ts\n${code}\n${fence}\n\n<!-- /reference -->`
 
 export function writeReference(markdown: string, blocks: readonly ReferenceBlock[]): string {
   const expected = new Map(blocks.map((block) => [block.key, block.code]))
@@ -261,11 +280,11 @@ export function writeReference(markdown: string, blocks: readonly ReferenceBlock
     const code = expected.get(key)
     if (code === undefined) return whole
     placed.add(key)
-    return `<!-- reference ${key} -->\n\`\`\`ts\n${code}\n\`\`\`\n<!-- /reference -->`
+    return referenceText(key, code)
   })
   const unplaced = blocks.filter((block) => !placed.has(block.key))
   if (unplaced.length === 0) return updated
-  const appended = unplaced.map((block) => `<!-- reference ${block.key} -->\n\`\`\`ts\n${block.code}\n\`\`\`\n<!-- /reference -->`)
+  const appended = unplaced.map((block) => referenceText(block.key, block.code))
   return `${updated.trimEnd()}\n\n## Unplaced reference\n\n${appended.join("\n\n")}\n`
 }
 
@@ -293,7 +312,7 @@ const platformNames = new Set([
 
 const registryRoot = resolve(packageRoot, "../../registry")
 
-/** Every name a registry file exports: the blocks API.md describes beside the package. */
+/** Every name a registry file exports: the blocks docs/api.md describes beside the package. */
 export function registryNames(): Set<string> {
   const names = new Set<string>()
   const files = spawnSync("git", ["ls-files", "ui", "lib", "blocks"], { cwd: registryRoot, encoding: "utf8" }).stdout
@@ -318,7 +337,7 @@ function constantMembers(blocks: readonly ReferenceBlock[]): Map<string, Set<str
 const samplePattern = /```(?:ts|tsx|js|jsx)\n([\s\S]*?)\n```/gu
 
 /**
- * Names in API.md's prose and samples that no entry exports: an import from an entry that doesn't export it, a
+ * Names in docs/api.md's prose and samples that no entry exports: an import from an entry that doesn't export it, a
  * `define…`, `create…` or `use…` that nothing exports, a constant's member that doesn't exist, and duplicated section
  * numbers.
  */
@@ -356,17 +375,19 @@ export function proseProblems(markdown: string, blocks: readonly ReferenceBlock[
   return [...new Set(problems)]
 }
 
+const print = (text: string) => process.stdout.write(`${text}\n`)
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const blocks = await referenceBlocks()
   const prose = process.argv.indexOf("--prose")
-  if (prose !== -1) {
-    const file = process.argv[prose + 1]
-    if (file === undefined) throw new Error("--prose needs a Markdown file")
-    console.log(proseProblems(readFileSync(file, "utf8"), blocks, registryNames()).join("\n") || "No problems.")
-  } else {
+  if (prose === -1) {
     if (process.argv.includes("--write")) writeFileSync(apiPath, writeReference(readFileSync(apiPath, "utf8"), blocks))
     const markdown = readFileSync(apiPath, "utf8")
-    console.log(JSON.stringify(compareReference(markdown, blocks), null, 2))
-    console.log(proseProblems(markdown, blocks, registryNames()).join("\n") || "No prose problems.")
+    print(JSON.stringify(compareReference(markdown, blocks), null, 2))
+    print(proseProblems(markdown, blocks, registryNames()).join("\n") || "No prose problems.")
+  } else {
+    const file = process.argv[prose + 1]
+    if (file === undefined) throw new Error("--prose needs a Markdown file")
+    print(proseProblems(readFileSync(file, "utf8"), blocks, registryNames()).join("\n") || "No problems.")
   }
 }

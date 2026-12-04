@@ -7,11 +7,11 @@ import { apiPath, compareReference, proseProblems, referenceBlocks, registryName
 const blocks = await referenceBlocks()
 const markdown = readFileSync(apiPath, "utf8")
 
-test("API.md's reference blocks match the declarations of every entry; `node test/api-doc.ts --write` updates them", () => {
+test("docs/api.md's reference blocks match the declarations of every entry; `node test/api-doc.ts --write` updates them", () => {
   expect(compareReference(markdown, blocks)).toEqual({ missing: [], unknown: [], stale: [] })
 })
 
-test("API.md's prose and samples name only what the entries and the registry export", () => {
+test("docs/api.md's prose and samples name only what the entries and the registry export", () => {
   expect(proseProblems(markdown, blocks, registryNames())).toEqual([])
 })
 
