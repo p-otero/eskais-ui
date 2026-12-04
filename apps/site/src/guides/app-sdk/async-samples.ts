@@ -1,15 +1,15 @@
 export const pollCode = `import { usePollUntil } from "@eskais/app-sdk/react"
 
-// Back from the payment page: the webhook may not have landed yet
-function PaymentResult({ orderId }: { orderId: number }) {
-  const payment = usePollUntil(
-    ({ signal }) => api.payment(orderId, { signal }),
-    (payment) => payment.status !== PaymentStatus.processing,
-    { interval: 1000, backoff: 1.5, timeout: 60_000, key: orderId },
+// The invoice's PDF renders on the server after it's issued: wait for it, then offer the download
+function InvoicePdf({ invoiceId }: { invoiceId: number }) {
+  const pdf = usePollUntil(
+    ({ signal }) => api.invoicePdf(invoiceId, { signal }),
+    (pdf) => pdf.status !== RenderStatus.rendering,
+    { interval: 1000, backoff: 1.5, timeout: 60_000, key: invoiceId },
   )
-  if (payment.status === PollStatus.error) return <Alert tone={Tone.warning}>{payment.errorText}</Alert>
-  if (payment.status !== PollStatus.done) return <Spinner label={t("checkingPayment")} />
-  return <PaymentSummary payment={payment.data} />
+  if (pdf.status === PollStatus.error) return <Alert tone={Tone.warning}>{pdf.errorText}</Alert>
+  if (pdf.status !== PollStatus.done) return <Spinner label={t("renderingPdf")} />
+  return <Link href={pdf.data.url}>{t("downloadPdf")}</Link>
 }`
 
 export const leaseCode = `import { useLease } from "@eskais/app-sdk/react"

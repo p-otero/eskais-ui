@@ -27,20 +27,17 @@ const avatar = defineUpload({
   transport: { kind: UploadTransportKind.multipart, url: "/api/avatars", read: (body) => body.url },
 })
 
-// Your own send: Firebase Storage, a tus client, an SDK
+// Your own send: a resumable client, a storage SDK, a queue
 const attachments = defineUpload({
   maxFiles: 5,
   retry: { attempts: 3 },
   transport: {
     kind: UploadTransportKind.custom,
     send: (file, { onProgress, signal }) =>
-      new Promise((resolve, reject) => {
-        const task = uploadBytesResumable(ref(storage, \`attachments/\${file.name}\`), file)
-        signal.addEventListener("abort", () => task.cancel())
-        task.on("state_changed", (snap) => onProgress(snap.bytesTransferred, snap.totalBytes), reject, () =>
-          resolve(task.snapshot.ref.fullPath),
-        )
-      }),
+      storage.upload(\`attachments/\${file.name}\`, file, {
+        signal,
+        onProgress: (sent) => onProgress(sent, file.size),
+      }), // resolves with the stored path the record keeps
   },
 })`
 

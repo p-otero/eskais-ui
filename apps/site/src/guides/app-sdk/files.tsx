@@ -1,5 +1,11 @@
+import { lazy } from "react"
+
 import { spreadsheetsCode, transportsCode, uploadCode, uploadHookCode } from "./files-samples"
+import { exportExamples, importExamples, uploadExamples } from "./examples/files"
+import { Gallery, LivePreview } from "./gallery"
 import { Code, H2, H3, P, Pre, Ul } from "../../docs/prose"
+
+const UploadDemo = lazy(() => import("../../examples/resource-upload"))
 
 export function AppSdkFiles() {
   return (
@@ -35,6 +41,10 @@ export function AppSdkFiles() {
       <Pre code={transportsCode} />
       <H3 id="uploads-hook">Your own control</H3>
       <Pre code={uploadHookCode} />
+      <LivePreview label="Upload preview">
+        <UploadDemo />
+      </LivePreview>
+      <Gallery id="uploads-examples" title="Upload examples" examples={uploadExamples} />
       <H2 id="spreadsheets">Excel import and export</H2>
       <P>
         Import reads <Code>.xlsx</Code> as well as CSV, with no dependency: the zip through the platform&apos;s{" "}
@@ -45,6 +55,8 @@ export function AppSdkFiles() {
         language. Both load on first use, so a CSV-only app never downloads them.
       </P>
       <Pre code={spreadsheetsCode} />
+      <Gallery id="spreadsheets-import-examples" title="Import examples" examples={importExamples} />
+      <Gallery id="spreadsheets-export-examples" title="Export examples" examples={exportExamples} />
     </>
   )
 }
