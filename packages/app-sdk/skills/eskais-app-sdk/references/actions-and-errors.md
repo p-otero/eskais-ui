@@ -1,0 +1,255 @@
+# Actions and errors
+
+An action is anything people or agents do to records beyond create, update and delete: mark an order paid, block a customer, issue an invoice. One `defineAction` gives you:
+
+- the row menu entry and the bulk bar's button;
+- the palette command and the record page's button;
+- the confirmation, the input form, the toasts and Undo;
+- the agent's tool.
+
+Never write a button with its own `onClick` → `fetch` → `toast` for this.
+
+## Defining actions
+
+```ts
+// admin/actions.ts
+import {
+  ActionScope,
+  ActionTargetKind,
+  defineAction,
+  defineBulkAction,
+  Idempotency,
+  msg,
+  problemDetailError,
+  type ActionTarget,
+  type CallContext,
+} from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { Tone } from "@/lib/tone"
+
+import { customers, orders } from "./resources"
+import { CustomerStatus, OrderStatus, type Customer, type Order } from "./schemas"
+
+const rowsOf = <T>(target: ActionTarget<T>): readonly T[] =>
+  target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
+
+const setStatus = (target: ActionTarget<Order>, status: Order["status"], context: CallContext) =>
+  Promise.all(rowsOf(target).map((row) => orders.service.update(row.id, { status }, context)))
+
+export const markOrderPaid = defineAction<Order>({
+  id: "orders.markPaid",
+  resource: orders,
+  scope: [ActionScope.row, ActionScope.bulk],
+  can: (row) =>
+    row === undefined || row.status === OrderStatus.pending || { allowed: false, reason: msg("orders.onlyPending") },
+  run: async (target, _input, context) => {
+    await setStatus(target, OrderStatus.paid, context)
+  },
+  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
+  undo: async (target, _result, context) => {
+    await setStatus(target, OrderStatus.pending, context)
+  },
+  success: msg("orders.markedPaid"),
+  idempotency: Idempotency.idempotent,
+  shortcut: "p",
+})
+
+const blockInput = z.object({ reason: z.string().min(3) })
+
+export const blockCustomer = defineAction<Customer, z.infer<typeof blockInput>>({
+  id: "customers.block",
+  resource: customers,
+  scope: [ActionScope.row, ActionScope.bulk],
+  input: blockInput,
+  confirm: {
+    tone: Tone.destructive,
+    title: msg("customers.blockTitle"),
+    description: msg("customers.blockDescription"),
+  },
+  can: (row) =>
+    row?.status === CustomerStatus.blocked ? { allowed: false, reason: msg("customers.alreadyBlocked") } : true,
+  run: async (target, input, { signal }) => {
+    const response = await fetch("/api/customers/block", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids: rowsOf(target).map((row) => row.id), reason: input.reason }),
+      signal,
+    })
+    if (!response.ok) throw await problemDetailError(response)
+  },
+  optimistic: (row) => ({ ...row, status: CustomerStatus.blocked }),
+  success: msg("customers.blocked"),
+})
+
+export const cancelOrders = defineBulkAction<Order>({
+  id: "orders.cancel",
+  resource: orders,
+  idempotency: Idempotency.idempotent,
+  confirm: { tone: Tone.destructive, title: msg("orders.cancelTitle") },
+  can: (row) => (row?.status === OrderStatus.shipped ? { allowed: false, reason: msg("orders.alreadyShipped") } : true),
+  each: (row, _input, context) => orders.service.update(row.id, { status: OrderStatus.cancelled }, context),
+  parallel: 4,
+})
+```
+
+- `id` is stable: it's the agent's tool name, and `label` defaults to the catalog's `resources.<resource>.actions.<id past the key>` (`resources.orders.actions.markPaid`).
+- `scope`: `ActionScope.row` (the default with a `resource`), `bulk` or `global`.
+- `run(target, input, context)` gets an `ActionTarget`:
+  - `ActionTargetKind.none`;
+  - one `row`;
+  - the selected `rows`;
+  - a `query` when the person selected every matching row.
+
+  Pass `context` (signal, session, idempotency key) to the service.
+
+- `input` is a Standard Schema. The blocks draw a form for it, and agents pass it as `input`.
+- `confirm: { tone: Tone.destructive }` makes it a red button that carries `data-agent-confirm`.
+- `can(row)` runs after the session's permission (`requires: Op.approve` names an operation, otherwise the action's id is asked) and after `capabilities`. The first refusal's reason turns the control off and fails an agent's step.
+- `optimistic` changes every cached copy at once and puts it back on failure. `undo` adds Undo to the success toast.
+- `defineBulkAction` runs `each` row by row. The table then shows "3 done, 2 failed" with the reasons and "Retry failed", and keeps the failed rows selected.
+
+## Where they show
+
+```tsx
+// admin/orders-screen.tsx
+"use client"
+
+import { ActionTargetKind } from "@eskais/app-sdk"
+
+import { ResourceActionButton } from "@/components/ui/resource-actions"
+import { ResourcePage } from "@/components/ui/resource-page"
+
+import { cancelOrders, markOrderPaid } from "./actions"
+import { orders } from "./resources"
+import type { Order } from "./schemas"
+
+export function OrdersScreen() {
+  return (
+    <ResourcePage
+      resource={orders}
+      rowActions={[markOrderPaid, cancelOrders]}
+      bulkActions={[markOrderPaid, cancelOrders]}
+    />
+  )
+}
+
+export function MarkPaidButton({ order }: { order: Order }) {
+  return <ResourceActionButton action={markOrderPaid} target={{ kind: ActionTargetKind.row, row: order }} />
+}
+```
+
+To have the actions on the record page and in the palette everywhere, list them on the resource: `actions: (): readonly unknown[] => [markOrderPaid]`. Keep the actions in the same module as the resource when you do, since the two refer to each other.
+
+## Running an action from your own component
+
+Use `ResourceActionButton` whenever a button will do. For a control of your own, `useAction` runs the action through the `DataLayer`'s session and error policy, and gives you `allowed` with its reason:
+
+```tsx
+// admin/mark-paid-menu-item.tsx
+"use client"
+
+import { ActionTargetKind, isRefusal } from "@eskais/app-sdk"
+import { useAction, useLocalized } from "@eskais/app-sdk/react"
+
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+
+import { markOrderPaid } from "./actions"
+import type { Order } from "./schemas"
+
+export function MarkPaidMenuItem({ order }: { order: Order }) {
+  const action = useLocalized(markOrderPaid)
+  const markPaid = useAction(markOrderPaid, { kind: ActionTargetKind.row, row: order })
+  return (
+    <DropdownMenuItem
+      disabled={markPaid.allowed !== true || markPaid.pending}
+      title={isRefusal(markPaid.allowed) ? markPaid.allowed.reason : undefined}
+      onClick={() => void markPaid.run().catch(() => undefined)}
+    >
+      {action.label}
+    </DropdownMenuItem>
+  )
+}
+```
+
+- `run()` rejects with a `forbidden` failure when refused, and with the classified error when it fails. Either way the state keeps `error` and `errorText`, worded in the `DataLayer`'s language.
+- `useActionDialog(action, { onSuccess })` is for an action inside a dialog of your own: the error stays in the dialog, and `submit(input)` never rejects.
+- `useBulkAction(action, { selection })` gives `run(target)`, `failed` and `retryFailed()`.
+
+## The error policy
+
+Every resource call, action, poll, lease, job and upload goes through `defineErrors`. Failures classify into a stable `ErrorReason`, never by their message, and the catalog words each reason (`errors.<reason>`).
+
+```ts
+// admin/errors.ts
+import { defineErrors, ErrorReason, Feedback, msg } from "@eskais/app-sdk"
+
+export const errors = defineErrors({
+  reasons: { [ErrorReason.conflict]: { feedback: Feedback.dialog } },
+  codes: { card_declined: { reason: ErrorReason.validation, message: msg("errors.cardDeclined") } },
+  mutations: { success: Feedback.toast },
+})
+```
+
+Pass it as `<DataLayer errors={errors}>`. The defaults:
+
+- validation and conflicts show inline, an edit conflict in a dialog, an abort silently, and the rest as toasts;
+- a write's success is a toast;
+- queries retry on network, timeout, rate limit and retryable server errors;
+- an expired session waits for `useReauthenticate`'s dialog and runs once more.
+
+A service reports failures by throwing:
+
+- `problemDetailError(response)` reads RFC 9457, Spring and JSON:API errors, with their field errors and `Retry-After`;
+- `httpServiceError(status, body)` does the same from a parsed body;
+- `new ServiceFailure(error)` carries a `ServiceError` you build.
+
+`useErrorText()` words an `AppError` in your own UI.
+
+## Retries and idempotency
+
+Writes never retry unless declared. A retried create that isn't keyed creates twice.
+
+| Declare                                                        | Effect                                                                             |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `defineResource({ idempotency: { create: Idempotency.key } })` | one `Idempotency-Key` per submit, the same on every retry (`restService` sends it) |
+| `idempotency: { update: Idempotency.idempotent }`              | the update retries as it is                                                        |
+| `defineAction({ idempotency: Idempotency.key })`               | the same for an action; `context.idempotencyKey` reaches `run`                     |
+
+## Edit conflicts
+
+With `concurrency: { version: (row) => row.updatedAt }` on the resource:
+
+- updates and deletes send the version (`If-Match` with `restService`);
+- a newer record on the server rejects them with an `EditConflict`;
+- `ResourceForm` then opens `ResourceConflictDialog` (keep mine, take theirs, merge);
+- `resourceHandler` answers 412 on the server.
+
+From your own code:
+
+```ts
+// admin/reprice.ts
+import { ConflictChoice, isEditConflict, mergeConflict, type CallContext } from "@eskais/app-sdk"
+
+import { orders } from "./resources"
+import type { Order } from "./schemas"
+
+export async function reprice(order: Order, total: number, context: CallContext) {
+  try {
+    return await orders.service.update(order.id, { total }, { ...context, version: order.updatedAt })
+  } catch (error) {
+    if (!isEditConflict<Order>(error)) throw error
+    const merged = mergeConflict(error, { total: ConflictChoice.theirs })
+    return orders.service.update(order.id, merged, { ...context, version: error.current.updatedAt })
+  }
+}
+```
+
+## Agents
+
+An action an agent calls that can't run throws an `AppActionRefusedError` with the reason, so the agent's step fails saying why. It never returns `false` silently. A block's agent tool:
+
+- runs an action through the group named by its id: `run({ target: { id } | { ids } | "selection", input })`;
+- asks a person first when the action carries `data-agent-confirm`.
+
+Keep reasons in the catalog and they reach people and agents alike.

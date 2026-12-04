@@ -10,7 +10,8 @@
     "@tanstack/react-query@5.107.1"
   ],
   "registryDependencies": [
-    "@eskais/breadcrumb"
+    "@eskais/breadcrumb",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

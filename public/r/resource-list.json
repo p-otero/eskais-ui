@@ -13,7 +13,8 @@
     "@eskais/resource-kit",
     "@eskais/server-list",
     "@eskais/list-item",
-    "@eskais/relative-time"
+    "@eskais/relative-time",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

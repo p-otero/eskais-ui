@@ -27,7 +27,8 @@
     "@eskais/toast",
     "@eskais/relative-time",
     "@eskais/narrow",
-    "@eskais/page-source"
+    "@eskais/page-source",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

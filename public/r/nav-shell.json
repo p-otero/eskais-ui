@@ -14,7 +14,8 @@
     "@eskais/nav-command",
     "@eskais/resource-kit",
     "@eskais/action-refusal",
-    "@eskais/nav-dialogs"
+    "@eskais/nav-dialogs",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

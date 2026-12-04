@@ -16,7 +16,8 @@
     "@eskais/resource-form",
     "@eskais/page-layout",
     "@eskais/page-header",
-    "@eskais/narrow"
+    "@eskais/narrow",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

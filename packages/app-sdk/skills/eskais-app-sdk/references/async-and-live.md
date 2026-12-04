@@ -1,0 +1,261 @@
+# Background work: jobs, live data, polling, leases and the clock
+
+Each piece has a controller without React (`defineJob`, `defineLive`, `pollUntil`, `createLease`, `subscribeNow`) and a hook in `@eskais/app-sdk/react`. Failures go through the `DataLayer`'s error policy and retry with the same `RetryOptions`. Don't write `setInterval` loops, reconnect logic or your own job trackers.
+
+A small JSON helper the samples share; it parses every answer at the boundary:
+
+```ts
+// admin/http.ts
+import { problemDetailError } from "@eskais/app-sdk"
+import type { z } from "zod"
+
+export async function callJson<S extends z.ZodType>(schema: S, url: string, init: RequestInit): Promise<z.infer<S>> {
+  const response = await fetch(url, init)
+  if (!response.ok) throw await problemDetailError(response)
+  return schema.parse(response.status === 204 ? undefined : await response.json())
+}
+```
+
+## Long server jobs: `defineJob`
+
+An export, a bulk recompute, a report:
+
+- `start` gives the job's id;
+- `status` is polled for progress;
+- `cancel` stops it.
+
+Running ids survive a reload, and `NavJobs` lists the runs in the shell.
+
+```ts
+// admin/jobs.ts
+import { ActionScope, ActionTargetKind, defineAction, defineJob, JobState, msg, type JobRun } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { callJson } from "./http"
+import { orders } from "./resources"
+import type { Order } from "./schemas"
+
+const progress = z.object({ done: z.number(), total: z.number().optional() })
+const exportStatus = z.union([
+  z.object({ state: z.enum([JobState.queued, JobState.running]), progress: progress.optional() }),
+  z.object({ state: z.literal(JobState.done), result: z.object({ rows: z.number() }), download: z.string() }),
+  z.object({ state: z.literal(JobState.failed), message: z.string().optional() }),
+  z.object({ state: z.literal(JobState.cancelled) }),
+])
+
+export const exportOrders = defineJob<{ ids: readonly number[] }, { rows: number }>({
+  id: "orders.export",
+  label: msg("orders.exportJob"),
+  start: ({ ids }, { signal }) =>
+    callJson(z.object({ id: z.string() }), "/api/jobs/orders-export", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+      headers: { "content-type": "application/json" },
+      signal,
+    }),
+  status: (id, { signal }) => callJson(exportStatus, `/api/jobs/orders-export/${id}`, { signal }),
+  cancel: async (id, { signal }) => {
+    await callJson(z.undefined(), `/api/jobs/orders-export/${id}`, { method: "DELETE", signal })
+  },
+  invalidates: [orders],
+})
+
+export const exportSelected = defineAction<Order, void, JobRun<{ rows: number }>>({
+  id: "orders.exportSelected",
+  resource: orders,
+  scope: [ActionScope.bulk],
+  run: (target, _input, context) =>
+    exportOrders.start({ ids: target.kind === ActionTargetKind.rows ? target.rows.map((row) => row.id) : [] }, context),
+})
+
+export const jobs = [exportOrders]
+```
+
+```tsx
+// admin/jobs-in-shell.tsx
+"use client"
+
+import { NavJobs } from "@/components/ui/nav-jobs"
+
+import { jobs } from "./jobs"
+
+export function JobsButton() {
+  return <NavJobs jobs={jobs} />
+}
+```
+
+Put `NavJobs` in `NavShell actions`. It shows progress, Cancel, Download and Dismiss, and a toast when a run ends. `useJob(job)` gives `{ runs, latest, start, cancel, dismiss }` and `useJobs(jobs, { onSettled })` lists every run, for a UI of your own. The label defaults to `jobs.<id>` in the catalog.
+
+## Live data: `defineLive`
+
+A push source (an `EventSource`, a WebSocket, Firestore's `onSnapshot`) writes a resource's changes into the cache. Lists and records then follow the server without polling, and a list under `NewRows.hold` keeps new rows behind its "N new rows" button.
+
+```ts
+// admin/live.ts
+import { defineLive, LiveEventType, type LiveEvent } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { orders } from "./resources"
+import { order, type Order } from "./schemas"
+
+const liveEvent = z.union([
+  z.object({ type: z.enum([LiveEventType.created, LiveEventType.updated]), row: order }),
+  z.object({ type: z.enum([LiveEventType.removed, LiveEventType.restored]), id: z.number() }),
+  z.object({ type: z.literal(LiveEventType.invalidate) }),
+])
+
+function parse(data: unknown): LiveEvent<Order, number> {
+  const parsed = liveEvent.safeParse(JSON.parse(String(data)))
+  return parsed.success ? parsed.data : { type: LiveEventType.invalidate }
+}
+
+export const ordersLive = defineLive(orders, {
+  subscribe(sink) {
+    const source = new EventSource("/api/live/orders")
+    source.addEventListener("open", () => sink.ready())
+    source.addEventListener("message", (event) => sink.emit(parse(event.data)))
+    source.addEventListener("error", () => sink.fail(new TypeError("The order stream dropped.")))
+    return () => source.close()
+  },
+})
+```
+
+```tsx
+// admin/live-badge.tsx
+"use client"
+
+import { LiveStatus } from "@eskais/app-sdk"
+import { useLive } from "@eskais/app-sdk/react"
+
+import { StatusPill } from "@/components/ui/status-pill"
+import { Tone } from "@/lib/tone"
+
+import { ordersLive } from "./live"
+import { useText } from "./use-text"
+
+export function LiveBadge() {
+  const t = useText()
+  const live = useLive(ordersLive)
+  const tone =
+    live.status === LiveStatus.live ? Tone.success : live.status === LiveStatus.error ? Tone.warning : Tone.neutral
+  return (
+    <StatusPill dot tone={tone} title={live.errorText}>
+      {t(live.status === LiveStatus.live ? "live.on" : "live.connecting")}
+    </StatusPill>
+  )
+}
+```
+
+- Every component on the same source shares one subscription, in the browser only. On the server and while hydrating, the status is `LiveStatus.connecting`.
+- A failure, or no `ready()` within `timeout` (20 s), reconnects with backoff, and at once when the browser is back online.
+- It's a separate define rather than a resource option, because a resource is imported on the server too.
+
+## Poll until done: `usePollUntil`
+
+Reads until the answer is final: a payment verified after the provider's redirect, a document being rendered.
+
+```tsx
+// admin/payment-status.tsx
+"use client"
+
+import { PollStatus } from "@eskais/app-sdk"
+import { usePollUntil } from "@eskais/app-sdk/react"
+import { z } from "zod"
+
+import { callJson } from "./http"
+import { useText } from "./use-text"
+
+const payment = z.object({ settled: z.boolean() })
+
+export function PaymentStatus({ orderId }: { orderId: number }) {
+  const t = useText()
+  const poll = usePollUntil(
+    ({ signal }) => callJson(payment, `/api/orders/${String(orderId)}/payment`, { signal }),
+    (status) => status.settled,
+    { key: orderId, interval: 1_000, timeout: 30_000 },
+  )
+  if (poll.status === PollStatus.error) return <p role="alert">{poll.errorText}</p>
+  return <p aria-live="polite">{t(poll.status === PollStatus.done ? "payments.settled" : "payments.checking")}</p>
+}
+```
+
+The interval grows by `backoff` (1.5) up to 30 s. Polling pauses while the tab is hidden and gives up after `timeout` with the catalog's `work.pollTimedOut`.
+
+## A server lock: `useLease`
+
+Holds a lock while a screen shows: an edit lock on an order, a seat at checkout. It's taken once (also under StrictMode), kept alive with heartbeats, and given back on unmount, sign-out, `endSession` and `pagehide`.
+
+```tsx
+// admin/order-lock.tsx
+"use client"
+
+import { LeaseStatus, problemDetailError, type LeaseContext } from "@eskais/app-sdk"
+import { useLease } from "@eskais/app-sdk/react"
+
+import { Alert, AlertDescription } from "@/components/ui/alert"
+
+async function leaseCall(method: string, orderId: number, context: LeaseContext, keepalive = false) {
+  const response = await fetch(`/api/order-leases/${String(orderId)}`, {
+    method,
+    headers: context.token === undefined ? {} : { "x-lease-token": context.token },
+    signal: context.signal,
+    keepalive,
+  })
+  if (!response.ok) throw await problemDetailError(response)
+}
+
+export function OrderLock({ orderId }: { orderId: number }) {
+  const lease = useLease({
+    key: orderId,
+    start: (context) => leaseCall("POST", orderId, context),
+    heartbeat: (context) => leaseCall("PATCH", orderId, context),
+    end: (context) => leaseCall("DELETE", orderId, context, context.unloading),
+  })
+  if (lease.status !== LeaseStatus.failed && lease.status !== LeaseStatus.lost) return null
+  return (
+    <Alert tone="warning">
+      <AlertDescription>{lease.errorText}</AlertDescription>
+    </Alert>
+  )
+}
+```
+
+## The shared clock: `useNow` and `useCooldown`
+
+One timer per granularity serves the whole page. Never call `Date.now()` in render: the server and the browser disagree, and hydration fails.
+
+```tsx
+// admin/resend-code.tsx
+"use client"
+
+import { Granularity } from "@eskais/app-sdk"
+import { useCooldown, useNow } from "@eskais/app-sdk/react"
+
+import { Button } from "@/components/ui/button"
+
+import { useText } from "./use-text"
+
+export function DueIn({ dueAt }: { dueAt: number }) {
+  const t = useText()
+  const now = useNow(Granularity.minute)
+  return now === undefined ? null : <span>{t("orders.dueIn", { minutes: Math.ceil((dueAt - now) / 60_000) })}</span>
+}
+
+export function ResendCode({
+  nextAvailableAt,
+  onResend,
+}: {
+  nextAvailableAt: number | undefined
+  onResend: () => void
+}) {
+  const t = useText()
+  const cooldown = useCooldown(nextAvailableAt)
+  return (
+    <Button disabled={!cooldown.ready} onClick={onResend}>
+      {t("auth.resend", { seconds: Math.ceil((cooldown.remainingMs ?? 0) / 1_000) })}
+    </Button>
+  )
+}
+```
+
+`useNow` is `undefined` on the server and while hydrating. `useCooldown` takes an epoch, a `Date`, an ISO string or an error's `retryAt` (from `Retry-After`).

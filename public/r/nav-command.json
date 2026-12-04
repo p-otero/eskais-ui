@@ -11,7 +11,8 @@
   ],
   "registryDependencies": [
     "@eskais/command",
-    "@eskais/resource-actions"
+    "@eskais/resource-actions",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

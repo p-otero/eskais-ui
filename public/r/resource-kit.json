@@ -25,7 +25,8 @@
     "@eskais/link",
     "@eskais/shortcuts",
     "@eskais/hover-card",
-    "@eskais/select"
+    "@eskais/select",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

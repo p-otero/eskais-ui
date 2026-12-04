@@ -39,7 +39,8 @@
     "@eskais/file-input",
     "@eskais/token-input",
     "@eskais/table",
-    "@eskais/resource-upload"
+    "@eskais/resource-upload",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

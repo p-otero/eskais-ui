@@ -17,7 +17,8 @@
     "@eskais/link",
     "@eskais/popover",
     "@eskais/progress",
-    "@eskais/toast"
+    "@eskais/toast",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

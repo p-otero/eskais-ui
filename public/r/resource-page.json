@@ -20,7 +20,8 @@
     "@eskais/page-header",
     "@eskais/tabs",
     "@eskais/badge",
-    "@eskais/button"
+    "@eskais/button",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

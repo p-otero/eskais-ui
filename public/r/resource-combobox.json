@@ -12,7 +12,8 @@
   "registryDependencies": [
     "@eskais/resource-kit",
     "@eskais/server-combobox",
-    "@eskais/form"
+    "@eskais/form",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

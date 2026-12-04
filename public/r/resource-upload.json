@@ -15,7 +15,8 @@
     "@eskais/button",
     "@eskais/file-input",
     "@eskais/progress",
-    "@eskais/utils"
+    "@eskais/utils",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

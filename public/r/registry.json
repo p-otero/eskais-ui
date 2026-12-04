@@ -11797,6 +11797,65 @@
       ]
     },
     {
+      "name": "eskais-app-sdk-skill",
+      "type": "registry:file",
+      "title": "App SDK skill",
+      "description": "Agent skill for @eskais/app-sdk: when a task is screens over data (an admin or back office, CRUD, tables with filters, role permissions, imports and exports, uploads, wizards, settings, jobs, live data, the idle timeout, a Next.js App Router dashboard), declare resources, actions, navigation and permissions once and render them with the resource-* and nav-* blocks. Lands in .agents/skills/eskais-app-sdk; every App SDK block installs it.",
+      "docs": "Every App SDK block (`resource-*`, `nav-*`) lists this item, so adding one installs the skill too; add it alone with `npx shadcn@latest add @eskais/eskais-app-sdk-skill`. The same files ship in the npm package: `cp -r node_modules/@eskais/app-sdk/skills/eskais-app-sdk .agents/skills/` copies the version you installed. Codex and Cursor read `.agents/skills` as it is. Claude Code reads `.claude/skills` instead: link the folder with `mkdir -p .claude/skills && ln -s ../../.agents/skills/eskais-app-sdk .claude/skills/eskais-app-sdk`, or on Windows, in PowerShell, `New-Item -ItemType Junction -Path .claude\\skills\\eskais-app-sdk -Target .agents\\skills\\eskais-app-sdk`. It builds on the `eskais-ui` skill (`@eskais/eskais-ui-skill`).",
+      "files": [
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/SKILL.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/SKILL.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/actions-and-errors.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/actions-and-errors.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/async-and-live.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/async-and-live.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/data-and-services.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/data-and-services.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/files.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/files.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/forms-flows-drafts.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/forms-flows-drafts.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/i18n-and-formatting.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/i18n-and-formatting.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/nextjs.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/nextjs.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/permissions-and-nav.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/permissions-and-nav.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/session-and-app-state.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/session-and-app-state.md"
+        }
+      ]
+    },
+    {
       "name": "eskais-ui-skill",
       "type": "registry:file",
       "title": "Eskais UI skill",
@@ -11977,7 +12036,8 @@
         "@eskais/link",
         "@eskais/shortcuts",
         "@eskais/hover-card",
-        "@eskais/select"
+        "@eskais/select",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12025,7 +12085,8 @@
       "registryDependencies": [
         "@eskais/resource-kit",
         "@eskais/server-combobox",
-        "@eskais/form"
+        "@eskais/form",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12076,7 +12137,8 @@
         "@eskais/file-input",
         "@eskais/token-input",
         "@eskais/table",
-        "@eskais/resource-upload"
+        "@eskais/resource-upload",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12127,7 +12189,8 @@
         "@eskais/button",
         "@eskais/dialog",
         "@eskais/label",
-        "@eskais/radio-group"
+        "@eskais/radio-group",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12154,7 +12217,8 @@
       "registryDependencies": [
         "@eskais/form",
         "@eskais/checkbox",
-        "@eskais/link"
+        "@eskais/link",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12182,7 +12246,8 @@
         "@eskais/alert",
         "@eskais/button",
         "@eskais/step-dialog",
-        "@eskais/resource-consent"
+        "@eskais/resource-consent",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12219,7 +12284,8 @@
         "@eskais/confirm-dialog",
         "@eskais/form-dialog",
         "@eskais/toast",
-        "@eskais/narrow"
+        "@eskais/narrow",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12258,7 +12324,8 @@
         "@eskais/toast",
         "@eskais/relative-time",
         "@eskais/narrow",
-        "@eskais/page-source"
+        "@eskais/page-source",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12299,7 +12366,8 @@
         "@eskais/resource-kit",
         "@eskais/server-list",
         "@eskais/list-item",
-        "@eskais/relative-time"
+        "@eskais/relative-time",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12336,7 +12404,8 @@
         "@eskais/relative-time",
         "@eskais/resource-table",
         "@eskais/resource-form",
-        "@eskais/table"
+        "@eskais/table",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12377,7 +12446,8 @@
         "@eskais/table",
         "@eskais/toast",
         "@eskais/narrow",
-        "@eskais/form"
+        "@eskais/form",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12408,7 +12478,8 @@
         "@eskais/button",
         "@eskais/file-input",
         "@eskais/progress",
-        "@eskais/utils"
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12444,7 +12515,8 @@
         "@eskais/page-header",
         "@eskais/tabs",
         "@eskais/badge",
-        "@eskais/button"
+        "@eskais/button",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12472,7 +12544,8 @@
         "@eskais/resource-form",
         "@eskais/page-layout",
         "@eskais/page-header",
-        "@eskais/narrow"
+        "@eskais/narrow",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12495,7 +12568,8 @@
       ],
       "registryDependencies": [
         "@eskais/command",
-        "@eskais/resource-actions"
+        "@eskais/resource-actions",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12519,7 +12593,8 @@
         "@eskais/utils",
         "@eskais/button",
         "@eskais/dialog",
-        "@eskais/input"
+        "@eskais/input",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12548,7 +12623,8 @@
         "@eskais/link",
         "@eskais/popover",
         "@eskais/progress",
-        "@eskais/toast"
+        "@eskais/toast",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12575,7 +12651,8 @@
       "registryDependencies": [
         "@eskais/utils",
         "@eskais/button",
-        "@eskais/dialog"
+        "@eskais/dialog",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12603,7 +12680,8 @@
         "@eskais/toast",
         "@eskais/action-refusal",
         "@eskais/resource-kit",
-        "@eskais/resource-form"
+        "@eskais/resource-form",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12633,7 +12711,8 @@
         "@eskais/nav-command",
         "@eskais/resource-kit",
         "@eskais/action-refusal",
-        "@eskais/nav-dialogs"
+        "@eskais/nav-dialogs",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12659,7 +12738,8 @@
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
-        "@eskais/breadcrumb"
+        "@eskais/breadcrumb",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
@@ -12682,7 +12762,8 @@
       ],
       "registryDependencies": [
         "@eskais/resource-page",
-        "@eskais/empty"
+        "@eskais/empty",
+        "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {

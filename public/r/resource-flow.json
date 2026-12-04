@@ -16,7 +16,8 @@
     "@eskais/alert",
     "@eskais/button",
     "@eskais/step-dialog",
-    "@eskais/resource-consent"
+    "@eskais/resource-consent",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

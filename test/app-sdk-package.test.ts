@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { beforeAll, describe, expect, it } from "vitest"
@@ -18,6 +18,10 @@ const manifest = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8
 }
 const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")) as Parameters<typeof pinsOf>[0]
 const workflow = readFileSync(join(repo, ".github", "workflows", "npm.yml"), "utf8")
+const skillFiles = readdirSync(join(packageDir, "skills"), { recursive: true, encoding: "utf8" })
+  .filter((file) => file.endsWith(".md"))
+  .map((file) => `skills/${file.replaceAll("\\", "/")}`)
+  .toSorted()
 
 type Packed = { files: { path: string }[] }
 let packed: string[] = []
@@ -34,7 +38,7 @@ beforeAll(() => {
 }, 180_000)
 
 describe("the @eskais/app-sdk package", () => {
-  it("packs the build, its types and the API reference, and no source or tests", () => {
+  it("packs the build, its types, the API reference and the agent skill, and no source or tests", () => {
     for (const file of [
       "package.json",
       "README.md",
@@ -51,13 +55,17 @@ describe("the @eskais/app-sdk package", () => {
       "locales/en.json",
       "locales/es.json",
       "docs/api.md",
+      "skills/eskais-app-sdk/SKILL.md",
+      "skills/eskais-app-sdk/references/data-and-services.md",
     ])
       expect(packed).toContain(file)
     expect(
-      packed.filter(
-        (file) => !/^(dist\/|docs\/api\.md$|locales\/[a-z-]+\.json$|package\.json$|README\.md$|LICENSE$)/.test(file),
-      ),
-    ).toEqual([])
+      packed
+        .filter(
+          (file) => !/^(dist\/|docs\/api\.md$|locales\/[a-z-]+\.json$|package\.json$|README\.md$|LICENSE$)/.test(file),
+        )
+        .toSorted(),
+    ).toEqual(skillFiles)
     expect(packed.filter((file) => /\.test\.|(^|\/)test\/|\.tsx?$/.test(file) && !file.endsWith(".d.ts"))).toEqual([])
     for (const file of packed.filter((path) => path.endsWith(".js")))
       expect(packed, `${file} has no declarations`).toContain(file.replace(/\.js$/, ".d.ts"))

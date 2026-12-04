@@ -1,0 +1,314 @@
+# Permissions and navigation
+
+## One `can`, asked everywhere
+
+A `Session` says who is signed in and what they may do. Its `can(action, subject)` is the one place permissions live. Tables, forms, actions, navigation, routes and agents all ask it. Answer `true` or a refusal with a reason; the blocks turn the control off with that reason as its tooltip, and an agent's step fails with it.
+
+Never write `user.role === "admin"` around a button. Declare the rule once and let the blocks ask.
+
+## `definePermissions`: roles and per-record rules
+
+Name your app's own operations, map the built-in uses to them, and grant them by role. **Anything not granted is refused** (deny by default).
+
+```ts
+// admin/permissions.ts
+import { definePermissions, msg, ResourceAction } from "@eskais/app-sdk"
+
+import type { Order } from "./schemas"
+
+export const Op = { read: "read", write: "write", approve: "approve", configure: "configure" } as const
+export type Op = (typeof Op)[keyof typeof Op]
+
+export const Role = { admin: "admin", manager: "manager", clerk: "clerk", viewer: "viewer" } as const
+export type Role = (typeof Role)[keyof typeof Role]
+
+export type User = { id: string; name: string; role: Role }
+export type Claims = { role: Role }
+
+const approvalLimit = 5_000
+const readOnly = { allowed: false, reason: msg("permissions.readOnly") } as const
+const adminOnly = { allowed: false, reason: msg("permissions.adminOnly") } as const
+
+export const permissions = definePermissions({
+  operations: Op,
+  uses: {
+    [ResourceAction.list]: Op.read,
+    [ResourceAction.get]: Op.read,
+    [ResourceAction.export]: Op.read,
+    [ResourceAction.create]: Op.write,
+    [ResourceAction.update]: Op.write,
+    [ResourceAction.remove]: Op.write,
+    [ResourceAction.restore]: Op.write,
+    [ResourceAction.import]: Op.write,
+    "orders.markPaid": Op.write,
+    "settings.read": Op.configure,
+  },
+  roles: (claims: Claims) => claims.role,
+  rules: {
+    roles: {
+      [Role.admin]: { read: true, write: true, approve: true, configure: true },
+      [Role.manager]: { read: true, write: true, approve: true, configure: () => adminOnly },
+      [Role.clerk]: { read: true, write: true, configure: () => adminOnly },
+      [Role.viewer]: { read: true, write: () => readOnly, configure: () => adminOnly },
+    },
+    resources: {
+      orders: {
+        approve: (context, row?: Order) =>
+          row === undefined ||
+          context.roles.includes(Role.admin) ||
+          row.total <= approvalLimit || {
+            allowed: false,
+            reason: msg("permissions.overLimit", { limit: approvalLimit }),
+          },
+      },
+    },
+  },
+})
+
+declare module "@eskais/app-sdk" {
+  interface Register {
+    permissions: typeof permissions
+  }
+}
+```
+
+- `uses` maps each `ResourceAction`, and each action id you use (`"orders.markPaid"`), to an operation. A use nothing maps is refused. An action can name its operation instead: `defineAction({ requires: Op.approve })`.
+- A rule is `true`, `false` or `(context, row?) => true | Refusal`:
+  - without a row it answers for the resource as a whole (the New button, a column, a route);
+  - with one, it answers for that record.
+- `rules.resources` narrow per resource: an operation a resource rule names needs both the role's grant and that rule.
+- Columns and fields take `requires: Op.x`. Without the operation they aren't there, in tables, forms, the record page and exports.
+- Registering `Register` types every `requires` with your operations.
+
+Build the session in the browser with `permissions.session({ user, claims, locale })`. Next.js builds it on the server with `nextPermissionSession` and rebuilds it in the browser with `usePermissionSession` (see `references/nextjs.md`).
+
+```tsx
+// admin/spa-providers.tsx
+"use client"
+
+import { DataLayer } from "@eskais/app-sdk/react"
+import { useMemo, type ReactNode } from "react"
+
+import { locale } from "./locale"
+import { permissions, type User } from "./permissions"
+
+export function SpaProviders({ user, children }: { user: User; children: ReactNode }) {
+  const session = useMemo(() => permissions.session({ user, claims: { role: user.role }, locale }), [user])
+  return (
+    <DataLayer session={session} locale={locale}>
+      {children}
+    </DataLayer>
+  )
+}
+```
+
+Ask from your own code with `usePermission(op, { resource, row })`. It answers `true` or a refusal with its reason:
+
+```tsx
+// admin/approve-button.tsx
+"use client"
+
+import { isRefusal } from "@eskais/app-sdk"
+import { usePermission } from "@eskais/app-sdk/react"
+import type { ReactNode } from "react"
+
+import { Button } from "@/components/ui/button"
+
+import { Op } from "./permissions"
+import { orders } from "./resources"
+import type { Order } from "./schemas"
+
+export function ApproveButton({
+  order,
+  onApprove,
+  children,
+}: {
+  order: Order
+  onApprove: () => void
+  children: ReactNode
+}) {
+  const allowed = usePermission(Op.approve, { resource: orders, row: order })
+  return (
+    <Button disabled={allowed !== true} tooltip={isRefusal(allowed) ? allowed.reason : undefined} onClick={onApprove}>
+      {children}
+    </Button>
+  )
+}
+```
+
+Outside React: `permissions.check(op, { claims, resource, row })` and `allows(session, op, { resource, row })`.
+
+## Auth libraries
+
+Sessions stay generic. App SDK reads who is signed in, and signing in, signing out and tokens stay with your auth library.
+
+| Library                                | Adapter                                                                                   |
+| -------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Anything (Firebase Auth, your own JWT) | `createSession({ user, organization, token, can })`, or `permissions.session(...)`        |
+| Better Auth (React)                    | `useBetterAuthSession(authClient.useSession(), { roles, denied })`                        |
+| Better Auth (store)                    | `betterAuthStoreSession(store, options)`, which follows sign-in and organization switches |
+| Better Auth (server)                   | `betterAuthServerSession(auth, headers)`                                                  |
+| CASL                                   | `fromCasl(ability, options)`: a rule's `because(...)` becomes the reason                  |
+
+```tsx
+// admin/better-auth-providers.tsx
+"use client"
+
+import { msg, resolveText } from "@eskais/app-sdk"
+import { DataLayer, useBetterAuthSession } from "@eskais/app-sdk/react"
+import { createAccessControl } from "better-auth/plugins/access"
+import { createAuthClient } from "better-auth/react"
+import type { ReactNode } from "react"
+
+import { locale } from "./locale"
+
+const access = createAccessControl({ customers: ["list", "create", "update", "block"], orders: ["list", "update"] })
+const admin = access.newRole({ customers: ["list", "create", "update", "block"], orders: ["list", "update"] })
+const clerk = access.newRole({ customers: ["list"], orders: ["list", "update"] })
+
+export const authClient = createAuthClient()
+
+const options = {
+  roles: { admin, clerk },
+  signedOut: resolveText(msg("permissions.signedOut"), locale),
+  denied: resolveText(msg("permissions.denied"), locale),
+}
+
+export function BetterAuthProviders({ children }: { children: ReactNode }) {
+  const session = useBetterAuthSession(authClient.useSession(), options)
+  return (
+    <DataLayer session={session} locale={locale}>
+      {children}
+    </DataLayer>
+  )
+}
+```
+
+`customers.block` asks Better Auth's access control for `{ customers: ["block"] }`, and `create` on customers for `{ customers: ["create"] }`. Keep `options` stable (module scope or `useMemo`): a new object makes a new session. With a language switch, build them in a `useMemo` over the current locale.
+
+Check on the server too. `resourceHandler` asks the resource's `can` with the request's session, and `navPage` doesn't read the data of a screen the session may not open.
+
+## `defineNav`: one manifest for the shell
+
+One manifest feeds the sidebar, mobile navigation, breadcrumb, ⌘K palette, keyboard shortcuts and document title.
+
+```ts
+// admin/nav.ts
+import { count, defineNav, defineShortcuts, msg, navItem } from "@eskais/app-sdk"
+import { LayoutDashboardIcon, SettingsIcon } from "lucide-react"
+
+import { countries, customers, orders } from "./resources"
+import { OrderStatus } from "./schemas"
+
+export const nav = defineNav({
+  items: [
+    {
+      group: "operations",
+      label: msg("nav.operations"),
+      items: [
+        navItem(customers, { shortcut: "g c", mobile: true }),
+        navItem(orders, { shortcut: "g o", mobile: true, badge: count(orders, { status: [OrderStatus.pending] }) }),
+        { id: "dashboard", label: msg("nav.dashboard"), icon: LayoutDashboardIcon, to: "/dashboard", shortcut: "g d" },
+      ],
+    },
+    { group: "reference", label: msg("nav.reference"), collapsible: true, items: [navItem(countries)] },
+    {
+      group: "system",
+      label: msg("nav.system"),
+      items: [
+        { id: "settings", label: msg("nav.settings"), icon: SettingsIcon, to: "/settings", can: "settings.read" },
+      ],
+    },
+  ],
+  shortcuts: defineShortcuts([
+    {
+      id: "orders.new",
+      keys: "n",
+      label: msg("shortcuts.newOrder"),
+      group: msg("shortcuts.orders"),
+      run: ({ router }) => router?.navigate(orders.paths.create()),
+    },
+  ]),
+})
+```
+
+- `navItem(resource)` takes its id, label, icon, path, `list` permission and shortcut from the resource.
+- `count(resource, filter)` is a live badge through the cache.
+- An item whose `can` refuses doesn't show. A string asks the session's `can`, as `"settings.read"` does above.
+- The manifest has **no router** here, so it also loads on the server. The browser binds it to the `DataLayer`'s router with `useRoutedNav(nav)`.
+- `nav.checkPath(path, session)` says whether a session may open a path. `NavScreen` and `navPage` ask it.
+
+```tsx
+// admin/shell.tsx
+"use client"
+
+import { useRoutedNav } from "@eskais/app-sdk/react"
+import type { ReactNode } from "react"
+
+import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
+import { NavScreen } from "@/components/ui/nav-screen"
+import { NavShell } from "@/components/ui/nav-shell"
+
+import { nav } from "./nav"
+
+export function AdminShell({ brand, children }: { brand: ReactNode; children?: ReactNode }) {
+  const routed = useRoutedNav(nav)
+  return (
+    <NavShell nav={routed} brand={brand}>
+      <div className="flex flex-col gap-group p-inset-surface">
+        <NavBreadcrumb nav={routed} />
+        {children ?? <NavScreen nav={nav} />}
+      </div>
+    </NavShell>
+  )
+}
+```
+
+`NavShell` brings the sidebar with favourites and counts, the mobile bar, the palette, the shortcuts and the dialogs host. `NavScreen` renders the current path's resource screen: `/customers`, `/customers/new`, `/customers/7` and `/customers/7/edit`. A path no resource has goes to its `fallback`, and one the session may not open to `NavForbidden`. Use `NavGuard` to wrap a page of your own with the same check.
+
+## Typed state in the URL
+
+For a dashboard's filters or tabs outside a resource's view, use `defineUrlState`. The value survives a reload and a shared link, and the server reads the same values.
+
+```tsx
+// admin/dashboard-filter.tsx
+"use client"
+
+import { defineUrlState } from "@eskais/app-sdk"
+import { useUrlState } from "@eskais/app-sdk/react"
+import { z } from "zod"
+
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
+
+import { useText } from "./use-text"
+
+export const Period = { week: "week", month: "month", year: "year" } as const
+
+export const dashboardFilter = z.object({ period: z.enum(Period).default(Period.month), page: z.number().default(1) })
+export const dashboardState = defineUrlState(dashboardFilter)
+
+const periods = [Period.week, Period.month, Period.year] as const
+
+export function PeriodSwitch({ label }: { label: string }) {
+  const t = useText()
+  const [filter, setFilter] = useUrlState(dashboardFilter)
+  return (
+    <SegmentedControl
+      aria-label={label}
+      value={filter.period}
+      onValueChange={(period) => {
+        const chosen = periods.find((candidate) => candidate === period)
+        if (chosen !== undefined) setFilter({ period: chosen, page: 1 })
+      }}
+    >
+      {periods.map((period) => (
+        <SegmentedControlItem key={period} value={period}>
+          {t(`dashboard.periods.${period}`)}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  )
+}
+```
+
+A Next.js server component reads the same values with `dashboardState.parse(await searchParams)`.

@@ -11,7 +11,8 @@
   "registryDependencies": [
     "@eskais/utils",
     "@eskais/button",
-    "@eskais/dialog"
+    "@eskais/dialog",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

@@ -36,6 +36,7 @@ const guideItems = [
   "eskais-mockup-skill",
   "eskais-mockup-cli",
   "eskais-perf-skill",
+  "eskais-app-sdk-skill",
   "locale",
   "action-refusal",
   "rejection-content",
