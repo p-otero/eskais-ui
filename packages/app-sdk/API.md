@@ -1114,11 +1114,88 @@ function defineImport<T>(
 
 **Agentes:** `import` con `{ rows }`. Con errores de validación, lanza con el número de filas inválidas y las tres primeras.
 
-**Tal como está construido (fase 1).**
+**Tal como está construido.**
 
-- Solo CSV (`parseCsv`: comillas, saltos de línea en celdas, BOM, y coma, punto y coma o tabulador). `FileFormat.xlsx` se rechaza con el motivo (`checkFormat`): leerlo pide una dependencia pesada y queda para cuando haya `JobService`.
-- `defineImport(resource, options)` devuelve un controlador sin interfaz: `read`, `match`, `recordsOf`, `check`, `run` (lotes de `chunk`, progreso, cancelación con el `signal`, resumen con creadas, actualizadas, fallidas y si se detuvo) y `errorsCsv`. `options.fields` limita los campos importables.
-- La interfaz es `ResourceImport` (item `resource-import`), no `ImportDialog`, con el prefijo `Resource…` de los bloques; `ResourcePage importer` la pone en la cabecera. Los pasos son los cuatro de arriba; la tarea corre en el navegador, sin `JobService`.
+- CSV (`parseCsv`: comillas, saltos de línea en celdas, BOM, y coma, punto y coma o tabulador) y Excel (`.xlsx`). `formats` es `[FileFormat.csv, FileFormat.xlsx]` por defecto; `checkFormat` rechaza con el motivo un formato que la importación no admite.
+- El lector de `.xlsx` no tiene dependencias: lee el zip con `DecompressionStream("deflate-raw")` y un lector del directorio central, y el XML con un recorrido cuidadoso (sin `DOMParser`, así funciona también en Node). Entiende cadenas compartidas (con texto enriquecido), cadenas en línea, números, booleanos (`true`, `false`), fórmulas por su valor y fechas por el formato de su estilo (los integrados y los propios), en el sistema de 1900 (con el 29 de febrero de 1900 que Excel cuenta y no existió) o el de 1904. Una fecha sin hora llega como `2026-03-05`; con hora, como el instante ISO de esa hora local. Se carga con `import()` la primera vez, así que quien solo importa CSV no lo descarga. No lee ZIP64 ni libros cifrados: lo rechaza con un `FileReadError`.
+- `defineImport(resource, options)` devuelve un controlador sin interfaz: `read` (texto CSV), `readFile(file, { sheet })` (CSV o `.xlsx`, con la hoja por nombre o posición; da `{ format, table, sheets, sheet }`), `accept` (para un `FileInput`), `match`, `recordsOf`, `check`, `run` (lotes de `chunk`, progreso, cancelación con el `signal`, resumen con creadas, actualizadas, fallidas y si se detuvo) y `errorsCsv`. `options.fields` limita los campos importables.
+- La interfaz es `ResourceImport` (item `resource-import`), no `ImportDialog`, con el prefijo `Resource…` de los bloques; `ResourcePage importer` la pone en la cabecera ("Importar archivo", o "Importar CSV" si solo admite CSV). Un libro con varias hojas deja elegir la hoja en el paso de columnas. Los pasos son los cuatro de arriba; la tarea corre en el navegador, sin `JobService`.
+- Fuera de la importación: `readImportFile(file, { sheet })`, `readXlsx(bytes)` (`{ sheets, table(sheet?) }`) y `fileFormatOf(file)`.
+
+### 3.7.1 `defineUpload`: ficheros con progreso, cancelación y reintento
+
+Un campo que guarda un fichero guarda la referencia al fichero ya subido, nunca sus bytes.
+
+```ts
+const UploadTransportKind = { signedUrl: "signed-url", multipart: "multipart", custom: "custom" } as const
+const UploadIssueCode = {
+  type: "file-type",
+  size: "file-too-large",
+  count: "too-many-files",
+  invalid: "invalid",
+} as const
+
+function defineUpload<Ref>(options: {
+  accept?: string[] // como el accept de un input: ".pdf", "application/pdf", "image/*"
+  maxSize?: number // bytes, de lo que se envía (tras transform)
+  maxFiles?: number // cuenta los que el campo ya tiene; 1 = un solo fichero
+  validate?(file: File): boolean | TextRefusal
+  transform?(file: File, ctx: { signal }): File | Blob | Promise<File | Blob> // comprimir, HEIC → JPEG: el códec lo pone la app
+  transport:
+    | {
+        kind: UploadTransportKind.signedUrl
+        sign(file, ctx: CallContext): Promise<{ url; method?; headers?; ref: Ref }>
+      }
+    | { kind: UploadTransportKind.multipart; url; field?; fields?(file); headers?(ctx); read(body, file): Ref }
+    | { kind: UploadTransportKind.custom; send(file, ctx: CallContext & { onProgress(loaded, total?) }): Promise<Ref> }
+  retry?: RetryOptions | false // 2 reintentos con espera exponencial por defecto
+  concurrency?: number // 3 a la vez por defecto
+  describe?(ref: Ref): UploadedFile // { name, url?, size?, type? }; por defecto lee una URL o { url, name }
+}): Upload<Ref>
+
+function useUpload<Ref>(
+  upload: Upload<Ref>,
+  options?: { existing?: number; onDone?(item: UploadItem<Ref>): void },
+): {
+  items: UploadItem<Ref>[] // { id, name, size, type, state: JobState, loaded, total, progress, attempts, ref?, error?, message? }
+  rejected: UploadIssue[] // { code: UploadIssueCode, file, message }, en el idioma del DataLayer
+  busy: boolean
+  refs: Ref[]
+  add(files: File[]): UploadCheck
+  cancel(id): Allowed
+  retry(id): Allowed
+  remove(id): Allowed
+  clear(): void
+  idle(): Promise<UploadSnapshot<Ref>>
+}
+```
+
+```ts
+export const invoicePdf = defineUpload<string>({
+  accept: [".pdf", "application/pdf"],
+  maxSize: 10_000_000,
+  maxFiles: 1,
+  transport: {
+    kind: UploadTransportKind.signedUrl,
+    async sign(file, { signal }) {
+      const response = await fetch("/api/uploads", { method: "POST", body: JSON.stringify({ name: file.name }), signal })
+      if (!response.ok) throw await problemDetailError(response)
+      return response.json() // { url, method: "PUT", ref }
+    },
+  },
+})
+
+defineResource<Order>()({ …, fields: [{ key: "number" }, { key: "invoice", upload: invoicePdf }] })
+```
+
+**Qué da:**
+
+- El transporte de URL firmada pide la URL al servicio y envía el fichero con `XMLHttpRequest`, la única API del navegador que informa del progreso de una subida. El multipart lo envía como `multipart/form-data` con el token de la sesión (`Authorization: Bearer …`) y la clave (`Idempotency-Key`). El propio (`custom`) es para Firebase Storage (`uploadBytesResumable`), un cliente tus o el SDK de tu almacenamiento.
+- Cada fichero lleva su progreso, se cancela con su `signal` y se reintenta con espera exponencial: la maquinaria de `defineErrors().run`, con una clave de idempotencia por fichero, la misma en cada intento y en un reintento a mano. Un error que reintentar no arregla (`forbidden`, `validation`) falla a la primera. Con el `errors` de la app (`useUpload` toma el del `DataLayer`), los fallos se clasifican y se redactan como los demás.
+- `check` rechaza por tipo, tamaño, número y `validate`, con el motivo en el idioma (`upload.issues.*` del catálogo). Con `transform`, el tamaño se mide sobre lo que produce.
+- Un campo con `upload` es `FieldKind.file` por defecto (`as: FieldKind.image` para imágenes, `multiple` para una lista). `ResourceForm` lo dibuja con `ResourceUpload` (item `resource-upload`) y guarda la referencia al terminar cada fichero.
+- `ResourceUpload`: zona para soltar y selector, el progreso de cada fichero con Cancelar, Reintentar y Quitar, los ficheros guardados y los rechazados. **Agentes:** el grupo "Subidas de <campo>": `cancel`, `retry` y `remove` por id o nombre de fichero; lo que no se puede, falla con el motivo (`cancel isn't available: factura.pdf isn't waiting or uploading.`).
+- Sin servidor propio: la firma y el almacenamiento son de la app. En `apps/next-example`, un route handler firma la URL y otro recibe el `PUT`.
 
 ### 3.8 `defineShortcuts`
 
@@ -1496,6 +1573,10 @@ type ResourceTableProps<T> = {
   toolbar={false}
 />
 ```
+
+Con `NavScreen`, `lists={{ customers: <CustomersList /> }}` pone una lista propia (un `ResourcePage` con `importer` o más formatos de exportación) por la clave del recurso, sin que el módulo del recurso importe la pantalla.
+
+**Exportar.** `exporter` es `true` ("Exportar CSV", por defecto), `false` o `{ formats: [FileFormat.csv, FileFormat.xlsx] }`, que pone un menú "Exportar" con CSV y Excel. Ambos usan las columnas visibles de la tabla con sus etiquetas en el idioma, el filtro y el orden de la vista, y el límite `exportLimit`. En el `.xlsx`, los números, los booleanos y las fechas son celdas con tipo (suman, ordenan como fechas) y el texto va en cadenas en línea, nunca como fórmula. Fuera de la tabla: `exportXlsx(resource, query, { columns, context, sheet? }, tooLarge)` y `toXlsx(rows, columns, { sheet? })`, que da un `Blob`; el escritor se carga con `import()` y comprime con `CompressionStream`.
 
 ### 4.3 `ResourceList`
 

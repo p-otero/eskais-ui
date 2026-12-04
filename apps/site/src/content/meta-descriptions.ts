@@ -267,7 +267,9 @@ const metaDescriptions: Record<string, string> = {
   "resource-combobox":
     "A React combobox over an App SDK resource: searched on the server as you type, with chosen records named before they load.",
   "resource-import":
-    "A React CSV import for an App SDK resource: columns paired with fields, rows checked with its schema, batches with progress and Stop.",
+    "A React CSV and Excel import for an App SDK resource: columns paired with fields, rows checked with its schema, batches with progress.",
+  "resource-upload":
+    "A React file field for an App SDK upload: each file sent as it's chosen, with progress, Cancel and Retry, keeping the stored reference.",
   "nav-shell":
     "A React app frame from an App SDK navigation manifest: sidebar groups, favourites, live counts, the palette and the page title.",
   "nav-breadcrumb":

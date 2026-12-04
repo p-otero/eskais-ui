@@ -163,6 +163,7 @@ const categories = [
       "resource-detail",
       "resource-combobox",
       "resource-import",
+      "resource-upload",
       "nav-shell",
       "nav-breadcrumb",
       "nav-screen",

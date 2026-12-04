@@ -58,6 +58,26 @@ export type WorkLabels = {
   availableIn: (seconds: number, locale?: string) => string
 }
 
+/** Text of a file upload: each file's progress, its buttons, and why a file wasn't added. */
+export type UploadLabels = {
+  /** The group agents operate a field's uploads through: "Invoice uploads". */
+  tool: (label: string) => string
+  waiting: string
+  uploading: (name: string) => string
+  done: (name: string) => string
+  cancelled: string
+  cancel: (name: string) => string
+  retry: (name: string) => string
+  remove: (name: string) => string
+  issues: {
+    type: (name: string) => string
+    /** `max` is already formatted: "5 MB". */
+    size: (name: string, max: string) => string
+    count: (name: string, max: number, locale?: string) => string
+    invalid: (name: string) => string
+  }
+}
+
 /** A schema issue as forms read it: a code (`required`, `email`, `minLength`…) with its params and the field's label. */
 export type IssueText = { code: string; params: Record<string, unknown>; label?: string; message?: string }
 
@@ -199,6 +219,15 @@ export type DataLabels = {
   bulkResult: (succeeded: number, failed: number, locale?: string) => string
   /** The button that runs a bulk action again on the rows that failed. */
   retryFailed: (count: number, locale?: string) => string
+  /** The import button when it takes more than CSV. */
+  importFile: string
+  importUnreadable: string
+  /** Names the choice of a workbook's sheet. */
+  sheet: string
+  exportXlsx: string
+  /** The export menu's button, when it offers more than one format. */
+  exportFile: string
+  upload: UploadLabels
   work: WorkLabels
   /** The dialog that settles an edit someone else saved first. */
   editConflict: EditConflictLabels
@@ -436,6 +465,28 @@ export const dataLabelsEn: DataLabels = {
     choice: (field) => `Keep for ${field}`,
   },
   reverted: "The change was undone.",
+  importFile: "Import file",
+  importUnreadable: "This file can't be read. Choose a CSV or Excel (.xlsx) file.",
+  sheet: "Sheet",
+  exportXlsx: "Export Excel",
+  exportFile: "Export",
+  upload: {
+    tool: (label) => `${label} uploads`,
+    waiting: "Waiting",
+    uploading: (name) => `Uploading ${name}`,
+    done: (name) => `${name} uploaded`,
+    cancelled: "Cancelled",
+    cancel: (name) => `Cancel uploading ${name}`,
+    retry: (name) => `Retry ${name}`,
+    remove: (name) => `Remove ${name}`,
+    issues: {
+      type: (name) => `${name} isn't a type of file this takes.`,
+      size: (name, max) => `${name} is larger than ${max}.`,
+      count: (name, max, locale) =>
+        `${name} wasn't added: up to ${count(max, locale)} ${max === 1 ? "file" : "files"}.`,
+      invalid: (name) => `${name} can't be added.`,
+    },
+  },
 }
 
 const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
@@ -687,4 +738,26 @@ export const dataLabelsEs: DataLabels = {
     choice: (field) => `Conservar en ${field}`,
   },
   reverted: "El cambio se ha deshecho.",
+  importFile: "Importar archivo",
+  importUnreadable: "No se puede leer este archivo. Elige un CSV o un Excel (.xlsx).",
+  sheet: "Hoja",
+  exportXlsx: "Exportar Excel",
+  exportFile: "Exportar",
+  upload: {
+    tool: (label) => `Subidas de ${label}`,
+    waiting: "En espera",
+    uploading: (name) => `Subiendo ${name}`,
+    done: (name) => `${name} subido`,
+    cancelled: "Cancelada",
+    cancel: (name) => `Cancelar la subida de ${name}`,
+    retry: (name) => `Reintentar ${name}`,
+    remove: (name) => `Quitar ${name}`,
+    issues: {
+      type: (name) => `${name} no es un tipo de archivo admitido.`,
+      size: (name, max) => `${name} ocupa más de ${max}.`,
+      count: (name, max, locale) =>
+        `${name} no se ha añadido: como máximo ${count(max, locale)} ${max === 1 ? "archivo" : "archivos"}.`,
+      invalid: (name) => `${name} no se puede añadir.`,
+    },
+  },
 }

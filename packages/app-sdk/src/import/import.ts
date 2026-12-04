@@ -11,6 +11,7 @@ import type { CallContext } from "../core/contracts.ts"
 import type { Locale } from "../i18n/locale.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
 import { isNumber, isObject, isRecord, isString } from "../core/guards.ts"
+import { FileReadError } from "../files/bytes.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
 import { toCsv } from "../export/csv.ts"
 import { formSchemaOf } from "../resource/form-schema.ts"
@@ -19,6 +20,7 @@ import { issuePath, validate, type StandardIssue } from "../resource/schema.ts"
 import { resolveRelations, type RelationContext } from "../resource/relations.ts"
 import { valueAt } from "../services/memory-query.ts"
 import { parseCsv, type CsvTable } from "./csv-parse.ts"
+import { fileFormatOf, readImportFile, type ImportFile, type ReadFileOptions } from "./xlsx.ts"
 
 const Saved = { created: "created", updated: "updated" } as const
 type Saved = (typeof Saved)[keyof typeof Saved]
@@ -26,7 +28,7 @@ type Saved = (typeof Saved)[keyof typeof Saved]
 export type ImportChunkResult = { ok: number; failed: { index: number; error: ServiceError }[] }
 
 export type ImportOptions<T> = {
-  /** `FileFormat.csv`, the one read in the browser today. */
+  /** The files it takes: CSV and `.xlsx` by default. The `.xlsx` reader loads on the first workbook read. */
   formats?: readonly FileFormat[]
   /** Other names a column may have, to a field: `{ "E-mail": "email" }`. */
   match?: Readonly<Record<string, string>>
@@ -95,6 +97,13 @@ export type Import<T, Id = unknown, F = unknown> = {
   /** The fields rows go to, labelled in `locale`. */
   fields(locale?: Locale): ResolvedField<T>[]
   read(text: string): CsvTable
+  /**
+   * Reads a CSV or `.xlsx` file, a workbook's `sheet` (the first by default). Rejects with a `FileReadError` when the
+   * file is damaged or isn't what its name says, and with a refusal's reason when this import doesn't take its format.
+   */
+  readFile(file: Blob & { name?: string }, options?: ReadFileOptions): Promise<ImportFile>
+  /** The `accept` of a file input for `formats`: extensions and media types. */
+  accept: readonly string[]
   /** Pairs columns with fields by key, label and `match`, ignoring case, accents and punctuation. */
   match(header: readonly string[], locale?: Locale): ImportMapping
   /** The rows as records of the fields they go to, each text turned into the field's type. */
@@ -113,6 +122,11 @@ const plain = (text: string) =>
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, "")
+
+const acceptOf: Readonly<Record<FileFormat, readonly string[]>> = {
+  [FileFormat.csv]: [".csv", "text/csv"],
+  [FileFormat.xlsx]: [".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+}
 
 const truthy = new Set(["true", "1", "yes", "y", "si", "x", "on"])
 const falsy = new Set(["false", "0", "no", "n", "off"])
@@ -172,7 +186,7 @@ export function invalidRowsText(invalid: readonly ImportRow<unknown>[]) {
  * resource's create schema, and save the valid ones in batches, with progress and cancellation (the `signal`).
  */
 export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: ImportOptions<T> = {}): Import<T, Id, F> {
-  const formats = options.formats ?? [FileFormat.csv]
+  const formats = options.formats ?? [FileFormat.csv, FileFormat.xlsx]
   const mode = options.mode ?? ImportMode.create
   const chunk = Math.max(1, options.chunk ?? 100)
   const fields = (locale?: Locale) => {
@@ -216,11 +230,19 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
     formats,
     mode,
     checkFormat(format) {
-      if (format !== FileFormat.csv) return refuse(`${format} files can't be read in the browser yet`)
       return formats.includes(format) ? true : refuse(`this import takes ${formats.join(", ")} files`)
     },
     fields,
     read: (text) => parseCsv(text),
+    async readFile(file, reading) {
+      const named = fileFormatOf(file)
+      if (named !== undefined && !formats.includes(named))
+        throw new FileReadError(`this import takes ${formats.join(", ")} files`)
+      const read = await readImportFile(file, reading)
+      if (!formats.includes(read.format)) throw new FileReadError(`this import takes ${formats.join(", ")} files`)
+      return read
+    },
+    accept: formats.flatMap((format) => acceptOf[format]),
     match(header, locale) {
       const aliases = new Map(Object.entries(options.match ?? {}).map(([name, key]) => [plain(name), key]))
       const known = fields(locale)

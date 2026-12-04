@@ -48,6 +48,7 @@ type ResourcePageProps<T, Id, F> = {
   headerActions?: ReactNode
   /** A `defineImport` of this resource: an "Import CSV" button in the header. */
   importer?: Import<T, Id, F>
+  /** "Export CSV" (`true`, the default), a menu of `formats` (`{ formats: [FileFormat.csv, FileFormat.xlsx] }`), or `false`. */
   exporter?: boolean | { formats: readonly FileFormat[] }
   title?: ReactNode
   description?: ReactNode
@@ -244,7 +245,7 @@ function ResourcePage<T, Id, F>({
           resource={resource}
           view={view}
           actions={actions}
-          exporter={exporter !== false}
+          exporter={exporter}
           {...(refresh ? { refresh } : {})}
           {...(openRow ? { onRowOpen: openRow } : {})}
           {...(editRow ? { onRowEdit: editRow } : {})}

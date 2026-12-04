@@ -225,5 +225,26 @@
     "jobFailed": "{label} ha fallado",
     "cantCancel": "Esta tarea no se puede cancelar",
     "availableIn": "Disponible de nuevo en {seconds} {seconds, plural, one {segundo} other {segundos}}"
+  },
+  "importFile": "Importar archivo",
+  "importUnreadable": "No se puede leer este archivo. Elige un CSV o un Excel (.xlsx).",
+  "sheet": "Hoja",
+  "exportXlsx": "Exportar Excel",
+  "exportFile": "Exportar",
+  "upload": {
+    "tool": "Subidas de {label}",
+    "waiting": "En espera",
+    "uploading": "Subiendo {name}",
+    "done": "{name} subido",
+    "cancelled": "Cancelada",
+    "cancel": "Cancelar la subida de {name}",
+    "retry": "Reintentar {name}",
+    "remove": "Quitar {name}",
+    "issues": {
+      "type": "{name} no es un tipo de archivo admitido.",
+      "size": "{name} ocupa más de {max}.",
+      "count": "{name} no se ha añadido: como máximo {max} {max, plural, one {archivo} other {archivos}}.",
+      "invalid": "{name} no se puede añadir."
+    }
   }
 }

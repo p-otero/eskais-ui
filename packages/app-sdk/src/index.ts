@@ -230,7 +230,8 @@ export {
 } from "./draft/draft.ts"
 export { fieldsSchema, formSchemaOf, issueText } from "./resource/form-schema.ts"
 export { schemaFields } from "./resource/resource-schema.ts"
-export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions } from "./export/csv.ts"
+export { exportCsv, toCsv, type CsvColumn, type CsvExportOptions, type ExportQuery } from "./export/csv.ts"
+export * from "./upload/index.ts"
 export {
   dataLabelsEn,
   dataLabelsEs,
@@ -241,6 +242,7 @@ export {
   type IssueText,
   type RowRange,
   type WorkLabels,
+  type UploadLabels,
 } from "./core/data-labels.ts"
 export { isOneOf, isRecord, valuesOf } from "./core/guards.ts"
 export {
