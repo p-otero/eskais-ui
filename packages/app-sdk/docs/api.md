@@ -544,6 +544,12 @@ declare const NewRows: {
 }
 type NewRows = (typeof NewRows)[keyof typeof NewRows]
 
+declare const FormLayout: {
+  readonly stack: "stack"
+  readonly grid: "grid"
+}
+type FormLayout = (typeof FormLayout)[keyof typeof FormLayout]
+
 type CallContext = {
   signal: AbortSignal
   session?: Session | undefined
@@ -7701,7 +7707,7 @@ Main props:
 - `ResourcePage`: `form` is where create and edit happen (`ResourceFormMode.dialog` by default, `drawer`, `page`, or `false`); `detail` is what opening a row does (the record's page by default, `false` edits it). `exporter` is `true` ("Export CSV", the default), `false`, or `{ formats }` for a menu. `importer` adds "Import file" ("Import CSV" when it takes CSV only). `view` takes a `defineView` or its options; `scopes`, `title`, `description`, `eyebrow` and `headerActions` fill the header.
 - `ResourceTable`: `view`, `filter` (fixed, for master–detail), `columns` (keys or `ColumnDef`s), `actions` (`false` for none), `selection`, `onRowOpen` (the record's page by default), `onRowEdit`, `toolbar`, `exporter`, `pageSize`, `refresh`, and `labels` over `ServerDataTable`'s.
 - `ResourceList`: `view`, `filter`, `item(row)` (`{ title, description, meta, status, avatar }`; the columns' `mobile` slots by default), `onItemOpen`, `views`.
-- `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`"stack"` or `"grid"`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`.
+- `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`FormLayout.stack` by default, or `FormLayout.grid`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`.
 - `ResourceCombobox`: `value`/`onValueChange` (an id, or ids with `multiple`), `filter`, `placeholder`, `labels`. `create` (`true` or `CreateMode.text`) creates from the typed text at once, in the resource's `titleField` unless a function prop builds the values from the text; `CreateMode.form` opens a quick-create form, from a `ResourceForm` or under `ResourceQuickCreate`. Either asks the session's `create` first, and the new record is chosen.
 - `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `onEdit`, `onRemoved`, `headingLevel`. A record that doesn't exist and one the session can't see get states of their own.
 - `ResourceActionButton`: `action`, `target`, `variant`, `size`, `open`/`onOpenChange`, `onDone`, `hideTrigger`. Off with the reason in its tooltip when the action isn't allowed. Agents run an action through the group named by its id: `run({ target, input })`, `target` being `{ id }`, `{ ids }`, `"selection"` or nothing.

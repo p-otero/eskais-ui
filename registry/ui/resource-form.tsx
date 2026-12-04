@@ -16,6 +16,7 @@ import {
   valueAt,
   type DraftOptions,
   type FieldDef,
+  FormLayout,
   type Resource,
 } from "@eskais/app-sdk"
 import { useDataLayer, useDraft, useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
@@ -64,7 +65,7 @@ type ResourceFormProps<T, Id, F> = {
   open?: boolean
   onOpenChange?: (open: boolean) => void
   fields?: readonly (string | FieldDef<T>)[]
-  layout?: "stack" | "grid"
+  layout?: FormLayout
   /** Unsaved changes: a warning before they're lost, and a draft to restore. On by default. */
   draft?: boolean | Omit<DraftOptions, "key">
   onSaved?: (row: T) => void
@@ -182,7 +183,7 @@ function ResourceForm<T, Id, F>({
   open,
   onOpenChange,
   fields: chosen,
-  layout = "stack",
+  layout = FormLayout.stack,
   draft: draftOption = true,
   onSaved,
   onCancel,
@@ -292,7 +293,7 @@ function ResourceForm<T, Id, F>({
       <ResourceFields
         fields={shown}
         context={{ row, values: resource.inputOf(defaultValues), disabled: allowed !== undefined }}
-        grid={layout === "grid"}
+        grid={layout === FormLayout.grid}
       />
     </>
   )

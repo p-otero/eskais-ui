@@ -5,6 +5,7 @@ import {
   lookup,
   schemaFields,
   settingsTitle,
+  FormLayout,
   type Locale,
   type ResolvedField,
   type Settings,
@@ -51,7 +52,7 @@ type NavSettingsProps<Values> = {
   settings: Settings<Values>
   /** Which fields show, in order; every field of the schema by default. */
   fields?: readonly string[]
-  layout?: "stack" | "grid"
+  layout?: FormLayout
   className?: string
 }
 
@@ -60,7 +61,12 @@ type NavSettingsProps<Values> = {
  * session may not change are read-only with why. Agents read `values()` and `set({ … })` through the settings'
  * group, and a refused value fails with why.
  */
-function NavSettings<Values>({ settings, fields: chosen, layout = "stack", className }: NavSettingsProps<Values>) {
+function NavSettings<Values>({
+  settings,
+  fields: chosen,
+  layout = FormLayout.stack,
+  className,
+}: NavSettingsProps<Values>) {
   const { labels, i18n, errors, session } = useDataLayer()
   const errorText = useErrorText()
   const state = useSettings(settings)
@@ -120,7 +126,7 @@ function NavSettings<Values>({ settings, fields: chosen, layout = "stack", class
         <ResourceFields
           fields={shown}
           context={{ row: undefined, values, disabled: denied !== undefined }}
-          grid={layout === "grid"}
+          grid={layout === FormLayout.grid}
         />
         <FormRootError />
         {denied === undefined ? (

@@ -262,3 +262,6 @@ export type ActionStatus = (typeof ActionStatus)[keyof typeof ActionStatus]
 /** `hold` keeps rows a background reload found behind a "N new rows" banner; `show` puts them in at once. */
 export const NewRows = { hold: "hold", show: "show" } as const
 export type NewRows = (typeof NewRows)[keyof typeof NewRows]
+
+export const FormLayout = { stack: "stack", grid: "grid" } as const
+export type FormLayout = (typeof FormLayout)[keyof typeof FormLayout]
