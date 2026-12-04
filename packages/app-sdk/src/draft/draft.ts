@@ -1,7 +1,7 @@
 import { assumeType } from "../core/assume.ts"
 import { DraftPersist, ValueType } from "../core/constants.ts"
 import { isFunction, isNumber, isRecord } from "../core/guards.ts"
-import { localPreferences, memoryPreferences, type PreferencesStore } from "../view/preferences.ts"
+import { localPreferences, memoryPreferences, type PreferencesStore } from "../preferences/stores.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"

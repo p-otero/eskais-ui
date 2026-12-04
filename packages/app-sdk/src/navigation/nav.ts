@@ -1,6 +1,6 @@
 import { NavMatch, ResourceAction, ResourceScreen } from "../core/constants.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import type { PreferencesStore } from "../view/preferences.ts"
+import type { PreferencesStore } from "../preferences/stores.ts"
 import { firstRefusal, refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { memoryRouter, type RouterAdapter } from "./router.ts"

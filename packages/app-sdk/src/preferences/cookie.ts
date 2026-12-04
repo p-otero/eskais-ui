@@ -1,8 +1,7 @@
-import { ServiceErrorKind, ValueType } from "../core/constants.ts"
-import type { CallContext } from "../core/contracts.ts"
-import { toServiceError } from "../core/errors.ts"
-import { isFunction, isRecord } from "../core/guards.ts"
-import type { PreferencesStore } from "../view/preferences.ts"
+import { ValueType } from "../core/constants.ts"
+import { isFunction } from "../core/guards.ts"
+import { parseJson } from "./json.ts"
+import type { PreferencesStore } from "./stores.ts"
 
 /** Next.js's `await cookies()`, or anything that reads a cookie by name. */
 export type CookieReader = { get(name: string): { value: string } | undefined }
@@ -23,14 +22,6 @@ export type CookiePreferencesOptions = {
   path?: string
   /** For tests, or a document of your own: reads and writes `document.cookie`. */
   document?: { cookie: string }
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
 }
 
 function decode(raw: string | undefined): unknown {
@@ -83,35 +74,4 @@ export function cookiePreferences(options: CookiePreferencesOptions = {}): Cooki
 
 export function isCookiePreferences(store: PreferencesStore): store is CookiePreferences {
   return isFunction(Reflect.get(store, "cookieName")) && isFunction(Reflect.get(store, "read"))
-}
-
-/** The part of a `ResourceService` a settings store calls: a record per key. */
-export type PreferencesService = {
-  get(id: string, context: CallContext): Promise<unknown>
-  update(id: string, patch: Record<string, unknown>, context: CallContext): Promise<unknown>
-}
-
-/**
- * Preferences on your server, through a service shaped like a resource's (`restService`, `springService`, your own):
- * `get(key)` reads a record by key and `update(key, values)` writes it. A key the server doesn't have yet reads as
- * nothing, so the defaults show.
- */
-export function servicePreferences(
-  service: PreferencesService,
-  options: { context?: () => Partial<CallContext> } = {},
-): PreferencesStore {
-  const context = (): CallContext => ({ signal: new AbortController().signal, ...options.context?.() })
-  return {
-    async get(key) {
-      try {
-        return await service.get(key, context())
-      } catch (error) {
-        if (toServiceError(error).kind === ServiceErrorKind.notFound) return undefined
-        throw error
-      }
-    },
-    async set(key, value) {
-      await service.update(key, isRecord(value) ? value : { value }, context())
-    },
-  }
 }

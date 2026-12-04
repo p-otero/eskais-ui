@@ -1,6 +1,6 @@
 import { cookies } from "next/headers"
 
-import type { CookieReader } from "../../settings/storage.ts"
+import type { CookieReader } from "../../preferences/cookie.ts"
 
 /** Settings a server can read from the request: `defineSettings` with `storage: cookiePreferences()`. */
 export type CookieSettings = { readonly key: string; fromCookies(cookies: CookieReader): unknown }

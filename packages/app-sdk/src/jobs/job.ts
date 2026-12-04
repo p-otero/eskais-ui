@@ -1,5 +1,5 @@
 import { pollUntil, type PollOptions } from "../async/poll.ts"
-import { sessionPreferences } from "../async/session-preferences.ts"
+import { sessionPreferences } from "../preferences/stores.ts"
 import { isAbortFailure } from "../async/wait.ts"
 import { ErrorReason, JobState, Operation } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
@@ -10,7 +10,7 @@ import type { AppError, Errors } from "../errors/define-errors.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
-import type { PreferencesStore } from "../view/preferences.ts"
+import type { PreferencesStore } from "../preferences/stores.ts"
 
 export type JobProgress = { done: number; total?: number | undefined }
 

@@ -7,8 +7,8 @@ import { issuePath, type StandardResult, type StandardSchema } from "../resource
 import { tabChannel, type TabChannel } from "../session/tab-channel.ts"
 import type { Session } from "../session/session.ts"
 import type { Text } from "../i18n/locale.ts"
-import { localPreferences, type PreferencesStore } from "../view/preferences.ts"
-import { isCookiePreferences, type CookieReader } from "./storage.ts"
+import { localPreferences, type PreferencesStore } from "../preferences/stores.ts"
+import { isCookiePreferences, type CookieReader } from "../preferences/cookie.ts"
 
 /** Whose settings they are: the person's own, or the whole app's, which only some may change. */
 export const SettingsScope = { user: "user", app: "app" } as const

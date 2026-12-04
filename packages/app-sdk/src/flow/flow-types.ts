@@ -8,7 +8,7 @@ import type { Locale, Text, TextRefusal } from "../i18n/locale.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { StandardSchema } from "../resource/schema.ts"
 import type { Session } from "../session/session.ts"
-import type { PreferencesStore } from "../view/preferences.ts"
+import type { PreferencesStore } from "../preferences/stores.ts"
 
 /** Where a flow is: being filled in, checking a step (its guard may call a server), completing, or done. */
 export const FlowStatus = {
