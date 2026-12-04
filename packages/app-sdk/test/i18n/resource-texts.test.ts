@@ -3,7 +3,11 @@ import { z } from "zod"
 
 import es from "../../locales/es.json"
 import {
+  ActionTargetKind,
   belongsTo,
+  embeds,
+  FieldKind,
+  ResourceAction,
   defineAction,
   defineLocale,
   defineNav,
@@ -125,6 +129,48 @@ describe("a resource in a locale", () => {
     expect(cancel.in(locale).label).toBe("Cancelar línea")
     expect(cancel.in(locale).successText(undefined, 2)).toBe("2 canceladas")
     expect(cancel.in(locale)).toBe(cancel.in(locale))
+  })
+
+  test("words a refusal's reason given as a message, for people and agents", () => {
+    const paid = defineResource<{ id: number; paid: boolean }>()({
+      key: "orders",
+      service: memoryService(z.object({ id: z.number(), paid: z.boolean() }), { rows: [] }),
+      can: (_action, row) => (row?.paid === true ? { allowed: false, reason: msg("orders.paid") } : true),
+    })
+    const spanish = defineLocale("es", { base: locale, messages: { orders: { paid: "Ya está pagado." } } })
+    const row = { id: 1, paid: true }
+    expect(paid.in(spanish).check(ResourceAction.update, row)).toEqual({ allowed: false, reason: "Ya está pagado." })
+    expect(paid.check(ResourceAction.update, row)).toEqual({ allowed: false, reason: "orders.paid" })
+    const refund = defineAction<{ id: number; paid: boolean }>({
+      id: "orders.refund",
+      can: (order) => (order?.paid === true ? true : { allowed: false, reason: msg("orders.paid") }),
+      run: () => Promise.resolve(),
+    })
+    expect(refund.in(spanish).check({ kind: ActionTargetKind.row, row: { id: 2, paid: false } })).toEqual({
+      allowed: false,
+      reason: "Ya está pagado.",
+    })
+  })
+
+  test("labels a subdocument and its fields from one nested entry", () => {
+    const address = z.object({ city: z.string() })
+    const shipped = defineResource<{ id: number; shipping: { city: string } }>()({
+      key: "shipments",
+      service: memoryService(z.object({ id: z.number(), shipping: address }), { rows: [] }),
+      schema: z.object({ id: z.number(), shipping: address }),
+      relations: { shipping: embeds(address) },
+    })
+    const spanish = defineLocale("es", {
+      base: locale,
+      messages: { resources: { shipments: { fields: { shipping: { label: "Envío", city: "Ciudad" } } } } },
+    })
+    const field = shipped
+      .in(spanish)
+      .fields(FormStage.create)
+      .find((entry) => entry.kind === FieldKind.object)
+    expect(field?.label).toBe("Envío")
+    expect(field?.fields?.map((child) => child.label)).toEqual(["Ciudad"])
+    expect(shipped.in(spanish).fieldLabel("shipping.city")).toBe("Ciudad")
   })
 
   test("names nav items from the resource in the locale", () => {

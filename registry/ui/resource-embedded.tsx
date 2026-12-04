@@ -12,6 +12,8 @@ type ResourceEmbeddedProps = {
   row: unknown
   /** A relation's title, the schema property's by default. */
   titleOf: (name: string) => string
+  /** A subdocument field's label (`shipping.city`); the schema's by default. */
+  labelOf?: (path: string) => string | undefined
   labels: DataLabels
   locale: string | undefined
 }
@@ -20,12 +22,15 @@ type ResourceEmbeddedProps = {
  * What a record keeps inside it (`embeds`), on its page: a subdocument as a card of its fields, a list as a small
  * table. One that's empty says so.
  */
-function ResourceEmbedded({ relations, row, titleOf, labels, locale }: ResourceEmbeddedProps) {
+function ResourceEmbedded({ relations, row, titleOf, labelOf, labels, locale }: ResourceEmbeddedProps) {
   const embedded = Object.entries(relations).flatMap(([name, relation]) =>
     relation.kind === RelationKind.embeds ? [{ name, schema: relation.schema }] : [],
   )
   return embedded.map(({ name, schema }) => {
-    const fields = schemaFields(schema)
+    const fields = schemaFields(schema).map((field) => ({
+      ...field,
+      label: labelOf?.(`${name}.${field.key}`) ?? field.label,
+    }))
     const value = valueAt(row, name)
     const title = titleOf(name)
     const list: readonly unknown[] = Array.isArray(value) ? value : []

@@ -1,4 +1,4 @@
-import { count, defineNav, navItem } from "@eskais/app-sdk"
+import { count, defineNav, msg, navItem } from "@eskais/app-sdk"
 import { SettingsIcon } from "lucide-react"
 
 import { countries, customers, orders } from "./resources"
@@ -10,17 +10,19 @@ export const nav = defineNav({
   items: [
     {
       group: "operations",
-      label: "Operación",
+      label: msg("nav.operations"),
       items: [
         navItem(customers, { shortcut: "g c", mobile: true }),
         navItem(orders, { shortcut: "g o", mobile: true, badge: count(orders, { status: [OrderStatus.pending] }) }),
       ],
     },
-    { group: "reference", label: "Datos maestros", items: [navItem(countries)] },
+    { group: "reference", label: msg("nav.reference"), items: [navItem(countries)] },
     {
       group: "system",
-      label: "Sistema",
-      items: [{ id: "settings", label: "Ajustes", icon: SettingsIcon, to: "/settings", can: "settings.read" }],
+      label: msg("nav.system"),
+      items: [
+        { id: "settings", label: msg("nav.settings"), icon: SettingsIcon, to: "/settings", can: "settings.read" },
+      ],
     },
   ],
 })

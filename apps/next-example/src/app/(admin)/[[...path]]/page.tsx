@@ -1,5 +1,6 @@
-import { dataLabelsEs } from "@eskais/app-sdk"
+import { fromNextIntl } from "@eskais/app-sdk"
 import { navPage } from "@eskais/app-sdk/next/server"
+import { getLocale, getTranslations } from "next-intl/server"
 
 import { backend } from "../../../admin/backend"
 import { nav } from "../../../admin/nav"
@@ -10,7 +11,7 @@ const page = navPage(nav, {
   render: () => <AdminScreen />,
   session: getSession,
   services: { ...backend, "order-lines": backend.orderLines },
-  labels: dataLabelsEs,
+  locale: async () => fromNextIntl(await getTranslations("eskais"), { locale: await getLocale() }),
 })
 
 export default page.Page

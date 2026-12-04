@@ -10,6 +10,7 @@ import {
   ResourceAction,
   belongsTo,
   hasMany,
+  msg,
   restService,
   RowsMode,
   SortDirection,
@@ -38,7 +39,6 @@ import {
 // the route handlers in `app/api`; on the server, `navPage` and `resourceHandler` use the backend in `backend.ts`.
 export const countries = defineResource<Country>()({
   key: "countries",
-  label: { one: "País", other: "Países" },
   icon: GlobeIcon,
   schema: country,
   service: restService<Country, number>("/api/countries", { batch: true }),
@@ -50,7 +50,6 @@ export const countries = defineResource<Country>()({
 
 export const customers = defineResource<Customer>()({
   key: "customers",
-  label: { one: "Cliente", other: "Clientes" },
   icon: UsersIcon,
   schema: customer,
   service: restService<Customer, number>("/api/customers", { batch: true }),
@@ -63,13 +62,13 @@ export const customers = defineResource<Customer>()({
   columns: [
     { key: "name", sortable: true, mobile: MobileSlot.title },
     { key: "email", mobile: MobileSlot.description },
-    { key: "country.name", label: "País", mobile: MobileSlot.meta },
+    { key: "country.name", mobile: MobileSlot.meta },
     {
       key: "status",
       as: ColumnKind.status,
       tones: { [CustomerStatus.active]: Tone.success, [CustomerStatus.blocked]: Tone.destructive },
     },
-    { key: "createdAt", label: "Alta", as: ColumnKind.relativeTime, sortable: true },
+    { key: "createdAt", as: ColumnKind.relativeTime, sortable: true },
   ],
   fields: [{ key: "name" }, { key: "email" }, { key: "country" }, { key: "status" }],
   filters: [{ key: "status", as: FilterKind.select }, { key: "country" }],
@@ -78,13 +77,12 @@ export const customers = defineResource<Customer>()({
   actions: (): readonly unknown[] => [blockCustomer],
   can: (action, row) =>
     action === ResourceAction.remove && row?.status === CustomerStatus.active
-      ? { allowed: false, reason: "Bloquéalo antes de borrarlo." }
+      ? { allowed: false, reason: msg("customers.blockFirst") }
       : true,
 })
 
 export const products = defineResource<Product>()({
   key: "products",
-  label: { one: "Producto", other: "Productos" },
   schema: product,
   service: restService<Product, number>("/api/products", { batch: true }),
   title: (row) => row.name,
@@ -93,17 +91,15 @@ export const products = defineResource<Product>()({
 
 export const orderLines = defineResource<OrderLine>()({
   key: "order-lines",
-  label: { one: "Línea", other: "Líneas", create: "Nueva línea" },
   schema: orderLine,
   service: restService<OrderLine, number>("/api/order-lines", { batch: true }),
   title: (row) => `#${String(row.id)}`,
   relations: { product: belongsTo(() => products, { key: "productId" }) },
-  columns: [{ key: "product" }, { key: "product.price", label: "Precio" }, { key: "quantity", align: Align.end }],
+  columns: [{ key: "product" }, { key: "product.price" }, { key: "quantity", align: Align.end }],
 })
 
 export const orders = defineResource<Order>()({
   key: "orders",
-  label: { one: "Pedido", other: "Pedidos" },
   icon: PackageIcon,
   schema: order,
   service: restService<Order, number>("/api/orders", { batch: true }),
@@ -115,7 +111,7 @@ export const orders = defineResource<Order>()({
   columns: [
     { key: "number", sortable: true, mobile: MobileSlot.title },
     { key: "customer", mobile: MobileSlot.description },
-    { key: "customer.country.name", label: "País" },
+    { key: "customer.country.name" },
     { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
     {
       key: "status",
@@ -127,7 +123,7 @@ export const orders = defineResource<Order>()({
         [OrderStatus.cancelled]: Tone.neutral,
       },
     },
-    { key: "placedAt", label: "Fecha", as: ColumnKind.relativeTime, sortable: true },
+    { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
   ],
   filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
   fields: [
@@ -156,38 +152,33 @@ const setStatus = (status: Customer["status"]) => async (target: ActionTarget<Cu
 
 export const blockCustomer = defineAction<Customer>({
   id: "customers.block",
-  label: "Bloquear",
   resource: customers,
   scope: [ActionScope.row, ActionScope.bulk],
   confirm: {
     tone: Tone.destructive,
-    title: "¿Bloquear al cliente?",
-    description: "Bloquea al cliente",
-    confirmLabel: "Bloquear",
+    title: msg("customers.blockTitle"),
+    description: msg("customers.blockDescription"),
   },
-  can: (row) => (row?.status === CustomerStatus.blocked ? { allowed: false, reason: "Ya está bloqueado." } : true),
+  can: (row) =>
+    row?.status === CustomerStatus.blocked ? { allowed: false, reason: msg("customers.alreadyBlocked") } : true,
   run: setStatus(CustomerStatus.blocked),
   optimistic: (row) => ({ ...row, status: CustomerStatus.blocked }),
   undo: setStatus(CustomerStatus.active),
   invalidates: [orders],
-  success: (_, count) => (count === 1 ? "Cliente bloqueado" : `${String(count)} clientes bloqueados`),
+  success: msg("customers.blocked"),
 })
 
 export const cancelOrder = defineAction<Order>({
   id: "orders.cancel",
-  label: "Cancelar pedido",
   resource: orders,
   scope: [ActionScope.row, ActionScope.bulk],
   confirm: {
     tone: Tone.destructive,
-    title: "¿Cancelar el pedido?",
-    description: "Cancela el pedido",
-    confirmLabel: "Cancelar pedido",
+    title: msg("orders.cancelTitle"),
+    description: msg("orders.cancelDescription"),
   },
   can: (row) =>
-    row && row.status !== OrderStatus.pending
-      ? { allowed: false, reason: "Solo se cancelan pedidos pendientes." }
-      : true,
+    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true,
   run: async (target) => {
     const rows =
       target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
@@ -196,5 +187,5 @@ export const cancelOrder = defineAction<Order>({
     )
   },
   optimistic: (row) => ({ ...row, status: OrderStatus.cancelled }),
-  success: "Pedido cancelado",
+  success: msg("orders.cancelled"),
 })

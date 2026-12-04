@@ -1,8 +1,14 @@
+import { getTranslations } from "next-intl/server"
+
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 
-export const metadata = { title: "Ajustes" }
+export async function generateMetadata() {
+  const t = await getTranslations("app.settings")
+  return { title: t("title") }
+}
 
-export default function SettingsPage() {
-  return <PageLayout header={<PageHeader title="Ajustes" description="Una ruta propia gana al catch-all." />} />
+export default async function SettingsPage() {
+  const t = await getTranslations("app.settings")
+  return <PageLayout header={<PageHeader title={t("title")} description={t("description")} />} />
 }

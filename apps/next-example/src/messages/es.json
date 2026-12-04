@@ -1,0 +1,136 @@
+{
+  "eskais": {
+    "resources": {
+      "countries": {
+        "one": "País",
+        "other": "Países",
+        "fields": {
+          "code": "Código",
+          "name": "Nombre"
+        }
+      },
+      "customers": {
+        "one": "Cliente",
+        "other": "Clientes",
+        "fields": {
+          "name": "Nombre",
+          "email": "Email",
+          "countryId": "País",
+          "country": {
+            "name": "País"
+          },
+          "status": "Estado",
+          "createdAt": "Alta",
+          "updatedAt": "Modificado"
+        },
+        "values": {
+          "status": {
+            "active": "Activo",
+            "blocked": "Bloqueado"
+          }
+        },
+        "actions": {
+          "block": "Bloquear"
+        }
+      },
+      "products": {
+        "one": "Producto",
+        "other": "Productos",
+        "fields": {
+          "name": "Producto",
+          "price": "Precio"
+        }
+      },
+      "order-lines": {
+        "one": "Línea",
+        "other": "Líneas",
+        "gender": "f",
+        "fields": {
+          "productId": "Producto",
+          "product": {
+            "price": "Precio"
+          },
+          "quantity": "Cantidad"
+        }
+      },
+      "orders": {
+        "one": "Pedido",
+        "other": "Pedidos",
+        "fields": {
+          "number": "Número",
+          "customerId": "Cliente",
+          "customer": {
+            "country": {
+              "name": "País"
+            }
+          },
+          "total": "Total",
+          "status": "Estado",
+          "placedAt": "Fecha",
+          "lines": "Líneas"
+        },
+        "values": {
+          "status": {
+            "pending": "Pendiente",
+            "paid": "Pagado",
+            "shipped": "Enviado",
+            "cancelled": "Cancelado"
+          }
+        },
+        "actions": {
+          "cancel": "Cancelar pedido"
+        }
+      }
+    },
+    "customers": {
+      "blockFirst": "Bloquéalo antes de borrarlo.",
+      "alreadyBlocked": "Ya está bloqueado.",
+      "blockTitle": "¿Bloquear al cliente?",
+      "blockDescription": "Bloquea al cliente",
+      "blocked": "{count, plural, one {Cliente bloqueado} other {# clientes bloqueados}}"
+    },
+    "orders": {
+      "onlyPending": "Solo se cancelan pedidos pendientes.",
+      "cancelTitle": "¿Cancelar el pedido?",
+      "cancelDescription": "Cancela el pedido",
+      "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}"
+    },
+    "nav": {
+      "operations": "Operación",
+      "reference": "Datos maestros",
+      "system": "Sistema",
+      "settings": "Ajustes"
+    }
+  },
+  "app": {
+    "description": "App SDK en el App Router de Next.js: clientes, pedidos y países.",
+    "shell": {
+      "sidebar": "Principal",
+      "mobileNav": "Barra inferior",
+      "openSearch": "Buscar",
+      "palette": "Paleta de comandos",
+      "search": "Busca una página o un comando",
+      "empty": "Sin resultados",
+      "more": "Más",
+      "skipToContent": "Ir al contenido",
+      "openNavigation": "Abrir navegación",
+      "closeNavigation": "Cerrar navegación",
+      "collapseSidebar": "Plegar la barra lateral",
+      "expandSidebar": "Desplegar la barra lateral"
+    },
+    "close": "Cerrar",
+    "language": "Idioma",
+    "permissions": {
+      "adminOnly": "Solo administración.",
+      "readOnly": "Tu rol solo puede consultar."
+    },
+    "settings": {
+      "title": "Ajustes",
+      "description": "Una ruta propia gana al catch-all."
+    },
+    "notFound": {
+      "title": "No existe",
+      "description": "No hay ninguna página en esta dirección."
+    }
+  }
+}

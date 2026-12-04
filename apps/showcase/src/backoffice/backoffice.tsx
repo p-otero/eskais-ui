@@ -1,4 +1,4 @@
-import { count, dataLabelsEs, defineNav, localPreferences, navItem, tanstackRouter, type Nav } from "@eskais/app-sdk"
+import { count, defineNav, localPreferences, msg, navItem, tanstackRouter, type Nav } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import {
   createHashHistory,
@@ -19,6 +19,7 @@ import { tanstackRoutes } from "@/components/ui/resource-routes"
 import { createDataClient } from "@/components/ui/server-data"
 import { ToastStack } from "@/components/ui/toast"
 
+import { locale } from "./locale"
 import { countries, customerImport, customers, orders, products, session, tags } from "./resources"
 import { OrderStatus } from "./schemas"
 import { shellLabels } from "./shell-labels"
@@ -33,36 +34,39 @@ const nav: Nav<AnyRoute> = defineNav({
   items: [
     {
       group: "operations",
-      label: "Operación",
+      label: msg("nav.operations"),
       items: [
         navItem(orders, { mobile: true, badge: count(orders, { status: [OrderStatus.pending] }) }),
         navItem(customers, { mobile: true }),
       ],
     },
-    { group: "catalog", label: "Catálogo", items: [navItem(products)] },
-    { group: "reference", label: "Datos maestros", collapsible: true, items: [navItem(countries), navItem(tags)] },
+    { group: "catalog", label: msg("nav.catalog"), items: [navItem(products)] },
+    {
+      group: "reference",
+      label: msg("nav.reference"),
+      collapsible: true,
+      items: [navItem(countries), navItem(tags)],
+    },
   ],
 })
 
 function Root() {
   return (
-    <DataLayer client={client} session={session} router={nav.router} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} session={session} router={nav.router} locale={locale}>
       <NavShell nav={nav} brand={<span className="text-title-sm">Backoffice</span>} labels={shellLabels}>
         <div className="flex flex-col gap-group p-inset-surface">
           <NavBreadcrumb nav={nav} />
           <Outlet />
         </div>
       </NavShell>
-      <ToastStack labels={{ close: "Cerrar" }} />
+      <ToastStack labels={{ close: locale.t("app.close") }} />
     </DataLayer>
   )
 }
 
 function Home() {
   return (
-    <PageLayout
-      header={<PageHeader title="Backoffice" description="Pedidos, clientes y catálogo sobre memoryService." />}
-    >
+    <PageLayout header={<PageHeader title="Backoffice" description={locale.t("app.home")} />}>
       <ResourceImport importer={customerImport} />
     </PageLayout>
   )
