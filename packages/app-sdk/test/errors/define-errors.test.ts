@@ -86,9 +86,7 @@ describe("defineErrors: classification", () => {
     const declined = { ...https, code: "functions/invalid-argument", details: { reason: "card_declined" } }
     expect(errors.classify(declined)).toMatchObject({ reason: ErrorReason.validation, code: "card_declined" })
     expect(errors.classify({ code: "auth/network-request-failed", message: "" }).reason).toBe(ErrorReason.network)
-    expect(errors.classify({ code: "auth/requires-recent-login", message: "" }).reason).toBe(
-      ErrorReason.sessionExpired,
-    )
+    expect(errors.classify({ code: "auth/requires-recent-login", message: "" }).reason).toBe(ErrorReason.sessionExpired)
     expect(errors.classify(new Response(null, { status: 429 })).reason).toBe(ErrorReason.rateLimited)
   })
 
@@ -114,9 +112,9 @@ describe("defineErrors: classification", () => {
       Feedback.silent,
     )
     expect(policy.feedback(policy.classify({ status: 409 }), { operation: Operation.mutation })).toBe(Feedback.dialog)
-    expect(policy.feedback(policy.classify(new DOMException("", "AbortError")), { operation: Operation.mutation })).toBe(
-      Feedback.silent,
-    )
+    expect(
+      policy.feedback(policy.classify(new DOMException("", "AbortError")), { operation: Operation.mutation }),
+    ).toBe(Feedback.silent)
     expect(policy.successFeedback()).toBe(Feedback.toast)
     expect(policy.successFeedback(Feedback.silent)).toBe(Feedback.silent)
   })

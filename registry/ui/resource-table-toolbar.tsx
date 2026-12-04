@@ -11,6 +11,7 @@ import {
   type Resource,
   type View,
   type ViewSnapshot,
+  isBulkResult,
 } from "@eskais/app-sdk"
 import { useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -191,7 +192,20 @@ function ResourceSelectionBar<T, Id, F>({
         {labels.clearSelection}
       </Button>
       {bulk.map((action) => (
-        <ResourceActionButton key={action.id} action={action} target={target} onDone={() => view.selection.clear()} />
+        <ResourceActionButton
+          key={action.id}
+          action={action}
+          target={target}
+          onDone={(result) => {
+            if (!isBulkResult(result) || result.failed.length === 0) {
+              view.selection.clear()
+              return
+            }
+            const failed = new Set(result.failed.map((entry) => entry.row))
+            const ids = rows.filter((row) => failed.has(row)).map((row) => resource.idKey(resource.idOf(row)))
+            view.selection.select(ids)
+          }}
+        />
       ))}
       {canRemove === undefined ? (
         <ConfirmDialog

@@ -145,7 +145,8 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
     const token = await context.session?.token?.()
     if (token !== undefined && headers.authorization === undefined) headers.authorization = `Bearer ${token}`
     if (body !== undefined) headers["content-type"] = "application/json"
-    if (context.idempotencyKey !== undefined && method !== HttpMethod.get) headers["idempotency-key"] = context.idempotencyKey
+    if (context.idempotencyKey !== undefined && method !== HttpMethod.get)
+      headers["idempotency-key"] = context.idempotencyKey
     const fail = (error: ServiceError) => new ServiceFailure(options.mapError ? options.mapError(error) : error)
     let response: Response
     try {

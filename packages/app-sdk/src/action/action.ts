@@ -91,7 +91,7 @@ export type ActionOptions<T, I, R> = {
 }
 
 /** A bulk action: `each` changes one row, and the action reports per row what changed and what didn't. */
-export type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run" | "optimistic"> & {
+export type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run"> & {
   each: (row: T, input: I, context: CallContext) => Promise<unknown>
   /** How many rows run at once; 4 by default. */
   parallel?: number
@@ -168,10 +168,71 @@ function classified(error: unknown, errors: Errors | undefined): AppError {
   return { ...normalized, reason: reasonOf(normalized) }
 }
 
-type Each<T, I> = Pick<BulkActionOptions<T, I>, "each" | "parallel">
+type Runner<T, I, R> = (target: ActionTarget<T>, input: I, run: ActionRunOptions, signal: AbortSignal) => Promise<R>
+
+function targetRows<T>(target: ActionTarget<T>): readonly T[] {
+  if (target.kind === ActionTargetKind.row) return [target.row]
+  if (target.kind === ActionTargetKind.rows) return target.rows
+  return []
+}
+
+function invoke<Value>(
+  call: (context: CallContext) => Promise<Value>,
+  run: ActionRunOptions,
+  signal: AbortSignal,
+  idempotency: Idempotency | undefined,
+  key: string | undefined,
+): Promise<Value> {
+  if (run.errors)
+    return run.errors.run(call, {
+      operation: Operation.mutation,
+      signal,
+      session: run.session,
+      idempotency,
+      idempotencyKey: key,
+    })
+  return call({ signal, session: run.session, ...(key === undefined ? {} : { idempotencyKey: key }) })
+}
+
+const submitKey = (run: ActionRunOptions, idempotency: Idempotency | undefined) =>
+  run.idempotencyKey ?? (idempotency === Idempotency.key ? idempotencyKey() : undefined)
+
+function runOnce<T, I, R>(options: ActionOptions<T, I, R>): Runner<T, I, R> {
+  return (target, input, run, signal) =>
+    invoke(
+      (context) => options.run(target, input, context),
+      run,
+      signal,
+      options.idempotency,
+      submitKey(run, options.idempotency),
+    )
+}
+
+function runEach<T, I>(options: BulkActionOptions<T, I>): Runner<T, I, BulkResult<T>> {
+  const { resource, idempotency } = options
+  const rowKey = (row: T, index: number) => (resource ? resource.idKey(resource.idOf(row)) : String(index))
+  return async (target, input, run, signal) => {
+    if (target.kind === ActionTargetKind.query)
+      throw new ServiceFailure(serviceError(ServiceErrorKind.validation, `${options.id} runs on listed rows only.`))
+    const key = submitKey(run, idempotency)
+    const outcomes = await mapLimited(targetRows(target), options.parallel ?? 4, async (row, index) => {
+      try {
+        const rowKeyed = key === undefined ? undefined : `${key}:${rowKey(row, index)}`
+        await invoke((context) => options.each(row, input, context), run, signal, idempotency, rowKeyed)
+        return { row }
+      } catch (error) {
+        if (signal.aborted) throw error
+        return { row, error: classified(error, run.errors) }
+      }
+    })
+    const failed = outcomes.filter((outcome): outcome is BulkFailure<T> => outcome.error !== undefined)
+    const succeeded = outcomes.filter((outcome) => outcome.error === undefined).map((outcome) => outcome.row)
+    return { succeeded, failed, ...(key === undefined ? {} : { idempotencyKey: key }) }
+  }
+}
 
 export function defineAction<T = unknown, I = void, R = unknown>(options: ActionOptions<T, I, R>): Action<T, I, R> {
-  return createAction(options, undefined)
+  return createAction(options, runOnce(options))
 }
 
 /**
@@ -179,15 +240,15 @@ export function defineAction<T = unknown, I = void, R = unknown>(options: Action
  * their reasons, instead of failing whole. Run it again on `failedTarget(result)` with `result.idempotencyKey`.
  */
 export function defineBulkAction<T = unknown, I = void>(options: BulkActionOptions<T, I>): Action<T, I, BulkResult<T>> {
-  const { each, parallel, ...rest } = options
+  const { each: _each, parallel: _parallel, ...rest } = options
   const unused = () => Promise.reject(new TypeError(`${options.id} runs row by row.`))
   return createAction<T, I, BulkResult<T>>(
     { scope: [ActionScope.row, ActionScope.bulk], ...rest, run: unused },
-    { each, ...(parallel === undefined ? {} : { parallel }) },
+    runEach(options),
   )
 }
 
-function createAction<T, I, R>(options: ActionOptions<T, I, R>, bulk: Each<T, I> | undefined): Action<T, I, R> {
+function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T, I, R>): Action<T, I, R> {
   const scopes = scopesOf(options.scope, options.resource !== undefined)
   const declared = options.confirm === true ? {} : options.confirm === false ? undefined : options.confirm
   const resourceKey = options.resource?.key
@@ -195,11 +256,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, bulk: Each<T, I>
   let inFlight: { controller: AbortController; done: Promise<unknown> } | undefined
   let tail: Promise<unknown> = Promise.resolve()
 
-  const rowsOf = (target: ActionTarget<T>): readonly T[] => {
-    if (target.kind === ActionTargetKind.row) return [target.row]
-    if (target.kind === ActionTargetKind.rows) return target.rows
-    return []
-  }
+  const rowsOf = (target: ActionTarget<T>) => targetRows(target)
 
   async function parseInput(input: unknown): Promise<I> {
     if (!options.input) {
@@ -213,60 +270,10 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, bulk: Each<T, I>
     throw new ServiceFailure(serviceError(ServiceErrorKind.validation, message, { fields }))
   }
 
-  function invoke<Value>(
-    call: (context: CallContext) => Promise<Value>,
-    run: ActionRunOptions,
-    signal: AbortSignal,
-    key: string | undefined,
-  ): Promise<Value> {
-    if (run.errors)
-      return run.errors.run(call, {
-        operation: Operation.mutation,
-        signal,
-        session: run.session,
-        idempotency: options.idempotency,
-        idempotencyKey: key,
-      })
-    return call({ signal, session: run.session, ...(key === undefined ? {} : { idempotencyKey: key }) })
-  }
-
-  const submitKey = (run: ActionRunOptions) =>
-    run.idempotencyKey ?? (options.idempotency === Idempotency.key ? idempotencyKey() : undefined)
-
-  async function runEach(
-    each: Each<T, I>,
-    target: ActionTarget<T>,
-    input: I,
-    run: ActionRunOptions,
-    signal: AbortSignal,
-  ): Promise<BulkResult<T>> {
-    if (target.kind === ActionTargetKind.query)
-      throw new ServiceFailure(serviceError(ServiceErrorKind.validation, `${options.id} runs on listed rows only.`))
-    const key = submitKey(run)
-    const resource = options.resource
-    const rowKey = (row: T, index: number) => (resource ? resource.idKey(resource.idOf(row)) : String(index))
-    const outcomes = await mapLimited(rowsOf(target), each.parallel ?? 4, async (row, index) => {
-      try {
-        const rowKeyed = key === undefined ? undefined : `${key}:${rowKey(row, index)}`
-        await invoke((context) => each.each(row, input, context), run, signal, rowKeyed)
-        return { row }
-      } catch (error) {
-        if (signal.aborted) throw error
-        return { row, error: classified(error, run.errors) }
-      }
-    })
-    const failed = outcomes.filter((outcome): outcome is BulkFailure<T> => outcome.error !== undefined)
-    const succeeded = outcomes.filter((outcome) => outcome.error === undefined).map((outcome) => outcome.row)
-    return { succeeded, failed, ...(key === undefined ? {} : { idempotencyKey: key }) }
-  }
-
   function start(target: ActionTarget<T>, input: I, run: ActionRunOptions): Promise<R> {
     const controller = new AbortController()
     const signal = linked(run.signal, controller)
-    const done = bulk
-      ? // Workaround: `defineBulkAction` makes the action with `R` as `BulkResult<T>`, which `runEach` resolves.
-        runEach(bulk, target, input, run, signal).then((result) => assumeType<R>(result))
-      : invoke((context) => options.run(target, input, context), run, signal, submitKey(run))
+    const done = runner(target, input, run, signal)
     const entry = { controller, done }
     inFlight = entry
     const clear = () => {

@@ -229,7 +229,9 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
         feedback ??
         codeOf(error)?.feedback ??
         options.reasons?.[error.reason]?.feedback ??
-        (operation === Operation.mutation && error.reason !== ErrorReason.aborted ? options.mutations?.error : undefined) ??
+        (operation === Operation.mutation && error.reason !== ErrorReason.aborted
+          ? options.mutations?.error
+          : undefined) ??
         defaultFeedback[error.reason]
       )
     },
