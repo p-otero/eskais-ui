@@ -43,5 +43,5 @@
     "vitest.config.ts",
     "tooling"
   ],
-  "exclude": ["test/fixtures/register-error", "packages/*/dist"]
+  "exclude": ["test/fixtures/register-error", "packages/app-sdk/test/fixtures/register-operations", "packages/*/dist"]
 }

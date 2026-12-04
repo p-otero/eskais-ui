@@ -17,6 +17,7 @@ import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { firstRefusal, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { isValidationFailure, issuePath, validate, type StandardSchema } from "../resource/schema.ts"
+import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 import {
   isMessageRef,
@@ -68,6 +69,11 @@ export type ActionOptions<T, I, R> = {
   confirm?: boolean | ActionConfirmDef
   /** Its reason may be a message, worded in the `DataLayer`'s locale. */
   can?: (row?: T) => boolean | Refusal | TextRefusal
+  /**
+   * The operation it needs from `definePermissions` (`Op.approve`): the session is asked for it instead of the
+   * action's id. Typed by the registered permissions' operations.
+   */
+  requires?: RegisteredOperation
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
   optimistic?: (row: T, input: I) => T
   undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
@@ -319,11 +325,12 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
             ? [toAllowed(refusalIn(options.can?.(), locale), notAllowed)]
             : rows.map((row) => toAllowed(refusalIn(options.can?.(row), locale), notAllowed))
         const resource = options.resource?.key
+        const asked = options.requires ?? options.id
         const fromSession =
           rows.length === 0
-            ? [toAllowed(session?.can(options.id, resource === undefined ? undefined : { resource }), notAllowed)]
+            ? [toAllowed(session?.can(asked, resource === undefined ? undefined : { resource }), notAllowed)]
             : rows.map((row) =>
-                toAllowed(session?.can(options.id, resource === undefined ? undefined : { resource, row }), notAllowed),
+                toAllowed(session?.can(asked, resource === undefined ? undefined : { resource, row }), notAllowed),
               )
         return firstRefusal(...own, ...fromSession)
       },

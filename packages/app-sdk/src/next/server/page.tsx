@@ -7,7 +7,7 @@ import { isFunction, isString } from "../../core/guards.ts"
 import { dataLabelsEn, type DataLabels } from "../../core/data-labels.ts"
 import { dataLabelsOf } from "../../i18n/labels.ts"
 import type { Locale } from "../../i18n/locale.ts"
-import type { Nav } from "../../navigation/nav.ts"
+import { screenUse, type Nav } from "../../navigation/nav.ts"
 import type { AnyResource } from "../../resource/resource.ts"
 import type { Session } from "../../session/session.ts"
 import type { ViewOptions } from "../../view/view.ts"
@@ -96,6 +96,9 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
     if (!screen || "home" in screen) notFound()
     const session = await options.session?.()
     const client = clientOf()
+    // Security: a screen the session may not open renders without its data; the browser's route guard says why.
+    if (screen.resource.check(screenUse(screen.screen), undefined, session) !== true)
+      return { screen, client, row: undefined }
     const result = await prefetchScreen(client, screen, {
       session,
       services: options.services,

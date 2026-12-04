@@ -12,6 +12,14 @@ export function resourcePageKey<F>(resource: { queryKey: readonly unknown[] }, q
   return [...resource.queryKey, "page", filter, query.sort, query.position, query.size]
 }
 
+/** The key a `PageSource` page is cached under, as `server-data`'s `pageKey` writes it. */
+export function sourcePageKey(
+  source: { key: readonly unknown[] },
+  request: { filter: unknown; sort: unknown; position: unknown; size: number },
+): QueryKey {
+  return [...source.key, "page", request.filter, request.sort, request.position, request.size]
+}
+
 export function resourceDetailKey(resource: { queryKey: readonly unknown[] }, id: string): QueryKey {
   return [...resource.queryKey, "detail", id]
 }

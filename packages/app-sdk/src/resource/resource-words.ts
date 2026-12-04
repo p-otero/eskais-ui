@@ -127,6 +127,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ...(column.mobile === undefined ? {} : { mobile: column.mobile }),
           ...(enumOptions ? { options: enumOptions } : {}),
           ...(field === undefined ? {} : { field }),
+          ...(column.requires === undefined ? {} : { requires: column.requires }),
         }
       })
     }
@@ -195,8 +196,12 @@ export function resourceWords<T, Id, F, Key extends string>({
                 : [],
             ),
           )
+      const required = (field: FieldDef<T>, resolved: ResolvedField<T>): ResolvedField<T> =>
+        field.requires === undefined ? resolved : { ...resolved, requires: field.requires }
       const flat = declared.flatMap((entry) =>
-        isGroup(entry) ? entry.fields.map((field) => resolveField(field, entry)) : [resolveField(entry)],
+        isGroup(entry)
+          ? entry.fields.map((field) => required(field, resolveField(field, entry)))
+          : [required(entry, resolveField(entry))],
       )
       const only = new Map<string, FormStage | undefined>(
         declared.flatMap((entry) => (isGroup(entry) ? entry.fields : [entry])).map((field) => [field.key, field.only]),

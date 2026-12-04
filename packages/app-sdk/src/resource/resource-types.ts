@@ -10,6 +10,7 @@ import type {
   Idempotency,
   JsonType,
   MobileSlot,
+  NewRows,
   ResourceAction,
   ResourceScreen,
 } from "../core/constants.ts"
@@ -18,6 +19,7 @@ import type { Allowed, Refusal } from "../core/refusal.ts"
 import type { Introspect, SchemaProperty, StandardSchema } from "./schema.ts"
 import type { Locale, Text, TextRefusal } from "../i18n/locale.ts"
 import type { RelationContext, RelationRows, Relations } from "./relations.ts"
+import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
@@ -65,6 +67,8 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   align?: Align
   /** Where the value goes in `ResourceList` and narrow screens; `false` leaves it out. */
   mobile?: MobileSlot | false
+  /** The operation the session needs on the resource to see it (`Op.audit`); without it the column isn't there. */
+  requires?: RegisteredOperation
 }
 
 export type FieldDef<T> = {
@@ -90,6 +94,8 @@ export type FieldDef<T> = {
   only?: FormStage
   render?: (field: unknown) => unknown
   colSpan?: 1 | 2
+  /** The operation the session needs on the resource to see it, in forms and the record page. */
+  requires?: RegisteredOperation
 }
 
 /** A `FieldSet`: `group` is its id, and its legend unless `label` or `resources.<key>.groups.<group>` says otherwise. */
@@ -185,6 +191,32 @@ export type ResourceAudit<T> = {
 
 export type ResourceLabels = Partial<Record<string, unknown>>
 
+/** When a resource's lists and records reload on their own, for every screen; a list may change it. */
+export type RefreshPolicy = {
+  /** Reloads stale data when the window gets focus again. Default false. */
+  onFocus?: boolean
+  /** Reloads stale data when the browser is back online. Default true. */
+  onReconnect?: boolean
+  /** Reloads a shown list every so many ms while the page is visible. Default false. */
+  interval?: number | false
+  /** How long data counts as fresh, in ms. By default the resource's `staleTime`, 30 000. */
+  staleTime?: number
+  /**
+   * Rows a background reload finds that the list didn't show: `NewRows.hold` (default) keeps them behind a
+   * "N new rows" banner so the table doesn't move under the person; `NewRows.show` puts them in at once. Rows that
+   * changed in place update either way.
+   */
+  newRows?: NewRows
+}
+
+export type ResolvedRefresh = {
+  readonly onFocus: boolean
+  readonly onReconnect: boolean
+  readonly interval: number | false
+  readonly staleTime: number
+  readonly newRows: NewRows
+}
+
 export type ResourceOptions<T, Id, F, Key extends string = string> = {
   /** Stable: the cache key, the agents' tool names, saved views' URL and the locale's `resources.<key>`. */
   key: Key
@@ -216,6 +248,8 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
    * `idempotencyKey` per submit (`{ create: Idempotency.key, update: Idempotency.idempotent }`).
    */
   idempotency?: Partial<Readonly<Record<ResourceAction, Idempotency>>>
+  /** Reloading on focus, on reconnect and by polling, and what a reload does with new rows. */
+  refresh?: RefreshPolicy
   /** Shows "show deleted" and restore. Default: the service's `capabilities.restore`. */
   softDelete?: boolean
   audit?: ResourceAudit<T>
@@ -273,6 +307,7 @@ export type ResolvedColumn<T> = {
   relation?: ResolvedRelation
   /** What's left of the key past the relation: `name` in `customer.name`. */
   relationPath?: string
+  requires?: string
 }
 
 export type ResolvedField<T> = {
@@ -299,6 +334,7 @@ export type ResolvedField<T> = {
   fields?: readonly ResolvedField<Record<string, unknown>>[]
   group?: string
   groupDescription?: string
+  requires?: string
 }
 
 export type ResolvedFilter = {
@@ -324,6 +360,7 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   readonly schema: StandardSchema<unknown, T> | undefined
   readonly icon: unknown
   readonly staleTime: number
+  readonly refresh: ResolvedRefresh
   readonly exportLimit: number
   readonly shortcuts: ResourceShortcuts
   readonly searchable: boolean
