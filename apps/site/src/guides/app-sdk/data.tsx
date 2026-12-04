@@ -1,5 +1,7 @@
-import { actionButtonCode, concurrencyCode, conflictCode, feedCode, optimisticCode } from "./data-samples"
-import { Code, H2, H3, P, Pre, Ul } from "../../docs/prose"
+import { concurrencyCode, conflictCode, feedCode, optimisticCode } from "./data-samples"
+import { concurrencyExamples, feedExamples, optimisticExamples } from "./examples/data"
+import { Gallery } from "./gallery"
+import { Code, H2, H3, P, Pre } from "../../docs/prose"
 
 export function AppSdkData() {
   return (
@@ -21,6 +23,7 @@ export function AppSdkData() {
         <Code>takeTheirs</Code> and <Code>merge</Code>, refused with why. Outside the form, the same pieces:
       </P>
       <Pre code={conflictCode} />
+      <Gallery id="edit-conflicts-examples" title="Edit conflict examples" examples={concurrencyExamples} />
 
       <H2 id="optimistic">Optimistic updates</H2>
       <P>
@@ -31,25 +34,7 @@ export function AppSdkData() {
         browser&apos;s own change, so <Code>NewRows.hold</Code> shows its rows at once.
       </P>
       <Pre code={optimisticCode} />
-
-      <H2 id="action-button">An action as a button</H2>
-      <P>
-        <Code>ResourceActionButton</Code> from the <Code>resource-actions</Code> item turns any action into a button,
-        for a record&apos;s side column, a card or a toolbar. It runs on a row, on rows (a bulk action) or on nothing (a
-        global one), and handles the parts every such button needs:
-      </P>
-      <Ul>
-        <li>it shows the run as pending, and a second press waits for the first;</li>
-        <li>
-          it&apos;s off with the reason from <Code>can</Code> and the session in its tooltip, also when it confirms or
-          takes input;
-        </li>
-        <li>
-          it confirms first (a destructive action carries <Code>data-agent-confirm</Code>) or asks for its input;
-        </li>
-        <li>it toasts the outcome with Undo, and words a failure by its reason.</li>
-      </Ul>
-      <Pre code={actionButtonCode} />
+      <Gallery id="optimistic-examples" title="Optimistic update examples" examples={optimisticExamples} />
 
       <H2 id="feeds">Feeds and endless lists</H2>
       <P>
@@ -63,6 +48,7 @@ export function AppSdkData() {
         changes, <Code>DataLayer</Code> also drops every App SDK read before the browser paints.
       </P>
       <Pre code={feedCode} />
+      <Gallery id="feeds-examples" title="Feed examples" examples={feedExamples} />
     </>
   )
 }

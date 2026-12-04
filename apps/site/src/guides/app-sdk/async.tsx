@@ -1,5 +1,11 @@
+import { lazy } from "react"
+
 import { cooldownCode, jobCode, leaseCode, liveCode, pollCode } from "./async-samples"
-import { Code, H2, H3, P, Pre, Ul } from "../../docs/prose"
+import { cooldownExamples, jobExamples, leaseExamples, liveExamples, nowExamples, pollExamples } from "./examples/async"
+import { Gallery, LivePreview } from "./gallery"
+import { Code, H2, P, Pre, Ul } from "../../docs/prose"
+
+const JobsDemo = lazy(() => import("../../examples/nav-jobs"))
 
 export function AppSdkAsync() {
   return (
@@ -11,7 +17,7 @@ export function AppSdkAsync() {
         <Code>DataLayer</Code>&apos;s error policy, worded from the catalog&apos;s <Code>work</Code> messages, and safe
         under StrictMode and server rendering.
       </P>
-      <H3 id="background-poll">Polling until it&apos;s done</H3>
+      <H2 id="background-poll">Polling until it&apos;s done</H2>
       <P>
         <Code>usePollUntil</Code> reads until <Code>isDone</Code> says the result is final. Waits grow by{" "}
         <Code>backoff</Code>, reading pauses while the tab is hidden, transient failures retry, and <Code>timeout</Code>{" "}
@@ -19,14 +25,16 @@ export function AppSdkAsync() {
         <Code>error</Code> and <Code>attempts</Code>, and <Code>cancel</Code> stops it.
       </P>
       <Pre code={pollCode} />
-      <H3 id="background-lease">Holding a lock</H3>
+      <Gallery id="background-poll-examples" title="Polling examples" examples={pollExamples} />
+      <H2 id="background-lease">Holding a lock</H2>
       <P>
         <Code>useLease</Code> takes a server lock once, renews it with heartbeats that back off on a transient failure,
         and gives it back on unmount, <Code>pagehide</Code>, a new <Code>key</Code> or a sign-out. StrictMode&apos;s
         second mount keeps the same lock instead of ending and taking it again. Losing it is a status, with its reason.
       </P>
       <Pre code={leaseCode} />
-      <H3 id="background-cooldown">Clocks and cooldowns</H3>
+      <Gallery id="background-lease-examples" title="Lock examples" examples={leaseExamples} />
+      <H2 id="background-cooldown">Clocks and cooldowns</H2>
       <P>
         <Code>useNow</Code> shares one timer per granularity across the page, so a table of 200 countdowns runs one
         interval, and it&apos;s <Code>undefined</Code> on the server so hydration agrees. <Code>useCooldown</Code>{" "}
@@ -35,7 +43,9 @@ export function AppSdkAsync() {
         <Code>retryAt</Code>.
       </P>
       <Pre code={cooldownCode} />
-      <H3 id="background-live">Live data</H3>
+      <Gallery id="background-now-examples" title="Clock examples" examples={nowExamples} />
+      <Gallery id="background-cooldown-examples" title="Cooldown examples" examples={cooldownExamples} />
+      <H2 id="background-live">Live data</H2>
       <P>
         <Code>defineLive</Code> takes a push source (Firestore&apos;s <Code>onSnapshot</Code>, an{" "}
         <Code>EventSource</Code>, a WebSocket) and writes its changes into the resource&apos;s cache;{" "}
@@ -53,7 +63,8 @@ export function AppSdkAsync() {
         </li>
       </Ul>
       <Pre code={liveCode} />
-      <H3 id="background-jobs">Server jobs</H3>
+      <Gallery id="background-live-examples" title="Live data examples" examples={liveExamples} />
+      <H2 id="background-jobs">Server jobs</H2>
       <P>
         <Code>defineJob</Code> describes a long job: <Code>start</Code> gives its id, <Code>status</Code> is polled for
         progress, <Code>cancel</Code> stops it and <Code>result</Code> reads what it made. The running ids stay in the
@@ -62,6 +73,10 @@ export function AppSdkAsync() {
         with a toast when one ends.
       </P>
       <Pre code={jobCode} />
+      <LivePreview label="Background jobs preview">
+        <JobsDemo />
+      </LivePreview>
+      <Gallery id="background-jobs-examples" title="Job examples" examples={jobExamples} />
     </>
   )
 }

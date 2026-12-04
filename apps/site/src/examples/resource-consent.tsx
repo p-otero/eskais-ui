@@ -7,7 +7,12 @@ import { ConsentField } from "@/components/ui/resource-consent"
 
 import { Backoffice } from "./app-sdk-backoffice"
 
-const terms = defineConsent({ document: "terms", version: "2026-11", href: "#terms", title: "terms of service" })
+const terms = defineConsent({
+  document: "terms",
+  version: "2026-11",
+  href: "/docs/app-sdk-forms/#consent",
+  title: "terms of service",
+})
 
 const schema = withConsents(z.object({ email: z.email() }), [terms])
 

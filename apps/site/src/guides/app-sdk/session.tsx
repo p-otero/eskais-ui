@@ -1,13 +1,12 @@
-import {
-  formatCode,
-  idleTimeout,
-  sessionEnd,
-  settingsCode,
-  settingsNext,
-  shortcutsCode,
-  urlStateCode,
-} from "./session-samples"
+import { lazy } from "react"
+
+import { idleTimeout, sessionEnd, settingsCode, settingsNext, urlStateCode } from "./session-samples"
+import { idleExamples, settingsExamples, urlStateExamples } from "./examples/session"
+import { Gallery, LivePreview } from "./gallery"
 import { Code, H2, H3, P, Pre, Ul } from "../../docs/prose"
+
+const IdleDemo = lazy(() => import("../../examples/nav-idle-timeout"))
+const SettingsDemo = lazy(() => import("../../examples/nav-settings"))
 
 export function AppSdkSession() {
   return (
@@ -42,6 +41,10 @@ export function AppSdkSession() {
         <Code>SessionEndReason.idle</Code>; call it yourself before any other sign-out.
       </P>
       <Pre code={sessionEnd} />
+      <LivePreview label="Idle timeout preview">
+        <IdleDemo />
+      </LivePreview>
+      <Gallery id="idle-timeout-examples" title="Idle timeout examples" examples={idleExamples} />
 
       <H2 id="settings">Settings</H2>
       <P>
@@ -60,16 +63,10 @@ export function AppSdkSession() {
         the chosen density, never the default and then a jump.
       </P>
       <Pre code={settingsNext} />
-
-      <H2 id="shortcuts">Keyboard shortcuts</H2>
-      <P>
-        One manifest drives the keys, <Code>ShortcutsDialog</Code> and the palette. <Code>nav.shortcuts()</Code> puts
-        each page&apos;s <Code>shortcut</Code> (grouped as the catalog&apos;s <Code>goTo</Code>) before the app&apos;s
-        own. Plain keys never fire while someone types in a field, <Code>mod</Code> is ⌘ on Apple&apos;s platforms and
-        Ctrl elsewhere, and a sequence&apos;s second key has 1.2 seconds. A shortcut whose <Code>when</Code> refuses
-        lets the key through, leaves the palette, and <Code>run(id)</Code> returns why.
-      </P>
-      <Pre code={shortcutsCode} />
+      <LivePreview label="Settings preview">
+        <SettingsDemo />
+      </LivePreview>
+      <Gallery id="settings-examples" title="Settings examples" examples={settingsExamples} />
 
       <H2 id="url-state">State in the URL</H2>
       <P>
@@ -79,18 +76,7 @@ export function AppSdkSession() {
         entry unless <Code>push</Code>. On Next.js the server reads the same params from <Code>searchParams</Code>.
       </P>
       <Pre code={urlStateCode} />
-
-      <H2 id="formatting">Formatting</H2>
-      <P>
-        <Code>useFormat()</Code> and <Code>format(locale)</Code> format dates, times, relative times, numbers,
-        currencies, percents, file sizes and lists with <Code>Intl</Code>, in the language and time zone of the{" "}
-        <Code>Locale</Code> (<Code>defineLocale(code, {"{ timeZone }"})</Code>, <Code>fromNextIntl</Code>) or the{" "}
-        <Code>DataLayer</Code>&apos;s <Code>timeZone</Code>; <Code>UTC</Code> without one, never the runtime&apos;s, so
-        the server and the browser print the same text. A relative time depends on when it renders: until the page has
-        hydrated <Code>useFormat</Code> prints the date, then the words. Messages&apos; <Code>{"{d, date}"}</Code> use
-        the same zone.
-      </P>
-      <Pre code={formatCode} />
+      <Gallery id="url-state-examples" title="URL state examples" examples={urlStateExamples} />
     </>
   )
 }

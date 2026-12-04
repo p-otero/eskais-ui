@@ -1,0 +1,220 @@
+{
+  "breadcrumb": "Where you are in the shop",
+  "resources": {
+    "countries": {
+      "one": "Country",
+      "other": "Countries",
+      "fields": { "code": "Code", "name": "Name" }
+    },
+    "customers": {
+      "one": "Customer",
+      "other": "Customers",
+      "fields": {
+        "name": "Name",
+        "email": "Email",
+        "countryId": "Country",
+        "country": { "name": "Country" },
+        "taxId": "Tax id",
+        "status": "Status",
+        "createdAt": "Joined",
+        "updatedAt": "Updated"
+      },
+      "values": { "status": { "active": "Active", "blocked": "Blocked" } },
+      "actions": { "block": "Block", "issueInvoice": "Issue invoice" }
+    },
+    "orders": {
+      "one": "Order",
+      "other": "Orders",
+      "fields": {
+        "number": "Number",
+        "customerId": "Customer",
+        "customer": { "country": { "name": "Country" } },
+        "total": "Total",
+        "status": "Status",
+        "placedAt": "Placed",
+        "updatedAt": "Updated"
+      },
+      "values": {
+        "status": {
+          "pending": "Pending",
+          "paid": "Paid",
+          "shipped": "Shipped",
+          "cancelled": "Cancelled"
+        }
+      },
+      "actions": {
+        "markPaid": "Mark as paid",
+        "approve": "Approve",
+        "cancel": "Cancel order",
+        "export": "Export"
+      }
+    },
+    "products": {
+      "one": "Product",
+      "other": "Products",
+      "fields": {
+        "sku": "SKU",
+        "name": "Product",
+        "price": "Price",
+        "stock": "In stock",
+        "image": "Photo",
+        "updatedAt": "Updated"
+      }
+    }
+  },
+  "flows": {
+    "newCustomer": {
+      "steps": { "details": "Details", "billing": "Billing", "terms": "Terms" },
+      "descriptions": {
+        "details": "Who the customer is and how to reach them.",
+        "billing": "Where they are, and their tax id if they want invoices.",
+        "terms": "What they agree to."
+      }
+    }
+  },
+  "consents": { "terms": "terms of service" },
+  "settings": {
+    "preferences": {
+      "title": "Preferences",
+      "fields": {
+        "density": "Density",
+        "pageSize": "Orders on the dashboard",
+        "idleMinutes": "Sign out after",
+        "notificationEmail": "Notification email"
+      },
+      "descriptions": {
+        "idleMinutes": "Minutes without activity before the warning, short for the demo.",
+        "notificationEmail": "Where alerts about new orders go. Leave it empty for none."
+      },
+      "values": {
+        "density": { "default": "Comfortable", "compact": "Compact" },
+        "idleMinutes": { "1": "1 minute", "2": "2 minutes", "5": "5 minutes" }
+      }
+    }
+  },
+  "demo": {
+    "brand": "Oak & Iron",
+    "address": "Address",
+    "permissions": {
+      "readOnly": "Your role can only look.",
+      "adminOnly": "Administrators only.",
+      "overLimit": "Orders over €{limit, number} need an administrator."
+    },
+    "customers": {
+      "blockFirst": "Block them before deleting them.",
+      "alreadyBlocked": "Already blocked.",
+      "blockTitle": "Block the customer?",
+      "blockDescription": "They can't place orders until someone unblocks them.",
+      "blocked": "{count, plural, one {Customer blocked} other {# customers blocked}}",
+      "emailTaken": "A customer with this email already exists.",
+      "taxIdMissing": "Add the customer's tax id to invoice them.",
+      "invoiceIssued": "Invoice issued"
+    },
+    "orders": {
+      "onlyPending": "Only pending orders can be cancelled.",
+      "cancelTitle": "Cancel the order?",
+      "cancelDescription": "The customer gets an email saying so.",
+      "cancelled": "{count, plural, one {Order cancelled} other {# orders cancelled}}",
+      "approveTitle": "Approve the order?",
+      "approveDescription": "Marks the order as paid, ready to ship.",
+      "onlyPendingApproval": "Only pending orders can be approved.",
+      "approved": "{count, plural, one {Order approved} other {# orders approved}}",
+      "onlyPendingPayment": "Only pending orders can be marked as paid.",
+      "markedPaid": "{count, plural, one {Order marked as paid} other {# orders marked as paid}}",
+      "exportJob": "Export orders",
+      "exportStarted": "Export started. Follow it in Background jobs.",
+      "remind": "Send payment reminder",
+      "onlyPendingReminder": "Only pending orders have a payment to remind."
+    },
+    "order": {
+      "handling": "You're handling this order",
+      "taken": "Someone else is handling this order",
+      "claiming": "Claiming the order…",
+      "claim": "Try again",
+      "sending": "Sending the reminder…",
+      "delivered": "Reminder delivered"
+    },
+    "orderEdit": {
+      "hint": "Change something, then let a colleague save the same order first: your save finds their version.",
+      "colleague": "A colleague saves it",
+      "colleagueSaved": "A colleague saved this order. Save yours to settle the conflict."
+    },
+    "products": {
+      "photoTooSmall": "The photo is too small to print in the catalogue."
+    },
+    "newCustomer": {
+      "title": "New customer",
+      "created": "The customer is in.",
+      "toList": "Back to customers",
+      "chooseCountry": "Choose a country",
+      "taxIdHint": "Needed to invoice them; you can add it later."
+    },
+    "nav": {
+      "operations": "Operations",
+      "reference": "Reference data",
+      "system": "System",
+      "dashboard": "Dashboard"
+    },
+    "shortcuts": {
+      "orders": "Orders",
+      "newOrder": "New order",
+      "pending": "Pending orders on the dashboard",
+      "checkout": "A customer checks out"
+    },
+    "scopes": {
+      "all": "All",
+      "pending": "Pending",
+      "paid": "Paid",
+      "blocked": "Blocked"
+    },
+    "presets": { "bigOrders": "Biggest first" },
+    "dashboard": {
+      "title": "Dashboard",
+      "description": "The shop at a glance. The status and the period live in the address.",
+      "status": "Status",
+      "all": "All statuses",
+      "period": "Period",
+      "periods": { "day": "Today", "week": "This week", "month": "This month" },
+      "summary": "Summary",
+      "orders": "Orders",
+      "revenue": "Revenue",
+      "pending": "Waiting for payment",
+      "latest": "Latest orders"
+    },
+    "shell": {
+      "sidebar": "Shop",
+      "mobileNav": "Shop sections",
+      "openSearch": "Search",
+      "palette": "Shop commands",
+      "search": "Find a page or command",
+      "empty": "No results",
+      "more": "More",
+      "skipToContent": "Skip to the shop's content",
+      "openNavigation": "Open the shop's navigation",
+      "closeNavigation": "Close the shop's navigation",
+      "collapseSidebar": "Collapse the shop's sidebar",
+      "expandSidebar": "Expand the shop's sidebar"
+    },
+    "toolbar": {
+      "role": "Signed in as",
+      "language": "Language",
+      "checkout": "Place an order"
+    },
+    "roles": {
+      "admin": "Administrator",
+      "manager": "Manager",
+      "clerk": "Clerk",
+      "viewer": "Viewer"
+    },
+    "live": {
+      "on": "Live",
+      "connecting": "Connecting…",
+      "reconnecting": "Reconnecting…"
+    },
+    "signedOut": {
+      "title": "Signed out",
+      "description": "You were signed out after a while without activity. Your unsaved edits were kept.",
+      "signIn": "Sign in again"
+    }
+  }
+}

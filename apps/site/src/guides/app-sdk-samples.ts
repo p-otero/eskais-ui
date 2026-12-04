@@ -276,30 +276,29 @@ export const locale = defineLocale.strict("es", {
 
 export const thirdPartyResource = `import { defineResource, readOnlyService, PagePositionKind } from "@eskais/app-sdk"
 
-// A payment provider's payments as a resource: list and read, no writes. New, Edit and Delete don't
+// A carrier's shipments as a resource: list and read, no writes. New, Edit and Delete don't
 // show, and an agent's create fails with "create isn't available: this resource is read-only."
-export const payments = defineResource<Payment>()({
-  key: "payments",
+export const shipments = defineResource<Shipment>()({
+  key: "shipments",
   service: readOnlyService({
     capabilities: { position: PagePositionKind.cursor },
     async list(query, { signal }) {
-      const page = await paymentsApi.list({ limit: query.size, after: cursorOf(query) }, { signal })
+      const page = await carrierApi.shipments({ limit: query.size, after: cursorOf(query) }, { signal })
       return { items: page.items, hasMore: page.hasMore, nextCursor: page.items.at(-1)?.id ?? null }
     },
-    get: (id, { signal }) => paymentsApi.get(id, { signal }),
+    get: (id, { signal }) => carrierApi.shipment(id, { signal }),
   }),
-  title: (payment) => payment.description ?? payment.id,
+  title: (shipment) => shipment.trackingNumber,
 })`
 
-export const thirdPartyAction = `export const refund = defineAction<Order>({
-  id: "orders.refund",
+export const thirdPartyAction = `export const createLabel = defineAction<Order>({
+  id: "orders.createLabel",
   resource: orders,
-  confirm: { tone: Tone.destructive },
-  can: (order) => (order?.paymentId ? true : { allowed: false, reason: msg("orders.notPaid") }),
+  can: (order) => (order?.status === OrderStatus.paid ? true : { allowed: false, reason: msg("orders.notPaid") }),
   run: async (target, _input, { signal }) => {
-    for (const order of rowsOf(target)) await paymentsApi.refund(order.paymentId, { signal })
+    for (const order of rowsOf(target)) await carrierApi.createLabel(order.id, order.shipping, { signal })
   },
-  invalidates: () => [payments], // the order refreshes, and the payments list with it
+  invalidates: () => [shipments], // the order refreshes, and the shipments list with it
 })`
 
 export const thirdPartyTab = `export const customers = defineResource<Customer>()({

@@ -83,6 +83,8 @@ export function App() {
 }
 ```
 
+The [demo app](https://ui.eskais.com/docs/app-sdk-demo/) is a whole back office built this way, and the [guides](https://ui.eskais.com/docs/app-sdk/) cover each define with examples, Next.js included.
+
 ## License
 
 MIT

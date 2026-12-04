@@ -5,7 +5,7 @@ import { useIdleHold } from "@eskais/app-sdk/react"
 // signs every tab out. onIdle runs after the onSessionEnd listeners (drafts flushing) settle.
 <NavIdleTimeout after={15 * 60_000} warnFor={60_000} onIdle={() => authClient.signOut()} />
 
-// Nothing times out while an upload, an export or a payment is under way
+// Nothing times out while an upload, an export or an import is under way
 function UploadButton({ file }: { file: File }) {
   const [uploading, setUploading] = useState(false)
   useIdleHold("upload", uploading)

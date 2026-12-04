@@ -1,0 +1,228 @@
+{
+  "breadcrumb": "Dónde estás en la tienda",
+  "resources": {
+    "countries": {
+      "one": "País",
+      "other": "Países",
+      "gender": "m",
+      "fields": { "code": "Código", "name": "Nombre" }
+    },
+    "customers": {
+      "one": "Cliente",
+      "other": "Clientes",
+      "gender": "m",
+      "fields": {
+        "name": "Nombre",
+        "email": "Email",
+        "countryId": "País",
+        "country": { "name": "País" },
+        "taxId": "NIF",
+        "status": "Estado",
+        "createdAt": "Alta",
+        "updatedAt": "Modificado"
+      },
+      "values": { "status": { "active": "Activo", "blocked": "Bloqueado" } },
+      "actions": { "block": "Bloquear", "issueInvoice": "Emitir factura" }
+    },
+    "orders": {
+      "one": "Pedido",
+      "other": "Pedidos",
+      "gender": "m",
+      "fields": {
+        "number": "Número",
+        "customerId": "Cliente",
+        "customer": { "country": { "name": "País" } },
+        "total": "Total",
+        "status": "Estado",
+        "placedAt": "Fecha",
+        "updatedAt": "Modificado"
+      },
+      "values": {
+        "status": {
+          "pending": "Pendiente",
+          "paid": "Pagado",
+          "shipped": "Enviado",
+          "cancelled": "Cancelado"
+        }
+      },
+      "actions": {
+        "markPaid": "Marcar como pagado",
+        "approve": "Aprobar",
+        "cancel": "Cancelar pedido",
+        "export": "Exportar"
+      }
+    },
+    "products": {
+      "one": "Producto",
+      "other": "Productos",
+      "gender": "m",
+      "fields": {
+        "sku": "Referencia",
+        "name": "Producto",
+        "price": "Precio",
+        "stock": "Existencias",
+        "image": "Foto",
+        "updatedAt": "Modificado"
+      }
+    }
+  },
+  "flows": {
+    "newCustomer": {
+      "steps": {
+        "details": "Datos",
+        "billing": "Facturación",
+        "terms": "Condiciones"
+      },
+      "descriptions": {
+        "details": "Quién es el cliente y cómo contactarle.",
+        "billing": "Dónde está, y su NIF si quiere facturas.",
+        "terms": "Lo que acepta."
+      }
+    }
+  },
+  "consents": { "terms": "las condiciones del servicio" },
+  "settings": {
+    "preferences": {
+      "title": "Preferencias",
+      "fields": {
+        "density": "Densidad",
+        "pageSize": "Pedidos en el panel",
+        "idleMinutes": "Cerrar la sesión tras",
+        "notificationEmail": "Correo de avisos"
+      },
+      "descriptions": {
+        "idleMinutes": "Minutos sin actividad antes del aviso, cortos para la demo.",
+        "notificationEmail": "Adónde van los avisos de pedidos nuevos. Déjalo vacío para no recibirlos."
+      },
+      "values": {
+        "density": { "default": "Cómoda", "compact": "Compacta" },
+        "idleMinutes": { "1": "1 minuto", "2": "2 minutos", "5": "5 minutos" }
+      }
+    }
+  },
+  "demo": {
+    "brand": "Roble y Hierro",
+    "address": "Dirección",
+    "permissions": {
+      "readOnly": "Tu rol solo puede consultar.",
+      "adminOnly": "Solo para administración.",
+      "overLimit": "Los pedidos de más de {limit, number} € necesitan a administración."
+    },
+    "customers": {
+      "blockFirst": "Bloquéalo antes de borrarlo.",
+      "alreadyBlocked": "Ya está bloqueado.",
+      "blockTitle": "¿Bloquear al cliente?",
+      "blockDescription": "No podrá hacer pedidos hasta que alguien lo desbloquee.",
+      "blocked": "{count, plural, one {Cliente bloqueado} other {# clientes bloqueados}}",
+      "emailTaken": "Ya hay un cliente con este email.",
+      "taxIdMissing": "Añade el NIF del cliente para facturarle.",
+      "invoiceIssued": "Factura emitida"
+    },
+    "orders": {
+      "onlyPending": "Solo se pueden cancelar los pedidos pendientes.",
+      "cancelTitle": "¿Cancelar el pedido?",
+      "cancelDescription": "El cliente recibe un email que se lo dice.",
+      "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}",
+      "approveTitle": "¿Aprobar el pedido?",
+      "approveDescription": "Lo marca como pagado, listo para enviar.",
+      "onlyPendingApproval": "Solo se pueden aprobar los pedidos pendientes.",
+      "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}",
+      "onlyPendingPayment": "Solo se pueden marcar como pagados los pedidos pendientes.",
+      "markedPaid": "{count, plural, one {Pedido marcado como pagado} other {# pedidos marcados como pagados}}",
+      "exportJob": "Exportar pedidos",
+      "exportStarted": "Exportación iniciada. Síguela en Tareas en segundo plano.",
+      "remind": "Recordar el pago",
+      "onlyPendingReminder": "Solo los pedidos pendientes tienen un pago que recordar."
+    },
+    "order": {
+      "handling": "Estás gestionando este pedido",
+      "taken": "Otra persona está gestionando este pedido",
+      "claiming": "Reservando el pedido…",
+      "claim": "Volver a intentarlo",
+      "sending": "Enviando el recordatorio…",
+      "delivered": "Recordatorio entregado"
+    },
+    "orderEdit": {
+      "hint": "Cambia algo y deja que un compañero guarde antes el mismo pedido: al guardar, encontrarás su versión.",
+      "colleague": "Un compañero lo guarda",
+      "colleagueSaved": "Un compañero ha guardado este pedido. Guarda el tuyo para resolver el conflicto."
+    },
+    "products": {
+      "photoTooSmall": "La foto es demasiado pequeña para imprimirla en el catálogo."
+    },
+    "newCustomer": {
+      "title": "Nuevo cliente",
+      "created": "El cliente ya está dado de alta.",
+      "toList": "Volver a clientes",
+      "chooseCountry": "Elige un país",
+      "taxIdHint": "Hace falta para facturarle; puedes añadirlo después."
+    },
+    "nav": {
+      "operations": "Operaciones",
+      "reference": "Datos de referencia",
+      "system": "Sistema",
+      "dashboard": "Panel"
+    },
+    "shortcuts": {
+      "orders": "Pedidos",
+      "newOrder": "Nuevo pedido",
+      "pending": "Pedidos pendientes en el panel",
+      "checkout": "Un cliente hace un pedido"
+    },
+    "scopes": {
+      "all": "Todos",
+      "pending": "Pendientes",
+      "paid": "Pagados",
+      "blocked": "Bloqueados"
+    },
+    "presets": { "bigOrders": "Los más grandes primero" },
+    "dashboard": {
+      "title": "Panel",
+      "description": "La tienda de un vistazo. El estado y el periodo viven en la dirección.",
+      "status": "Estado",
+      "all": "Todos los estados",
+      "period": "Periodo",
+      "periods": { "day": "Hoy", "week": "Esta semana", "month": "Este mes" },
+      "summary": "Resumen",
+      "orders": "Pedidos",
+      "revenue": "Ingresos",
+      "pending": "Pendientes de pago",
+      "latest": "Últimos pedidos"
+    },
+    "shell": {
+      "sidebar": "Tienda",
+      "mobileNav": "Secciones de la tienda",
+      "openSearch": "Buscar",
+      "palette": "Comandos de la tienda",
+      "search": "Busca una página o un comando",
+      "empty": "Sin resultados",
+      "more": "Más",
+      "skipToContent": "Ir al contenido de la tienda",
+      "openNavigation": "Abrir la navegación de la tienda",
+      "closeNavigation": "Cerrar la navegación de la tienda",
+      "collapseSidebar": "Plegar la barra lateral de la tienda",
+      "expandSidebar": "Desplegar la barra lateral de la tienda"
+    },
+    "toolbar": {
+      "role": "Sesión como",
+      "language": "Idioma",
+      "checkout": "Hacer un pedido"
+    },
+    "roles": {
+      "admin": "Administración",
+      "manager": "Responsable",
+      "clerk": "Gestor",
+      "viewer": "Consulta"
+    },
+    "live": {
+      "on": "En directo",
+      "connecting": "Conectando…",
+      "reconnecting": "Reconectando…"
+    },
+    "signedOut": {
+      "title": "Sesión cerrada",
+      "description": "Se ha cerrado tu sesión tras un rato sin actividad. Tus cambios sin guardar se han conservado.",
+      "signIn": "Volver a entrar"
+    }
+  }
+}
