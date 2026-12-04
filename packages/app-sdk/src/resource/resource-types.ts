@@ -196,8 +196,6 @@ export type ResourceAudit<T> = {
   updatedBy?: keyof T & string
 }
 
-export type ResourceLabels = Partial<Record<string, unknown>>
-
 /** When a resource's lists and records reload on their own, for every screen; a list may change it. */
 export type RefreshPolicy = {
   /** Reloads stale data when the window gets focus again. Default false. */
@@ -266,12 +264,10 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   /** Shows "show deleted" and restore. Default: the service's `capabilities.restore`. */
   softDelete?: boolean
   audit?: ResourceAudit<T>
-  search?: false | { to?: (row: T) => string }
   /** The most rows a browser export reads. Default 10 000. */
   exportLimit?: number
   /** Keys that go to the list (`navItem` uses it, `"g c"`) and open a new record on its page (`"n"`). */
   shortcuts?: ResourceShortcuts
-  labels?: ResourceLabels
   /** Reads the schema's properties; Zod 4 by default. */
   introspect?: Introspect
   /**

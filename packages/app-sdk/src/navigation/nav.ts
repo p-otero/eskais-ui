@@ -34,7 +34,6 @@ export type NavItem = {
   keywords?: readonly string[]
   mobile?: boolean | { order: number }
   placements?: readonly string[]
-  crumb?: (params: Record<string, string>) => string | Promise<string>
   resource?: AnyResource
 }
 
