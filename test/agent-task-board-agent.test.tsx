@@ -11,8 +11,7 @@ const agent = createAgent({ allow: (step) => !step.confirm || approve })
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 const onPage = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
 
-test("beside the side panel, an agent finds every control by name and can select, switch views, filter and open a thread", async () => {
-  const onOpenThread = vi.fn()
+function renderBesidePanel(onOpenThread = vi.fn()) {
   render(
     <AgentTaskBoard
       tasks={sampleTasks}
@@ -23,7 +22,12 @@ test("beside the side panel, an agent finds every control by name and can select
       onOpenThread={onOpenThread}
     />,
   )
-  await tick()
+  return tick()
+}
+
+test("beside the side panel, an agent finds every control by name and can select, switch views, filter and open a thread", async () => {
+  const onOpenThread = vi.fn()
+  await renderBesidePanel(onOpenThread)
 
   const components = onPage()
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
@@ -58,7 +62,10 @@ test("beside the side panel, an agent finds every control by name and can select
   expect(screen.getByRole("table", { name: "Agent tasks table" })).toBeTruthy()
   expect(within(screen.getByRole("table", { name: "Agent tasks table" })).getAllByRole("row")).toHaveLength(2)
   expect(onOpenThread).toHaveBeenCalledWith(expect.objectContaining({ id: "th-1" }))
+})
 
+test("beside the side panel, an agent sets the view and the profile through their controls and closes the details", async () => {
+  await renderBesidePanel()
   const viaControls = await agent.act({
     steps: [
       { ref: "View", action: "setValue", args: ["board"] },
