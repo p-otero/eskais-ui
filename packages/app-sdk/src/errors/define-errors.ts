@@ -1,3 +1,4 @@
+import { abortedFailure, backoffDelay, sleep, untilAborted } from "../async/wait.ts"
 import { ErrorReason, Feedback, Idempotency, Operation } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isServiceError, reasonOf, ServiceFailure, toServiceError, type ServiceError } from "../core/errors.ts"
@@ -22,10 +23,10 @@ export type CodePolicy = { reason?: ErrorReason; message?: Text; feedback?: Feed
 export type Reauthenticate = (error: AppError) => Promise<boolean> | boolean
 
 export type RetryOptions = {
-  /** Retries after the first try; 2 by default. */
-  attempts?: number
-  /** The wait before retry `attempt` (0 first), in ms; exponential from 300 ms with jitter, at most 5 s, by default. */
-  delay?: (attempt: number, error: AppError) => number
+  /** Retries after the first try. */
+  attempts?: number | undefined
+  /** The wait before retry `attempt` (0 first), in ms. */
+  delay?: ((attempt: number, error: AppError) => number) | undefined
 }
 
 export type ErrorsOptions = {
@@ -35,6 +36,7 @@ export type ErrorsOptions = {
   codes?: Readonly<Record<string, CodePolicy>>
   /** Where a write's outcome shows when its action doesn't say: success as a toast and errors by reason by default. */
   mutations?: { success?: Feedback; error?: Feedback }
+  /** 2 retries by default, each waiting exponentially from 300 ms with jitter, at most 5 s. */
   retry?: RetryOptions
   reauthenticate?: Reauthenticate
 }
@@ -97,39 +99,9 @@ const reauthReasons = new Set<ErrorReason>([ErrorReason.unauthorized, ErrorReaso
 
 const needsReauth = (error: AppError) => reauthReasons.has(error.reason)
 
-function backoff(attempt: number) {
-  const base = Math.min(300 * 2 ** attempt, 5000)
-  return base / 2 + Math.random() * (base / 2)
-}
-
 const neverAborts = new AbortController().signal
 
-function abortFailure(signal: AbortSignal) {
-  return new ServiceFailure(toServiceError(signal.reason ?? new DOMException("Aborted", "AbortError")))
-}
-
-function untilAborted<Value>(promise: Promise<Value>, signal: AbortSignal): Promise<Value> {
-  if (signal === neverAborts) return promise
-  return new Promise<Value>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(abortFailure(signal))
-      return
-    }
-    const stop = () => reject(abortFailure(signal))
-    signal.addEventListener("abort", stop, { once: true })
-    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop))
-  })
-}
-
-function wait(ms: number, signal: AbortSignal) {
-  return untilAborted(
-    new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, ms)
-      signal.addEventListener("abort", () => clearTimeout(timer), { once: true })
-    }),
-    signal,
-  )
-}
+const retryBackoff = (attempt: number) => backoffDelay(attempt, 300, 5000)
 
 /**
  * The app's error policy: how transport errors classify into reasons, how each reason is worded and shown, when calls
@@ -139,7 +111,7 @@ function wait(ms: number, signal: AbortSignal) {
 export function defineErrors(options: ErrorsOptions = {}): Errors {
   const handlers: Reauthenticate[] = []
   const attempts = options.retry?.attempts ?? 2
-  const delay = options.retry?.delay ?? backoff
+  const delay = options.retry?.delay ?? retryBackoff
   let generation = 0
   let reauthenticating: Promise<boolean> | undefined
 
@@ -184,7 +156,7 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
       .finally(() => {
         reauthenticating = undefined
       })
-    return untilAborted(reauthenticating, signal)
+    return signal === neverAborts ? reauthenticating : untilAborted(reauthenticating, signal)
   }
 
   async function run<R>(call: (context: CallContext) => Promise<R>, given: CallOptions): Promise<R> {
@@ -197,18 +169,18 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
       ...(keyed === undefined ? {} : { idempotencyKey: keyed }),
     }
     const attempt = async (tries: number, reauthed: boolean): Promise<R> => {
-      if (signal.aborted) throw abortFailure(signal)
+      if (signal.aborted) throw abortedFailure(signal)
       const startedAt = generation
       try {
         return await call(context)
       } catch (raw) {
-        if (signal.aborted) throw abortFailure(signal)
+        if (signal.aborted) throw abortedFailure(signal)
         const error = classify(raw)
         if (error.reason === ErrorReason.aborted) throw new ServiceFailure(error)
         if (needsReauth(error) && !reauthed) {
           if (await reauthenticate(error, startedAt, signal)) return attempt(tries, true)
         } else if (tries < attempts && retries(error, given.operation, idempotent)) {
-          await wait(delay(tries, error), signal)
+          await sleep(delay(tries, error), signal)
           return attempt(tries + 1, reauthed)
         }
         throw new ServiceFailure(error)
@@ -247,4 +219,10 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
     },
     run,
   }
+}
+
+export function classifyError(raw: unknown, errors: Errors | undefined): AppError {
+  if (errors) return errors.classify(raw)
+  const error = toServiceError(raw)
+  return { ...error, reason: reasonOf(error) }
 }

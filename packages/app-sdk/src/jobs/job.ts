@@ -3,10 +3,9 @@ import { sessionPreferences } from "../preferences/stores.ts"
 import { isAbortFailure } from "../async/wait.ts"
 import { ErrorReason, JobState, Operation } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { reasonOf, toServiceError } from "../core/errors.ts"
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { appError } from "../errors/adapters.ts"
-import type { AppError, Errors } from "../errors/define-errors.ts"
+import { classifyError, type AppError, type Errors } from "../errors/define-errors.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
@@ -107,14 +106,8 @@ function call<Value>(run: JobRunOptions, signal: AbortSignal, read: (context: Ca
     : read({ signal, session: run.session })
 }
 
-function classify(raw: unknown, errors: Errors | undefined): AppError {
-  if (errors) return errors.classify(raw)
-  const error = toServiceError(raw)
-  return { ...error, reason: reasonOf(error) }
-}
-
 function failureOf(status: { error?: unknown; message?: string | undefined }, errors: Errors | undefined): AppError {
-  return classify(status.error ?? appError(ErrorReason.server, status.message ?? "The job failed."), errors)
+  return classifyError(status.error ?? appError(ErrorReason.server, status.message ?? "The job failed."), errors)
 }
 
 /**
@@ -194,7 +187,7 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
       settle(key, id, { state: JobState.done, result, download: status.download })
     } catch (raw) {
       if (isAbortFailure(raw) && signal.aborted) return
-      settle(key, id, { state: JobState.failed, error: classify(raw, run.errors) })
+      settle(key, id, { state: JobState.failed, error: classifyError(raw, run.errors) })
     }
   }
 

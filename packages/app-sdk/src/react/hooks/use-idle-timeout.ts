@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react"
 
+import { subscribeNow } from "../../async/clock.ts"
+import { Granularity } from "../../async/constants.ts"
 import type { Allowed } from "../../core/refusal.ts"
 import { sessionHolds, type SessionHolds } from "../../session/holds.ts"
 import {
@@ -22,22 +24,7 @@ export type IdleTimeoutState = IdleSnapshot & {
   timeout: IdleTimeout
 }
 
-const tickers = new Set<() => void>()
-let interval: ReturnType<typeof setInterval> | undefined
-
-function everySecond(listener: () => void) {
-  tickers.add(listener)
-  interval ??= setInterval(() => {
-    for (const tick of tickers) tick()
-  }, 1000)
-  return () => {
-    tickers.delete(listener)
-    if (tickers.size > 0 || interval === undefined) return
-    clearInterval(interval)
-    interval = undefined
-  }
-}
-
+const everySecond = (listener: () => void) => subscribeNow(Granularity.second, listener)
 const neverTicks = () => () => undefined
 
 function useSecondsLeft(deadline: number | undefined) {

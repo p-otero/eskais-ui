@@ -2,9 +2,8 @@ import { LiveStatus } from "../async/constants.ts"
 import { backoffDelay, onWindow } from "../async/wait.ts"
 import { ErrorReason, type LiveEventType } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { reasonOf, toServiceError } from "../core/errors.ts"
 import { appError } from "../errors/adapters.ts"
-import type { AppError, Errors } from "../errors/define-errors.ts"
+import { classifyError, type AppError, type Errors, type RetryOptions } from "../errors/define-errors.ts"
 import type { Resource } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
 
@@ -40,8 +39,11 @@ export type LiveOptions<T, Id> = {
    * in the browser only, once for every component that uses it.
    */
   subscribe(sink: LiveSink<T, Id>, context: CallContext): (() => void) | void
-  /** The wait before subscribing again after failure `attempt` (0 first); exponential from 1 s to 30 s by default. */
-  retry?: ((attempt: number) => number) | undefined
+  /**
+   * How it subscribes again after a failure: without end by default (`attempts` stops it in `LiveStatus.error` until
+   * the browser is back online), waiting exponentially from 1 s to 30 s with jitter.
+   */
+  retry?: RetryOptions | undefined
   /** How long it may connect before failing with `timeout`, in ms; 20 s by default. */
   timeout?: number | undefined
   /** How long changes gather before the lists they touch reload, in ms; 100 by default. */
@@ -78,12 +80,6 @@ export type Live<T, Id, F> = {
 // oxlint-disable-next-line typescript/no-explicit-any -- a list of live sources mixes row, id and filter types; each applies its own
 export type AnyLive = Live<any, any, any>
 
-function classify(raw: unknown, errors: Errors | undefined): AppError {
-  if (errors) return errors.classify(raw)
-  const error = toServiceError(raw)
-  return { ...error, reason: reasonOf(error) }
-}
-
 /**
  * Pushes a resource's changes into its cache from a source the server drives, so lists and records follow it without
  * polling. Rows on screen update in place; a new row waits behind a held list's "N new rows" like any reload, and
@@ -92,7 +88,7 @@ function classify(raw: unknown, errors: Errors | undefined): AppError {
  */
 export function defineLive<T, Id, F>(resource: Resource<T, Id, F>, options: LiveOptions<T, Id>): Live<T, Id, F> {
   const timeout = options.timeout ?? 20_000
-  const retry = options.retry ?? ((attempt: number) => backoffDelay(attempt))
+  const attempts = options.retry?.attempts ?? Number.POSITIVE_INFINITY
 
   function connect(given: LiveConnectOptions<T, Id>): LiveConnection {
     const listeners = new Set<() => void>()
@@ -125,9 +121,11 @@ export function defineLive<T, Id, F>(resource: Resource<T, Id, F>, options: Live
     function fail(raw: unknown, own: AbortController) {
       if (closed || current?.controller !== own) return
       teardown()
-      write({ status: LiveStatus.error, error: classify(raw, given.errors) })
+      const error = classifyError(raw, given.errors)
+      write({ status: LiveStatus.error, error })
       clearTimeout(retryTimer)
-      retryTimer = setTimeout(subscribeSource, retry(failures))
+      if (failures >= attempts) return
+      retryTimer = setTimeout(subscribeSource, options.retry?.delay?.(failures, error) ?? backoffDelay(failures))
       failures += 1
     }
 

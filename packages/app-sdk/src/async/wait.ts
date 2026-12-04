@@ -76,3 +76,16 @@ export function onWindow<Name extends keyof WindowEventMap>(
   window.addEventListener(name, listener)
   return () => window.removeEventListener(name, listener)
 }
+
+/** Settles as `promise` does, or rejects with an `aborted` `ServiceFailure` as soon as `signal` aborts. */
+export function untilAborted<Value>(promise: Promise<Value>, signal: AbortSignal): Promise<Value> {
+  return new Promise<Value>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(abortedFailure(signal))
+      return
+    }
+    const stop = () => reject(abortedFailure(signal))
+    signal.addEventListener("abort", stop, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop))
+  })
+}

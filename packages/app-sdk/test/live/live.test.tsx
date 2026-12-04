@@ -42,7 +42,7 @@ function fixture() {
     sinks.push(sink)
     return closed
   })
-  const live = defineLive(orders, { subscribe, coalesce: 0, retry: () => 1000, timeout: 5000 })
+  const live = defineLive(orders, { subscribe, coalesce: 0, retry: { delay: () => 1000 }, timeout: 5000 })
   const emit = (events: LiveEvent<Order, number> | LiveEvent<Order, number>[]) => sinks.at(-1)?.emit(events)
   return { service, orders, live, subscribe, closed, sinks, emit }
 }

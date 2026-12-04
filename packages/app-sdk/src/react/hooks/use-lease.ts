@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExtern
 
 import { createLease, type LeaseContext, type LeaseOptions, type LeaseSnapshot } from "../../async/lease.ts"
 import { onWindow } from "../../async/wait.ts"
+import type { AppError } from "../../errors/define-errors.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { useErrorText } from "./use-action.ts"
 
@@ -37,13 +38,14 @@ export function useLease(options: UseLeaseOptions): LeaseState {
   const pendingRelease = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const heldKey = useRef<string | number | undefined>(undefined)
   const [again, setAgain] = useState(0)
-  const { enabled = true, key, every, attempts } = options
-  const backs = options.backoff !== undefined
+  const { enabled = true, key, every } = options
+  const attempts = options.retry?.attempts
+  const delays = options.retry?.delay !== undefined
   const signedOut = session !== undefined && session.user === null
   const start = useEffectEvent((context: LeaseContext) => options.start(context))
   const heartbeat = useEffectEvent((context: LeaseContext) => options.heartbeat(context))
   const end = useEffectEvent((context: LeaseContext & { unloading: boolean }) => options.end(context))
-  const backoff = useEffectEvent((attempt: number) => options.backoff?.(attempt) ?? 0)
+  const delay = useEffectEvent((attempt: number, error: AppError) => options.retry?.delay?.(attempt, error) ?? 0)
 
   useEffect(() => {
     clearTimeout(pendingRelease.current)
@@ -58,8 +60,7 @@ export function useLease(options: UseLeaseOptions): LeaseState {
       heartbeat: (context) => heartbeat(context),
       end: (context) => end(context),
       every,
-      attempts,
-      backoff: backs ? (attempt) => backoff(attempt) : undefined,
+      retry: { attempts, delay: delays ? (attempt, error) => delay(attempt, error) : undefined },
     }
     lease.acquire(calls, { session, errors })
     const restored = onWindow("pageshow", (event) => {
@@ -70,7 +71,7 @@ export function useLease(options: UseLeaseOptions): LeaseState {
       pendingRelease.current = setTimeout(() => lease.release(), 0)
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `again` takes a lost or released lock again
-  }, [lease, enabled, signedOut, key, session, errors, every, attempts, backs, again])
+  }, [lease, enabled, signedOut, key, session, errors, every, attempts, delays, again])
 
   const release = useCallback(() => lease.release(), [lease])
   const acquire = useCallback(() => setAgain((value) => value + 1), [])

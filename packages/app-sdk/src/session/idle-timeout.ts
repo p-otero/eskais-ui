@@ -34,7 +34,7 @@ export type IdleTimeoutOptions = {
 
 export type IdleSnapshot = {
   readonly phase: IdlePhase
-  /** When the session ends, in ms since the epoch, while the warning shows; otherwise undefined. */
+  /** When the session ends, in ms since the epoch and on a whole second, while the warning shows. */
   readonly deadline: number | undefined
   /** What holds the session now. While anything does, it never times out. */
   readonly holds: readonly string[]
@@ -63,6 +63,8 @@ const activityThrottle = 1000
 const defaultWarning = 60_000
 const channelPrefix = "app-sdk-idle"
 const endReasons = valuesOf(SessionEndReason)
+
+const onWholeSecond = (time: number) => Math.ceil(time / 1000) * 1000
 
 function channelName(crossTab: IdleTimeoutOptions["crossTab"]) {
   return isString(crossTab) ? `${channelPrefix}:${crossTab}` : channelPrefix
@@ -136,8 +138,8 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
       wakeAt(at + keepAliveEvery)
       return
     }
-    const warnAt = lastActive + after - warnFor
-    const idleAt = lastActive + after
+    const idleAt = onWholeSecond(lastActive + after)
+    const warnAt = idleAt - warnFor
     if (at >= idleAt) {
       void finish(SessionEndReason.idle, true)
       return

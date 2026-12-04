@@ -130,11 +130,24 @@ describe("useFormat", () => {
     render(<Placed />, { wrapper: wrap() })
     expect(screen.getByText(/ago|yesterday|in /u)).toBeTruthy()
   })
+
+  test("renders a relative time again each minute, on the shared clock", async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 4, 10, 0, 30) })
+    const placed = Date.UTC(2026, 11, 4, 9, 59)
+    function Placed() {
+      const fmt = useFormat()
+      return <p>{fmt.relative(placed)}</p>
+    }
+    render(<Placed />, { wrapper: wrap() })
+    expect(screen.getByText("1 minute ago")).toBeTruthy()
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(screen.getByText("2 minutes ago")).toBeTruthy()
+  })
 })
 
 describe("useIdleTimeout", () => {
   test("counts the warning down once a second and stays on request", async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 4, 10) })
     const holds = createSessionHolds()
     const { result } = renderHook(() => useIdleTimeout({ after: 120_000, warnFor: 60_000, crossTab: false, holds }), {
       wrapper: wrap(),

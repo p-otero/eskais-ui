@@ -9,8 +9,8 @@ import {
   ServiceErrorKind,
 } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { reasonOf, ServiceFailure, serviceError, toServiceError, type ServiceError } from "../core/errors.ts"
-import type { AppError, Errors } from "../errors/define-errors.ts"
+import { ServiceFailure, serviceError, type ServiceError } from "../core/errors.ts"
+import { classifyError, type Errors } from "../errors/define-errors.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
 import { mapLimited, type BulkFailure, type BulkResult } from "./bulk.ts"
 import { capabilitiesAllow, type Capability } from "../capability/capability.ts"
@@ -178,12 +178,6 @@ function textOf<Value extends unknown[]>(
   return message(...args)
 }
 
-function classified(error: unknown, errors: Errors | undefined): AppError {
-  if (errors) return errors.classify(error)
-  const normalized = toServiceError(error)
-  return { ...normalized, reason: reasonOf(normalized) }
-}
-
 type Runner<T, I, R> = (target: ActionTarget<T>, input: I, run: ActionRunOptions, signal: AbortSignal) => Promise<R>
 
 function targetRows<T>(target: ActionTarget<T>): readonly T[] {
@@ -238,7 +232,7 @@ function runEach<T, I>(options: BulkActionOptions<T, I>): Runner<T, I, BulkResul
         return { row }
       } catch (error) {
         if (signal.aborted) throw error
-        return { row, error: classified(error, run.errors) }
+        return { row, error: classifyError(error, run.errors) }
       }
     })
     const failed = outcomes.filter((outcome): outcome is BulkFailure<T> => outcome.error !== undefined)

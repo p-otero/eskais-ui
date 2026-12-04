@@ -1,7 +1,7 @@
 import { ErrorReason, Operation } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { reasonOf, toServiceError } from "../core/errors.ts"
-import type { AppError, Errors } from "../errors/define-errors.ts"
+import { classifyError, type AppError, type Errors, type RetryOptions } from "../errors/define-errors.ts"
+import { onSessionEnd } from "../session/session-end.ts"
 import type { Session } from "../session/session.ts"
 import { epochOf } from "./clock.ts"
 import { LeaseStatus } from "./constants.ts"
@@ -25,10 +25,11 @@ export type LeaseOptions = {
   end(context: LeaseContext & { unloading: boolean }): Promise<void> | void
   /** The time between two heartbeats, in ms; half the time left on the grant, or 30 s, by default. */
   every?: number | undefined
-  /** The wait before heartbeat retry `attempt` (0 first) after a transient failure; exponential from 1 s by default. */
-  backoff?: ((attempt: number) => number) | undefined
-  /** Failed heartbeats in a row that lose it when the grant has no `expiresAt`; 5 by default. */
-  attempts?: number | undefined
+  /**
+   * How a heartbeat that failed on a transient error is tried again: until the grant expires, or `attempts` times (4
+   * by default) when it has no `expiresAt`, waiting exponentially from 1 s with jitter by default.
+   */
+  retry?: RetryOptions | undefined
 }
 
 export type LeaseSnapshot = {
@@ -49,7 +50,10 @@ export type Lease = {
    * it was released or lost.
    */
   acquire(options: LeaseOptions, run?: LeaseRunOptions): void
-  /** Gives it back now (a logout, leaving the screen). A lease that isn't held stays as it is. */
+  /**
+   * Gives it back now (leaving the screen). `endSession` gives back every held lease too, and waits for `end`. A lease
+   * that isn't held stays as it is.
+   */
   release(unloading?: boolean): void
 }
 
@@ -61,12 +65,6 @@ const permanent = new Set<ErrorReason>([
   ErrorReason.unauthorized,
   ErrorReason.sessionExpired,
 ])
-
-function classify(raw: unknown, errors: Errors | undefined): AppError {
-  if (errors) return errors.classify(raw)
-  const error = toServiceError(raw)
-  return { ...error, reason: reasonOf(error) }
-}
 
 const idle: LeaseSnapshot = { status: LeaseStatus.idle, expiresAt: undefined, error: undefined }
 
@@ -84,6 +82,7 @@ export function createLease(): Lease {
   let run: LeaseRunOptions = {}
   let options: LeaseOptions | undefined
   let stopPageHide: (() => void) | undefined
+  let stopSessionEnd: (() => void) | undefined
 
   const calls = (): LeaseOptions => {
     if (!options) throw new TypeError("The lease was never acquired.")
@@ -129,6 +128,8 @@ export function createLease(): Lease {
     controller = undefined
     stopPageHide?.()
     stopPageHide = undefined
+    stopSessionEnd?.()
+    stopSessionEnd = undefined
   }
 
   const lose = (error: AppError) => {
@@ -136,45 +137,47 @@ export function createLease(): Lease {
     write({ status: LeaseStatus.lost, error })
   }
 
-  function beat(signal: AbortSignal, failures: number) {
+  function beat(signal: AbortSignal, failures: number, wait: number) {
     timer = setTimeout(
       () => {
         call((given) => calls().heartbeat(given), signal).then(
           (grant) => {
             if (signal.aborted) return
             granted(grant)
-            beat(signal, 0)
+            beat(signal, 0, nextBeat())
           },
           (raw: unknown) => {
             if (signal.aborted || isAbortFailure(raw)) return
-            const error = classify(raw, run.errors)
+            const error = classifyError(raw, run.errors)
             const expiresAt = snapshot.expiresAt?.getTime()
-            const expired = expiresAt === undefined ? failures + 1 >= (options?.attempts ?? 5) : Date.now() >= expiresAt
+            const expired = expiresAt === undefined ? failures >= (options?.retry?.attempts ?? 4) : Date.now() >= expiresAt
             if (permanent.has(error.reason) || expired) {
               lose(error)
               return
             }
             write({ status: LeaseStatus.renewing, error })
-            beat(signal, failures + 1)
+            beat(signal, failures + 1, options?.retry?.delay?.(failures, error) ?? backoffDelay(failures))
           },
         )
       },
-      failures === 0 ? nextBeat() : (options?.backoff ?? backoffDelay)(failures - 1),
+      wait,
     )
   }
 
-  function release(unloading = false) {
+  function giveBack(unloading: boolean): Promise<void> {
     const held = snapshot.status === LeaseStatus.held || snapshot.status === LeaseStatus.renewing
     const acquiring = snapshot.status === LeaseStatus.acquiring
-    if (!held && !acquiring) return
+    if (!held && !acquiring) return Promise.resolve()
     stop()
     write({ status: LeaseStatus.released })
-    if (!held) return
+    if (!held) return Promise.resolve()
     const ending = new AbortController()
-    void Promise.resolve()
+    return Promise.resolve()
       .then(() => calls().end({ ...context(ending.signal), unloading }))
       .catch(() => undefined)
   }
+
+  const release = (unloading = false) => void giveBack(unloading)
 
   return {
     getSnapshot: () => snapshot,
@@ -194,6 +197,7 @@ export function createLease(): Lease {
       controller = own
       write({ status: LeaseStatus.acquiring, error: undefined, expiresAt: undefined })
       stopPageHide = onWindow("pagehide", () => release(true))
+      stopSessionEnd = onSessionEnd((ending) => ending.waitUntil(giveBack(false)))
       call((asked) => given.start(asked), own.signal).then(
         (grant) => {
           if (own.signal.aborted) {
@@ -203,12 +207,12 @@ export function createLease(): Lease {
             return
           }
           granted(grant)
-          beat(own.signal, 0)
+          beat(own.signal, 0, nextBeat())
         },
         (raw: unknown) => {
           if (own.signal.aborted || isAbortFailure(raw)) return
           stop()
-          write({ status: LeaseStatus.failed, error: classify(raw, run.errors) })
+          write({ status: LeaseStatus.failed, error: classifyError(raw, run.errors) })
         },
       )
     },

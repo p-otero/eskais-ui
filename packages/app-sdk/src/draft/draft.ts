@@ -4,13 +4,17 @@ import { isFunction, isNumber, isRecord } from "../core/guards.ts"
 import { localPreferences, memoryPreferences, type PreferencesStore } from "../preferences/stores.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
+import { onSessionEnd } from "../session/session-end.ts"
 import type { Session } from "../session/session.ts"
 
 /** Where a draft's latest values are: not changed since the last save, changed, being saved, saved, or not saved. */
 export const DraftStatus = { idle: "idle", dirty: "dirty", saving: "saving", saved: "saved", error: "error" } as const
 export type DraftStatus = (typeof DraftStatus)[keyof typeof DraftStatus]
 
-/** When a draft saves its latest values at once: the browser's Back, any route change, the session ending, `pagehide`. */
+/**
+ * When a draft saves its latest values at once. `sessionEnd` saves inside `endSession`, which waits for the save, and
+ * when the session's user signs out without it.
+ */
 export const FlushOn = {
   back: "back",
   routeChange: "route-change",
@@ -248,6 +252,7 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
       }
       if (flushOn.has(FlushOn.back)) stops.push(listen(target, "popstate", flushNow))
       if (flushOn.has(FlushOn.pagehide)) stops.push(listen(target, "pagehide", flushNow))
+      if (flushOn.has(FlushOn.sessionEnd)) stops.push(onSessionEnd((ending) => ending.waitUntil(flush())))
       if (flushOn.has(FlushOn.sessionEnd) && session) {
         const check = () => {
           const now = session.user !== null
