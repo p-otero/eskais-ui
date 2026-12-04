@@ -28,8 +28,22 @@ export {
   type ResourceMutations,
   type ResourceState,
   type TotalInfo,
+  type WriteOptions,
 } from "./hooks/use-resource.ts"
-export { invalidateAfter, useAction, type ActionState } from "./hooks/use-action.ts"
+export {
+  invalidateAfter,
+  useAction,
+  useErrorText,
+  type ActionState,
+  type ActionSubmitOptions,
+} from "./hooks/use-action.ts"
+export { useActionDialog, type ActionDialogOptions, type ActionDialogState } from "./hooks/use-action-dialog.ts"
+export {
+  useBulkAction,
+  type UseBulkActionOptions,
+  type BulkActionState,
+  type BulkSelection,
+} from "./hooks/use-bulk-action.ts"
 export { useView } from "./hooks/use-view.ts"
 export { useDocumentTitle, useNav, useRoutedNav, type NavState } from "./hooks/use-nav.ts"
 export { useDraft } from "./hooks/use-draft.ts"

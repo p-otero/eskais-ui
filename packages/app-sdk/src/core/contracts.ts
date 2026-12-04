@@ -11,6 +11,11 @@ import type { Session } from "../session/session.ts"
 export type CallContext = {
   signal: AbortSignal
   session?: Session | undefined
+  /**
+   * One key for a write's submit, the same on every retry of it, when it's declared `Idempotency.key`: send it as the
+   * `Idempotency-Key` header (`restService` does) so the server runs it once.
+   */
+  idempotencyKey?: string | undefined
 }
 
 export type SortSpec = { field: string; direction: SortDirection }

@@ -169,5 +169,21 @@
   "missingRecord": "No record with the id {id}",
   "addRow": "Add row",
   "removeRow": "Remove row {row}",
-  "invalidDuration": "Enter a duration, like 1:30"
+  "invalidDuration": "Enter a duration, like 1:30",
+  "errors": {
+    "network": "Couldn't reach the server. Check your connection and try again.",
+    "timeout": "The server took too long to answer. Try again.",
+    "unauthorized": "Sign in to continue.",
+    "session-expired": "Your session has expired. Sign in again.",
+    "forbidden": "You don't have permission to do this.",
+    "not-found": "It doesn't exist anymore.",
+    "conflict": "Someone changed this in the meantime. Review it and try again.",
+    "validation": "Check the highlighted fields.",
+    "rate-limited": "Too many requests. Wait a moment and try again.",
+    "server": "The server ran into a problem. Try again later.",
+    "unknown": "Something went wrong.",
+    "aborted": "Cancelled."
+  },
+  "bulkResult": "{succeeded} done, {failed} failed",
+  "retryFailed": "Retry failed ({count})"
 }

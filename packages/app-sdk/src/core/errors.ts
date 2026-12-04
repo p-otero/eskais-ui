@@ -1,4 +1,4 @@
-import { ServiceErrorKind } from "./constants.ts"
+import { ErrorReason, ServiceErrorKind } from "./constants.ts"
 import { isBoolean, isNumber, isRecord, isString, isText } from "./guards.ts"
 
 export type ServiceFieldError = { path: string; message: string; code?: string }
@@ -11,6 +11,10 @@ export type ServiceError = {
   current?: unknown
   status?: number
   cause?: unknown
+  /** Why it failed, when the transport says more than `kind`: `session-expired`, `rate-limited`, `timeout`. */
+  reason?: ErrorReason
+  /** The backend's own stable code (`card_declined`), which `defineErrors({ codes })` words and classifies. */
+  code?: string
 }
 
 const kinds = new Set<string>(Object.values(ServiceErrorKind))
@@ -73,6 +77,36 @@ function text(value: unknown) {
   return isText(value) ? value : undefined
 }
 
+const reasons = new Set<string>(Object.values(ErrorReason))
+
+export function isErrorReason(value: unknown): value is ErrorReason {
+  return isString(value) && reasons.has(value)
+}
+
+function reasonOfStatus(status: number): ErrorReason | undefined {
+  if (status === 401) return ErrorReason.unauthorized
+  if (status === 408 || status === 504) return ErrorReason.timeout
+  if (status === 429) return ErrorReason.rateLimited
+  return undefined
+}
+
+const reasonOfKind: Record<ServiceErrorKind, ErrorReason> = {
+  [ServiceErrorKind.validation]: ErrorReason.validation,
+  [ServiceErrorKind.conflict]: ErrorReason.conflict,
+  [ServiceErrorKind.forbidden]: ErrorReason.forbidden,
+  [ServiceErrorKind.notFound]: ErrorReason.notFound,
+  [ServiceErrorKind.network]: ErrorReason.network,
+  [ServiceErrorKind.server]: ErrorReason.server,
+  [ServiceErrorKind.aborted]: ErrorReason.aborted,
+}
+
+/** Its `reason`, or the one its status and kind tell: a 401 is `unauthorized`, a 429 `rate-limited`. */
+export function reasonOf(error: ServiceError): ErrorReason {
+  if (error.reason !== undefined) return error.reason
+  const byStatus = error.status === undefined ? undefined : reasonOfStatus(error.status)
+  return byStatus ?? reasonOfKind[error.kind]
+}
+
 function fieldEntry(entry: unknown): ServiceFieldError | undefined {
   if (!isRecord(entry)) return undefined
   const path =
@@ -129,8 +163,13 @@ export function httpServiceError(status: number, body: unknown, statusText?: str
   const kind = kindOfStatus(status)
   const fields = fieldErrorsOf(body)
   const message = messageOfBody(body) ?? text(statusText) ?? `Request failed with status ${String(status)}`
+  const said = isRecord(body) ? body.reason : undefined
+  const reason = isErrorReason(said) ? said : reasonOfStatus(status)
+  const code = isRecord(body) ? (text(body.code) ?? (isErrorReason(said) ? undefined : text(said))) : undefined
   return serviceError(kind, message, {
     status,
+    ...(reason === undefined ? {} : { reason }),
+    ...(code === undefined ? {} : { code }),
     ...(fields ? { fields } : {}),
     ...(kind === ServiceErrorKind.conflict && isRecord(body) && "current" in body ? { current: body.current } : {}),
     cause: body,
@@ -149,21 +188,23 @@ export async function problemDetailError(response: Response): Promise<ServiceFai
 }
 
 function isAbort(error: unknown) {
-  return (
-    (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")) ||
-    (isRecord(error) && error.name === "AbortError")
-  )
+  return (error instanceof DOMException && error.name === "AbortError") || (isRecord(error) && error.name === "AbortError")
+}
+
+function isTimeout(error: unknown) {
+  return (error instanceof DOMException || isRecord(error)) && error.name === "TimeoutError"
 }
 
 /**
- * Normalizes anything a service threw: a `ServiceFailure` or `ServiceError` comes back as it is, an abort is
- * `aborted`, fetch's `TypeError` is `network`, an object with an HTTP `status` maps by status (`400`/`422`
- * validation, `401`/`403` forbidden, `404` not found, `409`/`412` conflict, the rest server), and anything else is a
- * `server` error with its message.
+ * Normalizes anything a service threw: a `ServiceFailure` or `ServiceError` as it is, an abort `aborted`, a timeout
+ * and fetch's `TypeError` `network`, an HTTP `status` by status (`kindOfStatus`), anything else `server` with the
+ * `unknown` reason.
  */
 export function toServiceError(error: unknown): ServiceError {
   if (error instanceof ServiceFailure) return error.error
   if (isServiceError(error)) return error
+  if (isTimeout(error))
+    return serviceError(ServiceErrorKind.network, "The request timed out.", { reason: ErrorReason.timeout, cause: error })
   if (isAbort(error)) return serviceError(ServiceErrorKind.aborted, "The request was cancelled.", { cause: error })
   if (error instanceof TypeError) return serviceError(ServiceErrorKind.network, error.message, { cause: error })
   if (isRecord(error) || error instanceof Error) {
@@ -176,9 +217,12 @@ export function toServiceError(error: unknown): ServiceError {
     }
     const fields = fieldErrorsOf(record)
     return serviceError(fields ? ServiceErrorKind.validation : ServiceErrorKind.server, message, {
-      ...(fields ? { fields } : {}),
+      ...(fields ? { fields } : { reason: ErrorReason.unknown }),
       cause: error,
     })
   }
-  return serviceError(ServiceErrorKind.server, text(error) ?? "Something went wrong.", { cause: error })
+  return serviceError(ServiceErrorKind.server, text(error) ?? "Something went wrong.", {
+    reason: ErrorReason.unknown,
+    cause: error,
+  })
 }

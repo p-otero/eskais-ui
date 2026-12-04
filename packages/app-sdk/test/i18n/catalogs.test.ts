@@ -95,6 +95,11 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   unpin: [["Pedidos"]],
   missingRecord: [["7"]],
   removeRow: [[2]],
+  bulkResult: [
+    [3, 2],
+    [1200, 1],
+  ],
+  retryFailed: [[2]],
   "controls.filters.chip": [
     ["Estado", "Pagado"],
     ["Estado", ""],
@@ -123,6 +128,8 @@ const takesLocale = new Set([
   "removed",
   "restored",
   "draftFound",
+  "bulkResult",
+  "retryFailed",
   "controls.filters.selected",
   "controls.combobox.count",
 ])

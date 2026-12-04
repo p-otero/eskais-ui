@@ -4,10 +4,11 @@ import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@t
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 
 import { assumeType } from "../../core/assume.ts"
-import { ResourceAction, ServiceErrorKind, TotalKind } from "../../core/constants.ts"
-import type { Page, Query, Target, Version } from "../../core/contracts.ts"
+import { Idempotency, Operation, ResourceAction, ServiceErrorKind, TotalKind } from "../../core/constants.ts"
+import type { CallContext, Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isRecord } from "../../core/guards.ts"
+import type { Errors } from "../../errors/define-errors.ts"
 import { dependentsOf, type Resource } from "../../resource/resource.ts"
 import { includeOf, resolveRelations } from "../../resource/relations.ts"
 import { warnInDevelopment } from "../../navigation/shortcuts.ts"
@@ -32,6 +33,12 @@ function totalOf(page: Page<unknown> | undefined): TotalInfo {
 const toError = (error: unknown): ServiceError | undefined =>
   error === null || error === undefined ? undefined : toServiceError(error)
 
+type Layer = { errors: Errors; session: CallContext["session"] }
+
+function read<Value>(layer: Layer, signal: AbortSignal, call: (context: CallContext) => Promise<Value>) {
+  return layer.errors.run(call, { operation: Operation.query, signal, session: layer.session })
+}
+
 export type ResourceListState<T, F> = {
   rows: T[]
   total: TotalInfo
@@ -55,7 +62,7 @@ export function useResourceList<T, Id, F>(
   resource: Resource<T, Id, F>,
   options: ResourceListOptions<T, F, Id> = {},
 ): ResourceListState<T, F> {
-  const { session } = useDataLayer()
+  const layer = useDataLayer()
   const [own, setOwn] = useState<ViewState<F>>(() => ({
     filter: {},
     search: "",
@@ -85,7 +92,8 @@ export function useResourceList<T, Id, F>(
   }, [resource, view, state, fixed])
   const result = useQuery<Page<T>>({
     queryKey: resourcePageKey(resource, query),
-    queryFn: ({ signal }) => resource.service.list(query, { signal, session }),
+    queryFn: ({ signal }) => read(layer, signal, (context) => resource.service.list(query, context)),
+    retry: false,
     enabled: options.enabled !== false,
     staleTime: resource.staleTime,
     placeholderData: keepPreviousData,
@@ -128,7 +136,8 @@ export function useResource<T, Id, F>(
   id: Id | undefined,
   options: { paths?: readonly string[] } = {},
 ): ResourceState<T> {
-  const { session } = useDataLayer()
+  const layer = useDataLayer()
+  const { session } = layer
   const client = useQueryClient()
   const key = id === undefined ? "" : resource.idKey(id)
   const include = includeOf(resource.relations, options.paths ?? [])
@@ -137,15 +146,16 @@ export function useResource<T, Id, F>(
       queryKey: resourceDetailKey(resource, key),
       queryFn: () => {
         if (id === undefined) return Promise.reject(new TypeError("No id."))
-        return resource.service.get(id, { signal, session })
+        return read(layer, signal, (context) => resource.service.get(id, context))
       },
+      retry: false,
       staleTime: resource.staleTime,
     })
   const result = useQuery<T>({
     queryKey: resourceDetailWithKey(resource, key, include),
     queryFn: async ({ signal }) => {
       if (id === undefined) return Promise.reject(new TypeError("No id."))
-      if (include.length === 0) return resource.service.get(id, { signal, session })
+      if (include.length === 0) return read(layer, signal, (context) => resource.service.get(id, context))
       const [row] = await resolveRelations(resource, [await readPlain(signal)], options.paths ?? [], {
         signal,
         session,
@@ -160,7 +170,7 @@ export function useResource<T, Id, F>(
     },
     enabled: id !== undefined,
     staleTime: resource.staleTime,
-    retry: (failures, error) => toServiceError(error).retryable && failures < 2,
+    retry: false,
     meta: resourceMeta,
   })
   const row = result.data
@@ -221,43 +231,63 @@ function withRelated(item: unknown, relation: string, id: string, row: unknown):
   return sameId(shown) ? { ...item, [relation]: row } : item
 }
 
+/** A write's own signal, and the submit's idempotency key when it outlives the call (a form's next submit). */
+export type WriteOptions = { signal?: AbortSignal | undefined; idempotencyKey?: string | undefined }
+
+/**
+ * Writes through the `DataLayer`'s policy: an expired session signs in again and the write runs once more, and it
+ * retries on a network error only when the resource declares it `idempotency` for that write.
+ */
 export type ResourceMutations<T, Id, F> = {
-  create(input: Partial<T>): Promise<T>
-  update(id: Id, patch: Partial<T>, options?: { version?: Version | undefined }): Promise<T>
-  remove(target: Target<Id, F>): Promise<void>
-  restore(target: Target<Id, F>): Promise<void>
+  create(input: Partial<T>, options?: WriteOptions): Promise<T>
+  update(id: Id, patch: Partial<T>, options?: WriteOptions & { version?: Version | undefined }): Promise<T>
+  remove(target: Target<Id, F>, options?: WriteOptions): Promise<void>
+  restore(target: Target<Id, F>, options?: WriteOptions): Promise<void>
 }
 
 export function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): ResourceMutations<T, Id, F> {
-  const { session } = useDataLayer()
+  const { session, errors } = useDataLayer()
   const client = useQueryClient()
   return useMemo(() => {
-    const context = () => ({ signal: new AbortController().signal, session })
+    const write = <Value>(
+      action: ResourceAction,
+      options: WriteOptions,
+      call: (context: CallContext) => Promise<Value>,
+    ): Promise<Value> =>
+      errors.run(call, {
+        operation: Operation.mutation,
+        session,
+        signal: options.signal,
+        idempotency: resource.options.idempotency?.[action] ?? Idempotency.none,
+        idempotencyKey: options.idempotencyKey,
+      })
     return {
-      async create(input) {
-        const row = await resource.service.create(input, context())
+      async create(input, options = {}) {
+        const row = await write(ResourceAction.create, options, (context) => resource.service.create(input, context))
         void invalidateResource(client, resource)
         return row
       },
       async update(id, patch, options = {}) {
-        const row = await resource.service.update(id, patch, { ...context(), version: options.version })
+        const row = await write(ResourceAction.update, options, (context) =>
+          resource.service.update(id, patch, { ...context, version: options.version }),
+        )
         writeRow(client, resource, row)
         void invalidateResource(client, resource)
         return row
       },
-      async remove(target) {
-        await resource.service.remove(target, context())
+      async remove(target, options = {}) {
+        await write(ResourceAction.remove, options, (context) => resource.service.remove(target, context))
         void invalidateResource(client, resource)
       },
-      async restore(target) {
+      async restore(target, options = {}) {
         const restore = resource.service.restore
         if (!restore)
           throw new ServiceFailure(serviceError(ServiceErrorKind.forbidden, "This resource has no restore."))
-        await restore.call(resource.service, target, context())
+        await write(ResourceAction.restore, options, (context) => restore.call(resource.service, target, context))
         void invalidateResource(client, resource)
       },
     }
-  }, [client, resource, session])
+  }, [client, resource, session, errors])
 }
 
 export function useResourceCount<T, Id, F>(
@@ -265,18 +295,17 @@ export function useResourceCount<T, Id, F>(
   filter: Partial<F>,
   options: { refetchInterval?: number | undefined } = {},
 ): { count: number | undefined; error: ServiceError | undefined } {
-  const { session } = useDataLayer()
+  const layer = useDataLayer()
   const result = useQuery<number>({
     queryKey: resourceCountKey(resource, filter),
-    queryFn: async ({ signal }) => {
-      const full = resource.filterOf(filter)
-      if (resource.service.count) return resource.service.count(full, { signal, session })
-      const page = await resource.service.list(
-        { filter: full, sort: [], size: 1, position: { page: 1 } },
-        { signal, session },
-      )
-      return page.total ?? page.items.length
-    },
+    queryFn: ({ signal }) =>
+      read(layer, signal, async (context) => {
+        const full = resource.filterOf(filter)
+        if (resource.service.count) return resource.service.count(full, context)
+        const page = await resource.service.list({ filter: full, sort: [], size: 1, position: { page: 1 } }, context)
+        return page.total ?? page.items.length
+      }),
+    retry: false,
     staleTime: resource.staleTime,
     ...(options.refetchInterval === undefined ? {} : { refetchInterval: options.refetchInterval }),
   })

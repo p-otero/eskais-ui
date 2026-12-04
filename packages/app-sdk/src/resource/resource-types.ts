@@ -7,6 +7,7 @@ import type {
   FieldKind,
   FilterKind,
   FormStage,
+  Idempotency,
   JsonType,
   MobileSlot,
   ResourceAction,
@@ -210,6 +211,11 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   detail?: DetailOptions<T>
   /** How long data counts as fresh, in ms. Default 30 000. */
   staleTime?: number
+  /**
+   * Which writes may run again after a failure, by `ResourceAction`: none by default. `Idempotency.key` sends one
+   * `idempotencyKey` per submit (`{ create: Idempotency.key, update: Idempotency.idempotent }`).
+   */
+  idempotency?: Partial<Readonly<Record<ResourceAction, Idempotency>>>
   /** Shows "show deleted" and restore. Default: the service's `capabilities.restore`. */
   softDelete?: boolean
   audit?: ResourceAudit<T>
