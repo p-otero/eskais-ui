@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { startTransition, useState } from "react"
 
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
@@ -134,6 +134,28 @@ const showLive = params.get("live") !== "0"
 const urlPhoto = photoFromUrl()
 const initialBackground: Background = params.get("background") === "photo" || urlPhoto ? "photo" : "street"
 
+// Perf: the press re-renders only this control, and the page follows in a transition. Checking it in the page's own
+// render would lay out the whole page inside the press: the indicator measures the items in the commit that swaps the
+// street for the photo.
+function BackgroundControl({ value, onChange }: { value: Background; onChange: (next: Background) => void }) {
+  const [checked, setChecked] = useState(value)
+  return (
+    <SegmentedControl<Background>
+      aria-label="Background"
+      value={checked}
+      onValueChange={(next) => {
+        if (!next) return
+        setChecked(next)
+        startTransition(() => onChange(next))
+      }}
+    >
+      <SegmentedControlIndicator />
+      <SegmentedControlItem value="street">Street</SegmentedControlItem>
+      <SegmentedControlItem value="photo">Photo</SegmentedControlItem>
+    </SegmentedControl>
+  )
+}
+
 const hourText = (hour: number) =>
   `${String(Math.floor(hour)).padStart(2, "0")}:${String(Math.round((hour % 1) * 60)).padStart(2, "0")}`
 
@@ -184,15 +206,7 @@ function LiveSkyDemo() {
               Live sky
             </h1>
             <div className="flex flex-wrap items-center gap-group">
-              <SegmentedControl<Background>
-                aria-label="Background"
-                value={background}
-                onValueChange={(next) => next && setBackground(next)}
-              >
-                <SegmentedControlIndicator />
-                <SegmentedControlItem value="street">Street</SegmentedControlItem>
-                <SegmentedControlItem value="photo">Photo</SegmentedControlItem>
-              </SegmentedControl>
+              <BackgroundControl value={background} onChange={setBackground} />
               {background === "photo" ? (
                 <LiveSkyPhotoUpload
                   label="Use a photo"

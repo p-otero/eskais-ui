@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { startTransition, useState } from "react"
 
 import { LiveSky, type LiveSkySimulation } from "@/components/ui/live-sky"
 import type { LiveSkyPhoto } from "@/components/ui/live-sky-photo"
@@ -24,6 +24,28 @@ const cebu = { latitude: 10.33, longitude: 123.9, name: "Cebu City" }
 const hourMs = 3_600_000
 const solarNoonOn25November = (longitude: number) => Date.UTC(2026, 10, 25, 12) - (longitude / 15) * hourMs
 
+// Perf: the press re-renders only this control, and the page follows in a transition. Checking it in the page's own
+// render would lay out the whole page inside the press: the indicator measures the items in the commit that swaps the
+// street for the photo.
+function BackgroundControl({ value, onChange }: { value: Background; onChange: (next: Background) => void }) {
+  const [checked, setChecked] = useState(value)
+  return (
+    <SegmentedControl<Background>
+      aria-label="Background"
+      value={checked}
+      onValueChange={(next) => {
+        if (!next) return
+        setChecked(next)
+        startTransition(() => onChange(next))
+      }}
+    >
+      <SegmentedControlIndicator />
+      <SegmentedControlItem value="street">Street</SegmentedControlItem>
+      <SegmentedControlItem value="photo">Photo</SegmentedControlItem>
+    </SegmentedControl>
+  )
+}
+
 export default function LiveSkyDemo() {
   const [background, setBackground] = useState<Background>("street")
   const [photo, setPhoto] = useState<LiveSkyPhoto>({ src: cebuSkyline, heading: 200 })
@@ -32,15 +54,7 @@ export default function LiveSkyDemo() {
   return (
     <div className="flex w-full max-w-3xl flex-col gap-items">
       <div className="flex flex-wrap items-center gap-items">
-        <SegmentedControl<Background>
-          aria-label="Background"
-          value={background}
-          onValueChange={(next) => next && setBackground(next)}
-        >
-          <SegmentedControlIndicator />
-          <SegmentedControlItem value="street">Street</SegmentedControlItem>
-          <SegmentedControlItem value="photo">Photo</SegmentedControlItem>
-        </SegmentedControl>
+        <BackgroundControl value={background} onChange={setBackground} />
         {background === "photo" ? (
           <LiveSkyPhotoUpload
             label="Use your own photo"

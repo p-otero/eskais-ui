@@ -314,21 +314,45 @@ await withShowcaseDemo(
 
     await page.addInitScript(() => {
       window.longTasks = []
+      window.longFrames = []
       new PerformanceObserver((list) => window.longTasks.push(...list.getEntries())).observe({ type: "longtask" })
+      new PerformanceObserver((list) => window.longFrames.push(...list.getEntries())).observe({
+        type: "long-animation-frame",
+      })
     })
     await page.goto(page.url().replace(/\/(\?.*)?$/, "/?demo=live-sky&live=0&background=street&preset=downpour"))
     await page.locator('[data-slot="live-sky-scene"][data-background="street"]').first().waitFor()
     const readingFrom = await page.evaluate(() => performance.now())
     await page.getByRole("radio", { name: "Photo" }).click()
     await photoShown(page)
-    const longestWhileReading = await page.evaluate(
-      (from) => Math.max(0, ...window.longTasks.filter((task) => task.startTime >= from).map((task) => task.duration)),
-      readingFrom,
-    )
+    const { longestWhileReading, blockingFrame } = await page.evaluate((from) => {
+      const frame = window.longFrames
+        .filter((entry) => entry.startTime + entry.duration >= from)
+        .toSorted((a, b) => b.blockingDuration - a.blockingDuration)[0]
+      return {
+        longestWhileReading: Math.max(
+          0,
+          ...window.longTasks.filter((task) => task.startTime >= from).map((task) => task.duration),
+        ),
+        blockingFrame: frame && [
+          `the most blocking frame took ${frame.duration.toFixed(0)} ms, ${frame.blockingDuration.toFixed(0)} ms of it blocking`,
+          ...frame.scripts
+            .toSorted((a, b) => b.duration - a.duration)
+            .slice(0, 5)
+            .map(
+              (script) =>
+                `${script.duration.toFixed(0)} ms in ${script.invoker} (${script.sourceFunctionName || "anonymous"} at ${script.sourceURL.split("/").pop()}:${String(script.sourceCharPosition)}), ${script.forcedStyleAndLayoutDuration.toFixed(0)} ms forced layout`,
+            ),
+        ],
+      }
+    }, readingFrom)
     console.log(`Reading the photo: the longest task held the page ${longestWhileReading.toFixed(0)} ms`)
     expect(
       longestWhileReading < readingTaskBudgetMs,
-      `Reading a photo should leave the page frames, not hold it for ${longestWhileReading.toFixed(0)} ms`,
+      [
+        `Reading a photo should leave the page frames, not hold it for ${longestWhileReading.toFixed(0)} ms`,
+        ...(blockingFrame ?? []),
+      ].join("\n  "),
     )
     const overPhoto = await framesDrawn(page)
     console.log(`Downpour over the photo on software GL: ${String(overPhoto.length)} frames drawn`)
