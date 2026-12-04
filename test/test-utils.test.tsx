@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, test } from "vitest"
 
@@ -30,14 +30,13 @@ test("a closed toast's text stays in the live region, which the helpers skip", a
   await act(async () => {
     toaster.success("Task archived", { description: "Index the docs" })
   })
-  await settle(300)
+  await waitFor(() => expect(readAnnouncements().polite).toContain("Task archived"))
 
   expect(screen.getAllByText(/Task archived/)).toHaveLength(2)
   expect(screen.getByText("Task archived", { ignore: ignoreAnnouncer })).toBeTruthy()
   const toast = getToast("Task archived")
   expect(toast.dataset.type).toBe("success")
   expect(queryToasts()).toEqual([toast])
-  expect(readAnnouncements().polite).toContain("Task archived")
 
   await user.click(within(toast).getByRole("button", { name: "Dismiss" }))
   await settle()
@@ -54,11 +53,10 @@ test("queryAlerts and queryStatuses leave out the live regions", async () => {
   await act(async () => {
     toaster.error("Deploy failed")
   })
-  await settle(300)
+  await waitFor(() => expect(readAnnouncements().assertive).toContain("Deploy failed"))
   expect(screen.getAllByRole("alert").some(isAnnouncer)).toBe(true)
   expect(queryAlerts()).toEqual([])
   expect(queryStatuses()).toEqual([])
-  expect(readAnnouncements().assertive).toContain("Deploy failed")
 
   render(
     <Alert tone="destructive" live>
@@ -84,7 +82,7 @@ test("resetAnnouncer removes the live regions and UI SDK makes new ones", async 
   await act(async () => {
     toaster("First")
   })
-  await settle(300)
+  await waitFor(() => expect(readAnnouncements().polite).toContain("First"))
   expect(document.querySelectorAll("[data-ui-sdk-announcer]").length).toBeGreaterThan(0)
 
   resetAnnouncer()
@@ -94,7 +92,6 @@ test("resetAnnouncer removes the live regions and UI SDK makes new ones", async 
   await act(async () => {
     toaster("Second")
   })
-  await settle(300)
-  expect(readAnnouncements().polite).toContain("Second")
+  await waitFor(() => expect(readAnnouncements().polite).toContain("Second"))
   expect(screen.queryByText(/First/, { ignore: "script, style" })?.closest("[data-slot=toast]")).toBeTruthy()
 })
