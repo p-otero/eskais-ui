@@ -50,9 +50,10 @@ function ColorSchemeToggle() {
   )
 }
 
-function Brand({ className }: { className?: string }) {
+function Brand({ className, ...props }: { className?: string; "data-prerendered-brand"?: string }) {
   return (
     <Link
+      {...props}
       {...followTo("/")}
       variant="plain"
       className={cn(
@@ -130,7 +131,12 @@ function SiteTopbar({ trigger, brand = "shown" }: { trigger?: ReactNode; brand?:
       leading={
         <>
           {trigger}
-          {brand === "none" ? null : <Brand className={brand === "narrow" ? "hidden narrow:flex" : undefined} />}
+          {brand === "none" ? null : (
+            <Brand
+              className={brand === "narrow" ? "hidden narrow:flex" : undefined}
+              data-prerendered-brand={brand === "narrow" ? "" : undefined}
+            />
+          )}
           <MainNav className="max-lg:hidden" />
         </>
       }

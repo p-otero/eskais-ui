@@ -334,6 +334,41 @@ const savedLayout = {
   "eskais-site-sidebar": "collapsed",
 }
 
+const savedLayoutBoxes = (page) =>
+  page.evaluate(() => {
+    const elements = [
+      document.querySelector('nav[aria-label="Main"]'),
+      ...document.querySelector("main table").rows[1].cells,
+    ]
+    const [nav, ...cells] = elements.map((element) => {
+      const rect = element?.getBoundingClientRect()
+      return rect && rect.width > 0 ? [rect.x, rect.y, rect.width].map(Math.round).join(",") : "hidden"
+    })
+    return { nav, cells: cells.join(" ") }
+  })
+
+// Spec: Chrome may paint a long page before it has parsed it all, and the table of contents comes after the article.
+async function checkPrerenderedLayout(context, origin, scope) {
+  const page = await context.newPage()
+  await page.route("**/assets/*.js", (route) => route.abort())
+  await page.goto(`${origin}docs/components/data-table/`)
+  const prerendered = await savedLayoutBoxes(page)
+  await page.evaluate(() =>
+    document
+      .querySelectorAll('[data-slot="docs-layout-columns"] > :not([data-slot="docs-layout-main"])')
+      .forEach((element) => element.remove()),
+  )
+  const unparsed = await savedLayoutBoxes(page)
+  if (unparsed.cells !== prerendered.cells) {
+    fail(
+      scope,
+      `before the table of contents is parsed the table's cells are at ${unparsed.cells}, then ${prerendered.cells}`,
+    )
+  }
+  await page.close()
+  return prerendered
+}
+
 async function checkSavedLayout(browser, origin) {
   for (const viewport of [
     { width: 1440, height: 900 },
@@ -350,10 +385,17 @@ async function checkSavedLayout(browser, origin) {
         }
       }).observe({ type: "layout-shift", buffered: true })
     }, savedLayout)
+    const prerendered = await checkPrerenderedLayout(context, origin, scope)
     const page = await context.newPage()
     await page.goto(`${origin}docs/components/data-table/`)
     await page.waitForLoadState("networkidle")
     await page.waitForTimeout(1000)
+    const hydrated = await savedLayoutBoxes(page)
+    for (const part of ["nav", "cells"]) {
+      if (hydrated[part] !== prerendered[part]) {
+        fail(scope, `hydration moved the ${part} from ${prerendered[part]} to ${hydrated[part]}`)
+      }
+    }
     const { density, radius, shift } = await page.evaluate(() => ({
       density: document.documentElement.dataset.density,
       radius: document.documentElement.dataset.radius,
