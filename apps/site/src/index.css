@@ -91,6 +91,11 @@ html[data-sidebar-collapsed] [data-prerendered] {
   display: none;
 }
 
+/* Its topbar shows the brand the collapsed sidebar no longer does. */
+html[data-sidebar-collapsed] [data-prerendered-brand] {
+  display: flex;
+}
+
 /* Until hydration measures it, the indicator has no place; the checked item carries its fill. */
 [data-slot="segmented-control"]:has([data-slot="segmented-control-indicator"]:not([style*="--segmented-control"]))
   [data-slot="segmented-control-item"][data-checked] {

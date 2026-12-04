@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Fixed
+
+- `docs-layout`: a page with a `toc` keeps its width while the browser parses the HTML. The table of contents comes after the page, so a first paint before the parser reached it gave the page its width and reflowed it when it arrived (a `DataTable`'s columns moved by 126px on the docs site, a CLS of 0.014); the table of contents now has its own grid track.
+
 ## 0.2.24 (2026-12-03)
 
 ### Added

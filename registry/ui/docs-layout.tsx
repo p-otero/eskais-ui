@@ -47,6 +47,7 @@ type DocsLayoutProps = ComponentProps<"div"> & {
 const columns = cssVars({
   "--docs-column-height": "calc(var(--docs-height) - var(--docs-top))",
   "--docs-scroll-margin": "calc(var(--docs-top) + var(--gap-group))",
+  "--docs-toc-columns": "minmax(0, 1fr) calc(var(--spacing) * 52)",
 })
 const sidebarWidth = cssVars({ "--sidebar-width": "var(--docs-sidebar-width)" })
 
@@ -72,7 +73,12 @@ function DocsLayout({
   const content = (
     <div
       data-slot="docs-layout-columns"
-      className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 gap-section px-section pt-group pb-section narrow:px-group"
+      className={cn(
+        "mx-auto w-full max-w-6xl min-w-0 flex-1 gap-section px-section pt-group pb-section narrow:px-group",
+        // Perf: the table of contents comes after the page in the HTML, so a first paint before the parser reaches it
+        // would give the page its width and reflow it when it arrives; its own grid track keeps the page's width.
+        toc === undefined ? "flex" : "grid grid-cols-1 xl:grid-cols-(--docs-toc-columns)",
+      )}
     >
       <div data-slot="docs-layout-main" className="flex min-w-0 flex-1 flex-col gap-group">
         {header !== undefined && (
@@ -90,7 +96,7 @@ function DocsLayout({
         </PageLayout>
       </div>
       {toc !== undefined && (
-        <ScrollArea className="sticky! top-(--docs-top) hidden max-h-(--docs-column-height) w-52 shrink-0 flex-col self-start xl:flex">
+        <ScrollArea className="sticky! top-(--docs-top) hidden max-h-(--docs-column-height) flex-col self-start xl:flex">
           <ScrollAreaViewport
             className="h-auto min-h-0 flex-1 pt-group pb-section"
             render={(part) => <div {...part} data-slot="docs-layout-toc" />}
