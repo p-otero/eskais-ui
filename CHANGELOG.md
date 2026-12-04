@@ -113,6 +113,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `analyzeSkyPhoto` (and so `LiveSky` and `SunArc` with a photo) reads the photo in a Web Worker where the browser can, so decoding it, finding its sky and encoding its masks no longer hold the page's frames, and a photo shows about three times sooner on a slow device.
 - `confirm-dialog`: with `triggerDisabled` or `triggerPending`, an agent's `setOpen` (or a press that opens it to choose a button) fails with why instead of reporting success while the dialog stays closed.
 - `markdown-editor`: Tab, Shift+Tab, Backspace on a marker, the heading shortcuts and the caret placed past a line's marks no longer fail on a line CodeMirror hasn't parsed yet. It parses each change for a fixed time and finishes later, so on a slow device or a long note Tab could move focus out of the editor instead of nesting the item, and the caret could start before a heading's `#`.
+- `sun-arc`: the stage carries `data-gliding` while the sun glides to a new time, so an app or a test can tell when it has arrived.
 - `invitation-panel` and `live-sky`: Copy/Copied and Locate/Locating no longer resize their button and move what's beside it.
 - `account-menu`: initials skip a suffix (Jr., III) and keep a letter with its accent mark.
 - `live-sky`: a photo's layers move to the worker that draws the sky instead of being copied on the page, which held it for over 100 ms on a slow device; `sky-photo` builds its masks on canvases in memory, so reading a photo no longer waits on the GPU process.
