@@ -161,7 +161,6 @@ function timeControl(readOnly: boolean) {
   return <TimeInput readOnly={readOnly} />
 }
 
-/** The date and date-time pickers' text, from the dictionary. */
 function dateLabels(labels: DataLabels) {
   const { date, time } = labels.controls
   return {

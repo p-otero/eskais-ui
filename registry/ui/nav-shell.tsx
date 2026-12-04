@@ -86,9 +86,8 @@ type NavShellProps<Route> = Omit<
 }
 
 /**
- * The app's frame from the navigation manifest: `Shell` with the sidebar's groups, the bottom bar, favourites first,
- * live counts beside items, `document.title`, and the palette's favourites, recents and actions. Agents `navigate`,
- * `pin` and `unpin` by id and read `pages`, through the "Pages" group.
+ * The app's `Shell` from the navigation manifest. Agents `navigate`, `pin` and `unpin` by id and read `pages`,
+ * through the "Pages" group.
  */
 function NavShell<Route>({
   nav,

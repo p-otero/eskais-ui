@@ -27,7 +27,6 @@ type ResourceUploadProps<Ref> = {
   disabled?: boolean
   /** Holds a list of references; the upload's `maxFiles` decides by default. */
   multiple?: boolean
-  /** Shows stored files as images. */
   image?: boolean
   className?: string
 }

@@ -85,10 +85,8 @@ type ResourceDetailProps<T, Id, F> = {
 }
 
 /**
- * A record's page: its title and status, actions (edit, the record's own, delete), its properties in
- * `DescriptionList`s, tabs, and when it was created and changed. The resource's `detail` adds sections, a side column
- * and tabs (before its `hasMany` tabs, each on its own path). A record that doesn't exist and one the session can't
- * see get states of their own.
+ * A record's page. The resource's `detail` adds sections, a side column and tabs, before its `hasMany` tabs, each on
+ * its own path. A record that doesn't exist and one the session can't see get states of their own.
  */
 function ResourceDetail<T, Id, F>({
   resource: resourceProp,

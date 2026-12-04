@@ -76,10 +76,9 @@ type ResourceImportProps<T, Id, F> = {
 } & DialogButtonsProps
 
 /**
- * Imports a CSV or Excel (`.xlsx`) file into a resource, in four steps: choose the file (and a workbook's sheet);
- * pair its columns with fields (by name, label and the importer's aliases); preview the rows checked with the resource's schema, with their errors and a CSV of
- * the invalid ones; and save the valid rows in batches, with progress, Stop, and a summary. Agents use "Customers
- * import": `import({ rows })`, refused with how many rows are invalid and the first three.
+ * Imports a CSV or `.xlsx` file into a resource: pair columns with fields, preview the rows checked with the schema,
+ * and save the valid ones in batches. Agents use "Customers import": `import({ rows })`, refused with how many rows
+ * are invalid and the first three.
  */
 function ResourceImport<T, Id, F>({
   importer,

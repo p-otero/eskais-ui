@@ -102,9 +102,8 @@ function ScopeTab<T, Id, F>({
 }
 
 /**
- * A resource's whole screen: its header with "New", scopes as tabs with counts, the table (a list of cards on narrow
- * screens), and create, edit and detail as a dialog, a drawer or pages of their own. With a router in the
- * `DataLayer` it resolves `/customers/new`, `/customers/7` and `/customers/7/edit` itself.
+ * A resource's whole screen. With a router in the `DataLayer` it resolves `/customers/new`, `/customers/7` and
+ * `/customers/7/edit` itself.
  */
 function ResourcePage<T, Id, F>({
   resource: resourceProp,

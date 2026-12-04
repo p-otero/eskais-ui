@@ -217,10 +217,9 @@ function useRunAction(
 const noTarget: ActionTarget<unknown> = { kind: ActionTargetKind.none }
 
 /**
- * Any `defineAction` as a button, for a record page, a toolbar or a card: it runs on `target` (a row, rows, or none
- * for a global action), behind a `ConfirmDialog` when it confirms and a `FormDialog` when it takes input. It shows
- * its pending state and a toast with Undo when it's done, words a failure by its reason, and puts back an
- * `optimistic` change that failed. When the action isn't allowed, the button is off and says why in its tooltip.
+ * Any `defineAction` as a button: behind a `ConfirmDialog` when it confirms and a `FormDialog` when it takes input,
+ * with a toast and Undo when it's done, and an `optimistic` change put back when it fails. When the action isn't
+ * allowed, the button is off and says why in its tooltip.
  */
 function ResourceActionButton({
   action: actionProp,

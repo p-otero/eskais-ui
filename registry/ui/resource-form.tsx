@@ -170,9 +170,8 @@ function ResourceQuickCreate({ children }: { children: ReactNode }) {
 }
 
 /**
- * Create or edit a record: the fields come from the resource (and its schema), validate with it, take the server's
- * field errors and focus the first error. Editing loads the record first; saving refreshes every list of the
- * resource and offers Undo. Unsaved changes ask before they're lost, and a draft can come back.
+ * Creates or edits a record with the resource's fields and schema, and the server's field errors. Saving refreshes
+ * every list of the resource and offers Undo; unsaved changes ask before they're lost.
  */
 function ResourceForm<T, Id, F>({
   resource: resourceProp,

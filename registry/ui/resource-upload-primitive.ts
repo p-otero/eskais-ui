@@ -2,7 +2,6 @@ import { definePrimitive } from "@ui-sdk/core"
 
 import { unavailable, type ActionCall } from "@/lib/action-refusal"
 
-/** A file's action answers `true`, or why it can't run (`invoice.pdf isn't waiting or uploading`). */
 type ResourceUploadAnswer = true | string
 
 type ResourceUploadHandle = {

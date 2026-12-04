@@ -77,9 +77,8 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
 }
 
 /**
- * The runs of App SDK jobs (`defineJob`) with their progress, cancel and download, in a popover from an icon
- * button: an export, a bulk recompute, a report. Runs a reload left are picked up again, and one that ends shows a
- * toast. Agents cancel or dismiss a run by its label through the `nav-jobs` group.
+ * The runs of `defineJob`s in a popover. Runs a reload left are picked up again. Agents cancel or dismiss a run by
+ * its label through the `nav-jobs` group.
  */
 function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
   const { labels, session, errors } = useDataLayer()

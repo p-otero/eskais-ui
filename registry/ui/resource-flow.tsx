@@ -149,10 +149,9 @@ function ResourceFlowContent<V>({ flow, move, onMove, run, snapshot, label, step
 }
 
 /**
- * A `defineFlow` wizard: the steps as an ordered progress list, one step's fields at a time with its consents, Next
- * checking only that step (its fields, consents and guard, whose refusal shows here), Back keeping every value, and
- * Finish running the flow's `onComplete`. Progress resumes after a reload, leaving asks first, and agents move it
- * with `next`, `back`, `goTo` and `complete`, which fail with the reason a step refused.
+ * A `defineFlow` wizard: Next checks only the current step, Back keeps every value, progress resumes after a reload
+ * and leaving asks first. Agents move it with `next`, `back`, `goTo` and `complete`, which fail with the reason a
+ * step refused.
  */
 function ResourceFlow<V>({
   flow,

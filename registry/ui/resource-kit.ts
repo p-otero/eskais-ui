@@ -102,7 +102,6 @@ function useResourceSource<T, Id, F>(
   )
 }
 
-/** A related record's link through the DataLayer's router: its href, and a navigation without a reload. */
 function useRelationLink(): RelationLinkMaker | undefined {
   const { router } = useDataLayer()
   return useMemo(
@@ -111,7 +110,6 @@ function useRelationLink(): RelationLinkMaker | undefined {
   )
 }
 
-/** Whether the session may read a resource's records, for relation columns and comboboxes. */
 function useCanRead() {
   const { session } = useDataLayer()
   return useCallback((target: AnyResource) => target.check(ResourceAction.get, undefined, session) === true, [session])
@@ -179,7 +177,6 @@ function toUrlRouter(router: RouterAdapter): UrlRouter {
   }
 }
 
-/** The page-status `range` the server tables and lists take, from the dictionary's `range`. */
 function rangeLabel(labels: DataLabels) {
   return (range: { from: number; to: number; total: { kind: string; value?: number } }, locale?: string) =>
     labels.range(
@@ -193,7 +190,6 @@ function rangeLabel(labels: DataLabels) {
     )
 }
 
-/** The filter chips' and fields' text, from the dictionary. */
 function chipLabels(labels: DataLabels, other: string) {
   const { filters } = labels.controls
   return {
@@ -369,7 +365,6 @@ function useText() {
   return useCallback((text: Text | undefined) => resolveText(text, i18n), [i18n])
 }
 
-/** Whether the resource's `routes` replaces a screen with a component (React's, in the blocks). */
 function isScreen<Props>(value: unknown): value is ComponentType<Props> {
   return typeof value === "function"
 }

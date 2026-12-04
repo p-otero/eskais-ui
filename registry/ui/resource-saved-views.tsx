@@ -48,11 +48,7 @@ type ResourceSavedViewsProps<T, Id, F> = {
   snapshot: ViewSnapshot<F>
 }
 
-/**
- * The saved views of a table: a picker with presets and saved views (the default and the ones kept only in this
- * browser say so), "Modified" when the state moved away from the applied view, Save changes, Save view, and a menu
- * to rename, make default or delete the applied one.
- */
+/** A table's presets and saved views, with "Modified" once the state moves away from the applied one. */
 function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProps<T, Id, F>) {
   const { labels, session } = useDataLayer()
   const [dialog, setDialog] = useState<{ kind: ViewDialog; view: SavedView<F> } | null>(null)

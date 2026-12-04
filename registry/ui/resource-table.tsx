@@ -115,9 +115,8 @@ function resolveColumns<T, Id, F>(
 }
 
 /**
- * A resource's table: `ServerDataTable` over its source, with its search and filters, saved views, a column picker,
- * CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach
- * "every row that matches". The state lives in a view, in the URL. Agents get the records, the list and each action.
+ * A resource's `ServerDataTable`. Its state lives in a view, in the URL; bulk actions can reach every row that
+ * matches. Agents get the records, the list and each action.
  */
 function ResourceTable<T, Id, F>({
   resource: resourceProp,

@@ -19,7 +19,7 @@ function Layer({ children }: { children: ReactNode }) {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.UTC(2026, 11, 4, 10) })
 })
 
 afterEach(() => {

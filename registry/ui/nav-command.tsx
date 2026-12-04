@@ -104,10 +104,6 @@ function ShortcutEntry({ entry }: { entry: ShortcutDef }) {
   )
 }
 
-/**
- * The palette's groups from the manifest: favourites, recent pages, every page, the global actions and the
- * `defineShortcuts` commands, by their group.
- */
 function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: NavCommandGroupsProps<Route>) {
   const { labels, i18n } = useDataLayer()
   const text = useText()
@@ -201,9 +197,8 @@ function ActionShortcut({ action: given, run }: { action: AnyAction; run: (value
 }
 
 /**
- * `nav.shortcuts()` (each page's `shortcut`, then `defineNav({ shortcuts })`) and the global actions' ones, while
- * mounted: they never fire while typing in a field, `ShortcutsDialog` lists them under their group, and a collision
- * is reported in development. `NavShell` and `NavCommand` mount it.
+ * Registers `nav.shortcuts()` and the global actions' shortcuts while mounted: never while typing in a field, and a
+ * collision is reported in development. `NavShell` and `NavCommand` mount it.
  */
 function NavShortcuts<Route>({
   nav,

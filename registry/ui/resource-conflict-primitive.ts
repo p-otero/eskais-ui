@@ -5,7 +5,6 @@ import { unavailable } from "@/lib/action-refusal"
 type ResourceConflictHandle = {
   /** Why the conflict can't be settled now (it's saving), or nothing. */
   gate(): string | undefined
-  /** The fields that differ, by key. */
   fields(): readonly string[]
   choose(field: string, side: string): void
   keepMine(): Promise<unknown>

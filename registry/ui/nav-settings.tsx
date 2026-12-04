@@ -56,10 +56,9 @@ type NavSettingsProps<Values> = {
 }
 
 /**
- * A settings screen drawn from a `defineSettings` schema, with the resource form's fields: labels, descriptions and
- * enum values from the catalog's `settings.<key>` (`fields`, `descriptions`, `values`). Saving shows at once and
- * rolls back with the error if the store fails; app-wide settings the session may not change are read-only with why.
- * Agents read `values()` and `set({ … })` through the settings' group, and a refused value fails with why.
+ * A settings screen from a `defineSettings` schema, worded by the catalog's `settings.<key>`. App-wide settings the
+ * session may not change are read-only with why. Agents read `values()` and `set({ … })` through the settings'
+ * group, and a refused value fails with why.
  */
 function NavSettings<Values>({ settings, fields: chosen, layout = "stack", className }: NavSettingsProps<Values>) {
   const { labels, i18n, errors, session } = useDataLayer()

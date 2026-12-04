@@ -11,7 +11,6 @@ import { Link } from "@/components/ui/link"
 
 type ConsentCheckboxProps = Omit<ComponentProps<typeof Checkbox>, "checked" | "onCheckedChange"> & {
   consent: Consent
-  /** The field's value: this version's record, or nothing. */
   checked?: unknown
   onCheckedChange?: (record: unknown) => void
 }
@@ -36,16 +35,14 @@ type ConsentFieldProps = {
   /** The form field; the consent's own `field` by default. */
   name?: string
   description?: ReactNode
-  /** Says which version is accepted, under the label. */
   showVersion?: boolean
   className?: string
 }
 
 /**
- * A versioned legal acceptance inside an Eskais UI `Form`: a checkbox whose label links the document, worded by the
- * catalog's `consent.accept` around a `<link>` (no sentence glued together), that submits
- * `{ document, version, acceptedAt }`. Validate its field with `consent.schema` (a flow step's `consents` do), and a
- * required one refuses to submit unchecked with the catalog's `consent.required`.
+ * A versioned legal acceptance inside a `Form`, worded by the catalog's `consent.accept`, that submits
+ * `{ document, version, acceptedAt }`. Validate its field with `consent.schema`; a required one refuses to submit
+ * unchecked with the catalog's `consent.required`.
  */
 function ConsentField({
   consent,

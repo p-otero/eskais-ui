@@ -8,9 +8,7 @@ import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceTable } from "@/components/ui/resource-table"
 
 type ResourceRelatedRowsProps = {
-  /** The related resource, like order lines. */
   resource: AnyResource
-  /** Its field that holds the parent's id, like `orderId`. */
   foreignKey: string
   parentId: unknown
 }
