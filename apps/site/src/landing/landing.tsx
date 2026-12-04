@@ -1,10 +1,12 @@
 import { PageLayout } from "@/components/ui/page-layout"
 
+import { AppSdk } from "./app-sdk"
 import { Features } from "./bento"
 import { Footer } from "./footer"
 import { SiteHero } from "./hero"
 import { Install } from "./install"
 import { QuickStart } from "./quick-start"
+import { Recent } from "./recent"
 
 function Landing() {
   return (
@@ -13,6 +15,8 @@ function Landing() {
         <SiteHero />
         <QuickStart />
         <Features />
+        <Recent />
+        <AppSdk />
         <Install />
       </PageLayout>
       <Footer />

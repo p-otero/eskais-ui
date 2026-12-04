@@ -22,7 +22,7 @@ const metaDescriptions: Record<string, string> = {
   "inline-edit":
     "Rename text in place in React: press, Enter, F2 or type to edit, Enter or Tab to save, Escape to undo, with validation and an agent rename action.",
   dialog:
-    "An accessible React modal dialog: focus trap, Escape, focus restore, outside presses and a controller to open it from code.",
+    "An accessible React modal dialog: focus trap, Escape and focus restore, close and maximize buttons, and a controller to open it from code.",
   "confirm-dialog":
     "A React alert dialog that runs an async action: pending state, no double submit, inline errors, and a person's approval for agents.",
   "confirm-button":
@@ -202,7 +202,7 @@ const metaDescriptions: Record<string, string> = {
   resizable:
     "Resizable React panels: named separators that move by pointer or arrow keys, collapse with Enter and save their layout.",
   sidebar:
-    "A React app sidebar: grouped links, the current page marked, an icon rail or hidden when collapsed, and a drawer on narrow screens.",
+    "A full-height React app sidebar: a brand, grouped links, the current page marked, an account menu, an icon rail and a drawer on phones.",
   "data-table":
     "A typed React data table: sortable columns, row selection, loading and empty states and pagination that AI agents can drive.",
   "skip-link":
