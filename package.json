@@ -36,7 +36,7 @@
     "build:site": "bun run --filter site build",
     "test:site": "bun run test:site:pages && node tooling/site-check.mjs",
     "test:site:pages": "bun run build:site && node tooling/site-pages-check.mjs",
-    "lint": "oxlint --deny-warnings && oxlint --type-aware --deny-warnings -c tooling/oxlint-type-aware.json registry && bun run lint:app-sdk",
+    "lint": "oxlint --deny-warnings && oxlint --type-aware --deny-warnings -c tooling/oxlint-type-aware.json registry && bun run lint:app-sdk && node tooling/lint-installed.mjs",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "typecheck": "tsc -b && tsc -p packages/app-sdk/tsconfig.json && tsc -p test/fixtures/register-error/tsconfig.json",
