@@ -15,7 +15,8 @@
     "@eskais/button",
     "@eskais/dialog",
     "@eskais/label",
-    "@eskais/radio-group"
+    "@eskais/radio-group",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

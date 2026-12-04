@@ -16,7 +16,8 @@
     "@eskais/toast",
     "@eskais/action-refusal",
     "@eskais/resource-kit",
-    "@eskais/resource-form"
+    "@eskais/resource-form",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

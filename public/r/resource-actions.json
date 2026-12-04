@@ -17,7 +17,8 @@
     "@eskais/confirm-dialog",
     "@eskais/form-dialog",
     "@eskais/toast",
-    "@eskais/narrow"
+    "@eskais/narrow",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

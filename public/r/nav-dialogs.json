@@ -12,7 +12,8 @@
     "@eskais/utils",
     "@eskais/button",
     "@eskais/dialog",
-    "@eskais/input"
+    "@eskais/input",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

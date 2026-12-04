@@ -21,7 +21,8 @@
     "@eskais/table",
     "@eskais/toast",
     "@eskais/narrow",
-    "@eskais/form"
+    "@eskais/form",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

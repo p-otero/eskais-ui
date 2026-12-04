@@ -10,3 +10,4 @@ coverage/
 screenshots
 .cache/
 tooling/.webkit26/
+apps/next-example/.skill-samples-*/

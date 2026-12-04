@@ -5,10 +5,10 @@ import { releaseTag, skillsCliVersion, version } from "../release"
 
 const skillsCli = `npx skills@${skillsCliVersion}`
 
-const installAll = `${skillsCli} add p-otero/eskais-ui@${releaseTag} --full-depth --skill eskais-ui --skill eskais-perf --skill eskais-mockup -a universal -y`
+const installAll = `${skillsCli} add p-otero/eskais-ui@${releaseTag} --full-depth --skill eskais-ui --skill eskais-app-sdk --skill eskais-perf --skill eskais-mockup -a universal -y`
 
 const installShadcn =
-  "npx shadcn@latest add @eskais/eskais-ui-skill @eskais/eskais-perf-skill @eskais/eskais-mockup-skill"
+  "npx shadcn@latest add @eskais/eskais-ui-skill @eskais/eskais-app-sdk-skill @eskais/eskais-perf-skill @eskais/eskais-mockup-skill"
 
 const layout = `.agents/skills/
   eskais-ui/
@@ -19,6 +19,12 @@ const layout = `.agents/skills/
       styling.md                     # spacing, tone, elevation, motion, type, icons
       toasts-and-testing.md          # toasts and Testing Library helpers
       agent-task-board.md            # AgentTaskBoard
+  eskais-app-sdk/
+    SKILL.md                         # screens over data: resources, actions, nav, permissions
+    references/
+      data-and-services.md           # resources, services, relations, views, data hooks
+      nextjs.md                      # App Router: handlers, the catch-all page, providers
+      …                              # actions, permissions, forms, files, jobs, sessions, i18n
   eskais-perf/
     SKILL.md
   eskais-mockup/
@@ -31,12 +37,13 @@ const uiSdk = `${skillsCli} add ./node_modules/@ui-sdk/core/skills/ui-sdk -a uni
 
 const claudeLink = `mkdir -p .claude/skills
 ln -s ../../.agents/skills/eskais-ui .claude/skills/eskais-ui
+ln -s ../../.agents/skills/eskais-app-sdk .claude/skills/eskais-app-sdk
 ln -s ../../.agents/skills/eskais-perf .claude/skills/eskais-perf
 ln -s ../../.agents/skills/eskais-mockup .claude/skills/eskais-mockup
 ln -s ../../.agents/skills/ui-sdk .claude/skills/ui-sdk`
 
 const claudeJunction = `New-Item -ItemType Directory -Force .claude\\skills
-foreach ($skill in "eskais-ui", "eskais-perf", "eskais-mockup", "ui-sdk") {
+foreach ($skill in "eskais-ui", "eskais-app-sdk", "eskais-perf", "eskais-mockup", "ui-sdk") {
   New-Item -ItemType Junction -Path ".claude\\skills\\$skill" -Target ".agents\\skills\\$skill"
 }`
 
@@ -44,7 +51,9 @@ const agentsMd = `## UI work
 
 Before building or changing a screen, read .agents/skills/eskais-ui/SKILL.md and
 .agents/skills/ui-sdk/SKILL.md, and .agents/skills/eskais-perf/SKILL.md for long lists,
-effects and motion. For a mockup, follow .agents/skills/eskais-mockup/SKILL.md.`
+effects and motion. For a mockup, follow .agents/skills/eskais-mockup/SKILL.md.
+For screens over data (an admin, CRUD, tables and forms over an API, permissions, imports,
+wizards, settings), read .agents/skills/eskais-app-sdk/SKILL.md first.`
 
 export default function AgentSkills() {
   return (
@@ -52,7 +61,7 @@ export default function AgentSkills() {
       <DocTitle
         eyebrow="Get started"
         title="Agent skills"
-        description="Three skills teach a coding agent to build with Eskais UI. Vercel's skills CLI writes them into .agents/skills in your project, from the same release as your components."
+        description="Four skills teach a coding agent to build with Eskais UI. Vercel's skills CLI writes them into .agents/skills in your project, from the same release as your components."
       />
 
       <H2 id="install">Install</H2>
@@ -65,10 +74,11 @@ export default function AgentSkills() {
       <P>
         <Code>-a universal</Code> writes them to <Code>.agents/skills</Code>, which most agents read;{" "}
         <A href="#agents">add your agent</A> when it looks elsewhere. <Code>--full-depth</Code> finds{" "}
-        <Code>eskais-mockup</Code>, which lives beside the mockup CLI in the repository, and <Code>-y</Code> asks
-        nothing. The CLI records each skill's source and release in <Code>skills-lock.json</Code>. Commit both, so every
-        agent and teammate reads the same version, and run the command again with a newer tag to update them. The CLI
-        sends anonymous usage data unless <Code>DISABLE_TELEMETRY=1</Code> is set.
+        <Code>eskais-mockup</Code> and <Code>eskais-app-sdk</Code>, which live beside their npm packages in the
+        repository, and <Code>-y</Code> asks nothing. The CLI records each skill's source and release in{" "}
+        <Code>skills-lock.json</Code>. Commit both, so every agent and teammate reads the same version, and run the
+        command again with a newer tag to update them. The CLI sends anonymous usage data unless{" "}
+        <Code>DISABLE_TELEMETRY=1</Code> is set.
       </P>
       <H3 id="shadcn">With shadcn</H3>
       <P>
@@ -90,6 +100,18 @@ export default function AgentSkills() {
             "Building screens with the components: which one to reach for, install and aliases, forms, lists and navigation, styling tokens, toasts and testing, the AgentTaskBoard, and how agents operate the UI. The SKILL.md is the map; the references load only when a task needs them.",
             <Code key="i">--skill eskais-ui</Code>,
             <Code key="l">.agents/skills/eskais-ui/</Code>,
+          ],
+          [
+            <Code key="s">eskais-app-sdk</Code>,
+            <>
+              Screens over data with <A to="/docs/app-sdk">App SDK</A>: an admin or back office, CRUD, tables with
+              filters, permissions, imports and exports, uploads, wizards, settings, jobs, live data and the idle
+              timeout, on Next.js, TanStack Router or a plain SPA. Its description makes an agent load it for those
+              tasks even when nobody names App SDK. Every App SDK block installs it, and the npm package carries the
+              same files in <Code>skills/eskais-app-sdk</Code>.
+            </>,
+            <Code key="i">--skill eskais-app-sdk</Code>,
+            <Code key="l">.agents/skills/eskais-app-sdk/</Code>,
           ],
           [
             <Code key="s">eskais-perf</Code>,

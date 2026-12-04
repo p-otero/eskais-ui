@@ -234,8 +234,8 @@ const guides: GuideMeta[] = [
     title: "Agent skills",
     metaTitle: "Agent skills for coding agents",
     description:
-      "Install the eskais-ui, eskais-mockup and eskais-perf skills with shadcn into .agents/skills, and point your coding agent at them.",
-    covers: ["eskais-ui-skill", "eskais-mockup-skill", "eskais-perf-skill"],
+      "Install the eskais-ui, eskais-app-sdk, eskais-mockup and eskais-perf skills into .agents/skills, and point your coding agent at them.",
+    covers: ["eskais-ui-skill", "eskais-app-sdk-skill", "eskais-mockup-skill", "eskais-perf-skill"],
   },
   {
     slug: "mockups",

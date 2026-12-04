@@ -11,7 +11,8 @@
   "registryDependencies": [
     "@eskais/form",
     "@eskais/checkbox",
-    "@eskais/link"
+    "@eskais/link",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

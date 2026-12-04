@@ -1,0 +1,247 @@
+# Session and app state
+
+## Who is signed in
+
+A `Session` only reads. Signing in, signing out and refreshing tokens stay with your auth library (Better Auth, Firebase Auth, your own). See `references/permissions-and-nav.md` for `can` and the adapters.
+
+```tsx
+// admin/firebase-providers.tsx
+"use client"
+
+import { createSession } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { useMemo, type ReactNode } from "react"
+
+import { locale } from "./locale"
+import { permissions, type Role } from "./permissions"
+
+type FirebaseUserLike = { uid: string; displayName: string | null; getIdToken(): Promise<string> }
+
+export function FirebaseProviders({
+  user,
+  role,
+  children,
+}: {
+  user: FirebaseUserLike | null
+  role: Role
+  children: ReactNode
+}) {
+  const session = useMemo(
+    () =>
+      user === null
+        ? createSession({ user: null })
+        : permissions.session({
+            user: { id: user.uid, name: user.displayName ?? "", role },
+            claims: { role },
+            token: () => user.getIdToken(),
+            locale,
+          }),
+    [user, role],
+  )
+  return (
+    <DataLayer session={session} locale={locale}>
+      {children}
+    </DataLayer>
+  )
+}
+```
+
+- Without `definePermissions`, pass `can(action, subject)` to `createSession` yourself.
+- `token()` is what `restService` and the upload transports send as `Authorization: Bearer …`.
+- Reads are keyed by the session's organization and user. When either changes, the `DataLayer` drops every cached read before the next paint, so one user never sees another's rows.
+- `useReauthenticate(handler)` registers a re-login or MFA dialog. Calls failing with `unauthorized` or `session-expired` wait for it and run again once it resolves `true`.
+
+## Signing out: `endSession`
+
+Call `endSession` from your Sign out button, before the auth library signs out. It runs every `onSessionEnd` listener and waits for their work:
+
+- drafts with `FlushOn.sessionEnd` save;
+- leases are given back;
+- your own cleanup runs.
+
+```ts
+// admin/sign-out.ts
+import { endSession, onSessionEnd, SessionEndReason } from "@eskais/app-sdk"
+
+import { authClient } from "./better-auth-providers"
+
+export const stopClearingFiles = onSessionEnd((ending) => ending.waitUntil(caches.delete("order-files")))
+
+export async function signOut() {
+  await endSession(SessionEndReason.logout)
+  await authClient.signOut()
+}
+```
+
+## Idle timeout
+
+`NavIdleTimeout` signs the person out after a while without activity in any of the app's tabs. A minute before, it shows a countdown with "Stay signed in" and "Sign out", in the catalog's words. Put it inside `NavShell`:
+
+```tsx
+// admin/idle.tsx
+"use client"
+
+import { useIdleHold } from "@eskais/app-sdk/react"
+
+import { NavIdleTimeout } from "@/components/ui/nav-idle-timeout"
+
+import { signOut } from "./sign-out"
+
+const minute = 60_000
+
+export function IdleSignOut({ onSignedOut }: { onSignedOut: () => void }) {
+  return (
+    <NavIdleTimeout
+      after={15 * minute}
+      warnFor={minute}
+      onIdle={async () => {
+        await signOut()
+        onSignedOut()
+      }}
+    />
+  )
+}
+
+export function UploadHold({ busy }: { busy: boolean }) {
+  useIdleHold("upload", busy)
+  return null
+}
+```
+
+- Activity in one tab counts for all of them (`crossTab`, on by default), and running out ends every tab.
+- `useIdleHold(name, active)` keeps the session while something must finish, such as an upload or a long form submit.
+- Ending runs `endSession(SessionEndReason.idle)` first, so drafts are saved.
+- `useIdleTimeout(options)` gives `{ phase, secondsLeft, stay, end }` for a warning UI of your own. `IdlePhase.active` holds on the server and while hydrating.
+
+## Settings: `defineSettings`
+
+Typed preferences: a schema, its defaults and a store.
+
+- writes show at once and roll back if the store fails;
+- every value is checked by the schema, and a stored value that no longer parses takes its default;
+- changes show in the app's other tabs.
+
+```ts
+// admin/preferences.ts
+import { cookiePreferences, defineSettings, SettingsScope } from "@eskais/app-sdk"
+import { z } from "zod"
+
+export const Density = { comfortable: "default", compact: "compact" } as const
+
+export const preferences = defineSettings({
+  key: "preferences",
+  schema: z.object({
+    density: z.enum(Density),
+    pageSize: z.number().int().min(10).max(100),
+    notificationEmail: z.email().or(z.literal("")),
+  }),
+  defaults: { density: Density.comfortable, pageSize: 25, notificationEmail: "" },
+  storage: cookiePreferences({ prefix: "backoffice" }),
+})
+
+export const invoicing = defineSettings({
+  key: "invoicing",
+  schema: z.object({ dueDays: z.number().int().min(0) }),
+  defaults: { dueDays: 30 },
+  scope: SettingsScope.app,
+})
+```
+
+- `SettingsScope.user` (the default) is the person's own. `SettingsScope.app` asks the session's `can` before a write, and shows read-only with the reason to those who may not.
+- Texts come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`).
+- With `cookiePreferences`, a Next.js layout reads the values with `readSettings` and passes them to `SettingsHydration`, so the first render already shows them (see `references/nextjs.md`).
+
+```tsx
+// admin/settings-screen.tsx
+"use client"
+
+import { FormLayout } from "@eskais/app-sdk"
+import { useSettings } from "@eskais/app-sdk/react"
+
+import { NavSettings } from "@/components/ui/nav-settings"
+import { Switch } from "@/components/ui/switch"
+
+import { Density, invoicing, preferences } from "./preferences"
+import { useText } from "./use-text"
+
+export function SettingsScreen() {
+  return (
+    <div className="flex flex-col gap-section">
+      <NavSettings
+        settings={preferences}
+        fields={["density", "pageSize", "notificationEmail"]}
+        layout={FormLayout.grid}
+      />
+      <NavSettings settings={invoicing} />
+    </div>
+  )
+}
+
+export function DensityToggle() {
+  const t = useText()
+  const { values, set, allowed } = useSettings(preferences)
+  return (
+    <Switch
+      aria-label={t("settings.preferences.fields.density")}
+      checked={values.density === Density.compact}
+      disabled={allowed !== true}
+      onCheckedChange={(compact) => void set({ density: compact ? Density.compact : Density.comfortable })}
+    />
+  )
+}
+```
+
+`NavSettings` draws the form from the schema with `ResourceForm`'s fields. Agents read `values()` and call `set({ … })`, which fails with the schema's or the permission's reason.
+
+## Preference stores
+
+Small values by key: saved views, chosen columns, folded nav groups, drafts, settings and job ids. Every store has the same `get` and `set`, so any of them goes wherever one is asked for.
+
+| Store                                   | Where                                                      |
+| --------------------------------------- | ---------------------------------------------------------- |
+| `localPreferences(prefix)`              | `localStorage`; never throws when storage is blocked       |
+| `sessionPreferences(prefix)`            | this tab's `sessionStorage`                                |
+| `cookiePreferences({ prefix, maxAge })` | one cookie per key, readable by a Next.js server component |
+| `servicePreferences(service)`           | your server, through a resource's service                  |
+| `remotePreferences({ get, set })`       | anything with those two methods                            |
+| `memoryPreferences()`                   | tests and server renders                                   |
+
+Give one to `DataLayer preferences` (columns, blocks), `defineNav preferences` (favourites, recents) and `defineSettings storage`. Create it once, in a `useState` initializer or at module scope.
+
+## Confirm, alert and prompt from code: `useDialogs`
+
+Promise-based dialogs in the `DataLayer`'s language, drawn by `NavDialogs` (which `NavShell` renders). Never hand-roll a confirm `Dialog`.
+
+```tsx
+// admin/void-invoice.tsx
+"use client"
+
+import { msg } from "@eskais/app-sdk"
+import { useDialogs } from "@eskais/app-sdk/react"
+
+import { Button } from "@/components/ui/button"
+
+import { useText } from "./use-text"
+
+export function VoidInvoiceButton({ number, onVoid }: { number: string; onVoid: (reason: string) => Promise<void> }) {
+  const t = useText()
+  const dialogs = useDialogs()
+  const voidInvoice = async () => {
+    const confirmed = await dialogs.confirm({
+      title: msg("invoices.voidTitle"),
+      description: msg("invoices.voidDescription", { number }),
+      destructive: true,
+    })
+    if (!confirmed) return
+    const reason = await dialogs.prompt({ title: msg("invoices.voidReason"), required: true })
+    if (reason !== null) await onVoid(reason)
+  }
+  return (
+    <Button variant="destructive" onClick={() => void voidInvoice()}>
+      {t("invoices.void")}
+    </Button>
+  )
+}
+```
+
+A `destructive` confirm is red and carries `data-agent-confirm`, so an agent shows a person before pressing it. One dialog shows at a time, and the others wait in order.

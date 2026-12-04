@@ -28,7 +28,8 @@
   "files": [
     "dist",
     "docs",
-    "locales"
+    "locales",
+    "skills"
   ],
   "type": "module",
   "sideEffects": false,

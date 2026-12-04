@@ -4,6 +4,7 @@ A declarative application layer over [Eskais UI](https://ui.eskais.com/). Descri
 
 - The API reference, with every export's signature: [`docs/api.md`](docs/api.md), also in `node_modules/@eskais/app-sdk/docs/api.md`.
 - The guide: [ui.eskais.com/docs/app-sdk](https://ui.eskais.com/docs/app-sdk/).
+- The agent skill, so a coding agent reaches for this package whenever a task is screens over data: [`skills/eskais-app-sdk`](skills/eskais-app-sdk/SKILL.md), also in `node_modules/@eskais/app-sdk/skills/eskais-app-sdk`. Every App SDK block installs it into `.agents/skills/` with `shadcn add`, or copy the version you installed with `cp -r node_modules/@eskais/app-sdk/skills/eskais-app-sdk .agents/skills/`. Claude Code reads `.claude/skills`: link it with `ln -s ../../.agents/skills/eskais-app-sdk .claude/skills/eskais-app-sdk`.
 
 ## Install
 

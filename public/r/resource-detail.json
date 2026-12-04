@@ -25,7 +25,8 @@
     "@eskais/relative-time",
     "@eskais/resource-table",
     "@eskais/resource-form",
-    "@eskais/table"
+    "@eskais/table",
+    "@eskais/eskais-app-sdk-skill"
   ],
   "files": [
     {

@@ -1589,6 +1589,7 @@ const scenarios = {
     check: checkAppSdk,
     literals: ["@"],
     files: ["src/components/ui/resource-page.tsx", "src/components/ui/resource-kit.ts"],
+    installedSkills: ["eskais-app-sdk-skill"],
   },
   "server-data": {
     css: `@layer ui-sdk;
@@ -1954,6 +1955,7 @@ export default defineConfig({
 
   if (scenario.files) checkPlacement(app, scenario)
   if (scenario.skills) checkSkills(app, scenario.skills)
+  if (scenario.installedSkills) checkSkills(app, scenario.installedSkills)
   if (scenario.lintOnly) {
     await checkInstalledLint(app)
     console.log(`Consumer check (${name}) passed with ${pm} in ${app}`)
