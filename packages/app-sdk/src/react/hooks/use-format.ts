@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { nowOf, subscribeNow } from "../../async/clock.ts"
 import { Granularity } from "../../async/constants.ts"
 import { format, type FormatOptions, type Formatter } from "../../i18n/fmt.ts"
-import { useDataLayer } from "../data-layer.tsx"
+import { useLocale } from "../locale.tsx"
 
 const noSubscription = () => () => undefined
 const inBrowser = () => true
@@ -23,13 +23,12 @@ function useMinuteWhile(ticking: boolean) {
 }
 
 /**
- * `format` in the `DataLayer`'s language and time zone: `fmt.currency(total, "EUR")`, `fmt.relative(placedAt)`. The
- * server and the browser print the same text: until the page has hydrated a relative time prints the date instead,
- * unless given `now`. A component whose render calls `relative` renders again once a minute on the shared clock, so
- * its relative times stay current; one that never calls it never re-renders for the clock.
+ * `format` in the nearest `DataLayer`'s or `LocaleProvider`'s language and time zone, the same on the server and in the
+ * browser: until the page has hydrated a relative time prints the date, unless given `now`. A render that calls
+ * `relative` renders again once a minute on the shared clock; one that never calls it never does.
  */
 export function useFormat(options: FormatOptions = {}): Formatter {
-  const layer = useDataLayer()
+  const layer = useLocale()
   const hydrated = useSyncExternalStore(noSubscription, inBrowser, onServer)
   const callsRelative = useRef(false)
   const [ticking, setTicking] = useState(false)
@@ -38,7 +37,7 @@ export function useFormat(options: FormatOptions = {}): Formatter {
   useEffect(() => {
     if (callsRelative.current && !ticking) setTicking(true)
   })
-  const code = layer.locale ?? layer.i18n?.code ?? "en"
+  const code = layer.code
   const timeZone = options.timeZone ?? layer.timeZone
   const currency = options.currency
   return useMemo(() => {

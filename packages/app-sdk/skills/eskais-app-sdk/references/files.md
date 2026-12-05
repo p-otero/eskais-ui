@@ -77,6 +77,57 @@ export async function importCustomers(
 
 A damaged file, or one that isn't what its name says, rejects with a `FileReadError`.
 
+### A server's dry run
+
+When the server validates the whole file itself (`POST /api/products/import?dryRun=true`, then `dryRun=false`, every row or none), give the import a `server`. The preview then adds the server's per-row errors and what it would create and update, and Import commits once.
+
+```ts
+// admin/product-import.ts
+import { defineImport, httpServiceError, ServiceFailure, type ServerImport } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { products, type Product } from "./products"
+
+const answer = z.object({
+  created: z.number(),
+  updated: z.number(),
+  errors: z.array(z.object({ row: z.number(), property: z.string(), message: z.string() })),
+})
+
+async function send(rows: Partial<Product>[], dryRun: boolean, signal: AbortSignal) {
+  const response = await fetch(`/api/products/import?dryRun=${String(dryRun)}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ rows }),
+    signal,
+  })
+  const body: unknown = await response.json()
+  if (!response.ok) throw new ServiceFailure(httpServiceError(response.status, body))
+  return answer.parse(body)
+}
+
+const server: ServerImport<Product> = {
+  async check(rows, { signal }) {
+    const found = await send(rows, true, signal)
+    const issues = found.errors.map((error) => ({
+      index: error.row - 1,
+      field: error.property,
+      message: error.message,
+    }))
+    return { created: found.created, updated: found.updated, issues }
+  },
+  async commit(rows, { signal }) {
+    const { created, updated } = await send(rows, false, signal)
+    return { created, updated }
+  },
+}
+
+export const productImport = defineImport(products, { server })
+```
+
+- `check`'s issues are by the row's index in the rows sent (the valid ones); `dryRun(preview, context)` joins them to the preview's lines.
+- A refused commit whose field errors name rows (`rows[2].sku`) fails those lines; a service error builder (`httpServiceError`, or the Spring presets) already reads them as field errors.
+
 ## Export CSV and Excel
 
 `ResourcePage` and `ResourceTable` have an Export button: `exporter` is `true` (CSV, the default), `false`, or `{ formats: [FileFormat.csv, FileFormat.xlsx] }` for a menu. It writes the visible columns with their labels, for the current filter and sort.
@@ -144,6 +195,7 @@ export const invoicePdf = defineUpload<string>({
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `signedUrl`                       | `sign(file)` returns `{ url, method, headers, ref }`, then the file goes there with progress (S3, GCS, R2) |
 | `multipart`                       | a `multipart/form-data` POST to `url`, with the session's token and an idempotency key                     |
+| `raw`                             | the raw file as the body with its type, to `url(file, target)`; `read` reads the answer                    |
 | `custom`                          | `send(file, { signal, onProgress })` for Firebase Storage or any SDK                                       |
 
 Each file sends with its own progress, cancel and retry (2 retries with backoff, one idempotency key). Type, size and count are refused with the catalog's `upload.issues.*` words.
@@ -190,3 +242,52 @@ export function InvoiceUpload() {
 ```
 
 `useUpload(upload, { existing, onDone })` gives a component the queue (`add`, `cancel`, `retry`, `remove`, `items`) for a UI of your own. Hold the idle timeout while files send with `useIdleHold("upload", busy)` (see `references/session-and-app-state.md`).
+
+### An image `PUT` that answers with the record
+
+When the server takes the raw bytes on the record's own URL (`PUT /api/products/7/image`, `Content-Type: image/png`) and answers with the updated record, use the `raw` transport and name the `resource`: the record is the reference, and it's written into that resource's cache, so every list and page shows the new image.
+
+```ts
+// admin/product-image.ts
+import { defineUpload, UploadTransportKind } from "@eskais/app-sdk"
+
+import { product, products, type Product } from "./products"
+
+export const productImage = defineUpload<Product>({
+  accept: ["image/png", "image/jpeg", "image/webp"],
+  maxSize: 2_000_000,
+  maxFiles: 1,
+  resource: () => products,
+  describe: (row) => ({ name: row.sku, url: `/api/products/${String(row.id)}/image` }),
+  transport: {
+    kind: UploadTransportKind.raw,
+    url: (_file, id) => `/api/products/${String(id)}/image`,
+    read: (body) => product.parse(body),
+  },
+})
+```
+
+```tsx
+// admin/product-image-field.tsx
+"use client"
+
+import { ResourceUpload } from "@/components/ui/resource-upload"
+
+import { productImage } from "./product-image"
+import type { Product } from "./products"
+
+export function ProductImageField({ row, label }: { row: Product; label: string }) {
+  return (
+    <ResourceUpload
+      upload={productImage}
+      target={row.id}
+      value={row}
+      onValueChange={() => undefined}
+      label={label}
+      image
+    />
+  )
+}
+```
+
+`target` is what `url(file, target)` gets: the record's id. Don't hand-roll a `fetch` with the bytes and a cache update.

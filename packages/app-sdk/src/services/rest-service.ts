@@ -147,12 +147,13 @@ function etagKey(row: unknown) {
 
 /**
  * `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` and `DELETE /x/:id`. RFC 9457 problem details,
- * Spring validation and JSON:API errors become `ServiceError`s with their fields.
+ * Spring validation and JSON:API errors become `ServiceError`s with their fields. `Create` and `Update` are the
+ * bodies `POST` and `PATCH`/`PUT` send, partial rows by default.
  */
-export function restService<T, Id = string, F = Record<string, unknown>>(
+export function restService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
   base: string,
   options: RestServiceOptions<T, F, Id> = {},
-): ResourceService<T, Id, F> {
+): ResourceService<T, Id, F, Create, Update> {
   const send = options.fetch ?? ((input, init) => fetch(input, init))
   const names = {
     page: "page",
@@ -301,7 +302,7 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
     return isString(value) || isNumber(value) ? value : undefined
   }
 
-  const service: ResourceService<T, Id, F> = {
+  const service: ResourceService<T, Id, F, Create, Update> = {
     capabilities: {
       position: options.position ?? PagePositionKind.page,
       total: options.total ?? TotalKind.exact,

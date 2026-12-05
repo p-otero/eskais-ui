@@ -45,6 +45,8 @@ export type UploadQueueOptions<Ref> = {
   code?: string
   /** Counts toward `maxFiles`. */
   existing?: () => number
+  /** Passed to the transport with each file added from now on: the record the files belong to. */
+  target?: unknown
   onDone?: (item: UploadItem<Ref>) => void
 }
 
@@ -69,6 +71,7 @@ type Entry<Ref> = {
   file: File
   prepared?: File
   key: string
+  target: unknown
   controller?: AbortController | undefined
 }
 
@@ -155,6 +158,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
         (context) =>
           upload.send(prepared, {
             ...context,
+            target: entry.target,
             onProgress: (loaded, total) => {
               if (entry.controller === controller) update(entry, { loaded, total: total ?? entry.item.total })
             },
@@ -203,6 +207,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
         return {
           file,
           key: idempotencyKey(),
+          target: options.target,
           item: {
             id: `upload-${String(sequence)}`,
             name: file.name,

@@ -2,7 +2,7 @@ import { count, defineNav, defineShortcuts, msg, navItem, settingsItem } from "@
 import { LayoutDashboardIcon, SettingsIcon } from "lucide-react"
 
 import { preferences } from "./preferences"
-import { countries, customers, orders, products } from "./resources"
+import { countries, customers, orders, products, purchaseOrders } from "./resources"
 import { OrderStatus } from "./schemas"
 
 // Spec: no router here. The manifest loads on the server too (the catch-all page resolves its paths); the browser
@@ -15,6 +15,7 @@ export const nav = defineNav({
       items: [
         navItem(customers, { shortcut: "g c", mobile: true }),
         navItem(orders, { shortcut: "g o", mobile: true, badge: count(orders, { status: [OrderStatus.pending] }) }),
+        navItem(purchaseOrders, { shortcut: "g p" }),
         { id: "dashboard", label: msg("nav.dashboard"), icon: LayoutDashboardIcon, to: "/dashboard", shortcut: "g d" },
       ],
     },

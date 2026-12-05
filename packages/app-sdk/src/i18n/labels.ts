@@ -2,7 +2,7 @@ import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
-import { consentLabelsOf, flowLabelsOf } from "./flow-messages.ts"
+import { consentLabelsOf, flowLabelsOf, linesLabelsOf } from "./flow-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -211,6 +211,7 @@ function build(locale: Locale, gender: string): DataLabels {
     next: t("next"),
     close: t("close"),
     importReady: (valid, invalid) => t("importReady", { valid, invalid }),
+    importPlanned: (created, updated) => t("importPlanned", { created, updated }),
     importRows: (count) => t("importRows", { count }),
     downloadErrors: t("downloadErrors"),
     importing: (done, total) => t("importing", { done, total }),
@@ -286,6 +287,7 @@ function build(locale: Locale, gender: string): DataLabels {
     exportXlsx: t("exportXlsx"),
     exportFile: t("exportFile"),
     upload: uploadOf(t),
+    lines: linesLabelsOf(t),
     session: {
       idleTitle: t("session.idleTitle"),
       idleCountdown: (time) => t("session.idleCountdown", { time }),

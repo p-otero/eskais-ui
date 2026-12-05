@@ -1,0 +1,192 @@
+import {
+  dataLabelsEs,
+  defineResource,
+  embeds,
+  httpServiceError,
+  memoryRouter,
+  memoryService,
+  quantityTimes,
+  ServiceFailure,
+  type ResourceService,
+} from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { QueryClient } from "@tanstack/react-query"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { createAgent } from "@ui-sdk/react/agent"
+import type { ReactNode } from "react"
+import { afterEach, describe, expect, test } from "vitest"
+import { z } from "zod"
+
+import { ResourceForm } from "@/components/ui/resource-form"
+import { parseActionRefusal } from "@/lib/action-refusal"
+
+const agent = createAgent()
+
+afterEach(cleanup)
+
+function Layer({ children }: { children: ReactNode }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return (
+    <DataLayer client={client} router={memoryRouter("/purchase-orders/new")} labels={dataLabelsEs} locale="es">
+      {children}
+    </DataLayer>
+  )
+}
+
+function refOf(component: string) {
+  const entry = agent.snapshot().find((item) => item.component === component && !item.offPage)
+  if (!entry) throw new Error(`No ${component} on the page.`)
+  return entry
+}
+
+const product = z.object({ id: z.number(), name: z.string().meta({ title: "Nombre" }) })
+const line = z.object({
+  productId: z.number().meta({ title: "Producto" }),
+  quantity: z.number().int().min(1).meta({ title: "Cantidad" }),
+  unitCost: z.number().min(0).meta({ title: "Coste" }),
+})
+const purchaseOrder = z.object({
+  id: z.number(),
+  supplier: z.string().min(1).meta({ title: "Proveedor" }),
+  lines: z.array(line).meta({ title: "Líneas" }),
+})
+type PurchaseOrder = z.infer<typeof purchaseOrder>
+type PurchaseOrderInput = Omit<PurchaseOrder, "id">
+
+function shop() {
+  const products = defineResource<z.infer<typeof product>>()({
+    key: "line-products",
+    label: { one: "Producto", other: "Productos" },
+    schema: product,
+    service: memoryService(product, {
+      rows: [
+        { id: 1, name: "Tuerca" },
+        { id: 2, name: "Caja" },
+      ],
+    }),
+  })
+  const memory = memoryService(purchaseOrder, { rows: [] })
+  const bodies: PurchaseOrderInput[] = []
+  const service: ResourceService<PurchaseOrder, number, Record<string, unknown>, PurchaseOrderInput> = {
+    ...memory,
+    async create(input, context) {
+      bodies.push(input)
+      const errors = input.lines.flatMap((entry, index) =>
+        entry.quantity > 100 ? [{ property: `lines[${String(index)}].quantity`, message: "No hay tantas." }] : [],
+      )
+      if (errors.length > 0) throw new ServiceFailure(httpServiceError(400, { errors }))
+      return memory.create(input, context)
+    },
+  }
+  const orders = defineResource<PurchaseOrder>()({
+    key: "line-orders",
+    label: { one: "Pedido", other: "Pedidos" },
+    schema: purchaseOrder,
+    service,
+    relations: { lines: embeds(z.array(line)) },
+    fields: [
+      { key: "supplier" },
+      {
+        key: "lines",
+        fields: [{ key: "productId", resource: () => products }],
+        total: { amount: quantityTimes("unitCost"), currency: "EUR" },
+      },
+    ],
+  })
+  return { orders, bodies, memory }
+}
+
+const defaults: Partial<PurchaseOrderInput> = {
+  supplier: "Greenhill",
+  lines: [
+    { productId: 1, quantity: 2, unitCost: 1.5 },
+    { productId: 2, quantity: 300, unitCost: 0.3 },
+  ],
+}
+
+describe("ResourceLines", () => {
+  test("moves lines from the keyboard, keeps the focus on the moved line, and totals them", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
+    const { orders } = shop()
+    render(
+      <Layer>
+        <ResourceForm resource={orders} defaults={defaults} draft={false} />
+      </Layer>,
+    )
+    const lines = await screen.findByRole("group", { name: "Líneas" })
+    expect(within(lines).getByText(/93,00\s€/u)).toBeTruthy()
+    expect(within(lines).getByRole("button", { name: "Subir la línea 1" }).hasAttribute("disabled")).toBe(true)
+    within(lines).getByRole("button", { name: "Bajar la línea 1" }).focus()
+    await user.keyboard("{Enter}")
+    expect((within(lines).getByRole("textbox", { name: /^Cantidad 1\b/u }) as HTMLInputElement).value).toBe("300")
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Subir la línea 2")
+    expect(within(lines).getByText("Línea 1 movida a la posición 2.")).toBeTruthy()
+    await user.click(within(lines).getByRole("button", { name: "Quitar la fila 2" }))
+    expect(within(lines).getByText(/90,00\s€/u)).toBeTruthy()
+    await user.click(within(lines).getByRole("button", { name: "Añadir fila" }))
+    expect(within(lines).getByRole("textbox", { name: /^Cantidad 2\b/u })).toBeTruthy()
+  })
+
+  test("the server's error on a line shows on its cell, and the body keeps the lines nested", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
+    const { orders, bodies, memory } = shop()
+    render(
+      <Layer>
+        <ResourceForm resource={orders} defaults={defaults} draft={false} />
+      </Layer>,
+    )
+    const form = await screen.findByRole("form", { name: "Nuevo pedido" })
+    await user.click(within(form).getByRole("button", { name: "Guardar" }))
+    const lines = within(form).getByRole("group", { name: "Líneas" })
+    expect(await within(lines).findByText("No hay tantas.")).toBeTruthy()
+    expect(
+      within(lines)
+        .getByRole("textbox", { name: /^Cantidad 2\b/u })
+        .getAttribute("aria-invalid"),
+    ).toBe("true")
+    expect(bodies[0]).toEqual(defaults)
+    const quantity = within(lines).getByRole("textbox", { name: /^Cantidad 2\b/u })
+    await user.clear(quantity)
+    await user.type(quantity, "30")
+    await user.click(within(form).getByRole("button", { name: "Guardar" }))
+    await waitFor(() => expect(memory.rows()).toHaveLength(1))
+    expect(memory.rows()[0]?.lines.map((entry) => entry.quantity)).toEqual([2, 30])
+  })
+
+  test("agents add, remove and move lines by number, and get why when they can't", async () => {
+    const { orders } = shop()
+    render(
+      <Layer>
+        <ResourceForm resource={orders} defaults={defaults} draft={false} />
+      </Layer>,
+    )
+    const lines = await screen.findByRole("group", { name: "Líneas" })
+    const { ref } = refOf("resource-lines")
+    const first = await agent.act({ steps: [{ ref, action: "moveUp", args: ["1"] }] })
+    expect(first.ok).toBe(false)
+    expect(parseActionRefusal(first.error)).toMatchObject({ action: "moveUp", kind: "unavailable" })
+    expect(first.error?.message).toContain("la línea 1 ya es la primera")
+    const missing = await agent.act({ steps: [{ ref, action: "remove", args: [9] }] })
+    expect(missing.error?.message).toContain("no hay línea 9")
+    const added = await agent.act({ steps: [{ ref, action: "add", args: [{ quantity: 5, unitCost: 2, price: 99 }] }] })
+    expect(added.ok).toBe(true)
+    await waitFor(() =>
+      expect((within(lines).getByRole("textbox", { name: /^Cantidad 3\b/u }) as HTMLInputElement).value).toBe("5"),
+    )
+    const moved = await agent.act({ steps: [{ ref, action: "moveDown", args: [1] }] })
+    expect(moved.ok).toBe(true)
+    await waitFor(() =>
+      expect((within(lines).getByRole("textbox", { name: /^Cantidad 1\b/u }) as HTMLInputElement).value).toBe("300"),
+    )
+    const last = await agent.act({ steps: [{ ref, action: "moveDown", args: ["3"] }] })
+    expect(last.error?.message).toContain("la línea 3 ya es la última")
+    const removed = await agent.act({ steps: [{ ref, action: "remove", args: ["3"] }] })
+    expect(removed.ok).toBe(true)
+    await waitFor(() => expect(within(lines).queryByRole("textbox", { name: /^Cantidad 3\b/u })).toBeNull())
+    expect(refOf("resource-lines").items?.map((item) => item.label)).toEqual([
+      "Línea 1: Producto: 2, Cantidad: 300, Coste: 0.3",
+      "Línea 2: Producto: 1, Cantidad: 2, Coste: 1.5",
+    ])
+  })
+})

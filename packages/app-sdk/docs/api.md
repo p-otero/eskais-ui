@@ -873,6 +873,8 @@ type DataLabels = {
   next: string
   close: string
   importReady: (valid: number, invalid: number, locale?: string) => string
+  /** After a server's dry run: "2 to create, 1 to update". */
+  importPlanned: (created: number, updated: number, locale?: string) => string
   importRows: (count: number, locale?: string) => string
   downloadErrors: string
   importing: (done: number, total: number, locale?: string) => string
@@ -956,6 +958,7 @@ type DataLabels = {
   /** The export menu's button, when it offers more than one format. */
   exportFile: string
   upload: UploadLabels
+  lines: LinesLabels
   work: WorkLabels
   editConflict: EditConflictLabels
   /** When an optimistic change failed and was put back. */
@@ -1079,6 +1082,25 @@ declare const isRecord: (value: unknown) => value is Record<string, unknown>
 declare function isOneOf<const Value extends string>(values: readonly Value[], value: unknown): value is Value
 
 declare function valuesOf<const Values extends Record<string, string>>(values: Values): Values[keyof Values][]
+
+type LinesLabels = {
+  /** "Line 2". */
+  line: (line: number) => string
+  moveUp: (line: number) => string
+  moveDown: (line: number) => string
+  total: string
+  empty: string
+  /** Announced after a move. */
+  moved: (line: number, to: number) => string
+  readOnly: string
+  noLine: (line: string) => string
+  first: (line: number) => string
+  last: (line: number) => string
+}
+
+declare const linesLabelsEn: LinesLabels
+
+declare const linesLabelsEs: LinesLabels
 
 type Refusal = {
   allowed: false
@@ -1392,12 +1414,13 @@ type RestServiceOptions<T, F, Id = unknown> = {
 
 /**
  * `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` and `DELETE /x/:id`. RFC 9457 problem details,
- * Spring validation and JSON:API errors become `ServiceError`s with their fields.
+ * Spring validation and JSON:API errors become `ServiceError`s with their fields. `Create` and `Update` are the
+ * bodies `POST` and `PATCH`/`PUT` send, partial rows by default.
  */
-declare function restService<T, Id = string, F = Record<string, unknown>>(
+declare function restService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
   base: string,
   options?: RestServiceOptions<T, F, Id>,
-): ResourceService<T, Id, F>
+): ResourceService<T, Id, F, Create, Update>
 
 type Rng = {
   /** A number in [0, 1). */
@@ -1461,10 +1484,10 @@ declare function springParams(filter: unknown, prefix?: string): Record<string, 
  * Spring Data's `Pageable` (`?page=0&size=25&sort=name,asc`), a `Page<T>`, `PagedModel` or (with `slice`) `Slice<T>`
  * answer, and `ProblemDetail` and Bean Validation errors as `ServiceError`s with their field errors.
  */
-declare function springService<T, Id = string, F = Record<string, unknown>>(
+declare function springService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
   base: string,
   options?: SpringServiceOptions<T, F, Id>,
-): ResourceService<T, Id, F>
+): ResourceService<T, Id, F, Create, Update>
 ```
 
 <!-- /reference -->
@@ -2849,6 +2872,55 @@ import { RichText } from "@eskais/app-sdk/react"
 
 Only the tags named in `tags` become elements, each wrapping what the tag wraps; any other `<`, and an unclosed tag, stay text, so a value can't add markup. `richParts` and `plainText` do the same without React.
 
+### 7.7 Without a `DataLayer`: `LocaleProvider` and the request's language
+
+An app that uses App SDK only for its words, or a page outside the signed-in area, needs no session or data client. `LocaleProvider` gives `useFormat`, `useText`, `useLocale` and `msg()` a language on its own; a `DataLayer` inside it without a `locale` takes the provider's.
+
+```tsx
+// app/signed-out/notice.tsx
+"use client"
+
+import { LocaleProvider, useFormat, useText } from "@eskais/app-sdk/react"
+import { useRouter } from "next/navigation"
+
+function SignedOutAt({ at }: { at: string }) {
+  const t = useText()
+  const fmt = useFormat()
+  return <p>{t("signedOut.at", { when: fmt.dateTime(at) })}</p>
+}
+
+export function Notice({ locale, at }: { locale: string; at: string }) {
+  const router = useRouter()
+  return (
+    <LocaleProvider
+      locale={locale}
+      locales={{ en, es }}
+      onLocaleChange={(code) => void chooseLocale(code).then(() => router.refresh())}
+    >
+      <SignedOutAt at={at} />
+    </LocaleProvider>
+  )
+}
+```
+
+- `locale` is the code the server resolved, or a `Locale`; `locales` maps each code the app ships to its `Locale` (made in the browser: a `Locale` holds functions, so a server component passes the code). A code with no catalog formats numbers and dates and shows message keys.
+- The server and the browser render with the same `locale` and time zone, so the text matches on hydration. `setLocale(code)` switches without a reload and calls `onLocaleChange`, where the app saves the choice; it's refused for a code `locales` doesn't have.
+- `useText()` returns `t(key, values)`, which also takes a `msg(...)`; `useLocale()` returns `{ code, i18n, timeZone, setLocale }`.
+
+The request's language: `nextLocale({ supported, fallback, cookie, profile })` from `@eskais/app-sdk/next/server` resolves it once per request: after sign-in the profile's (`profile` reads it from the session), before it the `cookie` a choice left, then `Accept-Language`, then `fallback`. Pass the result to `LocaleProvider`, your i18n library's request config and `<html lang>`. `pickLocale` and `negotiateLocale` are the same rules without Next.js.
+
+```ts
+// i18n/locale.ts
+import { nextLocale } from "@eskais/app-sdk/next/server"
+
+export const requestLocale = nextLocale({
+  supported: ["en", "es"],
+  fallback: "es",
+  cookie: "locale",
+  profile: async () => (await getSession())?.user.locale,
+})
+```
+
 <!-- reference . i18n -->
 
 ```ts
@@ -3138,6 +3210,26 @@ type StrictMessages<Resources extends readonly unknown[]> = Messages & {
   readonly [key: string]: unknown
 }
 
+/** The best of `supported` for an `Accept-Language` header, by quality then order; `undefined` when none fits. */
+declare function negotiateLocale(
+  acceptLanguage: string | null | undefined,
+  supported: readonly string[],
+): string | undefined
+
+type PickLocaleOptions = {
+  supported: readonly string[]
+  /** When nothing else fits. */
+  fallback: string
+  /** The signed-in person's saved language; `undefined` before sign-in. */
+  profile?: string | null | undefined
+  /** A choice made in this browser before sign-in, as a cookie keeps it. */
+  chosen?: string | null | undefined
+  acceptLanguage?: string | null | undefined
+}
+
+/** The profile's language after sign-in; before, a choice this browser made, then `Accept-Language`, then `fallback`. */
+declare function pickLocale({ supported, fallback, profile, chosen, acceptLanguage }: PickLocaleOptions): string
+
 type RichPart =
   | string
   | {
@@ -3157,10 +3249,9 @@ declare function plainText(parts: readonly RichPart[]): string
 
 ```ts
 /**
- * `format` in the `DataLayer`'s language and time zone: `fmt.currency(total, "EUR")`, `fmt.relative(placedAt)`. The
- * server and the browser print the same text: until the page has hydrated a relative time prints the date instead,
- * unless given `now`. A component whose render calls `relative` renders again once a minute on the shared clock, so
- * its relative times stay current; one that never calls it never re-renders for the clock.
+ * `format` in the nearest `DataLayer`'s or `LocaleProvider`'s language and time zone, the same on the server and in the
+ * browser: until the page has hydrated a relative time prints the date, unless given `now`. A render that calls
+ * `relative` renders again once a minute on the shared clock; one that never calls it never does.
  */
 declare function useFormat(options?: FormatOptions): Formatter
 ```
@@ -3189,6 +3280,55 @@ declare function RichText({
   text,
   tags,
 }: RichTextProps): import("react").FunctionComponentElement<import("react").FragmentProps>
+```
+
+<!-- /reference -->
+
+<!-- reference /react locale -->
+
+```ts
+type LocaleState = {
+  /** A BCP 47 code. */
+  code: string
+  /** `undefined` when only a code was given: numbers and dates format, messages show their keys. */
+  i18n: Locale | undefined
+  timeZone: string | undefined
+  /** Switches to another of the provider's `locales` without a reload; refused for a code it has no catalog for. */
+  setLocale(code: string): Allowed
+}
+
+type LocaleProviderProps = {
+  /** The code the server resolved for the request (`nextLocale`), or a `Locale`. */
+  locale: Locale | string
+  /** The `Locale` for each code the app ships: `{ en, es }`. */
+  locales?: Readonly<Record<string, Locale>>
+  /** Used when the `Locale` carries none. */
+  timeZone?: string
+  /** After `setLocale` switches: save the choice to the profile or a cookie, or refresh server components. */
+  onLocaleChange?: (code: string) => void
+  children: ReactNode
+}
+
+/**
+ * The language for `useFormat`, `useText` and `msg()`, without a `DataLayer`: a signed-out page, or an app that uses
+ * App SDK only for its words. A `DataLayer` inside without a `locale` of its own takes this one. The server and the
+ * browser render with the same `locale`, so text matches on hydration.
+ */
+declare function LocaleProvider({
+  locale,
+  locales,
+  timeZone,
+  onLocaleChange,
+  children,
+}: LocaleProviderProps): import("react").JSX.Element
+
+declare function useLocale(): LocaleState
+
+/**
+ * The app's own words in the nearest language: `t("orders.title")`, `t(msg("orders.count", { count }))`. A key no
+ * catalog has prints as the key.
+ */
+declare function useText(): (key: string | MessageRef, values?: MessageValues) => string
 ```
 
 <!-- /reference -->
@@ -3331,6 +3471,32 @@ try {
 - `conflictFields(records, keys?)` lists the fields the edit sent, each with `base`, `mine`, `theirs` and who changed it (`ConflictChange.mine`, `theirs` or `both`). A `base` that isn't known counts as both sides changing; fields only the server changed aren't listed.
 - `defaultChoices(fields)` picks the side that changed each field, and the edit's when both did. `mergeConflict(records, choices)` gives the edit with the server's value wherever the choice is `ConflictChoice.theirs`.
 - `ResourceForm` shows the conflict dialog with these pieces, and `resourceHandler` (`@eskais/app-sdk/next/server`) answers 412 with the record when `If-Match` is behind, whatever service is behind it.
+
+### 8.5 Create and update bodies
+
+A resource's `create` and `update` bodies are its service's: partial rows by default. A body of another shape, like an order created with its lines, is declared on the service, and `useResourceMutations` and `ResourceForm` take it.
+
+```ts
+import { defineResource, embeds, restService } from "@eskais/app-sdk"
+
+type PurchaseOrderInput = { supplier: string; lines: { productId: number; quantity: number; unitCost: number }[] }
+
+export const purchaseOrders = defineResource<PurchaseOrder>()({
+  key: "purchase-orders",
+  schema: purchaseOrder,
+  service: restService<PurchaseOrder, number, Record<string, unknown>, PurchaseOrderInput, PurchaseOrderInput>(
+    "/api/purchase-orders",
+  ),
+  relations: { lines: embeds(z.array(purchaseOrderLine)) },
+})
+
+const { create } = useResourceMutations(purchaseOrders)
+await create({ supplier: "Greenhill", lines: [{ productId: 4, quantity: 300, unitCost: 0.3 }] })
+```
+
+- `restService` and `springService` take `Create` and `Update` after `F`; a service of your own types them in `ResourceService<T, Id, F, Create, Update>`. `defineResource` infers them from it and returns the resource with `ResourceInputs<Create, Update>`, a type-only mark.
+- A resource whose service doesn't say keeps `Partial<T>`, so nothing changes for it. Blocks that take a `Resource<T>` take this one too.
+- `ResourceForm defaults` takes a partial row or a partial body.
 
 <!-- reference . resource -->
 
@@ -3550,6 +3716,8 @@ type FieldDef<T> = {
    * For `FieldKind.file` and `image`: the value is the stored reference (an array with `multiple`), never the bytes.
    */
   upload?: Upload<unknown>
+  /** For `FieldKind.rows`: a running total under the lines. */
+  total?: LinesTotal
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -3728,12 +3896,30 @@ type ResourceOptions<T, Id, F, Key extends string = string> = {
   relations?: Relations
 }
 
-type DefineResourceOptions<T, Id, F, R extends Relations, Key extends string = string> = Omit<
-  ResourceOptions<T, Id, F, Key>,
-  "columns" | "relations"
-> & {
+type DefineResourceOptions<
+  T,
+  Id,
+  F,
+  R extends Relations,
+  Key extends string = string,
+  Create = Partial<T>,
+  Update = Partial<T>,
+> = Omit<ResourceOptions<T, Id, F, Key>, "columns" | "relations" | "service"> & {
+  /** Its `create` and `update` bodies are the resource's: `restService<Order, number, F, OrderInput>(…)`. */
+  service: ResourceService<T, Id, F, Create, Update>
   relations?: R
   columns?: readonly ColumnDef<T & RelationRows<R>, Path<T & RelationRows<R>>>[]
+}
+
+/**
+ * The bodies a resource's service takes to create and update, carried by type only: `useResourceMutations` and
+ * `ResourceForm` read them. Partial rows by default.
+ */
+type ResourceInputs<Create, Update> = {
+  readonly "~inputs"?: {
+    readonly create: Create
+    readonly update: Update
+  }
 }
 
 type ResolvedRelation = {
@@ -3791,6 +3977,7 @@ type ResolvedField<T> = {
   groupDescription?: string
   requires?: string
   upload?: Upload<unknown>
+  total?: LinesTotal
 }
 
 type ResolvedFilter = {
@@ -3907,16 +4094,19 @@ declare function refreshPolicy(
 
 /**
  * Curried, `defineResource<Customer>()({ … })`, so `T` is given and the rest inferred. Columns, fields and filters left
- * out come from the schema.
+ * out come from the schema. The create and update bodies are the service's: an order created with its lines takes
+ * `restService<Order, number, F, OrderInput>(…)`.
  */
 declare function defineResource<T>(): <
   Id = string,
   F = Record<string, unknown>,
   const R extends Relations = {},
   const Key extends string = string,
+  Create = Partial<T>,
+  Update = Partial<T>,
 >(
-  options: DefineResourceOptions<T, Id, F, R, Key>,
-) => Resource<T & RelationRows<R>, Id, F, Key>
+  options: DefineResourceOptions<T, Id, F, R, Key, Create, Update>,
+) => Resource<T & RelationRows<R>, Id, F, Key> & ResourceInputs<Create, Update>
 
 type StandardSchema<Input = unknown, Output = Input> = {
   readonly "~standard": {
@@ -5419,6 +5609,66 @@ declare function withConsents(
 
 <!-- /reference -->
 
+### 11.5 Lines: `ResourceLines` and nested field errors
+
+A record edited with its lines (an order's products, quantities and unit costs) declares them as an embedded list or an inline `hasMany`; `ResourceForm` draws them with the `resource-lines` block, saved with the record.
+
+```ts
+import { quantityTimes } from "@eskais/app-sdk"
+
+fields: [
+  { key: "supplier" },
+  {
+    key: "lines",
+    fields: [{ key: "productId", resource: () => products }],
+    total: { amount: quantityTimes("unitCost"), currency: "EUR" },
+  },
+]
+```
+
+- An embedded list's `fields` set a line field's control: `resource` makes an id a combobox, `as` any other kind. `total` shows a running total under the lines, formatted with `useFormat` (`linesTotal` sums any list; a line whose amount isn't a number counts as 0).
+- Lines are added, removed and moved up or down with buttons named by the line's number, from the keyboard; agents use the lines' group (`add`, `remove`, `moveUp`, `moveDown`), refused with why.
+- A server's field error that names a line, `lines[2].quantity` as Spring writes it or `lines.2.quantity`, lands on that cell; one at `lines` shows under the table. `fieldPathOf(path)` reads both as `lines.2.quantity`, `fieldErrorsByPath(fields)` keys a `ServiceError`'s fields that way for a form, and `rowErrorsOf(fields, "rows")` gives the errors under a collection by the row's index. `moveItem(list, from, to)` moves an item in a copy.
+
+<!-- reference . forms -->
+
+```ts
+/** A server error on one field of one row: `rows[2].sku` is `{ index: 2, field: "sku" }`. */
+type RowFieldError = {
+  index: number
+  field: string
+  message: string
+  code?: string
+}
+
+/** `lines[2].quantity`, `lines.2.quantity` and `/lines/2/quantity` all read `lines.2.quantity`. */
+declare function fieldPathOf(path: string): string
+
+/** Each error's path in dot form, the first message per path: what a form's `setError` takes. */
+declare function fieldErrorsByPath(fields: readonly ServiceFieldError[] | undefined): Record<string, string>
+
+/** The errors under `collection` that name a row: `rows[2].sku`, `rows.2.sku`, or `rows[2]` itself (field `""`). */
+declare function rowErrorsOf(fields: readonly ServiceFieldError[] | undefined, collection: string): RowFieldError[]
+
+/** A running total under a list of lines: each line's amount, summed, in `currency` when given. */
+type LinesTotal = {
+  amount: (line: Readonly<Record<string, unknown>>) => number
+  /** An ISO 4217 code: the total prints as money. */
+  currency?: string
+}
+
+/** A copy with the item at `from` moved to `to`; out-of-range indexes return the list unchanged. */
+declare function moveItem<Item>(list: readonly Item[], from: number, to: number): Item[]
+
+/** Lines whose amount isn't a finite number count as 0, so a half-typed line doesn't blank the total. */
+declare function linesTotal<Line>(lines: readonly Line[], amount: (line: Line) => number): number
+
+/** `quantity × unitCost`, read as numbers from any line. */
+declare function quantityTimes(price: string, quantity?: string): (line: Readonly<Record<string, unknown>>) => number
+```
+
+<!-- /reference -->
+
 ## 12. Background work
 
 Work that goes on while a screen shows: a shared clock, a read repeated until its answer is final, a server lock, a pushed stream of changes and a long server job. Each has a controller without React (`subscribeNow`, `pollUntil`, `createLease`, `defineLive`, `defineJob`) and a hook in `@eskais/app-sdk/react`. Failures go through the `DataLayer`'s error policy and retry with the same `RetryOptions` (`{ attempts, delay }`) as [Errors](#4-errors-and-retries).
@@ -6088,6 +6338,32 @@ const summary = await customerImport.run(preview.valid, {
 
 The CSV parser (`parseCsv`) handles quoted cells, line breaks inside them, a byte order mark, and a comma, semicolon or tab delimiter. The `.xlsx` reader (`readXlsx`, `readImportFile`) reads the zip with `DecompressionStream`, so it runs in Node too, and gives each cell as a CSV's text: shared and inline strings, numbers, booleans, formulas by their value, and dates by their style in the 1900 and 1904 systems, as `2026-03-05` or an ISO instant. ZIP64 and encrypted workbooks reject with a `FileReadError`.
 
+#### A server's dry run
+
+A server that validates the whole file before saving it (`POST /import?dryRun=true`, then `dryRun=false`) is the import's `server`: `check` validates without saving and answers each issue by the row's index in the rows sent, and `commit` saves every row or none.
+
+```ts
+export const productImport = defineImport(products, {
+  server: {
+    async check(rows, { signal }) {
+      const answer = await sendImport(rows, true, signal)
+      return {
+        created: answer.created,
+        updated: answer.updated,
+        issues: answer.errors.map((error) => ({ index: error.row - 1, field: error.property, message: error.message })),
+      }
+    },
+    async commit(rows, { signal }) {
+      const { created, updated } = await sendImport(rows, false, signal)
+      return { created, updated }
+    },
+  },
+})
+```
+
+- `dryRun(preview, context)` sends the valid rows to `check` and joins its issues to the rows they name, with `created` and `updated` (`ImportDryRun`); without `server` it returns the preview. `ResourceImport` runs it after the schema check, so the preview shows both, and says what saving would do.
+- With `server`, `run` commits every row in one call. A commit refused with field errors that name rows (`rows[2].sku`, read by `rowErrorsOf` under `collection`, `rows` by default) fails those rows by their line; any other failure fails every row.
+
 <!-- reference . import -->
 
 ```ts
@@ -6124,6 +6400,8 @@ type ImportOptions<T> = {
   fields?: readonly string[]
   /** Saves one batch; by default each row is created through the service. */
   run?: (rows: Partial<T>[], context: CallContext) => Promise<ImportChunkResult>
+  /** A server that checks the file in a dry run, then saves it whole: `run` then commits, `dryRun` checks. */
+  server?: ServerImport<T>
 }
 
 /** By header; `undefined` leaves the column out. */
@@ -6197,8 +6475,10 @@ type Import<T, Id = unknown, F = unknown> = {
   recordsOf(table: CsvTable, mapping: ImportMapping): Record<string, unknown>[]
   /** Against the create schema; `firstLine` defaults to 2, under a header. */
   check(records: readonly unknown[], firstLine?: number, options?: ImportCheckOptions): Promise<ImportPreview<T>>
-  /** Stops between batches once `signal` aborts. */
+  /** Stops between batches once `signal` aborts; with `server`, commits every row in one call. */
   run(rows: readonly ImportRow<T>[], options: ImportRunOptions): Promise<ImportSummary>
+  /** With `server`, its dry run over the valid rows, joined to the preview; without, the preview as it is. */
+  dryRun(preview: ImportPreview<T>, context: CallContext): Promise<ImportDryRun<T>>
   errorsCsv(invalid: readonly ImportRow<T>[], errorColumn: string, lineColumn: string): string
 }
 
@@ -6206,6 +6486,38 @@ type Import<T, Id = unknown, F = unknown> = {
 declare function invalidRowsText(invalid: readonly ImportRow<unknown>[]): string
 
 declare function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options?: ImportOptions<T>): Import<T, Id, F>
+
+/** What a server's dry run found: each issue by the row's index in the rows sent, and what saving would do. */
+type ServerImportCheck = {
+  issues: readonly RowFieldError[]
+  created?: number
+  updated?: number
+}
+
+/**
+ * A server that validates the whole file before saving it, then saves every row or none: `POST /import?dryRun=true`,
+ * then `dryRun=false`.
+ */
+type ServerImport<T> = {
+  /** Validates without saving. */
+  check(rows: Partial<T>[], context: CallContext): Promise<ServerImportCheck>
+  /** Saves every row or none. Field errors that name a row (`rows[2].sku`) become that row's failure. */
+  commit(
+    rows: Partial<T>[],
+    context: CallContext,
+  ): Promise<{
+    created: number
+    updated: number
+  }>
+  /** Where the field errors name a row: `rows` (default) reads `rows[2].sku` and `rows.2.sku`. */
+  collection?: string
+}
+
+/** The preview after the server's check: its issues joined to the rows they name, and what saving would do. */
+type ImportDryRun<T> = ImportPreview<T> & {
+  created?: number
+  updated?: number
+}
 
 type XlsxBook = {
   readonly sheets: readonly string[]
@@ -6393,6 +6705,29 @@ Contracts:
 - `describe(ref)` names a stored file for the field (`{ name, url, size, type }`); a URL string or `{ url, name }` reads as it is by default (`uploadedFileOf`). `fileSizeText(bytes, code)` writes "5 MB" in a language.
 - `createUploadQueue(upload, options)` is the queue without React: `add`, `cancel`, `retry`, `remove`, `clear`, and `idle()`, which resolves once nothing waits or is being sent. Each `UploadItem` has its `state` (`JobState`), `progress` (0 to 1), `attempts`, `ref` or `error`.
 
+#### A raw `PUT` that answers with the record
+
+`UploadTransportKind.raw` sends the file itself as the body with its type as `Content-Type` (`PUT` by default, or `POST` and `PATCH`), with the session's token and the idempotency key, and `read(body, file)` turns the answer into the reference. With `resource`, the reference is the record the server answered with, and `useUpload` and `ResourceUpload` write it into that resource's cache.
+
+```ts
+export const productImage = defineUpload<Product>({
+  accept: ["image/png", "image/jpeg", "image/webp"],
+  maxSize: 2_000_000,
+  maxFiles: 1,
+  resource: () => products,
+  describe: (row) => ({ name: row.name, ...(row.imageUrl ? { url: row.imageUrl } : {}) }),
+  transport: {
+    kind: UploadTransportKind.raw,
+    url: (_file, id) => `/api/products/${String(id)}/image`,
+    read: (body) => product.parse(body),
+  },
+})
+
+<ResourceUpload upload={productImage} target={row.id} value={row.imageUrl ? row : undefined} onValueChange={…} label="Image" image />
+```
+
+`target` (on `useUpload`, `ResourceUpload` or the queue's options) is what the `raw` and `multipart` transports' `url(file, target)` and a `custom` transport's `context.target` get: the record the file belongs to.
+
 <!-- reference . upload -->
 
 ```ts
@@ -6433,6 +6768,8 @@ type UploadQueueOptions<Ref> = {
   code?: string
   /** Counts toward `maxFiles`. */
   existing?: () => number
+  /** Passed to the transport with each file added from now on: the record the files belong to. */
+  target?: unknown
   onDone?: (item: UploadItem<Ref>) => void
 }
 
@@ -6458,6 +6795,7 @@ declare function createUploadQueue<Ref>(upload: Upload<Ref>, given?: UploadQueue
 declare const UploadTransportKind: {
   readonly signedUrl: "signed-url"
   readonly multipart: "multipart"
+  readonly raw: "raw"
   readonly custom: "custom"
 }
 type UploadTransportKind = (typeof UploadTransportKind)[keyof typeof UploadTransportKind]
@@ -6470,9 +6808,10 @@ declare const UploadIssueCode: {
 }
 type UploadIssueCode = (typeof UploadIssueCode)[keyof typeof UploadIssueCode]
 
-/** `onProgress` takes bytes. */
+/** `onProgress` takes bytes; `target` is the queue's when the file was added (the record it belongs to). */
 type UploadSendContext = CallContext & {
   onProgress: (loaded: number, total?: number) => void
+  target?: unknown
 }
 
 type SignedTarget<Ref> = {
@@ -6490,10 +6829,26 @@ type SignedUrlTransport<Ref> = {
 
 type MultipartTransport<Ref> = {
   kind: typeof UploadTransportKind.multipart
-  url: string | ((file: File) => string)
+  url: string | ((file: File, target: unknown) => string)
   /** Default `file`. */
   field?: string
   fields?: (file: File) => Readonly<Record<string, string>>
+  /** `session.token()` is sent as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`. */
+  headers?: (context: CallContext) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  /** `body` is JSON when it parses, else text. */
+  read(body: unknown, file: File): Ref
+}
+
+/**
+ * The file itself as the body, with its type as `Content-Type`: `PUT /api/products/7/image`. `read` turns the answer
+ * into the reference, which may be the updated record.
+ */
+type RawTransport<Ref> = {
+  kind: typeof UploadTransportKind.raw
+  /** `target` is what the field or `useUpload` was given: the record's id. */
+  url: string | ((file: File, target: unknown) => string)
+  /** Default `PUT`. */
+  method?: typeof HttpMethod.put | typeof HttpMethod.post | typeof HttpMethod.patch
   /** `session.token()` is sent as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`. */
   headers?: (context: CallContext) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
   /** `body` is JSON when it parses, else text. */
@@ -6505,7 +6860,7 @@ type CustomTransport<Ref> = {
   send(file: File, context: UploadSendContext): Promise<Ref>
 }
 
-type UploadTransport<Ref> = SignedUrlTransport<Ref> | MultipartTransport<Ref> | CustomTransport<Ref>
+type UploadTransport<Ref> = SignedUrlTransport<Ref> | MultipartTransport<Ref> | RawTransport<Ref> | CustomTransport<Ref>
 
 type UploadedFile = {
   name: string
@@ -6536,6 +6891,11 @@ type UploadOptions<Ref> = {
   concurrency?: number
   /** A URL string or `{ url, name }` reads as it is by default. */
   describe?(ref: Ref): UploadedFile
+  /**
+   * The transport answers with a record of this resource (an image `PUT` that returns the product): `useUpload` and
+   * `ResourceUpload` write it into the resource's cache.
+   */
+  resource?: () => AnyResource
 }
 
 /** `message` is in the language of the labels it was checked with. */
@@ -6603,11 +6963,16 @@ type UseUploadOptions<Ref> = {
   existing?: number
   /** Runs once a file is stored, with its reference. */
   onDone?: (item: UploadItem<Ref>) => void
+  /** Given to the transport with each file chosen from now on: the id of the record the file belongs to. */
+  target?: unknown
 }
 
 type UploadState<Ref> = UploadSnapshot<Ref> & Omit<UploadQueue<Ref>, "getSnapshot" | "subscribe" | "configure">
 
-/** Failures go through the `DataLayer`'s `errors` policy; unmounting cancels what's still being sent. */
+/**
+ * Failures go through the `DataLayer`'s `errors` policy; unmounting cancels what's still being sent. With the upload's
+ * `resource`, each reference (the record the server answered with) is written into that resource's cache.
+ */
 declare function useUpload<Ref>(upload: Upload<Ref>, options?: UseUploadOptions<Ref>): UploadState<Ref>
 ```
 
@@ -7116,7 +7481,10 @@ type DataLayerProps = {
   client?: QueryClient
   session?: Session
   router?: RouterAdapter
-  /** A BCP 47 code alone formats numbers and dates only, with `labels` for the words. */
+  /**
+   * A BCP 47 code alone formats numbers and dates only, with `labels` for the words. Default the enclosing
+   * `LocaleProvider`'s.
+   */
   locale?: Locale | string
   /** Used when the `Locale` carries none. */
   timeZone?: string
@@ -7134,7 +7502,7 @@ declare function DataLayer({
   router,
   labels,
   preferences,
-  locale,
+  locale: ownLocale,
   timeZone,
   errors,
   children,
@@ -7280,9 +7648,10 @@ type UpdateOptions<T> = WriteOptions & {
  * An expired session signs in again and the write runs once more; a network error retries only for a write the
  * resource declares `idempotency` for. A versioned write that finds a newer record rejects with an `EditConflict`.
  */
-type ResourceMutations<T, Id, F> = {
-  create(input: Partial<T>, options?: WriteOptions): Promise<T>
-  update(id: Id, patch: Partial<T>, options?: UpdateOptions<T>): Promise<T>
+type ResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>> = {
+  /** `Create` is the resource's create body (its service's): an order with its lines. */
+  create(input: Create, options?: WriteOptions): Promise<T>
+  update(id: Id, patch: Update, options?: UpdateOptions<T>): Promise<T>
   remove(
     target: Target<Id, F>,
     options?: WriteOptions & {
@@ -7292,7 +7661,9 @@ type ResourceMutations<T, Id, F> = {
   restore(target: Target<Id, F>, options?: WriteOptions): Promise<void>
 }
 
-declare function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): ResourceMutations<T, Id, F>
+declare function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
+  resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
+): ResourceMutations<T, Id, F, Create, Update>
 
 type ResourceCountOptions = {
   /** Polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last count. */
@@ -7563,6 +7934,7 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
 - `nextPermissionSession(permissions, read)` does the same for [`definePermissions`](#5-sessions-and-permissions): `getSession()` for pages and handlers, and `payload()`, JSON a server component passes to `usePermissionSession` in the browser. `sessionPayload(session)` makes the same payload from any permission session.
 - `createBackend({ baseUrl, forwardHeaders })` is a `Backend` that sends the request's `cookie` and `accept-language` (or the headers `forwardHeaders` names) on every call, from server components, route handlers and server actions; answers aren't cached. `backendProxy({ baseUrl })` gives route handlers for `app/api/[...path]/route.ts` that pass requests on, `Set-Cookie` included, when the backend's address is known only at run time.
 - `nextSessionGuard(getSession, { signIn, home })` gives `requireSession(path)`, which resolves with the session or redirects to `signIn?next=<path>`, and `signInPage(searchParams)`, which sends a signed-in person on and resolves with a `next` that stays on the app's origin. `isSignedIn(session)` tells a session with a user. `navPage(nav, { signIn })` redirects a signed-out request the same way, and `resourceHandler(resource, { requireSignIn: true })` answers it 401.
+- `nextLocale({ supported, fallback, cookie, profile })` resolves the request's language once per request: the profile's after sign-in, then the `cookie`, then `Accept-Language` (see [Without a `DataLayer`](#77-without-a-datalayer-localeprovider-and-the-requests-language)).
 - `readSettings(...settings)` reads the request's cookies for each `defineSettings` stored with `cookiePreferences()`, for `SettingsHydration` in a layout; settings stored elsewhere read as their defaults (see [Settings](#14-settings-idle-timeout-and-dialogs)).
 
 ```tsx
@@ -7771,6 +8143,22 @@ declare function queryOfSearch(
  * than the record's version fails with a 412 that carries the record.
  */
 declare function resourceHandler(resource: AnyResource, options?: ResourceHandlerOptions): ResourceHandler
+
+type NextLocaleOptions = {
+  supported: readonly string[]
+  /** When nothing else fits. */
+  fallback: string
+  /** The cookie that keeps a choice made before sign-in. */
+  cookie?: string
+  /** The signed-in person's saved language; `undefined` for nobody. Read the session here (`getSession()`). */
+  profile?: (request: NextRequestScope) => string | null | undefined | Promise<string | null | undefined>
+}
+
+/**
+ * The request's language, once per request: the profile's after sign-in; before, the `cookie`, then
+ * `Accept-Language`, then `fallback`. Pass it to `LocaleProvider` and `<html lang>`.
+ */
+declare function nextLocale(options: NextLocaleOptions): () => Promise<string>
 
 type SearchParams = Record<string, string | readonly string[] | undefined>
 
@@ -8288,358 +8676,6 @@ export function AdminScreen() {
 
 ## Unplaced reference
 
-<!-- reference . navigation -->
-
-````ts
-/** No key press from the palette or an agent. */
-type ShortcutContext = {
-  readonly router: RouterAdapter | undefined
-  readonly event: KeyboardEvent | undefined
-}
-
-type ShortcutDef = {
-  /** Stable: conflicts and runs by id use it. */
-  id: string
-  /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
-  keys: string
-  run: (context: ShortcutContext) => void
-  /** Checked on each press. */
-  when?: () => boolean | Refusal
-  label: Text
-  group?: Text
-  /** Default true. */
-  palette?: boolean
-}
-
-type Shortcuts = {
-  readonly entries: readonly ShortcutDef[]
-  find(id: string): ShortcutDef | undefined
-  check(id: string): Allowed
-  run(id: string, context?: Partial<ShortcutContext>): Allowed
-  conflicts(): ShortcutConflict[]
-  /** `more` comes after this manifest's entries. */
-  with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
-  /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
-  attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
-}
-
-/** Throws on two entries with one id; keys that collide are reported in the console in development. */
-declare function defineShortcuts(entries: readonly ShortcutDef[]): Shortcuts
-
-/** In ms. */
-declare const sequenceTimeout = 1200
-
-declare function isApplePlatform(): boolean
-
-declare function isTypingTarget(target: EventTarget | null): boolean
-
-declare function hasCommandModifier(step: string): boolean
-
-/**
- * `mod` is ⌘ on Apple's platforms and Ctrl elsewhere, letters ignore case, and a symbol or digit matches with
- * whichever Shift or ⌥ the layout needs to type it.
- */
-declare function matchesStep(step: string, event: KeyboardEvent, apple?: boolean): boolean
-
-type KeyBinding = {
-  keys: string
-  run: (event: KeyboardEvent) => void
-}
-
-/**
- * A sequence's keys must come within `sequenceTimeout`. Plain keys never fire while someone types in a field or
- * composes with an IME. Returns whether it ran one, and then prevents the browser's default.
- */
-declare function keyHandler(
-  bindings: () => readonly KeyBinding[],
-  options?: {
-    now?: () => number
-  },
-): (event: KeyboardEvent) => boolean
-
-type NavCount = {
-  readonly resource: AnyResource
-  readonly filter: Record<string, unknown>
-  readonly tone?: ToneName
-  /** In ms; off by default. */
-  readonly refresh?: number
-}
-
-type NavBadge =
-  | NavCount
-  | {
-      count: () => Promise<number>
-      refresh?: number
-      tone?: ToneName
-    }
-  | string
-  | number
-
-type NavItem = {
-  id: string
-  label: Text
-  to: string
-  icon?: unknown
-  /** `NavMatch.prefix` by default. */
-  match?: NavMatch | ((pathname: string) => boolean)
-  children?: readonly NavItem[]
-  badge?: NavBadge
-  /** Without permission the item doesn't show; a string asks the session's `can`. */
-  can?: ResourceAction | string | (() => boolean | Refusal)
-  shortcut?: string
-  keywords?: readonly string[]
-  mobile?:
-    | boolean
-    | {
-        order: number
-      }
-  placements?: readonly string[]
-  resource?: AnyResource
-}
-
-/** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
-type NavGroup = {
-  group: string
-  label?: Text
-  collapsible?: boolean
-  items: readonly NavItem[]
-}
-
-type TrailEntry = {
-  id: string
-  label: Text
-  to: string
-  item?: NavItem
-  record?: {
-    resource: AnyResource
-    id: string
-  }
-  screen?: typeof ResourceScreen.create | typeof ResourceScreen.edit
-}
-
-type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
-
-type NavOptions<Route = unknown> = {
-  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
-  router?: RouterAdapter
-  items: readonly (NavGroup | NavItem)[]
-  session?: Session
-  preferences?: PreferencesStore
-  title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
-  routes?: NavRouteBuilder<Route>
-  /** Default 5. */
-  recents?: number
-  /** `nav.shortcuts()` puts the pages' own before them. */
-  shortcuts?: Shortcuts | readonly ShortcutDef[]
-}
-
-type NavSnapshot = {
-  favorites: readonly string[]
-  recents: readonly string[]
-  collapsed: readonly string[]
-}
-
-type Nav<Route = unknown> = {
-  readonly router: RouterAdapter
-  readonly session: Session | undefined
-  readonly options: NavOptions<Route>
-  groups(): readonly NavGroup[]
-  visibleGroups(): readonly NavGroup[]
-  items(): readonly NavItem[]
-  visibleItems(): readonly NavItem[]
-  find(id: string): NavItem | undefined
-  check(item: NavItem): Allowed
-  /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
-  checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
-  checkNavigate(id: string): Allowed
-  navigate(
-    id: string,
-    options?: {
-      replace?: boolean
-    },
-  ): void
-  current(pathname?: string): NavItem | undefined
-  trail(pathname?: string): readonly TrailEntry[]
-  documentTitle(pathname?: string, locale?: Locale): string | undefined
-  resources(): readonly AnyResource[]
-  routes(): Route[]
-  getSnapshot(): NavSnapshot
-  subscribe(listener: () => void): () => void
-  isFavorite(id: string): boolean
-  pin(id: string): Allowed
-  unpin(id: string): Allowed
-  isCollapsed(group: string): boolean
-  setCollapsed(group: string, collapsed: boolean): void
-  groupOf(id: string): NavGroup | undefined
-  attach(): () => void
-  /** With its own favorites and recents. */
-  withRouter(router: RouterAdapter): Nav<Route>
-  /**
-   * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
-   * the manifest's own, run under this nav's router.
-   */
-  shortcuts(): Shortcuts
-}
-
-declare function screenUse(screen: ResourceScreen): ResourceAction
-
-declare function navItem(resource: AnyResource, overrides?: Partial<NavItem>): NavItem
-
-declare function count(
-  resource: AnyResource,
-  filter?: Record<string, unknown>,
-  options?: {
-    tone?: ToneName
-    refresh?: number
-  },
-): NavCount
-
-declare function isNavCount(badge: unknown): badge is NavCount
-
-declare function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route>
-
-type RouterLocation = {
-  pathname: string
-  search: string
-  hash: string
-}
-
-type NavigateOptions = {
-  replace?: boolean | undefined
-}
-
-interface RouterAdapter {
-  kind: RouterKind
-  /** The same object until it changes. */
-  location(): RouterLocation
-  subscribe(listener: () => void): () => void
-  /** `to` may carry a query: `/customers/7?tab=orders`. */
-  navigate(to: string, options?: NavigateOptions): void
-  href(to: string): string
-  /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
-  block?(when: () => boolean, ask: () => Promise<boolean>): () => void
-}
-
-declare function splitPath(path: string): RouterLocation
-
-declare function joinPath(location: { pathname: string; search: string }): string
-
-type HashRouterOptions = {
-  /** Default `"#"`. */
-  prefix?: string
-  window?: BrowserWindow
-}
-
-/** The server never sees the route, so there's no server rendering, and it clashes with OAuth's implicit flow. */
-declare function hashRouter(options?: HashRouterOptions): RouterAdapter
-
-type HistoryRouterOptions = {
-  base?: string
-  window?: BrowserWindow
-}
-
-/** The server must answer every path with `index.html`, or a reload of `/customers/7` is a 404. */
-declare function historyRouter(options?: HistoryRouterOptions): RouterAdapter
-
-type MemoryRouter = RouterAdapter & {
-  readonly entries: readonly string[]
-}
-
-declare function memoryRouter(initial?: string): MemoryRouter
-
-type TanstackRouterLike = {
-  history: {
-    location: {
-      pathname: string
-      search: string
-      hash: string
-    }
-    subscribe(listener: () => void): () => void
-    push(path: string): void
-    replace(path: string): void
-    createHref(path: string): string
-    block?(blocker: {
-      blockerFn: () => boolean | Promise<boolean>
-      enableBeforeUnload?: boolean | (() => boolean)
-    }): () => void
-  }
-  navigate?(options: { href: string; replace?: boolean }): Promise<void> | void
-}
-
-/** A function gives a router created after the navigation manifest. */
-declare function tanstackRouter(router: TanstackRouterLike | (() => TanstackRouterLike)): RouterAdapter
-
-type ShortcutEntry = {
-  keys: string
-  id: string
-  label?: string | undefined
-  /** Without one it runs everywhere. */
-  scope?: string | undefined
-}
-
-type ShortcutConflict = {
-  keys: string
-  scope: string | undefined
-  /** In registration order. */
-  ids: readonly string[]
-}
-
-/** Lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
-declare function normalizeShortcut(keys: string): string
-
-/**
- * The same keys, or a key that starts another's sequence (`g` against `g c`), in the same scope or with one of them
- * global. One owner registering twice is no conflict.
- */
-declare function shortcutConflicts(entries: readonly ShortcutEntry[]): ShortcutConflict[]
-
-type ShortcutRegistry = {
-  add(entry: ShortcutEntry): () => void
-  entries(): readonly ShortcutEntry[]
-  conflicts(): ShortcutConflict[]
-}
-
-declare function createShortcutRegistry(options?: {
-  onConflict?: (conflict: ShortcutConflict) => void
-}): ShortcutRegistry
-
-/** Silent in production builds. */
-declare function warnInDevelopment(message: string): void
-
-/** Silent in production builds. */
-declare function warnShortcutConflict(conflict: ShortcutConflict): void
-
-/** `NavShell`, `NavCommand` and the resource blocks register here. */
-declare const appShortcuts: ShortcutRegistry
-
-type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
-
-type UrlStateOptions<Values = Record<string, unknown>> = {
-  /** Prefixes every param: `orders.status`. */
-  key?: string
-  /** Zod 4 by default. */
-  introspect?: Introspect
-  /**
-   * By field: its name in the URL and how its value reads and writes (`flagParam()` for `past=1`). The schema still
-   * validates what `decode` gives and sets the defaults; `omitDefault: false` keeps a default in the URL.
-   */
-  params?: ParamCodecs<Values>
-}
-
-type UrlState<Values> = {
-  readonly schema: StandardSchema<unknown, Values>
-  /** A param the schema rejects takes its default. */
-  parse(search: SearchInput): Values
-  /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
-  write(values: Values, search?: string): string
-  defaults(): Values
-}
-
-/** Every field of the schema must be optional or have a default. */
-declare function defineUrlState<Values extends object>(
-  schema: StandardSchema<unknown, Values>,
-  options?: UrlStateOptions<NoInfer<Values>>,
-): UrlState<Values>
 <!-- reference /react polling -->
 
 ```ts
@@ -8657,385 +8693,362 @@ declare function politeRead<Value>(
 declare function politeInterval<Query extends object>(
   interval: number | false,
 ): number | false | ((query: Query) => number)
-````
-
-<!-- /reference -->
-
-## Unplaced reference
-
-<!-- reference . navigation -->
-
-```ts
-/** No key press from the palette or an agent. */
-type ShortcutContext = {
-  readonly router: RouterAdapter | undefined
-  readonly event: KeyboardEvent | undefined
-}
-
-type ShortcutDef = {
-  /** Stable: conflicts and runs by id use it. */
-  id: string
-  /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
-  keys: string
-  run: (context: ShortcutContext) => void
-  /** Checked on each press. */
-  when?: () => boolean | Refusal
-  label: Text
-  group?: Text
-  /** Default true. */
-  palette?: boolean
-}
-
-type Shortcuts = {
-  readonly entries: readonly ShortcutDef[]
-  find(id: string): ShortcutDef | undefined
-  check(id: string): Allowed
-  run(id: string, context?: Partial<ShortcutContext>): Allowed
-  conflicts(): ShortcutConflict[]
-  /** `more` comes after this manifest's entries. */
-  with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
-  /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
-  attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
-}
-
-/** Throws on two entries with one id; keys that collide are reported in the console in development. */
-declare function defineShortcuts(entries: readonly ShortcutDef[]): Shortcuts
-
-/** In ms. */
-declare const sequenceTimeout = 1200
-
-declare function isApplePlatform(): boolean
-
-declare function isTypingTarget(target: EventTarget | null): boolean
-
-declare function hasCommandModifier(step: string): boolean
-
-/**
- * `mod` is ⌘ on Apple's platforms and Ctrl elsewhere, letters ignore case, and a symbol or digit matches with
- * whichever Shift or ⌥ the layout needs to type it.
- */
-declare function matchesStep(step: string, event: KeyboardEvent, apple?: boolean): boolean
-
-type KeyBinding = {
-  keys: string
-  run: (event: KeyboardEvent) => void
-}
-
-/**
- * A sequence's keys must come within `sequenceTimeout`. Plain keys never fire while someone types in a field or
- * composes with an IME. Returns whether it ran one, and then prevents the browser's default.
- */
-declare function keyHandler(
-  bindings: () => readonly KeyBinding[],
-  options?: {
-    now?: () => number
-  },
-): (event: KeyboardEvent) => boolean
-
-type NavCount = {
-  readonly resource: AnyResource
-  readonly filter: Record<string, unknown>
-  readonly tone?: ToneName
-  /** In ms; off by default. */
-  readonly refresh?: number
-}
-
-type NavBadge =
-  | NavCount
-  | {
-      count: () => Promise<number>
-      refresh?: number
-      tone?: ToneName
-    }
-  | string
-  | number
-
-type NavItem = {
-  id: string
-  label: Text
-  to: string
-  icon?: unknown
-  /** `NavMatch.prefix` by default. */
-  match?: NavMatch | ((pathname: string) => boolean)
-  children?: readonly NavItem[]
-  badge?: NavBadge
-  /** Without permission the item doesn't show; a string asks the session's `can`. */
-  can?: ResourceAction | string | (() => boolean | Refusal)
-  shortcut?: string
-  keywords?: readonly string[]
-  mobile?:
-    | boolean
-    | {
-        order: number
-      }
-  placements?: readonly string[]
-  resource?: AnyResource
-}
-
-/** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
-type NavGroup = {
-  group: string
-  label?: Text
-  collapsible?: boolean
-  items: readonly NavItem[]
-}
-
-type TrailEntry = {
-  id: string
-  label: Text
-  to: string
-  item?: NavItem
-  record?: {
-    resource: AnyResource
-    id: string
-  }
-  screen?: typeof ResourceScreen.create | typeof ResourceScreen.edit
-}
-
-type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
-
-type NavOptions<Route = unknown> = {
-  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
-  router?: RouterAdapter
-  items: readonly (NavGroup | NavItem)[]
-  session?: Session
-  preferences?: PreferencesStore
-  title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
-  routes?: NavRouteBuilder<Route>
-  /** Default 5. */
-  recents?: number
-  /** `nav.shortcuts()` puts the pages' own before them. */
-  shortcuts?: Shortcuts | readonly ShortcutDef[]
-}
-
-type NavSnapshot = {
-  favorites: readonly string[]
-  recents: readonly string[]
-  collapsed: readonly string[]
-}
-
-type Nav<Route = unknown> = {
-  readonly router: RouterAdapter
-  readonly session: Session | undefined
-  readonly options: NavOptions<Route>
-  groups(): readonly NavGroup[]
-  visibleGroups(): readonly NavGroup[]
-  items(): readonly NavItem[]
-  visibleItems(): readonly NavItem[]
-  find(id: string): NavItem | undefined
-  check(item: NavItem): Allowed
-  /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
-  checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
-  checkNavigate(id: string): Allowed
-  navigate(
-    id: string,
-    options?: {
-      replace?: boolean
-    },
-  ): void
-  current(pathname?: string): NavItem | undefined
-  trail(pathname?: string): readonly TrailEntry[]
-  documentTitle(pathname?: string, locale?: Locale): string | undefined
-  resources(): readonly AnyResource[]
-  routes(): Route[]
-  getSnapshot(): NavSnapshot
-  subscribe(listener: () => void): () => void
-  isFavorite(id: string): boolean
-  pin(id: string): Allowed
-  unpin(id: string): Allowed
-  isCollapsed(group: string): boolean
-  setCollapsed(group: string, collapsed: boolean): void
-  groupOf(id: string): NavGroup | undefined
-  attach(): () => void
-  /** With its own favorites and recents. */
-  withRouter(router: RouterAdapter): Nav<Route>
-  /**
-   * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
-   * the manifest's own, run under this nav's router.
-   */
-  shortcuts(): Shortcuts
-}
-
-declare function screenUse(screen: ResourceScreen): ResourceAction
-
-declare function navItem(resource: AnyResource, overrides?: Partial<NavItem>): NavItem
-
-declare function count(
-  resource: AnyResource,
-  filter?: Record<string, unknown>,
-  options?: {
-    tone?: ToneName
-    refresh?: number
-  },
-): NavCount
-
-declare function isNavCount(badge: unknown): badge is NavCount
-
-declare function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route>
-
-type RouterLocation = {
-  pathname: string
-  search: string
-  hash: string
-}
-
-type NavigateOptions = {
-  replace?: boolean | undefined
-}
-
-interface RouterAdapter {
-  kind: RouterKind
-  /** The same object until it changes. */
-  location(): RouterLocation
-  subscribe(listener: () => void): () => void
-  /** `to` may carry a query: `/customers/7?tab=orders`. */
-  navigate(to: string, options?: NavigateOptions): void
-  href(to: string): string
-  /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
-  block?(when: () => boolean, ask: () => Promise<boolean>): () => void
-}
-
-declare function splitPath(path: string): RouterLocation
-
-declare function joinPath(location: { pathname: string; search: string }): string
-
-type HashRouterOptions = {
-  /** Default `"#"`. */
-  prefix?: string
-  window?: BrowserWindow
-}
-
-/** The server never sees the route, so there's no server rendering, and it clashes with OAuth's implicit flow. */
-declare function hashRouter(options?: HashRouterOptions): RouterAdapter
-
-type HistoryRouterOptions = {
-  base?: string
-  window?: BrowserWindow
-}
-
-/** The server must answer every path with `index.html`, or a reload of `/customers/7` is a 404. */
-declare function historyRouter(options?: HistoryRouterOptions): RouterAdapter
-
-type MemoryRouter = RouterAdapter & {
-  readonly entries: readonly string[]
-}
-
-declare function memoryRouter(initial?: string): MemoryRouter
-
-type TanstackRouterLike = {
-  history: {
-    location: {
-      pathname: string
-      search: string
-      hash: string
-    }
-    subscribe(listener: () => void): () => void
-    push(path: string): void
-    replace(path: string): void
-    createHref(path: string): string
-    block?(blocker: {
-      blockerFn: () => boolean | Promise<boolean>
-      enableBeforeUnload?: boolean | (() => boolean)
-    }): () => void
-  }
-  navigate?(options: { href: string; replace?: boolean }): Promise<void> | void
-}
-
-/** A function gives a router created after the navigation manifest. */
-declare function tanstackRouter(router: TanstackRouterLike | (() => TanstackRouterLike)): RouterAdapter
-
-type ShortcutEntry = {
-  keys: string
-  id: string
-  label?: string | undefined
-  /** Without one it runs everywhere. */
-  scope?: string | undefined
-}
-
-type ShortcutConflict = {
-  keys: string
-  scope: string | undefined
-  /** In registration order. */
-  ids: readonly string[]
-}
-
-/** Lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
-declare function normalizeShortcut(keys: string): string
-
-/**
- * The same keys, or a key that starts another's sequence (`g` against `g c`), in the same scope or with one of them
- * global. One owner registering twice is no conflict.
- */
-declare function shortcutConflicts(entries: readonly ShortcutEntry[]): ShortcutConflict[]
-
-type ShortcutRegistry = {
-  add(entry: ShortcutEntry): () => void
-  entries(): readonly ShortcutEntry[]
-  conflicts(): ShortcutConflict[]
-}
-
-declare function createShortcutRegistry(options?: {
-  onConflict?: (conflict: ShortcutConflict) => void
-}): ShortcutRegistry
-
-/** Silent in production builds. */
-declare function warnInDevelopment(message: string): void
-
-/** Silent in production builds. */
-declare function warnShortcutConflict(conflict: ShortcutConflict): void
-
-/** `NavShell`, `NavCommand` and the resource blocks register here. */
-declare const appShortcuts: ShortcutRegistry
-
-type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
-
-type UrlStateOptions<Values = Record<string, unknown>> = {
-  /** Prefixes every param: `orders.status`. */
-  key?: string
-  /** Zod 4 by default. */
-  introspect?: Introspect
-  /**
-   * By field: its name in the URL and how its value reads and writes (`flagParam()` for `past=1`). The schema still
-   * validates what `decode` gives and sets the defaults; `omitDefault: false` keeps a default in the URL.
-   */
-  params?: ParamCodecs<Values>
-}
-
-type UrlState<Values> = {
-  readonly schema: StandardSchema<unknown, Values>
-  /** A param the schema rejects takes its default. */
-  parse(search: SearchInput): Values
-  /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
-  write(values: Values, search?: string): string
-  defaults(): Values
-}
-
-/** Every field of the schema must be optional or have a default. */
-declare function defineUrlState<Values extends object>(
-  schema: StandardSchema<unknown, Values>,
-  options?: UrlStateOptions<NoInfer<Values>>,
-): UrlState<Values>
 ```
 
 <!-- /reference -->
 
-<!-- reference /react polling -->
+<!-- reference . navigation -->
 
 ```ts
-/**
- * Runs a query's read; a rate-limited answer records when to read again for `politeInterval`, and, when `shown` has
- * data, resolves with it, so a poll the server slowed down keeps what's on screen instead of showing an error.
- */
-declare function politeRead<Value>(
-  context: ReadContext,
-  read: () => Promise<Value>,
-  shown?: () => Value | undefined,
-): Promise<Value>
+/** No key press from the palette or an agent. */
+type ShortcutContext = {
+  readonly router: RouterAdapter | undefined
+  readonly event: KeyboardEvent | undefined
+}
 
-/** A `refetchInterval` that waits as long as a rate-limited read was told to (`Retry-After`), then resumes. */
-declare function politeInterval<Query extends object>(
-  interval: number | false,
-): number | false | ((query: Query) => number)
+type ShortcutDef = {
+  /** Stable: conflicts and runs by id use it. */
+  id: string
+  /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
+  keys: string
+  run: (context: ShortcutContext) => void
+  /** Checked on each press. */
+  when?: () => boolean | Refusal
+  label: Text
+  group?: Text
+  /** Default true. */
+  palette?: boolean
+}
+
+type Shortcuts = {
+  readonly entries: readonly ShortcutDef[]
+  find(id: string): ShortcutDef | undefined
+  check(id: string): Allowed
+  run(id: string, context?: Partial<ShortcutContext>): Allowed
+  conflicts(): ShortcutConflict[]
+  /** `more` comes after this manifest's entries. */
+  with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
+  /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
+  attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
+}
+
+/** Throws on two entries with one id; keys that collide are reported in the console in development. */
+declare function defineShortcuts(entries: readonly ShortcutDef[]): Shortcuts
+
+/** In ms. */
+declare const sequenceTimeout = 1200
+
+declare function isApplePlatform(): boolean
+
+declare function isTypingTarget(target: EventTarget | null): boolean
+
+declare function hasCommandModifier(step: string): boolean
+
+/**
+ * `mod` is ⌘ on Apple's platforms and Ctrl elsewhere, letters ignore case, and a symbol or digit matches with
+ * whichever Shift or ⌥ the layout needs to type it.
+ */
+declare function matchesStep(step: string, event: KeyboardEvent, apple?: boolean): boolean
+
+type KeyBinding = {
+  keys: string
+  run: (event: KeyboardEvent) => void
+}
+
+/**
+ * A sequence's keys must come within `sequenceTimeout`. Plain keys never fire while someone types in a field or
+ * composes with an IME. Returns whether it ran one, and then prevents the browser's default.
+ */
+declare function keyHandler(
+  bindings: () => readonly KeyBinding[],
+  options?: {
+    now?: () => number
+  },
+): (event: KeyboardEvent) => boolean
+
+type NavCount = {
+  readonly resource: AnyResource
+  readonly filter: Record<string, unknown>
+  readonly tone?: ToneName
+  /** In ms; off by default. */
+  readonly refresh?: number
+}
+
+type NavBadge =
+  | NavCount
+  | {
+      count: () => Promise<number>
+      refresh?: number
+      tone?: ToneName
+    }
+  | string
+  | number
+
+type NavItem = {
+  id: string
+  label: Text
+  to: string
+  icon?: unknown
+  /** `NavMatch.prefix` by default. */
+  match?: NavMatch | ((pathname: string) => boolean)
+  children?: readonly NavItem[]
+  badge?: NavBadge
+  /** Without permission the item doesn't show; a string asks the session's `can`. */
+  can?: ResourceAction | string | (() => boolean | Refusal)
+  shortcut?: string
+  keywords?: readonly string[]
+  mobile?:
+    | boolean
+    | {
+        order: number
+      }
+  placements?: readonly string[]
+  resource?: AnyResource
+}
+
+/** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
+type NavGroup = {
+  group: string
+  label?: Text
+  collapsible?: boolean
+  items: readonly NavItem[]
+}
+
+type TrailEntry = {
+  id: string
+  label: Text
+  to: string
+  item?: NavItem
+  record?: {
+    resource: AnyResource
+    id: string
+  }
+  screen?: typeof ResourceScreen.create | typeof ResourceScreen.edit
+}
+
+type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
+
+type NavOptions<Route = unknown> = {
+  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
+  router?: RouterAdapter
+  items: readonly (NavGroup | NavItem)[]
+  session?: Session
+  preferences?: PreferencesStore
+  title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
+  routes?: NavRouteBuilder<Route>
+  /** Default 5. */
+  recents?: number
+  /** `nav.shortcuts()` puts the pages' own before them. */
+  shortcuts?: Shortcuts | readonly ShortcutDef[]
+}
+
+type NavSnapshot = {
+  favorites: readonly string[]
+  recents: readonly string[]
+  collapsed: readonly string[]
+}
+
+type Nav<Route = unknown> = {
+  readonly router: RouterAdapter
+  readonly session: Session | undefined
+  readonly options: NavOptions<Route>
+  groups(): readonly NavGroup[]
+  visibleGroups(): readonly NavGroup[]
+  items(): readonly NavItem[]
+  visibleItems(): readonly NavItem[]
+  find(id: string): NavItem | undefined
+  check(item: NavItem): Allowed
+  /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
+  checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
+  checkNavigate(id: string): Allowed
+  navigate(
+    id: string,
+    options?: {
+      replace?: boolean
+    },
+  ): void
+  current(pathname?: string): NavItem | undefined
+  trail(pathname?: string): readonly TrailEntry[]
+  documentTitle(pathname?: string, locale?: Locale): string | undefined
+  resources(): readonly AnyResource[]
+  routes(): Route[]
+  getSnapshot(): NavSnapshot
+  subscribe(listener: () => void): () => void
+  isFavorite(id: string): boolean
+  pin(id: string): Allowed
+  unpin(id: string): Allowed
+  isCollapsed(group: string): boolean
+  setCollapsed(group: string, collapsed: boolean): void
+  groupOf(id: string): NavGroup | undefined
+  attach(): () => void
+  /** With its own favorites and recents. */
+  withRouter(router: RouterAdapter): Nav<Route>
+  /**
+   * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
+   * the manifest's own, run under this nav's router.
+   */
+  shortcuts(): Shortcuts
+}
+
+declare function screenUse(screen: ResourceScreen): ResourceAction
+
+declare function navItem(resource: AnyResource, overrides?: Partial<NavItem>): NavItem
+
+declare function count(
+  resource: AnyResource,
+  filter?: Record<string, unknown>,
+  options?: {
+    tone?: ToneName
+    refresh?: number
+  },
+): NavCount
+
+declare function isNavCount(badge: unknown): badge is NavCount
+
+declare function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route>
+
+type RouterLocation = {
+  pathname: string
+  search: string
+  hash: string
+}
+
+type NavigateOptions = {
+  replace?: boolean | undefined
+}
+
+interface RouterAdapter {
+  kind: RouterKind
+  /** The same object until it changes. */
+  location(): RouterLocation
+  subscribe(listener: () => void): () => void
+  /** `to` may carry a query: `/customers/7?tab=orders`. */
+  navigate(to: string, options?: NavigateOptions): void
+  href(to: string): string
+  /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
+  block?(when: () => boolean, ask: () => Promise<boolean>): () => void
+}
+
+declare function splitPath(path: string): RouterLocation
+
+declare function joinPath(location: { pathname: string; search: string }): string
+
+type HashRouterOptions = {
+  /** Default `"#"`. */
+  prefix?: string
+  window?: BrowserWindow
+}
+
+/** The server never sees the route, so there's no server rendering, and it clashes with OAuth's implicit flow. */
+declare function hashRouter(options?: HashRouterOptions): RouterAdapter
+
+type HistoryRouterOptions = {
+  base?: string
+  window?: BrowserWindow
+}
+
+/** The server must answer every path with `index.html`, or a reload of `/customers/7` is a 404. */
+declare function historyRouter(options?: HistoryRouterOptions): RouterAdapter
+
+type MemoryRouter = RouterAdapter & {
+  readonly entries: readonly string[]
+}
+
+declare function memoryRouter(initial?: string): MemoryRouter
+
+type TanstackRouterLike = {
+  history: {
+    location: {
+      pathname: string
+      search: string
+      hash: string
+    }
+    subscribe(listener: () => void): () => void
+    push(path: string): void
+    replace(path: string): void
+    createHref(path: string): string
+    block?(blocker: {
+      blockerFn: () => boolean | Promise<boolean>
+      enableBeforeUnload?: boolean | (() => boolean)
+    }): () => void
+  }
+  navigate?(options: { href: string; replace?: boolean }): Promise<void> | void
+}
+
+/** A function gives a router created after the navigation manifest. */
+declare function tanstackRouter(router: TanstackRouterLike | (() => TanstackRouterLike)): RouterAdapter
+
+type ShortcutEntry = {
+  keys: string
+  id: string
+  label?: string | undefined
+  /** Without one it runs everywhere. */
+  scope?: string | undefined
+}
+
+type ShortcutConflict = {
+  keys: string
+  scope: string | undefined
+  /** In registration order. */
+  ids: readonly string[]
+}
+
+/** Lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
+declare function normalizeShortcut(keys: string): string
+
+/**
+ * The same keys, or a key that starts another's sequence (`g` against `g c`), in the same scope or with one of them
+ * global. One owner registering twice is no conflict.
+ */
+declare function shortcutConflicts(entries: readonly ShortcutEntry[]): ShortcutConflict[]
+
+type ShortcutRegistry = {
+  add(entry: ShortcutEntry): () => void
+  entries(): readonly ShortcutEntry[]
+  conflicts(): ShortcutConflict[]
+}
+
+declare function createShortcutRegistry(options?: {
+  onConflict?: (conflict: ShortcutConflict) => void
+}): ShortcutRegistry
+
+/** Silent in production builds. */
+declare function warnInDevelopment(message: string): void
+
+/** Silent in production builds. */
+declare function warnShortcutConflict(conflict: ShortcutConflict): void
+
+/** `NavShell`, `NavCommand` and the resource blocks register here. */
+declare const appShortcuts: ShortcutRegistry
+
+type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
+
+type UrlStateOptions<Values = Record<string, unknown>> = {
+  /** Prefixes every param: `orders.status`. */
+  key?: string
+  /** Zod 4 by default. */
+  introspect?: Introspect
+  /**
+   * By field: its name in the URL and how its value reads and writes (`flagParam()` for `past=1`). The schema still
+   * validates what `decode` gives and sets the defaults; `omitDefault: false` keeps a default in the URL.
+   */
+  params?: ParamCodecs<Values>
+}
+
+type UrlState<Values> = {
+  readonly schema: StandardSchema<unknown, Values>
+  /** A param the schema rejects takes its default. */
+  parse(search: SearchInput): Values
+  /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
+  write(values: Values, search?: string): string
+  defaults(): Values
+}
+
+/** Every field of the schema must be optional or have a default. */
+declare function defineUrlState<Values extends object>(
+  schema: StandardSchema<unknown, Values>,
+  options?: UrlStateOptions<NoInfer<Values>>,
+): UrlState<Values>
 ```
 
 <!-- /reference -->

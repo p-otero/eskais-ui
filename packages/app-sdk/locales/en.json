@@ -71,6 +71,7 @@
   "next": "Next",
   "close": "Close",
   "importReady": "{valid} {valid, plural, one {row} other {rows}} ready, {invalid} with errors",
+  "importPlanned": "{created} to create, {updated} to update",
   "importRows": "Import {count} {count, plural, one {row} other {rows}}",
   "downloadErrors": "Download rows with errors",
   "importing": "Imported {done} of {total}",
@@ -265,6 +266,18 @@
       "count": "{name} wasn't added: up to {max} {max, plural, one {file} other {files}}.",
       "invalid": "{name} can't be added."
     }
+  },
+  "lines": {
+    "line": "Line {line}",
+    "moveUp": "Move line {line} up",
+    "moveDown": "Move line {line} down",
+    "total": "Total",
+    "empty": "No lines yet.",
+    "moved": "Line {line} moved to position {to}.",
+    "readOnly": "the lines can't be changed here",
+    "noLine": "there's no line {line}",
+    "first": "line {line} is already the first",
+    "last": "line {line} is already the last"
   },
   "session": {
     "idleTitle": "Are you still there?",

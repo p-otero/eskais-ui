@@ -4,7 +4,7 @@ import { FileFormat, ResourceFormMode } from "@eskais/app-sdk"
 
 import { ResourcePage } from "@/components/ui/resource-page"
 
-import { customerImport } from "./imports"
+import { customerImport, productImport } from "./imports"
 import { productsUrl } from "./product-query"
 import { customers, orders, products } from "./resources"
 
@@ -21,5 +21,7 @@ export function OrdersList() {
 }
 
 export function ProductsList() {
-  return <ResourcePage resource={products} view={{ codec: productsUrl }} />
+  return (
+    <ResourcePage resource={products} view={{ codec: productsUrl }} importer={productImport} exporter={spreadsheets} />
+  )
 }

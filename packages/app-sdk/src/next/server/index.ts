@@ -30,3 +30,4 @@ export {
   type NextBackendOptions,
 } from "./backend.ts"
 export { isSignedIn, nextSessionGuard, type SessionGuard, type SessionGuardOptions } from "./session-guard.ts"
+export { nextLocale, type NextLocaleOptions } from "./locale.ts"

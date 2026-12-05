@@ -166,6 +166,7 @@ const categories = [
       "resource-combobox",
       "resource-import",
       "resource-upload",
+      "resource-lines",
       "nav-shell",
       "nav-breadcrumb",
       "nav-screen",

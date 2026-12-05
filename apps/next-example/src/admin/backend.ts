@@ -1,6 +1,7 @@
 import { memoryService, type ResourceService } from "@eskais/app-sdk"
 
 import { country, customer, order, orderLine, product, seedCountries, seedProducts } from "./schemas"
+import { purchaseOrderService } from "./purchasing-backend"
 import { withLiveEvents } from "./work-backend"
 
 declare global {
@@ -35,6 +36,8 @@ function counted<T, Id>(name: string, service: ResourceService<T, Id>): Resource
 // browser reaches them only through the route handlers in `app/api`. Next.js builds pages and route handlers into
 // bundles of their own, each with its copy of this module, so the in-memory data lives on `globalThis` and both see
 // the same rows.
+const productRows = memoryService(product, { rows: seedProducts })
+
 const createBackend = () => ({
   countries: counted("countries", memoryService(country, { rows: seedCountries })),
   customers: counted(
@@ -58,7 +61,8 @@ const createBackend = () => ({
       }),
     ),
   ),
-  products: counted("products", memoryService(product, { rows: seedProducts })),
+  products: counted("products", productRows),
+  purchaseOrders: purchaseOrderService(() => productRows.rows()),
   orderLines: counted(
     "order-lines",
     memoryService(orderLine, {

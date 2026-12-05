@@ -1,6 +1,7 @@
 import { messagesJson, nextIntl, plainLocale, shippedJson, strictLocale } from "../app-sdk-samples"
 import { formatExamples, localeExamples } from "./examples/i18n"
 import { Gallery } from "./gallery"
+import { localeProviderCode, requestLocaleCode } from "./i18n-samples"
 import { formatCode } from "./session-samples"
 import { Code, DocTable, H2, P, Pre } from "../../docs/prose"
 
@@ -53,6 +54,18 @@ export function AppSdkI18n() {
       </P>
       <Pre code={strictLocale} />
       <Gallery id="i18n-examples" title="Locale examples" examples={localeExamples} />
+
+      <H2 id="locale-provider">Words without a DataLayer</H2>
+      <P>
+        An app that uses App SDK only for its words, or a page with no session, needs no data client.{" "}
+        <Code>LocaleProvider</Code> gives <Code>useFormat</Code>, <Code>useText</Code> and <Code>msg()</Code> a language
+        on its own, and a <Code>DataLayer</Code> inside it takes the same one. <Code>nextLocale</Code> resolves it on
+        the server once per request: the profile&apos;s after sign-in, the cookie a choice left before it, then{" "}
+        <Code>Accept-Language</Code>. The server and the browser render with the same code, so the text matches on
+        hydration, and <Code>setLocale</Code> switches it without a reload.
+      </P>
+      <Pre code={requestLocaleCode} />
+      <Pre code={localeProviderCode} />
 
       <H2 id="formatting">Formatting</H2>
       <P>

@@ -21,6 +21,7 @@ import { resolveRelations, type RelationContext } from "../resource/relations.ts
 import { valueAt } from "../services/memory-query.ts"
 import { parseCsv, type CsvTable } from "./csv-parse.ts"
 import { fileFormatOf, readImportFile, type ImportFile, type ReadFileOptions } from "./xlsx.ts"
+import { commitOnServer, dryRunOnServer, type ImportDryRun, type ServerImport } from "./server-import.ts"
 
 const Saved = { created: "created", updated: "updated" } as const
 type Saved = (typeof Saved)[keyof typeof Saved]
@@ -41,6 +42,8 @@ export type ImportOptions<T> = {
   fields?: readonly string[]
   /** Saves one batch; by default each row is created through the service. */
   run?: (rows: Partial<T>[], context: CallContext) => Promise<ImportChunkResult>
+  /** A server that checks the file in a dry run, then saves it whole: `run` then commits, `dryRun` checks. */
+  server?: ServerImport<T>
 }
 
 /** By header; `undefined` leaves the column out. */
@@ -101,8 +104,10 @@ export type Import<T, Id = unknown, F = unknown> = {
   recordsOf(table: CsvTable, mapping: ImportMapping): Record<string, unknown>[]
   /** Against the create schema; `firstLine` defaults to 2, under a header. */
   check(records: readonly unknown[], firstLine?: number, options?: ImportCheckOptions): Promise<ImportPreview<T>>
-  /** Stops between batches once `signal` aborts. */
+  /** Stops between batches once `signal` aborts; with `server`, commits every row in one call. */
   run(rows: readonly ImportRow<T>[], options: ImportRunOptions): Promise<ImportSummary>
+  /** With `server`, its dry run over the valid rows, joined to the preview; without, the preview as it is. */
+  dryRun(preview: ImportPreview<T>, context: CallContext): Promise<ImportDryRun<T>>
   errorsCsv(invalid: readonly ImportRow<T>[], errorColumn: string, lineColumn: string): string
 }
 
@@ -286,7 +291,9 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
         invalid: rows.filter((row) => row.issues.length > 0),
       }
     },
+    dryRun: async (preview, context) => (options.server ? dryRunOnServer(options.server, preview, context) : preview),
     async run(rows, { onProgress, ...context }) {
+      if (options.server) return commitOnServer(options.server, rows, { ...context, onProgress })
       const failed: { line: number; error: ServiceError }[] = []
       const summary = { total: rows.length, created: 0, updated: 0, failed }
       let done = 0

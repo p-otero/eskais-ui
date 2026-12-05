@@ -23,6 +23,7 @@ import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 import type { ConcurrencyOptions } from "../concurrency/concurrency.ts"
 import type { Upload } from "../upload/upload.ts"
+import type { LinesTotal } from "../forms/lines.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -98,6 +99,8 @@ export type FieldDef<T> = {
    * For `FieldKind.file` and `image`: the value is the stored reference (an array with `multiple`), never the bytes.
    */
   upload?: Upload<unknown>
+  /** For `FieldKind.rows`: a running total under the lines. */
+  total?: LinesTotal
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -245,12 +248,27 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   relations?: Relations
 }
 
-export type DefineResourceOptions<T, Id, F, R extends Relations, Key extends string = string> = Omit<
-  ResourceOptions<T, Id, F, Key>,
-  "columns" | "relations"
-> & {
+export type DefineResourceOptions<
+  T,
+  Id,
+  F,
+  R extends Relations,
+  Key extends string = string,
+  Create = Partial<T>,
+  Update = Partial<T>,
+> = Omit<ResourceOptions<T, Id, F, Key>, "columns" | "relations" | "service"> & {
+  /** Its `create` and `update` bodies are the resource's: `restService<Order, number, F, OrderInput>(…)`. */
+  service: ResourceService<T, Id, F, Create, Update>
   relations?: R
   columns?: readonly ColumnDef<T & RelationRows<R>, Path<T & RelationRows<R>>>[]
+}
+
+/**
+ * The bodies a resource's service takes to create and update, carried by type only: `useResourceMutations` and
+ * `ResourceForm` read them. Partial rows by default.
+ */
+export type ResourceInputs<Create, Update> = {
+  readonly "~inputs"?: { readonly create: Create; readonly update: Update }
 }
 
 export type ResolvedRelation = {
@@ -308,6 +326,7 @@ export type ResolvedField<T> = {
   groupDescription?: string
   requires?: string
   upload?: Upload<unknown>
+  total?: LinesTotal
 }
 
 export type ResolvedFilter = {

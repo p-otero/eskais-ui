@@ -10,9 +10,8 @@ import {
   type Import,
   type ImportFile,
   type ImportMapping,
-  type ImportPreview,
+  type ImportDryRun,
   type ImportSummary,
-  type ResolvedField,
   type StandardIssue,
 } from "@eskais/app-sdk"
 import { invalidateResource as refresh, useResourceLayer } from "@eskais/app-sdk/react"
@@ -42,6 +41,7 @@ import { resourceImport, type ResourceImportHandle } from "@/components/ui/resou
 import { Select } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
+import { downloadCsv, previewText } from "@/components/ui/resource-import-preview"
 import { isRecord } from "@/lib/narrow"
 
 const { Root: ImportRoot } = createParts(resourceImport, { root: "span" })
@@ -52,22 +52,6 @@ type ImportStage = (typeof ImportStage)[keyof typeof ImportStage]
 const skip = "$skip"
 const previewRows = 20
 
-function previewText<T>(field: ResolvedField<T>, value: unknown) {
-  if (value === undefined || value === null) return ""
-  const options = typeof field.options === "function" ? undefined : field.options
-  const text = (item: unknown) => options?.find((option) => option.value === String(item))?.label ?? String(item)
-  return Array.isArray(value) ? value.map(text).join(", ") : text(value)
-}
-
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }))
-  const link = document.createElement("a")
-  link.href = url
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
-}
-
 type ResourceImportProps<T, Id, F> = {
   importer: Import<T, Id, F>
   /** The trigger's content; "Import file" by default ("Import CSV" when the importer only takes CSV). */
@@ -76,9 +60,9 @@ type ResourceImportProps<T, Id, F> = {
 } & DialogButtonsProps
 
 /**
- * Imports a CSV or `.xlsx` file into a resource: pair columns with fields, preview the rows checked with the schema,
- * and save the valid ones in batches. Agents use "Customers import": `import({ rows })`, refused with how many rows
- * are invalid and the first three.
+ * Imports a CSV or `.xlsx` file into a resource: pair columns with fields, preview the rows checked with the schema
+ * (and the server's dry run, with the importer's `server`), and save the valid ones in batches or in one commit.
+ * Agents use "Customers import": `import({ rows })`, refused with how many rows are invalid and the first three.
  */
 function ResourceImport<T, Id, F>({
   importer,
@@ -96,7 +80,7 @@ function ResourceImport<T, Id, F>({
   const [table, setTable] = useState<CsvTable | undefined>()
   const [source, setSource] = useState<{ file: File; read: ImportFile } | undefined>()
   const [mapping, setMapping] = useState<ImportMapping>({})
-  const [preview, setPreview] = useState<ImportPreview<T> | undefined>()
+  const [preview, setPreview] = useState<ImportDryRun<T> | undefined>()
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   const [summary, setSummary] = useState<ImportSummary | undefined>()
   const [problem, setProblem] = useState<string | undefined>()
@@ -148,7 +132,8 @@ function ResourceImport<T, Id, F>({
 
   const check = async () => {
     if (!table) return
-    setPreview(await importer.check(importer.recordsOf(table, mapping), 2, checking))
+    const checked = await importer.check(importer.recordsOf(table, mapping), 2, checking)
+    setPreview(await importer.dryRun(checked, { signal: new AbortController().signal, session }))
     setStage(ImportStage.preview)
   }
 
@@ -176,9 +161,9 @@ function ResourceImport<T, Id, F>({
     context: { ...relationContext(client, session), signal: new AbortController().signal, session },
   }
 
-  const failed = (error: unknown) => {
+  const failed = (error: unknown, back?: ImportStage) => {
     toast.error(labels.failed, { description: error instanceof Error ? error.message : undefined })
-    setStage(ImportStage.preview)
+    if (back) setStage(back)
   }
 
   const handle: ResourceImportHandle = {
@@ -186,7 +171,8 @@ function ResourceImport<T, Id, F>({
     async import(args) {
       const rows: unknown = isRecord(args) ? args.rows : args
       if (!Array.isArray(rows)) throw unavailableError("import", "it needs { rows }")
-      const checked = await importer.check(rows, 1, checking)
+      const read = await importer.check(rows, 1, checking)
+      const checked = await importer.dryRun(read, { signal: new AbortController().signal, session })
       if (checked.invalid.length > 0) throw new Error(`import isn't valid: ${invalidRowsText(checked.invalid)}.`)
       const result = await importer.run(checked.valid, { signal: new AbortController().signal, session })
       void refresh(client, resource)
@@ -237,6 +223,9 @@ function ResourceImport<T, Id, F>({
             {preview && stage === ImportStage.preview ? (
               <DialogDescription>
                 {labels.importReady(preview.valid.length, preview.invalid.length, locale)}
+                {preview.created === undefined || preview.updated === undefined
+                  ? null
+                  : ` · ${labels.importPlanned(preview.created, preview.updated, locale)}`}
               </DialogDescription>
             ) : null}
           </DialogHeader>
@@ -365,7 +354,7 @@ function ResourceImport<T, Id, F>({
                 <Button variant="ghost" onClick={reset}>
                   {labels.back}
                 </Button>
-                <Button onClick={() => void check()}>{labels.next}</Button>
+                <Button onClick={() => void check().catch(failed)}>{labels.next}</Button>
               </>
             ) : null}
             {stage === ImportStage.preview && preview ? (
@@ -377,7 +366,7 @@ function ResourceImport<T, Id, F>({
                   <Button
                     variant="outline"
                     onClick={() =>
-                      download(
+                      downloadCsv(
                         `${resource.key}-errors.csv`,
                         importer.errorsCsv(preview.invalid, labels.errorColumn, labels.line),
                       )
@@ -386,7 +375,10 @@ function ResourceImport<T, Id, F>({
                     {labels.downloadErrors}
                   </Button>
                 ) : null}
-                <Button disabled={preview.valid.length === 0} onClick={() => void run().catch(failed)}>
+                <Button
+                  disabled={preview.valid.length === 0}
+                  onClick={() => void run().catch((error: unknown) => failed(error, ImportStage.preview))}
+                >
                   {labels.importRows(preview.valid.length, locale)}
                 </Button>
               </>

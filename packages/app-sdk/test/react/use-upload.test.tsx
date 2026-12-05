@@ -14,7 +14,10 @@ import {
   UploadTransportKind,
   type UploadSendContext,
 } from "../../src/index.ts"
-import { DataLayer, useUpload } from "../../src/react/index.ts"
+import { defineResource, memoryService } from "../../src/index.ts"
+import { DataLayer, useResource, useUpload } from "../../src/react/index.ts"
+import { QueryClient } from "@tanstack/react-query"
+import { z } from "zod"
 
 const locale = defineLocale("es", { messages: es })
 
@@ -73,5 +76,39 @@ describe("useUpload", () => {
     await waitFor(() => expect(pending).toHaveLength(1))
     unmount()
     expect(pending[0]?.aborted).toBe(true)
+  })
+  test("an upload that answers with a record writes it into its resource's cache, for the target it was given", async () => {
+    const product = z.object({ id: z.number(), name: z.string(), imageUrl: z.string().nullable() })
+    const service = memoryService(product, { rows: [{ id: 7, name: "Wing nut", imageUrl: null }] })
+    const products = defineResource<z.infer<typeof product>>()({ key: "upload-products", schema: product, service })
+    const targets: unknown[] = []
+    const image = defineUpload({
+      resource: () => products,
+      transport: {
+        kind: UploadTransportKind.custom,
+        send: (_file, context: UploadSendContext) => {
+          targets.push(context.target)
+          return Promise.resolve({ id: 7, name: "Wing nut", imageUrl: "/api/products/7/image?v=1" })
+        },
+      },
+    })
+    const client = new QueryClient()
+    function withClient({ children }: { children: ReactNode }) {
+      return (
+        <DataLayer locale={locale} client={client}>
+          {children}
+        </DataLayer>
+      )
+    }
+    const { result } = renderHook(
+      () => ({ upload: useUpload(image, { target: 7 }), product: useResource(products, 7) }),
+      { wrapper: withClient },
+    )
+    await waitFor(() => expect(result.current.product.row?.imageUrl).toBeNull())
+    act(() => {
+      result.current.upload.add([new File(["png"], "nut.png", { type: "image/png" })])
+    })
+    await waitFor(() => expect(result.current.product.row?.imageUrl).toBe("/api/products/7/image?v=1"))
+    expect(targets).toEqual([7])
   })
 })

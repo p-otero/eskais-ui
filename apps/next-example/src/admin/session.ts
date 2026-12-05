@@ -3,10 +3,11 @@ import { nextPermissionSession, nextSessionGuard } from "@eskais/app-sdk/next/se
 import { getLocale, getTimeZone, getTranslations } from "next-intl/server"
 
 import { account } from "./account"
+import { roleCookie } from "./cookies"
 import { isRole, permissions } from "./permissions"
 import { serverBackend } from "./server-backend"
 
-export const roleCookie = "backoffice-role"
+export { roleCookie } from "./cookies"
 
 export const signInPath = "/sign-in"
 

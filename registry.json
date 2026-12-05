@@ -12109,11 +12109,48 @@
       ]
     },
     {
+      "name": "resource-lines",
+      "type": "registry:ui",
+      "title": "Resource Lines",
+      "description": "The lines of a record edited in its form and saved with it, like an order's products, quantities and unit costs: add, remove and move lines up or down from the keyboard, a running total in the DataLayer's language, and each line's errors from the schema or the server on its cell. Agents add, remove and move lines through a group of their own, refused with why.",
+      "docs": "`ResourceForm` draws it for a `FieldKind.rows` field (an inline `hasMany` or an embedded list): `{ key: \"lines\", fields: [{ key: \"productId\", resource: () => products }], total: { amount: quantityTimes(\"unitCost\"), currency: \"EUR\" } }`. Inside any `Form`: `<ResourceLines name=\"lines\" label=\"Lines\" fields={resource.fields(FormStage.create).find((field) => field.key === \"lines\")?.fields ?? []} total={…} />`. A server error at `lines[2].quantity` or `lines.2.quantity` shows on that cell, one at `lines` under the table. Agents use the lines' group: `add({ productId, quantity })`, `remove(2)`, `moveUp(2)` and `moveDown(2)` by the line's number, refused with why (`moveUp isn't available: line 1 is already the first.`).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.3.0",
+        "react-hook-form@7.91.0",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/action-refusal",
+        "@eskais/narrow",
+        "@eskais/utils",
+        "@eskais/button",
+        "@eskais/form",
+        "@eskais/input",
+        "@eskais/number-input",
+        "@eskais/select",
+        "@eskais/table",
+        "@eskais/resource-combobox",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-lines-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-lines.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-form",
       "type": "registry:ui",
       "title": "Resource Form",
       "description": "Create or edit an App SDK resource's record inline, in a dialog or in a drawer: fields from the resource and its schema (text, email, number, select, radio, switch, date, tags, a ResourceCombobox for references), validation with the schema, the server's field errors on their fields, a draft that warns before changes are lost and can come back, and a toast with Undo after an edit.",
-      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`, or with the field's `upload`, a `ResourceUpload` that sends it and keeps the stored reference). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are rows edited in a table and saved with the record (each row checked with its schema), and an embedded subdocument its fields. A combobox whose resource the session can't read is off. A save over a newer version (the resource's `concurrency`) opens `ResourceConflictDialog`.",
+      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`, or with the field's `upload`, a `ResourceUpload` that sends it and keeps the stored reference). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are lines in a `ResourceLines` table saved with the record (each line checked with its schema, the server's `lines[2].quantity` errors on their cells, a field's `total` under them), and an embedded subdocument its fields. A combobox whose resource the session can't read is off. A save over a newer version (the resource's `concurrency`) opens `ResourceConflictDialog`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12149,6 +12186,7 @@
         "@eskais/color-picker",
         "@eskais/file-input",
         "@eskais/token-input",
+        "@eskais/resource-lines",
         "@eskais/table",
         "@eskais/resource-upload",
         "@eskais/eskais-app-sdk-skill"
@@ -12156,10 +12194,6 @@
       "files": [
         {
           "path": "registry/ui/resource-field-controls.tsx",
-          "type": "registry:ui"
-        },
-        {
-          "path": "registry/ui/resource-rows-field.tsx",
           "type": "registry:ui"
         },
         {
@@ -12444,7 +12478,7 @@
       "type": "registry:ui",
       "title": "Resource Import",
       "description": "Import a CSV or Excel (.xlsx) file into an App SDK resource: choose the file (and a workbook's sheet), pair its columns with fields (by name, label and aliases), preview every row checked with the resource's schema with its errors and a CSV of the invalid ones, then create (or upsert) the valid rows in batches with progress, Stop and a summary. Agents import rows through a group of their own.",
-      "docs": "`const customerImport = defineImport(customers, { match: { \"E-mail\": \"email\" }, mode: ImportMode.upsert, key: \"email\" })`, then `<ResourceImport importer={customerImport} />` or `<ResourcePage importer={customerImport} />`. The button is off with the reason when the session can't `ResourceAction.import`. Agents use \"Customers import\": `import({ rows })`, which fails with how many rows are invalid and the first three (`import isn't valid: 2 rows aren't valid: row 1 (email: …)`). `closeButton={false}`, `maximizable={false}` and `dialogLabels` change the dialog's close and maximize buttons, which a `DialogLabelsProvider` names too.",
+      "docs": "`const customerImport = defineImport(customers, { match: { \"E-mail\": \"email\" }, mode: ImportMode.upsert, key: \"email\" })`, then `<ResourceImport importer={customerImport} />` or `<ResourcePage importer={customerImport} />`. The button is off with the reason when the session can't `ResourceAction.import`. Agents use \"Customers import\": `import({ rows })`, which fails with how many rows are invalid and the first three (`import isn't valid: 2 rows aren't valid: row 1 (email: …)`). `closeButton={false}`, `maximizable={false}` and `dialogLabels` change the dialog's close and maximize buttons, which a `DialogLabelsProvider` names too. With the importer's `server` (`check` for a dry run, `commit` for every row or none), the preview adds the server's per-row errors and what it would create and update, and Import commits once; a commit that fails with `rows[2].sku` errors lists them by line.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12472,6 +12506,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-import-preview.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-import.tsx",
           "type": "registry:ui"
         }
@@ -12482,7 +12520,7 @@
       "type": "registry:ui",
       "title": "Resource Upload",
       "description": "A file field that sends each file as it's chosen, through an App SDK defineUpload: the drop zone and picker, each file's progress with Cancel, Retry and Remove, the stored files, and why a file was left out, in the DataLayer's language. The value is the stored reference, never the bytes. Agents cancel, retry and remove files through a group of their own.",
-      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`).",
+      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`). A raw-bytes endpoint that answers with the record (`PUT /api/products/7/image`): `transport: { kind: UploadTransportKind.raw, url: (file, id) => productImagePath(id), read: (body) => product.parse(body) }` with `resource: () => products`, then `<ResourceUpload upload={productImage} target={7} value={row} … />` writes the answer into the products' cache.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",

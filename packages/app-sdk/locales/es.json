@@ -71,6 +71,7 @@
   "next": "Siguiente",
   "close": "Cerrar",
   "importReady": "{valid} {valid, plural, one {fila lista} other {filas listas}}, {invalid} con errores",
+  "importPlanned": "{created} para crear, {updated} para actualizar",
   "importRows": "Importar {count} {count, plural, one {fila} other {filas}}",
   "downloadErrors": "Descargar las filas con errores",
   "importing": "Importadas {done} de {total}",
@@ -265,6 +266,18 @@
       "count": "{name} no se ha añadido: como máximo {max} {max, plural, one {archivo} other {archivos}}.",
       "invalid": "{name} no se puede añadir."
     }
+  },
+  "lines": {
+    "line": "Línea {line}",
+    "moveUp": "Subir la línea {line}",
+    "moveDown": "Bajar la línea {line}",
+    "total": "Total",
+    "empty": "Aún no hay líneas.",
+    "moved": "Línea {line} movida a la posición {to}.",
+    "readOnly": "las líneas no se pueden cambiar aquí",
+    "noLine": "no hay línea {line}",
+    "first": "la línea {line} ya es la primera",
+    "last": "la línea {line} ya es la última"
   },
   "session": {
     "idleTitle": "¿Sigues ahí?",
