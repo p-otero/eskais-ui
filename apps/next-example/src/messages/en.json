@@ -254,6 +254,9 @@
       "title": "Signed out",
       "description": "You were signed out after a while without activity.",
       "signIn": "Sign in again"
+    },
+    "signIn": {
+      "description": "Try ana@backoffice.example (admin), marc@backoffice.example (manager), lucia@backoffice.example (clerk) or pau@backoffice.example (viewer)."
     }
   }
 }

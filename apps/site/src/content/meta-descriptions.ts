@@ -286,6 +286,8 @@ const metaDescriptions: Record<string, string> = {
     "Background jobs for App SDK apps in React: progress, cancel and download in a popover, toasts when one ends, resumed after a reload.",
   "nav-idle-timeout":
     "An idle sign-out for App SDK apps in React: one timer, activity shared across tabs, a countdown warning and named holds.",
+  "nav-sign-in":
+    "A React sign-in page for a backend that owns the session: email checked here, backend field errors on the field, sign-out.",
   "nav-settings":
     "A React settings screen from an App SDK schema: catalog labels, optimistic saves that roll back, and agents that set values.",
   "server-combobox":

@@ -928,6 +928,13 @@ type DataLabels = {
     idleCountdown: (time: string) => string
     staySignedIn: string
     signOut: string
+    signIn: string
+    email: string
+    password: string
+    emailRequired: string
+    passwordRequired: string
+    unknownAccount: string
+    wrongCredentials: string
   }
   /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
   settingsScreen: {
@@ -2486,510 +2493,178 @@ declare function useReauthenticate(handler: Reauthenticate): void
 
 <!-- /reference -->
 
-## 6. Routers and navigation
+### 5.4 A backend that owns the session
 
-### 6.1 Routers
-
-Every screen reads and changes the location through a `RouterAdapter`, so the same blocks run on hash routes, the History API, TanStack Router and Next.js. The `DataLayer` holds the app's router; a `defineNav` may hold its own.
+When the backend keeps the session behind an httpOnly cookie (`POST /api/session { email }` signs in, `GET /api/session` answers `{ user }` or 401, `DELETE /api/session` signs out) and the app proxies `/api/*` on its own origin, `backendSession(options)` is that contract:
 
 ```ts
-import { hashRouter, historyRouter, tanstackRouter } from "@eskais/app-sdk"
+import { backendSession, defineErrors } from "@eskais/app-sdk"
 
-const tanstack = tanstackRouter(() => router) // TanStack Router, created after the manifest
-const hash = hashRouter()
-const history = historyRouter({ base: "/admin" })
+export const account = backendSession<User>()
+export const errors = defineErrors({ reauthenticate: account.reauthenticate })
 ```
 
-- `location()` returns the same object until the location changes, so it works as a `useSyncExternalStore` snapshot.
-- `navigate(to)` takes a path that may carry a query (`/customers/7?tab=orders`); `{ replace: true }` replaces the history entry.
-- `block(when, ask)` asks before leaving while `when()` holds, and leaves when `ask` resolves to `true`. Drafts use it (see [Drafts](#11-drafts-flows-capabilities-and-consent)). A router without it leaves at once.
-- `tanstackRouter` takes the router or a function that returns it, for a router created after the navigation manifest.
-- `memoryRouter(initial)` keeps its history in `entries`: for tests, server code and a manifest with no router.
-- `splitPath` and `joinPath` convert between a path with its query and a `RouterLocation`.
-- In Next.js, `useNextRouter` from `@eskais/app-sdk/next` is the adapter (see [Next.js](#16-nextjs)).
+- `read(backend?)` answers the user, or `null` on a 401; any other failure rejects. The browser's default backend is `createBackendClient()`, on the page's own origin; on the server pass `createBackend(…)` from `@eskais/app-sdk/next/server`, which forwards the request's cookie.
+- `signIn` is an action posting `{ email, password? }` that resolves with the user. A 422 or a Spring 400 keeps its field errors; a 401 or 403 becomes a validation failure with the code `invalid_credentials` (`SignInCode`), so it never asks to sign in again.
+- `signOut` is an action that awaits `endSession(SessionEndReason.logout)`, then sends `DELETE`; a 401 counts as signed out already.
+- `reauthenticate`, given to `defineErrors`, makes a 401 on any call end the session (`endSession(SessionEndReason.expired)`) and load `signInPath?next=<the page>` (`onExpired` replaces the page load). It resolves `false`, so the call fails.
+- `path` (`/api/session`), `signInPath` (`/sign-in`), `user` (the body's `user` by default) and `read`, `signIn` or `signOut` fit another backend's shape.
+- `signInErrors(error, labels.session, otherwise)` words a sign-in failure from the catalog's `session` (`emailRequired`, `passwordRequired`, `unknownAccount`, `wrongCredentials`); other field errors keep the backend's words.
+- `safeNextPath(raw, fallback)` keeps a `next` value only when it stays on the app's origin, and `signInHref(signIn, next)` builds `/sign-in?next=…`. `backendRewrites(baseUrl, prefixes)` gives `next.config`'s `rewrites()` for the proxy.
+- `createBackendClient({ baseUrl, fetch, headers, credentials, cache, errors })` is the fetch under it: it joins the path, sends and reads JSON, and rejects with a `ServiceFailure` read from RFC 9457, `{ message, code, errors }` or Spring bodies, classified by `errors` when given.
 
-Which router to choose:
+The `nav-sign-in` block draws the sign-in page (`NavSignIn`) and the sign-out button (`NavSignOut`).
 
-| Router                             | When                                              | For                                                                | Against                                                                                                                                         |
-| ---------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hashRouter` (`/#/customers/7`)    | Static hosting with no setup, Electron, `file://` | No server configuration; reload, Back and deep links work          | No server rendering or prefetching, since the server never sees the route; analytics must read the fragment; clashes with OAuth's implicit flow |
-| `historyRouter` (`/customers/7`)   | A single-page app without a routing library       | Clean URLs, no dependency                                          | The server must answer every path with `index.html`, or a reload of `/customers/7` is a 404                                                     |
-| `tanstackRouter` / `useNextRouter` | An app that already uses one                      | Server rendering, prefetching with loaders, typed routes and links | The app adopts the library and its route structure                                                                                              |
-
-### 6.2 `defineNav`: the navigation manifest
-
-One manifest feeds the sidebar, the mobile navigation, the breadcrumb, the ⌘K palette, the keyboard shortcuts and the document title.
+<!-- reference . backend -->
 
 ```ts
-import { count, defineNav, localPreferences, msg, navItem } from "@eskais/app-sdk"
-import { SettingsIcon } from "lucide-react"
-
-export const nav = defineNav({
-  preferences: localPreferences("backoffice"),
-  items: [
-    {
-      group: "operations",
-      label: msg("nav.operations"),
-      items: [
-        navItem(customers, { shortcut: "g c", mobile: true }),
-        navItem(orders, { shortcut: "g o", badge: count(orders, { status: [OrderStatus.pending] }) }),
-      ],
-    },
-    { group: "reference", label: msg("nav.reference"), collapsible: true, items: [navItem(countries)] },
-    {
-      group: "system",
-      label: msg("nav.system"),
-      items: [
-        { id: "settings", label: msg("nav.settings"), icon: SettingsIcon, to: "/settings", can: "settings.read" },
-      ],
-    },
-  ],
-})
-```
-
-- `navItem(resource, overrides)` takes the item's id from the resource's `key`, its label from the resource's plural name in the locale, its path from the list's, its icon, the `list` permission and the resource's `shortcuts.list`.
-- `count(resource, filter, { tone, refresh })` is a badge that counts the resource's rows through its cache; `refresh` reloads it every so many ms. A badge may also be a number, a string, or `{ count, refresh, tone }` with a function of your own.
-- An item matches the current path by prefix (`/customers/7` keeps Customers current) unless `match` is `NavMatch.exact` or a function. The longest matching path wins.
-- An item whose `can` refuses doesn't show (`visibleGroups`, `visibleItems`). A string asks the session's `can`; `ResourceAction.list` on a resource item asks the resource.
-- Loose items between groups are gathered into groups of their own, in order.
-- `preferences` keeps favorites (`pin`, `unpin`), recents (5 by default, `recents`) and folded groups (`setCollapsed`). They load on `attach()`, which also records each location as a recent and opens the group of the current page.
-- `trail(pathname)` is the breadcrumb: the item's parents and the item, then the record and its new or edit screen on a resource's pages. `documentTitle` is the trail's last label, or what `title` returns.
-- `checkPath(pathname, session)` says whether a session may open a path: a resource's screen asks for its use (`screenUse`), any other page for its item's `can`. Next.js pages call it before rendering.
-- `navigate(id)` goes to an item by its **id**, not a path, and does nothing when `checkNavigate(id)` refuses: an unknown id ("no page named …") or a page the session may not open. `pin` returns the same refusal.
-- `routes()` builds the app's routes with `routes`, a `NavRouteBuilder` such as the `resource-routes` block's `tanstackRoutes({ parent: () => rootRoute })`; without one it throws.
-
-A manifest loaded by server code too (a Next.js catch-all page resolves its paths) leaves out `router`: it then runs on a `memoryRouter`, and the browser binds it to the `DataLayer`'s router with `useRoutedNav(nav)`, or to any router with `nav.withRouter(router)`. Each bound copy keeps its own favorites and recents.
-
-### 6.3 `useNav` and `useRoutedNav`
-
-```tsx
-import { resolveText } from "@eskais/app-sdk"
-import { useDataLayer, useNav, useRoutedNav } from "@eskais/app-sdk/react"
-
-function Pages() {
-  const { i18n } = useDataLayer()
-  const { items, current, navigate } = useNav(useRoutedNav(nav))
-  return items.map((item) => (
-    <Button key={item.id} aria-current={item === current ? "page" : undefined} onClick={() => navigate(item.id)}>
-      {resolveText(item.label, i18n)}
-    </Button>
-  ))
-}
-```
-
-`useNav` reads the router's location and the nav's snapshot, attaches the nav while mounted, and returns the current item, the trail and the visible items. `useDocumentTitle(nav, pathname)` writes `document.title` in the `DataLayer`'s language. The `nav-shell`, `nav-breadcrumb` and `nav-command` blocks use these (see [Registry blocks](#17-registry-blocks)).
-
-### 6.4 Shortcuts
-
-`defineShortcuts` is one manifest for the keys, the shortcuts dialog and the palette.
-
-```ts
-import { defineNav, defineShortcuts, msg } from "@eskais/app-sdk"
-
-export const nav = defineNav({
-  items,
-  shortcuts: defineShortcuts([
-    {
-      id: "orders.new",
-      keys: "n",
-      label: msg("shortcuts.newOrder"),
-      group: msg("shortcuts.orders"),
-      run: ({ router }) => router?.navigate(orders.paths.create()),
-    },
-  ]),
-})
-```
-
-- `keys` is a key (`"n"`), a chord (`"mod+k"`, `"shift+?"`) or a sequence (`"g o"`) whose keys must come within `sequenceTimeout` (1200 ms). `mod` is ⌘ on Apple's platforms and Ctrl elsewhere.
-- A plain key never fires while someone types in a field or composes with an IME (`isTypingTarget`).
-- `when` is checked on each press; while it refuses, the key passes through, the entry leaves the palette and `run(id)` returns the refusal.
-- Two entries with one `id` throw. Keys that collide (the same keys, or a key that starts another's sequence) are reported in the console in development.
-- `nav.shortcuts()` puts each visible page's `shortcut` first, grouped under the catalog's `goTo` and kept out of the palette (which lists the pages already), then the manifest's own, all running under the nav's router.
-- `NavShell` and `NavCommand` attach them while mounted. Without those blocks, `shortcuts.attach({ router })` listens on the document and returns the cleanup.
-
-`appShortcuts` is the registry the blocks and actions register their keys in; `createShortcutRegistry`, `normalizeShortcut`, `shortcutConflicts` and `keyHandler` are the pieces for a key handler of your own.
-
-### 6.5 URL state
-
-`defineUrlState(schema)` and `useUrlState(schema)` keep typed filters and tabs in the URL's search params, outside a resource's view.
-
-```tsx
-import { z } from "zod"
-import { defineUrlState } from "@eskais/app-sdk"
-import { useUrlState } from "@eskais/app-sdk/react"
-
-export const dashboardFilter = z.object({
-  status: z.enum(DashboardStatus).default(DashboardStatus.all),
-  page: z.number().default(1),
-})
-
-function Dashboard() {
-  const [filter, setFilter] = useUrlState(dashboardFilter)
-  return <StatusSelect value={filter.status} onChange={(status) => setFilter({ status, page: 1 })} />
+type SignInInput = {
+  email: string
+  password?: string | undefined
 }
 
-// In a Next.js server component, the same values:
-const filter = defineUrlState(dashboardFilter).parse(await searchParams)
-```
+/** The codes a sign-in failure carries, which `signInErrors` words. */
+declare const SignInCode: {
+  readonly invalidCredentials: "invalid_credentials"
+  readonly unknownEmail: "unknown_email"
+  readonly required: "required"
+}
+type SignInCode = (typeof SignInCode)[keyof typeof SignInCode]
 
-- Every field must be optional or have a default. Each param is read by the schema's type (numbers, booleans, repeated params as lists); a param the schema rejects takes its default.
-- `write` keeps the search's other params and leaves defaults out of the URL.
-- `key` prefixes every param (`orders.status`), for two states on one page.
-- `params` takes a `ParamCodec` per field (3.7): another name in the URL, `encode` and `decode` (`flagParam()` for `past=1`) and `omitDefault: false` to keep a default in the URL. The schema still validates what `decode` gives and sets the defaults. Give `useUrlState` the same object each render, declared outside the component.
-- `useUrlState` reads and writes through the `DataLayer`'s router, so a server render of the same params matches. A set merges into the values and replaces the history entry, unless `push: true`.
-
-<!-- reference . navigation -->
-
-```ts
-/** No key press from the palette or an agent. */
-type ShortcutContext = {
-  readonly router: RouterAdapter | undefined
-  readonly event: KeyboardEvent | undefined
+type BackendSessionOptions<User, Input> = {
+  /** `/api/session` by default: `GET` reads it, `POST` signs in, `DELETE` signs out. */
+  path?: string
+  /** The browser's, on the page's own origin, by default. The server passes its own to `read`. */
+  backend?: Backend
+  /** The user in a `GET` or `POST` answer: its `user` by default. */
+  user?: (body: unknown) => User | null | undefined
+  /** Over the `GET`; `null` for nobody. */
+  read?: (backend: Backend, signal?: AbortSignal) => Promise<User | null>
+  /** Over the `POST` of the input. */
+  signIn?: (input: Input, backend: Backend, context: CallContext) => Promise<User>
+  /** Over the `DELETE`. */
+  signOut?: (backend: Backend, context: CallContext) => Promise<void>
+  /** `/sign-in` by default. */
+  signInPath?: string
+  /** Where `reauthenticate` goes, as `signInPath?next=…`; a full page load by default, which drops every cache. */
+  onExpired?: (href: string) => void
 }
 
-type ShortcutDef = {
-  /** Stable: conflicts and runs by id use it. */
-  id: string
-  /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
-  keys: string
-  run: (context: ShortcutContext) => void
-  /** Checked on each press. */
-  when?: () => boolean | Refusal
-  label: Text
-  group?: Text
-  /** Default true. */
-  palette?: boolean
-}
-
-type Shortcuts = {
-  readonly entries: readonly ShortcutDef[]
-  find(id: string): ShortcutDef | undefined
-  check(id: string): Allowed
-  run(id: string, context?: Partial<ShortcutContext>): Allowed
-  conflicts(): ShortcutConflict[]
-  /** `more` comes after this manifest's entries. */
-  with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
-  /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
-  attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
-}
-
-/** Throws on two entries with one id; keys that collide are reported in the console in development. */
-declare function defineShortcuts(entries: readonly ShortcutDef[]): Shortcuts
-
-/** In ms. */
-declare const sequenceTimeout = 1200
-
-declare function isApplePlatform(): boolean
-
-declare function isTypingTarget(target: EventTarget | null): boolean
-
-declare function hasCommandModifier(step: string): boolean
-
-/**
- * `mod` is ⌘ on Apple's platforms and Ctrl elsewhere, letters ignore case, and a symbol or digit matches with
- * whichever Shift or ⌥ the layout needs to type it.
- */
-declare function matchesStep(step: string, event: KeyboardEvent, apple?: boolean): boolean
-
-type KeyBinding = {
-  keys: string
-  run: (event: KeyboardEvent) => void
-}
-
-/**
- * A sequence's keys must come within `sequenceTimeout`. Plain keys never fire while someone types in a field or
- * composes with an IME. Returns whether it ran one, and then prevents the browser's default.
- */
-declare function keyHandler(
-  bindings: () => readonly KeyBinding[],
-  options?: {
-    now?: () => number
-  },
-): (event: KeyboardEvent) => boolean
-
-type NavCount = {
-  readonly resource: AnyResource
-  readonly filter: Record<string, unknown>
-  readonly tone?: ToneName
-  /** In ms; off by default. */
-  readonly refresh?: number
-}
-
-type NavBadge =
-  | NavCount
-  | {
-      count: () => Promise<number>
-      refresh?: number
-      tone?: ToneName
-    }
-  | string
-  | number
-
-type NavItem = {
-  id: string
-  label: Text
-  to: string
-  icon?: unknown
-  /** `NavMatch.prefix` by default. */
-  match?: NavMatch | ((pathname: string) => boolean)
-  children?: readonly NavItem[]
-  badge?: NavBadge
-  /** Without permission the item doesn't show; a string asks the session's `can`. */
-  can?: ResourceAction | string | (() => boolean | Refusal)
-  shortcut?: string
-  keywords?: readonly string[]
-  mobile?:
-    | boolean
-    | {
-        order: number
-      }
-  placements?: readonly string[]
-  resource?: AnyResource
-}
-
-/** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
-type NavGroup = {
-  group: string
-  label?: Text
-  collapsible?: boolean
-  items: readonly NavItem[]
-}
-
-type TrailEntry = {
-  id: string
-  label: Text
-  to: string
-  item?: NavItem
-  record?: {
-    resource: AnyResource
-    id: string
-  }
-  screen?: typeof ResourceScreen.create | typeof ResourceScreen.edit
-}
-
-type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
-
-type NavOptions<Route = unknown> = {
-  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
-  router?: RouterAdapter
-  items: readonly (NavGroup | NavItem)[]
-  session?: Session
-  preferences?: PreferencesStore
-  title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
-  routes?: NavRouteBuilder<Route>
-  /** Default 5. */
-  recents?: number
-  /** `nav.shortcuts()` puts the pages' own before them. */
-  shortcuts?: Shortcuts | readonly ShortcutDef[]
-}
-
-type NavSnapshot = {
-  favorites: readonly string[]
-  recents: readonly string[]
-  collapsed: readonly string[]
-}
-
-type Nav<Route = unknown> = {
-  readonly router: RouterAdapter
-  readonly session: Session | undefined
-  readonly options: NavOptions<Route>
-  groups(): readonly NavGroup[]
-  visibleGroups(): readonly NavGroup[]
-  items(): readonly NavItem[]
-  visibleItems(): readonly NavItem[]
-  find(id: string): NavItem | undefined
-  check(item: NavItem): Allowed
-  /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
-  checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
-  checkNavigate(id: string): Allowed
-  navigate(
-    id: string,
-    options?: {
-      replace?: boolean
-    },
-  ): void
-  current(pathname?: string): NavItem | undefined
-  trail(pathname?: string): readonly TrailEntry[]
-  documentTitle(pathname?: string, locale?: Locale): string | undefined
-  resources(): readonly AnyResource[]
-  routes(): Route[]
-  getSnapshot(): NavSnapshot
-  subscribe(listener: () => void): () => void
-  isFavorite(id: string): boolean
-  pin(id: string): Allowed
-  unpin(id: string): Allowed
-  isCollapsed(group: string): boolean
-  setCollapsed(group: string, collapsed: boolean): void
-  groupOf(id: string): NavGroup | undefined
-  attach(): () => void
-  /** With its own favorites and recents. */
-  withRouter(router: RouterAdapter): Nav<Route>
+type BackendSession<User, Input = SignInInput> = {
+  readonly path: string
+  readonly signInPath: string
   /**
-   * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
-   * the manifest's own, run under this nav's router.
+   * The signed-in user, or `null` on a 401. Any other failure rejects. On the server, pass the backend that forwards
+   * the request's cookie.
    */
-  shortcuts(): Shortcuts
+  read(backend?: Backend, signal?: AbortSignal): Promise<User | null>
+  /** Resolves with the user. A 401 or 403 rejects as a validation failure coded `invalid_credentials`, never a session end. */
+  readonly signIn: Action<unknown, Input, User>
+  /** Runs `endSession("logout")` first, so drafts flush and leases go back; a 401 counts as signed out already. */
+  readonly signOut: Action<unknown, void, void>
+  /**
+   * For `defineErrors({ reauthenticate })`: a 401 or an expired session on any call ends the session and opens the
+   * sign-in page with `next` set to the page the person was on. Resolves `false`, so the call fails.
+   */
+  readonly reauthenticate: Reauthenticate
 }
-
-declare function screenUse(screen: ResourceScreen): ResourceAction
-
-declare function navItem(resource: AnyResource, overrides?: Partial<NavItem>): NavItem
-
-declare function count(
-  resource: AnyResource,
-  filter?: Record<string, unknown>,
-  options?: {
-    tone?: ToneName
-    refresh?: number
-  },
-): NavCount
-
-declare function isNavCount(badge: unknown): badge is NavCount
-
-declare function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route>
-
-type RouterLocation = {
-  pathname: string
-  search: string
-  hash: string
-}
-
-type NavigateOptions = {
-  replace?: boolean | undefined
-}
-
-interface RouterAdapter {
-  kind: RouterKind
-  /** The same object until it changes. */
-  location(): RouterLocation
-  subscribe(listener: () => void): () => void
-  /** `to` may carry a query: `/customers/7?tab=orders`. */
-  navigate(to: string, options?: NavigateOptions): void
-  href(to: string): string
-  /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
-  block?(when: () => boolean, ask: () => Promise<boolean>): () => void
-}
-
-declare function splitPath(path: string): RouterLocation
-
-declare function joinPath(location: { pathname: string; search: string }): string
-
-type HashRouterOptions = {
-  /** Default `"#"`. */
-  prefix?: string
-  window?: BrowserWindow
-}
-
-/** The server never sees the route, so there's no server rendering, and it clashes with OAuth's implicit flow. */
-declare function hashRouter(options?: HashRouterOptions): RouterAdapter
-
-type HistoryRouterOptions = {
-  base?: string
-  window?: BrowserWindow
-}
-
-/** The server must answer every path with `index.html`, or a reload of `/customers/7` is a 404. */
-declare function historyRouter(options?: HistoryRouterOptions): RouterAdapter
-
-type MemoryRouter = RouterAdapter & {
-  readonly entries: readonly string[]
-}
-
-declare function memoryRouter(initial?: string): MemoryRouter
-
-type TanstackRouterLike = {
-  history: {
-    location: {
-      pathname: string
-      search: string
-      hash: string
-    }
-    subscribe(listener: () => void): () => void
-    push(path: string): void
-    replace(path: string): void
-    createHref(path: string): string
-    block?(blocker: {
-      blockerFn: () => boolean | Promise<boolean>
-      enableBeforeUnload?: boolean | (() => boolean)
-    }): () => void
-  }
-  navigate?(options: { href: string; replace?: boolean }): Promise<void> | void
-}
-
-/** A function gives a router created after the navigation manifest. */
-declare function tanstackRouter(router: TanstackRouterLike | (() => TanstackRouterLike)): RouterAdapter
-
-type ShortcutEntry = {
-  keys: string
-  id: string
-  label?: string | undefined
-  /** Without one it runs everywhere. */
-  scope?: string | undefined
-}
-
-type ShortcutConflict = {
-  keys: string
-  scope: string | undefined
-  /** In registration order. */
-  ids: readonly string[]
-}
-
-/** Lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
-declare function normalizeShortcut(keys: string): string
 
 /**
- * The same keys, or a key that starts another's sequence (`g` against `g c`), in the same scope or with one of them
- * global. One owner registering twice is no conflict.
+ * A session the backend owns behind a cookie: `GET` reads it, `POST { email }` signs in, `DELETE` signs out, at
+ * `/api/session` unless `path` says otherwise.
  */
-declare function shortcutConflicts(entries: readonly ShortcutEntry[]): ShortcutConflict[]
+declare function backendSession<User, Input = SignInInput>(
+  options?: BackendSessionOptions<User, Input>,
+): BackendSession<User, Input>
 
-type ShortcutRegistry = {
-  add(entry: ShortcutEntry): () => void
-  entries(): readonly ShortcutEntry[]
-  conflicts(): ShortcutConflict[]
+type BackendQuery = Readonly<Record<string, unknown>> | URLSearchParams
+
+type BackendRequest = {
+  method?: HttpMethod
+  /** Arrays repeat the parameter; `undefined`, `null` and `""` are left out. */
+  query?: BackendQuery
+  /** Sent as JSON, unless it's a string, `FormData`, `Blob`, `URLSearchParams` or `ArrayBuffer`. */
+  body?: unknown
+  headers?: Readonly<Record<string, string>>
+  signal?: AbortSignal | undefined
 }
 
-declare function createShortcutRegistry(options?: {
-  onConflict?: (conflict: ShortcutConflict) => void
-}): ShortcutRegistry
-
-/** Silent in production builds. */
-declare function warnInDevelopment(message: string): void
-
-/** Silent in production builds. */
-declare function warnShortcutConflict(conflict: ShortcutConflict): void
-
-/** `NavShell`, `NavCommand` and the resource blocks register here. */
-declare const appShortcuts: ShortcutRegistry
-
-type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
-
-type UrlStateOptions<Values = Record<string, unknown>> = {
-  /** Prefixes every param: `orders.status`. */
-  key?: string
-  /** Zod 4 by default. */
-  introspect?: Introspect
-  /**
-   * By field: its name in the URL and how its value reads and writes (`flagParam()` for `past=1`). The schema still
-   * validates what `decode` gives and sets the defaults; `omitDefault: false` keeps a default in the URL.
-   */
-  params?: ParamCodecs<Values>
+type Backend = {
+  /** The parsed JSON body, `undefined` when it's empty. Rejects with a `ServiceFailure` for a failed status. */
+  request<T = unknown>(path: string, request?: BackendRequest): Promise<T>
+  get<T = unknown>(path: string, request?: BodylessRequest): Promise<T>
+  post<T = unknown>(path: string, body?: unknown, request?: BodylessRequest): Promise<T>
+  put<T = unknown>(path: string, body?: unknown, request?: BodylessRequest): Promise<T>
+  patch<T = unknown>(path: string, body?: unknown, request?: BodylessRequest): Promise<T>
+  delete<T = unknown>(path: string, request?: BodylessRequest): Promise<T>
+  /** The response as it came, for a body that isn't JSON; a failed status still rejects. */
+  response(path: string, request?: BackendRequest): Promise<Response>
+  url(path: string, query?: BackendQuery): string
 }
 
-type UrlState<Values> = {
-  readonly schema: StandardSchema<unknown, Values>
-  /** A param the schema rejects takes its default. */
-  parse(search: SearchInput): Values
-  /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
-  write(values: Values, search?: string): string
-  defaults(): Values
+type BackendClientOptions = {
+  /** `""` by default: the page's own origin, which proxies `/api/*` to the backend. */
+  baseUrl?: string
+  fetch?: typeof fetch
+  /** Read on every call. */
+  headers?: () => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  /** `same-origin` by default, so the session cookie goes along. */
+  credentials?: RequestCredentials
+  cache?: RequestCache
+  /** Classifies a failure, so its `codes` give the error its reason before it rejects. */
+  errors?: Errors
 }
 
-/** Every field of the schema must be optional or have a default. */
-declare function defineUrlState<Values extends object>(
-  schema: StandardSchema<unknown, Values>,
-  options?: UrlStateOptions<NoInfer<Values>>,
-): UrlState<Values>
+/** `baseUrl` and `path` joined by one slash. */
+declare function joinUrl(baseUrl: string, path: string, query?: BackendQuery): string
+
+/**
+ * A fetch for the app's backend: joins `baseUrl` and the path, sends JSON, reads JSON, and rejects a failed status
+ * with a `ServiceFailure` read from its body (RFC 9457, `{ message, code, errors }`, Spring's `errors`).
+ */
+declare function createBackendClient(options?: BackendClientOptions): Backend
+
+declare const nextParam = "next"
+
+/**
+ * The path, query and hash of `raw` when it stays on this origin, `fallback` otherwise. Takes a search param's value
+ * as it comes, a list included.
+ */
+declare function safeNextPath(raw: unknown, fallback?: string): string
+
+/** `signIn` with `?next=<path>`, or `signIn` alone for the home page. */
+declare function signInHref(signIn: string, next?: string): string
+
+type BackendRewrite = {
+  source: string
+  destination: string
+}
+
+/**
+ * For `next.config`'s `rewrites()`: each path prefix (`/api` by default) of the app's origin goes to the same path on
+ * `baseUrl`, so the browser calls its own origin and the backend's cookie stays first-party.
+ */
+declare function backendRewrites(baseUrl: string, prefixes?: readonly string[]): BackendRewrite[]
+
+type SignInErrors = {
+  /** For the form as a whole; `undefined` when the fields say it all. */
+  form: string | undefined
+  /** By field path: `email`, `password`. */
+  fields: Readonly<Record<string, string>>
+}
+
+declare const SignInField: {
+  readonly email: "email"
+  readonly password: "password"
+}
+type SignInField = (typeof SignInField)[keyof typeof SignInField]
+
+/**
+ * Words a sign-in failure in the reader's language: `required`, `unknown_email` and `invalid_credentials` from the
+ * catalog's `session`, any other field error as the backend wrote it, and anything else as `otherwise`, which is
+ * usually `useErrorText()` of the error.
+ */
+declare function signInErrors(error: ServiceError, labels: DataLabels["session"], otherwise: string): SignInErrors
 ```
 
 <!-- /reference -->
@@ -7819,6 +7494,8 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
 
 - `nextSession(read)` gives a `getSession()` that runs `read({ cookies, headers })` once per request; `undefined` is nobody.
 - `nextPermissionSession(permissions, read)` does the same for [`definePermissions`](#5-sessions-and-permissions): `getSession()` for pages and handlers, and `payload()`, JSON a server component passes to `usePermissionSession` in the browser. `sessionPayload(session)` makes the same payload from any permission session.
+- `createBackend({ baseUrl, forwardHeaders })` is a `Backend` that sends the request's `cookie` and `accept-language` (or the headers `forwardHeaders` names) on every call, from server components, route handlers and server actions; answers aren't cached. `backendProxy({ baseUrl })` gives route handlers for `app/api/[...path]/route.ts` that pass requests on, `Set-Cookie` included, when the backend's address is known only at run time.
+- `nextSessionGuard(getSession, { signIn, home })` gives `requireSession(path)`, which resolves with the session or redirects to `signIn?next=<path>`, and `signInPage(searchParams)`, which sends a signed-in person on and resolves with a `next` that stays on the app's origin. `isSignedIn(session)` tells a session with a user. `navPage(nav, { signIn })` redirects a signed-out request the same way, and `resourceHandler(resource, { requireSignIn: true })` answers it 401.
 - `readSettings(...settings)` reads the request's cookies for each `defineSettings` stored with `cookiePreferences()`, for `SettingsHydration` in a layout; settings stored elsewhere read as their defaults (see [Settings](#14-settings-idle-timeout-and-dialogs)).
 
 ```tsx
@@ -7930,6 +7607,33 @@ declare function resourceScreen(resource: AnyResource, pathname: string): NextSc
 /** `undefined` when no resource of the manifest has that path. */
 declare function navScreen<Route>(nav: Nav<Route>, pathname: string): NextScreen | undefined
 
+type NextBackendOptions = Omit<BackendClientOptions, "baseUrl" | "credentials"> & {
+  /** The backend's origin, with any path prefix: `https://api.example.com`. */
+  baseUrl: string
+  /** The incoming request's headers sent along, by name: `cookie` and `accept-language` by default. */
+  forwardHeaders?: readonly string[]
+}
+
+/**
+ * The backend as the person calling: every call sends the request's cookie and `accept-language` (from
+ * `next/headers`), so it works in server components, route handlers and server actions. Answers aren't cached.
+ */
+declare function createBackend(options: NextBackendOptions): Backend
+
+type BackendProxyOptions = {
+  baseUrl: string
+  fetch?: typeof fetch
+}
+
+type BackendProxy = Readonly<Record<HttpMethod, (request: Request) => Promise<Response>>>
+
+/**
+ * Route handlers for `app/api/[...path]/route.ts` that pass each request on to the same path on `baseUrl`, headers,
+ * body and `Set-Cookie` included. For a backend whose address is known only at run time; `backendRewrites` in
+ * `next.config` does the same without a handler.
+ */
+declare function backendProxy(options: BackendProxyOptions): BackendProxy
+
 /**
  * `{ message, code }`, a validation 422 with `errors: [{ field, code, message }]` and an edit conflict as a 409
  * `version_conflict` with the record in `current`: what `ErrorFormat.rest` reads.
@@ -7967,6 +7671,8 @@ type ResourceHandlerOptions = {
   /** The resource's own by default. */
   service?: AnyService
   session?: () => Session | undefined | Promise<Session | undefined>
+  /** A request without a signed-in `session` answers 401 `unauthorized`, which signs the browser out. */
+  requireSignIn?: boolean
   /** Default: the service's `maxPageSize`, or 100. */
   maxPageSize?: number
   /** How errors go back: RFC 9457 problems by default (`ErrorFormat.auto`), or the `rest` or `spring` preset. */
@@ -8014,6 +7720,8 @@ type NextPageOptions = {
   render: (screen: NextScreen) => ReactNode
   /** Services get it in their `CallContext`. */
   session?: () => Session | undefined | Promise<Session | undefined>
+  /** A request without a signed-in `session` redirects here, with `next` set to the page asked for. */
+  signIn?: string
   /** By resource key; the resources' own otherwise. */
   services?: Readonly<Record<string, AnyService>>
   /** Must match the client screen's. */
@@ -8075,6 +7783,31 @@ declare function prefetchScreen(
   screen: NextScreen,
   options?: PrefetchOptions,
 ): Promise<PrefetchResult>
+
+type SessionGuardOptions = {
+  /** `/sign-in` by default. */
+  signIn?: string
+  /** Where signing in goes without a `next`: `/` by default. */
+  home?: string
+}
+
+type SessionGuard<S> = {
+  /** The session, or a redirect to the sign-in page with `next` set to `path`. */
+  requireSession(path: string): Promise<S>
+  /**
+   * For the sign-in page: redirects a signed-in person to `next` or `home`, and otherwise resolves with where signing
+   * in should go. `next` never leaves the app's origin.
+   */
+  signInPage(searchParams: SearchParams | Promise<SearchParams>): Promise<string>
+}
+
+/** A session with a user. */
+declare function isSignedIn(session: Session | null | undefined): boolean
+
+declare function nextSessionGuard<S extends Session>(
+  getSession: () => Promise<S | undefined>,
+  options?: SessionGuardOptions,
+): SessionGuard<S>
 
 type NextRequestScope = {
   cookies: Awaited<ReturnType<typeof cookies>>
@@ -8485,3 +8218,361 @@ export function AdminScreen() {
 7. **Export in the browser up to a limit.** A browser export reads the current query's pages up to the resource's `exportLimit` (10 000 rows), with progress and cancel, and writes exactly the visible columns. Above that, `service.export` (or a job) runs it on the server, where `ResourceAction.export` can be permitted apart from `list`.
 8. **Errors classify by reason, never by message.** Every failure maps to an `ErrorReason`, the catalog words it, and writes never retry unless declared idempotent or keyed ([Errors and retries](#4-errors-and-retries)).
 9. **Every text comes from a catalog**, in ICU MessageFormat, with a strict variant that requires every key by type ([Languages and formatting](#7-languages-and-formatting)).
+
+## Unplaced reference
+
+<!-- reference . navigation -->
+
+```ts
+/** No key press from the palette or an agent. */
+type ShortcutContext = {
+  readonly router: RouterAdapter | undefined
+  readonly event: KeyboardEvent | undefined
+}
+
+type ShortcutDef = {
+  /** Stable: conflicts and runs by id use it. */
+  id: string
+  /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
+  keys: string
+  run: (context: ShortcutContext) => void
+  /** Checked on each press. */
+  when?: () => boolean | Refusal
+  label: Text
+  group?: Text
+  /** Default true. */
+  palette?: boolean
+}
+
+type Shortcuts = {
+  readonly entries: readonly ShortcutDef[]
+  find(id: string): ShortcutDef | undefined
+  check(id: string): Allowed
+  run(id: string, context?: Partial<ShortcutContext>): Allowed
+  conflicts(): ShortcutConflict[]
+  /** `more` comes after this manifest's entries. */
+  with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
+  /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
+  attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
+}
+
+/** Throws on two entries with one id; keys that collide are reported in the console in development. */
+declare function defineShortcuts(entries: readonly ShortcutDef[]): Shortcuts
+
+/** In ms. */
+declare const sequenceTimeout = 1200
+
+declare function isApplePlatform(): boolean
+
+declare function isTypingTarget(target: EventTarget | null): boolean
+
+declare function hasCommandModifier(step: string): boolean
+
+/**
+ * `mod` is ⌘ on Apple's platforms and Ctrl elsewhere, letters ignore case, and a symbol or digit matches with
+ * whichever Shift or ⌥ the layout needs to type it.
+ */
+declare function matchesStep(step: string, event: KeyboardEvent, apple?: boolean): boolean
+
+type KeyBinding = {
+  keys: string
+  run: (event: KeyboardEvent) => void
+}
+
+/**
+ * A sequence's keys must come within `sequenceTimeout`. Plain keys never fire while someone types in a field or
+ * composes with an IME. Returns whether it ran one, and then prevents the browser's default.
+ */
+declare function keyHandler(
+  bindings: () => readonly KeyBinding[],
+  options?: {
+    now?: () => number
+  },
+): (event: KeyboardEvent) => boolean
+
+type NavCount = {
+  readonly resource: AnyResource
+  readonly filter: Record<string, unknown>
+  readonly tone?: ToneName
+  /** In ms; off by default. */
+  readonly refresh?: number
+}
+
+type NavBadge =
+  | NavCount
+  | {
+      count: () => Promise<number>
+      refresh?: number
+      tone?: ToneName
+    }
+  | string
+  | number
+
+type NavItem = {
+  id: string
+  label: Text
+  to: string
+  icon?: unknown
+  /** `NavMatch.prefix` by default. */
+  match?: NavMatch | ((pathname: string) => boolean)
+  children?: readonly NavItem[]
+  badge?: NavBadge
+  /** Without permission the item doesn't show; a string asks the session's `can`. */
+  can?: ResourceAction | string | (() => boolean | Refusal)
+  shortcut?: string
+  keywords?: readonly string[]
+  mobile?:
+    | boolean
+    | {
+        order: number
+      }
+  placements?: readonly string[]
+  resource?: AnyResource
+}
+
+/** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
+type NavGroup = {
+  group: string
+  label?: Text
+  collapsible?: boolean
+  items: readonly NavItem[]
+}
+
+type TrailEntry = {
+  id: string
+  label: Text
+  to: string
+  item?: NavItem
+  record?: {
+    resource: AnyResource
+    id: string
+  }
+  screen?: typeof ResourceScreen.create | typeof ResourceScreen.edit
+}
+
+type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
+
+type NavOptions<Route = unknown> = {
+  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
+  router?: RouterAdapter
+  items: readonly (NavGroup | NavItem)[]
+  session?: Session
+  preferences?: PreferencesStore
+  title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
+  routes?: NavRouteBuilder<Route>
+  /** Default 5. */
+  recents?: number
+  /** `nav.shortcuts()` puts the pages' own before them. */
+  shortcuts?: Shortcuts | readonly ShortcutDef[]
+}
+
+type NavSnapshot = {
+  favorites: readonly string[]
+  recents: readonly string[]
+  collapsed: readonly string[]
+}
+
+type Nav<Route = unknown> = {
+  readonly router: RouterAdapter
+  readonly session: Session | undefined
+  readonly options: NavOptions<Route>
+  groups(): readonly NavGroup[]
+  visibleGroups(): readonly NavGroup[]
+  items(): readonly NavItem[]
+  visibleItems(): readonly NavItem[]
+  find(id: string): NavItem | undefined
+  check(item: NavItem): Allowed
+  /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
+  checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
+  checkNavigate(id: string): Allowed
+  navigate(
+    id: string,
+    options?: {
+      replace?: boolean
+    },
+  ): void
+  current(pathname?: string): NavItem | undefined
+  trail(pathname?: string): readonly TrailEntry[]
+  documentTitle(pathname?: string, locale?: Locale): string | undefined
+  resources(): readonly AnyResource[]
+  routes(): Route[]
+  getSnapshot(): NavSnapshot
+  subscribe(listener: () => void): () => void
+  isFavorite(id: string): boolean
+  pin(id: string): Allowed
+  unpin(id: string): Allowed
+  isCollapsed(group: string): boolean
+  setCollapsed(group: string, collapsed: boolean): void
+  groupOf(id: string): NavGroup | undefined
+  attach(): () => void
+  /** With its own favorites and recents. */
+  withRouter(router: RouterAdapter): Nav<Route>
+  /**
+   * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
+   * the manifest's own, run under this nav's router.
+   */
+  shortcuts(): Shortcuts
+}
+
+declare function screenUse(screen: ResourceScreen): ResourceAction
+
+declare function navItem(resource: AnyResource, overrides?: Partial<NavItem>): NavItem
+
+declare function count(
+  resource: AnyResource,
+  filter?: Record<string, unknown>,
+  options?: {
+    tone?: ToneName
+    refresh?: number
+  },
+): NavCount
+
+declare function isNavCount(badge: unknown): badge is NavCount
+
+declare function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route>
+
+type RouterLocation = {
+  pathname: string
+  search: string
+  hash: string
+}
+
+type NavigateOptions = {
+  replace?: boolean | undefined
+}
+
+interface RouterAdapter {
+  kind: RouterKind
+  /** The same object until it changes. */
+  location(): RouterLocation
+  subscribe(listener: () => void): () => void
+  /** `to` may carry a query: `/customers/7?tab=orders`. */
+  navigate(to: string, options?: NavigateOptions): void
+  href(to: string): string
+  /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
+  block?(when: () => boolean, ask: () => Promise<boolean>): () => void
+}
+
+declare function splitPath(path: string): RouterLocation
+
+declare function joinPath(location: { pathname: string; search: string }): string
+
+type HashRouterOptions = {
+  /** Default `"#"`. */
+  prefix?: string
+  window?: BrowserWindow
+}
+
+/** The server never sees the route, so there's no server rendering, and it clashes with OAuth's implicit flow. */
+declare function hashRouter(options?: HashRouterOptions): RouterAdapter
+
+type HistoryRouterOptions = {
+  base?: string
+  window?: BrowserWindow
+}
+
+/** The server must answer every path with `index.html`, or a reload of `/customers/7` is a 404. */
+declare function historyRouter(options?: HistoryRouterOptions): RouterAdapter
+
+type MemoryRouter = RouterAdapter & {
+  readonly entries: readonly string[]
+}
+
+declare function memoryRouter(initial?: string): MemoryRouter
+
+type TanstackRouterLike = {
+  history: {
+    location: {
+      pathname: string
+      search: string
+      hash: string
+    }
+    subscribe(listener: () => void): () => void
+    push(path: string): void
+    replace(path: string): void
+    createHref(path: string): string
+    block?(blocker: {
+      blockerFn: () => boolean | Promise<boolean>
+      enableBeforeUnload?: boolean | (() => boolean)
+    }): () => void
+  }
+  navigate?(options: { href: string; replace?: boolean }): Promise<void> | void
+}
+
+/** A function gives a router created after the navigation manifest. */
+declare function tanstackRouter(router: TanstackRouterLike | (() => TanstackRouterLike)): RouterAdapter
+
+type ShortcutEntry = {
+  keys: string
+  id: string
+  label?: string | undefined
+  /** Without one it runs everywhere. */
+  scope?: string | undefined
+}
+
+type ShortcutConflict = {
+  keys: string
+  scope: string | undefined
+  /** In registration order. */
+  ids: readonly string[]
+}
+
+/** Lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
+declare function normalizeShortcut(keys: string): string
+
+/**
+ * The same keys, or a key that starts another's sequence (`g` against `g c`), in the same scope or with one of them
+ * global. One owner registering twice is no conflict.
+ */
+declare function shortcutConflicts(entries: readonly ShortcutEntry[]): ShortcutConflict[]
+
+type ShortcutRegistry = {
+  add(entry: ShortcutEntry): () => void
+  entries(): readonly ShortcutEntry[]
+  conflicts(): ShortcutConflict[]
+}
+
+declare function createShortcutRegistry(options?: {
+  onConflict?: (conflict: ShortcutConflict) => void
+}): ShortcutRegistry
+
+/** Silent in production builds. */
+declare function warnInDevelopment(message: string): void
+
+/** Silent in production builds. */
+declare function warnShortcutConflict(conflict: ShortcutConflict): void
+
+/** `NavShell`, `NavCommand` and the resource blocks register here. */
+declare const appShortcuts: ShortcutRegistry
+
+type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
+
+type UrlStateOptions<Values = Record<string, unknown>> = {
+  /** Prefixes every param: `orders.status`. */
+  key?: string
+  /** Zod 4 by default. */
+  introspect?: Introspect
+  /**
+   * By field: its name in the URL and how its value reads and writes (`flagParam()` for `past=1`). The schema still
+   * validates what `decode` gives and sets the defaults; `omitDefault: false` keeps a default in the URL.
+   */
+  params?: ParamCodecs<Values>
+}
+
+type UrlState<Values> = {
+  readonly schema: StandardSchema<unknown, Values>
+  /** A param the schema rejects takes its default. */
+  parse(search: SearchInput): Values
+  /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
+  write(values: Values, search?: string): string
+  defaults(): Values
+}
+
+/** Every field of the schema must be optional or have a default. */
+declare function defineUrlState<Values extends object>(
+  schema: StandardSchema<unknown, Values>,
+  options?: UrlStateOptions<NoInfer<Values>>,
+): UrlState<Values>
+```
+
+<!-- /reference -->

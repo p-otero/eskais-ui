@@ -6,11 +6,12 @@ import { backend } from "../../../admin/backend"
 import { nav } from "../../../admin/nav"
 import { productsUrl } from "../../../admin/product-query"
 import { AdminScreen } from "../../../admin/screen"
-import { getSession } from "../../../admin/session"
+import { getSession, signInPath } from "../../../admin/session"
 
 const page = navPage(nav, {
   render: () => <AdminScreen />,
   session: getSession,
+  signIn: signInPath,
   services: { ...backend, "order-lines": backend.orderLines },
   view: (resource) => (resource.key === "products" ? { codec: productsUrl } : undefined),
   locale: async () => fromNextIntl(await getTranslations("eskais"), { locale: await getLocale() }),

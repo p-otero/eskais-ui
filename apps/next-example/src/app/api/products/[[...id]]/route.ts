@@ -11,4 +11,5 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(products, {
   session: getSession,
   errorFormat: ErrorFormat.spring,
   query: productsBackend,
+  requireSignIn: true,
 })

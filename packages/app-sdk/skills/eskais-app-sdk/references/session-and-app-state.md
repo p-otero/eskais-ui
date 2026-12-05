@@ -2,7 +2,7 @@
 
 ## Who is signed in
 
-A `Session` only reads. Signing in, signing out and refreshing tokens stay with your auth library (Better Auth, Firebase Auth, your own). See `references/permissions-and-nav.md` for `can` and the adapters.
+A `Session` only reads. With an auth library (Better Auth, Firebase Auth), signing in, signing out and refreshing tokens stay with it. When your backend owns the session behind a cookie, `backendSession` signs in and out for you: see "A backend that owns the session" below and the end-to-end recipe in `references/nextjs.md`. See `references/permissions-and-nav.md` for `can` and the adapters.
 
 ```tsx
 // admin/firebase-providers.tsx
@@ -50,6 +50,39 @@ export function FirebaseProviders({
 - `token()` is what `restService` and the upload transports send as `Authorization: Bearer …`.
 - Reads are keyed by the session's organization and user. When either changes, the `DataLayer` drops every cached read before the next paint, so one user never sees another's rows.
 - `useReauthenticate(handler)` registers a re-login or MFA dialog. Calls failing with `unauthorized` or `session-expired` wait for it and run again once it resolves `true`.
+
+## A backend that owns the session: `backendSession`
+
+Many backends keep the session themselves: `POST /api/session { email }` sets an httpOnly cookie, `GET /api/session` answers the user or 401, `DELETE /api/session` ends it. The app proxies `/api/*` on its own origin, so the cookie is first-party. `backendSession` is that contract, with no code of yours. The server and the browser both import it:
+
+```ts
+// admin/account.ts
+import { backendSession, isOneOf, isRecord, valuesOf } from "@eskais/app-sdk"
+
+import { Role, type User } from "./permissions"
+
+const isUser = (value: unknown): value is User =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.name === "string" &&
+  isOneOf(valuesOf(Role), value.role)
+
+export const account = backendSession<User>({
+  user: (body) => (isRecord(body) && isUser(body.user) ? body.user : null),
+})
+```
+
+| Member           | Does                                                                                                                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read(backend?)` | `GET`: the user, `null` on a 401; any other failure rejects (a backend that is down isn't a sign-out). The server passes the backend that forwards the request's cookie (`createBackend` from `@eskais/app-sdk/next/server`). |
+| `signIn`         | An action: `POST` of `{ email, password? }`, resolves with the user. A 422 or Spring 400 keeps its field errors; a 401 or 403 becomes a validation failure coded `invalid_credentials`, never a session end.                  |
+| `signOut`        | An action: `endSession("logout")` first (drafts flush, leases go back), then `DELETE`; a 401 counts as signed out.                                                                                                            |
+| `reauthenticate` | For `defineErrors({ reauthenticate })`: a 401 or `session-expired` on any call runs `endSession("expired")` and loads `signInPath?next=<the page>`.                                                                           |
+
+- Options: `path` (`/api/session`), `signInPath` (`/sign-in`), `backend` (the browser's: `createBackendClient()`, same origin), `user` (parse the body; `body.user` by default), and `read`, `signIn`, `signOut` to replace a request when the backend's shape differs.
+- `signInErrors(error, labels.session, otherwise)` words a failure: `required`, `unknown_email` and `invalid_credentials` from the catalog's `session`, other field errors as the backend wrote them.
+- `createBackendClient({ baseUrl, headers, errors })` is the fetch under it, for your own calls: it joins the path, sends and reads JSON, and rejects with a `ServiceFailure` read from RFC 9457, `{ message, code, errors }` or Spring bodies.
+- UI: the `nav-sign-in` block (`NavSignIn` for the page, `NavSignOut` for the shell). `AuthPage` alone is presentation only: no fields, submit or validation.
 
 ## Signing out: `endSession`
 

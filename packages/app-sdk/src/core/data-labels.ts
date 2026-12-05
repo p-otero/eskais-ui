@@ -213,6 +213,13 @@ export type DataLabels = {
     idleCountdown: (time: string) => string
     staySignedIn: string
     signOut: string
+    signIn: string
+    email: string
+    password: string
+    emailRequired: string
+    passwordRequired: string
+    unknownAccount: string
+    wrongCredentials: string
   }
   /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
   settingsScreen: {
@@ -491,6 +498,13 @@ export const dataLabelsEn: DataLabels = {
     idleCountdown: (time) => `You'll be signed out in ${time}.`,
     staySignedIn: "Stay signed in",
     signOut: "Sign out",
+    signIn: "Sign in",
+    email: "Email",
+    password: "Password",
+    emailRequired: "Enter your email.",
+    passwordRequired: "Enter your password.",
+    unknownAccount: "No account with this email.",
+    wrongCredentials: "The email or password isn't right.",
   },
   settingsScreen: {
     title: "Settings",
@@ -777,6 +791,13 @@ export const dataLabelsEs: DataLabels = {
     idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,
     staySignedIn: "Seguir conectado",
     signOut: "Cerrar sesión",
+    signIn: "Iniciar sesión",
+    email: "Correo electrónico",
+    password: "Contraseña",
+    emailRequired: "Escribe tu correo electrónico.",
+    passwordRequired: "Escribe tu contraseña.",
+    unknownAccount: "No hay ninguna cuenta con este correo.",
+    wrongCredentials: "El correo o la contraseña no son correctos.",
   },
   settingsScreen: {
     title: "Ajustes",

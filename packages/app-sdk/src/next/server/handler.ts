@@ -16,6 +16,7 @@ import type { Session } from "../../session/session.ts"
 import type { RouteParams } from "../screen.ts"
 import { restErrorResponse, springErrorResponse } from "./error-responses.ts"
 import type { AnyService } from "./prefetch.ts"
+import { isSignedIn } from "./session-guard.ts"
 
 export type NextRouteContext = { params: Promise<RouteParams> }
 
@@ -33,6 +34,8 @@ export type ResourceHandlerOptions = {
   /** The resource's own by default. */
   service?: AnyService
   session?: () => Session | undefined | Promise<Session | undefined>
+  /** A request without a signed-in `session` answers 401 `unauthorized`, which signs the browser out. */
+  requireSignIn?: boolean
   /** Default: the service's `maxPageSize`, or 100. */
   maxPageSize?: number
   /** How errors go back: RFC 9457 problems by default (`ErrorFormat.auto`), or the `rest` or `spring` preset. */
@@ -214,7 +217,15 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
       try {
         const id = idParam(await context.params)
         if (id === null) fail(ServiceErrorKind.notFound, "No such path.")
-        return await run(request, id, await options.session?.())
+        const session = await options.session?.()
+        if (options.requireSignIn === true && !isSignedIn(session))
+          throw new ServiceFailure(
+            serviceError(ServiceErrorKind.forbidden, "Not signed in.", {
+              status: 401,
+              reason: ErrorReason.unauthorized,
+            }),
+          )
+        return await run(request, id, session)
       } catch (error) {
         return errorResponse(safeError(error), request)
       }
