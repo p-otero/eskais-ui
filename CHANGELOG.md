@@ -41,6 +41,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
+- `@eskais/app-sdk` 0.4.0: every App SDK block pins it.
 - `form`: the required marker is drawn by CSS, so it's no longer text of the label: a required field's label and accessible name are the label alone, and `getByLabel("Email", { exact: true })` finds it without `required={false}`. Screen readers announce the control's `required`; `requiredLabel` still adds words to the name when you set it.
 - `toast`: toasts are no longer list items. Each toast is a `group` named by its title, and the stack's list has `role="none"`, so `getAllByRole("listitem")` on a page counts only the page's lists. Find a toast with `getByRole("region", { name: "Notifications" }).getByRole("group", { name: "Saved" })`.
 - App SDK: a retry of `defineErrors().run` waits at least as long as the error's `Retry-After`, and one more than 5 s away isn't retried, so a poll asks again later instead of holding the call.
