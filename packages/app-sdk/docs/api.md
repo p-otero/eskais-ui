@@ -1125,6 +1125,7 @@ export const demoOrders = memoryService(orderSchema, { count: 200, latency: [80,
 - Pages by number (from 1 by default, `pageBase: 0` for zero-based) or by cursor (`position: PagePositionKind.cursor`); every parameter name can change (`params`).
 - `session.token()` goes as `Authorization: Bearer …` and a keyed write's `idempotencyKey` as `Idempotency-Key`, unless `headers` says otherwise.
 - `include` goes as `?include=a,b` (`includeParams` changes or drops it); `filterParams` and `sortStyle` shape the rest of the query, `read` the answer.
+- `query` takes a `defineQueryCodec` for the whole list query: each filter's name and value, the search's name, the sort syntax and aliases, and the page's names and first number (3.5). `listPath` reads lists from another path than the records and writes (`/search/filter`).
 - `batch` reads `getMany` as `GET /x?ids=1&ids=2`, `size` ids per request; `bulkByQuery` deletes by filter in one call; `restore` posts `{ ids }` to `/x/restore`.
 - `version` sends a record's version back as `If-Match` or a body field. A version a resource's `concurrency` passes goes as `If-Match` without it, and a 412 to a write that sent one is an `ErrorReason.editConflict`.
 - RFC 9457 problems, Spring validation and JSON:API errors become `ServiceError`s with their fields; `mapError` adjusts them.
@@ -1270,6 +1271,14 @@ type RestServiceOptions<T, F> = {
   includeParams?: false | ((include: readonly string[]) => Record<string, string>)
   filterParams?: (filter: F) => Record<string, unknown>
   sortStyle?: (field: string, direction: SortDirection) => string
+  /**
+   * The list's query grammar (`defineQueryCodec`): each filter's name and value, the search, the sort syntax and
+   * aliases, and the page's params and first number. It replaces `pageBase`, `sortStyle` and the page, size, sort and
+   * search names in `params`; `filterParams` runs before it.
+   */
+  query?: QueryCodec<F>
+  /** Lists read from `base` + this (`/search/filter`) while records and writes stay on `base`. */
+  listPath?: string
   read?: (raw: unknown, response: Response) => Page<T>
   /** Default `PATCH`. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
@@ -1375,6 +1384,207 @@ declare function springService<T, Id = string, F = Record<string, unknown>>(
   base: string,
   options?: SpringServiceOptions<T, F>,
 ): ResourceService<T, Id, F>
+```
+
+<!-- /reference -->
+
+### 3.5 Query grammars: `defineQueryCodec`
+
+A list's query has two directions: the browser's URL, which a spec fixes, and the backend's request, which a contract fixes. They rarely match (`assignee=me` against `assigneeId=me`, `sort=-sla` against `sort=slaDueAt,asc`, page 1 against page 0), and neither has to be App SDK's own. `defineQueryCodec(grammar)` declares one direction; the view takes the URL's as `codec`, the services and `resourceHandler` take the backend's as `query`, and the state in between stays the app's own.
+
+```ts
+import { defineQueryCodec, flagParam, QueryPreset, restService, SortSyntax, springService } from "@eskais/app-sdk"
+
+// Support tickets, plain REST: /tickets?assignee=me&sort=-sla&page=2
+export const ticketsUrl = defineQueryCodec<TicketFilter>({
+  sort: { syntax: SortSyntax.signed, aliases: { sla: "slaDueAt" } },
+})
+// asks /api/tickets?assigneeId=me&sort=slaDueAt,desc&size=20&page=2
+export const ticketService = restService<Ticket, number, TicketFilter>("/api/tickets", {
+  query: defineQueryCodec<TicketFilter>({ preset: QueryPreset.rest, params: { assignee: { name: "assigneeId" } } }),
+})
+
+// Inventory on Spring Data REST: /products?lowStock=1&sort=-price&page=3
+export const productsUrl = defineQueryCodec<ProductFilter>({
+  sort: { syntax: SortSyntax.signed },
+  params: { lowStock: flagParam() },
+})
+// asks /api/products/search/filter?lowStock=true&sort=unitPrice,desc&size=20&page=2 and reads { content, page }
+export const productService = springService<Product, number, ProductFilter>("/api/products", {
+  listPath: "/search/filter",
+  query: defineQueryCodec<ProductFilter>({
+    preset: QueryPreset.spring,
+    sort: { aliases: { unitPrice: "price", stockOnHand: "onHand" } },
+  }),
+})
+```
+
+- `preset` sets the sort syntax and the first page: `QueryPreset.app` (the default, App SDK's own: `sort=name.asc,price.desc`, pages from 1), `QueryPreset.rest` (`sort=name,asc&sort=price,desc`, pages from 1) or `QueryPreset.spring` (the same, pages from 0, as `springService` always sent). Search is `q`, page `page` and size `size` in every preset; `search`, `page: { name, size, base }` and `sort: { name, syntax, aliases, repeat }` change them.
+- `SortSyntax.dotted` writes `name.asc`, `SortSyntax.signed` `-price` (and reads `+price`), `SortSyntax.comma` `name,asc` (and reads `name` alone as ascending, in either case). Dotted and signed join several fields with commas, or repeat the param with `repeat: true`; comma always repeats. `aliases` maps the query's name to the app's field: `{ sla: "slaDueAt" }`.
+- `params` is by filter key: `name`, `encode` (a list writes the param once per entry; `undefined` leaves it out), `decode` (gets every value; `undefined` reads as absent), `default` and `omitDefault` (true: a default stays out). A filter without one keeps its key and writes its value as text, a list as repeated params. `flagParam({ on, off })` writes `true` as `1`, `listParam({ join })` a list in one param (`assigneeId=a,b`; reading accepts both), `tokenParam({ unassigned: "none" })` maps app values to the query's tokens.
+- The app's page always starts at 1; the codec shifts it. `decode(encode(state))` gives the state back. A page or size that isn't a whole number, or a page before the first, takes the default.
+- The codec's parts serve other code: `encode(state, { defaults })` and `decode(params, { keys, defaults, decode })`, `merge(current, state)` (keeps the params it doesn't own), `owns`, `names`, `paramName`, `keyOf`, `encodeSort` and `decodeSort`, `encodePage` and `decodePage`, and `withPrefix`.
+- The registry's `createUrlCodec(schema, { grammar })`, and so `ServerDataTable`'s `urlState`, take a grammar of the same shape (`preset`, `prefix`, `params` with `name`, `encode` and `decode`, `search`, `sort`, `page`), so one object can describe a URL for both.
+
+<!-- reference . codec -->
+
+```ts
+type ParamCodec<V = unknown> = {
+  /** The param's name in the query. Default the key. */
+  name?: string
+  /** `undefined` leaves the param out; a list writes it once per entry. */
+  encode?(value: V): string | readonly string[] | undefined
+  /** Every value the param has, in order; `undefined` reads as if it were absent. */
+  decode?(values: readonly string[]): V | undefined
+  /** The value when the param is absent. */
+  default?: V
+  /** Leave the param out when it holds its default. Default true. */
+  omitDefault?: boolean
+}
+
+type ParamCodecs<Values> = {
+  readonly [Key in keyof Values]?: ParamCodec<Values[Key]>
+}
+
+type FlagParamOptions = {
+  /** What `true` writes. Default `1`. */
+  on?: string
+  /** What `false` writes; by default `false` leaves the param out. */
+  off?: string
+}
+
+/** `true` as `1` and back (`true` reads too), `false` left out unless `off` names it. */
+declare function flagParam(options?: FlagParamOptions): ParamCodec<boolean>
+
+type ListParamOptions = {
+  /** One param joined by this (`status=a,b`) instead of one param per value. */
+  join?: string
+}
+
+/** A list of strings, as repeated params or joined in one; reading accepts both. */
+declare function listParam(options?: ListParamOptions): ParamCodec<readonly string[]>
+
+/** Maps app values to the query's tokens and back: `{ unassigned: "none" }` writes `none`. Others pass through. */
+declare function tokenParam(tokens: Readonly<Record<string, string>>): ParamCodec<string>
+
+/**
+ * `app`: App SDK's own, `sort=name.asc,price.desc` and pages from 1. `rest`: `sort=name,asc&sort=price,desc` and pages
+ * from 1. `spring`: Spring Data's `Pageable`, the same sort and pages from 0. Search is `q`, page `page` and size
+ * `size` in all three.
+ */
+declare const QueryPreset: {
+  readonly app: "app"
+  readonly rest: "rest"
+  readonly spring: "spring"
+}
+type QueryPreset = (typeof QueryPreset)[keyof typeof QueryPreset]
+
+type PageGrammar = {
+  /** The first page's number in the query. The app's own pages always start at 1. */
+  base?: 0 | 1
+  /** Default `page`. */
+  name?: string
+  /** The page size's param. Default `size`. */
+  size?: string
+}
+
+type QueryGrammar<F = Record<string, unknown>> = {
+  /** Sort, page and search as the preset writes them, before the sections below. Default `QueryPreset.app`. */
+  preset?: QueryPreset
+  /** Before every name: `orders.`, for two lists on one page. */
+  prefix?: string
+  /** By filter key. A filter without one keeps its key as the name and writes its value as text. */
+  params?: ParamCodecs<F>
+  /** The search text's param. Default `q`. */
+  search?: string
+  sort?: SortGrammar
+  page?: PageGrammar
+}
+
+type QueryState<F = Record<string, unknown>> = {
+  filter: Partial<F>
+  search: string
+  sort: readonly SortSpec[]
+  /** From 1, whatever the query's base. */
+  page: number
+  size: number
+}
+
+type QueryNames = {
+  readonly search: string
+  readonly sort: string
+  readonly page: string
+  readonly size: string
+}
+
+type QueryDecodeOptions<F> = {
+  /** Taken for what the query leaves out. */
+  defaults?: Partial<QueryState<F>>
+  /** The filters to read. Default the keys in `params`. */
+  keys?: readonly string[]
+  /** Reads a filter without its own `decode`. Default: one value as text, several as a list. */
+  decode?: (key: string, values: readonly string[]) => unknown
+}
+
+type QueryEncodeOptions<F> = {
+  /** What equals them is left out. Without them, page and size are always written. */
+  defaults?: Partial<QueryState<F>>
+  /** The filters `merge` replaces. Default the keys in `params` and in the state's filter. */
+  keys?: readonly string[]
+}
+
+type QueryCodec<F = Record<string, unknown>> = {
+  readonly grammar: QueryGrammar<F>
+  /** With the prefix. */
+  readonly names: QueryNames
+  /** A filter's param, with the prefix. */
+  paramName(key: string): string
+  /** The filter key a param holds, or `undefined` for one that isn't a filter's. */
+  keyOf(name: string): string | undefined
+  encodeValue(key: string, value: unknown): string[]
+  decodeValue(key: string, values: readonly string[], fallback?: (values: readonly string[]) => unknown): unknown
+  encodeSort(sort: readonly SortSpec[]): string[]
+  decodeSort(values: readonly string[]): SortSpec[] | undefined
+  encodePage(page: number): string
+  /** `undefined` for a value that isn't a page. */
+  decodePage(raw: string | null): number | undefined
+  encode(state: Partial<QueryState<F>>, options?: QueryEncodeOptions<F>): URLSearchParams
+  decode(params: URLSearchParams, options?: QueryDecodeOptions<F>): QueryState<F>
+  /** `current` with the params this codec writes replaced by `state`'s; the others stay. */
+  merge(current: URLSearchParams, state: Partial<QueryState<F>>, options?: QueryEncodeOptions<F>): URLSearchParams
+  /** Search, sort, page, size and the filters in `params` or `keys`. */
+  owns(name: string, keys?: readonly string[]): boolean
+  /** The same grammar under another prefix, put before its own. */
+  withPrefix(prefix: string): QueryCodec<F>
+}
+
+/**
+ * One direction of a list's query: the browser's URL or the backend's request. `decode(encode(state))` gives the
+ * state back for every value the grammar can write.
+ */
+declare function defineQueryCodec<F = Record<string, unknown>>(grammar?: QueryGrammar<F>): QueryCodec<F>
+
+/**
+ * `dotted`: `sort=name.asc,price.desc`, App SDK's own. `signed`: `sort=-price,name`, a minus for descending.
+ * `comma`: `sort=name,asc&sort=price,desc`, Spring's `Pageable`, one param per field.
+ */
+declare const SortSyntax: {
+  readonly dotted: "dotted"
+  readonly signed: "signed"
+  readonly comma: "comma"
+}
+type SortSyntax = (typeof SortSyntax)[keyof typeof SortSyntax]
+
+type SortGrammar = {
+  /** Default `SortSyntax.dotted`. */
+  syntax?: SortSyntax
+  /** Default `sort`. */
+  name?: string
+  /** The name in the query for each field the app sorts by: `{ sla: "slaDueAt" }` reads `sla` as `slaDueAt`. */
+  aliases?: Readonly<Record<string, string>>
+  /** One param per field (`sort=-a&sort=b`) instead of one joined by commas; `SortSyntax.comma` always repeats. */
+  repeat?: boolean
+}
 ```
 
 <!-- /reference -->
@@ -2281,6 +2491,7 @@ const filter = defineUrlState(dashboardFilter).parse(await searchParams)
 - Every field must be optional or have a default. Each param is read by the schema's type (numbers, booleans, repeated params as lists); a param the schema rejects takes its default.
 - `write` keeps the search's other params and leaves defaults out of the URL.
 - `key` prefixes every param (`orders.status`), for two states on one page.
+- `params` takes a `ParamCodec` per field (3.5): another name in the URL, `encode` and `decode` (`flagParam()` for `past=1`) and `omitDefault: false` to keep a default in the URL. The schema still validates what `decode` gives and sets the defaults. Give `useUrlState` the same object each render, declared outside the component.
 - `useUrlState` reads and writes through the `DataLayer`'s router, so a server render of the same params matches. A set merges into the values and replaces the history entry, unless `push: true`.
 
 <!-- reference . navigation -->
@@ -2609,11 +2820,16 @@ declare const appShortcuts: ShortcutRegistry
 
 type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
 
-type UrlStateOptions = {
+type UrlStateOptions<Values = Record<string, unknown>> = {
   /** Prefixes every param: `orders.status`. */
   key?: string
   /** Zod 4 by default. */
   introspect?: Introspect
+  /**
+   * By field: its name in the URL and how its value reads and writes (`flagParam()` for `past=1`). The schema still
+   * validates what `decode` gives and sets the defaults; `omitDefault: false` keeps a default in the URL.
+   */
+  params?: ParamCodecs<Values>
 }
 
 type UrlState<Values> = {
@@ -2628,7 +2844,7 @@ type UrlState<Values> = {
 /** Every field of the schema must be optional or have a default. */
 declare function defineUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,
-  options?: UrlStateOptions,
+  options?: UrlStateOptions<NoInfer<Values>>,
 ): UrlState<Values>
 ```
 
@@ -2659,7 +2875,7 @@ declare function useRoutedNav<Route>(nav: Nav<Route>): Nav<Route>
 <!-- reference /react use-url-state -->
 
 ```ts
-type UseUrlStateOptions = UrlStateOptions & {
+type UseUrlStateOptions<Values = Record<string, unknown>> = UrlStateOptions<Values> & {
   /** Adds a history entry per change, so Back undoes it. Default false: a change replaces the entry. */
   push?: boolean
 }
@@ -2672,7 +2888,7 @@ type SetUrlState<Values> = (next: Partial<Values> | ((current: Values) => Partia
  */
 declare function useUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,
-  options?: UseUrlStateOptions,
+  options?: UseUrlStateOptions<NoInfer<Values>>,
 ): readonly [Values, SetUrlState<Values>]
 ```
 
@@ -4383,7 +4599,7 @@ export const orderViews = defineView(orders, {
 })
 ```
 
-- The state goes to the URL's search params through the `RouterAdapter` (`url: false` keeps it out): `q`, `sort` (`placedAt.desc`), `page`, `size`, `scope`, `view`, `cols` and one param per filter, each only when it differs from the initial state. `urlPrefix` keeps two lists on one page apart. `search`, the URL's query at creation, lets a server render, the prefetch and the first client render ask for the same page.
+- The state goes to the URL's search params through the `RouterAdapter` (`url: false` keeps it out): `q`, `sort` (`placedAt.desc`), `page`, `size`, `scope`, `view`, `cols` and one param per filter, each only when it differs from the initial state. `urlPrefix` keeps two lists on one page apart. `codec` (a `defineQueryCodec`, 3.5) changes how search, sort, page, size and filters read: names, values, sort syntax and the first page's number; give `navPage`'s `view` the same one. `search`, the URL's query at creation, lets a server render, the prefetch and the first client render ask for the same page.
 - A new filter, search, sort, size or scope goes back to page 1 and clears a select-all. `baseFilter` always applies and never shows. `size` defaults to 25.
 - `checkFilter(key)` and `checkPage(page, pageCount)` refuse a filter the resource doesn't declare or a page out of range, with the reason, for agents.
 - Selection: `SelectionMode.multiple` by default (`single`, `none`). `selection.selectAllMatching()` selects every row matching the filter (`SelectionKind.query`, with the rows unticked since in `except`); `selection.actionTarget(rows)` turns it into an action's target.
@@ -4470,6 +4686,11 @@ type ViewOptions<F> = {
   /** Through the `RouterAdapter`. Default true. */
   url?: boolean
   urlPrefix?: string
+  /**
+   * How search, sort, page, size and filters read in the URL (`defineQueryCodec`): names, values, sort syntax and the
+   * first page's number. Default `QueryPreset.app`. A server render must use the same one.
+   */
+  codec?: QueryCodec<F>
   scopes?: readonly ViewScope<F>[]
   presets?: readonly ViewPreset<F>[]
   /** Default `localViews`, in this browser. */
@@ -7377,7 +7598,7 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
 ```
 
 - Each request asks the resource's `can` with the request's session first.
-- `GET` with ids (`?ids=1&ids=2`) answers with `getMany`, at most `maxPageSize` ids (the service's, or 100); a list reads its query with `queryOfSearch`, filters by their declared kind.
+- `GET` with ids (`?ids=1&ids=2`) answers with `getMany`, at most `maxPageSize` ids (the service's, or 100); a list reads its query with `queryOfSearch`, filters by their declared kind. With `query`, the browser service's codec (3.5), it reads that grammar instead; `queryOfSearch(resource, params, maxPageSize, codec)` does the same.
 - With the resource's `concurrency`, an `If-Match` older than the record's version fails with a 412 that carries the record.
 - Every error goes back as an RFC 9457 problem (`problemResponse`): field errors, a conflict's `current` row, a permission's reason. `restService` reads it back into the same `ServiceError`. An unexpected error answers "Something went wrong.", never its internal message. Validating the body stays the backend service's job.
 
@@ -7516,6 +7737,8 @@ type ResourceHandlerOptions = {
   session?: () => Session | undefined | Promise<Session | undefined>
   /** Default: the service's `maxPageSize`, or 100. */
   maxPageSize?: number
+  /** The grammar the browser's service writes its list query in (`restService`'s `query`). */
+  query?: QueryCodec<unknown>
 }
 
 /**
@@ -7524,8 +7747,16 @@ type ResourceHandlerOptions = {
  */
 declare function problemResponse(error: ServiceError): Response
 
-/** Reads params as `restService` writes them: filters by their declared kind, `q`, `sort`, `size`, `page`. */
-declare function queryOfSearch(resource: AnyResource, params: URLSearchParams, maxPageSize?: number): Query<unknown>
+/**
+ * Reads params as `restService` writes them: filters by their declared kind, `q`, `sort`, `size`, `page`. With a
+ * `codec`, as that grammar writes them.
+ */
+declare function queryOfSearch(
+  resource: AnyResource,
+  params: URLSearchParams,
+  maxPageSize?: number,
+  codec?: QueryCodec<unknown>,
+): Query<unknown>
 
 /**
  * Serves a service the way `restService` calls it (`If-Match` is the version). Each request asks the resource's `can`

@@ -4,6 +4,15 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: `defineQueryCodec(grammar)` declares how a list's query reads, one codec per direction: what the address bar shows and what the backend gets. Per filter: the name (`assignee` in the URL, `assigneeId` on the backend), `encode` and `decode` (`flagParam()` for `lowStock=1`, `listParam({ join: "," })` for `assigneeId=a,b`, `tokenParam` for `me` and `none`), a default and whether it stays out. Sort: `SortSyntax.dotted` (`name.asc`), `signed` (`-sla`) or `comma` (`name,asc`, repeated), with aliases (`sla` for `slaDueAt`). Page: its first number and the page and size params. `QueryPreset.app` is what App SDK always wrote; `QueryPreset.rest` and `QueryPreset.spring` start from a REST or Spring Data backend (pages from 1 or 0).
+- App SDK: `defineView(resource, { codec })` and `ResourcePage view={{ codec }}` keep a view's state in a URL a spec fixed (`/tickets?assignee=me&sort=-sla&page=2`); `navPage`'s `view` takes the same codec for the server render. `restService` and `springService` take the backend's as `query`, and `resourceHandler(resource, { query })` reads it, so a list's two queries no longer need hand-written code. `restService`'s `listPath` lists from another path than the writes (`/api/products/search/filter`).
+- App SDK: `defineUrlState(schema, { params })` and `useUrlState` take a param codec per field: another name in the URL, its own `encode` and `decode` (`past=1`), and `omitDefault: false`.
+- `filter-schema`: `createUrlCodec(schema, { grammar })` reads a URL in another grammar, with per-param names and values, `search` for the search field's param, a signed or comma sort with aliases and a page's base and names, in the shape of App SDK's `QueryGrammar`. `ServerDataTable`'s `urlState` takes it as `grammar`, or a whole `codec`, so its filter search, chips and panel work over a fixed URL.
+
 ## 0.2.26 (2026-12-04)
 
 ### Added

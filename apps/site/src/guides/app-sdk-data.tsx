@@ -1,5 +1,6 @@
 import { AppSdkResources } from "./app-sdk/resources"
 import { AppSdkData } from "./app-sdk/data"
+import { AppSdkQueryGrammar } from "./app-sdk/query-grammar"
 import { AppSdkRefresh } from "./app-sdk/refresh"
 import { AppSdkDemoLink } from "./app-sdk/areas"
 import { Article, DocTitle } from "../docs/prose"
@@ -14,6 +15,7 @@ export default function AppSdkDataGuide() {
       />
       <AppSdkDemoLink />
       <AppSdkResources />
+      <AppSdkQueryGrammar />
       <AppSdkData />
       <AppSdkRefresh />
     </Article>

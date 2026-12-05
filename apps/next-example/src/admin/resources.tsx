@@ -34,6 +34,7 @@ import { exportOrders } from "./jobs"
 import { NewCustomerScreen } from "./new-customer"
 import { OrderAside } from "./order-aside"
 import { Op } from "./permissions"
+import { productsBackend } from "./product-query"
 import { RecentOrders } from "./recent-orders"
 import { customerService } from "./services"
 
@@ -105,11 +106,11 @@ export const products = defineResource<Product>()({
   key: "products",
   icon: BoxIcon,
   schema: product,
-  service: restService<Product, number>("/api/products", { batch: true }),
+  service: restService<Product, number>("/api/products", { batch: true, query: productsBackend }),
   title: (row) => row.name,
   columns: [
-    { key: "name", mobile: MobileSlot.title },
-    { key: "price", as: ColumnKind.currency, align: Align.end, mobile: MobileSlot.meta },
+    { key: "name", sortable: true, mobile: MobileSlot.title },
+    { key: "price", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
     { key: "updatedAt", as: ColumnKind.relativeTime },
   ],
   fields: [{ key: "name" }, { key: "price" }],

@@ -1,10 +1,10 @@
 import { assumeType } from "../core/assume.ts"
-import { ActionTargetKind, FilterKind, SelectionKind, SelectionMode, TargetKind } from "../core/constants.ts"
+import { ActionTargetKind, SelectionKind, SelectionMode, TargetKind } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { isRecord, isString } from "../core/guards.ts"
-import { isActive } from "../services/memory-query.ts"
+import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
-import { compact, decodeSort, encodeSort, encodeValue, parseJson, same } from "./view-url.ts"
+import { compact, same } from "./view-url.ts"
+import { viewParams } from "./view-params.ts"
 import { refuse } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
 import { joinPath } from "../navigation/router.ts"
@@ -79,64 +79,8 @@ export function defineView<T, Id, F>(
     return compact({ ...options.baseFilter, ...scopeFilter(), ...snapshot.state.filter })
   }
 
-  function toParams(state: ViewState<F>, current: URLSearchParams) {
-    const params = new URLSearchParams()
-    const owned = (name: string) => name.startsWith(prefix) && ownedNames.has(name.slice(prefix.length))
-    for (const [name, value] of current) if (!owned(name)) params.append(name, value)
-    if (state.search !== "") params.set(`${prefix}q`, state.search)
-    if (!same(state.sort, resource.defaultSort) && state.sort.length > 0)
-      params.set(`${prefix}sort`, encodeSort(state.sort))
-    if (state.page !== 1) params.set(`${prefix}page`, String(state.page))
-    if (state.size !== initial.size) params.set(`${prefix}size`, String(state.size))
-    if (state.scope !== undefined && state.scope !== initial.scope) params.set(`${prefix}scope`, state.scope)
-    if (state.view !== undefined) params.set(`${prefix}view`, state.view)
-    if (state.columns) params.set(`${prefix}cols`, state.columns.join(","))
-    for (const [key, value] of Object.entries(state.filter)) {
-      if (!isActive(value) || same(value, defaultOf(key))) continue
-      for (const entry of encodeValue(value)) params.append(`${prefix}${key}`, entry)
-    }
-    return params
-  }
-
-  function defaultOf(key: string): unknown {
-    const defaults: unknown = initial.filter
-    return isRecord(defaults) ? defaults[key] : undefined
-  }
-
-  const ownedNames = new Set(["q", "sort", "page", "size", "scope", "view", "cols", ...filterKeys()])
-
-  function fromParams(params: URLSearchParams): ViewState<F> {
-    const read = (name: string) => params.get(`${prefix}${name}`)
-    const filterEntries: [string, unknown][] = []
-    for (const definition of resource.filters()) {
-      const values = params.getAll(`${prefix}${definition.key}`)
-      const first = values[0]
-      if (first === undefined) {
-        if (definition.default !== undefined) filterEntries.push([definition.key, definition.default])
-        continue
-      }
-      if (definition.kind === FilterKind.multiSelect) filterEntries.push([definition.key, values])
-      else if (definition.kind === FilterKind.boolean) filterEntries.push([definition.key, first === "true"])
-      else if (definition.kind === FilterKind.dateRange || definition.kind === FilterKind.numberRange)
-        filterEntries.push([definition.key, parseJson(first)])
-      else filterEntries.push([definition.key, first])
-    }
-    const page = Number(read("page") ?? "1")
-    const size = Number(read("size") ?? String(initial.size))
-    const scope = read("scope")
-    const columns = read("cols")
-    return {
-      // Workaround: the URL's values are read by each declared filter's kind, so they are values of `F`'s keys.
-      filter: assumeType<Partial<F>>(Object.fromEntries(filterEntries)),
-      search: read("q") ?? "",
-      sort: decodeSort(read("sort")) ?? resource.defaultSort,
-      page: Number.isInteger(page) && page > 0 ? page : 1,
-      size: Number.isInteger(size) && size > 0 ? size : initial.size,
-      scope: scope !== null && scopes.some((entry) => entry.id === scope) ? scope : initial.scope,
-      view: read("view") ?? undefined,
-      columns: columns === null ? snapshot.state.columns : columns.split(",").filter(Boolean),
-    }
-  }
+  const { toParams, fromParams: readParams } = viewParams(resource, { codec: options.codec, prefix, initial, scopes })
+  const fromParams = (params: URLSearchParams) => readParams(params, snapshot.state.columns)
 
   if (options.search !== undefined && options.url !== false)
     snapshot = { ...snapshot, state: fromParams(new URLSearchParams(options.search)) }

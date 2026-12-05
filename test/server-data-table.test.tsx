@@ -184,6 +184,28 @@ describe("ServerDataTable", () => {
     await waitFor(() => expect(titles()).toEqual(["Task A", "Task C", "Task E"]))
   })
 
+  test("reads and writes a URL in another grammar", async () => {
+    const user = userEvent.setup({ delay: null })
+    const adapter = memoryUrlState("state=done&sort=-pts")
+    renderTable({
+      source: source(),
+      urlState: {
+        adapter,
+        grammar: {
+          params: { status: { name: "state" } },
+          sort: { syntax: "signed", aliases: { pts: "points" } },
+          page: { name: "p" },
+        },
+      },
+    })
+    await waitFor(() => expect(titles()).toEqual(["Task F", "Task D", "Task B"]))
+    await user.click(screen.getByRole("button", { name: "Sort by Title" }))
+    await waitFor(() => expect(adapter.read().get("sort")).toBe("title"))
+    await user.click(screen.getByRole("button", { name: "Sort by Points" }))
+    await waitFor(() => expect(adapter.read().get("sort")).toBe("pts"))
+    expect(adapter.read().get("state")).toBe("done")
+  })
+
   test("previous and next without a total; page size changes go back to page 1", async () => {
     const user = userEvent.setup({ delay: null })
     renderTable({ source: source({ total: "none" }) })
