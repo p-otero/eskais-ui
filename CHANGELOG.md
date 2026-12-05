@@ -53,6 +53,8 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Fixed
 
+- `form-dialog`: `onOpenChangeComplete` gives each change its own reason; an opening that finished after a quick close took the close's reason, and the close then reported `imperative`.
+
 - `button`: `ButtonLink` works in a Next.js server component. `buttonVariants` moved to `button-variants.ts`, a module without `"use client"`, which `button.tsx` re-exports; a server component that needs the classes imports it from there.
 
 ## 0.2.26 (2026-12-04)

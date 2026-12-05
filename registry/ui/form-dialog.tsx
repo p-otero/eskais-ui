@@ -164,7 +164,10 @@ function FormDialog<Schema extends StandardSchemaV1>({
   const [review, setReview] = useState<{ values: Output; error: unknown } | null>(null)
   const open = openProp ?? ownOpen
   const guarded = Boolean(confirmDiscard) && dirty
-  const lastChange = useRef<FormDialogOpenChangeDetails>({ reason: "imperative" })
+  const lastChange = useRef<{ open: boolean; details: FormDialogOpenChangeDetails }>({
+    open,
+    details: { reason: "imperative" },
+  })
   const askedBy = useRef<FormDialogOpenChangeDetails>({ reason: "cancel" })
 
   const setOpen = (next: boolean, details: FormDialogOpenChangeDetails) => {
@@ -172,7 +175,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
       setReview(null)
       setAsking(false)
     }
-    lastChange.current = details
+    lastChange.current = { open: next, details }
     if (openProp === undefined) setOwnOpen(next)
     onOpenChange?.(next, details)
   }
@@ -286,9 +289,11 @@ function FormDialog<Schema extends StandardSchemaV1>({
         } else setOpen(next, { reason: toReason(next, details.reason), dialogReason: details.reason })
       }}
       onOpenChangeComplete={(next) => {
-        const details = lastChange.current
-        lastChange.current = { reason: "imperative" }
-        onOpenChangeComplete?.(next, details)
+        // Spec: an opening that finishes after a quick close mustn't take the close's reason.
+        const change = lastChange.current
+        if (change.open !== next) return onOpenChangeComplete?.(next, { reason: "imperative" })
+        lastChange.current = { open: next, details: { reason: "imperative" } }
+        onOpenChangeComplete?.(next, change.details)
       }}
       dismissible={!pending && !guarded}
       onDismissAttempt={(attempt) => {
