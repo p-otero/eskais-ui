@@ -180,14 +180,14 @@ export const orders = defineResource<Order>()({
 
 A service is a `ResourceService`: `list`, `get`, `create`, `update` and `remove` are required, and `count`, `getMany`, `restore`, `export` and `versionOf` are optional. Every method takes a `CallContext` (`signal`, `session`, `idempotencyKey`). Pass `signal` to `fetch`.
 
-| Backend                         | Use                                                                                                                       |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Plain REST                      | `restService(base, { batch, pageBase, params, filterParams, read, updateMethod, version, errorFormat, paths, mapError })` |
-| Spring Data                     | `springService(base, { springFilter, slice, version, errorFormat, paths })`                                               |
-| Prototype, tests, demos         | `memoryService(schema, { seed, count, latency, failRate, versioned })`                                                    |
-| A read-only API, report or log  | `readOnlyService({ capabilities, list, get })`: every write is refused with a reason                                      |
-| An existing Eskais `PageSource` | `fromPageSource(source, { get, create, update, remove })`                                                                 |
-| Anything else                   | an object with the contract's methods; throw `problemDetailError(response)` on a failed response                          |
+| Backend                         | Use                                                                                                                              |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Plain REST                      | `restService(base, { batch, query, paths, pageBase, params, filterParams, read, updateMethod, version, errorFormat, mapError })` |
+| Spring Data                     | `springService(base, { springFilter, slice, query, paths, version, errorFormat })`                                               |
+| Prototype, tests, demos         | `memoryService(schema, { seed, count, latency, failRate, versioned })`                                                           |
+| A read-only API, report or log  | `readOnlyService({ capabilities, list, get })`: every write is refused with a reason                                             |
+| An existing Eskais `PageSource` | `fromPageSource(source, { get, create, update, remove })`                                                                        |
+| Anything else                   | an object with the contract's methods; throw `problemDetailError(response)` on a failed response                                 |
 
 ```ts
 // admin/services.ts
@@ -395,6 +395,61 @@ export const orderViews = defineView(orders, {
 ```
 
 Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`. A `ViewStore` over your server shares them with the team.
+
+## Matching a backend's URL grammar
+
+A list's query has two directions, and each takes a `defineQueryCodec`: what the address bar shows (the view's `codec`) and what the service sends (`restService`'s or `springService`'s `query`). Never hand-roll either: declare the grammar the spec and the contract give.
+
+| Need                                                   | Grammar                                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `assignee` in the URL, `assigneeId` sent               | `params: { assignee: { name: "assigneeId" } }` on the backend's codec                 |
+| `lowStock=1` in the URL, `true` sent                   | `params: { lowStock: flagParam() }` on the URL's; the backend's default writes `true` |
+| `me`/`none` tokens for app values                      | `tokenParam({ unassigned: "none" })`                                                  |
+| `assigneeId=a,b`                                       | `listParam({ join: "," })`                                                            |
+| `sort=-sla`                                            | `sort: { syntax: SortSyntax.signed, aliases: { sla: "slaDueAt" } }`                   |
+| `sort=name,asc&sort=price,desc`                        | `preset: QueryPreset.rest` (pages from 1) or `QueryPreset.spring` (from 0)            |
+| `price` in the app, `unitPrice` sent                   | `sort: { aliases: { unitPrice: "price" } }` on the backend's codec                    |
+| other names for page and size                          | `page: { name: "p", size: "per_page" }`                                               |
+| the list somewhere else than the writes                | `restService(base, { paths: { list: "/api/products/search/filter" } })`               |
+| URL state that isn't a list (`date`, `kind`, `past=1`) | `defineUrlState(schema, { params: { past: flagParam() } })`                           |
+
+```ts
+// admin/ticket-query.ts
+import { defineQueryCodec, flagParam, QueryPreset, restService, SortSyntax, springService } from "@eskais/app-sdk"
+
+type Ticket = { id: number; subject: string; slaDueAt: string }
+type TicketFilter = { status?: string; assignee?: string }
+
+export const ticketsUrl = defineQueryCodec<TicketFilter>({
+  sort: { syntax: SortSyntax.signed, aliases: { sla: "slaDueAt" } },
+})
+
+export const ticketService = restService<Ticket, number, TicketFilter>("/api/tickets", {
+  query: defineQueryCodec<TicketFilter>({ preset: QueryPreset.rest, params: { assignee: { name: "assigneeId" } } }),
+})
+
+type Product = { id: number; sku: string; unitPrice: number }
+type ProductFilter = { lowStock?: boolean }
+
+export const productsUrl = defineQueryCodec<ProductFilter>({
+  sort: { syntax: SortSyntax.signed },
+  params: { lowStock: flagParam() },
+})
+
+export const productService = springService<Product, number, ProductFilter>("/api/products", {
+  paths: { list: "/api/products/search/filter" },
+  query: defineQueryCodec<ProductFilter>({
+    preset: QueryPreset.spring,
+    sort: { aliases: { unitPrice: "price", stockOnHand: "onHand" } },
+  }),
+})
+```
+
+- `/tickets?assignee=me&sort=-sla&page=2` asks `/api/tickets?assigneeId=me&sort=slaDueAt,desc&size=25&page=2`; `/products?lowStock=1&sort=-price&page=3` asks `/api/products/search/filter?lowStock=true&sort=unitPrice,desc&size=25&page=2`. The view's state in between is the app's own: `slaDueAt`, `true`, page 3.
+- Pass the URL's codec as `ResourcePage view={{ codec: ticketsUrl }}` (or `defineView(resource, { codec })`), and the same one to `navPage`'s `view` so the server render reads the same page.
+- A Next.js route that serves the list takes the backend's codec too: `resourceHandler(resource, { query })`.
+- Without a codec nothing changes: the URL keeps `sort=name.asc` and `restService` keeps its own options. `QueryPreset.app` is that default.
+- The registry's `createUrlCodec(schema, { grammar })` and `ServerDataTable urlState={{ adapter, grammar }}` take the same grammar object (`params`, `search`, `sort`, `page`, `preset`), so the filter components work over a fixed URL too.
 
 ## Hooks
 

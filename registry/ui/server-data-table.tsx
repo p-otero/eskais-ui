@@ -27,7 +27,7 @@ import { useDelayedFlag, useReachEnd } from "@/components/ui/use-server-table"
 import { searchFieldOf, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
 import { assumeType } from "@/lib/narrow"
 import { createUrlCodec } from "@/lib/filter-url"
-import type { PageController, UrlHistory } from "@/lib/page-controller"
+import type { PageCodecLike, PageController, UrlHistory } from "@/lib/page-controller"
 import {
   isPagePosition,
   pageCountOf,
@@ -37,16 +37,21 @@ import {
   type PageSource,
   type SortSpec,
 } from "@/lib/page-source"
+import type { UrlGrammar } from "@/lib/url-grammar"
 import type { UrlStateAdapter } from "@/lib/url-state"
 import { useLocale } from "@/lib/locale"
 import { cn } from "@/lib/utils"
 
-type ServerTableUrlState = {
+type ServerTableUrlState<S extends FilterSchema = FilterSchema> = {
   adapter: UrlStateAdapter
   /** Prefixes the table's params, for two tables on one page. */
   prefix?: string
   history?: UrlHistory
   format?: "fields" | "encoded"
+  /** Param names and values, sort syntax and page base for a URL a spec fixed: `createUrlCodec`'s `grammar`. */
+  grammar?: UrlGrammar<FilterValues<S>>
+  /** A codec of your own instead of `createUrlCodec`'s; `prefix`, `format` and `grammar` are then unused. */
+  codec?: PageCodecLike<FilterValues<S>>
 }
 
 type ServerDataTableFilterUi = "search" | "chips" | "panel" | "none"
@@ -87,7 +92,7 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   /** Default `"auto"`: page numbers with an exact total, previous and next without, load more for a cursor. */
   navigation?: NavigationMode
   /** Keeps filters, sort and page in the URL: `hashUrlState()`, `historyUrlState()` or your router's adapter. */
-  urlState?: UrlStateAdapter | ServerTableUrlState
+  urlState?: UrlStateAdapter | ServerTableUrlState<S>
   /**
    * Reloads the shown rows every so many ms while the document is visible, as the hooks' `refetchInterval`: the rows
    * stay, unmarked, and the status announces nothing. Default false.
@@ -119,8 +124,15 @@ function urlOptions<S extends FilterSchema>(
   defaults: { size: number; sort: readonly SortSpec[] },
 ) {
   if (!urlState) return undefined
-  const options = "adapter" in urlState ? urlState : { adapter: urlState }
-  const codec = createUrlCodec(schema, { prefix: options.prefix, format: options.format, defaults })
+  const options: ServerTableUrlState<S> = "adapter" in urlState ? urlState : { adapter: urlState }
+  const codec =
+    options.codec ??
+    createUrlCodec(schema, {
+      prefix: options.prefix,
+      format: options.format,
+      defaults,
+      ...(options.grammar ? { grammar: options.grammar } : {}),
+    })
   return { adapter: options.adapter, codec, history: options.history }
 }
 

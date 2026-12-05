@@ -109,8 +109,8 @@ export const products = defineResource<Product>()({
   service: productService,
   title: (row) => row.name,
   columns: [
-    { key: "name", mobile: MobileSlot.title },
-    { key: "price", as: ColumnKind.currency, align: Align.end, mobile: MobileSlot.meta },
+    { key: "name", sortable: true, mobile: MobileSlot.title },
+    { key: "price", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
     { key: "updatedAt", as: ColumnKind.relativeTime },
   ],
   fields: [{ key: "name" }, { key: "price" }],

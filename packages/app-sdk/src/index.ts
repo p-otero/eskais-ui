@@ -1,6 +1,7 @@
 export * from "./action/index.ts"
 export * from "./async/index.ts"
 export * from "./capability/index.ts"
+export * from "./codec/index.ts"
 export * from "./concurrency/index.ts"
 export * from "./consent/index.ts"
 export * from "./core/index.ts"

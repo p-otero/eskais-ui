@@ -23,6 +23,7 @@ import { ifMatchValue, staleWrite, type VersionTransport } from "../concurrency/
 import { errorParserOf, readHttpFailure, type ErrorFormat, type ErrorParser } from "../errors/formats.ts"
 import { isBoolean, isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
+import type { QueryCodec } from "../codec/query-codec.ts"
 
 export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
 export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
@@ -63,6 +64,12 @@ export type RestServiceOptions<T, F, Id = unknown> = {
   includeParams?: false | ((include: readonly string[]) => Record<string, string>)
   filterParams?: (filter: F) => Record<string, unknown>
   sortStyle?: (field: string, direction: SortDirection) => string
+  /**
+   * The list's query grammar (`defineQueryCodec`): each filter's name and value, the search, the sort syntax and
+   * aliases, and the page's params and first number. It replaces `pageBase`, `sortStyle` and the page, size, sort and
+   * search names in `params`; `filterParams` runs before it.
+   */
+  query?: QueryCodec<F>
   read?: (raw: unknown, response: Response) => Page<T>
   /** Default `PATCH`. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
@@ -224,27 +231,48 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
     return assumeType<T>(row)
   }
 
-  const filterParamsOf = (filter: F): Record<string, unknown> =>
-    options.filterParams ? options.filterParams(filter) : isRecord(filter) ? filter : {}
+  const codec = options.query
 
-  function listParams(query: Query<F>) {
-    const params = new URLSearchParams()
-    const filter = filterParamsOf(query.filter)
-    for (const [name, value] of Object.entries(filter)) appendValue(params, name, value)
-    if (query.search !== undefined && query.search !== "") params.set(names.search, query.search)
-    for (const spec of query.sort)
+  function filterParams(params: URLSearchParams, value: F) {
+    const filter = options.filterParams ? options.filterParams(value) : isRecord(value) ? value : {}
+    for (const [name, entry] of Object.entries(filter)) {
+      if (!codec) appendValue(params, name, entry)
+      else if (entry !== undefined && entry !== null && entry !== "")
+        for (const text of codec.encodeValue(name, entry)) params.append(codec.paramName(name), text)
+    }
+  }
+
+  function sortParams(params: URLSearchParams, sort: Query<F>["sort"]) {
+    if (codec) {
+      for (const value of codec.encodeSort(sort)) params.append(codec.names.sort, value)
+      return
+    }
+    for (const spec of sort)
       params.append(
         names.sort,
         options.sortStyle ? options.sortStyle(spec.field, spec.direction) : `${spec.field},${spec.direction}`,
       )
+  }
+
+  const searchName = codec?.names.search ?? names.search
+
+  function listParams(query: Query<F>) {
+    const params = new URLSearchParams()
+    filterParams(params, query.filter)
+    if (query.search !== undefined && query.search !== "") params.set(searchName, query.search)
+    sortParams(params, query.sort)
     if (query.include && query.include.length > 0 && options.includeParams !== false) {
       const written = options.includeParams
         ? options.includeParams(query.include)
         : { [names.include]: query.include.join(",") }
       for (const [name, value] of Object.entries(written)) params.set(name, value)
     }
-    params.set(names.size, String(query.size))
-    if (isPagePosition(query.position)) params.set(names.page, String(query.position.page - 1 + pageBase))
+    params.set(codec?.names.size ?? names.size, String(query.size))
+    if (isPagePosition(query.position))
+      params.set(
+        codec?.names.page ?? names.page,
+        codec ? codec.encodePage(query.position.page) : String(query.position.page - 1 + pageBase),
+      )
     else if (query.position.cursor !== null)
       params.set(
         query.position.direction === CursorDirection.backward ? names.before : names.cursor,
@@ -256,9 +284,8 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
   function targetParams(target: Target<Id, F>) {
     if (target.kind === TargetKind.ids) return undefined
     const params = new URLSearchParams()
-    const filter = filterParamsOf(target.filter)
-    for (const [name, value] of Object.entries(filter)) appendValue(params, name, value)
-    if (target.search !== undefined) params.set(names.search, target.search)
+    filterParams(params, target.filter)
+    if (target.search !== undefined) params.set(searchName, target.search)
     for (const id of target.except) params.append("except", String(id))
     return params
   }
@@ -344,7 +371,7 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
       : {
           async count(filter: F, context: CallContext) {
             const params = new URLSearchParams()
-            for (const [name, value] of Object.entries(filterParamsOf(filter))) appendValue(params, name, value)
+            filterParams(params, filter)
             return countOf(await json(await call(HttpMethod.get, url("", params, paths.count), context)))
           },
         }),
