@@ -486,10 +486,12 @@ await withShowcaseDemo(
 
     await page.getByTestId("viewer").locator("[data-slot=model-viewer-stage]").focus()
     await page.keyboard.press("ArrowRight")
+    // Spec: the camera's glide advances at most 50 ms a frame and writes `data-camera` once it settles, so on software GL,
+    // where a frame can take hundreds of ms, the wait follows the frame rate, not a fixed 5 s.
     await page.waitForFunction(
       () => document.querySelector("[data-testid=viewer] canvas")?.dataset.camera === "-15.0 0.0 1.00",
       undefined,
-      { timeout: 5000 },
+      { timeout: 30_000 * cpuRate },
     )
     check("an arrow turns the camera 15°", true)
 
