@@ -35,7 +35,7 @@ test("formatTimeSpan shows the largest units, the same with or without Intl.Dura
 test("counts down in words, then says overdue in the destructive tone", async () => {
   render(
     <main>
-      <TimeLeft deadline={minutes(89.5)} now={now} locale="en-US" timeZone="UTC" />
+      <TimeLeft deadline={minutes(89.5)} now={now} locale="en-US" timeZone="Asia/Tokyo" />
       <TimeLeft deadline={minutes(-12)} now={now} locale="en-US" timeZone="UTC" />
       <TimeLeft deadline={minutes(-3)} now={now} locale="es-ES" labels={{ overdue: () => "Incumplido" }} />
     </main>,
@@ -43,7 +43,8 @@ test("counts down in words, then says overdue in the destructive tone", async ()
   const left = screen.getByText("1h 29m left")
   expect(left.tagName).toBe("TIME")
   expect(left.getAttribute("datetime")).toBe("2026-11-15T13:29:30.000Z")
-  expect(left.title).toBe("Nov 15, 2026, 1:29 PM UTC")
+  // Spec: the zone is named only when it differs from the machine's; Tokyo is neither the CI's UTC nor a desk in Europe.
+  expect(left.title).toBe("Nov 15, 2026, 10:29 PM GMT+9")
   expect(left.hasAttribute("data-overdue")).toBe(false)
   const overdue = screen.getByText("Overdue by 12m")
   expect(overdue.hasAttribute("data-overdue")).toBe(true)
