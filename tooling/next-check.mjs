@@ -83,6 +83,9 @@ function apiCalls(page) {
 // Spec: the backend owns the session behind an httpOnly cookie; account 1 is the admin (`src/admin/session-backend.ts`).
 const signIn = (context) => context.addCookies([{ name: "backoffice-session", value: "1", url: origin }])
 
+// Spec: signed out and without a language cookie the app follows `Accept-Language`; these pages are read in Spanish.
+const spanish = "es-ES"
+
 const marker = (page) => page.evaluate(() => window.nextCheckMarker === true)
 
 // Spec: the shell keeps the live order stream (`/api/live/orders`) open, which `networkidle` would wait on for ever;
@@ -96,7 +99,11 @@ const withoutLiveStream = (context) =>
   })
 
 try {
-  const plain = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } })
+  const plain = await browser.newContext({
+    javaScriptEnabled: false,
+    locale: spanish,
+    viewport: { width: 1280, height: 900 },
+  })
   await signIn(plain)
   const html = await plain.newPage()
   watch(html)
@@ -185,7 +192,7 @@ try {
   check("the English create page", (await inEnglish.title()) === "New order · Backoffice", await inEnglish.title())
   await english.close()
 
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const context = await browser.newContext({ locale: spanish, viewport: { width: 1280, height: 900 } })
   await withoutLiveStream(context)
   await signIn(context)
   const page = await context.newPage()
@@ -296,7 +303,7 @@ try {
   const root = await page.goto(`${origin}/`)
   check("the root opens the first page", new URL(page.url()).pathname === "/customers" && root?.ok() === true)
 
-  const viewer = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const viewer = await browser.newContext({ locale: spanish, viewport: { width: 1280, height: 900 } })
   await withoutLiveStream(viewer)
   await viewer.addCookies([{ name: "backoffice-role", value: "viewer", url: origin }])
   await signIn(viewer)
@@ -320,7 +327,7 @@ try {
   await viewer.close()
   await context.close()
 
-  const visitor = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const visitor = await browser.newContext({ locale: spanish, viewport: { width: 1280, height: 900 } })
   await withoutLiveStream(visitor)
   const unsigned = await visitor.request.get(`${origin}/api/customers`)
   check("a route handler answers 401 without a session", unsigned.status() === 401, String(unsigned.status()))
