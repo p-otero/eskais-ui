@@ -7,7 +7,8 @@ Don't build a create or edit form for a resource by hand. `ResourceForm` draws t
 - the schema's checks, and server field errors on their fields;
 - relations as comboboxes, and uploads with progress;
 - a draft and a warning before changes are lost;
-- the edit-conflict dialog.
+- the edit-conflict dialog;
+- an order's lines, with a total and each line's server errors.
 
 Shape it in the definition:
 
@@ -16,7 +17,7 @@ Shape it in the definition:
 import { defineResource, FieldKind, FormStage, restService } from "@eskais/app-sdk"
 import { z } from "zod"
 
-const product = z.object({
+export const product = z.object({
   id: z.number(),
   name: z.string().min(1),
   sku: z.string().regex(/^[A-Z0-9-]+$/),
@@ -83,6 +84,75 @@ export function ProductEditor({ id }: { id?: number }) {
 A form that asks for an action's input (a reason, a date) needs no form of yours either. Give the action an `input` schema and `ResourceActionButton` opens a `FormDialog` for it (see `references/actions-and-errors.md`).
 
 For a form that isn't about a resource (a contact form, a password change), use Eskais UI's `Form` and `FormField` (see the forms reference of the `eskais-ui` skill), and submit through an action or `useResourceMutations`.
+
+## Lines and nested bodies: an order with its lines
+
+A record created with its lines in one body (`{ supplier, lines: [{ productId, quantity, unitCost }] }`) declares that body on its service, and keeps the lines as an embedded list. `ResourceForm` then draws a `ResourceLines` table, and `create` and `update` take the nested body.
+
+```ts
+// admin/purchase-orders.ts
+import { defineResource, embeds, quantityTimes, restService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { products } from "./products"
+
+const line = z.object({ productId: z.number(), quantity: z.number().int().min(1), unitCost: z.number().min(0) })
+
+const purchaseOrder = z.object({
+  id: z.number(),
+  number: z.string(),
+  supplier: z.string().min(1),
+  lines: z.array(line),
+})
+export type PurchaseOrder = z.infer<typeof purchaseOrder>
+
+export const purchaseOrderInput = purchaseOrder.pick({ supplier: true, lines: true })
+export type PurchaseOrderInput = z.infer<typeof purchaseOrderInput>
+
+export const purchaseOrders = defineResource<PurchaseOrder>()({
+  key: "purchase-orders",
+  schema: purchaseOrder,
+  createSchema: purchaseOrderInput,
+  service: restService<PurchaseOrder, number, Record<string, unknown>, PurchaseOrderInput, PurchaseOrderInput>(
+    "/api/purchase-orders",
+  ),
+  title: (row) => row.number,
+  relations: { lines: embeds(z.array(line)) },
+  fields: [
+    { key: "supplier" },
+    {
+      key: "lines",
+      fields: [{ key: "productId", resource: () => products }],
+      total: { amount: quantityTimes("unitCost"), currency: "EUR" },
+    },
+  ],
+})
+```
+
+- Don't widen the service to `Partial<PurchaseOrder>` or cast the body: `restService` and `springService` take `Create` and `Update` after `F`, and a resource whose service doesn't say keeps partial rows.
+- A line field's `resource` makes its id a combobox; `as` sets any other control. `total` adds a running total, formatted in the `DataLayer`'s language.
+- Lines are added, removed and moved up or down from the keyboard. Agents use the lines' group: `add({ productId, quantity })`, `remove(2)`, `moveUp(2)`, `moveDown(2)`, refused with why.
+- The server's error on a line, `lines[2].quantity` as Spring writes it or `lines.2.quantity`, shows on that cell; one at `lines` ("Add at least one line.") under the table. `fieldPathOf` reads both forms the same.
+
+```tsx
+// admin/new-purchase-order.tsx
+"use client"
+
+import { useResourceMutations } from "@eskais/app-sdk/react"
+
+import { Button } from "@/components/ui/button"
+
+import { purchaseOrders } from "./purchase-orders"
+
+export function ReorderButton({ productId, label }: { productId: number; label: string }) {
+  const { create } = useResourceMutations(purchaseOrders)
+  return (
+    <Button onClick={() => void create({ supplier: "Greenhill", lines: [{ productId, quantity: 50, unitCost: 0.3 }] })}>
+      {label}
+    </Button>
+  )
+}
+```
 
 ## A wizard: `defineFlow` and `ResourceFlow`
 

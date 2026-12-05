@@ -8,8 +8,14 @@ import { format } from "../i18n/fmt.ts"
 import { HttpMethod } from "../services/rest-service.ts"
 import { createUploadQueue, type UploadQueue, type UploadQueueOptions } from "./queue.ts"
 import { sendWithProgress } from "./xhr.ts"
+import type { AnyResource } from "../resource/resource-types.ts"
 
-export const UploadTransportKind = { signedUrl: "signed-url", multipart: "multipart", custom: "custom" } as const
+export const UploadTransportKind = {
+  signedUrl: "signed-url",
+  multipart: "multipart",
+  raw: "raw",
+  custom: "custom",
+} as const
 export type UploadTransportKind = (typeof UploadTransportKind)[keyof typeof UploadTransportKind]
 
 export const UploadIssueCode = {
@@ -20,8 +26,8 @@ export const UploadIssueCode = {
 } as const
 export type UploadIssueCode = (typeof UploadIssueCode)[keyof typeof UploadIssueCode]
 
-/** `onProgress` takes bytes. */
-export type UploadSendContext = CallContext & { onProgress: (loaded: number, total?: number) => void }
+/** `onProgress` takes bytes; `target` is the queue's when the file was added (the record it belongs to). */
+export type UploadSendContext = CallContext & { onProgress: (loaded: number, total?: number) => void; target?: unknown }
 
 export type SignedTarget<Ref> = {
   url: string
@@ -38,10 +44,26 @@ export type SignedUrlTransport<Ref> = {
 
 export type MultipartTransport<Ref> = {
   kind: typeof UploadTransportKind.multipart
-  url: string | ((file: File) => string)
+  url: string | ((file: File, target: unknown) => string)
   /** Default `file`. */
   field?: string
   fields?: (file: File) => Readonly<Record<string, string>>
+  /** `session.token()` is sent as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`. */
+  headers?: (context: CallContext) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  /** `body` is JSON when it parses, else text. */
+  read(body: unknown, file: File): Ref
+}
+
+/**
+ * The file itself as the body, with its type as `Content-Type`: `PUT /api/products/7/image`. `read` turns the answer
+ * into the reference, which may be the updated record.
+ */
+export type RawTransport<Ref> = {
+  kind: typeof UploadTransportKind.raw
+  /** `target` is what the field or `useUpload` was given: the record's id. */
+  url: string | ((file: File, target: unknown) => string)
+  /** Default `PUT`. */
+  method?: typeof HttpMethod.put | typeof HttpMethod.post | typeof HttpMethod.patch
   /** `session.token()` is sent as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`. */
   headers?: (context: CallContext) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
   /** `body` is JSON when it parses, else text. */
@@ -53,7 +75,11 @@ export type CustomTransport<Ref> = {
   send(file: File, context: UploadSendContext): Promise<Ref>
 }
 
-export type UploadTransport<Ref> = SignedUrlTransport<Ref> | MultipartTransport<Ref> | CustomTransport<Ref>
+export type UploadTransport<Ref> =
+  | SignedUrlTransport<Ref>
+  | MultipartTransport<Ref>
+  | RawTransport<Ref>
+  | CustomTransport<Ref>
 
 export type UploadedFile = { name: string; url?: string; size?: number; type?: string }
 
@@ -74,6 +100,11 @@ export type UploadOptions<Ref> = {
   concurrency?: number
   /** A URL string or `{ url, name }` reads as it is by default. */
   describe?(ref: Ref): UploadedFile
+  /**
+   * The transport answers with a record of this resource (an image `PUT` that returns the product): `useUpload` and
+   * `ResourceUpload` write it into the resource's cache.
+   */
+  resource?: () => AnyResource
 }
 
 /** `message` is in the language of the labels it was checked with. */
@@ -187,12 +218,25 @@ async function sendBy<Ref>(transport: UploadTransport<Ref>, file: File, context:
       const form = new FormData()
       for (const [name, value] of Object.entries(transport.fields?.(file) ?? {})) form.append(name, value)
       form.append(transport.field ?? "file", file, file.name)
-      const url = isFunction(transport.url) ? transport.url(file) : transport.url
+      const url = isFunction(transport.url) ? transport.url(file, context.target) : transport.url
       const response = await sendWithProgress({
         method: HttpMethod.post,
         url,
         body: form,
         headers: await authHeaders(context, (await transport.headers?.(context)) ?? {}),
+        signal,
+        onProgress,
+      })
+      return transport.read(response.body, file)
+    }
+    case UploadTransportKind.raw: {
+      const url = isFunction(transport.url) ? transport.url(file, context.target) : transport.url
+      const own = (await transport.headers?.(context)) ?? {}
+      const response = await sendWithProgress({
+        method: transport.method ?? HttpMethod.put,
+        url,
+        body: file,
+        headers: await authHeaders(context, { ...(file.type === "" ? {} : { "content-type": file.type }), ...own }),
         signal,
         onProgress,
       })

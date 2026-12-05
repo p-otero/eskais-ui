@@ -4,6 +4,24 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: a resource's create and update bodies come from its service, so an order created with its lines type-checks. `restService<Order, number, F, OrderInput, OrderInput>(…)` and `springService` take `Create` and `Update` after `F`, `defineResource` infers them, and `useResourceMutations(orders).create` and `.update` take that body; `ResourceForm defaults` takes a partial row or a partial body. A resource whose service doesn't say keeps `Partial<T>`.
+- `resource-lines`: `ResourceLines`, the lines of a record edited in its form and saved with it: add, remove and move lines up or down from the keyboard (focus stays on the moved line, and the move is announced), a running total in the `DataLayer`'s language, and each line's errors on its cell, from the schema or the server. `ResourceForm` draws it for an inline `hasMany` or an embedded list. Agents `add(values)`, `remove(line)`, `moveUp(line)` and `moveDown(line)` by the line's number, refused with why ("line 1 is already the first").
+- App SDK: a field's `total: { amount, currency }` for those lines (`quantityTimes("unitCost")` multiplies a line's quantity by a price), and an embedded list's `fields` set its line fields' controls (`{ key: "productId", resource: () => products }` is a combobox).
+- App SDK: `fieldPathOf`, `fieldErrorsByPath` and `rowErrorsOf` read a server's nested field errors the same in Spring's `lines[2].quantity` and in `lines.2.quantity`. `ResourceForm` puts them on the line's cell.
+- App SDK: `UploadTransportKind.raw` sends the file itself as the body with its type (`PUT /api/products/7/image`), and an upload's `resource` writes the record the server answered with into that resource's cache. `useUpload`, `ResourceUpload` and the queue take a `target`, the id the transport's `url(file, target)` gets.
+- App SDK: `defineImport(resource, { server: { check, commit } })` for a server that validates the whole file in a dry run, then saves every row or none. `dryRun(preview, context)` joins the server's per-row issues to the preview, with what it would create and update, and `run` commits once; a refused commit with `rows[2].sku` errors fails those lines. `ResourceImport` runs the dry run before Import and shows its errors next to the schema's.
+- App SDK: `LocaleProvider`, `useText` and `useLocale` give `useFormat` and `msg()` a language without a `DataLayer`, for a page with no session or an app that uses App SDK only for its words. The server and the browser render with the same code, `setLocale` switches without a reload, and a `DataLayer` inside without a `locale` takes the provider's.
+- App SDK: `nextLocale({ supported, fallback, cookie, profile })` (`@eskais/app-sdk/next/server`) resolves the request's language once per request: the profile's after sign-in, then a cookie, then `Accept-Language`. `pickLocale` and `negotiateLocale` are the same rules without Next.js.
+- Next.js example: purchase orders created with their lines, product images uploaded with a raw `PUT` that returns the product, a product import checked by the server in a dry run, and a signed-out page worded by `LocaleProvider` with the language from `nextLocale`.
+
+### Changed
+
+- `resource-form`: lines are drawn by `ResourceLines` from the new `resource-lines` item, and `resource-rows-field.tsx` (`ResourceRowsField`) is no longer installed: delete it from your project if nothing of yours imports it, or use `ResourceLines` inside your `Form`.
+
 ## 0.2.26 (2026-12-04)
 
 ### Added

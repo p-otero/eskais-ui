@@ -41,7 +41,8 @@
         "fields": {
           "name": "Product",
           "price": "Price",
-          "updatedAt": "Updated"
+          "updatedAt": "Updated",
+          "imageUrl": "Image"
         },
         "actions": {
           "simulateEdit": "Simulate a concurrent edit"
@@ -88,6 +89,31 @@
           "cancel": "Cancel order",
           "markPaid": "Mark as paid",
           "export": "Export"
+        }
+      },
+      "purchase-orders": {
+        "one": "Purchase order",
+        "other": "Purchase orders",
+        "fields": {
+          "number": "Number",
+          "supplier": "Supplier",
+          "status": "Status",
+          "expectedDate": "Expected",
+          "total": "Total",
+          "createdAt": "Created",
+          "lines": {
+            "label": "Lines",
+            "productId": "Product",
+            "quantity": "Quantity",
+            "unitCost": "Unit cost"
+          }
+        },
+        "values": {
+          "status": {
+            "draft": "Draft",
+            "submitted": "Submitted",
+            "received": "Received"
+          }
         }
       }
     },
@@ -172,6 +198,9 @@
     "shortcuts": {
       "orders": "Orders",
       "newOrder": "New order"
+    },
+    "purchaseOrders": {
+      "onlyDrafts": "Only draft orders can be edited."
     }
   },
   "app": {
@@ -253,7 +282,12 @@
     "signedOut": {
       "title": "Signed out",
       "description": "You were signed out after a while without activity.",
-      "signIn": "Sign in again"
+      "signIn": "Sign in again",
+      "language": "Language",
+      "at": "Signed out on {when}."
+    },
+    "products": {
+      "image": "Product image"
     }
   }
 }

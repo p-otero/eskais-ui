@@ -7,6 +7,7 @@ import {
   type ConsentLabels,
   type FlowLabels,
 } from "./flow-labels.ts"
+import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -157,6 +158,8 @@ export type DataLabels = {
   next: string
   close: string
   importReady: (valid: number, invalid: number, locale?: string) => string
+  /** After a server's dry run: "2 to create, 1 to update". */
+  importPlanned: (created: number, updated: number, locale?: string) => string
   importRows: (count: number, locale?: string) => string
   downloadErrors: string
   importing: (done: number, total: number, locale?: string) => string
@@ -228,6 +231,7 @@ export type DataLabels = {
   /** The export menu's button, when it offers more than one format. */
   exportFile: string
   upload: UploadLabels
+  lines: LinesLabels
   work: WorkLabels
   editConflict: EditConflictLabels
   /** When an optimistic change failed and was put back. */
@@ -329,6 +333,8 @@ export const dataLabelsEn: DataLabels = {
   close: "Close",
   importReady: (valid, invalid, locale) =>
     `${count(valid, locale)} ${valid === 1 ? "row" : "rows"} ready, ${count(invalid, locale)} with errors`,
+  importPlanned: (created, updated, locale) =>
+    `${count(created, locale)} to create, ${count(updated, locale)} to update`,
   importRows: (value, locale) => `Import ${count(value, locale)} ${value === 1 ? "row" : "rows"}`,
   downloadErrors: "Download rows with errors",
   importing: (done, total, locale) => `Imported ${count(done, locale)} of ${count(total, locale)}`,
@@ -486,6 +492,7 @@ export const dataLabelsEn: DataLabels = {
       invalid: (name) => `${name} can't be added.`,
     },
   },
+  lines: linesLabelsEn,
   session: {
     idleTitle: "Are you still there?",
     idleCountdown: (time) => `You'll be signed out in ${time}.`,
@@ -608,6 +615,8 @@ export const dataLabelsEs: DataLabels = {
   close: "Cerrar",
   importReady: (valid, invalid, locale) =>
     `${count(valid, locale)} ${valid === 1 ? "fila lista" : "filas listas"}, ${count(invalid, locale)} con errores`,
+  importPlanned: (created, updated, locale) =>
+    `${count(created, locale)} para crear, ${count(updated, locale)} para actualizar`,
   importRows: (value, locale) => `Importar ${count(value, locale)} ${value === 1 ? "fila" : "filas"}`,
   downloadErrors: "Descargar las filas con errores",
   importing: (done, total, locale) => `Importadas ${count(done, locale)} de ${count(total, locale)}`,
@@ -772,6 +781,7 @@ export const dataLabelsEs: DataLabels = {
       invalid: (name) => `${name} no se puede añadir.`,
     },
   },
+  lines: linesLabelsEs,
   session: {
     idleTitle: "¿Sigues ahí?",
     idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,

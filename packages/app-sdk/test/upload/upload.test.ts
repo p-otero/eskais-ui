@@ -302,4 +302,45 @@ describe("the transports", () => {
     queue.cancel(hanging.id)
     expect((await queue.idle()).items[1]?.state).toBe(JobState.cancelled)
   })
+  test("raw sends the bytes with their type to the record's URL and reads the updated record", async () => {
+    const product = { id: 7, sku: "WN-M6", imageUrl: "/api/products/7/image?v=2", version: 1 }
+    const { FakeXhr, sent } = fakeXhr(() => ({ status: 200, body: product }))
+    vi.stubGlobal("XMLHttpRequest", FakeXhr)
+    const upload = defineUpload({
+      accept: ["image/png", "image/jpeg", "image/webp"],
+      maxSize: 2_000_000,
+      transport: {
+        kind: UploadTransportKind.raw,
+        url: (_file, target) => `/api/products/${String(target)}/image`,
+        read: (body) => (isRecord(body) ? body : {}),
+      },
+    })
+    const session = createSession({ user: {}, token: () => Promise.resolve("t0k3n") })
+    const queue = upload.queue({ session, target: 7 })
+    const image = new File(["png"], "wing-nut.png", { type: "image/png" })
+    queue.add([image])
+    queue.configure({ session, target: 8 })
+    const snapshot = await queue.idle()
+    expect(snapshot.refs).toEqual([product])
+    const [request] = sent
+    expect(request).toMatchObject({ method: "PUT", url: "/api/products/7/image" })
+    expect(request?.headers["content-type"]).toBe("image/png")
+    expect(request?.headers.authorization).toBe("Bearer t0k3n")
+    expect(request?.body).toBe(image)
+  })
+
+  test("raw takes another method, and a 415 fails the file with the server's words", async () => {
+    const { FakeXhr, sent } = fakeXhr(() => ({ status: 415, body: { message: "Image must be PNG, JPEG or WebP." } }))
+    vi.stubGlobal("XMLHttpRequest", FakeXhr)
+    const upload = defineUpload({
+      retry: false,
+      transport: { kind: UploadTransportKind.raw, url: "/api/avatar", method: "POST", read: () => "" },
+    })
+    const queue = upload.queue()
+    queue.add([new File(["gif"], "a.gif", { type: "image/gif" })])
+    const snapshot = await queue.idle()
+    expect(sent[0]?.method).toBe("POST")
+    expect(snapshot.items[0]?.state).toBe(JobState.failed)
+    expect(snapshot.items[0]?.error?.message).toBe("Image must be PNG, JPEG or WebP.")
+  })
 })

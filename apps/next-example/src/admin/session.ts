@@ -2,9 +2,10 @@ import { fromNextIntl } from "@eskais/app-sdk"
 import { nextPermissionSession } from "@eskais/app-sdk/next/server"
 import { getLocale, getTimeZone, getTranslations } from "next-intl/server"
 
+import { roleCookie } from "./cookies"
 import { isRole, permissions, Role } from "./permissions"
 
-export const roleCookie = "backoffice-role"
+export { roleCookie } from "./cookies"
 
 export const { getSession, payload } = nextPermissionSession(permissions, async ({ cookies }) => {
   const stored = cookies.get(roleCookie)?.value

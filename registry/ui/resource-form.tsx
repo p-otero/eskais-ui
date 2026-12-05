@@ -10,6 +10,7 @@ import {
   ResourceAction,
   ResourceFormMode,
   ServiceErrorKind,
+  fieldErrorsByPath,
   formSchemaOf,
   isStoredDraft,
   toServiceError,
@@ -18,6 +19,7 @@ import {
   type FieldDef,
   FormLayout,
   type Resource,
+  type ResourceInputs,
   type Version,
 } from "@eskais/app-sdk"
 import { useDataLayer, useDraft, useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
@@ -56,10 +58,11 @@ import { cn } from "@/lib/utils"
 
 const { Root: DraftRoot } = createParts(resourceDraft, { root: "div" })
 
-type ResourceFormProps<T, Id, F> = {
-  resource: Resource<T, Id, F>
+type ResourceFormProps<T, Id, F, Create = Partial<T>> = {
+  resource: Resource<T, Id, F> & ResourceInputs<Create, unknown>
   id?: Id
-  defaults?: Partial<T>
+  /** A partial row, or the resource's create body: an order's lines as its service takes them. */
+  defaults?: Partial<T> | Partial<Create>
   /** `inline` (default), `dialog` or `drawer`; `page` is `inline` on a page of its own. */
   mode?: ResourceFormMode
   trigger?: ReactNode
@@ -77,8 +80,7 @@ type ResourceFormProps<T, Id, F> = {
 function serverError(error: unknown, conflict: string) {
   const failure = toServiceError(error)
   if (failure.kind === ServiceErrorKind.conflict) return new FormServerError(conflict)
-  const fields = Object.fromEntries((failure.fields ?? []).map((field) => [field.path, field.message]))
-  return new FormServerError(failure.message, fields)
+  return new FormServerError(failure.message, fieldErrorsByPath(failure.fields))
 }
 
 async function save<T>(
@@ -172,10 +174,11 @@ function ResourceQuickCreate({ children }: { children: ReactNode }) {
 }
 
 /**
- * Creates or edits a record with the resource's fields and schema, and the server's field errors. Saving refreshes
- * every list of the resource and offers Undo; unsaved changes ask before they're lost.
+ * Creates or edits a record with the resource's fields and schema, and the server's field errors, also on a line
+ * (`lines[2].quantity` or `lines.2.quantity`). Saving refreshes every list of the resource and offers Undo; unsaved
+ * changes ask before they're lost.
  */
-function ResourceForm<T, Id, F>({
+function ResourceForm<T, Id, F, Create = Partial<T>>({
   resource: resourceProp,
   id,
   defaults,
@@ -189,11 +192,12 @@ function ResourceForm<T, Id, F>({
   onSaved,
   onCancel,
   className,
-}: ResourceFormProps<T, Id, F>) {
+}: ResourceFormProps<T, Id, F, Create>) {
   const { labels, resource, i18n, session } = useResourceLayer(resourceProp)
   const stage = id === undefined ? FormStage.create : FormStage.edit
   const record = useResource(resource, id)
-  const mutations = useResourceMutations(resource)
+  const rows: Resource<T, Id, F> = resource
+  const mutations = useResourceMutations(rows)
   const draft = useDraft<Values>(
     draftOption === false
       ? undefined

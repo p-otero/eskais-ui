@@ -126,6 +126,7 @@ export function App() {
 | Keep unsaved changes, warn before leaving              | `defineDraft`, `useDraft`                                             | `ResourceForm draft`                                   | `references/forms-flows-drafts.md`    |
 | A feature gated by a record's state                    | `defineCapability`, `useCapability`                                   | actions turn off with the reason                       | `references/forms-flows-drafts.md`    |
 | Accept terms, versioned                                | `defineConsent`, `withConsents`                                       | `ConsentField`                                         | `references/forms-flows-drafts.md`    |
+| An order with its lines, nested create bodies          | `embeds`, a field's `total`, `restService<T, Id, F, Input>`           | `ResourceLines` (inside `ResourceForm`)                | `references/forms-flows-drafts.md`    |
 | Import CSV or Excel                                    | `defineImport`                                                        | `ResourceImport`, `ResourcePage importer`              | `references/files.md`                 |
 | Export CSV or Excel                                    | `exportCsv`, `exportXlsx`                                             | `ResourcePage exporter`                                | `references/files.md`                 |
 | Upload files with progress                             | `defineUpload`, `useUpload`                                           | `ResourceUpload`, a field's `upload`                   | `references/files.md`                 |
@@ -136,6 +137,7 @@ export function App() {
 | User or app settings                                   | `defineSettings`, `useSettings`                                       | `NavSettings`                                          | `references/session-and-app-state.md` |
 | Confirm, alert or prompt from code                     | `useDialogs`                                                          | `NavDialogs` (inside `NavShell`)                       | `references/session-and-app-state.md` |
 | Texts, languages, dates and money                      | `defineLocale`, `msg`, `useFormat`, `fromNextIntl`                    |                                                        | `references/i18n-and-formatting.md`   |
+| Words and formats without a `DataLayer`                | `LocaleProvider`, `useText`, `nextLocale`                             |                                                        | `references/i18n-and-formatting.md`   |
 | Next.js pages, handlers, server sessions               | `navPage`, `resourcePage`, `resourceHandler`, `nextPermissionSession` |                                                        | `references/nextjs.md`                |
 
 ## Rules
@@ -146,7 +148,7 @@ export function App() {
    - import, upload, wizards and conflict dialogs;
    - the shell, breadcrumb, palette, jobs, the idle warning and settings.
      Customise them through the definition (`columns`, `fields`, `detail`, `routes`), the block's props, or by editing the copied file. Search first: `npx shadcn@latest search @eskais -q "resource"`.
-3. **Every user-visible string goes through the catalog.** Resource names, fields and enum values live under `resources.<key>` in your `defineLocale` messages. Everything else (labels, confirmations, toasts, refusal reasons, nav groups) is `msg("key")`. Never hardcode a sentence in a definition. `DataLayer` throws without a `locale`.
+3. **Every user-visible string goes through the catalog.** Resource names, fields and enum values live under `resources.<key>` in your `defineLocale` messages. Everything else (labels, confirmations, toasts, refusal reasons, nav groups) is `msg("key")`. Never hardcode a sentence in a definition. `DataLayer` throws without a `locale` (or a `LocaleProvider` above it).
 4. **Actions refuse with reasons.** `can` returns `true` or `{ allowed: false, reason: msg("…") }`, never a bare `false`. The reason shows in the disabled button's tooltip and fails an agent's step. Don't hide a control to forbid it; let the block turn it off.
 5. **Permissions are deny by default.** With `definePermissions`, a use no rule grants is refused. Map every `ResourceAction` you use in `uses`. A custom action needs `requires: Op.x`, or its id granted. Check on the server too: `resourceHandler` asks the resource's `can` with the request's session.
 6. **No loose semantic literals.** Compare with the constants (`ResourceAction.remove`, `ErrorReason.conflict`, `ActionTargetKind.row`), and declare your own enums as `as const` objects (`OrderStatus.paid`).

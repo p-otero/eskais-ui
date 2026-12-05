@@ -28,6 +28,8 @@ type ResourceUploadProps<Ref> = {
   /** Holds a list of references; the upload's `maxFiles` decides by default. */
   multiple?: boolean
   image?: boolean
+  /** Given to the transport with each file: the id of the record it belongs to (`PUT /api/products/7/image`). */
+  target?: unknown
   className?: string
 }
 
@@ -40,7 +42,8 @@ function storedOf<Ref>(value: unknown, multiple: boolean): Ref[] {
 /**
  * A file field that sends each file as it's chosen, through a `defineUpload`: the drop zone and picker, each file's
  * progress with Cancel, Retry and Remove, and the stored files. The value is the stored reference (a list with
- * `multiple`), never the bytes. Agents use "<label> uploads": `cancel`, `retry` and `remove` by a file's id or name.
+ * `multiple`), never the bytes; with the upload's `resource`, the record the server answered with, also written into
+ * that resource's cache. Agents use "<label> uploads": `cancel`, `retry` and `remove` by a file's id or name.
  */
 function ResourceUpload<Ref>({
   upload,
@@ -50,6 +53,7 @@ function ResourceUpload<Ref>({
   disabled = false,
   multiple: multipleProp,
   image = false,
+  target,
   className,
 }: ResourceUploadProps<Ref>) {
   const multiple = multipleProp ?? upload.multiple
@@ -67,6 +71,7 @@ function ResourceUpload<Ref>({
   }
   const state = useUpload(upload, {
     existing: multiple ? stored.length : 0,
+    ...(target === undefined ? {} : { target }),
     onDone: (item) => {
       if (item.ref === undefined) return
       commit(multiple ? [...current(), item.ref] : [item.ref])

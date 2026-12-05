@@ -96,6 +96,11 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   unpin: [["Pedidos"]],
   missingRecord: [["7"]],
   removeRow: [[2]],
+  importPlanned: [
+    [2, 1],
+    [1, 0],
+  ],
+  "lines.moved": [[1, 2]],
   bulkResult: [
     [3, 2],
     [1200, 1],

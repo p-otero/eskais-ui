@@ -86,3 +86,27 @@ const terms = defineConsent({ document: "terms", version: "2026-11", href: "/leg
 
 // The catalog words it around the link, so no language glues a sentence together:
 // "consent": { "accept": "I accept the <link>{document}</link>", "required": "Accept the {document} to continue." }`
+
+export const linesCode = `import { defineResource, embeds, quantityTimes, restService } from "@eskais/app-sdk"
+
+type PurchaseOrderInput = { supplier: string; lines: { productId: number; quantity: number; unitCost: number }[] }
+
+export const purchaseOrders = defineResource<PurchaseOrder>()({
+  key: "purchase-orders",
+  schema: purchaseOrder,
+  createSchema: purchaseOrderInput,
+  // The service's create and update take the nested body, so useResourceMutations and ResourceForm do too.
+  service: restService<PurchaseOrder, number, Filter, PurchaseOrderInput, PurchaseOrderInput>("/api/purchase-orders"),
+  relations: { lines: embeds(z.array(purchaseOrderLine)) },
+  fields: [
+    { key: "supplier" },
+    {
+      key: "lines", // a ResourceLines table in ResourceForm
+      fields: [{ key: "productId", resource: () => products }],
+      total: { amount: quantityTimes("unitCost"), currency: "EUR" },
+    },
+  ],
+})
+
+const { create } = useResourceMutations(purchaseOrders)
+await create({ supplier: "Greenhill", lines: [{ productId: 4, quantity: 300, unitCost: 0.3 }] })`

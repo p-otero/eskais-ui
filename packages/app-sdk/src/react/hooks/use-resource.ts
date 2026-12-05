@@ -18,7 +18,7 @@ import { ServiceFailure, serviceError, toServiceError, type ServiceError } from 
 import { isRecord } from "../../core/guards.ts"
 import type { Errors } from "../../errors/define-errors.ts"
 import { dependentsOf, refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
-import type { ResolvedRefresh } from "../../resource/resource-types.ts"
+import type { ResolvedRefresh, ResourceInputs } from "../../resource/resource-types.ts"
 import { includeOf, resolveRelations } from "../../resource/relations.ts"
 import { warnInDevelopment } from "../../navigation/shortcuts.ts"
 import { sessionScope, type SessionScope } from "../../session/scope.ts"
@@ -301,9 +301,10 @@ export type UpdateOptions<T> = WriteOptions & {
  * An expired session signs in again and the write runs once more; a network error retries only for a write the
  * resource declares `idempotency` for. A versioned write that finds a newer record rejects with an `EditConflict`.
  */
-export type ResourceMutations<T, Id, F> = {
-  create(input: Partial<T>, options?: WriteOptions): Promise<T>
-  update(id: Id, patch: Partial<T>, options?: UpdateOptions<T>): Promise<T>
+export type ResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>> = {
+  /** `Create` is the resource's create body (its service's): an order with its lines. */
+  create(input: Create, options?: WriteOptions): Promise<T>
+  update(id: Id, patch: Update, options?: UpdateOptions<T>): Promise<T>
   remove(target: Target<Id, F>, options?: WriteOptions & { version?: Version | undefined }): Promise<void>
   restore(target: Target<Id, F>, options?: WriteOptions): Promise<void>
 }
@@ -312,7 +313,9 @@ function isServerRow<T>(value: unknown): value is T {
   return value !== undefined
 }
 
-export function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): ResourceMutations<T, Id, F> {
+export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
+  resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
+): ResourceMutations<T, Id, F, Create, Update> {
   const { session, errors } = useDataLayer()
   const client = useQueryClient()
   return useMemo(() => {
@@ -338,11 +341,13 @@ export function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): Re
       })
     return {
       async create(input, options = {}) {
-        const row = await write(ResourceAction.create, options, (context) => resource.service.create(input, context))
+        const body = resource.inputOf(input)
+        const row = await write(ResourceAction.create, options, (context) => resource.service.create(body, context))
         void invalidateResource(client, resource)
         return row
       },
-      async update(id, patch, options = {}) {
+      async update(id, given, options = {}) {
+        const patch = resource.inputOf(given)
         const key = resource.idKey(id)
         const base = options.base ?? client.getQueryData<T>(resourceDetailKey(resource, key))
         const { optimistic = false } = options

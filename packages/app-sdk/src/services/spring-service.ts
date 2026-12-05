@@ -130,10 +130,10 @@ function readSpringPage<T>(raw: unknown, slice: boolean): Page<T> {
  * Spring Data's `Pageable` (`?page=0&size=25&sort=name,asc`), a `Page<T>`, `PagedModel` or (with `slice`) `Slice<T>`
  * answer, and `ProblemDetail` and Bean Validation errors as `ServiceError`s with their field errors.
  */
-export function springService<T, Id = string, F = Record<string, unknown>>(
+export function springService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
   base: string,
   options: SpringServiceOptions<T, F> = {},
-): ResourceService<T, Id, F> {
+): ResourceService<T, Id, F, Create, Update> {
   const { slice = false, select, springFilter: expression, fieldPath, projection, ...rest } = options
   const pathOf = fieldPath ?? ((path: string) => path.replace(violationPrefix, ""))
   const mapError = (error: ServiceError): ServiceError => {
@@ -144,7 +144,7 @@ export function springService<T, Id = string, F = Record<string, unknown>>(
   }
   const writeExpression =
     expression === true ? (filter: F) => springFilter(filter) : expression === false ? undefined : expression
-  return restService<T, Id, F>(base, {
+  return restService<T, Id, F, Create, Update>(base, {
     ...rest,
     pageBase: 0,
     position: PagePositionKind.page,

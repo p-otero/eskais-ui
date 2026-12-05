@@ -14,7 +14,11 @@
     "jsx": "react-jsx",
     "incremental": true,
     "allowImportingTsExtensions": true,
-    "plugins": [{ "name": "next" }],
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
     "paths": {
       "@/lib/*": ["../../registry/lib/*"],
       "@/components/ui/*": ["../../registry/ui/*"],
@@ -26,6 +30,14 @@
       "@eskais/app-sdk/locales/*": ["../../packages/app-sdk/locales/*"]
     }
   },
-  "include": ["next-env.d.ts", "src/**/*.ts", "src/**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
+  "include": [
+    "next-env.d.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    ".next-r2/types/**/*.ts",
+    ".next-r2/dev/types/**/*.ts"
+  ],
   "exclude": ["node_modules"]
 }

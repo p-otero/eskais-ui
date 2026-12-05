@@ -41,7 +41,8 @@
         "fields": {
           "name": "Producto",
           "price": "Precio",
-          "updatedAt": "Actualizado"
+          "updatedAt": "Actualizado",
+          "imageUrl": "Imagen"
         },
         "actions": {
           "simulateEdit": "Simular una edición simultánea"
@@ -89,6 +90,31 @@
           "cancel": "Cancelar pedido",
           "markPaid": "Marcar como pagado",
           "export": "Exportar"
+        }
+      },
+      "purchase-orders": {
+        "one": "Pedido de compra",
+        "other": "Pedidos de compra",
+        "fields": {
+          "number": "Número",
+          "supplier": "Proveedor",
+          "status": "Estado",
+          "expectedDate": "Previsto",
+          "total": "Total",
+          "createdAt": "Creado",
+          "lines": {
+            "label": "Líneas",
+            "productId": "Producto",
+            "quantity": "Cantidad",
+            "unitCost": "Coste unitario"
+          }
+        },
+        "values": {
+          "status": {
+            "draft": "Borrador",
+            "submitted": "Enviado",
+            "received": "Recibido"
+          }
         }
       }
     },
@@ -173,6 +199,9 @@
     "shortcuts": {
       "orders": "Pedidos",
       "newOrder": "Nuevo pedido"
+    },
+    "purchaseOrders": {
+      "onlyDrafts": "Solo se pueden editar los pedidos en borrador."
     }
   },
   "app": {
@@ -254,7 +283,12 @@
     "signedOut": {
       "title": "Sesión cerrada",
       "description": "Se ha cerrado tu sesión tras un rato sin actividad.",
-      "signIn": "Volver a entrar"
+      "signIn": "Volver a entrar",
+      "language": "Idioma",
+      "at": "Sesión cerrada el {when}."
+    },
+    "products": {
+      "image": "Imagen del producto"
     }
   }
 }

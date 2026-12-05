@@ -48,6 +48,7 @@ export {
   type ConsentLabels,
   type FlowLabels,
 } from "./flow-labels.ts"
+export { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
 export { isOneOf, isRecord, valuesOf } from "./guards.ts"
 export {
   AppActionRefusedError,
