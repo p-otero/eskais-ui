@@ -104,10 +104,12 @@ async function rendered(page) {
 }
 
 async function setAppearance(page, theme, mode, palette) {
-  await page.getByRole("radiogroup", { name: "Theme", exact: true }).getByRole("radio", { name: theme }).click()
-  if (palette) await page.getByRole("radio", { name: palette, exact: false }).click()
+  // Perf: a theme, palette or mode restyles every section of the home page, which takes as long as rendering it.
+  const restyle = { timeout: 60_000 * cpuRate }
+  await page.getByRole("radiogroup", { name: "Theme", exact: true }).getByRole("radio", { name: theme }).click(restyle)
+  if (palette) await page.getByRole("radio", { name: palette, exact: false }).click(restyle)
   const dark = page.getByRole("button", { name: "Dark mode" })
-  if ((mode === "dark") !== ((await dark.getAttribute("aria-pressed")) === "true")) await dark.click()
+  if ((mode === "dark") !== ((await dark.getAttribute("aria-pressed")) === "true")) await dark.click(restyle)
   // Workaround: the pointer stays where the last click left it, and a check that then scrolls the page can slide a
   // control that opens on hover under it (the navigation menu's triggers), whose popup covers what it measures.
   await page.mouse.move(0, 0)

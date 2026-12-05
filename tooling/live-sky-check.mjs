@@ -355,6 +355,7 @@ await withShowcaseDemo(
         ),
         blockingFrame: frame && [
           `the most blocking frame took ${frame.duration.toFixed(0)} ms, ${frame.blockingDuration.toFixed(0)} ms of it blocking`,
+          `  task ${(frame.renderStart - frame.startTime).toFixed(0)} ms, animation callbacks ${(frame.styleAndLayoutStart - frame.renderStart).toFixed(0)} ms, style, layout and paint ${(frame.startTime + frame.duration - frame.styleAndLayoutStart).toFixed(0)} ms, ${String(frame.scripts.length)} scripts`,
           ...frame.scripts
             .toSorted((a, b) => b.duration - a.duration)
             .slice(0, 5)
