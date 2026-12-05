@@ -1,4 +1,4 @@
-import { isNumber, isString } from "../core/guards.ts"
+import { isFunction, isNumber, isString } from "../core/guards.ts"
 import type { Locale } from "./locale.ts"
 
 export const DateLength = { short: "short", medium: "medium", long: "long", full: "full" } as const
@@ -10,6 +10,22 @@ export type ListJoin = (typeof ListJoin)[keyof typeof ListJoin]
 /** `auto` says "yesterday" and "now", `always` says "1 day ago". */
 export const RelativeNumeric = { auto: "auto", always: "always" } as const
 export type RelativeNumeric = (typeof RelativeNumeric)[keyof typeof RelativeNumeric]
+
+/** How a duration's units are written: "1 hour, 29 minutes", "1 hr, 29 min" or "1h 29m". */
+export const DurationStyle = { long: "long", short: "short", narrow: "narrow" } as const
+export type DurationStyle = (typeof DurationStyle)[keyof typeof DurationStyle]
+
+export const DurationUnit = { day: "day", hour: "hour", minute: "minute", second: "second" } as const
+export type DurationUnit = (typeof DurationUnit)[keyof typeof DurationUnit]
+
+export type DurationOptions = {
+  /** Default `DurationStyle.narrow`: "1h 29m". */
+  style?: DurationStyle
+  /** How many units it shows at most, from the largest that isn't zero. Default 2. */
+  maxUnits?: number
+  /** The smallest unit it shows; what's below it is dropped, never rounded up. Default `DurationUnit.second`. */
+  smallestUnit?: DurationUnit
+}
 
 export type FormatOptions = {
   /** IANA zone. Default the locale's, else `UTC`, never the runtime's. */
@@ -41,6 +57,11 @@ export type Formatter = {
   percent(value: number, fractionDigits?: number): string
   /** In the largest decimal unit under 1000 of it: "1.5 MB". */
   fileSize(bytes: number): string
+  /**
+   * A length of time in milliseconds, its sign ignored: "1h 29m". Through `Intl.DurationFormat` where the runtime has
+   * it, else the same CLDR units joined by `Intl.ListFormat`.
+   */
+  duration(milliseconds: number, options?: DurationOptions): string
   list(items: readonly string[], join?: ListJoin): string
 }
 
@@ -88,6 +109,53 @@ const units: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
 
 const sizeUnits = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte", "petabyte"] as const
 
+const durationUnits: readonly (readonly [DurationUnit, number, keyof DurationRecord])[] = [
+  [DurationUnit.day, day, "days"],
+  [DurationUnit.hour, hour, "hours"],
+  [DurationUnit.minute, minute, "minutes"],
+  [DurationUnit.second, second, "seconds"],
+]
+
+type DurationRecord = { days?: number; hours?: number; minutes?: number; seconds?: number }
+
+type DurationFormatConstructor = new (
+  locale: string,
+  options: { style: DurationStyle },
+) => { format(duration: DurationRecord): string }
+
+const isDurationFormatConstructor = (value: unknown): value is DurationFormatConstructor => isFunction(value)
+
+function durationFormatConstructor(): DurationFormatConstructor | undefined {
+  const candidate: unknown = Reflect.get(Intl, "DurationFormat")
+  return isDurationFormatConstructor(candidate) ? candidate : undefined
+}
+
+const durationFormats = new Map<string, InstanceType<DurationFormatConstructor>>()
+
+function durationFormat(DurationFormat: DurationFormatConstructor, code: string, style: DurationStyle) {
+  const key = `${code}|${style}`
+  const known = durationFormats.get(key)
+  if (known) return known
+  const made = new DurationFormat(code, { style })
+  durationFormats.set(key, made)
+  return made
+}
+
+function durationParts(milliseconds: number, options: DurationOptions) {
+  const smallest = durationUnits.findIndex(([unit]) => unit === (options.smallestUnit ?? DurationUnit.second))
+  const kept = durationUnits.slice(0, smallest + 1)
+  let rest = Math.abs(milliseconds)
+  const parts: (readonly [DurationUnit, number, keyof DurationRecord])[] = []
+  for (const [unit, length, key] of kept) {
+    const amount = Math.floor(rest / length)
+    rest -= amount * length
+    if (amount > 0 || parts.length > 0) parts.push([unit, amount, key])
+  }
+  const shown = parts.slice(0, Math.max(1, options.maxUnits ?? 2)).filter(([, amount]) => amount > 0)
+  const last = kept[kept.length - 1]!
+  return shown.length > 0 ? shown : [[last[0], 0, last[2]] as const]
+}
+
 function json(options: object) {
   return JSON.stringify(options)
 }
@@ -107,6 +175,8 @@ export function format(locale: string | Locale, options: FormatOptions = {}): Fo
   const relatives = (numeric: RelativeNumeric) =>
     cached(`r|${code}|${numeric}`, () => new Intl.RelativeTimeFormat(code, { numeric }), isRelativeFormat)
   const lists = (type: ListJoin) => cached(`l|${code}|${type}`, () => new Intl.ListFormat(code, { type }), isListFormat)
+  const unitLists = (style: DurationStyle) =>
+    cached(`lu|${code}|${style}`, () => new Intl.ListFormat(code, { type: "unit", style }), isListFormat)
 
   return {
     locale: code,
@@ -142,5 +212,18 @@ export function format(locale: string | Locale, options: FormatOptions = {}): Fo
       )
     },
     list: (items, join = ListJoin.and) => lists(join).format(items),
+    duration(milliseconds, durationOptions = {}) {
+      const style = durationOptions.style ?? DurationStyle.narrow
+      const parts = durationParts(milliseconds, durationOptions)
+      const DurationFormat = durationFormatConstructor()
+      const someUnit = parts.some(([, amount]) => amount > 0)
+      if (DurationFormat && someUnit) {
+        const record: DurationRecord = {}
+        for (const [, amount, key] of parts) record[key] = amount
+        return durationFormat(DurationFormat, code, style).format(record)
+      }
+      const written = parts.map(([unit, amount]) => numbers({ style: "unit", unit, unitDisplay: style }).format(amount))
+      return unitLists(style).format(written)
+    },
   }
 }

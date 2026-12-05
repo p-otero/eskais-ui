@@ -195,7 +195,9 @@ export default function ServerData() {
       <P>
         Navigation follows what the source gives (<Code>navigation="auto"</Code>
         ); pass <Code>pages</Code>, <Code>prev-next</Code>, <Code>load-more</Code> or <Code>infinite</Code> to choose. A
-        source's <Code>fetchTotal</Code> runs as its own cached query, so a slow count never holds back the rows.
+        source's <Code>fetchTotal</Code> runs as its own cached query, so a slow count never holds back the rows. The
+        footer says &quot;Showing 21–40 of 312&quot;; <Code>{"footer={ServerDataTableFooter.page}"}</Code> says
+        &quot;Page 2 of 16&quot; instead, worded by <Code>labels.pageOf</Code> in the page&apos;s language.
       </P>
       <DocTable
         label="Navigation by what the source gives"

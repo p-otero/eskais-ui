@@ -56,13 +56,14 @@ export function AppSdkI18n() {
 
       <H2 id="formatting">Formatting</H2>
       <P>
-        <Code>useFormat()</Code> and <Code>format(locale)</Code> format dates, times, relative times, numbers,
-        currencies, percents, file sizes and lists with <Code>Intl</Code>, in the language and time zone of the{" "}
+        <Code>useFormat()</Code> and <Code>format(locale)</Code> format dates, times, relative times, durations,
+        numbers, currencies, percents, file sizes and lists with <Code>Intl</Code>, in the language and time zone of the{" "}
         <Code>Locale</Code> (<Code>defineLocale(code, {"{ timeZone }"})</Code>, <Code>fromNextIntl</Code>) or the{" "}
         <Code>DataLayer</Code>&apos;s <Code>timeZone</Code>; <Code>UTC</Code> without one, never the runtime&apos;s, so
         the server and the browser print the same text. A relative time depends on when it renders: until the page has
-        hydrated <Code>useFormat</Code> prints the date, then the words. Messages&apos; <Code>{"{d, date}"}</Code> use
-        the same zone.
+        hydrated <Code>useFormat</Code> prints the date, then the words. <Code>fmt.duration(ms)</Code> writes &quot;1h
+        29m&quot; through <Code>Intl.DurationFormat</Code>, or the same CLDR units where the runtime lacks it.
+        Messages&apos; <Code>{"{d, date}"}</Code> use the same zone.
       </P>
       <Pre code={formatCode} />
       <Gallery id="formatting-examples" title="Formatting examples" examples={formatExamples} />

@@ -1,6 +1,7 @@
 import { lazy } from "react"
 
 import { cooldownCode, jobCode, leaseCode, liveCode, pollCode } from "./async-samples"
+import { countdownCode } from "./polling-samples"
 import { cooldownExamples, jobExamples, leaseExamples, liveExamples, nowExamples, pollExamples } from "./examples/async"
 import { Gallery, LivePreview } from "./gallery"
 import { Code, H2, P, Pre, Ul } from "../../docs/prose"
@@ -40,9 +41,11 @@ export function AppSdkAsync() {
         interval, and it&apos;s <Code>undefined</Code> on the server so hydration agrees. <Code>useCooldown</Code>{" "}
         counts down to when something may run again: a <Code>Retry-After</Code> header, a body&apos;s{" "}
         <Code>retryAfter</Code> or a Firebase callable&apos;s <Code>details.retryAfter</Code> arrive as the error&apos;s{" "}
-        <Code>retryAt</Code>.
+        <Code>retryAt</Code>. A countdown to a deadline, like a ticket&apos;s SLA, is <Code>useNow</Code> and{" "}
+        <Code>fmt.duration</Code>: &quot;1h 29m left&quot;, then overdue in words and a destructive tone.
       </P>
       <Pre code={cooldownCode} />
+      <Pre code={countdownCode} />
       <Gallery id="background-now-examples" title="Clock examples" examples={nowExamples} />
       <Gallery id="background-cooldown-examples" title="Cooldown examples" examples={cooldownExamples} />
       <H2 id="background-live">Live data</H2>

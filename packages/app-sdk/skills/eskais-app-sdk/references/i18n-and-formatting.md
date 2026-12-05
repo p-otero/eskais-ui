@@ -169,7 +169,7 @@ export function IntlProviders({ children }: { children: ReactNode }) {
 
 ## Formatting
 
-`useFormat()` formats dates, relative times, numbers, currencies, percents, file sizes and lists in the `DataLayer`'s language and time zone. It prints the same on the server and in the browser. Never call `toLocaleString()` or `new Intl.DateTimeFormat()` in render.
+`useFormat()` formats dates, relative times, durations, numbers, currencies, percents, file sizes and lists in the `DataLayer`'s language and time zone. It prints the same on the server and in the browser. Never call `toLocaleString()` or `new Intl.DateTimeFormat()` in render.
 
 ```tsx
 // admin/order-summary.tsx
@@ -191,6 +191,7 @@ export function OrderSummary({ order }: { order: Order }) {
 ```
 
 - `relative` prints the date until the page has hydrated, so both renders agree. After that it re-renders once a minute on the shared clock.
+- `duration(ms, { style, maxUnits, smallestUnit })` writes a length of time in its two largest units, its sign ignored: "1h 29m" (`DurationStyle.narrow`, the default), "1 hr, 29 min" or "1 hour, 29 minutes", in the locale through `Intl.DurationFormat` where the runtime has it and the same CLDR units otherwise, so server and browser agree. What's below `smallestUnit` is dropped, never rounded up. For a countdown, see "The shared clock" in `references/async-and-live.md`.
 - `currency(value)` without a code, and without `currency` in the options, throws.
 - `format(locale, options)` is the same formatter without React, on the server.
 

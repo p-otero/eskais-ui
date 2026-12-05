@@ -1386,8 +1386,11 @@ const itemNotes: Record<string, ItemNotes> = {
     related: ["stat", "usage"],
   },
   "relative-time": {
-    a11y: ["A <time> element whose title holds the exact instant in the reader's time zone."],
-    related: ["liveness-indicator", "quantity"],
+    a11y: [
+      "A <time> element whose title holds the exact instant in the reader's time zone.",
+      "TimeLeft says overdue in words (“Overdue by 5m”), not only with the destructive colour.",
+    ],
+    related: ["liveness-indicator", "quantity", "expiry-countdown"],
   },
   alert: {
     a11y: [
@@ -1397,7 +1400,10 @@ const itemNotes: Record<string, ItemNotes> = {
     related: ["toast", "tone", "states"],
   },
   toast: {
-    a11y: ["An announced region in the top layer; actions are real buttons and toasts pause on hover and focus."],
+    a11y: [
+      "An announced region in the top layer; actions are real buttons and toasts pause on hover and focus.",
+      "Each toast is a group named by its title, never a list item, so the page's lists keep their counts.",
+    ],
     related: ["alert", "button"],
   },
   "status-pill": {

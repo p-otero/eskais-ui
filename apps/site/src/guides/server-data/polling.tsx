@@ -31,6 +31,11 @@ export function Polling() {
           <Code>polling</Code> out of your own status the same way.
         </li>
         <li>
+          A poll the server rate limits (a 429) isn't an error: the data stays as a <Code>success</Code>, and the next
+          poll waits for the <Code>Retry-After</Code> the error carries (App SDK's <Code>retryAt</Code>, a{" "}
+          <Code>headers</Code> object or <Code>retryAfter</Code> in seconds), then polls at the interval again.
+        </li>
+        <li>
           Screens that read the same key share one timer, at the shortest interval any of them asks for, and it stops
           when the last one unmounts or moves to another key. With polling off the hooks set no timer.
         </li>

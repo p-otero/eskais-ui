@@ -79,7 +79,16 @@ export type UploadLabels = {
 
 export type IssueText = { code: string; params: Record<string, unknown>; label?: string; message?: string }
 
-export type RowRange = { from: number; to: number; total?: number | undefined; estimate?: boolean | undefined }
+export type RowRange = {
+  from: number
+  to: number
+  total?: number | undefined
+  estimate?: boolean | undefined
+  /** The page shown, 1-based. */
+  page?: number | undefined
+  /** How many pages there are, when the total is exact. */
+  pageCount?: number | undefined
+}
 
 /** `one` and `other` are the resource's label in the singular and the plural. */
 export type DataLabels = {
@@ -113,6 +122,8 @@ export type DataLabels = {
   confirm: string
   ok: string
   range: (range: RowRange, locale?: string) => string
+  /** "Page 2 of 16", or "Page 2" without an exact total: a table's footer with `footer={ServerDataTableFooter.page}`. */
+  pageOf: (range: RowRange, locale?: string) => string
   loading: string
   search: (other: string) => string
   filters: (other: string) => string
@@ -291,6 +302,10 @@ export const dataLabelsEn: DataLabels = {
     if (total === undefined) return shown
     return `${shown} of ${estimate === true ? "about " : ""}${count(total, locale)}`
   },
+  pageOf: ({ page = 1, pageCount }, locale) =>
+    pageCount === undefined
+      ? `Page ${count(page, locale)}`
+      : `Page ${count(page, locale)} of ${count(pageCount, locale)}`,
   loading: "Loading…",
   search: (other) => `Search ${other.toLocaleLowerCase()}`,
   filters: (other) => `${other} filters`,
@@ -577,6 +592,10 @@ export const dataLabelsEs: DataLabels = {
     if (total === undefined) return shown
     return `${shown} de ${estimate === true ? "unos " : ""}${count(total, locale)}`
   },
+  pageOf: ({ page = 1, pageCount }, locale) =>
+    pageCount === undefined
+      ? `Página ${count(page, locale)}`
+      : `Página ${count(page, locale)} de ${count(pageCount, locale)}`,
   loading: "Cargando…",
   search: (other) => `Buscar ${other.toLocaleLowerCase()}`,
   filters: (other) => `Filtros de ${other.toLocaleLowerCase()}`,

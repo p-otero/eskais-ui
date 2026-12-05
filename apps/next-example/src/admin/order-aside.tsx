@@ -1,7 +1,14 @@
 "use client"
 
-import { ActionTargetKind, LeaseStatus, PollStatus, type LeaseContext } from "@eskais/app-sdk"
-import { useAction, useCooldown, useDataLayer, useLease, usePollUntil } from "@eskais/app-sdk/react"
+import {
+  ActionTargetKind,
+  DurationUnit,
+  Granularity,
+  LeaseStatus,
+  PollStatus,
+  type LeaseContext,
+} from "@eskais/app-sdk"
+import { useAction, useCooldown, useDataLayer, useFormat, useLease, useNow, usePollUntil } from "@eskais/app-sdk/react"
 import { MailIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useMemo } from "react"
@@ -13,7 +20,7 @@ import { Tone } from "@/lib/tone"
 
 import { callJson } from "./http"
 import { remindOrder, reminderDelivery } from "./reminders"
-import type { Order } from "./schemas"
+import { OrderStatus, type Order } from "./schemas"
 
 const grant = z.object({ token: z.string(), expiresAt: z.number() })
 
@@ -96,9 +103,30 @@ function OrderReminder({ order }: { order: Order }) {
   )
 }
 
+const shippingWindow = 48 * 3_600_000
+
+function OrderShipBy({ order }: { order: Order }) {
+  const t = useTranslations("app.order")
+  const fmt = useFormat()
+  const now = useNow(Granularity.minute)
+  const dueAt = Date.parse(order.placedAt) + shippingWindow
+  const open = order.status === OrderStatus.pending || order.status === OrderStatus.paid
+  if (!open || now === undefined) return null
+  const left = dueAt - now
+  const span = fmt.duration(left, { smallestUnit: DurationUnit.minute })
+  return (
+    <time data-slot="order-ship-by" dateTime={new Date(dueAt).toISOString()} title={fmt.dateTime(dueAt)}>
+      <StatusPill dot tone={left < 0 ? Tone.destructive : Tone.neutral}>
+        {left < 0 ? t("shippingOverdue", { span }) : t("shipWithin", { span })}
+      </StatusPill>
+    </time>
+  )
+}
+
 export function OrderAside({ order }: { order: Order }) {
   return (
     <div className="flex flex-col gap-group">
+      <OrderShipBy order={order} />
       <OrderLease order={order} />
       <OrderReminder order={order} />
     </div>

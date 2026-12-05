@@ -219,6 +219,7 @@ const login = useServerQuery([...auth.key, "login", attempt], ({ signal }) => ap
 - The next poll counts from when the last read settled, so requests never stack; any other read of the query (a mutation's refresh, a patch, `retry`) pushes it back, and a hold pauses it like any read.
 - It stops while the document is hidden (TanStack's `focusManager`, `visibilitychange`) and, visible again, reloads at once when an interval went by. `refetchIntervalInBackground: true` keeps it going.
 - A poll is a background refresh: data stays, `fetching` and `polling` are true, `status` stays `success`. A failed poll follows the retry rules and keeps the last data beside the error; a function can stop on `state.status === "error"`.
+- A poll the server rate limits (a 429, or App SDK's `rate-limited`) isn't an error: the data stays as a `success`, and the next poll waits for the `Retry-After` the error carries (App SDK's `retryAt`, a `headers` object with `Retry-After`, or `retryAfter` in seconds), then polls at the interval again. Throw an error with `status: 429` and `headers` from your fetch so it can read the wait; `rateLimitedUntil(error)` from `server-data-poll` reads it for your own UI.
 - Hooks that read the same key share one timer at the shortest interval any of them asks for; it stops when the last unmounts or changes key, and a new key starts its own.
 - The table and list don't mark rows busy or say "Loading…" for a poll. With your own status, leave polls out: `fetching={page.fetching && !page.polling}`.
 - A page or infinite list polls its separate total (`fetchTotal`) at the same interval; an infinite list reloads every loaded page.
@@ -272,10 +273,14 @@ Or wait with `findBy…`/`waitFor`. Back the screen with `arraySource(fixtures, 
 
 Counts, page sizes and the chips' numbers and dates follow the page's `<html lang>` (`useLocale` from `locale`); pass `locale` to `ServerDataTable`, `ServerList`, `FilterChips`, `FilterPanel`, `FilterField` or `ServerCombobox` to override it. A date-only value (`2026-01-31`) is shown as the day it names, whatever the viewer's time zone. Your own `labels.range(range, locale)` receives the locale.
 
+## Footer
+
+The footer's status says the rows shown, "Showing 1–20 of 21" (`labels.range`). `footer={ServerDataTableFooter.page}` on `ServerDataTable` (and on App SDK's `ResourceTable`) says the page instead, "Page 1 of 2" (`labels.pageOf`), or "Page 3" without an exact total. Both get `{ from, to, total, page, pageCount }` and the locale, so `labels={{ pageOf: ({ page = 1, pageCount }) => `Página ${page} de ${pageCount}` }}` translates it; `ResourceTable` takes the words from the data layer's language. Loading more always shows the range. A one-page table shows no pagination controls.
+
 ## Guarantees to keep
 
 - Never empty while loading or after an error; the previous page's rows stay (`aria-busy`) while the next loads.
-- A polite status says "Showing 21–40 of 312" after each load and "Loading…" only past 400 ms, never for a poll.
+- A polite status says "Showing 21–40 of 312" (or "Page 2 of 16" with `footer={ServerDataTableFooter.page}`) after each load and "Loading…" only past 400 ms, never for a poll.
 - Focus stays on the control pressed (pagination, Load more); row navigation restarts at the first row without moving focus.
 - Agents: `sortBy`/`setPage` on the table, `filter(field, value)`/`clearFilters()` on the "{label} filters" group, `select(id)` on a list, Load more by name.
 

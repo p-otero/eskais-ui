@@ -46,7 +46,10 @@ export type ErrorsOptions = {
   codes?: Readonly<Record<string, CodePolicy>>
   /** For writes whose action doesn't say; success as a toast and errors by reason by default. */
   mutations?: { success?: Feedback; error?: Feedback }
-  /** 2 retries by default, each waiting exponentially from 300 ms with jitter, at most 5 s. */
+  /**
+   * 2 retries by default, each waiting exponentially from 300 ms with jitter, at most 5 s. A `Retry-After` (`retryAt`)
+   * waits at least that long, and one further than 5 s isn't retried: the caller (a poll) asks again later.
+   */
   retry?: RetryOptions
   reauthenticate?: Reauthenticate
 }
@@ -119,6 +122,10 @@ const neverAborts = new AbortController().signal
 
 const retryBackoff = (attempt: number) => backoffDelay(attempt, 300, 5000)
 
+const longestRetryAfter = 5000
+
+const retryAfterWait = (error: AppError) => (error.retryAt === undefined ? 0 : Math.max(0, error.retryAt - Date.now()))
+
 export function defineErrors(options: ErrorsOptions = {}): Errors {
   const handlers: Reauthenticate[] = []
   const attempts = options.retry?.attempts ?? 2
@@ -190,8 +197,12 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
         if (error.reason === ErrorReason.aborted) throw new ServiceFailure(error)
         if (needsReauth(error) && !reauthed) {
           if (await reauthenticate(error, startedAt, signal)) return attempt(tries, true)
-        } else if (tries < attempts && retries(error, given.operation, idempotent)) {
-          await sleep(delay(tries, error), signal)
+        } else if (
+          tries < attempts &&
+          retries(error, given.operation, idempotent) &&
+          retryAfterWait(error) <= longestRetryAfter
+        ) {
+          await sleep(Math.max(delay(tries, error), retryAfterWait(error)), signal)
           return attempt(tries + 1, reauthed)
         }
         throw new ServiceFailure(error)

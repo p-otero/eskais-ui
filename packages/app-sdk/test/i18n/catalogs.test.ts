@@ -57,6 +57,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     [{ from: 21, to: 40, total: 312 }],
     [{ from: 1, to: 20, total: 1200, estimate: true }],
   ],
+  pageOf: [[{ from: 1, to: 20, page: 3 }], [{ from: 21, to: 40, page: 2, pageCount: 1200 }]],
   search: [["Pedidos"]],
   filters: [["Pedidos"]],
   removeFilter: [["Estado"]],
@@ -152,6 +153,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
 
 const takesLocale = new Set([
   "range",
+  "pageOf",
   "newRows",
   "selected",
   "selectAllMatching",

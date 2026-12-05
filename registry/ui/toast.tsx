@@ -80,9 +80,16 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
   if (ref) ref.current = value
 }
 
+// Spec: a toast is a status message, not an item of the page's lists. UI SDK renders the stack as `<ol>`/`<li>`, so
+// the list gives up its role and each toast renders as a `group` named by its title (`aria-labelledby` from UI SDK).
+function dropListSemantics(region: HTMLElement) {
+  region.querySelector(':scope > [data-slot="toast-list"]')?.setAttribute("role", "none")
+}
+
 function ToastRegion({ className, hoverDelay = 300, ref, ...props }: ToastRegionProps) {
   const regionRef = useCallback(
     (node: HTMLElement | null) => {
+      if (node) dropListSemantics(node)
       const cleanup = assignRef(ref, node)
       const stopDelaying = node ? delayHover(node, hoverDelay) : undefined
       return () => {
@@ -127,6 +134,8 @@ const toastToneClassNames = {
 function Toast({ className, tone, ...props }: ToastProps) {
   return (
     <ToastPrimitive
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a toast, not a form section: no element has the group role without a fieldset's semantics
+      render={<div role="group" />}
       className={(state) =>
         cn(
           toastClassName,

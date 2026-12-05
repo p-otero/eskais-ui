@@ -224,7 +224,9 @@
       "claim": "Volver a intentarlo",
       "remind": "Enviar recordatorio de factura",
       "sending": "Enviando el recordatorio…",
-      "delivered": "Recordatorio entregado"
+      "delivered": "Recordatorio entregado",
+      "shipWithin": "Enviar en {span}",
+      "shippingOverdue": "Envío con {span} de retraso"
     },
     "newCustomer": {
       "title": "Nuevo cliente",

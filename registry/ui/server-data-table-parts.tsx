@@ -24,6 +24,8 @@ type ServerDataTableLabels = {
   emptyDescription?: ReactNode
   /** The live region after each load: "Showing 21–40 of 312". */
   range?: PageStatusLabels["range"]
+  /** The status with `footer={ServerDataTableFooter.page}`: "Page 2 of 16". */
+  pageOf?: PageStatusLabels["pageOf"]
   noResults?: string
   /** Said once a load has taken 400 ms. */
   loading?: string
@@ -46,6 +48,7 @@ type ServerDataTableLabels = {
 
 const serverDataTableLabels = {
   range: pageStatusLabels.range,
+  pageOf: pageStatusLabels.pageOf,
   noResults: pageStatusLabels.empty,
   loading: pageStatusLabels.loading,
   refreshing: "Refreshing",

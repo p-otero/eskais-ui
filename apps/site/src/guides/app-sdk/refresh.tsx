@@ -1,4 +1,5 @@
 import { refreshCode } from "./behaviour-samples"
+import { countPollCode } from "./polling-samples"
 import { refreshExamples } from "./examples/data"
 import { Gallery } from "./gallery"
 import { Code, H2, P, Pre } from "../../docs/prose"
@@ -16,6 +17,16 @@ export function AppSdkRefresh() {
         after a change made in this browser shows every row at once.
       </P>
       <Pre code={refreshCode} />
+      <P>
+        A poll the server rate limits (a 429) keeps the rows on screen with no error, waits for the{" "}
+        <Code>Retry-After</Code> the error carries as <Code>retryAt</Code>, and then polls at its interval again.{" "}
+        <Code>usePollUntil</Code> and the error policy&apos;s retries wait for it too. A count that polls, like &quot;3
+        new tickets&quot; from a backend&apos;s count endpoint, is <Code>useResourceCount</Code> with{" "}
+        <Code>refetchInterval</Code>: it keeps the last count through a 429.{" "}
+        <Code>ResourceTable footer=&quot;page&quot;</Code> says &quot;Page 2 of 16&quot; instead of the rows shown, in
+        the data layer&apos;s language.
+      </P>
+      <Pre code={countPollCode} />
       <Gallery id="refresh-examples" title="Refresh examples" examples={refreshExamples} />
     </>
   )

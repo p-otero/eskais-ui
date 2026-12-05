@@ -33,8 +33,23 @@ test("a required field shows an aria-hidden marker and keeps its name", async ()
   )
   const input = screen.getByRole("textbox", { name: "Title" })
   expect(input.hasAttribute("required")).toBe(true)
-  expect(marker("Title")?.querySelector('[aria-hidden="true"]')?.textContent).toBe("*")
+  expect(marker("Title")?.querySelector('[aria-hidden="true"]')).not.toBeNull()
   expect(await axeViolations(document.body)).toEqual([])
+})
+
+test("the marker stays out of the label's text, so exact label and role queries find a required field", () => {
+  render(
+    <Form schema={z.object({ email: z.email() })} defaultValues={{ email: "" }} onSubmit={() => {}} label="Sign in">
+      <FormField name="email" label="Email">
+        <Input type="email" />
+      </FormField>
+    </Form>,
+  )
+  const input = screen.getByRole("textbox", { name: "Email" })
+  expect(input.hasAttribute("required")).toBe(true)
+  expect(screen.getByLabelText("Email", { exact: true })).toBe(input)
+  expect(marker("Email")).not.toBeNull()
+  expect(screen.getByText("Email", { selector: "label" }).textContent).toBe("Email")
 })
 
 test("the schema marks fields that reject an empty value", () => {

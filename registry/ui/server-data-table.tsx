@@ -56,6 +56,9 @@ type ServerTableUrlState<S extends FilterSchema = FilterSchema> = {
 
 type ServerDataTableFilterUi = "search" | "chips" | "panel" | "none"
 
+const ServerDataTableFooter = { range: "range", page: "page" } as const
+type ServerDataTableFooter = (typeof ServerDataTableFooter)[keyof typeof ServerDataTableFooter]
+
 type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   DataTableProps<T>,
   | "getRowLabel"
@@ -91,6 +94,11 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   pageSizes?: readonly number[]
   /** Default `"auto"`: page numbers with an exact total, previous and next without, load more for a cursor. */
   navigation?: NavigationMode
+  /**
+   * What the footer's status says after each load: `ServerDataTableFooter.range` (default) the rows shown, "Showing 21–40 of 312"
+   * (`labels.range`); `"page"` the page, "Page 2 of 16" (`labels.pageOf`). Loading more always shows the range.
+   */
+  footer?: ServerDataTableFooter
   /** Keeps filters, sort and page in the URL: `hashUrlState()`, `historyUrlState()` or your router's adapter. */
   urlState?: UrlStateAdapter | ServerTableUrlState<S>
   /**
@@ -154,6 +162,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   pageSize = 25,
   pageSizes = defaultPageSizes,
   navigation: navigationMode = "auto",
+  footer = ServerDataTableFooter.range,
   urlState,
   refetchInterval = false,
   refetchIntervalInBackground = false,
@@ -216,7 +225,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       ? pageCountOf(view.total.value, state.size)
       : index + (paged.result?.hasMore ? 1 : 0)
   const offset = accumulating ? 0 : (index - 1) * state.size
-  const range = pageRange(offset, view.items.length, view.total)
+  const range = pageRange(offset, view.items.length, view.total, accumulating ? undefined : state.size)
   const slow = useDelayedFlag(view.fetching && !view.polling, JSON.stringify(state.request))
   const statusText =
     view.status === "error"
@@ -226,7 +235,9 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
           ? labels.loading
           : ""
         : range
-          ? labels.range(range, locale)
+          ? footer === ServerDataTableFooter.page && !accumulating
+            ? labels.pageOf(range, locale)
+            : labels.range(range, locale)
           : labels.noResults
 
   const goToPage = (next: number) => {
@@ -376,5 +387,5 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   )
 }
 
-export { ServerDataTable }
+export { ServerDataTable, ServerDataTableFooter }
 export type { ServerDataTableFilterUi, ServerDataTableLabels, ServerDataTableProps, ServerTableUrlState }

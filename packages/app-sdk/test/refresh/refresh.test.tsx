@@ -22,6 +22,7 @@ import {
   refreshOptions,
   useResourceList,
 } from "../../src/react/index.ts"
+import { isFunction } from "../../src/core/guards.ts"
 import { backoffice } from "../fixtures.ts"
 import { z } from "zod"
 
@@ -104,12 +105,11 @@ describe("refresh policy", () => {
       staleTime: 5_000,
       newRows: NewRows.show,
     })
-    expect(refreshOptions(live.refresh)).toEqual({
-      staleTime: 5_000,
-      refetchOnWindowFocus: true,
-      refetchOnReconnect: true,
-      refetchInterval: 10_000,
-    })
+    const options = refreshOptions(live.refresh)
+    expect(options).toMatchObject({ staleTime: 5_000, refetchOnWindowFocus: true, refetchOnReconnect: true })
+    const interval = options.refetchInterval
+    expect(isFunction(interval) ? interval({}) : interval).toBe(10_000)
+    expect(refreshOptions(refreshPolicy(live, { interval: false })).refetchInterval).toBe(false)
   })
 })
 

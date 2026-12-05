@@ -15,6 +15,7 @@ Part of the `eskais-ui` skill.
 UI SDK announces toasts through two visually hidden live regions it appends to `<body>`: `role="status"` (polite) and `role="alert"` (assertive), both marked `data-ui-sdk-announcer`. They stay for the page's life and keep the last text they announced, so after a toast closes `getByRole("alert")` and `getByText("Saved")` can still find its copy there.
 
 - Find a toast by its part, not by text on the whole page: `[data-slot="toast"]`, or `within(screen.getByRole("region", { name: "Notifications" }))` while a toast is showing (the region is only a landmark then).
+- Each toast is a `group` named by its title, never a `listitem`: `getByRole("region", { name: "Notifications" }).getByRole("group", { name: "Ticket updated." })` in Playwright, and `getAllByRole("listitem")` on the page counts only your own lists. The stack's list has `role="none"`.
 - `npx shadcn add @eskais/test-utils` adds the helpers to `lib/test-utils.ts`. It needs `@testing-library/dom` (a dev dependency).
   - `getToast(text)` / `queryToast(text)`: the showing toast with an element whose text matches; both throw when several match, `getToast` also when none does. `queryToasts()` lists them, newest first, without toasts animating out.
   - `queryAlerts()` / `queryStatuses()`: `role="alert"` / `role="status"` elements without the live regions.

@@ -10,10 +10,13 @@ export {
 } from "./adapters.ts"
 export {
   DateLength,
+  DurationStyle,
+  DurationUnit,
   format,
   ListJoin,
   RelativeNumeric,
   type DateInput,
+  type DurationOptions,
   type FormatOptions,
   type Formatter,
   type RelativeOptions,

@@ -266,7 +266,7 @@ function createPageController<T, F>(
       if (!result) return undefined
       if (result.items.length === 0) return labels.empty
       const offset = cursorMode ? state.cursorIndex * state.size : (state.page - 1) * state.size
-      const range = pageRange(offset, result.items.length, totalOf(result, counted))
+      const range = pageRange(offset, result.items.length, totalOf(result, counted), state.size)
       return range ? labels.range(range, locale) : labels.empty
     },
     connect() {
