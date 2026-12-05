@@ -1,6 +1,6 @@
 ---
 name: eskais-app-sdk
-description: Builds screens over data with @eskais/app-sdk and the Eskais UI resource-* and nav-* blocks. You declare resources, actions, navigation and permissions once, and the blocks render the lists, forms, record pages, imports and the app shell. Use when the task is screens over data, even when nobody names App SDK. Examples are an admin panel, a back-office or internal tool, CRUD, list and edit, or a table with filters, search and pagination against an API. It also covers role permissions, CSV/Excel import or export, file uploads, a wizard or multi-step form, a settings page, background jobs, live data, a session idle timeout and a Next.js App Router dashboard. Not for a marketing page or a single widget.
+description: Builds screens over data with @eskais/app-sdk and the Eskais UI resource-* and nav-* blocks. You declare resources, actions, navigation and permissions once, and the blocks render the lists, forms, record pages, imports and the app shell. Use when the task is screens over data, even when nobody names App SDK. Examples are an admin panel, a back-office or internal tool, CRUD, list and edit, or a table with filters, search and pagination against an API. It also covers role permissions, CSV/Excel import or export, file uploads, a wizard or multi-step form, a settings page, background jobs, live data, a session idle timeout, sign-in against a backend that owns the session, and a Next.js App Router dashboard. Not for a marketing page or a single widget.
 ---
 
 # Eskais App SDK
@@ -133,6 +133,7 @@ export function App() {
 | Pushed changes (SSE, WebSocket, Firestore)             | `defineLive`, `useLive`                                               | lists and records follow                               | `references/async-and-live.md`        |
 | Poll until done, a server lock, a countdown            | `usePollUntil`, `useLease`, `useNow`, `useCooldown`                   |                                                        | `references/async-and-live.md`        |
 | Who is signed in, sign out, idle timeout               | `createSession`, `endSession`, `useIdleTimeout`                       | `NavIdleTimeout`                                       | `references/session-and-app-state.md` |
+| Sign-in when the backend owns the session (a cookie)   | `backendSession`, `createBackend`, `nextSessionGuard`                 | `NavSignIn`, `NavSignOut`                              | `references/nextjs.md`                |
 | User or app settings                                   | `defineSettings`, `useSettings`                                       | `NavSettings`                                          | `references/session-and-app-state.md` |
 | Confirm, alert or prompt from code                     | `useDialogs`                                                          | `NavDialogs` (inside `NavShell`)                       | `references/session-and-app-state.md` |
 | Texts, languages, dates and money                      | `defineLocale`, `msg`, `useFormat`, `fromNextIntl`                    |                                                        | `references/i18n-and-formatting.md`   |
@@ -174,14 +175,14 @@ export function App() {
 
 ## References
 
-| File                                  | Area                                                                          |
-| ------------------------------------- | ----------------------------------------------------------------------------- |
-| `references/data-and-services.md`     | resources, services, relations, views, the blocks and the data hooks          |
-| `references/actions-and-errors.md`    | actions, bulk actions, the error policy, retries, idempotency, edit conflicts |
-| `references/permissions-and-nav.md`   | sessions, `definePermissions`, Better Auth, routes, `defineNav`, URL state    |
-| `references/forms-flows-drafts.md`    | forms, wizards, drafts, capabilities and consents                             |
-| `references/files.md`                 | import, export and upload                                                     |
-| `references/async-and-live.md`        | jobs, live data, polling, leases and the shared clock                         |
-| `references/session-and-app-state.md` | signing out, the idle timeout, settings, preference stores and dialogs        |
-| `references/i18n-and-formatting.md`   | catalogs, `msg`, next-intl and i18next, time zones and `useFormat`            |
-| `references/nextjs.md`                | App Router: the shared definitions, handlers, the catch-all page, providers   |
+| File                                  | Area                                                                             |
+| ------------------------------------- | -------------------------------------------------------------------------------- |
+| `references/data-and-services.md`     | resources, services, relations, views, the blocks and the data hooks             |
+| `references/actions-and-errors.md`    | actions, bulk actions, the error policy, retries, idempotency, edit conflicts    |
+| `references/permissions-and-nav.md`   | sessions, `definePermissions`, Better Auth, routes, `defineNav`, URL state       |
+| `references/forms-flows-drafts.md`    | forms, wizards, drafts, capabilities and consents                                |
+| `references/files.md`                 | import, export and upload                                                        |
+| `references/async-and-live.md`        | jobs, live data, polling, leases and the shared clock                            |
+| `references/session-and-app-state.md` | backend-owned sessions, signing out, the idle timeout, settings, stores, dialogs |
+| `references/i18n-and-formatting.md`   | catalogs, `msg`, next-intl and i18next, time zones and `useFormat`               |
+| `references/nextjs.md`                | App Router: the shared definitions, handlers, the catch-all page, providers      |

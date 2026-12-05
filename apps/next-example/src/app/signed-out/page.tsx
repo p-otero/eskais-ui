@@ -14,7 +14,7 @@ export default async function SignedOutPage() {
   return (
     <main className="p-inset-surface">
       <PageLayout header={<PageHeader title={t("title")} description={t("description")} />}>
-        <ButtonLink href="/dashboard/" variant="outline" className="self-start">
+        <ButtonLink href="/sign-in" variant="outline" className="self-start">
           {t("signIn")}
         </ButtonLink>
       </PageLayout>

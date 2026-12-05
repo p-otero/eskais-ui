@@ -14,6 +14,7 @@ The shape:
 | `src/admin/resources.ts`, `nav.ts`, `permissions.ts` | both    | the definitions, no router in the manifest                              |
 | `src/admin/backend.ts`                               | server  | the services that answer on the server (your database), by resource key |
 | `src/admin/session.ts`                               | server  | `nextPermissionSession`: reads the request's user once                  |
+| `src/app/sign-in/page.tsx`                           | server  | `signInPage` and `NavSignIn`, for a backend that owns the session       |
 | `src/app/api/<key>/[[...id]]/route.ts`               | server  | `resourceHandler`: what `restService` calls from the browser            |
 | `src/app/(admin)/[[...path]]/page.tsx`               | server  | `navPage`: every resource screen, prefetched and hydrated               |
 | `src/app/(admin)/layout.tsx`                         | server  | the session payload and settings, then the client providers             |
@@ -301,6 +302,108 @@ export function DashboardScreen({ period }: { period: string }) {
 ```
 
 `NavGuard` asks the same `nav.checkPath` as `NavScreen`, so a page outside the catch-all is refused with the reason too.
+
+## Recipe: a backend that owns the session
+
+Your backend (Spring, Rails, Express, someone else's API) keeps the session behind an httpOnly cookie: `POST /api/session { email }` signs in, `GET /api/session` answers `{ user }` or 401, `DELETE /api/session` signs out. This recipe is all the session code the app needs (`admin/backend-session.ts` takes the place of `admin/session.ts` above); it replaces a hand-written cookie-forwarding fetch, session read, sign-in form, guard and sign-out.
+
+**1. Proxy `/api/*` on the app's origin**, so the browser calls its own origin and the cookie stays first-party:
+
+```ts
+// next.config.ts
+import { backendRewrites } from "@eskais/app-sdk"
+import type { NextConfig } from "next"
+
+const config: NextConfig = {
+  rewrites: async () => backendRewrites(process.env.BACKEND_URL ?? "http://localhost:4010"),
+}
+
+export default config
+```
+
+Rewrites are fixed at `next build`. For an address known only at run time, serve the path from a route handler instead: `export const { GET, POST, PUT, PATCH, DELETE } = backendProxy({ baseUrl: process.env.BACKEND_URL! })` in `app/api/[...path]/route.ts`; it passes headers, body and `Set-Cookie` both ways. Next 16 renamed `middleware.ts` to `proxy.ts`; neither is needed for this.
+
+**2. The session and the server's backend.** `admin/account.ts` holds `export const account = backendSession<User>({ user })`, which both sides import (see `references/session-and-app-state.md`, with a `user` that checks the body).
+
+```ts
+// admin/server-backend.ts
+import { createBackend } from "@eskais/app-sdk/next/server"
+
+export const serverBackend = createBackend({ baseUrl: process.env.BACKEND_URL ?? "http://localhost:4010" })
+```
+
+`createBackend` forwards the request's `cookie` and `accept-language` (from `next/headers`, so it works in server components, route handlers and server actions), joins the path, reads JSON and rejects with a classified `ServiceFailure`; answers aren't cached. `forwardHeaders` picks other headers. Call it for any server read: `await serverBackend.get<Project[]>("/api/projects")`.
+
+```ts
+// admin/backend-session.ts
+import { nextPermissionSession, nextSessionGuard } from "@eskais/app-sdk/next/server"
+
+import { account } from "./account"
+import { locale } from "./locale"
+import { permissions } from "./permissions"
+import { serverBackend } from "./server-backend"
+
+export const { getSession, payload } = nextPermissionSession(permissions, async () => {
+  const user = await account.read(serverBackend)
+  return user === null ? undefined : { user, claims: { role: user.role }, locale }
+})
+
+export const { requireSession, signInPage } = nextSessionGuard(getSession, { signIn: "/sign-in", home: "/projects" })
+```
+
+Without `definePermissions`: `nextSession(async () => { const user = await account.read(serverBackend); return user === null ? undefined : createSession({ user }) })`.
+
+**3. Guard every page.** `navPage(nav, { session: getSession, signIn: "/sign-in", … })` redirects a signed-out request to `/sign-in?next=<the page and its query>`. A page of your own calls `await requireSession("/projects")` first. A route handler of yours answers 401 with `resourceHandler(…, { session: getSession, requireSignIn: true })`.
+
+**4. The sign-in page:**
+
+```tsx
+// app/sign-in/page.tsx
+import type { SearchParams } from "@eskais/app-sdk/next/server"
+
+import { signInPage } from "@/admin/backend-session"
+import { SignInScreen } from "@/admin/sign-in-screen"
+
+export default async function SignInPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  return <SignInScreen next={await signInPage(searchParams)} />
+}
+```
+
+```tsx
+// admin/sign-in-screen.tsx
+"use client"
+
+import { DataLayer } from "@eskais/app-sdk/react"
+
+import { NavSignIn } from "@/components/ui/nav-sign-in"
+
+import { account } from "./account"
+import { errors } from "./backend-errors"
+import { locale } from "./locale"
+
+export function SignInScreen({ next }: { next: string }) {
+  return (
+    <DataLayer locale={locale} errors={errors}>
+      <NavSignIn session={account} next={next} />
+    </DataLayer>
+  )
+}
+```
+
+`signInPage` sends a signed-in person on to `next` (or `home`), and keeps `next` on the app's origin: `//evil.example`, `/\evil.example` and `https://…` fall back to `home`. `NavSignIn` checks the email, posts it, shows the backend's field errors on the field and a 401 above the form, all in the catalog's words, then loads `next`. `password` adds a password field.
+
+**5. Sign-out and a session that ends anywhere:**
+
+```ts
+// admin/backend-errors.ts
+import { defineErrors } from "@eskais/app-sdk"
+
+import { account } from "./account"
+
+export const errors = defineErrors({ reauthenticate: account.reauthenticate })
+```
+
+Pass `errors` to the `DataLayer`. A 401 from any call (an expired cookie, a sign-out in another tab) then runs `endSession("expired")` and loads `/sign-in?next=<the page>`. Put `<NavSignOut session={account} />` in `NavShell`'s actions: it flushes drafts, deletes the session and opens the sign-in page. For your own client calls, `createBackendClient()` hits the same-origin proxy with the cookie.
 
 ## Rules for server rendering
 

@@ -255,6 +255,9 @@
       "title": "Sesión cerrada",
       "description": "Se ha cerrado tu sesión tras un rato sin actividad.",
       "signIn": "Volver a entrar"
+    },
+    "signIn": {
+      "description": "Prueba con ana@backoffice.example (administración), marc@backoffice.example (gerencia), lucia@backoffice.example (oficina) o pau@backoffice.example (consulta)."
     }
   }
 }

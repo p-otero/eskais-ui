@@ -12666,6 +12666,32 @@
       ]
     },
     {
+      "name": "nav-sign-in",
+      "type": "registry:ui",
+      "title": "Nav Sign In",
+      "description": "The sign-in page and sign-out button of an app whose backend owns the session behind a cookie: an email (and optionally a password) checked here first, then posted through App SDK's backendSession, with the backend's field errors on their fields and a refusal above the form, in the DataLayer's language.",
+      "docs": "`<NavSignIn session={account} next={await signInPage(searchParams)} />` on `/sign-in`, under a `DataLayer` with a locale; `account` is `backendSession()` and `signInPage` comes from `nextSessionGuard` in `@eskais/app-sdk/next/server`, which keeps `next` on the app's origin. `password` adds a password field. A good sign-in loads `next` (or calls `onSignedIn`); an empty field, an unknown email (`unknown_email`) and a 401 (`invalid_credentials`) are worded from the catalog's `session`, any other field error as the backend wrote it. `<NavSignOut session={account} />` runs `onSessionEnd` listeners, deletes the session and opens the sign-in page; it carries `data-agent-confirm`. `AuthPage` stays presentation only: use it directly for passkeys and other ceremonies.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.3.0"
+      ],
+      "registryDependencies": [
+        "@eskais/auth-page",
+        "@eskais/button",
+        "@eskais/field",
+        "@eskais/input",
+        "@eskais/toast",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-sign-in.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "nav-settings",
       "type": "registry:ui",
       "title": "Nav Settings",

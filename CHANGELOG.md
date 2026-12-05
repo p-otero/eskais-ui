@@ -4,6 +4,15 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: `backendSession()` for a backend that owns the session behind a cookie (`POST /api/session { email }` signs in, `GET` answers `{ user }` or 401, `DELETE` signs out; the path and the user's shape are options). `read(backend)` returns the user or `null` on a 401, and any other failure rejects, so a backend that is down isn't a sign-out. `signIn` and `signOut` are actions: a 422 or Spring 400 keeps its field errors, a 401 to the sign-in is wrong credentials and never a session end, and signing out runs `endSession` first so drafts flush. `defineErrors({ reauthenticate: account.reauthenticate })` makes a 401 from any call end the session and open `/sign-in?next=<the page>`. `signInErrors` words a sign-in failure from the catalog's new `session` texts (in English and Spanish).
+- App SDK: `createBackendClient({ baseUrl, headers, errors })`, a fetch for your backend that joins the path, sends and reads JSON, and rejects with a `ServiceFailure` read from RFC 9457, `{ message, code, errors }` or Spring bodies. `safeNextPath` keeps a `next` value only when it stays on your origin, `signInHref` builds the sign-in link, and `backendRewrites(baseUrl)` gives `next.config`'s `rewrites()` for the `/api/*` proxy.
+- App SDK on Next.js (`@eskais/app-sdk/next/server`): `createBackend({ baseUrl, forwardHeaders })` calls the backend as the person, forwarding the request's cookie and `accept-language` from server components, route handlers and server actions. `nextSessionGuard(getSession)` gives `requireSession(path)`, which redirects to the sign-in page with `next`, and `signInPage(searchParams)`, which sends a signed-in person on and never lets `next` leave the site. `navPage(nav, { signIn })` redirects a signed-out request the same way, `resourceHandler(resource, { requireSignIn: true })` answers it 401, and `backendProxy({ baseUrl })` serves `app/api/[...path]/route.ts` when the backend's address is known only at run time.
+- `nav-sign-in`: `NavSignIn`, a working sign-in page on `AuthPage` for `backendSession`: an email (and a password with `password`) checked first, then the backend's field errors on their fields and a 401 above the form, in the `DataLayer`'s language, then a load of `next`. `NavSignOut` signs out and opens the sign-in page; it carries `data-agent-confirm`. `AuthPage` itself stays presentation only, and the skill now says so.
+
 ## 0.2.26 (2026-12-04)
 
 ### Added

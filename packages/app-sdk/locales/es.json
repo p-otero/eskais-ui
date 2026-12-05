@@ -269,7 +269,14 @@
     "idleTitle": "¿Sigues ahí?",
     "idleCountdown": "Se cerrará tu sesión en {time}.",
     "staySignedIn": "Seguir conectado",
-    "signOut": "Cerrar sesión"
+    "signOut": "Cerrar sesión",
+    "signIn": "Iniciar sesión",
+    "email": "Correo electrónico",
+    "password": "Contraseña",
+    "emailRequired": "Escribe tu correo electrónico.",
+    "passwordRequired": "Escribe tu contraseña.",
+    "unknownAccount": "No hay ninguna cuenta con este correo.",
+    "wrongCredentials": "El correo o la contraseña no son correctos."
   },
   "settingsScreen": {
     "title": "Ajustes",

@@ -1,6 +1,6 @@
 "use client"
 
-import { fromNextIntl, LiveStatus, localPreferences, type SessionPayload } from "@eskais/app-sdk"
+import { ActionTargetKind, fromNextIntl, LiveStatus, localPreferences, type SessionPayload } from "@eskais/app-sdk"
 import { useNextRouter } from "@eskais/app-sdk/next"
 import { DataLayer, useLive, usePermissionSession, useRoutedNav } from "@eskais/app-sdk/react"
 import { useRouter } from "next/navigation"
@@ -11,11 +11,13 @@ import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavIdleTimeout } from "@/components/ui/nav-idle-timeout"
 import { NavJobs } from "@/components/ui/nav-jobs"
 import { NavShell } from "@/components/ui/nav-shell"
+import { NavSignOut } from "@/components/ui/nav-sign-in"
 import { createDataClient } from "@/components/ui/server-data"
 import { StatusPill } from "@/components/ui/status-pill"
 import { ToastStack } from "@/components/ui/toast"
 import { Tone } from "@/lib/tone"
 
+import { account } from "./account"
 import { DensityScope } from "./density-scope"
 import { jobs } from "./jobs"
 import { LanguageSwitch } from "./language-switch"
@@ -24,7 +26,6 @@ import { nav } from "./nav"
 import { errors } from "./errors"
 import { permissions, type Claims, type Role, type User } from "./permissions"
 import { RoleSwitch } from "./role-switch"
-import { signOut } from "./sign-out"
 
 const minute = 60_000
 
@@ -74,6 +75,7 @@ function AdminShell({ role, children }: { role: Role; children: ReactNode }) {
           <NavJobs jobs={jobs} />
           <RoleSwitch role={role} />
           <LanguageSwitch />
+          <NavSignOut session={account} size="sm" />
         </div>
       }
       documentTitle={false}
@@ -86,7 +88,7 @@ function AdminShell({ role, children }: { role: Role; children: ReactNode }) {
         after={5 * minute}
         warnFor={minute}
         onIdle={async () => {
-          await signOut()
+          await account.signOut.execute({ kind: ActionTargetKind.none })
           router.replace("/signed-out")
         }}
       />

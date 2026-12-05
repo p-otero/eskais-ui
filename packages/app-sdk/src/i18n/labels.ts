@@ -289,6 +289,13 @@ function build(locale: Locale, gender: string): DataLabels {
       idleCountdown: (time) => t("session.idleCountdown", { time }),
       staySignedIn: t("session.staySignedIn"),
       signOut: t("session.signOut"),
+      signIn: t("session.signIn"),
+      email: t("session.email"),
+      password: t("session.password"),
+      emailRequired: t("session.emailRequired"),
+      passwordRequired: t("session.passwordRequired"),
+      unknownAccount: t("session.unknownAccount"),
+      wrongCredentials: t("session.wrongCredentials"),
     },
     settingsScreen: {
       title: t("settingsScreen.title"),

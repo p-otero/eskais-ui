@@ -7,6 +7,7 @@ import { PageLayout } from "@/components/ui/page-layout"
 
 import { Dashboard } from "../../../admin/dashboard"
 import { dashboardFilter, DashboardStatus } from "../../../admin/dashboard-filter"
+import { requireSession } from "../../../admin/session"
 
 const filterState = defineUrlState(dashboardFilter)
 
@@ -20,6 +21,7 @@ export async function generateMetadata({ searchParams }: Props) {
 }
 
 export default async function DashboardPage() {
+  await requireSession("/dashboard")
   const t = await getTranslations("app.dashboard")
   return (
     <PageLayout header={<PageHeader title={t("title")} description={t("description")} />}>
