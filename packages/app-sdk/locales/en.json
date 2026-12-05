@@ -27,6 +27,7 @@
   "confirm": "Confirm",
   "ok": "OK",
   "range": "{shape, select, partial {Showing {from}–{to}} estimate {Showing {from}–{to} of about {total}} other {Showing {from}–{to} of {total}}}",
+  "pageOf": "{shape, select, partial {Page {page}} other {Page {page} of {pageCount}}}",
   "loading": "Loading…",
   "search": "Search {other}",
   "filters": "{Other} filters",

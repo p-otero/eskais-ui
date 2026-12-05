@@ -25,6 +25,7 @@ export {
   useResourceList,
   useResourceMutations,
   writeRow,
+  type ResourceCountOptions,
   type ResourceListOptions,
   type ResourceListState,
   type ResourceMutations,
@@ -32,6 +33,7 @@ export {
   type TotalInfo,
   type WriteOptions,
 } from "./hooks/use-resource.ts"
+export { politeInterval, politeRead } from "./polling.ts"
 export {
   invalidateAfter,
   useAction,

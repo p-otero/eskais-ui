@@ -27,6 +27,7 @@ import { renderCell } from "@/components/ui/resource-cell"
 import {
   chipLabels,
   filterSchemaOf,
+  pageOfLabel,
   rangeLabel,
   useCanRead,
   useRelationLink,
@@ -36,7 +37,11 @@ import {
 import { ResourceRowActions, type ResourceRowActionsProps } from "@/components/ui/resource-row-actions"
 import { ResourceSelectionBar, ResourceTableToolbar, type ExporterOption } from "@/components/ui/resource-table-toolbar"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
-import { ServerDataTable, type ServerDataTableLabels } from "@/components/ui/server-data-table"
+import {
+  ServerDataTable,
+  type ServerDataTableFooter,
+  type ServerDataTableLabels,
+} from "@/components/ui/server-data-table"
 import { useNow } from "@/components/ui/use-now"
 import { pageKey } from "@/components/ui/use-server-data"
 import { type PageResult } from "@/lib/page-source"
@@ -63,6 +68,8 @@ type ResourceTableProps<T, Id, F> = {
   /** Shows "Export CSV" (`true`, the default), or a menu of `formats`: `{ formats: [FileFormat.csv, FileFormat.xlsx] }`. */
   exporter?: ExporterOption
   pageSize?: number
+  /** The footer's status: `"range"` (default) "Showing 21–40 of 312", `"page"` "Page 2 of 16", in the layer's language. */
+  footer?: ServerDataTableFooter
   labels?: Partial<ServerDataTableLabels>
   /**
    * This table's own refresh policy over the resource's: reload on focus or reconnect, poll, stale time, and whether
@@ -130,6 +137,7 @@ function ResourceTable<T, Id, F>({
   toolbar = true,
   exporter = true,
   pageSize,
+  footer,
   labels: labelOverrides,
   refresh,
   className,
@@ -226,6 +234,7 @@ function ResourceTable<T, Id, F>({
         columns={tableColumns}
         filters={schema}
         filterUi={Object.keys(schema).length > 1 ? "chips" : "search"}
+        footer={footer}
         controller={controller}
         getRowLabel={(row) => resource.title(row)}
         onRowOpen={openRow}
@@ -247,6 +256,7 @@ function ResourceTable<T, Id, F>({
           retry: labels.retry,
           emptyTitle: labels.empty(other),
           range: rangeLabel(labels),
+          pageOf: pageOfLabel(labels),
           noResults: labels.empty(other),
           loading: labels.loading,
           refreshing: labels.controls.refreshing,

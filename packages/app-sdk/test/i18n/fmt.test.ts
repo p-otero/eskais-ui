@@ -1,10 +1,46 @@
 import { describe, expect, test } from "vitest"
 
-import { defineLocale, format, formatMessage, ListJoin } from "../../src/index.ts"
+import { defineLocale, DurationStyle, DurationUnit, format, formatMessage, ListJoin } from "../../src/index.ts"
 
 const placed = Date.UTC(2026, 11, 3, 23, 30)
 
 describe("format", () => {
+  test("durations show the two largest units, dropping what's below and the sign", () => {
+    const en = format("en")
+    const left = 89 * 60_000 + 59_000
+    expect(en.duration(left, { smallestUnit: DurationUnit.minute })).toBe("1h 29m")
+    expect(en.duration(-left, { smallestUnit: DurationUnit.minute })).toBe("1h 29m")
+    expect(en.duration(28 * 60_000)).toBe("28m")
+    expect(en.duration(45_500)).toBe("45s")
+    expect(en.duration(26 * 3_600_000 + 5 * 60_000, { maxUnits: 3 })).toBe("1d 2h 5m")
+    expect(en.duration(3_600_000 + 30_000)).toBe("1h")
+    expect(en.duration(30_000, { smallestUnit: DurationUnit.minute })).toBe("0m")
+    expect(en.duration(left, { style: DurationStyle.long, smallestUnit: DurationUnit.minute })).toBe(
+      "1 hour, 29 minutes",
+    )
+    expect(format("es").duration(left, { style: DurationStyle.long, smallestUnit: DurationUnit.minute })).toBe(
+      "1 hora y 29 minutos",
+    )
+  })
+
+  test("without Intl.DurationFormat, durations read the same from CLDR units", () => {
+    const left = 89 * 60_000
+    const withIt = [DurationStyle.long, DurationStyle.short, DurationStyle.narrow].map((style) =>
+      ["en", "es"].map((code) => format(code).duration(left, { style })),
+    )
+    const native: unknown = Reflect.get(Intl, "DurationFormat")
+    Reflect.deleteProperty(Intl, "DurationFormat")
+    try {
+      const without = [DurationStyle.long, DurationStyle.short, DurationStyle.narrow].map((style) =>
+        ["en", "es"].map((code) => format(code).duration(left, { style })),
+      )
+      expect(without).toEqual(withIt)
+      expect(without[2]).toEqual(["1h 29m", "1h 29min"])
+    } finally {
+      Reflect.defineProperty(Intl, "DurationFormat", { value: native, configurable: true, writable: true })
+    }
+  })
+
   test("dates and times show in the locale's zone, never the runtime's", () => {
     const madrid = format(defineLocale("es", { timeZone: "Europe/Madrid" }))
     expect(madrid.timeZone).toBe("Europe/Madrid")

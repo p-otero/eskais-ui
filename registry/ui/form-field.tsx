@@ -81,10 +81,11 @@ type FormFieldProps<Values extends FieldValues = FieldValues> = {
   reserveError?: boolean
   /**
    * Draws a required marker and sets the control's `required`. Read from the schema by default (a field it rejects
-   * when empty); `false` hides the marker.
+   * when empty); `false` hides the marker. The marker is drawn by CSS, so the label's text and the control's name stay
+   * the label alone (`getByLabel("Email", { exact: true })`); screen readers hear the control's `required`.
    */
   required?: boolean
-  /** Words screen readers hear after the label; the Form's `requiredLabel` by default. */
+  /** Words screen readers hear after the label, joining the control's name; the Form's `requiredLabel` by default. */
   requiredLabel?: string
   disabled?: boolean
   /** Messages for this field only; they win over the form's. */
@@ -140,10 +141,11 @@ function bindSecretWithoutItsValue(
 function RequiredMarker({ label }: { label: string | undefined }) {
   return (
     <>
-      {" "}
+      {label === undefined ? null : " "}
       <span data-slot="form-field-required" className="text-destructive">
-        <span aria-hidden="true">*</span>
-        {label === undefined ? null : <span className="sr-only">{` ${label}`}</span>}
+        {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- generated content keeps the asterisk out of the label's text and accessible name */}
+        <span aria-hidden="true" className="after:content-['_*']" />
+        {label === undefined ? null : <span className="sr-only">{label}</span>}
       </span>
     </>
   )

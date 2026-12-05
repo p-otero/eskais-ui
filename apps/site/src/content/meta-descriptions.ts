@@ -88,7 +88,7 @@ const metaDescriptions: Record<string, string> = {
   quantity:
     "Honest numbers for React: unknown values show a dash, estimates a tilde with screen reader text, and the source is in the title.",
   "relative-time":
-    "Relative times for React on Intl: a time element with the absolute instant in its title and a clock that pauses on hidden pages.",
+    "Relative times and deadline countdowns for React on Intl: the exact instant in the title, overdue in words, a clock that pauses.",
   "acceptance-list":
     "Pass, fail and unverified criteria with evidence for React, a segmented bar with an accessible summary, and a compact popover.",
   stat: "Summary figures for React dashboards: a label, a value, a hint, a change with its direction in words and an icon chip.",

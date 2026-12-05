@@ -1,6 +1,7 @@
 import { ErrorReason } from "../core/constants.ts"
 import { ServiceFailure } from "../core/errors.ts"
 import { appError } from "../errors/adapters.ts"
+import { pollDelay, rateLimitedUntil } from "../refresh/rate-limit.ts"
 import { WorkErrorCode } from "./constants.ts"
 import { abortedFailure, isPageHidden, sleep, whenVisible } from "./wait.ts"
 
@@ -36,7 +37,8 @@ export function pollTimedOut(): ServiceFailure {
 }
 
 /**
- * Resolves with the first read `isDone` accepts. A read that throws rejects with its error: wrap `read` in a
+ * Resolves with the first read `isDone` accepts. A rate-limited read (429) waits for its `Retry-After`, at least the
+ * current interval, and reads again; any other read that throws rejects with its error: wrap `read` in a
  * `defineErrors` policy's `run` to retry what's transient.
  */
 export function pollUntil<T>(
@@ -56,8 +58,22 @@ export function pollUntil<T>(
       observer.pause?.(false)
     }
     if (signal.aborted) throw abortedFailure(signal)
-    const data = await read({ signal, attempt: attempts + 1 })
+    const outcome = await read({ signal, attempt: attempts + 1 }).then(
+      (value) => ({ value }),
+      (error: unknown) => {
+        const until = rateLimitedUntil(error)
+        if (until === undefined) throw error
+        return { until }
+      },
+    )
     if (signal.aborted) throw abortedFailure(signal)
+    if ("until" in outcome) {
+      const left = deadline - Date.now()
+      if (left <= 0) throw pollTimedOut()
+      await sleep(Math.min(pollDelay(wait, outcome.until), left), signal)
+      return step(wait, attempts + 1)
+    }
+    const data = outcome.value
     observer.read?.(data, attempts + 1)
     if (isDone(data)) return data
     const left = deadline - Date.now()

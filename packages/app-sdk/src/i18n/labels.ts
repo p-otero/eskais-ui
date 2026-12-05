@@ -166,6 +166,8 @@ function build(locale: Locale, gender: string): DataLabels {
         total,
         shape: total === undefined ? RangeShape.partial : estimate === true ? RangeShape.estimate : RangeShape.exact,
       }),
+    pageOf: ({ page = 1, pageCount }) =>
+      t("pageOf", { page, pageCount, shape: pageCount === undefined ? RangeShape.partial : RangeShape.exact }),
     loading: t("loading"),
     search: (name) => t("search", other(name)),
     filters: (name) => t("filters", other(name)),

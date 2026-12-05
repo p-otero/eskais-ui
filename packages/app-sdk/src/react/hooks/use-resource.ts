@@ -27,6 +27,7 @@ import { useDataLayer } from "../data-layer.tsx"
 import { resourceCountKey, resourceDetailKey, resourceDetailWithKey, resourcePageKey } from "../keys.ts"
 import { heldRead, markOwnChange } from "../new-rows.ts"
 import { changeCachedRows, restoreCache } from "../optimistic.ts"
+import { politeInterval, politeRead } from "../polling.ts"
 import { useNewRows } from "./use-new-rows.ts"
 
 const pageMeta = { serverData: "page" }
@@ -74,12 +75,13 @@ export type ResourceListOptions<T, F, Id> = {
   refresh?: RefreshPolicy
 }
 
+/** A rate-limited poll (429) waits as long as the server's `Retry-After`, then polls at `interval` again. */
 export function refreshOptions(policy: ResolvedRefresh) {
   return {
     staleTime: policy.staleTime,
     refetchOnWindowFocus: policy.onFocus,
     refetchOnReconnect: policy.onReconnect,
-    refetchInterval: policy.interval,
+    refetchInterval: politeInterval(policy.interval),
   }
 }
 
@@ -126,9 +128,11 @@ export function useResourceList<T, Id, F>(
   const queryKey = [...resourcePageKey(resource, query), scope]
   const result = useQuery<Page<T>>({
     queryKey,
-    queryFn: ({ signal }) =>
-      heldRead(client, resource, queryKey, policy.newRows, () =>
-        read(layer, signal, (context) => resource.service.list(query, context)),
+    queryFn: (context) =>
+      politeRead(context, () =>
+        heldRead(client, resource, queryKey, policy.newRows, () =>
+          read(layer, context.signal, (call) => resource.service.list(query, call)),
+        ),
       ),
     retry: false,
     enabled: options.enabled !== false,
@@ -384,24 +388,47 @@ export function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): Re
   }, [client, resource, session, errors])
 }
 
+export type ResourceCountOptions = {
+  /** Polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last count. */
+  refetchInterval?: number | undefined
+  /** Polls while the page is hidden too. Default false. */
+  refetchIntervalInBackground?: boolean | undefined
+  enabled?: boolean | undefined
+}
+
+/**
+ * How many records match `filter`: the service's `count`, else one row of `list` and its `total`. Polled with
+ * `refetchInterval`, it backs a "3 new tickets" notice: a rate-limited poll keeps the last count and waits as long as
+ * the server says before it asks again.
+ */
 export function useResourceCount<T, Id, F>(
   resource: Resource<T, Id, F>,
   filter: Partial<F>,
-  options: { refetchInterval?: number | undefined } = {},
-): { count: number | undefined; error: ServiceError | undefined } {
+  options: ResourceCountOptions = {},
+): { count: number | undefined; error: ServiceError | undefined; isFetching: boolean; refetch(): void } {
   const layer = useDataLayer()
   const result = useQuery<number>({
     queryKey: resourceCountKey(resource, filter),
-    queryFn: ({ signal }) =>
-      read(layer, signal, async (context) => {
-        const full = resource.filterOf(filter)
-        if (resource.service.count) return resource.service.count(full, context)
-        const page = await resource.service.list({ filter: full, sort: [], size: 1, position: { page: 1 } }, context)
-        return page.total ?? page.items.length
-      }),
+    queryFn: (context) =>
+      politeRead(context, () =>
+        read(layer, context.signal, async (call) => {
+          const full = resource.filterOf(filter)
+          if (resource.service.count) return resource.service.count(full, call)
+          const page = await resource.service.list({ filter: full, sort: [], size: 1, position: { page: 1 } }, call)
+          return page.total ?? page.items.length
+        }),
+      ),
     retry: false,
     staleTime: resource.staleTime,
-    ...(options.refetchInterval === undefined ? {} : { refetchInterval: options.refetchInterval }),
+    enabled: options.enabled !== false,
+    refetchIntervalInBackground: options.refetchIntervalInBackground === true,
+    ...(options.refetchInterval === undefined ? {} : { refetchInterval: politeInterval(options.refetchInterval) }),
   })
-  return { count: result.data, error: toError(result.error) }
+  const { refetch } = result
+  return {
+    count: result.data,
+    error: toError(result.error),
+    isFetching: result.isFetching,
+    refetch: () => void refetch(),
+  }
 }

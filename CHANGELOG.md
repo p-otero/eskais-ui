@@ -4,6 +4,30 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `relative-time`: `TimeLeft deadline` counts down to a deadline, "1h 29m left", then says it's overdue in words ("Overdue by 5m", `labels.left` and `labels.overdue` in your language) with `data-overdue` and the `overdueTone` (`destructive` by default). It shows minutes until the last one, then seconds, on the same clock as `RelativeTime` (paused while the page is hidden), and renders the deadline itself until the page has hydrated, so server and browser agree. `formatTimeSpan(ms, { locale, style, maxUnits, smallestUnit })` from `lib/time` writes a length of time through `Intl.DurationFormat`, or the same CLDR units where the runtime lacks it.
+- `server-data-table`: `footer="page"` makes the footer say "Page 2 of 16" (`labels.pageOf`, or "Page 3" without an exact total) instead of "Showing 21–40 of 312". Your own `labels.range` and `labels.pageOf` get `page` and `pageCount` beside `from`, `to` and `total`.
+- `resource-table`: `footer="page"`, worded by the data layer's language ("Página 2 de 16" with the Spanish catalog).
+- App SDK: `fmt.duration(ms, { style, maxUnits, smallestUnit })` on `format` and `useFormat` writes "1h 29m", "1 hr, 29 min" or "1 hour, 29 minutes" in the locale (`DurationStyle`, `DurationUnit`), never rounding up, so a countdown built on `useNow` never shows more than is left.
+- App SDK: polls back off on a 429. `refresh.interval` on a resource or a list, `useResourceFeed`, `useResourceCount`'s `refetchInterval`, `pollUntil` and `usePollUntil` wait for the `Retry-After` the error carries (`retryAt`), then poll at their interval again; a rate-limited list or count keeps what it showed instead of turning into an error. `politeRead`, `politeInterval`, `rateLimitedUntil` and `pollDelay` do the same for a poll of your own.
+- App SDK: `useResourceCount(resource, filter, { refetchInterval, refetchIntervalInBackground, enabled })` returns `isFetching` and `refetch` too: the hook for a polled "3 new tickets" notice over a backend's count endpoint (the service's `count`).
+- App SDK catalogs: `pageOf` ("Page {page} of {pageCount}", "Página {page} de {pageCount}").
+
+### Changed
+
+- `form`: the required marker is drawn by CSS, so it's no longer text of the label: a required field's label and accessible name are the label alone, and `getByLabel("Email", { exact: true })` finds it without `required={false}`. Screen readers announce the control's `required`; `requiredLabel` still adds words to the name when you set it.
+- `toast`: toasts are no longer list items. Each toast is a `group` named by its title, and the stack's list has `role="none"`, so `getAllByRole("listitem")` on a page counts only the page's lists. Find a toast with `getByRole("region", { name: "Notifications" }).getByRole("group", { name: "Saved" })`.
+- App SDK: a retry of `defineErrors().run` waits at least as long as the error's `Retry-After`, and one more than 5 s away isn't retried, so a poll asks again later instead of holding the call.
+- `server-data`: a `refetchInterval` poll the server rate limits (a 429, with `Retry-After` in `headers`, `retryAt` or `retryAfter`) keeps its data as a success and waits for the `Retry-After` before the next poll. `rateLimitedUntil(error)` from `server-data-poll` reads the wait.
+- `eskais-ui-skill`: install notes say how to keep exact pins with npm (`save-exact=true` in `.npmrc`, which `shadcn add` then respects), and the forms, toasts and server data references cover the changes above.
+
+### Fixed
+
+- `button`: `ButtonLink` works in a Next.js server component. `buttonVariants` moved to `button-variants.ts`, a module without `"use client"`, which `button.tsx` re-exports; a server component that needs the classes imports it from there.
+
 ## 0.2.26 (2026-12-04)
 
 ### Added

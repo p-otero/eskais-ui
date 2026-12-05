@@ -789,6 +789,10 @@ type RowRange = {
   to: number
   total?: number | undefined
   estimate?: boolean | undefined
+  /** The page shown, 1-based. */
+  page?: number | undefined
+  /** How many pages there are, when the total is exact. */
+  pageCount?: number | undefined
 }
 
 /** `one` and `other` are the resource's label in the singular and the plural. */
@@ -823,6 +827,8 @@ type DataLabels = {
   confirm: string
   ok: string
   range: (range: RowRange, locale?: string) => string
+  /** "Page 2 of 16", or "Page 2" without an exact total: a table's footer with `footer="page"`. */
+  pageOf: (range: RowRange, locale?: string) => string
   loading: string
   search: (other: string) => string
   filters: (other: string) => string
@@ -1418,7 +1424,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
 - A query (`Operation.query`) retries on `network`, `timeout`, `rateLimited` and a retryable `server` error; a reason's `retry` changes that.
 - A write (`Operation.mutation`) never retries unless it's `Idempotency.idempotent`, or `Idempotency.key`, which sends one `idempotencyKey` (`idempotencyKey()`, a UUID) for every try. Pass `idempotencyKey` to keep one across calls: a dialog's next submit, a bulk retry of the failed rows.
-- `retry` defaults to 2 retries, waiting exponentially from 300 ms with jitter, at most 5 s. Leases, live sources and uploads take the same `RetryOptions` (`attempts`, `delay(attempt, error)`) with their own defaults.
+- `retry` defaults to 2 retries, waiting exponentially from 300 ms with jitter, at most 5 s. A retry waits at least as long as the error's `retryAt` (`Retry-After`); a `retryAt` more than 5 s away isn't retried, so a poll asks again later instead of holding the call. Leases, live sources and uploads take the same `RetryOptions` (`attempts`, `delay(attempt, error)`) with their own defaults.
 - Every wait stops when `signal` aborts. It rejects with a `ServiceFailure` whose error carries its `reason`.
 
 ### 4.4 Signing in again
@@ -1482,7 +1488,10 @@ type ErrorsOptions = {
     success?: Feedback
     error?: Feedback
   }
-  /** 2 retries by default, each waiting exponentially from 300 ms with jitter, at most 5 s. */
+  /**
+   * 2 retries by default, each waiting exponentially from 300 ms with jitter, at most 5 s. A `Retry-After` (`retryAt`)
+   * waits at least that long, and one further than 5 s isn't retried: the caller (a poll) asks again later.
+   */
   retry?: RetryOptions
   reauthenticate?: Reauthenticate
 }
@@ -2771,7 +2780,7 @@ const locale = useMemo(() => fromNextIntl(t, { locale: useLocale(), timeZone: us
 
 ### 7.5 `format` and `useFormat`
 
-`format(locale)` formats dates, times, relative times, numbers, currencies, percents, file sizes and lists on `Intl`, with the formats cached, the same on the server and in the browser. `useFormat()` is `format` in the `DataLayer`'s language and time zone.
+`format(locale)` formats dates, times, relative times, durations, numbers, currencies, percents, file sizes and lists on `Intl`, with the formats cached, the same on the server and in the browser. `useFormat()` is `format` in the `DataLayer`'s language and time zone.
 
 ```tsx
 import { DateLength, ListJoin } from "@eskais/app-sdk"
@@ -2790,6 +2799,7 @@ function OrderSummary({ order }: { order: Order }) {
 
 - `currency(value)` without a code and without `currency` in the options throws a `TypeError`.
 - `relative` picks the largest unit that fits; `RelativeNumeric.auto` (the default) says "yesterday" and "now", `always` says "1 day ago".
+- `duration(ms, { style, maxUnits, smallestUnit })` writes a length of time, its sign ignored, in its largest units: "1h 29m" (`DurationStyle.narrow`, the default), "1 hr, 29 min" (`short`) or "1 hour, 29 minutes" (`long`). It shows at most `maxUnits` (2) from the largest that isn't zero, drops zeros and what's below `smallestUnit` (`DurationUnit.second`), and never rounds up, so a countdown never shows more than is left. It goes through `Intl.DurationFormat` where the runtime has it and joins the same CLDR units with `Intl.ListFormat` otherwise; both read the same, so the server and the browser agree. For a countdown, compute `dueAt - now` from `useNow` ([The clock](#121-the-clock-usenow-and-usecooldown)).
 - A relative time depends on when it renders: until the page has hydrated, `useFormat`'s `relative` prints the date instead (unless given `now`), so the server and the browser agree. After that, a component whose render calls `relative` renders again once a minute on the shared clock (see [Background work](#12-background-work)), so its relative times stay current; one that only formats numbers or dates never renders again for the clock.
 
 ### 7.6 Rich text
@@ -2881,6 +2891,31 @@ declare const RelativeNumeric: {
 }
 type RelativeNumeric = (typeof RelativeNumeric)[keyof typeof RelativeNumeric]
 
+/** How a duration's units are written: "1 hour, 29 minutes", "1 hr, 29 min" or "1h 29m". */
+declare const DurationStyle: {
+  readonly long: "long"
+  readonly short: "short"
+  readonly narrow: "narrow"
+}
+type DurationStyle = (typeof DurationStyle)[keyof typeof DurationStyle]
+
+declare const DurationUnit: {
+  readonly day: "day"
+  readonly hour: "hour"
+  readonly minute: "minute"
+  readonly second: "second"
+}
+type DurationUnit = (typeof DurationUnit)[keyof typeof DurationUnit]
+
+type DurationOptions = {
+  /** Default `DurationStyle.narrow`: "1h 29m". */
+  style?: DurationStyle
+  /** How many units it shows at most, from the largest that isn't zero. Default 2. */
+  maxUnits?: number
+  /** The smallest unit it shows; what's below it is dropped, never rounded up. Default `DurationUnit.second`. */
+  smallestUnit?: DurationUnit
+}
+
 type FormatOptions = {
   /** IANA zone. Default the locale's, else `UTC`, never the runtime's. */
   timeZone?: string
@@ -2911,6 +2946,11 @@ type Formatter = {
   percent(value: number, fractionDigits?: number): string
   /** In the largest decimal unit under 1000 of it: "1.5 MB". */
   fileSize(bytes: number): string
+  /**
+   * A length of time in milliseconds, its sign ignored: "1h 29m". Through `Intl.DurationFormat` where the runtime has
+   * it, else the same CLDR units joined by `Intl.ListFormat`.
+   */
+  duration(milliseconds: number, options?: DurationOptions): string
   list(items: readonly string[], join?: ListJoin): string
 }
 
@@ -3177,15 +3217,17 @@ export const orders = defineResource<Order>()({
 
 `refresh` says when a resource's lists and records reload on their own. A list may override it (`useResourceList(resource, { refresh })`, the blocks' `refresh` prop); `refreshPolicy(resource, overrides)` resolves the two.
 
-| Option        | Default                | Meaning                                                      |
-| ------------- | ---------------------- | ------------------------------------------------------------ |
-| `onFocus`     | `false`                | reload stale data when the window gets focus again           |
-| `onReconnect` | `true`                 | reload stale data when the browser is back online            |
-| `interval`    | `false`                | reload a shown list every so many ms while the page shows    |
-| `staleTime`   | the resource's, 30 000 | how long data counts as fresh, in ms                         |
-| `newRows`     | `NewRows.hold`         | what a background reload does with rows the list didn't show |
+| Option        | Default                | Meaning                                                                                      |
+| ------------- | ---------------------- | -------------------------------------------------------------------------------------------- |
+| `onFocus`     | `false`                | reload stale data when the window gets focus again                                           |
+| `onReconnect` | `true`                 | reload stale data when the browser is back online                                            |
+| `interval`    | `false`                | reload a shown list every so many ms while the page shows; a 429 waits for its `Retry-After` |
+| `staleTime`   | the resource's, 30 000 | how long data counts as fresh, in ms                                                         |
+| `newRows`     | `NewRows.hold`         | what a background reload does with rows the list didn't show                                 |
 
 With `NewRows.hold`, a background reload never moves the table under the person: shown rows update in place, rows that are gone leave, and new rows wait behind a "Show N new rows" button. A reload after a change made in this browser shows them at once. `NewRows.show` puts them in as read. See [Views and preferences](#10-views-and-preferences) for `holdNewRows` and the hooks.
+
+A poll the server rate limits (429, `ErrorReason.rateLimited`) keeps the rows on screen with no error, waits until the error's `retryAt` (its `Retry-After`), at least `interval`, and then polls at `interval` again. `refreshOptions(policy)` gives TanStack Query that interval as `politeInterval(policy.interval)`, and the hooks read through `politeRead`, which records the wait and resolves with the shown data. For a poll of your own: `politeRead(context, read, shown?)` in a `queryFn` and `politeInterval(ms)` as its `refetchInterval` (`@eskais/app-sdk/react`); `rateLimitedUntil(error)` and `pollDelay(interval, until)` are the parts without React.
 
 ### 8.3 Relations
 
@@ -4669,6 +4711,15 @@ type HeldPage<T> = {
  * stays while new rows are held, since they pushed it to the next page rather than deleting it.
  */
 declare function holdNewRows<T>(shown: Page<T>, fresh: Page<T>, idOf: (row: T) => string): HeldPage<T>
+
+/**
+ * When a rate-limited call may run again: its `retryAt` (from `Retry-After`), else `now` when the server didn't say.
+ * `undefined` for any other error.
+ */
+declare function rateLimitedUntil(error: unknown, now?: number): number | undefined
+
+/** The wait before a poll's next read: the interval, or longer while the server asked to wait until `until`. */
+declare function pollDelay(interval: number, until: number | undefined, now?: number): number
 ```
 
 <!-- /reference -->
@@ -5322,6 +5373,7 @@ const note = delivery.status === PollStatus.error ? delivery.errorText : undefin
 ```
 
 - The first wait is `interval` (1 s), each next one multiplied by `backoff` (1.5) up to `maxInterval` (30 s).
+- A rate-limited read (429) isn't a failure: it waits until the error's `retryAt`, at least the current wait, and reads again; `timeout` still applies.
 - Reads go through the `DataLayer`'s error policy, so a transient failure retries; a read that still fails ends in `PollStatus.error`.
 - While the tab is hidden it waits (`PollStatus.paused`), unless `whileHidden`.
 - `timeout` (in ms from the start, none by default) gives up after one last read with a `timeout` error coded `WorkErrorCode.pollTimedOut`, worded by the catalog's `work.pollTimedOut`.
@@ -5869,7 +5921,8 @@ type PollObserver<T> = {
 }
 
 /**
- * Resolves with the first read `isDone` accepts. A read that throws rejects with its error: wrap `read` in a
+ * Resolves with the first read `isDone` accepts. A rate-limited read (429) waits for its `Retry-After`, at least the
+ * current interval, and reads again; any other read that throws rejects with its error: wrap `read` in a
  * `defineErrors` policy's `run` to retry what's transient.
  */
 declare function pollUntil<T>(
@@ -6915,7 +6968,7 @@ function PendingOrders() {
 
 - `useResourceList(resource, { view, filter, enabled, refresh })` reads the page the view asks for (without one, its own state: page 1, 25 rows, the resource's `defaultSort`), with `rows`, `total` (`TotalKind.exact`, `estimate` or `none`), `state`, `setState`, `isLoading`, `isFetching`, `error` and `refetch`. Its reads are keyed by the session's scope, and it follows the [refresh policy](#82-refresh-policy): under `NewRows.hold` it reports `newRows` and `showNewRows()` puts them in, keeping the rows already shown in place.
 - `useResource(resource, id, { paths })` reads one record (`row`, `version`, `isLoading`, `error`, `refetch`). With `paths`, the related records come with it, one request per relation through the cache.
-- `useResourceCount(resource, filter, { refetchInterval })` reads a count, for tabs and badges.
+- `useResourceCount(resource, filter, { refetchInterval, refetchIntervalInBackground, enabled })` reads a count (`count`, `error`, `isFetching`, `refetch`), for tabs and badges, through the service's `count`, else one row of `list` and its `total`. Polled with `refetchInterval` it backs a "3 new tickets" notice: a 429 keeps the last count and the next poll waits for its `Retry-After`. A backend's own "new since" endpoint is the service's `count(filter, context)`; `NewRows.hold` is for a list that holds back rows it read.
 - `useResourceMutations(resource)` gives `create`, `update`, `remove` and `restore`. Each goes through the error policy: an expired session signs in again and the write runs once more, and a network error retries only a write the resource declares `idempotency` for. `update(id, patch, { version, base, optimistic })` sends the version and rejects with an `EditConflict` when the server's record is newer ([Edit conflicts](#84-edit-conflicts)); `optimistic: true` merges the patch into every cached copy at once and puts it back on failure. `remove(target, { version })` sends one too. After a write the resource and its dependents refresh, and the change counts as this browser's own, so held lists show it.
 - `writeRow(client, resource, row)` puts a record into the cache (`{ own: false }` leaves held lists holding); `invalidateResource(client, resource)` reloads a resource and the resources that show it through a relation; `refreshOptions(policy)` turns a resolved policy into TanStack Query options.
 
@@ -7044,11 +7097,12 @@ type ResourceListOptions<T, F, Id> = {
   refresh?: RefreshPolicy
 }
 
+/** A rate-limited poll (429) waits as long as the server's `Retry-After`, then polls at `interval` again. */
 declare function refreshOptions(policy: ResolvedRefresh): {
   staleTime: number
   refetchOnWindowFocus: boolean
   refetchOnReconnect: boolean
-  refetchInterval: number | false
+  refetchInterval: number | false | ((query: object) => number)
 }
 
 declare function useResourceList<T, Id, F>(
@@ -7132,15 +7186,28 @@ type ResourceMutations<T, Id, F> = {
 
 declare function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): ResourceMutations<T, Id, F>
 
+type ResourceCountOptions = {
+  /** Polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last count. */
+  refetchInterval?: number | undefined
+  /** Polls while the page is hidden too. Default false. */
+  refetchIntervalInBackground?: boolean | undefined
+  enabled?: boolean | undefined
+}
+
+/**
+ * How many records match `filter`: the service's `count`, else one row of `list` and its `total`. Polled with
+ * `refetchInterval`, it backs a "3 new tickets" notice: a rate-limited poll keeps the last count and waits as long as
+ * the server says before it asks again.
+ */
 declare function useResourceCount<T, Id, F>(
   resource: Resource<T, Id, F>,
   filter: Partial<F>,
-  options?: {
-    refetchInterval?: number | undefined
-  },
+  options?: ResourceCountOptions,
 ): {
   count: number | undefined
   error: ServiceError | undefined
+  isFetching: boolean
+  refetch(): void
 }
 ```
 
@@ -8020,3 +8087,26 @@ export function AdminScreen() {
 7. **Export in the browser up to a limit.** A browser export reads the current query's pages up to the resource's `exportLimit` (10 000 rows), with progress and cancel, and writes exactly the visible columns. Above that, `service.export` (or a job) runs it on the server, where `ResourceAction.export` can be permitted apart from `list`.
 8. **Errors classify by reason, never by message.** Every failure maps to an `ErrorReason`, the catalog words it, and writes never retry unless declared idempotent or keyed ([Errors and retries](#4-errors-and-retries)).
 9. **Every text comes from a catalog**, in ICU MessageFormat, with a strict variant that requires every key by type ([Languages and formatting](#7-languages-and-formatting)).
+
+## Unplaced reference
+
+<!-- reference /react polling -->
+
+```ts
+/**
+ * Runs a query's read; a rate-limited answer records when to read again for `politeInterval`, and, when `shown` has
+ * data, resolves with it, so a poll the server slowed down keeps what's on screen instead of showing an error.
+ */
+declare function politeRead<Value>(
+  context: ReadContext,
+  read: () => Promise<Value>,
+  shown?: () => Value | undefined,
+): Promise<Value>
+
+/** A `refetchInterval` that waits as long as a rate-limited read was told to (`Retry-After`), then resumes. */
+declare function politeInterval<Query extends object>(
+  interval: number | false,
+): number | false | ((query: Query) => number)
+```
+
+<!-- /reference -->

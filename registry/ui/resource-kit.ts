@@ -177,17 +177,31 @@ function toUrlRouter(router: RouterAdapter): UrlRouter {
   }
 }
 
+type ShownRange = {
+  from: number
+  to: number
+  total: { kind: string; value?: number }
+  page?: number
+  pageCount?: number
+}
+
+function rowRange(range: ShownRange) {
+  return {
+    from: range.from,
+    to: range.to,
+    total: range.total.kind === "none" ? undefined : range.total.value,
+    estimate: range.total.kind === "estimate",
+    page: range.page,
+    pageCount: range.pageCount,
+  }
+}
+
 function rangeLabel(labels: DataLabels) {
-  return (range: { from: number; to: number; total: { kind: string; value?: number } }, locale?: string) =>
-    labels.range(
-      {
-        from: range.from,
-        to: range.to,
-        total: range.total.kind === "none" ? undefined : range.total.value,
-        estimate: range.total.kind === "estimate",
-      },
-      locale,
-    )
+  return (range: ShownRange, locale?: string) => labels.range(rowRange(range), locale)
+}
+
+function pageOfLabel(labels: DataLabels) {
+  return (range: ShownRange, locale?: string) => labels.pageOf(rowRange(range), locale)
 }
 
 function chipLabels(labels: DataLabels, other: string) {
@@ -347,7 +361,7 @@ function viewPageController<T, Id, F>(
     statusText(result, counted) {
       if (!result) return undefined
       const state = view.getState()
-      const range = pageRange((state.page - 1) * state.size, result.items.length, totalOf(result, counted))
+      const range = pageRange((state.page - 1) * state.size, result.items.length, totalOf(result, counted), state.size)
       return range ? `${String(range.from)}–${String(range.to)}` : undefined
     },
     connect: () => () => {},
@@ -373,6 +387,7 @@ export {
   chipLabels,
   relationContext,
   filterSchemaOf,
+  pageOfLabel,
   rangeLabel,
   reasonOf,
   isScreen,

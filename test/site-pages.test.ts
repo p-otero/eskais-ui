@@ -80,7 +80,9 @@ const read = (file: string) => readFileSync(join(import.meta.dirname, "..", "reg
 
 describe("extractApi", () => {
   it("reads a component's own props, cva variants and defaults", () => {
-    const button = extractApi(read("button.tsx")).components.find((component) => component.name === "Button")
+    const button = extractApi(read("button.tsx"), read("button-variants.ts")).components.find(
+      (component) => component.name === "Button",
+    )
     const variant = button?.props.find((prop) => prop.name === "variant")
     expect(variant?.type).toContain('"destructive"')
     expect(variant?.defaultValue).toBe('"default"')

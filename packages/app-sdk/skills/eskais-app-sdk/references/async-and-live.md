@@ -179,7 +179,47 @@ export function PaymentStatus({ orderId }: { orderId: number }) {
 }
 ```
 
-The interval grows by `backoff` (1.5) up to 30 s. Polling pauses while the tab is hidden and gives up after `timeout` with the catalog's `work.pollTimedOut`.
+The interval grows by `backoff` (1.5) up to 30 s. Polling pauses while the tab is hidden and gives up after `timeout` with the catalog's `work.pollTimedOut`. A read the server rate limits (429) isn't a failure: the poll waits for its `Retry-After` (the error's `retryAt`), at least the interval, and reads again.
+
+## Polling and rate limits
+
+Every poll in App SDK backs off when the server answers 429 and resumes after its `Retry-After`:
+
+- `refresh: { interval }` on a resource or a list (`useResourceList`, `useResourceFeed`, `ResourceTable`): a rate-limited poll keeps the rows on screen with no error, waits until the error's `retryAt`, then polls at `interval` again.
+- `useResourceCount(resource, filter, { refetchInterval })`: the same for a count, which is how a "3 new tickets" notice polls. The last count stays through a 429.
+- `pollUntil` and `usePollUntil`: they wait and read again instead of rejecting.
+- `defineErrors().run` (every read and write): a retry waits at least the `Retry-After`; one further than 5 s isn't retried, so the poll asks later instead of holding the request.
+
+```tsx
+// admin/new-orders-notice.tsx
+"use client"
+
+import { useResourceCount } from "@eskais/app-sdk/react"
+
+import { Button } from "@/components/ui/button"
+
+import { orders } from "./resources"
+import { OrderStatus } from "./schemas"
+import { useText } from "./use-text"
+
+const pending = { status: [OrderStatus.pending] }
+
+export function NewOrdersNotice({ shown, onShow }: { shown: number; onShow: () => void }) {
+  const t = useText()
+  const waiting = useResourceCount(orders, pending, { refetchInterval: 5_000 })
+  const fresh = (waiting.count ?? shown) - shown
+  if (fresh <= 0) return null
+  return (
+    <div aria-live="polite">
+      <Button variant="secondary" onClick={onShow}>
+        {t("orders.newCount", { count: fresh })}
+      </Button>
+    </div>
+  )
+}
+```
+
+A backend with its own "new items" endpoint ("3 new tickets since you looked") gives the resource's service a `count(filter, context)` that calls it. `NewRows.hold` is for a list that holds back rows it already read; a count endpoint is `useResourceCount`. For a poll of your own on TanStack Query, `politeRead(context, read)` and `politeInterval(ms)` from `@eskais/app-sdk/react` do the same; `rateLimitedUntil(error)` and `pollDelay(interval, until)` from `@eskais/app-sdk` are the parts without React.
 
 ## A server lock: `useLease`
 
@@ -259,3 +299,34 @@ export function ResendCode({
 ```
 
 `useNow` is `undefined` on the server and while hydrating. `useCooldown` takes an epoch, a `Date`, an ISO string or an error's `retryAt` (from `Retry-After`).
+
+A countdown to a deadline, like an SLA, is `useNow` and `fmt.duration`: "1h 29m left", then overdue. Render nothing time-dependent until `now` is known, and say overdue in words beside the colour:
+
+```tsx
+// admin/sla.tsx
+"use client"
+
+import { DurationUnit, Granularity } from "@eskais/app-sdk"
+import { useFormat, useNow } from "@eskais/app-sdk/react"
+
+import { StatusPill } from "@/components/ui/status-pill"
+import { Tone } from "@/lib/tone"
+
+import { useText } from "./use-text"
+
+export function Sla({ dueAt }: { dueAt: number }) {
+  const t = useText()
+  const fmt = useFormat()
+  const now = useNow(Granularity.minute)
+  if (now === undefined) return <time dateTime={new Date(dueAt).toISOString()}>{fmt.dateTime(dueAt)}</time>
+  const left = dueAt - now
+  const span = fmt.duration(left, { smallestUnit: DurationUnit.minute })
+  return left < 0 ? (
+    <StatusPill tone={Tone.destructive}>{t("tickets.overdue", { span })}</StatusPill>
+  ) : (
+    <time dateTime={new Date(dueAt).toISOString()}>{t("tickets.left", { span })}</time>
+  )
+}
+```
+
+Without App SDK, the registry's `TimeLeft` (in `relative-time`) is the same component on its own clock.

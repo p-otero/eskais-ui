@@ -89,7 +89,15 @@ function capPageSizes(sizes: readonly number[], capabilities: SourceCapabilities
   return [...new Set(sizes.map((size) => capPageSize(size, capabilities)))].toSorted((a, b) => a - b)
 }
 
-type PageRange = { from: number; to: number; total: TotalInfo }
+type PageRange = {
+  from: number
+  to: number
+  total: TotalInfo
+  /** The page shown, 1-based. */
+  page?: number
+  /** How many pages there are, when the total is exact. */
+  pageCount?: number
+}
 
 type PageStatusLabels = {
   /**
@@ -97,6 +105,8 @@ type PageStatusLabels = {
    * page's language in the components, from `useLocale`).
    */
   range: (range: PageRange, locale?: string) => string
+  /** "Page 2 of 16", or "Page 2" without an exact total: the footer's status with `footer="page"`. */
+  pageOf: (range: PageRange, locale?: string) => string
   empty: string
   loading: string
 }
@@ -121,14 +131,24 @@ const pageStatusLabels: PageStatusLabels = {
     if (total.kind === "estimate") return `${shown} of about ${formatCount(total.value, locale)}`
     return shown
   },
+  pageOf: ({ page = 1, pageCount }, locale) => {
+    const current = `Page ${formatCount(page, locale)}`
+    return pageCount === undefined ? current : `${current} of ${formatCount(pageCount, locale)}`
+  },
   empty: "No results",
   loading: "Loading…",
 }
 
-/** The first and last row shown, 1-based, for the live region. `offset` is how many rows come before the page. */
-function pageRange(offset: number, count: number, total: TotalInfo): PageRange | undefined {
+/**
+ * The first and last row shown, 1-based, and the page, for the live region. `offset` is how many rows come before the
+ * page; `size` the page size, which the page number and count need (without it the range is page 1 of 1).
+ */
+function pageRange(offset: number, count: number, total: TotalInfo, size = offset + count): PageRange | undefined {
   if (count === 0) return undefined
-  return { from: offset + 1, to: offset + count, total }
+  const perPage = Math.max(1, size)
+  const page = Math.floor(offset / perPage) + 1
+  const pageCount = total.kind === "exact" ? Math.max(page, pageCountOf(total.value, perPage)) : undefined
+  return { from: offset + 1, to: offset + count, total, page, ...(pageCount === undefined ? {} : { pageCount }) }
 }
 
 type ParamValue = string | number | boolean | null | undefined

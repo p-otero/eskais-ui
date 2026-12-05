@@ -27,6 +27,7 @@
   "confirm": "Confirmar",
   "ok": "Aceptar",
   "range": "{shape, select, partial {Mostrando {from}–{to}} estimate {Mostrando {from}–{to} de unos {total}} other {Mostrando {from}–{to} de {total}}}",
+  "pageOf": "{shape, select, partial {Página {page}} other {Página {page} de {pageCount}}}",
   "loading": "Cargando…",
   "search": "Buscar {other}",
   "filters": "Filtros de {other}",

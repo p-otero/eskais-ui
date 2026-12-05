@@ -22,7 +22,12 @@ type PollOptions<State> = {
 
 type PollRequest = { intervalMs: number; inBackground: boolean }
 
-type Poll = { requests: Set<PollRequest>; timer: ReturnType<typeof setTimeout> | undefined }
+type Poll = {
+  requests: Set<PollRequest>
+  timer: ReturnType<typeof setTimeout> | undefined
+  /** When the server, rate limiting the last poll, said to ask again. */
+  retryAt: number | undefined
+}
 
 type Poller = { polls: Map<string, Poll>; stop: () => void }
 
@@ -37,6 +42,37 @@ function intervalOf<State>(
   if (!enabled || refetchInterval === undefined || refetchInterval === false) return false
   const intervalMs = typeof refetchInterval === "function" ? refetchInterval(state) : refetchInterval
   return typeof intervalMs === "number" && Number.isFinite(intervalMs) && intervalMs > 0 ? intervalMs : false
+}
+
+function fieldOf(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined
+}
+
+function retryAfterAt(value: unknown, now: number) {
+  if (typeof value === "number" && Number.isFinite(value)) return now + value * 1000
+  if (typeof value !== "string" || value.trim() === "") return undefined
+  const seconds = Number(value)
+  if (Number.isFinite(seconds)) return now + seconds * 1000
+  const date = Date.parse(value)
+  return Number.isNaN(date) ? undefined : date
+}
+
+/**
+ * When a rate-limited error (a 429, or App SDK's `rate-limited`) says to ask again: its `retryAt` (App SDK's
+ * `ServiceError`, or a `ServiceFailure`'s `error`), its `headers`' `Retry-After`, or a `retryAfter` in seconds; `now`
+ * when it doesn't say. `undefined` for any other error.
+ */
+function rateLimitedUntil(error: unknown, now = Date.now()): number | undefined {
+  const inner = fieldOf(error, "error")
+  const status = fieldOf(error, "status") ?? fieldOf(inner, "status")
+  const reason = fieldOf(error, "reason") ?? fieldOf(inner, "reason")
+  if (status !== 429 && reason !== "rate-limited") return undefined
+  const retryAt = fieldOf(error, "retryAt") ?? fieldOf(inner, "retryAt")
+  if (typeof retryAt === "number" && Number.isFinite(retryAt)) return Math.max(now, retryAt)
+  const headers = fieldOf(error, "headers")
+  const header = headers instanceof Headers ? headers.get("Retry-After") : undefined
+  const said = retryAfterAt(header ?? fieldOf(error, "retryAfter"), now)
+  return Math.max(now, said ?? now)
 }
 
 function shortestInterval(poll: Poll) {
@@ -56,12 +92,28 @@ function schedule(client: QueryClient, queryHash: string, poll: Poll) {
   const intervalMs = shortestInterval(poll)
   if (query === undefined || intervalMs === undefined || query.state.fetchStatus !== "idle") return
   const settledAt = Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt)
-  const delayMs = Math.max(0, settledAt + intervalMs - Date.now())
+  const dueAt = Math.max(settledAt + intervalMs, poll.retryAt ?? 0)
+  const delayMs = Math.max(0, dueAt - Date.now())
   poll.timer = setTimeout(() => {
     poll.timer = undefined
     if (query.state.fetchStatus !== "idle" || client.getQueryCache().get(queryHash) !== query) return
-    query.fetch(undefined, { meta: pollFetch }).catch(() => undefined)
+    query.fetch(undefined, { meta: pollFetch }).then(
+      () => {
+        poll.retryAt = undefined
+      },
+      (error: unknown) => keepRowsWhenRateLimited(query, poll, error),
+    )
   }, delayMs)
+}
+
+// Spec: a poll the server slowed down (429) is no failure to show: the rows stay as a success, and the next poll waits
+// for its `Retry-After`.
+function keepRowsWhenRateLimited(query: Query, poll: Poll, error: unknown) {
+  const until = rateLimitedUntil(error)
+  if (until === undefined) return
+  poll.retryAt = until
+  if (query.state.data === undefined) return
+  query.setState({ status: "success", error: null, fetchFailureCount: 0, fetchFailureReason: null })
 }
 
 function startPoller(client: QueryClient): Poller {
@@ -96,7 +148,7 @@ function pollerOf(client: QueryClient) {
 function pollOf(poller: Poller, queryHash: string) {
   const existing = poller.polls.get(queryHash)
   if (existing !== undefined) return existing
-  const poll: Poll = { requests: new Set(), timer: undefined }
+  const poll: Poll = { requests: new Set(), timer: undefined, retryAt: undefined }
   poller.polls.set(queryHash, poll)
   return poll
 }
@@ -131,5 +183,5 @@ function isPollFetch(client: QueryClient, queryKey: readonly unknown[]) {
   return client.getQueryCache().find({ queryKey, exact: true })?.state.fetchMeta === pollFetch
 }
 
-export { intervalOf, isPollFetch, requestPoll }
+export { intervalOf, isPollFetch, rateLimitedUntil, requestPoll }
 export type { PollOptions, PollRequest, RefetchInterval }

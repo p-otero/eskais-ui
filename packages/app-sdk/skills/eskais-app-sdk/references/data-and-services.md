@@ -435,13 +435,13 @@ export function ShipSwitch({ order }: { order: Order }) {
 }
 ```
 
-| Hook                                                   | Gives                                                                                    |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `useResourceList(resource, { view, filter, refresh })` | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows` |
-| `useResource(resource, id, { paths })`                 | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it       |
-| `useResourceCount(resource, filter)`                   | a count, for tabs and badges                                                             |
-| `useResourceFeed(resource, { filter, sort, size })`    | an endless list: `rows`, `hasMore`, `loadMore()`                                         |
-| `useResourceMutations(resource)`                       | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`              |
-| `useView(resource, view?, options)`                    | `{ view, snapshot }`, attached to the router                                             |
+| Hook                                                      | Gives                                                                                    |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `useResourceList(resource, { view, filter, refresh })`    | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows` |
+| `useResource(resource, id, { paths })`                    | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it       |
+| `useResourceCount(resource, filter, { refetchInterval })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count       |
+| `useResourceFeed(resource, { filter, sort, size })`       | an endless list: `rows`, `hasMore`, `loadMore()`                                         |
+| `useResourceMutations(resource)`                          | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`              |
+| `useView(resource, view?, options)`                       | `{ view, snapshot }`, attached to the router                                             |
 
 Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.

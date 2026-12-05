@@ -145,6 +145,12 @@ try {
   const tabCalls = await backendCalls()
   check("the tab's page reads its records in one list", tabCalls["orders.list"] === 1, JSON.stringify(tabCalls))
   check("Spanish is the default language", (await html.getAttribute("html", "lang")) === "es")
+  const signedOut = await html.goto(`${origin}/signed-out`)
+  check(
+    "a server component renders ButtonLink, which calls the Button's variants on the server",
+    signedOut?.status() === 200 && (await html.getByRole("link", { name: "Volver a entrar" }).count()) === 1,
+    String(signedOut?.status()),
+  )
   await plain.close()
 
   const english = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } })
