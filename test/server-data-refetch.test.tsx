@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "vitest"
 
 import { createDataClient, DataProvider, type DataClientOptions } from "@/components/ui/server-data"
 import { useServerInfinite, useServerPage, type ReadOptions } from "@/components/ui/use-server-data"
-import { defineResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
+import { defineServerResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
 import type { PageRequest, PageSource } from "@/lib/page-source"
 
 type Row = { id: string; name: string }
@@ -210,7 +210,7 @@ describe("reconnect", () => {
 describe("resources", () => {
   test("a resource's definition sets them for every screen; the call's option wins", async () => {
     const fetched: string[] = []
-    const detail = defineResource({
+    const detail = defineServerResource({
       key: (id: string) => ["rows", "detail", id],
       fetch: async (id: string) => {
         fetched.push(id)

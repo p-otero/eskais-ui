@@ -7,7 +7,7 @@ type RefetchTrigger = boolean | "always"
  * When a query reloads on its own, per hook; otherwise the client's (`createDataClient`: no reload on focus, reload a
  * stale query on mount, and on reconnect unless `networkMode` is `"always"`). TanStack reloads a query when any hook that reads it asks to, so a resource
  * that must never reload this way (one whose reads overwrite per-item ETags kept for later writes) says so in
- * `defineResource`, for every screen.
+ * `defineServerResource`, for every screen.
  */
 type RefetchOptions = {
   refetchOnWindowFocus?: RefetchTrigger

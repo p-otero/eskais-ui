@@ -17,6 +17,7 @@ import {
   thirdPartyTab,
 } from "./app-sdk-samples"
 import { AppSdkAreas } from "./app-sdk/areas"
+import { WhichDataLayer } from "./which-data-layer"
 import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
 
 export default function AppSdk() {
@@ -39,6 +40,8 @@ export default function AppSdk() {
         <A to="/docs/components/shell">Shell</A>. Eskais UI never imports App SDK.
       </P>
       <Pre code={install} language="bash" />
+
+      <WhichDataLayer />
 
       <AppSdkAreas />
 

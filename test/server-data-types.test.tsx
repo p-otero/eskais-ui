@@ -17,7 +17,14 @@ import {
   type SourceHold,
   type SourcePatch,
 } from "@/components/ui/use-server-data"
-import { defineResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
+import {
+  defineResource,
+  defineServerResource,
+  useServerQuery,
+  useServerResource,
+  type Resource,
+  type ServerResource,
+} from "@/components/ui/use-server-query"
 import { arraySource } from "@/lib/array-source"
 import type { HttpError } from "@/lib/page-source"
 
@@ -63,12 +70,17 @@ describe("server data types", () => {
     expect(result.current.plain.status).toBe("pending")
   })
 
+  test("defineResource stays as the deprecated name of defineServerResource", () => {
+    expect(defineResource).toBe(defineServerResource)
+    expectTypeOf<Resource<string, Task>>().toEqualTypeOf<ServerResource<string, Task>>()
+  })
+
   test("select types data as the selection; seeds are checked against the seeded resource", () => {
-    const summary = defineResource({
+    const summary = defineServerResource({
       key: (id: string) => ["tasks", "summary", id],
       fetch: async (id: string) => ({ id, title: "A" }),
     })
-    const detail = defineResource({
+    const detail = defineServerResource({
       key: (id: string) => ["tasks", "detail", id],
       fetch: fetchTask,
       seeds: (task: Task) => [summary.seed(task.id, { id: task.id, title: task.title })],

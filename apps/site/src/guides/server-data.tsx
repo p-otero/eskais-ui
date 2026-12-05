@@ -8,6 +8,7 @@ import { NetworkMode, PatchAndRefetch } from "./server-data/patch-refetch"
 import { Polling } from "./server-data/polling"
 import { retryCode, serialCode } from "./server-data/snippets"
 import { formats, navigation, styles } from "./server-data/tables"
+import { WhichDataLayer } from "./which-data-layer"
 
 const LatencyDemo = lazy(() => import("../examples/server-data-table"))
 const BackendSwitcher = lazy(() => import("./server-data/backend-switcher"))
@@ -92,17 +93,17 @@ const archive = useSourceMutation({ source: tasks, mutationFn: api.archive, sett
 const reload = useInvalidateSource(tasks, { throwOnError: true })
 reload().catch(() => toast.error("Couldn't reload tasks"))`
 
-const sharedCode = `import { defineResource, useServerResource } from "@/components/ui/use-server-query"
+const sharedCode = `import { defineServerResource, useServerResource } from "@/components/ui/use-server-query"
 
 // Declared once, read by every screen: same key, fetch and options, one request.
-export const taskSummary = defineResource({
+export const taskSummary = defineServerResource({
   key: (id: string) => [...tasks.key, "summary", id],
   fetch: (id: string, { signal }) => api.taskSummary(id, { signal }),
   staleTime: 60_000,
 })
 
 // The full task carries the summary: its answer seeds it, mounted or not.
-export const taskDetail = defineResource({
+export const taskDetail = defineServerResource({
   key: (id: string) => [...tasks.key, "detail", id],
   fetch: (id: string, { signal }) => api.task(id, { signal }),
   seeds: (task) => [taskSummary.seed(task.id, { id: task.id, title: task.title, status: task.status })],
@@ -146,6 +147,8 @@ export default function ServerData() {
         title="Server data"
         description="Tables, lists and comboboxes over any backend: one contract for paging, one schema for filters, adapters and serializers for each wire format."
       />
+
+      <WhichDataLayer />
 
       <H2 id="layers">Four layers, no backend assumed</H2>
       <Ul>
@@ -311,8 +314,8 @@ export default function ServerData() {
 
       <H2 id="shared-resources">Shared and seeded resources</H2>
       <P>
-        When two screens read the same resource, declare it once with <Code>defineResource</Code> (its <Code>key</Code>,{" "}
-        <Code>fetch</Code>, <Code>staleTime</Code> and <Code>seeds</Code>) and read it with{" "}
+        When two screens read the same resource, declare it once with <Code>defineServerResource</Code> (its{" "}
+        <Code>key</Code>, <Code>fetch</Code>, <Code>staleTime</Code> and <Code>seeds</Code>) and read it with{" "}
         <Code>useServerResource(resource, params, options)</Code>. When one answer contains another resource,{" "}
         <Code>seeds</Code> writes it: after the fetch resolves, unless it was aborted, whether or not that resource is
         mounted, and never over data written after the fetch started. <Code>select</Code> picks what <Code>data</Code>{" "}

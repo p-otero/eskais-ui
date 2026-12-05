@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from "vitest"
 
 import { createDataClient, DataProvider } from "@/components/ui/server-data"
 import { pageKey, useServerPage, useSourceMutation } from "@/components/ui/use-server-data"
-import { defineResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
+import { defineServerResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
 import { HttpError, type PageRequest, type PageResult, type PageSource } from "@/lib/page-source"
 
 type Row = { id: string; name: string }
@@ -153,12 +153,12 @@ type TaskSummary = { id: string; title: string }
 function taskResources() {
   const full = fakeFetch<Task>()
   const summaryFetch = vi.fn(async (id: string): Promise<TaskSummary> => ({ id, title: "fetched" }))
-  const summary = defineResource({
+  const summary = defineServerResource({
     key: (id: string) => ["tasks", "summary", id],
     fetch: (id: string) => summaryFetch(id),
     staleTime: Infinity,
   })
-  const detail = defineResource({
+  const detail = defineServerResource({
     key: (id: string) => ["tasks", "detail", id],
     fetch: (_id: string, context: { signal: AbortSignal }) => full.fetch(context),
     seeds: (task: Task) => [summary.seed(task.id, { id: task.id, title: task.title })],

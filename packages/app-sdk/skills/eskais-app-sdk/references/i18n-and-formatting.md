@@ -37,6 +37,12 @@ export const enMessages = {
       actions: { markPaid: "Mark paid", cancel: "Cancel order" },
     },
     countries: { one: "Country", other: "Countries" },
+    projects: {
+      one: "Project",
+      other: "Projects",
+      fields: { name: "Name", status: "Status", updatedAt: "Updated" },
+      values: { status: { active: "Active", paused: "Paused", done: "Done" } },
+    },
   },
   nav: {
     operations: "Operations",

@@ -35,7 +35,7 @@ async function saveAll(list: Step[]) {
 }`
 
 export const refetchCode = `import { createDataClient } from "@/components/ui/server-data"
-import { defineResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
+import { defineServerResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
 
 // App-wide: reload stale queries on focus too (createDataClient's default is false).
 const client = createDataClient({ refetchOnWindowFocus: true })
@@ -45,7 +45,7 @@ useServerQuery([...tasks.key, "activity"], api.activity, { refetchOnWindowFocus:
 
 // A list whose reads overwrite each row's ETag, which a later save sends as If-Match: never reload it behind an edit.
 // Set it on the definition, so every screen that reads it agrees: one reader that reloads reloads it for all.
-export const editableTasks = defineResource({
+export const editableTasks = defineServerResource({
   key: (projectId: string) => [...tasks.key, "editable", projectId],
   fetch: (projectId: string, { signal }) => api.editableTasks(projectId, { signal }),
   refetchOnWindowFocus: false,

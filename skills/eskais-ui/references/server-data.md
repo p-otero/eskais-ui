@@ -1,6 +1,14 @@
 # Server data
 
-Tables, lists and comboboxes over any backend. Four layers, each its own registry item:
+Tables, lists and comboboxes over any backend, with no app around them.
+
+**In an app, use App SDK first.** Screens over data (an admin or back office, CRUD, lists with filters against an API, records and forms, permissions, sign-in against a backend) go to the `eskais-app-sdk` skill, even when the first step is small. App SDK sits on these layers: `ResourceTable` is a `ServerDataTable`, `ResourceList` a `ServerList`, `ResourceCombobox` a `ServerCombobox`, on the same query cache, and `fromPageSource` turns a source from here into its service. This page is for the lone case: one table, list or combobox over a custom source in a page that has no resources.
+
+- Decide the data layer in the first step that touches data; later steps build on it.
+- Don't mix the two for the same records: a `useServerQuery` beside a resource skips its session scope, permissions, error policy and refreshes.
+- Two names differ. Here, `defineServerResource({ key, fetch })` declares one cached query (`defineResource` is its deprecated name). App SDK's `defineResource<T>()({ key, schema, service })` declares a kind of record.
+
+Four layers, each its own registry item:
 
 | Layer                 | Item                                                                                                                   | What it is                                                                                         |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -119,13 +127,13 @@ const detail = useServerQuery([...tasks.key, "detail", id], ({ signal }) => api.
 })
 
 // A resource two screens read: declare it once, so both share key, fetch and options.
-// import { defineResource, useServerResource } from "@/components/ui/use-server-query"
-const taskSummary = defineResource({
+// import { defineServerResource, useServerResource } from "@/components/ui/use-server-query"
+const taskSummary = defineServerResource({
   key: (id: string) => [...tasks.key, "summary", id],
   fetch: (id: string, { signal }) => api.taskSummary(id, { signal }),
   staleTime: 60_000,
 })
-const taskDetail = defineResource({
+const taskDetail = defineServerResource({
   key: (id: string) => [...tasks.key, "detail", id],
   fetch: (id: string, { signal }) => api.task(id, { signal }),
   seeds: (task) => [taskSummary.seed(task.id, summaryOf(task))], // `seed` checks the data's type
@@ -193,15 +201,15 @@ holdSource<Task, Task>(client, tasks) // outside React
 
 ## Reload on focus, reconnect and mount
 
-`refetchOnWindowFocus`, `refetchOnReconnect`, `refetchOnMount`: `true` reloads a stale query on the event, `"always"` a fresh one too, `false` never. Defaults on `createDataClient` (no reload on focus; reload a stale query on mount, and on reconnect unless `networkMode: "always"`, as TanStack); per hook on `useServerQuery`, `defineResource`, `useServerResource` (the call wins over the definition), `useServerPage`, `useServerInfinite` and `useServerTotal` (a page's total follows the page).
+`refetchOnWindowFocus`, `refetchOnReconnect`, `refetchOnMount`: `true` reloads a stale query on the event, `"always"` a fresh one too, `false` never. Defaults on `createDataClient` (no reload on focus; reload a stale query on mount, and on reconnect unless `networkMode: "always"`, as TanStack); per hook on `useServerQuery`, `defineServerResource`, `useServerResource` (the call wins over the definition), `useServerPage`, `useServerInfinite` and `useServerTotal` (a page's total follows the page).
 
 ```ts
 createDataClient({ refetchOnWindowFocus: true })
 useServerQuery(key, fetch, { refetchOnWindowFocus: "always" })
-const editable = defineResource({ key, fetch, refetchOnWindowFocus: false, refetchOnReconnect: false })
+const editable = defineServerResource({ key, fetch, refetchOnWindowFocus: false, refetchOnReconnect: false })
 ```
 
-Never reload a resource whose reads overwrite per-item ETags (or versions) a later write sends back: a read on focus or reconnect during an edit swaps in an ETag for a version the person never saw, and the save that should conflict overwrites it. Turn both off on its `defineResource` (TanStack reloads a query when any reader asks to, so set it where every screen gets it) and write saves back with `settle` or `patch`.
+Never reload a resource whose reads overwrite per-item ETags (or versions) a later write sends back: a read on focus or reconnect during an edit swaps in an ETag for a version the person never saw, and the save that should conflict overwrites it. Turn both off on its `defineServerResource` (TanStack reloads a query when any reader asks to, so set it where every screen gets it) and write saves back with `settle` or `patch`.
 
 ## Polling
 
