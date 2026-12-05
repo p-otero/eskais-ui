@@ -4,7 +4,7 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
-## Unreleased
+## 0.2.27 (2026-12-06)
 
 ### Added
 
@@ -56,6 +56,14 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `form-dialog`: `onOpenChangeComplete` gives each change its own reason; an opening that finished after a quick close took the close's reason, and the close then reported `imperative`.
 
 - `button`: `ButtonLink` works in a Next.js server component. `buttonVariants` moved to `button-variants.ts`, a module without `"use client"`, which `button.tsx` re-exports; a server component that needs the classes imports it from there.
+
+### Removed files
+
+shadcn never deletes files, so adding these items again leaves the files below behind: the items no longer install them, or their dependencies. Paths are under the default aliases (`components/ui`, `lib`, `hooks`).
+
+`resource-form`:
+
+- `components/ui/resource-rows-field.tsx`: no item ships it any more; delete it.
 
 ## 0.2.26 (2026-12-04)
 
