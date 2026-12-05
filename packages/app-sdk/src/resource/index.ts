@@ -47,6 +47,7 @@ export {
   type ResolvedRelation,
   type Resource,
   type ResourceAudit,
+  type ResourceInputs,
   type ResourceLabel,
   type ResourceMatch,
   type ResourceOptions,

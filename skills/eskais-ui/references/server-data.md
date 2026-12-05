@@ -1,6 +1,14 @@
 # Server data
 
-Tables, lists and comboboxes over any backend. Four layers, each its own registry item:
+Tables, lists and comboboxes over any backend, with no app around them.
+
+**In an app, use App SDK first.** Screens over data (an admin or back office, CRUD, lists with filters against an API, records and forms, permissions, sign-in against a backend) go to the `eskais-app-sdk` skill, even when the first step is small. App SDK sits on these layers: `ResourceTable` is a `ServerDataTable`, `ResourceList` a `ServerList`, `ResourceCombobox` a `ServerCombobox`, on the same query cache, and `fromPageSource` turns a source from here into its service. This page is for the lone case: one table, list or combobox over a custom source in a page that has no resources.
+
+- Decide the data layer in the first step that touches data; later steps build on it.
+- Don't mix the two for the same records: a `useServerQuery` beside a resource skips its session scope, permissions, error policy and refreshes.
+- Two names differ. Here, `defineServerResource({ key, fetch })` declares one cached query (`defineResource` is its deprecated name). App SDK's `defineResource<T>()({ key, schema, service })` declares a kind of record.
+
+Four layers, each its own registry item:
 
 | Layer                 | Item                                                                                                                   | What it is                                                                                         |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -119,13 +127,13 @@ const detail = useServerQuery([...tasks.key, "detail", id], ({ signal }) => api.
 })
 
 // A resource two screens read: declare it once, so both share key, fetch and options.
-// import { defineResource, useServerResource } from "@/components/ui/use-server-query"
-const taskSummary = defineResource({
+// import { defineServerResource, useServerResource } from "@/components/ui/use-server-query"
+const taskSummary = defineServerResource({
   key: (id: string) => [...tasks.key, "summary", id],
   fetch: (id: string, { signal }) => api.taskSummary(id, { signal }),
   staleTime: 60_000,
 })
-const taskDetail = defineResource({
+const taskDetail = defineServerResource({
   key: (id: string) => [...tasks.key, "detail", id],
   fetch: (id: string, { signal }) => api.task(id, { signal }),
   seeds: (task) => [taskSummary.seed(task.id, summaryOf(task))], // `seed` checks the data's type
@@ -193,15 +201,15 @@ holdSource<Task, Task>(client, tasks) // outside React
 
 ## Reload on focus, reconnect and mount
 
-`refetchOnWindowFocus`, `refetchOnReconnect`, `refetchOnMount`: `true` reloads a stale query on the event, `"always"` a fresh one too, `false` never. Defaults on `createDataClient` (no reload on focus; reload a stale query on mount, and on reconnect unless `networkMode: "always"`, as TanStack); per hook on `useServerQuery`, `defineResource`, `useServerResource` (the call wins over the definition), `useServerPage`, `useServerInfinite` and `useServerTotal` (a page's total follows the page).
+`refetchOnWindowFocus`, `refetchOnReconnect`, `refetchOnMount`: `true` reloads a stale query on the event, `"always"` a fresh one too, `false` never. Defaults on `createDataClient` (no reload on focus; reload a stale query on mount, and on reconnect unless `networkMode: "always"`, as TanStack); per hook on `useServerQuery`, `defineServerResource`, `useServerResource` (the call wins over the definition), `useServerPage`, `useServerInfinite` and `useServerTotal` (a page's total follows the page).
 
 ```ts
 createDataClient({ refetchOnWindowFocus: true })
 useServerQuery(key, fetch, { refetchOnWindowFocus: "always" })
-const editable = defineResource({ key, fetch, refetchOnWindowFocus: false, refetchOnReconnect: false })
+const editable = defineServerResource({ key, fetch, refetchOnWindowFocus: false, refetchOnReconnect: false })
 ```
 
-Never reload a resource whose reads overwrite per-item ETags (or versions) a later write sends back: a read on focus or reconnect during an edit swaps in an ETag for a version the person never saw, and the save that should conflict overwrites it. Turn both off on its `defineResource` (TanStack reloads a query when any reader asks to, so set it where every screen gets it) and write saves back with `settle` or `patch`.
+Never reload a resource whose reads overwrite per-item ETags (or versions) a later write sends back: a read on focus or reconnect during an edit swaps in an ETag for a version the person never saw, and the save that should conflict overwrites it. Turn both off on its `defineServerResource` (TanStack reloads a query when any reader asks to, so set it where every screen gets it) and write saves back with `settle` or `patch`.
 
 ## Polling
 
@@ -219,6 +227,7 @@ const login = useServerQuery([...auth.key, "login", attempt], ({ signal }) => ap
 - The next poll counts from when the last read settled, so requests never stack; any other read of the query (a mutation's refresh, a patch, `retry`) pushes it back, and a hold pauses it like any read.
 - It stops while the document is hidden (TanStack's `focusManager`, `visibilitychange`) and, visible again, reloads at once when an interval went by. `refetchIntervalInBackground: true` keeps it going.
 - A poll is a background refresh: data stays, `fetching` and `polling` are true, `status` stays `success`. A failed poll follows the retry rules and keeps the last data beside the error; a function can stop on `state.status === "error"`.
+- A poll the server rate limits (a 429, or App SDK's `rate-limited`) isn't an error: the data stays as a `success`, and the next poll waits for the `Retry-After` the error carries (App SDK's `retryAt`, a `headers` object with `Retry-After`, or `retryAfter` in seconds), then polls at the interval again. Throw an error with `status: 429` and `headers` from your fetch so it can read the wait; `rateLimitedUntil(error)` from `server-data-poll` reads it for your own UI.
 - Hooks that read the same key share one timer at the shortest interval any of them asks for; it stops when the last unmounts or changes key, and a new key starts its own.
 - The table and list don't mark rows busy or say "Loading…" for a poll. With your own status, leave polls out: `fetching={page.fetching && !page.polling}`.
 - A page or infinite list polls its separate total (`fetchTotal`) at the same interval; an infinite list reloads every loaded page.
@@ -272,10 +281,14 @@ Or wait with `findBy…`/`waitFor`. Back the screen with `arraySource(fixtures, 
 
 Counts, page sizes and the chips' numbers and dates follow the page's `<html lang>` (`useLocale` from `locale`); pass `locale` to `ServerDataTable`, `ServerList`, `FilterChips`, `FilterPanel`, `FilterField` or `ServerCombobox` to override it. A date-only value (`2026-01-31`) is shown as the day it names, whatever the viewer's time zone. Your own `labels.range(range, locale)` receives the locale.
 
+## Footer
+
+The footer's status says the rows shown, "Showing 1–20 of 21" (`labels.range`). `footer={ServerDataTableFooter.page}` on `ServerDataTable` (and on App SDK's `ResourceTable`) says the page instead, "Page 1 of 2" (`labels.pageOf`), or "Page 3" without an exact total. Both get `{ from, to, total, page, pageCount }` and the locale, so `labels={{ pageOf: ({ page = 1, pageCount }) => `Página ${page} de ${pageCount}` }}` translates it; `ResourceTable` takes the words from the data layer's language. Loading more always shows the range. A one-page table shows no pagination controls.
+
 ## Guarantees to keep
 
 - Never empty while loading or after an error; the previous page's rows stay (`aria-busy`) while the next loads.
-- A polite status says "Showing 21–40 of 312" after each load and "Loading…" only past 400 ms, never for a poll.
+- A polite status says "Showing 21–40 of 312" (or "Page 2 of 16" with `footer={ServerDataTableFooter.page}`) after each load and "Loading…" only past 400 ms, never for a poll.
 - Focus stays on the control pressed (pagination, Load more); row navigation restarts at the first row without moving focus.
 - Agents: `sortBy`/`setPage` on the table, `filter(field, value)`/`clearFilters()` on the "{label} filters" group, `select(id)` on a list, Load more by name.
 

@@ -167,6 +167,7 @@ export function resourceWords<T, Id, F, Key extends string>({
         ...(field.create === undefined ? {} : { create: field.create }),
         ...(fieldOptions ? { options: fieldOptions } : {}),
         ...(field.render ? { render: field.render } : {}),
+        ...(field.total ? { total: field.total } : {}),
         ...(property?.minimum === undefined ? {} : { min: property.minimum }),
         ...(property?.maximum === undefined ? {} : { max: property.maximum }),
         ...(property?.type === undefined ? {} : { valueType: property.type }),

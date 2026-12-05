@@ -7,4 +7,5 @@ import { getSession } from "../../../../admin/session"
 export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(countries, {
   service: backend.countries,
   session: getSession,
+  requireSignIn: true,
 })

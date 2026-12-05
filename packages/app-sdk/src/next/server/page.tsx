@@ -2,6 +2,7 @@ import { dehydrate, QueryClient } from "@tanstack/react-query"
 import { notFound, redirect } from "next/navigation"
 import { cache, type ReactNode } from "react"
 
+import { signInHref } from "../../backend/next-path.ts"
 import { ResourceScreen } from "../../core/constants.ts"
 import { isFunction, isString } from "../../core/guards.ts"
 import { dataLabelsEn, type DataLabels } from "../../core/data-labels.ts"
@@ -14,6 +15,7 @@ import type { ViewOptions } from "../../view/view.ts"
 import { isSegments, navScreen, pathOfParams, resourceScreen, type NextScreen, type RouteParams } from "../screen.ts"
 import { ScreenHydration } from "../screen-hydration.tsx"
 import { prefetchScreen, type AnyService } from "./prefetch.ts"
+import { isSignedIn } from "./session-guard.ts"
 
 export type SearchParams = Record<string, string | readonly string[] | undefined>
 
@@ -28,6 +30,8 @@ export type NextPageOptions = {
   render: (screen: NextScreen) => ReactNode
   /** Services get it in their `CallContext`. */
   session?: () => Session | undefined | Promise<Session | undefined>
+  /** A request without a signed-in `session` redirects here, with `next` set to the page asked for. */
+  signIn?: string
   /** By resource key; the resources' own otherwise. */
   services?: Readonly<Record<string, AnyService>>
   /** Must match the client screen's. */
@@ -89,6 +93,8 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
     if (screen && "home" in screen && screen.home !== undefined) redirect(`${base}${screen.home}`)
     if (!screen || "home" in screen) notFound()
     const session = await options.session?.()
+    if (options.signIn !== undefined && !isSignedIn(session))
+      redirect(signInHref(options.signIn, `${base}${screen.pathname}${searchOf(await props.searchParams)}`))
     const client = clientOf()
     // Security: a screen the session may not open renders without its data; the browser's route guard says why.
     if (screen.resource.check(screenUse(screen.screen), undefined, session) !== true)

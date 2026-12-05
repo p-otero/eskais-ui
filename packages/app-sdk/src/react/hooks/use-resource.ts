@@ -18,7 +18,7 @@ import { ServiceFailure, serviceError, toServiceError, type ServiceError } from 
 import { isRecord } from "../../core/guards.ts"
 import type { Errors } from "../../errors/define-errors.ts"
 import { dependentsOf, refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
-import type { ResolvedRefresh } from "../../resource/resource-types.ts"
+import type { ResolvedRefresh, ResourceInputs } from "../../resource/resource-types.ts"
 import { includeOf, resolveRelations } from "../../resource/relations.ts"
 import { warnInDevelopment } from "../../navigation/shortcuts.ts"
 import { sessionScope, type SessionScope } from "../../session/scope.ts"
@@ -27,6 +27,7 @@ import { useDataLayer } from "../data-layer.tsx"
 import { resourceCountKey, resourceDetailKey, resourceDetailWithKey, resourcePageKey } from "../keys.ts"
 import { heldRead, markOwnChange } from "../new-rows.ts"
 import { changeCachedRows, restoreCache } from "../optimistic.ts"
+import { politeInterval, politeRead } from "../polling.ts"
 import { useNewRows } from "./use-new-rows.ts"
 
 const pageMeta = { serverData: "page" }
@@ -74,12 +75,13 @@ export type ResourceListOptions<T, F, Id> = {
   refresh?: RefreshPolicy
 }
 
+/** A rate-limited poll (429) waits as long as the server's `Retry-After`, then polls at `interval` again. */
 export function refreshOptions(policy: ResolvedRefresh) {
   return {
     staleTime: policy.staleTime,
     refetchOnWindowFocus: policy.onFocus,
     refetchOnReconnect: policy.onReconnect,
-    refetchInterval: policy.interval,
+    refetchInterval: politeInterval(policy.interval),
   }
 }
 
@@ -126,9 +128,11 @@ export function useResourceList<T, Id, F>(
   const queryKey = [...resourcePageKey(resource, query), scope]
   const result = useQuery<Page<T>>({
     queryKey,
-    queryFn: ({ signal }) =>
-      heldRead(client, resource, queryKey, policy.newRows, () =>
-        read(layer, signal, (context) => resource.service.list(query, context)),
+    queryFn: (context) =>
+      politeRead(context, () =>
+        heldRead(client, resource, queryKey, policy.newRows, () =>
+          read(layer, context.signal, (call) => resource.service.list(query, call)),
+        ),
       ),
     retry: false,
     enabled: options.enabled !== false,
@@ -301,9 +305,10 @@ export type UpdateOptions<T> = WriteOptions & {
  * An expired session signs in again and the write runs once more; a network error retries only for a write the
  * resource declares `idempotency` for. A versioned write that finds a newer record rejects with an `EditConflict`.
  */
-export type ResourceMutations<T, Id, F> = {
-  create(input: Partial<T>, options?: WriteOptions): Promise<T>
-  update(id: Id, patch: Partial<T>, options?: UpdateOptions<T>): Promise<T>
+export type ResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>> = {
+  /** `Create` is the resource's create body (its service's): an order with its lines. */
+  create(input: Create, options?: WriteOptions): Promise<T>
+  update(id: Id, patch: Update, options?: UpdateOptions<T>): Promise<T>
   remove(target: Target<Id, F>, options?: WriteOptions & { version?: Version | undefined }): Promise<void>
   restore(target: Target<Id, F>, options?: WriteOptions): Promise<void>
 }
@@ -312,7 +317,9 @@ function isServerRow<T>(value: unknown): value is T {
   return value !== undefined
 }
 
-export function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): ResourceMutations<T, Id, F> {
+export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
+  resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
+): ResourceMutations<T, Id, F, Create, Update> {
   const { session, errors } = useDataLayer()
   const client = useQueryClient()
   return useMemo(() => {
@@ -338,11 +345,13 @@ export function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): Re
       })
     return {
       async create(input, options = {}) {
-        const row = await write(ResourceAction.create, options, (context) => resource.service.create(input, context))
+        const body = resource.inputOf(input)
+        const row = await write(ResourceAction.create, options, (context) => resource.service.create(body, context))
         void invalidateResource(client, resource)
         return row
       },
-      async update(id, patch, options = {}) {
+      async update(id, given, options = {}) {
+        const patch = resource.inputOf(given)
         const key = resource.idKey(id)
         const base = options.base ?? client.getQueryData<T>(resourceDetailKey(resource, key))
         const { optimistic = false } = options
@@ -384,24 +393,47 @@ export function useResourceMutations<T, Id, F>(resource: Resource<T, Id, F>): Re
   }, [client, resource, session, errors])
 }
 
+export type ResourceCountOptions = {
+  /** Polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last count. */
+  refetchInterval?: number | undefined
+  /** Polls while the page is hidden too. Default false. */
+  refetchIntervalInBackground?: boolean | undefined
+  enabled?: boolean | undefined
+}
+
+/**
+ * How many records match `filter`: the service's `count`, else one row of `list` and its `total`. Polled with
+ * `refetchInterval`, it backs a "3 new tickets" notice: a rate-limited poll keeps the last count and waits as long as
+ * the server says before it asks again.
+ */
 export function useResourceCount<T, Id, F>(
   resource: Resource<T, Id, F>,
   filter: Partial<F>,
-  options: { refetchInterval?: number | undefined } = {},
-): { count: number | undefined; error: ServiceError | undefined } {
+  options: ResourceCountOptions = {},
+): { count: number | undefined; error: ServiceError | undefined; isFetching: boolean; refetch(): void } {
   const layer = useDataLayer()
   const result = useQuery<number>({
     queryKey: resourceCountKey(resource, filter),
-    queryFn: ({ signal }) =>
-      read(layer, signal, async (context) => {
-        const full = resource.filterOf(filter)
-        if (resource.service.count) return resource.service.count(full, context)
-        const page = await resource.service.list({ filter: full, sort: [], size: 1, position: { page: 1 } }, context)
-        return page.total ?? page.items.length
-      }),
+    queryFn: (context) =>
+      politeRead(context, () =>
+        read(layer, context.signal, async (call) => {
+          const full = resource.filterOf(filter)
+          if (resource.service.count) return resource.service.count(full, call)
+          const page = await resource.service.list({ filter: full, sort: [], size: 1, position: { page: 1 } }, call)
+          return page.total ?? page.items.length
+        }),
+      ),
     retry: false,
     staleTime: resource.staleTime,
-    ...(options.refetchInterval === undefined ? {} : { refetchInterval: options.refetchInterval }),
+    enabled: options.enabled !== false,
+    refetchIntervalInBackground: options.refetchIntervalInBackground === true,
+    ...(options.refetchInterval === undefined ? {} : { refetchInterval: politeInterval(options.refetchInterval) }),
   })
-  return { count: result.data, error: toError(result.error) }
+  const { refetch } = result
+  return {
+    count: result.data,
+    error: toError(result.error),
+    isFetching: result.isFetching,
+    refetch: () => void refetch(),
+  }
 }

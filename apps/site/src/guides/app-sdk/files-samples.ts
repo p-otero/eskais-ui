@@ -65,3 +65,38 @@ const blob = await toXlsx(rows, [
   { key: "total", label: t("orders.total"), value: (row) => row.total },
   { key: "placedAt", label: t("orders.placedAt"), value: (row) => new Date(row.placedAt) },
 ])`
+
+export const rawUploadCode = `import { defineUpload, UploadTransportKind } from "@eskais/app-sdk"
+
+// PUT /api/products/7/image with the raw bytes answers with the updated product.
+export const productImage = defineUpload<Product>({
+  accept: ["image/png", "image/jpeg", "image/webp"],
+  maxSize: 2_000_000,
+  maxFiles: 1,
+  resource: () => products, // the answer is a product: it's written into the products' cache
+  describe: (row) => ({ name: row.name, url: row.imageUrl ?? undefined }),
+  transport: {
+    kind: UploadTransportKind.raw, // the file as the body, its type as Content-Type
+    url: (_file, id) => \`/api/products/\${String(id)}/image\`,
+    read: (body) => product.parse(body),
+  },
+})
+
+<ResourceUpload upload={productImage} target={row.id} value={row} onValueChange={removeImage} label="Image" image />`
+
+export const dryRunCode = `import { defineImport, type ServerImport } from "@eskais/app-sdk"
+
+// POST /api/products/import?dryRun=true checks the file; dryRun=false saves every row or none.
+const server: ServerImport<Product> = {
+  async check(rows, { signal }) {
+    const found = await sendImport(rows, true, signal) // { created, updated, errors: [{ row: 3, property: "sku", message }] }
+    const issues = found.errors.map((error) => ({ index: error.row - 1, field: error.property, message: error.message }))
+    return { created: found.created, updated: found.updated, issues }
+  },
+  async commit(rows, { signal }) {
+    const { created, updated } = await sendImport(rows, false, signal) // a 400 names rows: rows[2].sku
+    return { created, updated }
+  },
+}
+
+export const productImport = defineImport(products, { server })`

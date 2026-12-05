@@ -312,3 +312,5 @@ export function PeriodSwitch({ label }: { label: string }) {
 ```
 
 A Next.js server component reads the same values with `dashboardState.parse(await searchParams)`.
+
+A URL a spec fixed takes `params`, by field: `defineUrlState(calendar, { params: { past: flagParam(), date: { name: "day" } } })` reads `?day=2027-03-20&past=1`. The schema still validates and sets the defaults; `omitDefault: false` keeps a default in the URL. Give `useUrlState` the same `params` object, declared once outside the component. See "Matching a backend's URL grammar" in `references/data-and-services.md`.

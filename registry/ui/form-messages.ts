@@ -274,10 +274,14 @@ function isErrorInput(value: unknown): value is FormErrorInput {
   return typeof value === "string" || (isRecord(value) && typeof value.code === "string")
 }
 
+function fieldName(path: string) {
+  return path.replace(/\[(\d+)\]/gu, ".$1")
+}
+
 function errorInputs(value: unknown): Record<string, FormErrorInput> | undefined {
   if (!isRecord(value)) return undefined
   const inputs: Record<string, FormErrorInput> = {}
-  for (const [field, input] of Object.entries(value)) if (isErrorInput(input)) inputs[field] = input
+  for (const [field, input] of Object.entries(value)) if (isErrorInput(input)) inputs[fieldName(field)] = input
   return inputs
 }
 
@@ -292,7 +296,7 @@ function toIssueInput(issue: FormIssue): FormErrorInput {
 function toFormErrors(error: unknown): FormErrors | undefined {
   if (error instanceof FormServerError) {
     const message = error.code ? { code: error.code, params: error.params, message: error.message } : error.message
-    return { fieldErrors: error.fieldErrors, message: message || undefined }
+    return { fieldErrors: errorInputs(error.fieldErrors), message: message || undefined }
   }
   const issues = isIssueList(error) ? error : isRecord(error) && isIssueList(error.issues) ? error.issues : undefined
   if (issues) {

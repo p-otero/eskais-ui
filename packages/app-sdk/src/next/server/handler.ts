@@ -6,13 +6,17 @@ import {
   SortDirection,
   TargetKind,
 } from "../../core/constants.ts"
+import type { QueryCodec } from "../../codec/query-codec.ts"
 import type { Query, SortSpec } from "../../core/contracts.ts"
 import { ServiceFailure, isServiceError, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isOneOf, isString, valuesOf } from "../../core/guards.ts"
+import { ErrorFormat } from "../../errors/formats.ts"
 import { searchKey, type AnyResource } from "../../resource/resource.ts"
 import type { Session } from "../../session/session.ts"
 import type { RouteParams } from "../screen.ts"
+import { restErrorResponse, springErrorResponse } from "./error-responses.ts"
 import type { AnyService } from "./prefetch.ts"
+import { isSignedIn } from "./session-guard.ts"
 
 export type NextRouteContext = { params: Promise<RouteParams> }
 
@@ -30,8 +34,14 @@ export type ResourceHandlerOptions = {
   /** The resource's own by default. */
   service?: AnyService
   session?: () => Session | undefined | Promise<Session | undefined>
+  /** A request without a signed-in `session` answers 401 `unauthorized`, which signs the browser out. */
+  requireSignIn?: boolean
   /** Default: the service's `maxPageSize`, or 100. */
   maxPageSize?: number
+  /** How errors go back: RFC 9457 problems by default (`ErrorFormat.auto`), or the `rest` or `spring` preset. */
+  errorFormat?: ErrorFormat
+  /** The grammar the browser's service writes its list query in (`restService`'s `query`). */
+  query?: QueryCodec<unknown>
 }
 
 const statusOf = {
@@ -100,19 +110,59 @@ function wholeNumber(raw: string | null, fallback: number) {
   return Number.isInteger(value) && value > 0 ? value : fallback
 }
 
-/** Reads params as `restService` writes them: filters by their declared kind, `q`, `sort`, `size`, `page`. */
-export function queryOfSearch(resource: AnyResource, params: URLSearchParams, maxPageSize = 100): Query<unknown> {
+function byKind(kind: FilterKind | undefined, values: readonly string[]): unknown {
+  const first = values[0] ?? ""
+  if (kind === FilterKind.multiSelect) return values
+  if (kind === FilterKind.boolean) return first === "true"
+  if (kind === FilterKind.dateRange || kind === FilterKind.numberRange) return parseJson(first)
+  return values.length > 1 ? values : first
+}
+
+const listReserved = new Set(["except", "ids", "include"])
+
+function queryOfCodec(
+  resource: AnyResource,
+  params: URLSearchParams,
+  maxPageSize: number,
+  codec: QueryCodec<unknown>,
+): Query<unknown> {
+  const kinds = new Map(resource.filters().map((filter) => [filter.key, filter.kind]))
+  const keys = [
+    ...new Set(
+      [...params.keys()].flatMap((name) => {
+        const key = listReserved.has(name) ? undefined : codec.keyOf(name)
+        return key === undefined ? [] : [key]
+      }),
+    ),
+  ]
+  const read = codec.decode(params, { keys, decode: (key, values) => byKind(kinds.get(key), values) })
+  const include = (params.get("include") ?? "").split(",").filter((name) => name !== "")
+  return {
+    ...(include.length > 0 ? { include } : {}),
+    filter: resource.filterOf(read.filter),
+    search: read.search === "" ? undefined : read.search,
+    sort: read.sort,
+    size: Math.min(read.size, maxPageSize),
+    position: { page: read.page },
+  }
+}
+
+/**
+ * Reads params as `restService` writes them: filters by their declared kind, `q`, `sort`, `size`, `page`. With a
+ * `codec`, as that grammar writes them.
+ */
+export function queryOfSearch(
+  resource: AnyResource,
+  params: URLSearchParams,
+  maxPageSize = 100,
+  codec?: QueryCodec<unknown>,
+): Query<unknown> {
+  if (codec) return queryOfCodec(resource, params, maxPageSize, codec)
   const kinds = new Map(resource.filters().map((filter) => [filter.key, filter.kind]))
   const filter: Record<string, unknown> = {}
   for (const name of new Set(params.keys())) {
     if (reserved.has(name)) continue
-    const values = params.getAll(name)
-    const first = values[0] ?? ""
-    const kind = kinds.get(name)
-    if (kind === FilterKind.multiSelect) filter[name] = values
-    else if (kind === FilterKind.boolean) filter[name] = first === "true"
-    else if (kind === FilterKind.dateRange || kind === FilterKind.numberRange) filter[name] = parseJson(first)
-    else filter[name] = values.length > 1 ? values : first
+    filter[name] = byKind(kinds.get(name), params.getAll(name))
   }
   const search = params.get(searchKey)
   const include = (params.get("include") ?? "").split(",").filter((name) => name !== "")
@@ -150,6 +200,12 @@ function idParam(params: RouteParams): string | undefined | null {
 export function resourceHandler(resource: AnyResource, options: ResourceHandlerOptions = {}): ResourceHandler {
   const service: AnyService = options.service ?? resource.service
   const maxPageSize = options.maxPageSize ?? service.capabilities.maxPageSize ?? 100
+  const errorResponse = (error: ServiceError, request: Request) =>
+    options.errorFormat === ErrorFormat.rest
+      ? restErrorResponse(error)
+      : options.errorFormat === ErrorFormat.spring
+        ? springErrorResponse(error, request, resource.key)
+        : problemResponse(error)
 
   function demand(action: ResourceAction, row: unknown, session: Session | undefined) {
     const allowed = resource.check(action, row, session, "not allowed")
@@ -161,9 +217,17 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
       try {
         const id = idParam(await context.params)
         if (id === null) fail(ServiceErrorKind.notFound, "No such path.")
-        return await run(request, id, await options.session?.())
+        const session = await options.session?.()
+        if (options.requireSignIn === true && !isSignedIn(session))
+          throw new ServiceFailure(
+            serviceError(ServiceErrorKind.forbidden, "Not signed in.", {
+              status: 401,
+              reason: ErrorReason.unauthorized,
+            }),
+          )
+        return await run(request, id, session)
       } catch (error) {
-        return problemResponse(safeError(error))
+        return errorResponse(safeError(error), request)
       }
     }
   }
@@ -217,7 +281,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
           for (const row of rows) demand(ResourceAction.get, row, session)
           return Response.json(rows)
         }
-        const query = queryOfSearch(resource, params, maxPageSize)
+        const query = queryOfSearch(resource, params, maxPageSize, options.query)
         return Response.json(await service.list(query, ctx(request, session)))
       }
       const row = await existing(id, request, session)

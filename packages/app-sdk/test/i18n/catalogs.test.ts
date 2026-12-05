@@ -57,6 +57,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     [{ from: 21, to: 40, total: 312 }],
     [{ from: 1, to: 20, total: 1200, estimate: true }],
   ],
+  pageOf: [[{ from: 1, to: 20, page: 3 }], [{ from: 21, to: 40, page: 2, pageCount: 1200 }]],
   search: [["Pedidos"]],
   filters: [["Pedidos"]],
   removeFilter: [["Estado"]],
@@ -96,6 +97,11 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   unpin: [["Pedidos"]],
   missingRecord: [["7"]],
   removeRow: [[2]],
+  importPlanned: [
+    [2, 1],
+    [1, 0],
+  ],
+  "lines.moved": [[1, 2]],
   bulkResult: [
     [3, 2],
     [1200, 1],
@@ -152,6 +158,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
 
 const takesLocale = new Set([
   "range",
+  "pageOf",
   "newRows",
   "selected",
   "selectAllMatching",

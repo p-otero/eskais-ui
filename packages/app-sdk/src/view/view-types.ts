@@ -1,4 +1,5 @@
 import type { ActionTarget } from "../action/action.ts"
+import type { QueryCodec } from "../codec/query-codec.ts"
 import type { SelectionKind, SelectionMode } from "../core/constants.ts"
 import type { CallContext, Query, SortSpec, Target } from "../core/contracts.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
@@ -29,6 +30,11 @@ export type ViewOptions<F> = {
   /** Through the `RouterAdapter`. Default true. */
   url?: boolean
   urlPrefix?: string
+  /**
+   * How search, sort, page, size and filters read in the URL (`defineQueryCodec`): names, values, sort syntax and the
+   * first page's number. Default `QueryPreset.app`. A server render must use the same one.
+   */
+  codec?: QueryCodec<F>
   scopes?: readonly ViewScope<F>[]
   presets?: readonly ViewPreset<F>[]
   /** Default `localViews`, in this browser. */

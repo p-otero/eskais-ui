@@ -27,6 +27,7 @@
   "confirm": "Confirm",
   "ok": "OK",
   "range": "{shape, select, partial {Showing {from}–{to}} estimate {Showing {from}–{to} of about {total}} other {Showing {from}–{to} of {total}}}",
+  "pageOf": "{shape, select, partial {Page {page}} other {Page {page} of {pageCount}}}",
   "loading": "Loading…",
   "search": "Search {other}",
   "filters": "{Other} filters",
@@ -70,6 +71,7 @@
   "next": "Next",
   "close": "Close",
   "importReady": "{valid} {valid, plural, one {row} other {rows}} ready, {invalid} with errors",
+  "importPlanned": "{created} to create, {updated} to update",
   "importRows": "Import {count} {count, plural, one {row} other {rows}}",
   "downloadErrors": "Download rows with errors",
   "importing": "Imported {done} of {total}",
@@ -265,11 +267,30 @@
       "invalid": "{name} can't be added."
     }
   },
+  "lines": {
+    "line": "Line {line}",
+    "moveUp": "Move line {line} up",
+    "moveDown": "Move line {line} down",
+    "total": "Total",
+    "empty": "No lines yet.",
+    "moved": "Line {line} moved to position {to}.",
+    "readOnly": "the lines can't be changed here",
+    "noLine": "there's no line {line}",
+    "first": "line {line} is already the first",
+    "last": "line {line} is already the last"
+  },
   "session": {
     "idleTitle": "Are you still there?",
     "idleCountdown": "You'll be signed out in {time}.",
     "staySignedIn": "Stay signed in",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "signIn": "Sign in",
+    "email": "Email",
+    "password": "Password",
+    "emailRequired": "Enter your email.",
+    "passwordRequired": "Enter your password.",
+    "unknownAccount": "No account with this email.",
+    "wrongCredentials": "The email or password isn't right."
   },
   "settingsScreen": {
     "title": "Settings",

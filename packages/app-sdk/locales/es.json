@@ -27,6 +27,7 @@
   "confirm": "Confirmar",
   "ok": "Aceptar",
   "range": "{shape, select, partial {Mostrando {from}–{to}} estimate {Mostrando {from}–{to} de unos {total}} other {Mostrando {from}–{to} de {total}}}",
+  "pageOf": "{shape, select, partial {Página {page}} other {Página {page} de {pageCount}}}",
   "loading": "Cargando…",
   "search": "Buscar {other}",
   "filters": "Filtros de {other}",
@@ -70,6 +71,7 @@
   "next": "Siguiente",
   "close": "Cerrar",
   "importReady": "{valid} {valid, plural, one {fila lista} other {filas listas}}, {invalid} con errores",
+  "importPlanned": "{created} para crear, {updated} para actualizar",
   "importRows": "Importar {count} {count, plural, one {fila} other {filas}}",
   "downloadErrors": "Descargar las filas con errores",
   "importing": "Importadas {done} de {total}",
@@ -265,11 +267,30 @@
       "invalid": "{name} no se puede añadir."
     }
   },
+  "lines": {
+    "line": "Línea {line}",
+    "moveUp": "Subir la línea {line}",
+    "moveDown": "Bajar la línea {line}",
+    "total": "Total",
+    "empty": "Aún no hay líneas.",
+    "moved": "Línea {line} movida a la posición {to}.",
+    "readOnly": "las líneas no se pueden cambiar aquí",
+    "noLine": "no hay línea {line}",
+    "first": "la línea {line} ya es la primera",
+    "last": "la línea {line} ya es la última"
+  },
   "session": {
     "idleTitle": "¿Sigues ahí?",
     "idleCountdown": "Se cerrará tu sesión en {time}.",
     "staySignedIn": "Seguir conectado",
-    "signOut": "Cerrar sesión"
+    "signOut": "Cerrar sesión",
+    "signIn": "Iniciar sesión",
+    "email": "Correo electrónico",
+    "password": "Contraseña",
+    "emailRequired": "Escribe tu correo electrónico.",
+    "passwordRequired": "Escribe tu contraseña.",
+    "unknownAccount": "No hay ninguna cuenta con este correo.",
+    "wrongCredentials": "El correo o la contraseña no son correctos."
   },
   "settingsScreen": {
     "title": "Ajustes",

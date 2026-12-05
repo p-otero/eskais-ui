@@ -2,7 +2,7 @@ import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
-import { consentLabelsOf, flowLabelsOf } from "./flow-messages.ts"
+import { consentLabelsOf, flowLabelsOf, linesLabelsOf } from "./flow-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -166,6 +166,8 @@ function build(locale: Locale, gender: string): DataLabels {
         total,
         shape: total === undefined ? RangeShape.partial : estimate === true ? RangeShape.estimate : RangeShape.exact,
       }),
+    pageOf: ({ page = 1, pageCount }) =>
+      t("pageOf", { page, pageCount, shape: pageCount === undefined ? RangeShape.partial : RangeShape.exact }),
     loading: t("loading"),
     search: (name) => t("search", other(name)),
     filters: (name) => t("filters", other(name)),
@@ -209,6 +211,7 @@ function build(locale: Locale, gender: string): DataLabels {
     next: t("next"),
     close: t("close"),
     importReady: (valid, invalid) => t("importReady", { valid, invalid }),
+    importPlanned: (created, updated) => t("importPlanned", { created, updated }),
     importRows: (count) => t("importRows", { count }),
     downloadErrors: t("downloadErrors"),
     importing: (done, total) => t("importing", { done, total }),
@@ -284,11 +287,19 @@ function build(locale: Locale, gender: string): DataLabels {
     exportXlsx: t("exportXlsx"),
     exportFile: t("exportFile"),
     upload: uploadOf(t),
+    lines: linesLabelsOf(t),
     session: {
       idleTitle: t("session.idleTitle"),
       idleCountdown: (time) => t("session.idleCountdown", { time }),
       staySignedIn: t("session.staySignedIn"),
       signOut: t("session.signOut"),
+      signIn: t("session.signIn"),
+      email: t("session.email"),
+      password: t("session.password"),
+      emailRequired: t("session.emailRequired"),
+      passwordRequired: t("session.passwordRequired"),
+      unknownAccount: t("session.unknownAccount"),
+      wrongCredentials: t("session.wrongCredentials"),
     },
     settingsScreen: {
       title: t("settingsScreen.title"),

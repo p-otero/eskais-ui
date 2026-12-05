@@ -1,0 +1,133 @@
+import { act, cleanup, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
+import { afterEach, describe, expect, test, vi } from "vitest"
+
+import { defineLocale, msg } from "../../src/index.ts"
+import { DataLayer, LocaleProvider, useFormat, useLabels, useLocale, useText } from "../../src/react/index.ts"
+
+afterEach(cleanup)
+
+const en = defineLocale("en", {
+  messages: { bookings: { title: "Bookings", count: "{count, plural, one {# booking} other {# bookings}}" } },
+})
+const es = defineLocale("es", {
+  messages: { bookings: { title: "Reservas", count: "{count, plural, one {# reserva} other {# reservas}}" } },
+})
+const locales = { en, es }
+
+function Calendar() {
+  const t = useText()
+  const fmt = useFormat()
+  return (
+    <p>
+      {t("bookings.title")} · {t(msg("bookings.count", { count: 2 }))} · {fmt.date("2027-03-15T09:00:00Z")} ·{" "}
+      {fmt.currency(1234.5, "EUR")}
+    </p>
+  )
+}
+
+function Labels() {
+  return <span>{useLabels().save}</span>
+}
+
+function Switch() {
+  const { code, setLocale } = useLocale()
+  return (
+    <button type="button" onClick={() => setLocale(code === "en" ? "es" : "en")}>
+      {code}
+    </button>
+  )
+}
+
+describe("LocaleProvider", () => {
+  test("useText, msg() and useFormat work without a DataLayer, in the request's language", () => {
+    render(
+      <LocaleProvider locale="es" locales={locales} timeZone="Europe/Madrid">
+        <Calendar />
+      </LocaleProvider>,
+    )
+    expect(screen.getByText(/Reservas · 2 reservas · /u).textContent).toMatch(/15 mar 2027 · 1234,50\s€$/u)
+  })
+
+  test("the server's text hydrates without a mismatch", async () => {
+    const tree = (
+      <LocaleProvider locale="es" locales={locales} timeZone="UTC">
+        <Calendar />
+      </LocaleProvider>
+    )
+    const container = document.createElement("div")
+    container.innerHTML = renderToString(tree)
+    const served = container.textContent
+    document.body.append(container)
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    await act(async () => {
+      hydrateRoot(container, tree)
+      await Promise.resolve()
+    })
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+    expect(container.textContent).toBe(served)
+    container.remove()
+  })
+
+  test("setLocale switches without a reload, tells the app, and refuses a language it has no catalog for", async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(
+      <LocaleProvider locale="en" locales={locales} onLocaleChange={changed}>
+        <Switch />
+        <Calendar />
+      </LocaleProvider>,
+    )
+    expect(screen.getByText(/^Bookings/u)).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: "en" }))
+    expect(screen.getByText(/^Reservas/u)).toBeTruthy()
+    expect(changed).toHaveBeenCalledWith("es")
+    expect(document.documentElement.lang).toBe("es")
+    let refused: unknown
+    function Refuse() {
+      const { setLocale } = useLocale()
+      return (
+        <button type="button" onClick={() => (refused = setLocale("fr"))}>
+          fr
+        </button>
+      )
+    }
+    cleanup()
+    render(
+      <LocaleProvider locale="en" locales={locales}>
+        <Refuse />
+      </LocaleProvider>,
+    )
+    await user.click(screen.getByRole("button", { name: "fr" }))
+    expect(refused).toEqual({ allowed: false, reason: "there's no catalog for fr" })
+  })
+
+  test("a DataLayer without a locale takes the provider's, and a code alone formats but shows keys", () => {
+    render(
+      <LocaleProvider locale={defineLocale("es", { base: es, messages: { save: "Guardar" } })}>
+        <DataLayer>
+          <Labels />
+          <Calendar />
+        </DataLayer>
+      </LocaleProvider>,
+    )
+    expect(screen.getByText("Guardar")).toBeTruthy()
+    expect(screen.getByText(/^Reservas/u)).toBeTruthy()
+    cleanup()
+    render(
+      <LocaleProvider locale="es">
+        <Calendar />
+      </LocaleProvider>,
+    )
+    expect(screen.getByText(/^bookings\.title · bookings\.count · /u)).toBeTruthy()
+  })
+
+  test("without a provider the hooks say what they need", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect(() => render(<Calendar />)).toThrow("need a <LocaleProvider> or a <DataLayer>")
+    errors.mockRestore()
+  })
+})

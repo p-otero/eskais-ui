@@ -54,7 +54,8 @@ await new Promise((ready) => server.stdout.on("data", (chunk) => String(chunk).i
 const browser = await chromium.launch({ channel: "chrome" })
 const errors = []
 
-// Spec: the 404 pages, and the breadcrumb on the missing record's 404 asking for its title.
+// Spec: the 404 pages, and the breadcrumb on the missing record's 404 asking for its title. A sign-in with an unknown
+// email answers 422.
 const expected404 = new Set(["/customers/99999", "/nowhere/at/all", "/api/customers/99999"])
 
 function watch(page) {
@@ -63,6 +64,7 @@ function watch(page) {
     if (message.type() !== "error") return
     const where = message.location().url
     if (message.text().includes("404") && expected404.has(new URL(where || page.url()).pathname)) return
+    if (message.text().includes("422") && new URL(where || page.url()).pathname === "/api/session") return
     errors.push(`${where || page.url()}: ${message.text()}`)
   })
   page.on("pageerror", (error) => errors.push(`${page.url()}: ${error.message}`))
@@ -78,6 +80,12 @@ function apiCalls(page) {
   return calls
 }
 
+// Spec: the backend owns the session behind an httpOnly cookie; account 1 is the admin (`src/admin/session-backend.ts`).
+const signIn = (context) => context.addCookies([{ name: "backoffice-session", value: "1", url: origin }])
+
+// Spec: signed out and without a language cookie the app follows `Accept-Language`; these pages are read in Spanish.
+const spanish = "es-ES"
+
 const marker = (page) => page.evaluate(() => window.nextCheckMarker === true)
 
 // Spec: the shell keeps the live order stream (`/api/live/orders`) open, which `networkidle` would wait on for ever;
@@ -91,7 +99,12 @@ const withoutLiveStream = (context) =>
   })
 
 try {
-  const plain = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } })
+  const plain = await browser.newContext({
+    javaScriptEnabled: false,
+    locale: spanish,
+    viewport: { width: 1280, height: 900 },
+  })
+  await signIn(plain)
   const html = await plain.newPage()
   watch(html)
   await html.goto(`${origin}/customers`)
@@ -145,10 +158,17 @@ try {
   const tabCalls = await backendCalls()
   check("the tab's page reads its records in one list", tabCalls["orders.list"] === 1, JSON.stringify(tabCalls))
   check("Spanish is the default language", (await html.getAttribute("html", "lang")) === "es")
+  const signedOut = await html.goto(`${origin}/signed-out`)
+  check(
+    "a server component renders ButtonLink, which calls the Button's variants on the server",
+    signedOut?.status() === 200 && (await html.getByRole("link", { name: "Volver a entrar" }).count()) === 1,
+    String(signedOut?.status()),
+  )
   await plain.close()
 
   const english = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } })
   await english.addCookies([{ name: "backoffice-locale", value: "en", url: origin }])
+  await signIn(english)
   const inEnglish = await english.newPage()
   watch(inEnglish)
   await inEnglish.goto(`${origin}/customers?status=blocked`)
@@ -172,8 +192,9 @@ try {
   check("the English create page", (await inEnglish.title()) === "New order · Backoffice", await inEnglish.title())
   await english.close()
 
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const context = await browser.newContext({ locale: spanish, viewport: { width: 1280, height: 900 } })
   await withoutLiveStream(context)
+  await signIn(context)
   const page = await context.newPage()
   watch(page)
   const calls = apiCalls(page)
@@ -282,9 +303,10 @@ try {
   const root = await page.goto(`${origin}/`)
   check("the root opens the first page", new URL(page.url()).pathname === "/customers" && root?.ok() === true)
 
-  const viewer = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const viewer = await browser.newContext({ locale: spanish, viewport: { width: 1280, height: 900 } })
   await withoutLiveStream(viewer)
   await viewer.addCookies([{ name: "backoffice-role", value: "viewer", url: origin }])
+  await signIn(viewer)
   const refused = await viewer.request.patch(`${origin}/api/customers/5`, { data: { name: "x" } })
   const problem = await refused.json()
   check(
@@ -304,6 +326,41 @@ try {
   check("Settings shows the forbidden page to a role that can't configure", true)
   await viewer.close()
   await context.close()
+
+  const visitor = await browser.newContext({ locale: spanish, viewport: { width: 1280, height: 900 } })
+  await withoutLiveStream(visitor)
+  const unsigned = await visitor.request.get(`${origin}/api/customers`)
+  check("a route handler answers 401 without a session", unsigned.status() === 401, String(unsigned.status()))
+  const door = await visitor.newPage()
+  watch(door)
+  await door.goto(`${origin}/customers/3?tab=orders`)
+  const asked = new URL(door.url())
+  check(
+    "a page without a session redirects to the sign-in page with the page asked for",
+    asked.pathname === "/sign-in" && asked.searchParams.get("next") === "/customers/3?tab=orders",
+    door.url(),
+  )
+  const email = door.getByRole("textbox", { name: "Correo electrónico" })
+  await email.fill("nadie@backoffice.example")
+  await door.getByRole("button", { name: "Iniciar sesión" }).click()
+  await door.getByText("No hay ninguna cuenta con este correo.").waitFor()
+  check("an unknown email shows the backend's error on the field, in Spanish", true)
+  await email.fill("ana@backoffice.example")
+  await door.getByRole("button", { name: "Iniciar sesión" }).click()
+  await door.waitForURL((url) => url.pathname === "/customers/3")
+  check("signing in goes back to the page asked for", new URL(door.url()).search === "?tab=orders", door.url())
+  await door.goto(`${origin}/sign-in?next=//evil.example`)
+  check(
+    "the sign-in page sends a signed-in person home, never off the site",
+    new URL(door.url()).pathname === "/dashboard",
+    door.url(),
+  )
+  await door.waitForLoadState("networkidle")
+  await door.getByRole("button", { name: "Cerrar sesión" }).click()
+  await door.waitForURL((url) => url.pathname === "/sign-in")
+  await door.goto(`${origin}/orders`)
+  check("signing out ends the backend's session", new URL(door.url()).pathname === "/sign-in", door.url())
+  await visitor.close()
 } finally {
   await browser.close()
   stop(server)

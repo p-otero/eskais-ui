@@ -122,7 +122,7 @@ function useServerQuery<T, TError = DefaultServerError, TSelected = T>(
  * screen that reads the resource: `refetchOnWindowFocus: false, refetchOnReconnect: false` keeps one whose reads
  * overwrite per-item ETags from reloading behind an edit.
  */
-type ResourceDefinition<P, T> = Omit<ReadOptions, "enabled"> & {
+type ServerResourceDefinition<P, T> = Omit<ReadOptions, "enabled"> & {
   /** The query key for these parameters; put it under a source's key so mutations of the source reach it. */
   key: (params: P) => readonly unknown[]
   fetch: (params: P, context: { signal: AbortSignal }) => Promise<T>
@@ -131,18 +131,27 @@ type ResourceDefinition<P, T> = Omit<ReadOptions, "enabled"> & {
   seeds?: (data: T, params: P) => readonly ResourceSeed[]
 }
 
-type Resource<P, T> = ResourceDefinition<P, T> & {
+type ServerResource<P, T> = ServerResourceDefinition<P, T> & {
   /** This resource's data for `params`, for another resource's `seeds`; `data` is checked against its type. */
   seed: (params: P, data: T) => ResourceSeed
 }
 
+/** @deprecated Use `ServerResourceDefinition`. */
+type ResourceDefinition<P, T> = ServerResourceDefinition<P, T>
+/** @deprecated Use `ServerResource`. */
+type Resource<P, T> = ServerResource<P, T>
+
 /**
- * A resource declared once, for every screen that reads it: its key, its fetch, its options and the resources its
- * answer seeds. Read it with `useServerResource(resource, params)`.
+ * A query declared once, for every screen that reads it: its key, its fetch, its options and the queries its answer
+ * seeds. Read it with `useServerResource(resource, params)`. Not App SDK's `defineResource`, which declares a kind of
+ * record with its schema and service.
  */
-function defineResource<P, T>(definition: ResourceDefinition<P, T>): Resource<P, T> {
+function defineServerResource<P, T>(definition: ServerResourceDefinition<P, T>): ServerResource<P, T> {
   return { ...definition, seed: (params, data) => ({ key: definition.key(params), data }) }
 }
+
+/** @deprecated Use `defineServerResource`: App SDK's `defineResource` is another thing. */
+const defineResource = defineServerResource
 
 const definedKeys = [
   "staleTime",
@@ -150,7 +159,7 @@ const definedKeys = [
   "refetchOnWindowFocus",
   "refetchOnReconnect",
   "refetchOnMount",
-] as const satisfies readonly (keyof ResourceDefinition<unknown, unknown> & keyof ServerQueryOptions<unknown>)[]
+] as const satisfies readonly (keyof ServerResourceDefinition<unknown, unknown> & keyof ServerQueryOptions<unknown>)[]
 
 type DefinedOptions = Pick<ServerQueryOptions<unknown>, (typeof definedKeys)[number]>
 
@@ -168,7 +177,7 @@ function definedOptions(resource: DefinedOptions, options: DefinedOptions): Defi
  * triggers); an option given here wins over the resource's.
  */
 function useServerResource<P, T, TError = DefaultServerError, TSelected = T>(
-  resource: Resource<P, T>,
+  resource: ServerResource<P, T>,
   params: P,
   options: Omit<ServerQueryOptions<T, TSelected, TError>, "seeds"> = {},
 ): ServerQueryState<TSelected, TError> {
@@ -180,5 +189,13 @@ function useServerResource<P, T, TError = DefaultServerError, TSelected = T>(
   })
 }
 
-export { defineResource, resourceMeta, useServerQuery, useServerResource }
-export type { Resource, ResourceDefinition, ResourceSeed, ServerQueryOptions, ServerQueryState }
+export { defineResource, defineServerResource, resourceMeta, useServerQuery, useServerResource }
+export type {
+  Resource,
+  ResourceDefinition,
+  ResourceSeed,
+  ServerQueryOptions,
+  ServerQueryState,
+  ServerResource,
+  ServerResourceDefinition,
+}

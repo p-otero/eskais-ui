@@ -27,7 +27,7 @@ import { useDelayedFlag, useReachEnd } from "@/components/ui/use-server-table"
 import { searchFieldOf, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
 import { assumeType } from "@/lib/narrow"
 import { createUrlCodec } from "@/lib/filter-url"
-import type { PageController, UrlHistory } from "@/lib/page-controller"
+import type { PageCodecLike, PageController, UrlHistory } from "@/lib/page-controller"
 import {
   isPagePosition,
   pageCountOf,
@@ -37,19 +37,27 @@ import {
   type PageSource,
   type SortSpec,
 } from "@/lib/page-source"
+import type { UrlGrammar } from "@/lib/url-grammar"
 import type { UrlStateAdapter } from "@/lib/url-state"
 import { useLocale } from "@/lib/locale"
 import { cn } from "@/lib/utils"
 
-type ServerTableUrlState = {
+type ServerTableUrlState<S extends FilterSchema = FilterSchema> = {
   adapter: UrlStateAdapter
   /** Prefixes the table's params, for two tables on one page. */
   prefix?: string
   history?: UrlHistory
   format?: "fields" | "encoded"
+  /** Param names and values, sort syntax and page base for a URL a spec fixed: `createUrlCodec`'s `grammar`. */
+  grammar?: UrlGrammar<FilterValues<S>>
+  /** A codec of your own instead of `createUrlCodec`'s; `prefix`, `format` and `grammar` are then unused. */
+  codec?: PageCodecLike<FilterValues<S>>
 }
 
 type ServerDataTableFilterUi = "search" | "chips" | "panel" | "none"
+
+const ServerDataTableFooter = { range: "range", page: "page" } as const
+type ServerDataTableFooter = (typeof ServerDataTableFooter)[keyof typeof ServerDataTableFooter]
 
 type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   DataTableProps<T>,
@@ -86,8 +94,13 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   pageSizes?: readonly number[]
   /** Default `"auto"`: page numbers with an exact total, previous and next without, load more for a cursor. */
   navigation?: NavigationMode
+  /**
+   * What the footer's status says after each load: `ServerDataTableFooter.range` (default) the rows shown, "Showing 21–40 of 312"
+   * (`labels.range`); `"page"` the page, "Page 2 of 16" (`labels.pageOf`). Loading more always shows the range.
+   */
+  footer?: ServerDataTableFooter
   /** Keeps filters, sort and page in the URL: `hashUrlState()`, `historyUrlState()` or your router's adapter. */
-  urlState?: UrlStateAdapter | ServerTableUrlState
+  urlState?: UrlStateAdapter | ServerTableUrlState<S>
   /**
    * Reloads the shown rows every so many ms while the document is visible, as the hooks' `refetchInterval`: the rows
    * stay, unmarked, and the status announces nothing. Default false.
@@ -119,8 +132,15 @@ function urlOptions<S extends FilterSchema>(
   defaults: { size: number; sort: readonly SortSpec[] },
 ) {
   if (!urlState) return undefined
-  const options = "adapter" in urlState ? urlState : { adapter: urlState }
-  const codec = createUrlCodec(schema, { prefix: options.prefix, format: options.format, defaults })
+  const options: ServerTableUrlState<S> = "adapter" in urlState ? urlState : { adapter: urlState }
+  const codec =
+    options.codec ??
+    createUrlCodec(schema, {
+      prefix: options.prefix,
+      format: options.format,
+      defaults,
+      ...(options.grammar ? { grammar: options.grammar } : {}),
+    })
   return { adapter: options.adapter, codec, history: options.history }
 }
 
@@ -142,6 +162,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   pageSize = 25,
   pageSizes = defaultPageSizes,
   navigation: navigationMode = "auto",
+  footer = ServerDataTableFooter.range,
   urlState,
   refetchInterval = false,
   refetchIntervalInBackground = false,
@@ -204,7 +225,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       ? pageCountOf(view.total.value, state.size)
       : index + (paged.result?.hasMore ? 1 : 0)
   const offset = accumulating ? 0 : (index - 1) * state.size
-  const range = pageRange(offset, view.items.length, view.total)
+  const range = pageRange(offset, view.items.length, view.total, accumulating ? undefined : state.size)
   const slow = useDelayedFlag(view.fetching && !view.polling, JSON.stringify(state.request))
   const statusText =
     view.status === "error"
@@ -214,7 +235,9 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
           ? labels.loading
           : ""
         : range
-          ? labels.range(range, locale)
+          ? footer === ServerDataTableFooter.page && !accumulating
+            ? labels.pageOf(range, locale)
+            : labels.range(range, locale)
           : labels.noResults
 
   const goToPage = (next: number) => {
@@ -364,5 +387,5 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   )
 }
 
-export { ServerDataTable }
+export { ServerDataTable, ServerDataTableFooter }
 export type { ServerDataTableFilterUi, ServerDataTableLabels, ServerDataTableProps, ServerTableUrlState }

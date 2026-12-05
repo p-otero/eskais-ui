@@ -1,6 +1,7 @@
 import { messagesJson, nextIntl, plainLocale, shippedJson, strictLocale } from "../app-sdk-samples"
 import { formatExamples, localeExamples } from "./examples/i18n"
 import { Gallery } from "./gallery"
+import { localeProviderCode, requestLocaleCode } from "./i18n-samples"
 import { formatCode } from "./session-samples"
 import { Code, DocTable, H2, P, Pre } from "../../docs/prose"
 
@@ -54,15 +55,28 @@ export function AppSdkI18n() {
       <Pre code={strictLocale} />
       <Gallery id="i18n-examples" title="Locale examples" examples={localeExamples} />
 
+      <H2 id="locale-provider">Words without a DataLayer</H2>
+      <P>
+        An app that uses App SDK only for its words, or a page with no session, needs no data client.{" "}
+        <Code>LocaleProvider</Code> gives <Code>useFormat</Code>, <Code>useText</Code> and <Code>msg()</Code> a language
+        on its own, and a <Code>DataLayer</Code> inside it takes the same one. <Code>nextLocale</Code> resolves it on
+        the server once per request: the profile&apos;s after sign-in, the cookie a choice left before it, then{" "}
+        <Code>Accept-Language</Code>. The server and the browser render with the same code, so the text matches on
+        hydration, and <Code>setLocale</Code> switches it without a reload.
+      </P>
+      <Pre code={requestLocaleCode} />
+      <Pre code={localeProviderCode} />
+
       <H2 id="formatting">Formatting</H2>
       <P>
-        <Code>useFormat()</Code> and <Code>format(locale)</Code> format dates, times, relative times, numbers,
-        currencies, percents, file sizes and lists with <Code>Intl</Code>, in the language and time zone of the{" "}
+        <Code>useFormat()</Code> and <Code>format(locale)</Code> format dates, times, relative times, durations,
+        numbers, currencies, percents, file sizes and lists with <Code>Intl</Code>, in the language and time zone of the{" "}
         <Code>Locale</Code> (<Code>defineLocale(code, {"{ timeZone }"})</Code>, <Code>fromNextIntl</Code>) or the{" "}
         <Code>DataLayer</Code>&apos;s <Code>timeZone</Code>; <Code>UTC</Code> without one, never the runtime&apos;s, so
         the server and the browser print the same text. A relative time depends on when it renders: until the page has
-        hydrated <Code>useFormat</Code> prints the date, then the words. Messages&apos; <Code>{"{d, date}"}</Code> use
-        the same zone.
+        hydrated <Code>useFormat</Code> prints the date, then the words. <Code>fmt.duration(ms)</Code> writes &quot;1h
+        29m&quot; through <Code>Intl.DurationFormat</Code>, or the same CLDR units where the runtime lacks it.
+        Messages&apos; <Code>{"{d, date}"}</Code> use the same zone.
       </P>
       <Pre code={formatCode} />
       <Gallery id="formatting-examples" title="Formatting examples" examples={formatExamples} />

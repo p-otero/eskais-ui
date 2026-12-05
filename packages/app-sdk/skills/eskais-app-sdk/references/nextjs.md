@@ -14,6 +14,7 @@ The shape:
 | `src/admin/resources.ts`, `nav.ts`, `permissions.ts` | both    | the definitions, no router in the manifest                              |
 | `src/admin/backend.ts`                               | server  | the services that answer on the server (your database), by resource key |
 | `src/admin/session.ts`                               | server  | `nextPermissionSession`: reads the request's user once                  |
+| `src/app/sign-in/page.tsx`                           | server  | `signInPage` and `NavSignIn`, for a backend that owns the session       |
 | `src/app/api/<key>/[[...id]]/route.ts`               | server  | `resourceHandler`: what `restService` calls from the browser            |
 | `src/app/(admin)/[[...path]]/page.tsx`               | server  | `navPage`: every resource screen, prefetched and hydrated               |
 | `src/app/(admin)/layout.tsx`                         | server  | the session payload and settings, then the client providers             |
@@ -21,6 +22,8 @@ The shape:
 | `src/admin/screen.tsx`                               | browser | `NavScreen`                                                             |
 
 The definitions are the ones in `references/data-and-services.md` (`@/admin/resources`), `references/permissions-and-nav.md` (`@/admin/nav`, `@/admin/permissions`) and `references/i18n-and-formatting.md` (`@/admin/locale`).
+
+This shape serves your data from route handlers of your own. When the data and the session live in a backend you don't write, keep it and follow "Recipe: an external backend with a cookie session" below.
 
 ## Server: backend and session
 
@@ -116,6 +119,7 @@ import { getSession } from "@/admin/session"
 const page = navPage(nav, {
   render: () => <AdminScreen />,
   session: getSession,
+  signIn: "/sign-in",
   services: backend,
   locale,
 })
@@ -133,13 +137,12 @@ export const generateMetadata = page.generateMetadata
 | `/customers/7/orders` | a `hasMany` tab                        |
 | `/`                   | redirects to the manifest's first page |
 
-An unknown path or record is `notFound()`. A screen the session may not open fetches nothing. A route of your own (`app/(admin)/dashboard/page.tsx`) wins over the catch-all. Use `resourcePage(resource, { screen })` to serve one resource from a folder per screen instead.
+An unknown path or record is `notFound()`. A signed-out request goes to `/sign-in?next=<the page>`. A screen the session may not open fetches nothing. A route of your own (`app/(admin)/dashboard/page.tsx`) wins over the catch-all. Use `resourcePage(resource, { screen })` to serve one resource from a folder per screen instead.
 
 ```tsx
 // app/(admin)/layout.tsx
 import { readSettings } from "@eskais/app-sdk/next/server"
 import { SettingsHydration } from "@eskais/app-sdk/react"
-import { redirect } from "next/navigation"
 import type { ReactNode } from "react"
 
 import { preferences } from "@/admin/preferences"
@@ -148,7 +151,7 @@ import { payload } from "@/admin/session"
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const session = await payload()
-  if (session?.user == null) redirect("/sign-in")
+  if (session?.user == null) return children
   return (
     <SettingsHydration values={await readSettings(preferences)}>
       <AdminProviders payload={session}>{children}</AdminProviders>
@@ -157,7 +160,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 }
 ```
 
-The layout reads cookies, so it's dynamic. That matters: `useNextRouter` below must render in a dynamic layout, never under a `<Suspense>` above the page. A stream that starts before the page's `notFound()` answers 200 instead of 404.
+Guards live in pages, not in the layout: a layout doesn't render again on a client navigation, and only the page knows the path `next` must bring the person back to. A signed-out request gets the bare children, and the page redirects. The layout reads cookies, so it's dynamic. That matters: `useNextRouter` below must render in a dynamic layout, never under a `<Suspense>` above the page. A stream that starts before the page's `notFound()` answers 200 instead of 404.
 
 ## Browser: providers and the screen
 
@@ -301,6 +304,257 @@ export function DashboardScreen({ period }: { period: string }) {
 ```
 
 `NavGuard` asks the same `nav.checkPath` as `NavScreen`, so a page outside the catch-all is refused with the reason too.
+
+## Recipe: an external backend with a cookie session
+
+The whole app against a backend you don't write (Spring, Rails, Express, someone else's API) that keeps the session behind an httpOnly cookie: `POST /api/session { email }` signs in, `GET /api/session` answers `{ user }` or 401, `DELETE /api/session` signs out. The person signs in, opens `/projects`, a project's page and its edit form. This is all the code it takes; it replaces a hand-written cookie-forwarding fetch, session read, sign-in form, guard, error parser and URL-state code.
+
+It keeps the shape above with three changes: `admin/backend-session.ts` takes the place of `admin/session.ts` (the layout imports `payload` from it), the resources' services call the backend through the app's origin instead of route handlers of yours, and the server calls the backend as the person.
+
+**1. Proxy `/api/*` on the app's origin**, so the browser calls its own origin and the cookie stays first-party:
+
+```ts
+// next.config.ts
+import { backendRewrites } from "@eskais/app-sdk"
+import type { NextConfig } from "next"
+
+const config: NextConfig = {
+  rewrites: async () => backendRewrites(process.env.BACKEND_URL ?? "http://localhost:4010"),
+}
+
+export default config
+```
+
+Rewrites are fixed at `next build`. For an address known only at run time, serve the path from a route handler instead: `export const { GET, POST, PUT, PATCH, DELETE } = backendProxy({ baseUrl: process.env.BACKEND_URL! })` in `app/api/[...path]/route.ts`; it passes headers, body and `Set-Cookie` both ways.
+
+**2. The session and the server's backend.** `admin/account.ts` holds `export const account = backendSession<User>({ user })`, which both sides import (see `references/session-and-app-state.md`, with a `user` that checks the body).
+
+```ts
+// admin/server-backend.ts
+import { createBackend } from "@eskais/app-sdk/next/server"
+
+export const serverBackend = createBackend({ baseUrl: process.env.BACKEND_URL ?? "http://localhost:4010" })
+```
+
+`createBackend` forwards the request's `cookie` and `accept-language` (from `next/headers`, so it works in server components, route handlers and server actions), joins the path, reads JSON and rejects with a classified `ServiceFailure`; answers aren't cached. `forwardHeaders` picks other headers. Call it for any server read: `await serverBackend.get<Project[]>("/api/projects")`.
+
+```ts
+// admin/backend-session.ts
+import { nextPermissionSession, nextSessionGuard } from "@eskais/app-sdk/next/server"
+
+import { account } from "./account"
+import { locale } from "./locale"
+import { permissions } from "./permissions"
+import { serverBackend } from "./server-backend"
+
+export const { getSession, payload } = nextPermissionSession(permissions, async () => {
+  const user = await account.read(serverBackend)
+  return user === null ? undefined : { user, claims: { role: user.role }, locale }
+})
+
+export const { requireSession, signInPage } = nextSessionGuard(getSession, { signIn: "/sign-in", home: "/projects" })
+```
+
+Without `definePermissions`: `nextSession(async () => { const user = await account.read(serverBackend); return user === null ? undefined : createSession({ user }) })`.
+
+**3. The resource, with the backend's contract declared once.** The contract says how it pages and sorts, what its errors look like and how it checks versions; each is an option, never code of yours (see "A real backend" in `SKILL.md`). One function builds the service for both sides: the browser calls `/api/projects` on its own origin, the server calls the backend with the person's cookie.
+
+```ts
+// admin/projects.ts
+import {
+  bodyVersion,
+  ColumnKind,
+  defineQueryCodec,
+  defineResource,
+  ErrorFormat,
+  FilterKind,
+  MobileSlot,
+  QueryPreset,
+  restService,
+  SortDirection,
+  SortSyntax,
+} from "@eskais/app-sdk"
+import { FolderIcon } from "lucide-react"
+import { z } from "zod"
+
+import { Tone } from "@/lib/tone"
+
+export const ProjectStatus = { active: "active", paused: "paused", done: "done" } as const
+
+export const project = z.object({
+  id: z.number(),
+  name: z.string().min(1).max(120),
+  status: z.enum(ProjectStatus),
+  version: z.number(),
+  updatedAt: z.iso.datetime(),
+})
+export type Project = z.infer<typeof project>
+type ProjectFilter = { status?: string }
+
+export const projectsUrl = defineQueryCodec<ProjectFilter>({ sort: { syntax: SortSyntax.signed } })
+
+type Headers = () => Promise<Record<string, string>>
+
+export function projectService(origin = "", headers?: Headers) {
+  return restService<Project, number, ProjectFilter>(`${origin}/api/projects`, {
+    errorFormat: ErrorFormat.rest,
+    version: bodyVersion(),
+    query: defineQueryCodec<ProjectFilter>({ preset: QueryPreset.rest }),
+    ...(headers === undefined ? {} : { headers }),
+  })
+}
+
+export const projects = defineResource<Project>()({
+  key: "projects",
+  icon: FolderIcon,
+  schema: project,
+  service: projectService(),
+  title: (row) => row.name,
+  columns: [
+    { key: "name", sortable: true, mobile: MobileSlot.title },
+    {
+      key: "status",
+      as: ColumnKind.status,
+      tones: { [ProjectStatus.active]: Tone.info, [ProjectStatus.done]: Tone.success },
+    },
+    { key: "updatedAt", as: ColumnKind.relativeTime, sortable: true },
+  ],
+  fields: [{ key: "name" }, { key: "status" }],
+  filters: [{ key: "status", as: FilterKind.select }],
+  defaultSort: [{ field: "name", direction: SortDirection.asc }],
+})
+```
+
+```ts
+// admin/server-services.ts
+import { headers } from "next/headers"
+
+import { projectService } from "./projects"
+
+async function asThePerson(): Promise<Record<string, string>> {
+  const request = await headers()
+  return { cookie: request.get("cookie") ?? "", "accept-language": request.get("accept-language") ?? "" }
+}
+
+export const serverServices = {
+  projects: projectService(process.env.BACKEND_URL ?? "http://localhost:4010", asThePerson),
+}
+```
+
+- `/projects?status=active&sort=-updatedAt&page=2` in the address bar asks `/api/projects?status=active&sort=updatedAt,desc&size=25&page=2`.
+- A 422's `errors: [{ field, code, message }]` lands on the form's fields, worded from `errors.codes` in the catalog; a 409 `version_conflict` opens the conflict dialog with the server's record.
+- A Spring Data REST backend is the same file with `springService`, `ErrorFormat.spring`, `ifMatchVersion()`, `QueryPreset.spring` and, when it filters on a search endpoint, `paths: { list: "/api/projects/search/filter" }`.
+
+**4. The pages: list, record and form.** A folder of its own wins over the catch-all, and `signIn` guards every screen in it:
+
+```tsx
+// app/(admin)/projects/[[...path]]/page.tsx
+import { resourcePage } from "@eskais/app-sdk/next/server"
+
+import { getSession } from "@/admin/backend-session"
+import { locale } from "@/admin/locale"
+import { projects, projectsUrl } from "@/admin/projects"
+import { ProjectsScreen } from "@/admin/projects-screen"
+import { serverServices } from "@/admin/server-services"
+
+const page = resourcePage(projects, {
+  render: () => <ProjectsScreen />,
+  session: getSession,
+  signIn: "/sign-in",
+  services: serverServices,
+  view: () => ({ codec: projectsUrl }),
+  locale,
+})
+
+export default page.Page
+export const generateMetadata = page.generateMetadata
+```
+
+```tsx
+// admin/projects-screen.tsx
+"use client"
+
+import { ResourceDetailMode, ResourceFormMode } from "@eskais/app-sdk"
+
+import { ResourcePage } from "@/components/ui/resource-page"
+
+import { projects, projectsUrl } from "./projects"
+
+export function ProjectsScreen() {
+  return (
+    <ResourcePage
+      resource={projects}
+      view={{ codec: projectsUrl }}
+      detail={ResourceDetailMode.page}
+      form={ResourceFormMode.page}
+    />
+  )
+}
+```
+
+| Path                 | Screen                                                       |
+| -------------------- | ------------------------------------------------------------ |
+| `/projects`          | the list, its first page fetched on the server as the person |
+| `/projects/7`        | the project's page                                           |
+| `/projects/7/edit`   | the form; saving sends `version` and goes back to the page   |
+| `/projects/new`      | create                                                       |
+| signed out, any path | `/sign-in?next=<the page and its query>`                     |
+
+A page of your own calls `await requireSession("/reports")` first. A route handler of yours answers 401 with `resourceHandler(…, { session: getSession, requireSignIn: true })`.
+
+**5. The sign-in page:**
+
+```tsx
+// app/sign-in/page.tsx
+import type { SearchParams } from "@eskais/app-sdk/next/server"
+
+import { signInPage } from "@/admin/backend-session"
+import { SignInScreen } from "@/admin/sign-in-screen"
+
+export default async function SignInPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  return <SignInScreen next={await signInPage(searchParams)} />
+}
+```
+
+```tsx
+// admin/sign-in-screen.tsx
+"use client"
+
+import { DataLayer } from "@eskais/app-sdk/react"
+
+import { NavSignIn } from "@/components/ui/nav-sign-in"
+
+import { account } from "./account"
+import { errors } from "./backend-errors"
+import { locale } from "./locale"
+
+export function SignInScreen({ next }: { next: string }) {
+  return (
+    <DataLayer locale={locale} errors={errors}>
+      <NavSignIn session={account} next={next} />
+    </DataLayer>
+  )
+}
+```
+
+`signInPage` sends a signed-in person on to `next` (or `home`), and keeps `next` on the app's origin: `//evil.example`, `/\evil.example` and `https://…` fall back to `home`. `NavSignIn` checks the email, posts it, shows the backend's field errors on the field and a 401 above the form, all in the catalog's words, then loads `next`. `password` adds a password field. A page with only words and no data (a public page, a signed-out notice) takes `LocaleProvider` instead of a `DataLayer` (`references/i18n-and-formatting.md`).
+
+**6. Sign-out and a session that ends anywhere:**
+
+```ts
+// admin/backend-errors.ts
+import { defineErrors } from "@eskais/app-sdk"
+
+import { account } from "./account"
+
+export const errors = defineErrors({ reauthenticate: account.reauthenticate })
+```
+
+The sign-in screen takes these. In `admin/providers.tsx`, give the `defineErrors` you already pass (`admin/errors.ts`) the same `reauthenticate: account.reauthenticate`. A 401 from any call (an expired cookie, a sign-out in another tab) then runs `endSession("expired")` and loads `/sign-in?next=<the page>`. Put `<NavSignOut session={account} />` in `NavShell`'s actions: it flushes drafts, deletes the session and opens the sign-in page. For your own client calls, `createBackendClient()` hits the same-origin proxy with the cookie.
+
+### Next 16's `proxy.ts`
+
+Next 16 renamed `middleware.ts` to `proxy.ts`. Neither is part of this recipe: the rewrites (or `backendProxy`) forward `/api/*`, and the guards live in the pages (`resourcePage`'s and `navPage`'s `signIn`, `requireSession`), which ask the backend whether the session is still good. A `proxy.ts` sees only that a cookie exists, so keep it, if you have one, to an optimistic redirect or headers, never as the only guard.
 
 ## Rules for server rendering
 

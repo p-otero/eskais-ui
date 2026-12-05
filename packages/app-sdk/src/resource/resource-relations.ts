@@ -84,6 +84,7 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
       readOnly: isFunction(readOnly) ? readOnly : readOnly === true || property?.readOnly === true ? always : never,
       hidden: isFunction(hidden) ? hidden : hidden === true ? always : never,
       colSpan: field.colSpan ?? 1,
+      ...(field.total ? { total: field.total } : {}),
       ...(property?.type === undefined ? {} : { valueType: property.type }),
       ...(description === undefined ? {} : { description }),
       ...(placeholder === undefined ? {} : { placeholder }),
@@ -96,10 +97,11 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
   function relationField(field: FieldDef<T>, group?: FieldGroup<T>): ResolvedField<T> | undefined {
     const named = relations[field.key]
     if (named?.kind === RelationKind.embeds) {
-      const children = schemaFields(named.schema, options.introspect).map((child) => ({
-        ...child,
-        label: texts.field(`${field.key}.${child.key}`) ?? child.label,
-      }))
+      const children = schemaFields(named.schema, options.introspect).map((child) => {
+        const declared = field.fields?.find((entry) => entry.key === child.key)
+        const label = texts.text(declared?.label) ?? texts.field(`${field.key}.${child.key}`) ?? child.label
+        return declaredChild({ ...child, label }, declared)
+      })
       const list = isListSchema(named.schema)
       return {
         ...baseField(field, group),
@@ -143,6 +145,18 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
   }
 
   return { relationAt, relationField }
+}
+
+function declaredChild(
+  child: ResolvedField<Record<string, unknown>>,
+  declared: FieldDef<unknown> | undefined,
+): ResolvedField<Record<string, unknown>> {
+  if (!declared) return child
+  return {
+    ...child,
+    kind: declared.as ?? (declared.resource ? FieldKind.resource : child.kind),
+    ...(declared.resource ? { resource: declared.resource } : {}),
+  }
 }
 
 export function inheritedColumn(related: AnyResource | undefined, rest: string | undefined) {

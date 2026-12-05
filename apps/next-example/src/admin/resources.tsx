@@ -7,22 +7,28 @@ import {
   defineBulkAction,
   defineCapability,
   defineResource,
+  ErrorFormat,
   FilterKind,
   Idempotency,
   MobileSlot,
   ResourceAction,
   belongsTo,
+  embeds,
   hasMany,
+  HttpMethod,
   msg,
+  quantityTimes,
   restService,
   RowsMode,
   SortDirection,
   httpServiceError,
   ServiceFailure,
+  defineUpload,
+  UploadTransportKind,
   type ActionTarget,
   type Resource,
 } from "@eskais/app-sdk"
-import { BoxIcon, GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+import { BoxIcon, ClipboardListIcon, GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
 import { z } from "zod"
 
 import { ResourceActionButton } from "@/components/ui/resource-actions"
@@ -33,9 +39,10 @@ import { guardedEditScreen } from "./guarded-edit"
 import { exportOrders } from "./jobs"
 import { NewCustomerScreen } from "./new-customer"
 import { OrderAside } from "./order-aside"
+import { ProductImage } from "./product-image"
 import { Op } from "./permissions"
 import { RecentOrders } from "./recent-orders"
-import { customerService } from "./services"
+import { customerService, productService } from "./services"
 
 import {
   country,
@@ -45,11 +52,19 @@ import {
   orderLine,
   OrderStatus,
   product,
+  productImageMaxSize,
+  productImageTypes,
+  purchaseOrder,
+  purchaseOrderInput,
+  purchaseOrderLine,
+  PurchaseOrderStatus,
   type Country,
   type Customer,
   type Order,
   type OrderLine,
   type Product,
+  type PurchaseOrder,
+  type PurchaseOrderInput,
 } from "./schemas"
 import { invoicePdf } from "./uploads"
 
@@ -105,14 +120,15 @@ export const products = defineResource<Product>()({
   key: "products",
   icon: BoxIcon,
   schema: product,
-  service: restService<Product, number>("/api/products", { batch: true }),
+  service: productService,
   title: (row) => row.name,
   columns: [
-    { key: "name", mobile: MobileSlot.title },
-    { key: "price", as: ColumnKind.currency, align: Align.end, mobile: MobileSlot.meta },
+    { key: "name", sortable: true, mobile: MobileSlot.title },
+    { key: "price", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
     { key: "updatedAt", as: ColumnKind.relativeTime },
   ],
   fields: [{ key: "name" }, { key: "price" }],
+  detail: { aside: (row) => <ProductImage product={row} upload={productImage} /> },
   audit: { updatedAt: "updatedAt" },
   concurrency: { version: (row) => row.updatedAt },
   actions: (): readonly unknown[] => (process.env.NODE_ENV === "production" ? [] : [simulateConcurrentEdit]),
@@ -177,6 +193,67 @@ export const orders = defineResource<Order>()({
   },
   routes: { edit: guardedEditScreen((): Resource<Order, number> => orders) },
   refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
+})
+
+// Spec: the image is the raw file `PUT` to the product's own URL, and the answer is the updated product, so the
+// reference is the record itself and `resource` writes it into every cached copy of the product.
+export const productImage = defineUpload<Product>({
+  accept: [...productImageTypes],
+  maxSize: productImageMaxSize,
+  maxFiles: 1,
+  resource: () => products,
+  describe: (row) => ({ name: row.name, ...(row.imageUrl ? { url: row.imageUrl } : {}) }),
+  transport: {
+    kind: UploadTransportKind.raw,
+    url: (_file, id) => `/api/products/${String(id)}/image`,
+    read: (body) => product.parse(body),
+  },
+})
+
+// Spec: an order is created with its lines in one body, `{ supplier, lines: [{ productId, quantity, unitCost }] }`,
+// so the service's create and update take `PurchaseOrderInput`, not a partial row.
+export const purchaseOrders = defineResource<PurchaseOrder>()({
+  key: "purchase-orders",
+  icon: ClipboardListIcon,
+  schema: purchaseOrder,
+  createSchema: purchaseOrderInput,
+  updateSchema: purchaseOrderInput,
+  service: restService<PurchaseOrder, number, Record<string, unknown>, PurchaseOrderInput, PurchaseOrderInput>(
+    "/api/purchase-orders",
+    { updateMethod: HttpMethod.put },
+  ),
+  title: (row) => row.number,
+  description: (row) => row.supplier,
+  relations: { lines: embeds(z.array(purchaseOrderLine)) },
+  columns: [
+    { key: "number", sortable: true, mobile: MobileSlot.title },
+    { key: "supplier", mobile: MobileSlot.description },
+    {
+      key: "status",
+      as: ColumnKind.status,
+      tones: {
+        [PurchaseOrderStatus.draft]: Tone.neutral,
+        [PurchaseOrderStatus.submitted]: Tone.info,
+        [PurchaseOrderStatus.received]: Tone.success,
+      },
+    },
+    { key: "expectedDate", as: ColumnKind.date },
+    { key: "total", as: ColumnKind.currency, align: Align.end, mobile: MobileSlot.meta },
+  ],
+  fields: [
+    { key: "supplier" },
+    { key: "expectedDate" },
+    {
+      key: "lines",
+      fields: [{ key: "productId", resource: () => products }],
+      total: { amount: quantityTimes("unitCost"), currency: "EUR" },
+    },
+  ],
+  can: (action, row) =>
+    action === ResourceAction.update && row !== undefined && row.status !== PurchaseOrderStatus.draft
+      ? { allowed: false, reason: msg("purchaseOrders.onlyDrafts") }
+      : true,
+  defaultSort: [{ field: "number", direction: SortDirection.desc }],
 })
 
 const signal = () => new AbortController().signal
@@ -262,7 +339,7 @@ export const markOrderPaid = defineAction<Order>({
   success: msg("orders.markedPaid"),
 })
 
-const unversionedProducts = restService<Product, number>("/api/products")
+const unversionedProducts = restService<Product, number>("/api/products", { errorFormat: ErrorFormat.spring })
 
 export const simulateConcurrentEdit = defineAction<Product>({
   id: "products.simulateEdit",

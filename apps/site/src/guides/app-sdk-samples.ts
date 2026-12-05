@@ -1,5 +1,5 @@
-export const install = `npm install @eskais/app-sdk @tanstack/react-query zod
-npx shadcn@latest add @eskais/resource-page @eskais/nav-shell @eskais/nav-breadcrumb`
+export const install = `npx shadcn@latest add @eskais/resource-page @eskais/nav-shell @eskais/nav-breadcrumb
+npm install zod`
 
 export const resource = `import { ColumnKind, defineResource, FilterKind, memoryService, MobileSlot, ResourceAction } from "@eskais/app-sdk"
 import { z } from "zod"

@@ -108,7 +108,7 @@ test("a toast's type maps onto the shared tones", async () => {
   const user = userEvent.setup({ delay: null })
   render(<Toasts />)
   await user.click(screen.getByRole("button", { name: "Fail" }))
-  const item = within(screen.getByRole("region", { name: "Notifications" })).getByRole("listitem")
+  const item = within(screen.getByRole("region", { name: "Notifications" })).getByRole("group")
   expect(item.className).toContain("border-destructive-border")
 })
 

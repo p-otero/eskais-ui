@@ -29,7 +29,11 @@ type Words<Labels> = {
 }
 
 /** One ICU message per `DataLabels` text. */
-export type Messages = Words<Omit<DataLabels, "issues">> & { readonly issues: Readonly<Record<IssueCode, string>> }
+export type Messages = Words<Omit<DataLabels, "issues" | "errors">> & {
+  readonly issues: Readonly<Record<IssueCode, string>>
+  /** `codes` words a backend's error codes, with `{field}` for a field's: `errors.codes.unknown_email`. */
+  readonly errors: Words<DataLabels["errors"]> & { readonly codes?: Readonly<Record<string, string>> }
+}
 
 type DeepPartial<Value> = {
   readonly [Key in keyof Value]?: Value[Key] extends string ? string : DeepPartial<Value[Key]>

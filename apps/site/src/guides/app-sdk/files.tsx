@@ -1,6 +1,13 @@
 import { lazy } from "react"
 
-import { spreadsheetsCode, transportsCode, uploadCode, uploadHookCode } from "./files-samples"
+import {
+  dryRunCode,
+  rawUploadCode,
+  spreadsheetsCode,
+  transportsCode,
+  uploadCode,
+  uploadHookCode,
+} from "./files-samples"
 import { exportExamples, importExamples, uploadExamples } from "./examples/files"
 import { Gallery, LivePreview } from "./gallery"
 import { Code, H2, H3, P, Pre, Ul } from "../../docs/prose"
@@ -39,6 +46,15 @@ export function AppSdkFiles() {
       </Ul>
       <H3 id="uploads-transports">Other transports</H3>
       <Pre code={transportsCode} />
+      <H3 id="uploads-raw">A raw PUT that answers with the record</H3>
+      <P>
+        Some servers take the file itself on the record&apos;s own URL and answer with the updated record:{" "}
+        <Code>PUT /api/products/7/image</Code> with the image&apos;s bytes. The <Code>raw</Code> transport sends the
+        file as the body with its type, to <Code>url(file, target)</Code>, where <Code>target</Code> is the id the field
+        was given. With <Code>resource</Code>, the answer is written into that resource&apos;s cache, so the
+        product&apos;s page and every list show the new image without a reload.
+      </P>
+      <Pre code={rawUploadCode} />
       <H3 id="uploads-hook">Your own control</H3>
       <Pre code={uploadHookCode} />
       <LivePreview label="Upload preview">
@@ -56,6 +72,14 @@ export function AppSdkFiles() {
       </P>
       <Pre code={spreadsheetsCode} />
       <Gallery id="spreadsheets-import-examples" title="Import examples" examples={importExamples} />
+      <H3 id="import-dry-run">A server&apos;s dry run</H3>
+      <P>
+        When the server validates the whole file itself, first in a dry run and then saving every row or none, give the
+        import a <Code>server</Code>. The preview adds the server&apos;s errors to the rows they name, next to the
+        schema&apos;s, and says how many records it would create and update; Import then commits once. A commit refused
+        with errors like <Code>rows[2].sku</Code> lists them by the file&apos;s line.
+      </P>
+      <Pre code={dryRunCode} />
       <Gallery id="spreadsheets-export-examples" title="Export examples" examples={exportExamples} />
     </>
   )

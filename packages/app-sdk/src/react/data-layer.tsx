@@ -6,6 +6,7 @@ import { createContext, use, useMemo, useState, type ReactNode } from "react"
 import type { DataLabels } from "../core/data-labels.ts"
 import { createDialogQueue, type DialogQueue } from "../dialogs/dialogs.ts"
 import { isString } from "../core/guards.ts"
+import { refuse } from "../core/refusal.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import type { Locale } from "../i18n/locale.ts"
@@ -13,6 +14,7 @@ import type { PreferencesStore } from "../preferences/stores.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
 import { useSessionReset } from "./hooks/use-session-reset.ts"
+import { LocaleContext, type LocaleState } from "./locale.tsx"
 
 export type DataLayerValue = {
   session: Session | undefined
@@ -36,7 +38,10 @@ export type DataLayerProps = {
   client?: QueryClient
   session?: Session
   router?: RouterAdapter
-  /** A BCP 47 code alone formats numbers and dates only, with `labels` for the words. */
+  /**
+   * A BCP 47 code alone formats numbers and dates only, with `labels` for the words. Default the enclosing
+   * `LocaleProvider`'s.
+   */
   locale?: Locale | string
   /** Used when the `Locale` carries none. */
   timeZone?: string
@@ -50,6 +55,8 @@ export type DataLayerProps = {
 
 const defaultErrors = defineErrors()
 
+const noLocaleSwitch = () => refuse("the language is the DataLayer's `locale`; switch it with a <LocaleProvider>")
+
 function newClient() {
   return new QueryClient({
     defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false }, mutations: { retry: false } },
@@ -59,7 +66,9 @@ function newClient() {
 function labelsFor(i18n: Locale | undefined, labels: DataLabels | undefined): DataLabels {
   if (labels) return labels
   if (i18n) return dataLabelsOf(i18n)
-  throw new Error("<DataLayer> needs a `locale` from defineLocale(…) (or the deprecated `labels`).")
+  throw new Error(
+    "<DataLayer> needs a `locale` from defineLocale(…), a <LocaleProvider> above it, or the deprecated `labels`.",
+  )
 }
 
 export function DataLayer({
@@ -68,18 +77,20 @@ export function DataLayer({
   router,
   labels,
   preferences,
-  locale,
+  locale: ownLocale,
   timeZone,
   errors,
   children,
 }: DataLayerProps) {
+  const parent = use(LocaleContext)
+  const locale = ownLocale ?? parent?.i18n ?? parent?.code
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
   const [dialogs] = useState(createDialogQueue)
   useSessionReset(client ?? existing ?? own, session)
   const i18n = isString(locale) ? undefined : locale
   const code = isString(locale) ? locale : locale?.code
-  const zone = timeZone ?? i18n?.timeZone
+  const zone = timeZone ?? i18n?.timeZone ?? (ownLocale === undefined ? parent?.timeZone : undefined)
   const value = useMemo<DataLayerValue>(
     () => ({
       session,
@@ -94,7 +105,16 @@ export function DataLayer({
     }),
     [session, router, labels, preferences, code, i18n, zone, errors, dialogs],
   )
-  const content = <DataLayerContext value={value}>{children}</DataLayerContext>
+  const setLocale = parent?.setLocale ?? noLocaleSwitch
+  const localeState = useMemo<LocaleState>(
+    () => ({ code: code ?? "en", i18n, timeZone: zone, setLocale }),
+    [code, i18n, zone, setLocale],
+  )
+  const content = (
+    <DataLayerContext value={value}>
+      <LocaleContext value={localeState}>{children}</LocaleContext>
+    </DataLayerContext>
+  )
   if (existing && client === undefined) return content
   return <QueryClientProvider client={client ?? own}>{content}</QueryClientProvider>
 }

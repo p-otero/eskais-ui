@@ -78,7 +78,7 @@ const docs = [
 test("the scan finds the registry's exports and its deprecated ones", () => {
   expect(exported).toContain("useVirtualRows")
   expect(exported).toContain("SidebarTrigger")
-  expect(deprecated).toEqual(new Set(["ChevronIcon", "PanelIcon"]))
+  expect(deprecated).toEqual(new Set(["ChevronIcon", "PanelIcon", "Resource", "ResourceDefinition", "defineResource"]))
 })
 
 test("item docs and the skill name only exports that exist", () => {

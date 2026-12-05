@@ -37,6 +37,12 @@ export const enMessages = {
       actions: { markPaid: "Mark paid", cancel: "Cancel order" },
     },
     countries: { one: "Country", other: "Countries" },
+    projects: {
+      one: "Project",
+      other: "Projects",
+      fields: { name: "Name", status: "Status", updatedAt: "Updated" },
+      values: { status: { active: "Active", paused: "Paused", done: "Done" } },
+    },
   },
   nav: {
     operations: "Operations",
@@ -163,13 +169,96 @@ export function IntlProviders({ children }: { children: ReactNode }) {
 
 `locale` is required for next-intl. Without it, `Intl` formats in the process's language and the server and browser disagree.
 
+## Without a `DataLayer`: `LocaleProvider`
+
+An app that uses App SDK only for its words, or a page with no session (signed out, a public page), doesn't need a `DataLayer`, a data client or TanStack Query. `LocaleProvider` gives `useFormat`, `useText` and `msg()` the language on its own; a `DataLayer` inside it without a `locale` takes the provider's.
+
+Resolve the language on the server, once per request: after sign-in the profile's, before it the cookie a choice left, then `Accept-Language`.
+
+```ts
+// i18n/locale.ts
+import { isRecord } from "@eskais/app-sdk"
+import { nextLocale } from "@eskais/app-sdk/next/server"
+
+async function profileLocale(cookie: string | null) {
+  if (cookie === null) return undefined
+  const response = await fetch(`${process.env.BACKEND_URL ?? ""}/api/session`, { headers: { cookie } })
+  if (!response.ok) return undefined
+  const body: unknown = await response.json()
+  const user = isRecord(body) && isRecord(body.user) ? body.user : undefined
+  return typeof user?.locale === "string" ? user.locale : undefined
+}
+
+export const requestLocale = nextLocale({
+  supported: ["en", "es"],
+  fallback: "en",
+  cookie: "locale",
+  profile: ({ headers }) => profileLocale(headers.get("cookie")),
+})
+```
+
+Pass the code to the client, which builds the `Locale`s (a `Locale` holds functions, so it can't cross from a server component):
+
+```tsx
+// app/locale-provider.tsx
+"use client"
+
+import { defineLocale } from "@eskais/app-sdk"
+import { LocaleProvider, useFormat, useLocale, useText } from "@eskais/app-sdk/react"
+import { useRouter } from "next/navigation"
+import type { ReactNode } from "react"
+
+import { Button } from "@/components/ui/button"
+
+const locales = {
+  en: defineLocale("en", { messages: { bookings: { title: "Bookings", at: "Booked for {when}." } } }),
+  es: defineLocale("es", { messages: { bookings: { title: "Reservas", at: "Reservado para el {when}." } } }),
+}
+
+export function AppLocale({ locale, children }: { locale: string; children: ReactNode }) {
+  const router = useRouter()
+  return (
+    <LocaleProvider
+      locale={locale}
+      locales={locales}
+      timeZone="Europe/Madrid"
+      onLocaleChange={(code) => {
+        document.cookie = `locale=${code}; path=/; max-age=31536000; samesite=lax`
+        router.refresh()
+      }}
+    >
+      {children}
+    </LocaleProvider>
+  )
+}
+
+export function BookingTitle({ startsAt }: { startsAt: string }) {
+  const t = useText()
+  const fmt = useFormat()
+  const { code, setLocale } = useLocale()
+  return (
+    <header>
+      <h1>{t("bookings.title")}</h1>
+      <p>{t("bookings.at", { when: fmt.dateTime(startsAt) })}</p>
+      <Button variant="outline" onClick={() => setLocale(code === "en" ? "es" : "en")}>
+        {code === "en" ? "Español" : "English"}
+      </Button>
+    </header>
+  )
+}
+```
+
+- The layout renders `<AppLocale locale={await requestLocale()}>` and `<html lang>` with the same code, so the server's text matches the browser's on hydration.
+- `setLocale` is refused for a code `locales` doesn't have; `onLocaleChange` saves the choice (a cookie before sign-in, the profile after).
+- `pickLocale` and `negotiateLocale` are the same rules without Next.js.
+
 ## Time zone
 
 `defineLocale(code, { timeZone })`, the adapters' `timeZone` or `DataLayer timeZone` set the IANA zone dates show in. Without one it's `UTC`, never the runtime's zone, which differs between server and browser.
 
 ## Formatting
 
-`useFormat()` formats dates, relative times, numbers, currencies, percents, file sizes and lists in the `DataLayer`'s language and time zone. It prints the same on the server and in the browser. Never call `toLocaleString()` or `new Intl.DateTimeFormat()` in render.
+`useFormat()` formats dates, relative times, durations, numbers, currencies, percents, file sizes and lists in the `DataLayer`'s language and time zone. It prints the same on the server and in the browser. Never call `toLocaleString()` or `new Intl.DateTimeFormat()` in render.
 
 ```tsx
 // admin/order-summary.tsx
@@ -191,6 +280,7 @@ export function OrderSummary({ order }: { order: Order }) {
 ```
 
 - `relative` prints the date until the page has hydrated, so both renders agree. After that it re-renders once a minute on the shared clock.
+- `duration(ms, { style, maxUnits, smallestUnit })` writes a length of time in its two largest units, its sign ignored: "1h 29m" (`DurationStyle.narrow`, the default), "1 hr, 29 min" or "1 hour, 29 minutes", in the locale through `Intl.DurationFormat` where the runtime has it and the same CLDR units otherwise, so server and browser agree. What's below `smallestUnit` is dropped, never rounded up. For a countdown, see "The shared clock" in `references/async-and-live.md`.
 - `currency(value)` without a code, and without `currency` in the options, throws.
 - `format(locale, options)` is the same formatter without React, on the server.
 

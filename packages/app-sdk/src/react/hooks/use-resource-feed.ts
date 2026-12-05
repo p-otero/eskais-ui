@@ -11,6 +11,7 @@ import type { RefreshPolicy, Resource } from "../../resource/resource-types.ts"
 import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { resourceFeedKey } from "../keys.ts"
+import { politeRead } from "../polling.ts"
 import { refreshOptions } from "./use-resource.ts"
 
 const feedMeta = { serverData: "feed" }
@@ -52,6 +53,8 @@ function nextPosition<T>(page: Page<T>, pages: readonly Page<T>[], size: number,
   return more ? { page: pages.length + 1 } : undefined
 }
 
+const noShownPage = () => undefined
+
 /**
  * Reads by cursor when the service does, by page number otherwise, each row once. The session's organization and
  * user are part of its query key.
@@ -75,12 +78,17 @@ export function useResourceFeed<T, Id, F>(
   const result = useInfiniteQuery<Page<T>, Error, InfiniteData<Page<T>, PagePosition>, typeof queryKey, PagePosition>({
     queryKey,
     initialPageParam: firstPosition(cursor),
-    queryFn: ({ pageParam, signal }) =>
-      errors.run((context) => resource.service.list({ ...base, position: pageParam }, context), {
-        operation: Operation.query,
-        signal,
-        session,
-      }),
+    queryFn: (context) =>
+      politeRead(
+        context,
+        () =>
+          errors.run((call) => resource.service.list({ ...base, position: context.pageParam }, call), {
+            operation: Operation.query,
+            signal: context.signal,
+            session,
+          }),
+        noShownPage,
+      ),
     getNextPageParam: (page, pages) => nextPosition(page, pages, size, cursor),
     retry: false,
     enabled: options.enabled !== false,

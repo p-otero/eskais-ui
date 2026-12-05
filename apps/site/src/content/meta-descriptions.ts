@@ -88,7 +88,7 @@ const metaDescriptions: Record<string, string> = {
   quantity:
     "Honest numbers for React: unknown values show a dash, estimates a tilde with screen reader text, and the source is in the title.",
   "relative-time":
-    "Relative times for React on Intl: a time element with the absolute instant in its title and a clock that pauses on hidden pages.",
+    "Relative times and deadline countdowns for React on Intl: the exact instant in the title, overdue in words, a clock that pauses.",
   "acceptance-list":
     "Pass, fail and unverified criteria with evidence for React, a segmented bar with an accessible summary, and a compact popover.",
   stat: "Summary figures for React dashboards: a label, a value, a hint, a change with its direction in words and an icon chip.",
@@ -272,6 +272,8 @@ const metaDescriptions: Record<string, string> = {
     "A React combobox over an App SDK resource: searched on the server as you type, with chosen records named before they load.",
   "resource-import":
     "A React CSV and Excel import for an App SDK resource: columns paired with fields, rows checked with its schema, batches with progress.",
+  "resource-lines":
+    "React order lines for an App SDK form: add, remove and reorder from the keyboard, a running total, and each line's server errors.",
   "resource-upload":
     "A React file field for an App SDK upload: each file sent as it's chosen, with progress, Cancel and Retry, keeping the stored reference.",
   "nav-shell":
@@ -286,6 +288,8 @@ const metaDescriptions: Record<string, string> = {
     "Background jobs for App SDK apps in React: progress, cancel and download in a popover, toasts when one ends, resumed after a reload.",
   "nav-idle-timeout":
     "An idle sign-out for App SDK apps in React: one timer, activity shared across tabs, a countdown warning and named holds.",
+  "nav-sign-in":
+    "A React sign-in page for a backend that owns the session: email checked here, backend field errors on the field, sign-out.",
   "nav-settings":
     "A React settings screen from an App SDK schema: catalog labels, optimistic saves that roll back, and agents that set values.",
   "server-combobox":

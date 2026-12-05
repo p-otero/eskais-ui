@@ -11,3 +11,11 @@ export {
   type ConflictField,
   type ConflictRecords,
 } from "./concurrency.ts"
+export {
+  bodyVersion,
+  ifMatchValue,
+  ifMatchVersion,
+  staleWrite,
+  VersionConflict,
+  type VersionTransport,
+} from "./transport.ts"

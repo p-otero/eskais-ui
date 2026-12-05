@@ -15,7 +15,7 @@ import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { dateLabels, kindControl, timeControl } from "@/components/ui/resource-field-controls"
 import { useCanRead } from "@/components/ui/resource-kit"
-import { ResourceRowsField } from "@/components/ui/resource-rows-field"
+import { ResourceLines } from "@/components/ui/resource-lines"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
@@ -130,12 +130,13 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
     )
   if (field.kind === FieldKind.rows)
     return (
-      <FormField
+      <ResourceLines
         name={field.key}
         label={field.label}
         description={field.description}
-        className="sm:col-span-2"
-        render={(state) => <ResourceRowsField field={field} state={state} readOnly={readOnly} />}
+        fields={field.fields ?? []}
+        readOnly={readOnly}
+        total={field.total}
       />
     )
   const own = render ? undefined : kindControl(field, readOnly)

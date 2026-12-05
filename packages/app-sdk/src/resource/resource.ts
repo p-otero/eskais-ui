@@ -18,6 +18,7 @@ import type {
   Resource,
   RefreshPolicy,
   ResolvedRefresh,
+  ResourceInputs,
   ResourceOptions,
   ResourceScreens,
   RoutedScreen,
@@ -61,7 +62,8 @@ function segment(value: string) {
 
 /**
  * Curried, `defineResource<Customer>()({ … })`, so `T` is given and the rest inferred. Columns, fields and filters left
- * out come from the schema.
+ * out come from the schema. The create and update bodies are the service's: an order created with its lines takes
+ * `restService<Order, number, F, OrderInput>(…)`.
  */
 export function defineResource<T>() {
   return function define<
@@ -69,9 +71,13 @@ export function defineResource<T>() {
     F = Record<string, unknown>,
     const R extends Relations = {},
     const Key extends string = string,
-  >(options: DefineResourceOptions<T, Id, F, R, Key>): Resource<T & RelationRows<R>, Id, F, Key> {
+    Create = Partial<T>,
+    Update = Partial<T>,
+  >(
+    options: DefineResourceOptions<T, Id, F, R, Key, Create, Update>,
+  ): Resource<T & RelationRows<R>, Id, F, Key> & ResourceInputs<Create, Update> {
     // Workaround: a row read with its relations is `T` with each relation's record added under its name; the
-    // options describe `T`, which every such row still is.
+    // options describe `T`, which every such row still is. The service's bodies are records like `Partial<T>`.
     return createResource(assumeType<ResourceOptions<T & RelationRows<R>, Id, F, Key>>(options))
   }
 }

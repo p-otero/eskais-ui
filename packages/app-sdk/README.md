@@ -9,11 +9,11 @@ A declarative application layer over [Eskais UI](https://ui.eskais.com/). Descri
 ## Install
 
 ```bash
-npm install @eskais/app-sdk @tanstack/react-query zod
 npx shadcn@latest add @eskais/resource-page @eskais/nav-shell @eskais/nav-breadcrumb
+npm install zod
 ```
 
-The blocks pin the version of this package they were built with, and `shadcn add` installs it. React 19, `@tanstack/react-query` 5, Zod 4, `@tanstack/react-router` 1 and Next.js 15 or 16 are optional peers: the core needs none of them.
+The blocks pin the versions of this package and of `@tanstack/react-query` they were built with, and `shadcn add` installs them; nothing to install first. React 19, `@tanstack/react-query` 5, Zod 4, `@tanstack/react-router` 1 and Next.js 15 or 16 are optional peers: the core needs none of them.
 
 ## Entries
 

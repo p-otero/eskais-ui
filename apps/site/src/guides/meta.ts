@@ -173,9 +173,9 @@ const guides: GuideMeta[] = [
     slug: "app-sdk-session",
     group: "App SDK",
     title: "Session and app state",
-    metaTitle: "App SDK idle timeout, settings and URL state",
+    metaTitle: "App SDK sign-in, idle timeout, settings and URL state",
     description:
-      "Sign out after inactivity across tabs, typed settings with a generated screen, and typed state kept in the URL.",
+      "Sign in against a backend that owns the session, sign out after inactivity across tabs, typed settings and URL state.",
   },
   {
     slug: "app-sdk-i18n",

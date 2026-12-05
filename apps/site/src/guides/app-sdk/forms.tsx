@@ -1,6 +1,6 @@
 import { lazy } from "react"
 
-import { capabilityCode, consentCode, draftGuard, flowCode, flowScreen } from "./forms-samples"
+import { capabilityCode, consentCode, draftGuard, flowCode, flowScreen, linesCode } from "./forms-samples"
 import { capabilityExamples, consentExamples, draftExamples, flowExamples } from "./examples/forms"
 import { Gallery, LivePreview } from "./gallery"
 import { Code, H2, H3, P, Pre, Ul } from "../../docs/prose"
@@ -54,6 +54,28 @@ export function AppSdkForms() {
         <FlowDemo />
       </LivePreview>
       <Gallery id="flows-examples" title="Flow examples" examples={flowExamples} />
+
+      <H2 id="lines">Lines and nested bodies</H2>
+      <P>
+        An order created with its lines sends one nested body. Declare it on the service, as <Code>restService</Code>
+        &apos;s <Code>Create</Code> and <Code>Update</Code>, and <Code>useResourceMutations</Code> and{" "}
+        <Code>ResourceForm</Code> take it; a resource whose service doesn&apos;t say keeps partial rows. Its lines, an
+        embedded list or an inline <Code>hasMany</Code>, are a <Code>ResourceLines</Code> table in the form:
+      </P>
+      <Ul>
+        <li>
+          add, remove and move lines up or down from the keyboard, with a running total in the reader&apos;s language;
+        </li>
+        <li>
+          each line&apos;s errors on its cell, from the schema or the server: <Code>lines[2].quantity</Code> as Spring
+          writes it, or <Code>lines.2.quantity</Code>;
+        </li>
+        <li>
+          agents <Code>add</Code>, <Code>remove</Code>, <Code>moveUp</Code> and <Code>moveDown</Code> lines by number,
+          refused with why (&quot;line 1 is already the first&quot;).
+        </li>
+      </Ul>
+      <Pre code={linesCode} />
 
       <H2 id="capabilities">Capabilities</H2>
       <P>

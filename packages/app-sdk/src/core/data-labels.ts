@@ -7,6 +7,7 @@ import {
   type ConsentLabels,
   type FlowLabels,
 } from "./flow-labels.ts"
+import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -79,7 +80,16 @@ export type UploadLabels = {
 
 export type IssueText = { code: string; params: Record<string, unknown>; label?: string; message?: string }
 
-export type RowRange = { from: number; to: number; total?: number | undefined; estimate?: boolean | undefined }
+export type RowRange = {
+  from: number
+  to: number
+  total?: number | undefined
+  estimate?: boolean | undefined
+  /** The page shown, 1-based. */
+  page?: number | undefined
+  /** How many pages there are, when the total is exact. */
+  pageCount?: number | undefined
+}
 
 /** `one` and `other` are the resource's label in the singular and the plural. */
 export type DataLabels = {
@@ -113,6 +123,8 @@ export type DataLabels = {
   confirm: string
   ok: string
   range: (range: RowRange, locale?: string) => string
+  /** "Page 2 of 16", or "Page 2" without an exact total: a table's footer with `footer={ServerDataTableFooter.page}`. */
+  pageOf: (range: RowRange, locale?: string) => string
   loading: string
   search: (other: string) => string
   filters: (other: string) => string
@@ -157,6 +169,8 @@ export type DataLabels = {
   next: string
   close: string
   importReady: (valid: number, invalid: number, locale?: string) => string
+  /** After a server's dry run: "2 to create, 1 to update". */
+  importPlanned: (created: number, updated: number, locale?: string) => string
   importRows: (count: number, locale?: string) => string
   downloadErrors: string
   importing: (done: number, total: number, locale?: string) => string
@@ -213,6 +227,13 @@ export type DataLabels = {
     idleCountdown: (time: string) => string
     staySignedIn: string
     signOut: string
+    signIn: string
+    email: string
+    password: string
+    emailRequired: string
+    passwordRequired: string
+    unknownAccount: string
+    wrongCredentials: string
   }
   /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
   settingsScreen: {
@@ -228,6 +249,7 @@ export type DataLabels = {
   /** The export menu's button, when it offers more than one format. */
   exportFile: string
   upload: UploadLabels
+  lines: LinesLabels
   work: WorkLabels
   editConflict: EditConflictLabels
   /** When an optimistic change failed and was put back. */
@@ -284,6 +306,10 @@ export const dataLabelsEn: DataLabels = {
     if (total === undefined) return shown
     return `${shown} of ${estimate === true ? "about " : ""}${count(total, locale)}`
   },
+  pageOf: ({ page = 1, pageCount }, locale) =>
+    pageCount === undefined
+      ? `Page ${count(page, locale)}`
+      : `Page ${count(page, locale)} of ${count(pageCount, locale)}`,
   loading: "Loading…",
   search: (other) => `Search ${other.toLocaleLowerCase()}`,
   filters: (other) => `${other} filters`,
@@ -329,6 +355,8 @@ export const dataLabelsEn: DataLabels = {
   close: "Close",
   importReady: (valid, invalid, locale) =>
     `${count(valid, locale)} ${valid === 1 ? "row" : "rows"} ready, ${count(invalid, locale)} with errors`,
+  importPlanned: (created, updated, locale) =>
+    `${count(created, locale)} to create, ${count(updated, locale)} to update`,
   importRows: (value, locale) => `Import ${count(value, locale)} ${value === 1 ? "row" : "rows"}`,
   downloadErrors: "Download rows with errors",
   importing: (done, total, locale) => `Imported ${count(done, locale)} of ${count(total, locale)}`,
@@ -486,11 +514,19 @@ export const dataLabelsEn: DataLabels = {
       invalid: (name) => `${name} can't be added.`,
     },
   },
+  lines: linesLabelsEn,
   session: {
     idleTitle: "Are you still there?",
     idleCountdown: (time) => `You'll be signed out in ${time}.`,
     staySignedIn: "Stay signed in",
     signOut: "Sign out",
+    signIn: "Sign in",
+    email: "Email",
+    password: "Password",
+    emailRequired: "Enter your email.",
+    passwordRequired: "Enter your password.",
+    unknownAccount: "No account with this email.",
+    wrongCredentials: "The email or password isn't right.",
   },
   settingsScreen: {
     title: "Settings",
@@ -563,6 +599,10 @@ export const dataLabelsEs: DataLabels = {
     if (total === undefined) return shown
     return `${shown} de ${estimate === true ? "unos " : ""}${count(total, locale)}`
   },
+  pageOf: ({ page = 1, pageCount }, locale) =>
+    pageCount === undefined
+      ? `Página ${count(page, locale)}`
+      : `Página ${count(page, locale)} de ${count(pageCount, locale)}`,
   loading: "Cargando…",
   search: (other) => `Buscar ${other.toLocaleLowerCase()}`,
   filters: (other) => `Filtros de ${other.toLocaleLowerCase()}`,
@@ -608,6 +648,8 @@ export const dataLabelsEs: DataLabels = {
   close: "Cerrar",
   importReady: (valid, invalid, locale) =>
     `${count(valid, locale)} ${valid === 1 ? "fila lista" : "filas listas"}, ${count(invalid, locale)} con errores`,
+  importPlanned: (created, updated, locale) =>
+    `${count(created, locale)} para crear, ${count(updated, locale)} para actualizar`,
   importRows: (value, locale) => `Importar ${count(value, locale)} ${value === 1 ? "fila" : "filas"}`,
   downloadErrors: "Descargar las filas con errores",
   importing: (done, total, locale) => `Importadas ${count(done, locale)} de ${count(total, locale)}`,
@@ -772,11 +814,19 @@ export const dataLabelsEs: DataLabels = {
       invalid: (name) => `${name} no se puede añadir.`,
     },
   },
+  lines: linesLabelsEs,
   session: {
     idleTitle: "¿Sigues ahí?",
     idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,
     staySignedIn: "Seguir conectado",
     signOut: "Cerrar sesión",
+    signIn: "Iniciar sesión",
+    email: "Correo electrónico",
+    password: "Contraseña",
+    emailRequired: "Escribe tu correo electrónico.",
+    passwordRequired: "Escribe tu contraseña.",
+    unknownAccount: "No hay ninguna cuenta con este correo.",
+    wrongCredentials: "El correo o la contraseña no son correctos.",
   },
   settingsScreen: {
     title: "Ajustes",

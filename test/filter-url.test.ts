@@ -122,3 +122,83 @@ test("prefix and merge keep other params; clashing names are refused", () => {
   expect(tasks.owns("tab")).toBe(false)
   expect(() => createUrlCodec(defineFilters({ page: { kind: "boolean", label: "Page" } }))).toThrow(/clashes/)
 })
+
+describe("grammar", () => {
+  const tickets = defineFilters({
+    search: { kind: "text", label: "Search" },
+    status: {
+      kind: "options",
+      label: "Status",
+      options: [
+        { value: "open", label: "Open" },
+        { value: "pending", label: "Pending" },
+      ],
+    },
+    assignee: { kind: "remoteOption", label: "Assignee", source: arraySource([]), getLabel: String },
+    lowStock: { kind: "boolean", label: "Low stock" },
+  })
+  type Tickets = FilterValues<typeof tickets>
+  const ticketState = (filter: Tickets, rest: Partial<PageUrlState<Tickets>> = {}): PageUrlState<Tickets> => ({
+    filter,
+    sort: [],
+    page: 1,
+    size: 20,
+    ...rest,
+  })
+
+  test("support tickets: `q`, `assignee`, `-sla` and a 1-based page, with `slaDueAt` in the state", () => {
+    const grammarCodec = createUrlCodec(tickets, {
+      defaults: { size: 20 },
+      grammar: { search: "q", sort: { syntax: "signed", aliases: { sla: "slaDueAt" } } },
+    })
+    const params = new URLSearchParams("q=printer&status=open&assignee=me&sort=-sla&page=2")
+    const decoded = grammarCodec.decode(params)
+    expect(decoded).toEqual(
+      ticketState(
+        { search: "printer", status: "open", assignee: "me" },
+        { sort: [{ field: "slaDueAt", direction: "desc" }], page: 2 },
+      ),
+    )
+    expect(grammarCodec.encode(decoded).toString()).toBe("q=printer&status=open&assignee=me&sort=-sla&page=2")
+    expect(grammarCodec.owns("q")).toBe(true)
+    expect(grammarCodec.owns("search")).toBe(false)
+  })
+
+  test("inventory products: `lowStock=1` and a 0-based page under other names", () => {
+    const grammarCodec = createUrlCodec(tickets, {
+      defaults: { size: 20 },
+      grammar: {
+        preset: "spring",
+        params: {
+          lowStock: {
+            encode: (value) => (value ? "1" : undefined),
+            decode: ([value]) => (value === "1" ? true : undefined),
+          },
+        },
+        page: { name: "p", size: "per" },
+      },
+    })
+    const original = ticketState(
+      { lowStock: true },
+      {
+        sort: [
+          { field: "name", direction: "asc" },
+          { field: "price", direction: "desc" },
+        ],
+        page: 3,
+        size: 50,
+      },
+    )
+    const params = grammarCodec.encode(original)
+    expect(decodeURIComponent(params.toString())).toBe("lowStock=1&sort=name,asc&sort=price,desc&p=2&per=50")
+    expect(grammarCodec.decode(params)).toEqual(original)
+    expect(grammarCodec.decode(new URLSearchParams("lowStock=yes&p=-1")).filter).toEqual({})
+  })
+
+  test("a sort field that isn't a plain name is dropped, whatever the syntax", () => {
+    const grammarCodec = createUrlCodec(tickets, { grammar: { sort: { syntax: "signed" } } })
+    expect(grammarCodec.decode(new URLSearchParams("sort=-a b,name")).sort).toEqual([
+      { field: "name", direction: "asc" },
+    ])
+  })
+})

@@ -13,6 +13,7 @@ import {
   FormRootError,
   createFormMessages,
   formIssueMessage,
+  FormServerError,
   formMessagesEs,
   toFormErrors,
   type FormMessages,
@@ -214,6 +215,16 @@ test("toFormErrors reads issue lists, objects and FormServerError-like shapes", 
   })
   expect(toFormErrors({ fieldErrors: { email: "Taken" } })).toEqual({ fieldErrors: { email: "Taken" } })
   expect(toFormErrors(new Error("boom"))).toBeUndefined()
+})
+
+test("toFormErrors names a server's indexed path as the form's field: lines[2].quantity is lines.2.quantity", () => {
+  expect(toFormErrors(new FormServerError("", { "lines[2].quantity": "Must be at least 1." }))).toEqual({
+    fieldErrors: { "lines.2.quantity": "Must be at least 1." },
+    message: undefined,
+  })
+  expect(toFormErrors({ fieldErrors: { "rows[2].sku": "SKU is required." } })).toEqual({
+    fieldErrors: { "rows.2.sku": "SKU is required." },
+  })
 })
 
 test("a root error alone takes focus; a plain Error shows its message", async () => {

@@ -50,7 +50,7 @@ test("a type step merges as a font size, not a colour", () => {
 test("links have their own text colours, and nothing uses the accent surface as text", () => {
   expect(theme).toContain("--color-link: var(--link);")
   expect(theme).toContain("--color-link-soft: var(--link-soft);")
-  expect(readFileSync("registry/ui/button.tsx", "utf8")).toContain('link: "text-link ')
+  expect(readFileSync("registry/ui/button-variants.ts", "utf8")).toContain('link: "text-link ')
   const sources = readdirSync("registry/ui").map((file) => readFileSync(`registry/ui/${file}`, "utf8"))
   for (const source of sources) expect(source).not.toMatch(/text-accent(?!-foreground)/)
 })
@@ -157,8 +157,16 @@ test("chart series with a meaning have tokens in light, dark and the no-JS dark 
 test("small controls get a touch hit area on coarse pointers", () => {
   expect(theme).toContain("--control-height-touch: 2.75rem;")
   expect(theme).toMatch(/@media \(pointer: coarse\) \{\s+\.touch-target \{/)
-  for (const file of ["button", "toggle", "tabs", "segmented-control", "checkbox", "radio-group", "switch"]) {
-    expect(readFileSync(`registry/ui/${file}.tsx`, "utf8")).toContain('"touch-target ')
+  for (const file of [
+    "button-variants.ts",
+    "toggle.tsx",
+    "tabs.tsx",
+    "segmented-control.tsx",
+    "checkbox.tsx",
+    "radio-group.tsx",
+    "switch.tsx",
+  ]) {
+    expect(readFileSync(`registry/ui/${file}`, "utf8")).toContain('"touch-target ')
   }
   for (const file of ["sidebar-items", "label", "field"]) {
     expect(readFileSync(`registry/ui/${file}.tsx`, "utf8")).toContain("pointer-coarse:")

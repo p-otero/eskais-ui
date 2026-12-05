@@ -10,10 +10,13 @@ export {
 } from "./adapters.ts"
 export {
   DateLength,
+  DurationStyle,
+  DurationUnit,
   format,
   ListJoin,
   RelativeNumeric,
   type DateInput,
+  type DurationOptions,
   type FormatOptions,
   type Formatter,
   type RelativeOptions,
@@ -46,3 +49,4 @@ export {
   type StrictMessages,
 } from "./messages.ts"
 export { plainText, richParts, type RichPart } from "./rich-text.ts"
+export { negotiateLocale, pickLocale, type PickLocaleOptions } from "./negotiate.ts"

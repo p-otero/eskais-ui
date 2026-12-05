@@ -13,6 +13,7 @@ export {
   UploadTransportKind,
   type CustomTransport,
   type MultipartTransport,
+  type RawTransport,
   type SignedTarget,
   type SignedUrlTransport,
   type Upload,
