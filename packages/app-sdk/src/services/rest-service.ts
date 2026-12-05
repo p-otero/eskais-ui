@@ -1,7 +1,6 @@
 import { assumeType } from "../core/assume.ts"
 import {
   CursorDirection,
-  ErrorReason,
   PagePositionKind,
   ServiceErrorKind,
   TargetKind,
@@ -19,14 +18,28 @@ import {
   type Target,
   type Version,
 } from "../core/contracts.ts"
-import { problemDetailError, ServiceFailure, serviceError, toServiceError, type ServiceError } from "../core/errors.ts"
-import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
+import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../core/errors.ts"
+import { ifMatchValue, staleWrite, type VersionTransport } from "../concurrency/transport.ts"
+import { errorParserOf, readHttpFailure, type ErrorFormat, type ErrorParser } from "../errors/formats.ts"
+import { isBoolean, isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 
 export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
 export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
 
-export type RestServiceOptions<T, F> = {
+/** A path per operation, over the service's base: a list read from a search endpoint, writes to the collection. */
+export type OperationPaths<Id> = {
+  list?: string
+  /** `GET` with the filter's parameters, answering a number, or `{ count }`, `{ total }` or `{ totalElements }`. */
+  count?: string
+  create?: string
+  /** A base the id is appended to (`/api/products` → `/api/products/7`), or the record's whole path. */
+  get?: string | ((id: Id) => string)
+  update?: string | ((id: Id) => string)
+  remove?: string | ((id: Id) => string)
+}
+
+export type RestServiceOptions<T, F, Id = unknown> = {
   fetch?: typeof fetch
   /**
    * `session.token()` is sent as `Authorization: Bearer …` unless set here, and a write's `idempotencyKey` as
@@ -54,12 +67,16 @@ export type RestServiceOptions<T, F> = {
   /** Default `PATCH`. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
   /**
-   * Sent back on updates and deletes as `If-Match`, or as `field` in the body. A version a resource's `concurrency`
-   * passes goes as `If-Match` without it. A 412 to a write that sent one is an `ErrorReason.editConflict`. The
-   * version is the row's own `field`, or the `ETag` of the response it came in; a copy of that row (the cache makes
-   * them) has the last `ETag` read for its `id`.
+   * Sent back on updates and deletes as `If-Match`, or as `field` in the body (`ifMatchVersion`, `bodyVersion`). A
+   * version a resource's `concurrency` passes goes as `If-Match` without it. A 412, or a 409 carrying the record, to
+   * a write that sent one is an `ErrorReason.editConflict`. The version is the row's own `field`, or the `ETag` of the
+   * response it came in; a copy of that row (the cache makes them) has the last `ETag` read for its `id`.
    */
-  version?: { read: VersionRead; send: VersionSend; field?: string }
+  version?: VersionTransport
+  /** How the backend writes errors: `ErrorFormat.auto` by default, a preset, or your own parser. */
+  errorFormat?: ErrorFormat | ErrorParser
+  /** Each operation's path when it isn't the base. */
+  paths?: OperationPaths<Id>
   total?: TotalKind
   maxPageSize?: number
   /** `DELETE /x?…` with the filter instead of one call per id. */
@@ -106,6 +123,16 @@ function appendValue(params: URLSearchParams, name: string, value: unknown) {
   params.append(name, isRecord(value) ? JSON.stringify(value) : String(value))
 }
 
+function countOf(raw: unknown): number {
+  if (isNumber(raw)) return raw
+  if (isString(raw) && raw.trim() !== "" && Number.isFinite(Number(raw))) return Number(raw)
+  if (isRecord(raw)) {
+    const found = [raw.count, raw.total, raw.totalElements].find(isNumber)
+    if (found !== undefined) return found
+  }
+  throw new ServiceFailure(serviceError(ServiceErrorKind.server, "The count endpoint didn't answer with a number."))
+}
+
 function etagKey(row: unknown) {
   const id = valueAt(row, "id")
   return isString(id) || isNumber(id) ? String(id) : undefined
@@ -117,7 +144,7 @@ function etagKey(row: unknown) {
  */
 export function restService<T, Id = string, F = Record<string, unknown>>(
   base: string,
-  options: RestServiceOptions<T, F> = {},
+  options: RestServiceOptions<T, F, Id> = {},
 ): ResourceService<T, Id, F> {
   const send = options.fetch ?? ((input, init) => fetch(input, init))
   const names = {
@@ -133,11 +160,15 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
   const pageBase = options.pageBase ?? 1
   const etags = new WeakMap<object, string>()
   const lastEtags = new Map<string, string>()
-  const url = (path = "", params?: URLSearchParams) => {
+  const parseError = errorParserOf(options.errorFormat)
+  const paths = options.paths ?? {}
+  const url = (path = "", params?: URLSearchParams, root = base) => {
     const query = params?.toString() ?? ""
-    return `${base.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
+    return `${root.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
   }
   const itemPath = (id: Id) => `/${encodeURIComponent(String(id))}`
+  const itemUrl = (id: Id, path: string | ((id: Id) => string) | undefined) =>
+    isFunction(path) ? path(id) : url(itemPath(id), undefined, path)
   const versionField = options.version?.field ?? "version"
   const sendsField = options.version?.send === VersionSend.field
   const versioned = (headers: Record<string, string>, body: unknown) =>
@@ -173,9 +204,10 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
       throw fail(toServiceError(error))
     }
     if (!response.ok) {
-      const error = (await problemDetailError(response)).error
-      const stale = versioned(extra, body) && error.status === 412 && error.reason === undefined
-      throw fail(stale ? { ...error, reason: ErrorReason.editConflict } : error)
+      const failure = await readHttpFailure(response)
+      const error = parseError(failure)
+      const stale = versioned(extra, body) ? staleWrite(error, failure.body, options.version) : undefined
+      throw fail(stale ?? error)
     }
     return response
   }
@@ -192,13 +224,12 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
     return assumeType<T>(row)
   }
 
+  const filterParamsOf = (filter: F): Record<string, unknown> =>
+    options.filterParams ? options.filterParams(filter) : isRecord(filter) ? filter : {}
+
   function listParams(query: Query<F>) {
     const params = new URLSearchParams()
-    const filter = options.filterParams
-      ? options.filterParams(query.filter)
-      : isRecord(query.filter)
-        ? query.filter
-        : {}
+    const filter = filterParamsOf(query.filter)
     for (const [name, value] of Object.entries(filter)) appendValue(params, name, value)
     if (query.search !== undefined && query.search !== "") params.set(names.search, query.search)
     for (const spec of query.sort)
@@ -225,11 +256,7 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
   function targetParams(target: Target<Id, F>) {
     if (target.kind === TargetKind.ids) return undefined
     const params = new URLSearchParams()
-    const filter = options.filterParams
-      ? options.filterParams(target.filter)
-      : isRecord(target.filter)
-        ? target.filter
-        : {}
+    const filter = filterParamsOf(target.filter)
     for (const [name, value] of Object.entries(filter)) appendValue(params, name, value)
     if (target.search !== undefined) params.set(names.search, target.search)
     for (const id of target.except) params.append("except", String(id))
@@ -258,12 +285,12 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
       ...(isRecord(options.batch) && options.batch.size !== undefined ? { batchSize: options.batch.size } : {}),
     },
     async list(query, context) {
-      const response = await call(HttpMethod.get, url("", listParams(query)), context)
+      const response = await call(HttpMethod.get, url("", listParams(query), paths.list), context)
       const raw = await json(response)
       return options.read ? options.read(raw, response) : defaultRead<T>(raw)
     },
     async get(id, context) {
-      return readRow(await call(HttpMethod.get, url(itemPath(id)), context))
+      return readRow(await call(HttpMethod.get, itemUrl(id, paths.get), context))
     },
     ...(options.batch === undefined || options.batch === false
       ? {}
@@ -279,7 +306,7 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
           },
         }),
     async create(input, context) {
-      return readRow(await call(HttpMethod.post, url(), context, input))
+      return readRow(await call(HttpMethod.post, url("", undefined, paths.create), context, input))
     },
     async update(id, patch, context) {
       const version = context.version
@@ -287,27 +314,40 @@ export function restService<T, Id = string, F = Record<string, unknown>>(
       let body: unknown = patch
       if (version !== undefined) {
         if (sendsField) body = { ...(isRecord(patch) ? patch : {}), [versionField]: version }
-        else headers["if-match"] = String(version)
+        else headers["if-match"] = ifMatchValue(version, options.version)
       }
-      return readRow(await call(options.updateMethod ?? HttpMethod.patch, url(itemPath(id)), context, body, headers))
+      return readRow(
+        await call(options.updateMethod ?? HttpMethod.patch, itemUrl(id, paths.update), context, body, headers),
+      )
     },
     async remove(target, context) {
       if (target.kind === TargetKind.ids) {
         const version = target.ids.length === 1 ? context.version : undefined
-        const headers: Record<string, string> = version === undefined ? {} : { "if-match": String(version) }
+        const headers: Record<string, string> =
+          version === undefined ? {} : { "if-match": ifMatchValue(version, options.version) }
         await Promise.all(
-          target.ids.map((id) => call(HttpMethod.delete, url(itemPath(id)), context, undefined, headers)),
+          target.ids.map((id) => call(HttpMethod.delete, itemUrl(id, paths.remove), context, undefined, headers)),
         )
         return
       }
       if (options.bulkByQuery !== true)
         throw new ServiceFailure(serviceError(ServiceErrorKind.validation, "This service removes by id only."))
-      await call(HttpMethod.delete, url("", targetParams(target)), context)
+      const root = isString(paths.remove) ? paths.remove : base
+      await call(HttpMethod.delete, url("", targetParams(target), root), context)
     },
     async restore(target, context) {
       if (target.kind === TargetKind.ids) await call(HttpMethod.post, url("/restore"), context, { ids: target.ids })
       else await call(HttpMethod.post, url("/restore", targetParams(target)), context)
     },
+    ...(paths.count === undefined
+      ? {}
+      : {
+          async count(filter: F, context: CallContext) {
+            const params = new URLSearchParams()
+            for (const [name, value] of Object.entries(filterParamsOf(filter))) appendValue(params, name, value)
+            return countOf(await json(await call(HttpMethod.get, url("", params, paths.count), context)))
+          },
+        }),
     versionOf,
   }
   return service

@@ -1,4 +1,5 @@
 import { AppSdkResources } from "./app-sdk/resources"
+import { AppSdkBackends } from "./app-sdk/backends"
 import { AppSdkData } from "./app-sdk/data"
 import { AppSdkRefresh } from "./app-sdk/refresh"
 import { AppSdkDemoLink } from "./app-sdk/areas"
@@ -14,6 +15,7 @@ export default function AppSdkDataGuide() {
       />
       <AppSdkDemoLink />
       <AppSdkResources />
+      <AppSdkBackends />
       <AppSdkData />
       <AppSdkRefresh />
     </Article>

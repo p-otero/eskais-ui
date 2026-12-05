@@ -1,5 +1,10 @@
-import { restService } from "@eskais/app-sdk"
+import { ErrorFormat, restService } from "@eskais/app-sdk"
 
-import type { Customer } from "./schemas"
+import type { Customer, Product } from "./schemas"
 
 export const customerService = restService<Customer, number>("/api/customers", { batch: true })
+
+export const productService = restService<Product, number>("/api/products", {
+  batch: true,
+  errorFormat: ErrorFormat.spring,
+})

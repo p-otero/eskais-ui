@@ -180,14 +180,14 @@ export const orders = defineResource<Order>()({
 
 A service is a `ResourceService`: `list`, `get`, `create`, `update` and `remove` are required, and `count`, `getMany`, `restore`, `export` and `versionOf` are optional. Every method takes a `CallContext` (`signal`, `session`, `idempotencyKey`). Pass `signal` to `fetch`.
 
-| Backend                         | Use                                                                                                   |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Plain REST                      | `restService(base, { batch, pageBase, params, filterParams, read, updateMethod, version, mapError })` |
-| Spring Data                     | `springService(base, { springFilter, slice })`                                                        |
-| Prototype, tests, demos         | `memoryService(schema, { seed, count, latency, failRate, versioned })`                                |
-| A read-only API, report or log  | `readOnlyService({ capabilities, list, get })`: every write is refused with a reason                  |
-| An existing Eskais `PageSource` | `fromPageSource(source, { get, create, update, remove })`                                             |
-| Anything else                   | an object with the contract's methods; throw `problemDetailError(response)` on a failed response      |
+| Backend                         | Use                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Plain REST                      | `restService(base, { batch, pageBase, params, filterParams, read, updateMethod, version, errorFormat, paths, mapError })` |
+| Spring Data                     | `springService(base, { springFilter, slice, version, errorFormat, paths })`                                               |
+| Prototype, tests, demos         | `memoryService(schema, { seed, count, latency, failRate, versioned })`                                                    |
+| A read-only API, report or log  | `readOnlyService({ capabilities, list, get })`: every write is refused with a reason                                      |
+| An existing Eskais `PageSource` | `fromPageSource(source, { get, create, update, remove })`                                                                 |
+| Anything else                   | an object with the contract's methods; throw `problemDetailError(response)` on a failed response                          |
 
 ```ts
 // admin/services.ts
@@ -243,6 +243,40 @@ export const auditLog = readOnlyService<AuditEntry, string>({
 ```
 
 Swap a resource's service for `memoryService` while the API doesn't exist yet; the screens don't change.
+
+### A real backend
+
+Don't write an `api.ts` that maps errors, versions or paths by hand: the service options cover them. Read the backend's contract (its error bodies, how it checks versions, where the list lives), then pick a row:
+
+| The backend                                                                  | Service         | `errorFormat`        | `version`                                                                         | `paths`                                                     |
+| ---------------------------------------------------------------------------- | --------------- | -------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Plain REST: `{ message, code }`, 422 `errors: [{ field, code, message }]`    | `restService`   | `ErrorFormat.rest`   | `bodyVersion()`: `version` in the body, 409 `version_conflict` with `current`     | only when an operation isn't at the base                    |
+| Plain REST that checks `If-Match`                                            | `restService`   | `ErrorFormat.rest`   | `ifMatchVersion()`: 412 then the form reads again                                 | as above                                                    |
+| Spring Data REST: 400 `errors: [{ entity, property, … }]`, `If-Match`/`ETag` | `springService` | `ErrorFormat.spring` | `ifMatchVersion()`, or `{ read: VersionRead.field, quote: true }` without `ETag`s | `list: "/api/products/search/filter"` when it filters there |
+| Your own Next.js route (`resourceHandler`)                                   | `restService`   | default (`auto`)     | the resource's `concurrency`                                                      | none                                                        |
+
+```ts
+// admin/backend-services.ts
+import { bodyVersion, ErrorFormat, ifMatchVersion, restService, springService } from "@eskais/app-sdk"
+
+import type { Customer, Order } from "./schemas"
+
+export const orderApi = restService<Order, number>("/api/orders", {
+  errorFormat: ErrorFormat.rest,
+  version: bodyVersion(),
+})
+
+export const customerApi = springService<Customer, number>("/api/customers", {
+  errorFormat: ErrorFormat.spring,
+  version: ifMatchVersion(),
+  paths: { list: "/api/customers/search/filter" },
+})
+```
+
+- The presets put a nested field error (`lines[2].quantity`, `rows[2].sku`) on the form's own field, `lines.2.quantity`.
+- Each `code` the backend sends (`required`, `unknown_email`) is worded in the catalog under `errors.codes`, with the field's label as `{field}`; the server's own message shows when there is none. See actions-and-errors.md.
+- `paths` takes `list`, `count`, `create`, `get`, `update` and `remove`; an item path is a base the id goes after, or `(id) => string`. One service, not one for reading and one for writing.
+- A 428 (a write without its version) is a `conflict` with the code `precondition_required`, never an edit conflict.
 
 ## Screens
 

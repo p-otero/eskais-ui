@@ -9,9 +9,11 @@ import {
 import type { Query, SortSpec } from "../../core/contracts.ts"
 import { ServiceFailure, isServiceError, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isOneOf, isString, valuesOf } from "../../core/guards.ts"
+import { ErrorFormat } from "../../errors/formats.ts"
 import { searchKey, type AnyResource } from "../../resource/resource.ts"
 import type { Session } from "../../session/session.ts"
 import type { RouteParams } from "../screen.ts"
+import { restErrorResponse, springErrorResponse } from "./error-responses.ts"
 import type { AnyService } from "./prefetch.ts"
 
 export type NextRouteContext = { params: Promise<RouteParams> }
@@ -32,6 +34,8 @@ export type ResourceHandlerOptions = {
   session?: () => Session | undefined | Promise<Session | undefined>
   /** Default: the service's `maxPageSize`, or 100. */
   maxPageSize?: number
+  /** How errors go back: RFC 9457 problems by default (`ErrorFormat.auto`), or the `rest` or `spring` preset. */
+  errorFormat?: ErrorFormat
 }
 
 const statusOf = {
@@ -150,6 +154,12 @@ function idParam(params: RouteParams): string | undefined | null {
 export function resourceHandler(resource: AnyResource, options: ResourceHandlerOptions = {}): ResourceHandler {
   const service: AnyService = options.service ?? resource.service
   const maxPageSize = options.maxPageSize ?? service.capabilities.maxPageSize ?? 100
+  const errorResponse = (error: ServiceError, request: Request) =>
+    options.errorFormat === ErrorFormat.rest
+      ? restErrorResponse(error)
+      : options.errorFormat === ErrorFormat.spring
+        ? springErrorResponse(error, request, resource.key)
+        : problemResponse(error)
 
   function demand(action: ResourceAction, row: unknown, session: Session | undefined) {
     const allowed = resource.check(action, row, session, "not allowed")
@@ -163,7 +173,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
         if (id === null) fail(ServiceErrorKind.notFound, "No such path.")
         return await run(request, id, await options.session?.())
       } catch (error) {
-        return problemResponse(safeError(error))
+        return errorResponse(safeError(error), request)
       }
     }
   }

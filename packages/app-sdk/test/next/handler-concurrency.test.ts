@@ -3,7 +3,9 @@ import { z } from "zod"
 
 import {
   defineResource,
+  ErrorFormat,
   ErrorReason,
+  ServiceErrorKind,
   isOneOf,
   memoryService,
   restService,
@@ -18,7 +20,7 @@ const methods = ["GET", "POST", "PATCH", "PUT", "DELETE"] as const
 const product = z.object({ id: z.number(), name: z.string(), price: z.number(), updatedAt: z.iso.datetime() })
 type Product = z.infer<typeof product>
 
-function wire() {
+function wire(errorFormat: ErrorFormat = ErrorFormat.auto) {
   const backend = memoryService(product, {
     rows: [
       { id: 1, name: "Chair", price: 89, updatedAt: "2026-06-01T09:00:00.000Z" },
@@ -26,6 +28,7 @@ function wire() {
     ],
   })
   const client: ResourceService<Product, number> = restService<Product, number>("/api/products", {
+    errorFormat,
     fetch: async (input, init) => {
       const url = new URL(String(input), "http://app.test")
       const id = url.pathname.split("/").slice(3)
@@ -40,7 +43,7 @@ function wire() {
     service: client,
     concurrency: { version: (row) => row.updatedAt },
   })
-  const handler = resourceHandler(products, { service: backend })
+  const handler = resourceHandler(products, { service: backend, errorFormat })
   return { backend, client, products }
 }
 
@@ -71,5 +74,24 @@ describe("resourceHandler with a resource's concurrency", () => {
     expect(backend.rows().map((row) => row.id)).toContain(2)
     await client.remove({ kind: TargetKind.ids, ids: [2] }, { signal: signal() })
     expect(backend.rows().map((row) => row.id)).not.toContain(2)
+  })
+
+  test("answers in the rest or spring preset, which the service reads back with the same preset", async () => {
+    const rest = wire(ErrorFormat.rest)
+    const restVersion = rest.products.versionOf(await rest.client.get(1, { signal: signal() }))
+    await rest.backend.update(1, { price: 95 }, { signal: signal() })
+    expect(
+      await failure(rest.client.update(1, { name: "A" }, { signal: signal(), version: restVersion })),
+    ).toMatchObject({ status: 409, code: "version_conflict", reason: ErrorReason.editConflict, current: { price: 95 } })
+    const spring = wire(ErrorFormat.spring)
+    const springVersion = spring.products.versionOf(await spring.client.get(1, { signal: signal() }))
+    await spring.backend.update(1, { price: 95 }, { signal: signal() })
+    const stale = await failure(spring.client.update(1, { name: "A" }, { signal: signal(), version: springVersion }))
+    expect(stale).toMatchObject({ status: 412, reason: ErrorReason.editConflict })
+    expect(stale.current).toBeUndefined()
+    expect(await failure(spring.client.get(99, { signal: signal() }))).toMatchObject({
+      kind: ServiceErrorKind.notFound,
+      status: 404,
+    })
   })
 })

@@ -1,11 +1,27 @@
 import { abortedFailure, backoffDelay, sleep, untilAborted } from "../async/wait.ts"
 import { ErrorReason, Feedback, Idempotency, Operation } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { isServiceError, reasonOf, ServiceFailure, toServiceError, type ServiceError } from "../core/errors.ts"
-import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
+import {
+  isServiceError,
+  reasonOf,
+  ServiceFailure,
+  toServiceError,
+  type ServiceError,
+  type ServiceFieldError,
+} from "../core/errors.ts"
+import { lookup, resolveText, type Locale, type MessageValues, type Text } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
 import type { ErrorAdapter } from "./adapters.ts"
+import { formPath } from "./formats.ts"
 import { idempotencyKey } from "./idempotency.ts"
+
+/** Where the locale words a backend code: `errors.codes.unknown_email`. */
+export function errorCodeKey(code: string): string {
+  return `errors.codes.${code}`
+}
+
+/** A field's label for `{field}` in a code's message; the path when it gives none. */
+export type FieldLabel = (path: string) => string | undefined
 
 export type AppError = ServiceError & { reason: ErrorReason }
 
@@ -51,10 +67,16 @@ export type Errors = {
   /** Adapters first, then `toServiceError`, then `codes`. */
   classify(raw: unknown): AppError
   /**
-   * The code's message, the reason's, or `errors.<reason>` in the locale (or in `fallback`); never the transport's
-   * raw message.
+   * The code's message, `errors.codes.<code>` in the locale, the reason's, or `errors.<reason>` in the locale (or in
+   * `fallback`); never the transport's raw message.
    */
   text(error: AppError, locale?: Locale, fallback?: Readonly<Record<ErrorReason, string>>): string
+  /** The code's own message, else `errors.codes.<code>` in the locale; `undefined` when neither words it. */
+  codeText(code: string | undefined, locale?: Locale, values?: MessageValues): string | undefined
+  /** The code's message, `errors.codes.<code>` in the locale with `{field}`, else the server's own message. */
+  fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel): string
+  /** Each field error's `fieldText` by its form path: `lines[2].quantity` is `lines.2.quantity`. */
+  fieldTexts(error: ServiceError, locale?: Locale, label?: FieldLabel): Record<string, string>
   /** The action's `feedback.error`, then the code's, the reason's and `mutations.error`. */
   feedback(error: AppError, options?: FeedbackOptions): Feedback
   /** The action's `feedback.success`, then `mutations.success`. */
@@ -178,13 +200,32 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
     return attempt(0, false)
   }
 
+  const codeText = (code: string | undefined, locale?: Locale, values?: MessageValues) => {
+    if (code === undefined) return undefined
+    const own = options.codes?.[code]?.message
+    return own === undefined ? lookup(locale, errorCodeKey(code), values) : resolveText(own, locale)
+  }
+
+  function fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel) {
+    return codeText(field.code, locale, { field: label?.(formPath(field.path)) ?? field.path }) ?? field.message
+  }
+
   return {
     classify,
     text(error, locale, fallback) {
-      const own = codeOf(error)?.message ?? options.reasons?.[error.reason]?.message
+      const coded = codeText(error.code, locale)
+      if (coded !== undefined) return coded
+      const own = options.reasons?.[error.reason]?.message
       if (own !== undefined) return resolveText(own, locale)
       const key = `errors.${error.reason}`
       return fallback?.[error.reason] ?? lookup(locale, key) ?? key
+    },
+    codeText,
+    fieldText,
+    fieldTexts(error, locale, label) {
+      const texts: Record<string, string> = {}
+      for (const field of error.fields ?? []) texts[formPath(field.path)] ??= fieldText(field, locale, label)
+      return texts
     },
     feedback(error, { operation = Operation.query, feedback } = {}) {
       return (

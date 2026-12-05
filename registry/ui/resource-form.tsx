@@ -18,6 +18,8 @@ import {
   type FieldDef,
   FormLayout,
   type Resource,
+  type ResolvedField,
+  type ServiceError,
   type Version,
 } from "@eskais/app-sdk"
 import { useDataLayer, useDraft, useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
@@ -74,24 +76,38 @@ type ResourceFormProps<T, Id, F> = {
   className?: string
 }
 
-function serverError(error: unknown, conflict: string) {
+type ServerWords = {
+  failed: string
+  code: (failure: ServiceError) => string | undefined
+  fields: (failure: ServiceError) => Record<string, string>
+}
+
+function serverError(error: unknown, words: ServerWords) {
   const failure = toServiceError(error)
-  if (failure.kind === ServiceErrorKind.conflict) return new FormServerError(conflict)
-  const fields = Object.fromEntries((failure.fields ?? []).map((field) => [field.path, field.message]))
-  return new FormServerError(failure.message, fields)
+  const coded = words.code(failure)
+  if (failure.kind === ServiceErrorKind.conflict) return new FormServerError(coded ?? words.failed)
+  return new FormServerError(coded ?? failure.message, words.fields(failure))
 }
 
 async function save<T>(
   write: () => Promise<T>,
-  conflict: string,
+  words: ServerWords,
   onEditConflict?: (error: EditConflict<T>) => FormServerError,
 ): Promise<T> {
   try {
     return await write()
   } catch (error) {
     if (onEditConflict && isEditConflict<T>(error)) throw onEditConflict(error)
-    throw serverError(error, conflict)
+    throw serverError(error, words)
   }
+}
+
+function fieldLabel(fields: readonly Pick<ResolvedField<unknown>, "key" | "label" | "fields">[], path: string) {
+  const [key = "", index, child] = path.split(".")
+  const field = fields.find((entry) => entry.key === key)
+  const inner = index !== undefined && /^\d+$/u.test(index) ? child : index
+  if (inner === undefined) return field?.label
+  return field?.fields?.find((entry) => entry.key === inner)?.label ?? field?.label
 }
 
 function DraftControls({ draft, label }: { draft: ReturnType<typeof useDraft<Values>>; label: string }) {
@@ -190,7 +206,7 @@ function ResourceForm<T, Id, F>({
   onCancel,
   className,
 }: ResourceFormProps<T, Id, F>) {
-  const { labels, resource, i18n, session } = useResourceLayer(resourceProp)
+  const { labels, resource, i18n, session, errors } = useResourceLayer(resourceProp)
   const stage = id === undefined ? FormStage.create : FormStage.edit
   const record = useResource(resource, id)
   const mutations = useResourceMutations(resource)
@@ -213,6 +229,11 @@ function ResourceForm<T, Id, F>({
   const children = useResourceChildren(shown, id)
   const objectKeys = shown.filter((field) => field.kind === FieldKind.object).map((field) => field.key)
   const schema = withoutBlankObjects(formSchemaOf(resource, stage, keys) ?? passThrough, objectKeys)
+  const words: ServerWords = {
+    failed: labels.failed,
+    code: (failure) => errors.codeText(failure.code, i18n),
+    fields: (failure) => errors.fieldTexts(failure, i18n, (path) => fieldLabel(shown, path)),
+  }
   const row = record.row
   const title =
     stage === FormStage.create
@@ -236,7 +257,7 @@ function ResourceForm<T, Id, F>({
   )
 
   const finish = async (saved: T, values: Values) => {
-    await save(() => children.save(resource.idOf(saved), values), labels.failed)
+    await save(() => children.save(resource.idOf(saved), values), words)
     draft.draft?.discard()
     const previous = row
     const undo =
@@ -264,7 +285,7 @@ function ResourceForm<T, Id, F>({
     const input = resource.inputOf(stage === FormStage.create ? { ...unshown, ...own } : own)
     const saved = await save(
       id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: readVersion }),
-      labels.failed,
+      words,
       (error) => {
         setConflict({ error, values })
         return new FormServerError(labels.errors[ErrorReason.editConflict])

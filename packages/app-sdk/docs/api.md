@@ -1126,8 +1126,17 @@ export const demoOrders = memoryService(orderSchema, { count: 200, latency: [80,
 - `session.token()` goes as `Authorization: Bearer …` and a keyed write's `idempotencyKey` as `Idempotency-Key`, unless `headers` says otherwise.
 - `include` goes as `?include=a,b` (`includeParams` changes or drops it); `filterParams` and `sortStyle` shape the rest of the query, `read` the answer.
 - `batch` reads `getMany` as `GET /x?ids=1&ids=2`, `size` ids per request; `bulkByQuery` deletes by filter in one call; `restore` posts `{ ids }` to `/x/restore`.
-- `version` sends a record's version back as `If-Match` or a body field. A version a resource's `concurrency` passes goes as `If-Match` without it, and a 412 to a write that sent one is an `ErrorReason.editConflict`.
-- RFC 9457 problems, Spring validation and JSON:API errors become `ServiceError`s with their fields; `mapError` adjusts them.
+- `version` sends a record's version back as `If-Match` or a body field (see [Version transport](#36-version-transport)). A version a resource's `concurrency` passes goes as `If-Match` without it, and a 412 to a write that sent one is an `ErrorReason.editConflict`.
+- RFC 9457 problems, Spring validation and JSON:API errors become `ServiceError`s with their fields; `errorFormat` picks a preset for a backend's own shape (see [Error formats](#35-error-formats)) and `mapError` adjusts the result.
+- `paths` gives an operation its own path when it isn't the base: `list`, `count`, `create`, and `get`, `update` and `remove`, each a base the id is appended to or a function of the id. `count` is only there when its path is: a `GET` with the filter's parameters that answers a number, `{ count }`, `{ total }` or `{ totalElements }`.
+
+```ts
+import { restService } from "@eskais/app-sdk"
+
+export const productService = restService<Product, number>("/api/products", {
+  paths: { list: "/api/products/search/filter", count: "/api/products/search/count" },
+})
+```
 
 ### 3.2 `springService`
 
@@ -1141,6 +1150,55 @@ export const demoOrders = memoryService(orderSchema, { count: 200, latency: [80,
 
 - `readOnlyService(service)` takes a `ReadService` (`capabilities`, `list`, `get`, and `count`, `getMany` or `export` if it has them): a third-party API, a report, a log. Its resource refuses every write with `capabilities.readOnly`'s reason, so the buttons don't show and an agent's step fails saying so; a write that reaches the service anyway throws a `forbidden` `ServiceError`.
 - `fromPageSource(source, crud)` turns an existing Eskais UI `PageSource` into a service, adding `get` and whichever writes `crud` has.
+
+### 3.5 Error formats
+
+`errorFormat` says how a backend writes its errors. The presets read these bodies, and keep `code`, `status`, `retryAt` and a conflict's `current` like the default:
+
+| `ErrorFormat` | Errors                                        | Validation                                                      | Stale write                                        | Missing version                            |
+| ------------- | --------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------ |
+| `auto`        | RFC 9457 problems, `{ message }`, JSON:API    | `errors`, `fieldErrors`, `invalid-params`, `violations`         | 412, or a 409 with `current`, to a versioned write | a `server` error                           |
+| `rest`        | `{ message, code }`; 429 with `Retry-After`   | 422 `{ message, code, errors: [{ field, code, message }] }`     | 409 `version_conflict` with `current`, or 412      | 428: a `conflict`, `precondition_required` |
+| `spring`      | `{ timestamp, status, error, message, path }` | 400 `{ errors: [{ entity, property, invalidValue, message }] }` | 412 (`precondition_failed`), read again            | 428: a `conflict`, `precondition_required` |
+
+- `auto` is the default and stays as it was. The presets also give every field its form path: `lines[2].quantity` is `lines.2.quantity`, the name of line 2's quantity in `ResourceForm` (`formPath` does it on its own).
+- A preset sets the `code` a status means when the body has none (`HttpErrorCode`), so the catalog can word it: `errors.codes.precondition_required`.
+- `restErrors`, `springErrors` and `autoErrors` are the parsers; `errorFormat` also takes your own `ErrorParser`, a function of `{ status, body, statusText, headers }` (`readHttpFailure(response)` reads one).
+
+```ts
+import { ErrorFormat, ifMatchVersion, springService } from "@eskais/app-sdk"
+
+export const products = springService<Product, number>("/api/products", {
+  errorFormat: ErrorFormat.spring,
+  version: ifMatchVersion(),
+  paths: { list: "/api/products/search/filter" },
+})
+```
+
+### 3.6 Version transport
+
+`version` is a `VersionTransport`: where the version is read (`read`: the response's `ETag` or the row's `field`), how it goes back (`send`: `If-Match` or the body `field`), and how a stale write comes back (`conflict`):
+
+- `ifMatchVersion(options)`: `If-Match` with the `ETag` a read answered, and a 412 (`VersionConflict.precondition`) that the form answers by reading the record again. `read: VersionRead.field` sends the row's `field` instead, and `quote: true` sends it as `"3"`, as Spring Data REST's `ETag`.
+- `bodyVersion(field, options)`: the row's `field` goes back in the body, and a 409 (`VersionConflict.current`) carries the server's record in `current` (`current` names another field).
+- Without `conflict`, a 412 or a 409 that carries the record is stale, as before.
+
+Either way the write rejects with an `EditConflict`, and `ResourceForm`'s conflict dialog shows it (see [Edit conflicts](#84-edit-conflicts)).
+
+```ts
+import { bodyVersion, ErrorFormat, restService } from "@eskais/app-sdk"
+
+export const tasks = restService<Task, number>("/api/tasks", {
+  errorFormat: ErrorFormat.rest,
+  version: bodyVersion("version"),
+})
+```
+
+| Backend                                 | Service         | `errorFormat` | `version`          | `paths`                                     |
+| --------------------------------------- | --------------- | ------------- | ------------------ | ------------------------------------------- |
+| Plain REST, `{ items, total }`, 1-based | `restService`   | `rest`        | `bodyVersion()`    | none, or a nested collection's (`create`)   |
+| Spring Data REST                        | `springService` | `spring`      | `ifMatchVersion()` | `list` at `/search/…` when it filters there |
+| An RFC 9457 API, `resourceHandler`      | `restService`   | `auto`        | `ifMatchVersion()` | none                                        |
 
 <!-- reference . services -->
 
@@ -1246,7 +1304,19 @@ declare const HttpMethod: {
 }
 type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
 
-type RestServiceOptions<T, F> = {
+/** A path per operation, over the service's base: a list read from a search endpoint, writes to the collection. */
+type OperationPaths<Id> = {
+  list?: string
+  /** `GET` with the filter's parameters, answering a number, or `{ count }`, `{ total }` or `{ totalElements }`. */
+  count?: string
+  create?: string
+  /** A base the id is appended to (`/api/products` → `/api/products/7`), or the record's whole path. */
+  get?: string | ((id: Id) => string)
+  update?: string | ((id: Id) => string)
+  remove?: string | ((id: Id) => string)
+}
+
+type RestServiceOptions<T, F, Id = unknown> = {
   fetch?: typeof fetch
   /**
    * `session.token()` is sent as `Authorization: Bearer …` unless set here, and a write's `idempotencyKey` as
@@ -1274,16 +1344,16 @@ type RestServiceOptions<T, F> = {
   /** Default `PATCH`. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
   /**
-   * Sent back on updates and deletes as `If-Match`, or as `field` in the body. A version a resource's `concurrency`
-   * passes goes as `If-Match` without it. A 412 to a write that sent one is an `ErrorReason.editConflict`. The
-   * version is the row's own `field`, or the `ETag` of the response it came in; a copy of that row (the cache makes
-   * them) has the last `ETag` read for its `id`.
+   * Sent back on updates and deletes as `If-Match`, or as `field` in the body (`ifMatchVersion`, `bodyVersion`). A
+   * version a resource's `concurrency` passes goes as `If-Match` without it. A 412, or a 409 carrying the record, to
+   * a write that sent one is an `ErrorReason.editConflict`. The version is the row's own `field`, or the `ETag` of the
+   * response it came in; a copy of that row (the cache makes them) has the last `ETag` read for its `id`.
    */
-  version?: {
-    read: VersionRead
-    send: VersionSend
-    field?: string
-  }
+  version?: VersionTransport
+  /** How the backend writes errors: `ErrorFormat.auto` by default, a preset, or your own parser. */
+  errorFormat?: ErrorFormat | ErrorParser
+  /** Each operation's path when it isn't the base. */
+  paths?: OperationPaths<Id>
   total?: TotalKind
   maxPageSize?: number
   /** `DELETE /x?…` with the filter instead of one call per id. */
@@ -1306,7 +1376,7 @@ type RestServiceOptions<T, F> = {
  */
 declare function restService<T, Id = string, F = Record<string, unknown>>(
   base: string,
-  options?: RestServiceOptions<T, F>,
+  options?: RestServiceOptions<T, F, Id>,
 ): ResourceService<T, Id, F>
 
 type Rng = {
@@ -1338,8 +1408,8 @@ type SpringPage<T> = {
   }
 }
 
-type SpringServiceOptions<T, F> = Omit<
-  RestServiceOptions<T, F>,
+type SpringServiceOptions<T, F, Id = unknown> = Omit<
+  RestServiceOptions<T, F, Id>,
   "pageBase" | "position" | "read" | "sortStyle" | "total" | "includeParams"
 > & {
   /** A `Slice<T>` backend: no total, only whether another slice follows. */
@@ -1373,7 +1443,7 @@ declare function springParams(filter: unknown, prefix?: string): Record<string, 
  */
 declare function springService<T, Id = string, F = Record<string, unknown>>(
   base: string,
-  options?: SpringServiceOptions<T, F>,
+  options?: SpringServiceOptions<T, F, Id>,
 ): ResourceService<T, Id, F>
 ```
 
@@ -1410,7 +1480,20 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
 ### 4.2 Wording and feedback
 
-`errors.text(error, locale)` is the sentence a person reads: the code's message, the reason's, or `errors.<reason>` from the catalog; never the transport's raw message. `errors.feedback(error)` says where it shows (`Feedback.toast`, `inline`, `dialog` or `silent`): the action's own `feedback.error`, then the code's, the reason's and `mutations.error`. By default validation and conflicts are inline, an edit conflict is a dialog, an abort is silent and the rest are toasts; a write's success is a toast.
+`errors.text(error, locale)` is the sentence a person reads: the code's message, `errors.codes.<code>` from the catalog, the reason's, or `errors.<reason>` from the catalog; never the transport's raw message.
+
+A backend's codes are worded in the catalog under `errors.codes`, the field's label as `{field}`: `errors.fieldText(field, locale, label)` gives a field error's sentence (the code's, else the server's own message), `errors.fieldTexts(error, locale, label)` every field's by its form path, and `errors.codeText(code, locale)` a code's alone, or `undefined`. `ResourceForm` puts them on its fields, so a `required` or `unknown_email` from the server reads in the person's language. `errorCodeKey(code)` is the key.
+
+```ts
+const es = defineLocale("es", {
+  base: esCatalog,
+  messages: {
+    errors: { codes: { required: "{field} es obligatorio.", unknown_email: "No hay ninguna cuenta con este correo." } },
+  },
+})
+```
+
+`errors.feedback(error)` says where it shows (`Feedback.toast`, `inline`, `dialog` or `silent`): the action's own `feedback.error`, then the code's, the reason's and `mutations.error`. By default validation and conflicts are inline, an edit conflict is a dialog, an abort is silent and the rest are toasts; a write's success is a toast.
 
 ### 4.3 Retries and idempotency
 
@@ -1445,6 +1528,12 @@ declare const responseErrors: ErrorAdapter
  * is kept as the `code` otherwise.
  */
 declare const firebaseErrors: ErrorAdapter
+
+/** Where the locale words a backend code: `errors.codes.unknown_email`. */
+declare function errorCodeKey(code: string): string
+
+/** A field's label for `{field}` in a code's message; the path when it gives none. */
+type FieldLabel = (path: string) => string | undefined
 
 type AppError = ServiceError & {
   reason: ErrorReason
@@ -1506,10 +1595,16 @@ type Errors = {
   /** Adapters first, then `toServiceError`, then `codes`. */
   classify(raw: unknown): AppError
   /**
-   * The code's message, the reason's, or `errors.<reason>` in the locale (or in `fallback`); never the transport's
-   * raw message.
+   * The code's message, `errors.codes.<code>` in the locale, the reason's, or `errors.<reason>` in the locale (or in
+   * `fallback`); never the transport's raw message.
    */
   text(error: AppError, locale?: Locale, fallback?: Readonly<Record<ErrorReason, string>>): string
+  /** The code's own message, else `errors.codes.<code>` in the locale; `undefined` when neither words it. */
+  codeText(code: string | undefined, locale?: Locale, values?: MessageValues): string | undefined
+  /** The code's message, `errors.codes.<code>` in the locale with `{field}`, else the server's own message. */
+  fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel): string
+  /** Each field error's `fieldText` by its form path: `lines[2].quantity` is `lines.2.quantity`. */
+  fieldTexts(error: ServiceError, locale?: Locale, label?: FieldLabel): Record<string, string>
   /** The action's `feedback.error`, then the code's, the reason's and `mutations.error`. */
   feedback(error: AppError, options?: FeedbackOptions): Feedback
   /** The action's `feedback.success`, then `mutations.success`. */
@@ -1527,6 +1622,57 @@ type Errors = {
 }
 
 declare function defineErrors(options?: ErrorsOptions): Errors
+
+/**
+ * How a backend writes its errors. `auto` reads RFC 9457 problems, Spring validation and JSON:API (the default);
+ * `rest` and `spring` are the presets below.
+ */
+declare const ErrorFormat: {
+  readonly auto: "auto"
+  readonly rest: "rest"
+  readonly spring: "spring"
+}
+type ErrorFormat = (typeof ErrorFormat)[keyof typeof ErrorFormat]
+
+/** The codes the presets give a status the backend sends without one. */
+declare const HttpErrorCode: {
+  readonly validationFailed: "validation_failed"
+  readonly versionConflict: "version_conflict"
+  readonly preconditionFailed: "precondition_failed"
+  readonly preconditionRequired: "precondition_required"
+  readonly rateLimited: "rate_limited"
+}
+type HttpErrorCode = (typeof HttpErrorCode)[keyof typeof HttpErrorCode]
+
+type HttpFailure = {
+  status: number
+  body: unknown
+  statusText?: string | undefined
+  headers?: Headers | undefined
+}
+
+type ErrorParser = (failure: HttpFailure) => ServiceError
+
+/** A server's field path as a form names it: `lines[2].quantity` and `/lines/2/quantity` are `lines.2.quantity`. */
+declare function formPath(path: string): string
+
+declare const autoErrors: ErrorParser
+
+/**
+ * `{ message, code }`, a 422 with `errors: [{ field, code, message }]`, a 409 `version_conflict` with the server's
+ * record in `current`, a 429 with `Retry-After`, and a 428 for a write sent without its version.
+ */
+declare const restErrors: ErrorParser
+
+/**
+ * Spring Boot's `{ timestamp, status, error, message, path }`, Spring Data REST's 400 with `errors: [{ entity,
+ * property, invalidValue, message }]`, a 412 for a stale `If-Match` and a 428 when it's missing.
+ */
+declare const springErrors: ErrorParser
+
+declare function errorParserOf(format?: ErrorFormat | ErrorParser): ErrorParser
+
+declare function readHttpFailure(response: Response): Promise<HttpFailure>
 
 /** A UUID v4. */
 declare function idempotencyKey(): string
@@ -3028,8 +3174,12 @@ declare const IssueCode: {
 type IssueCode = (typeof IssueCode)[keyof typeof IssueCode]
 
 /** One ICU message per `DataLabels` text. */
-type Messages = Words<Omit<DataLabels, "issues">> & {
+type Messages = Words<Omit<DataLabels, "issues" | "errors">> & {
   readonly issues: Readonly<Record<IssueCode, string>>
+  /** `codes` words a backend's error codes, with `{field}` for a field's: `errors.codes.unknown_email`. */
+  readonly errors: Words<DataLabels["errors"]> & {
+    readonly codes?: Readonly<Record<string, string>>
+  }
 }
 
 /** Under `resources.<key>`. */
@@ -3232,7 +3382,7 @@ With a version (`concurrency.version`, or a service's `versionOf`), an update or
 - `base`: the record the edit started from, when it was known (the cached one by default);
 - `mine`: the edit.
 
-Only a real conflict counts (`isEditConflictError`): `ErrorReason.editConflict`, or a versioned write that got a 412 or a conflict carrying the server's record. Any other 409, a taken slug for example, stays a plain `conflict`.
+Only a real conflict counts (`isEditConflictError`): `ErrorReason.editConflict`, or a versioned write that got a 412 or a conflict carrying the server's record. A backend that takes the version in the body and answers a 409 with `current` works the same with `bodyVersion()` (see [Version transport](#36-version-transport)); without the record, the form reads it again. Any other 409, a taken slug for example, stays a plain `conflict`.
 
 ```tsx
 import { ConflictChoice, conflictFields, isEditConflict, mergeConflict } from "@eskais/app-sdk"
@@ -3990,6 +4140,70 @@ declare function mergeConflict<T>(
   records: ConflictRecords<T>,
   choices?: Readonly<Record<string, ConflictChoice>>,
 ): Partial<T>
+
+/**
+ * How a stale write comes back: `precondition` is a 412 without the record, which the form reads again;
+ * `current` is a 409 with the server's record in the body.
+ */
+declare const VersionConflict: {
+  readonly precondition: "precondition"
+  readonly current: "current"
+}
+type VersionConflict = (typeof VersionConflict)[keyof typeof VersionConflict]
+
+type VersionTransport = {
+  read: VersionRead
+  send: VersionSend
+  /** The row's version field, and the body field it goes back in with `VersionSend.field`. Default `version`. */
+  field?: string
+  /** Default: a 412, or a 409 that carries the record, is stale. */
+  conflict?: VersionConflict
+  /** The body field holding the server's record in a 409. Default `current`. */
+  current?: string
+  /** Sends `If-Match: "3"` rather than `3`, as Spring Data REST's `ETag` reads it. */
+  quote?: boolean
+}
+
+/** `If-Match` with the `ETag` a read answered (or the row's `field`); a stale write gets a 412. */
+declare function ifMatchVersion(
+  options?: Omit<VersionTransport, "send" | "read"> & {
+    read?: VersionRead
+  },
+): {
+  field?: string
+  current?: string
+  quote?: boolean
+  read: VersionRead
+  conflict: VersionConflict
+  send: "ifMatch"
+}
+
+/** The row's `field` goes back in the body; a stale write gets a 409 with the server's record in `current`. */
+declare function bodyVersion(
+  field?: string,
+  options?: {
+    conflict?: VersionConflict
+    current?: string
+  },
+): {
+  current?: string
+  read: "field"
+  conflict: VersionConflict
+  field: string
+  send: "field"
+}
+
+declare function ifMatchValue(version: Version, transport: VersionTransport | undefined): string
+
+/**
+ * The failure of a write that sent its version, as an `editConflict` when `transport` says it's stale, with the
+ * server's record from the body when there is one; `undefined` when it isn't a stale write.
+ */
+declare function staleWrite(
+  error: ServiceError,
+  body: unknown,
+  transport: VersionTransport | undefined,
+): ServiceError | undefined
 ```
 
 <!-- /reference -->
@@ -7380,6 +7594,7 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
 - `GET` with ids (`?ids=1&ids=2`) answers with `getMany`, at most `maxPageSize` ids (the service's, or 100); a list reads its query with `queryOfSearch`, filters by their declared kind.
 - With the resource's `concurrency`, an `If-Match` older than the record's version fails with a 412 that carries the record.
 - Every error goes back as an RFC 9457 problem (`problemResponse`): field errors, a conflict's `current` row, a permission's reason. `restService` reads it back into the same `ServiceError`. An unexpected error answers "Something went wrong.", never its internal message. Validating the body stays the backend service's job.
+- `errorFormat: ErrorFormat.rest` or `ErrorFormat.spring` answers in that preset instead (`restErrorResponse`, `springErrorResponse`), for a service that reads it with the same `errorFormat`: a stale `If-Match` is then a 409 `version_conflict` with the record, or a Spring 412 without it.
 
 ### 16.4 Sessions and settings on the server
 
@@ -7496,6 +7711,25 @@ declare function resourceScreen(resource: AnyResource, pathname: string): NextSc
 /** `undefined` when no resource of the manifest has that path. */
 declare function navScreen<Route>(nav: Nav<Route>, pathname: string): NextScreen | undefined
 
+/**
+ * `{ message, code }`, a validation 422 with `errors: [{ field, code, message }]` and an edit conflict as a 409
+ * `version_conflict` with the record in `current`: what `ErrorFormat.rest` reads.
+ */
+declare function restErrorResponse(error: ServiceError): Response
+
+/**
+ * Spring Data REST's validation 400 (`errors: [{ entity, property, invalidValue, message }]`), Spring Boot's `{
+ * timestamp, status, error, message, path }` for the rest, and an edit conflict as a 412: what `ErrorFormat.spring`
+ * reads.
+ */
+declare function springErrorResponse(
+  error: ServiceError,
+  request: {
+    url: string
+  },
+  entity?: string,
+): Response
+
 type NextRouteContext = {
   params: Promise<RouteParams>
 }
@@ -7516,6 +7750,8 @@ type ResourceHandlerOptions = {
   session?: () => Session | undefined | Promise<Session | undefined>
   /** Default: the service's `maxPageSize`, or 100. */
   maxPageSize?: number
+  /** How errors go back: RFC 9457 problems by default (`ErrorFormat.auto`), or the `rest` or `spring` preset. */
+  errorFormat?: ErrorFormat
 }
 
 /**

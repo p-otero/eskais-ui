@@ -4,6 +4,17 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: `errorFormat` on `restService` and `springService` reads a real backend's errors without an `api.ts` of your own. `ErrorFormat.rest` reads `{ message, code }`, a 422 with `errors: [{ field, code, message }]`, a 409 `version_conflict` with the record in `current` and a 429's `Retry-After`; `ErrorFormat.spring` reads Spring Boot's `{ timestamp, status, error, message, path }` and Spring Data REST's 400 with `errors: [{ entity, property, invalidValue, message }]`. Both take a 412 as an edit conflict and a 428 (a write without its version) as a `conflict` with the code `precondition_required`, and put a nested field error on the form's own field (`lines[2].quantity` is `lines.2.quantity`, `formPath`). The default (`ErrorFormat.auto`) reads as before, and your own `ErrorParser` works too.
+- App SDK: a backend's error codes are worded in the catalog under `errors.codes`, with the field's label as `{field}`: `{ "errors": { "codes": { "required": "{field} es obligatorio." } } }`. `errors.text` takes a code's message before the reason's, and `errors.fieldText`, `errors.fieldTexts` and `errors.codeText` word field errors and codes; `ResourceForm` puts them on its fields, and shows the server's own message when the catalog has none.
+- App SDK: `version: bodyVersion("version")` sends a record's version in the body and takes a 409 with the server's record in `current` as an edit conflict; `version: ifMatchVersion()` sends `If-Match` and takes a 412, after which the form reads the record again (`quote: true` sends `"3"` for Spring Data REST). `ResourceForm`'s conflict dialog works with both.
+- App SDK: `paths` on `restService` and `springService` gives an operation its own path, so one service reads the list from `/api/products/search/filter` and writes to `/api/products`: `list`, `count`, `create`, `get`, `update` and `remove`, an item path being a base or `(id) => string`. A `count` path adds the service's `count`.
+- App SDK: `resourceHandler(resource, { errorFormat: ErrorFormat.spring })` answers in the `rest` or `spring` preset (`restErrorResponse`, `springErrorResponse`) instead of RFC 9457 problems.
+- `form`: a field error keyed by a server's indexed path (`lines[2].quantity`) lands on the form's field, `lines.2.quantity`.
+
 ## 0.2.26 (2026-12-04)
 
 ### Added

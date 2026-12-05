@@ -206,6 +206,24 @@ A service reports failures by throwing:
 
 `useErrorText()` words an `AppError` in your own UI.
 
+A backend's own error codes go in the catalog, never in a hand-written map:
+
+```json
+{
+  "errors": {
+    "codes": {
+      "required": "{field} es obligatorio.",
+      "unknown_email": "No hay ninguna cuenta con este correo.",
+      "precondition_required": "Vuelve a abrir el registro antes de guardarlo."
+    }
+  }
+}
+```
+
+- `errors.text(error, locale)` takes the code's message (`codes` in `defineErrors`, then `errors.codes.<code>`) before the reason's.
+- `errors.fieldTexts(error, locale, label)` gives each field error's message by its form path, `{field}` being the label; `ResourceForm` does this for you.
+- A service's `errorFormat` (`ErrorFormat.rest`, `ErrorFormat.spring`) reads the backend's bodies so the codes and fields arrive; see "A real backend" in data-and-services.md.
+
 ## Retries and idempotency
 
 Writes never retry unless declared. A retried create that isn't keyed creates twice.
@@ -220,8 +238,8 @@ Writes never retry unless declared. A retried create that isn't keyed creates tw
 
 With `concurrency: { version: (row) => row.updatedAt }` on the resource:
 
-- updates and deletes send the version (`If-Match` with `restService`);
-- a newer record on the server rejects them with an `EditConflict`;
+- updates and deletes send the version (`If-Match` with `restService`, or a body field with `version: bodyVersion()`);
+- a newer record on the server rejects them with an `EditConflict`: a 412 (the form reads the record again) or a 409 with the record in `current`;
 - `ResourceForm` then opens `ResourceConflictDialog` (keep mine, take theirs, merge);
 - `resourceHandler` answers 412 on the server.
 

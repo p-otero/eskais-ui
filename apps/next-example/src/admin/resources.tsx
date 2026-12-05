@@ -7,6 +7,7 @@ import {
   defineBulkAction,
   defineCapability,
   defineResource,
+  ErrorFormat,
   FilterKind,
   Idempotency,
   MobileSlot,
@@ -35,7 +36,7 @@ import { NewCustomerScreen } from "./new-customer"
 import { OrderAside } from "./order-aside"
 import { Op } from "./permissions"
 import { RecentOrders } from "./recent-orders"
-import { customerService } from "./services"
+import { customerService, productService } from "./services"
 
 import {
   country,
@@ -105,7 +106,7 @@ export const products = defineResource<Product>()({
   key: "products",
   icon: BoxIcon,
   schema: product,
-  service: restService<Product, number>("/api/products", { batch: true }),
+  service: productService,
   title: (row) => row.name,
   columns: [
     { key: "name", mobile: MobileSlot.title },
@@ -262,7 +263,7 @@ export const markOrderPaid = defineAction<Order>({
   success: msg("orders.markedPaid"),
 })
 
-const unversionedProducts = restService<Product, number>("/api/products")
+const unversionedProducts = restService<Product, number>("/api/products", { errorFormat: ErrorFormat.spring })
 
 export const simulateConcurrentEdit = defineAction<Product>({
   id: "products.simulateEdit",
