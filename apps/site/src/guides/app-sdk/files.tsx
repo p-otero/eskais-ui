@@ -55,6 +55,12 @@ export function AppSdkFiles() {
         product&apos;s page and every list show the new image without a reload.
       </P>
       <Pre code={rawUploadCode} />
+      <P>
+        When the contract words its own refusals, keep the upload and give it <Code>issues</Code>: a <Code>msg()</Code>{" "}
+        per refusal, which gets the file&apos;s name and the limit (&quot;Image must be 2 MB or smaller.&quot;).{" "}
+        <Code>ResourceUpload</Code> takes <Code>labels</Code> for the picker and the remove button and <Code>alt</Code>,
+        so a stored image reads as the product&apos;s name.
+      </P>
       <H3 id="uploads-hook">Your own control</H3>
       <Pre code={uploadHookCode} />
       <LivePreview label="Upload preview">
@@ -78,6 +84,11 @@ export function AppSdkFiles() {
         import a <Code>server</Code>. The preview adds the server&apos;s errors to the rows they name, next to the
         schema&apos;s, and says how many records it would create and update; Import then commits once. A commit refused
         with errors like <Code>rows[2].sku</Code> lists them by the file&apos;s line.
+      </P>
+      <P>
+        A server that decides what each row does returns <Code>actions</Code> from its check, and every row of the dry
+        run gets its <Code>action</Code>, create or update. For an upsert whose update rows carry only the fields they
+        change, <Code>localCheck: false</Code> leaves every row to the server instead of the create schema.
       </P>
       <Pre code={dryRunCode} />
       <Gallery id="spreadsheets-export-examples" title="Export examples" examples={exportExamples} />

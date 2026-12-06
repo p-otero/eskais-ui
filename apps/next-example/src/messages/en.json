@@ -129,7 +129,7 @@
     },
     "orders": {
       "onlyPending": "Only pending orders can be cancelled.",
-      "cancelTitle": "Cancel the order?",
+      "cancelTitle": "Cancel {count, plural, one {the order} other {# orders}}?",
       "cancelDescription": "Cancels the order",
       "cancelled": "{count, plural, one {Order cancelled} other {# orders cancelled}}",
       "approveTitle": "Approve the order?",
@@ -157,7 +157,9 @@
     },
     "products": {
       "simulateEditDescription": "Changes the product on the server behind this tab’s back, as a colleague would.",
-      "simulatedEdit": "Changed on the server. Save an edit here to see the conflict."
+      "simulatedEdit": "Changed on the server. Save an edit here to see the conflict.",
+      "imageType": "The image must be PNG, JPEG or WebP.",
+      "imageSize": "The image must be {max} or smaller."
     },
     "flows": {
       "newCustomer": {

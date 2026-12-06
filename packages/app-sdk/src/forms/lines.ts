@@ -1,3 +1,7 @@
+/** How a record's lines are drawn: rows of one table, or one labelled group of fields per line ("Line 1"). */
+export const LinesLayout = { table: "table", groups: "groups" } as const
+export type LinesLayout = (typeof LinesLayout)[keyof typeof LinesLayout]
+
 /** A running total under a list of lines: each line's amount, summed, in `currency` when given. */
 export type LinesTotal = {
   amount: (line: Readonly<Record<string, unknown>>) => number

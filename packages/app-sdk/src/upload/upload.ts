@@ -3,7 +3,7 @@ import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { dataLabelsEn, type UploadLabels } from "../core/data-labels.ts"
 import type { RetryOptions } from "../errors/define-errors.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
-import { resolveText, type Locale, type TextRefusal } from "../i18n/locale.ts"
+import { isMessageRef, resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
 import { format } from "../i18n/fmt.ts"
 import { HttpMethod } from "../services/rest-service.ts"
 import { createUploadQueue, type UploadQueue, type UploadQueueOptions } from "./queue.ts"
@@ -105,6 +105,11 @@ export type UploadOptions<Ref> = {
    * `ResourceUpload` write it into the resource's cache.
    */
   resource?: () => AnyResource
+  /**
+   * This upload's own sentence for a refused file, over the catalog's `upload.issues.*`: `msg("products.imageType")`
+   * for "Image must be PNG, JPEG or WebP.". A message gets `{ file, max }`: the file's name and the size or count limit.
+   */
+  issues?: Readonly<Partial<Record<UploadIssueCode, Text>>>
 }
 
 /** `message` is in the language of the labels it was checked with. */
@@ -251,6 +256,12 @@ function unknownTransport(transport: never): never {
   throw new TypeError(`Unknown upload transport: ${JSON.stringify(transport)}`)
 }
 
+function ownIssue(text: Text | undefined, locale: Locale | undefined, values: Readonly<Record<string, unknown>>) {
+  if (text === undefined) return undefined
+  if (!isMessageRef(text)) return resolveText(text, locale)
+  return locale ? locale.t(text.key, { ...values, ...text.values }) : text.key
+}
+
 /** A record keeps the reference the transport resolves with, never the bytes. */
 export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
   const accept = options.accept ?? []
@@ -266,22 +277,30 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
       const rejected: UploadIssue[] = []
       let held = checking.existing ?? 0
       for (const file of files) {
-        const issue = (code: UploadIssueCode, message: string) => rejected.push({ code, file: file.name, message })
+        const issue = (code: UploadIssueCode, message: string, max?: number | string) =>
+          rejected.push({
+            code,
+            file: file.name,
+            message: ownIssue(options.issues?.[code], checking.locale, { file: file.name, max }) ?? message,
+          })
         if (!matches(file, accept)) issue(UploadIssueCode.type, labels.issues.type(file.name))
-        else if (options.transform === undefined && options.maxSize !== undefined && file.size > options.maxSize)
-          issue(UploadIssueCode.size, labels.issues.size(file.name, fileSizeText(options.maxSize, checking.code)))
-        else if (maxFiles !== undefined && held >= maxFiles)
-          issue(UploadIssueCode.count, labels.issues.count(file.name, maxFiles, checking.code))
+        else if (options.transform === undefined && options.maxSize !== undefined && file.size > options.maxSize) {
+          const max = fileSizeText(options.maxSize, checking.code)
+          issue(UploadIssueCode.size, labels.issues.size(file.name, max), max)
+        } else if (maxFiles !== undefined && held >= maxFiles)
+          issue(UploadIssueCode.count, labels.issues.count(file.name, maxFiles, checking.code), maxFiles)
         else {
           const verdict = options.validate?.(file) ?? true
           if (verdict === true) {
             accepted.push(file)
             held += 1
-          } else
-            issue(
-              UploadIssueCode.invalid,
-              verdict === false ? labels.issues.invalid(file.name) : resolveText(verdict.reason, checking.locale),
-            )
+          } else if (verdict === false) issue(UploadIssueCode.invalid, labels.issues.invalid(file.name))
+          else
+            rejected.push({
+              code: UploadIssueCode.invalid,
+              file: file.name,
+              message: resolveText(verdict.reason, checking.locale),
+            })
         }
       }
       return { accepted, rejected }
@@ -289,7 +308,10 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
     checkSize(file, checking = {}) {
       if (options.maxSize === undefined || file.size <= options.maxSize) return undefined
       const name = file.name ?? ""
-      const message = labelsOf(checking).issues.size(name, fileSizeText(options.maxSize, checking.code))
+      const max = fileSizeText(options.maxSize, checking.code)
+      const message =
+        ownIssue(options.issues?.[UploadIssueCode.size], checking.locale, { file: name, max }) ??
+        labelsOf(checking).issues.size(name, max)
       return { code: UploadIssueCode.size, file: name, message }
     },
     async prepare(file, signal) {

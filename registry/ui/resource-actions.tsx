@@ -245,7 +245,7 @@ function ResourceActionButton({
   const finish = (result: unknown) => onDone?.(result)
   const content = children ?? action.label
   const input = action.options.input
-  const confirm = action.confirm
+  const confirm = action.confirmFor(target)
   const shortcut = action.options.shortcut
   const opens = input !== undefined || confirm !== undefined
   const [ownOpen, setOwnOpen] = useState(false)

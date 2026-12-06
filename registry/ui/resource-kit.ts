@@ -374,7 +374,7 @@ function viewPageController<T, Id, F>(
 type RelationLinkMaker = (path: string) => { href: string; follow: () => void }
 
 /** A `define…`'s text (a string, `msg(…)` or a function of `t`) in the `DataLayer`'s locale. */
-function useText() {
+function useResolveText() {
   const { i18n } = useDataLayer()
   return useCallback((text: Text | undefined) => resolveText(text, i18n), [i18n])
 }
@@ -396,7 +396,7 @@ export {
   useCanRead,
   useRelationLink,
   useResourceSource,
-  useText,
+  useResolveText,
   viewPageController,
 }
 export type { RelationLinkMaker }

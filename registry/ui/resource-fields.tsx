@@ -137,6 +137,7 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
         fields={field.fields ?? []}
         readOnly={readOnly}
         total={field.total}
+        layout={field.layout}
       />
     )
   const own = render ? undefined : kindControl(field, readOnly)

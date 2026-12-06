@@ -1,4 +1,4 @@
-import { isRecord, type CallContext, type ResourceService } from "@eskais/app-sdk"
+import { ImportRowAction, isRecord, type CallContext, type ResourceService } from "@eskais/app-sdk"
 
 import type { Product } from "./schemas"
 
@@ -9,6 +9,8 @@ export type ImportAnswer = {
   created: number
   updated: number
   errors: ImportProblem[]
+  /** What saving each row would do, in the file's order. */
+  actions: ImportRowAction[]
 }
 
 const maxRows = 1000
@@ -50,7 +52,8 @@ export async function importProducts(
     return { name, price: typeof price === "number" ? price : undefined, existing }
   })
   const created = plan.filter((entry) => !entry.existing).length
-  const answer: ImportAnswer = { dryRun, created, updated: plan.length - created, errors }
+  const actions = plan.map((entry) => (entry.existing ? ImportRowAction.update : ImportRowAction.create))
+  const answer: ImportAnswer = { dryRun, created, updated: plan.length - created, errors, actions }
   if (dryRun) return { status: 200, body: answer }
   if (errors.length > 0)
     return {

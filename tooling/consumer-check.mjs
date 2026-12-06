@@ -1651,6 +1651,18 @@ const scenarios = {
     ],
     check: checkLiquid,
   },
+  // Spec: what the skills' install sections tell a project to write before its first `shadcn add`, so the items' pins
+  // stay exact and an exact pin the project already had isn't turned into a range (npm writes `^` without it).
+  "exact-pins": {
+    exactPins: true,
+    dependencySpecs: { "class-variance-authority": "0.7.1" },
+    seed: { ".npmrc": "save-exact=true\n", "bunfig.toml": "[install]\nexact = true\n" },
+    css: `@layer ui-sdk;\n@import "tailwindcss";\n`,
+    items: ["theme", "dialog"],
+    main: releaseAgeMain,
+    builtCss: ["--brand", ".text-title{"],
+    check: checkLucideIcon,
+  },
   "existing-lucide": {
     dependencies: ["lucide-react"],
     dependencySpecs: { "class-variance-authority": "^0.7.1" },
@@ -1679,7 +1691,8 @@ function checkLucideDependency(app, scenario) {
   if (spec === undefined && installed === undefined) return
   const floor = unversionedDependencies["lucide-react"]
   const had = (scenario.dependencies ?? []).includes("lucide-react")
-  const expected = had ? versions["lucide-react"] : installed === undefined ? undefined : `^${installed}`
+  const fresh = scenario.exactPins ? installed : `^${String(installed)}`
+  const expected = had ? versions["lucide-react"] : installed === undefined ? undefined : fresh
   if (spec !== expected || installed === undefined || (had && installed !== versions["lucide-react"]))
     throw new Error(`lucide-react: package.json has ${String(spec)} and ${String(installed)} is installed`)
   if (compareVersions(installed, floor) < 0) throw new Error(`lucide-react ${installed} is older than ${floor}`)
@@ -1707,10 +1720,10 @@ function checkPins(app, scenario) {
     if (at <= 0) continue
     const [name, version] = [dependency.slice(0, at), dependency.slice(at + 1)]
     const had = scenario.dependencySpecs?.[name]
-    const expected = pm === "npm" && had ? had : pinnedSpec(version, had)
+    const expected = scenario.exactPins ? version : pm === "npm" && had ? had : pinnedSpec(version, had)
     // Workaround: pnpm 12 kept a consumer's own range on Windows and wrote the pin over it on the Linux CI, so accept
     // either for a dependency the consumer already had.
-    const accepted = pm === "pnpm" && had ? [had, version] : [expected]
+    const accepted = pm === "pnpm" && had && !scenario.exactPins ? [had, version] : [expected]
     if (!accepted.includes(specs[name])) {
       throw new Error(`${name}: package.json has ${String(specs[name])}, expected ${expected} for ${dependency}`)
     }
@@ -1917,7 +1930,7 @@ export default defineConfig({
         ? `minimumReleaseAge: ${String(releaseAge.minutes)}\nminimumReleaseAgeExclude:\n${releaseAge.exclude
             .map((spec) => `  - "${spec}"\n`)
             .join("")}`
-        : "minimumReleaseAge: 0\n",
+        : `minimumReleaseAge: 0\n${scenario.exactPins ? "saveExact: true\n" : ""}`,
     )
   // Spec: Bun sets no minimum by default, and its excludes are package names, so an exception covers every version.
   if (pm === "bun" && releaseAge) {
@@ -1927,7 +1940,8 @@ export default defineConfig({
       `[install]\nminimumReleaseAge = ${String(releaseAge.minutes * 60)}\nminimumReleaseAgeExcludes = ${JSON.stringify(names)}\n`,
     )
   }
-  if (localPackages.size > 0) write(".npmrc", `@eskais:registry=http://127.0.0.1:${String(port)}/npm/\n`)
+  if (localPackages.size > 0)
+    write(".npmrc", `${scenario.seed?.[".npmrc"] ?? ""}@eskais:registry=http://127.0.0.1:${String(port)}/npm/\n`)
   await run(pm, ["install"])
   const items = [...scenario.items, ...(scenario.skills ?? [])]
   const add = () => exec(["shadcn", "add", ...items.map((item) => `@eskais/${item}`), "--yes", "--overwrite"])

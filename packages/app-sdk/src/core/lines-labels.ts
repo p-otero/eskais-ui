@@ -1,6 +1,9 @@
 export type LinesLabels = {
   /** "Line 2". */
   line: (line: number) => string
+  /** The button under the lines. */
+  add: string
+  remove: (line: number) => string
   moveUp: (line: number) => string
   moveDown: (line: number) => string
   total: string
@@ -15,6 +18,8 @@ export type LinesLabels = {
 
 export const linesLabelsEn: LinesLabels = {
   line: (line) => `Line ${String(line)}`,
+  add: "Add line",
+  remove: (line) => `Remove line ${String(line)}`,
   moveUp: (line) => `Move line ${String(line)} up`,
   moveDown: (line) => `Move line ${String(line)} down`,
   total: "Total",
@@ -28,6 +33,8 @@ export const linesLabelsEn: LinesLabels = {
 
 export const linesLabelsEs: LinesLabels = {
   line: (line) => `Línea ${String(line)}`,
+  add: "Añadir línea",
+  remove: (line) => `Quitar la línea ${String(line)}`,
   moveUp: (line) => `Subir la línea ${String(line)}`,
   moveDown: (line) => `Bajar la línea ${String(line)}`,
   total: "Total",

@@ -72,8 +72,11 @@ export type ActionOptions<T, I, R> = {
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
   confirm?: boolean | ActionConfirmDef
-  /** A refusal's reason may be a message, worded in the `DataLayer`'s locale. */
-  can?: (row?: T) => boolean | Refusal | TextRefusal
+  /**
+   * A refusal's reason may be a message, worded in the `DataLayer`'s locale. `session` is the signed-in person's, so a
+   * rule can name the record's owner: `(row, session) => (isRecord(session?.user) && session.user.id === row?.authorId)`.
+   */
+  can?: (row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
   /** Asked of the session instead of the action's id. */
   requires?: RegisteredOperation
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
@@ -129,6 +132,8 @@ export type Action<T = unknown, I = void, R = unknown> = {
   readonly scopes: readonly ActionScope[]
   readonly destructive: boolean
   readonly confirm: ActionConfirm | undefined
+  /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
+  confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
   check(target: ActionTarget<T>, session?: Session, notAllowed?: string): Allowed
   parseInput(input: unknown): Promise<I>
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
@@ -152,6 +157,28 @@ function linked(signal: AbortSignal | undefined, own: AbortController) {
 
 function shortId(id: string, resource: string | undefined) {
   return resource !== undefined && id.startsWith(`${resource}.`) ? id.slice(resource.length + 1) : id
+}
+
+function textWith(text: Text | undefined, locale: Locale | undefined, values: Readonly<Record<string, unknown>>) {
+  if (!isMessageRef(text)) return resolveText(text, locale)
+  return locale ? locale.t(text.key, { ...values, ...text.values }) : text.key
+}
+
+function confirmIn(
+  declared: ActionConfirmDef | undefined,
+  locale: Locale | undefined,
+  values: Readonly<Record<string, unknown>>,
+): ActionConfirm | undefined {
+  if (!declared) return undefined
+  const title = textWith(declared.title, locale, values)
+  const description = textWith(declared.description, locale, values)
+  const confirmLabel = textWith(declared.confirmLabel, locale, values)
+  return {
+    ...(title === undefined ? {} : { title }),
+    ...(description === undefined ? {} : { description }),
+    ...(declared.tone === undefined ? {} : { tone: declared.tone }),
+    ...(confirmLabel === undefined ? {} : { confirmLabel }),
+  }
 }
 
 function textOf<Value extends unknown[]>(
@@ -252,6 +279,11 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
   let tail: Promise<unknown> = Promise.resolve()
 
   const rowsOf = (target: ActionTarget<T>) => targetRows(target)
+  const countOf = (target: ActionTarget<T>) => {
+    if (target.kind === ActionTargetKind.none) return 0
+    if (target.kind === ActionTargetKind.query) return undefined
+    return rowsOf(target).length
+  }
 
   async function parseInput(input: unknown): Promise<I> {
     if (!options.input) {
@@ -288,14 +320,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
 
   function texts(locale: Locale | undefined) {
     const text = (value: Text | undefined) => resolveText(value, locale)
-    const confirm: ActionConfirm | undefined = declared
-      ? {
-          ...(declared.title === undefined ? {} : { title: resolveText(declared.title, locale) }),
-          ...(declared.description === undefined ? {} : { description: resolveText(declared.description, locale) }),
-          ...(declared.tone === undefined ? {} : { tone: declared.tone }),
-          ...(declared.confirmLabel === undefined ? {} : { confirmLabel: resolveText(declared.confirmLabel, locale) }),
-        }
-      : undefined
+    const confirm = confirmIn(declared, locale, {})
     return {
       label:
         text(options.label) ??
@@ -305,14 +330,18 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
         options.id,
       description: text(options.description),
       confirm,
+      confirmFor: (target: ActionTarget<T>) => {
+        const count = countOf(target)
+        return confirmIn(declared, locale, count === undefined ? {} : { count })
+      },
       locale,
       successText: (result: R, count: number) => textOf(options.success, locale, { count }, result, count),
       check(target: ActionTarget<T>, session?: Session, notAllowed = ""): Allowed {
         const rows = rowsOf(target)
         const own =
           rows.length === 0
-            ? [toAllowed(refusalIn(options.can?.(), locale), notAllowed)]
-            : rows.map((row) => toAllowed(refusalIn(options.can?.(row), locale), notAllowed))
+            ? [toAllowed(refusalIn(options.can?.(undefined, session), locale), notAllowed)]
+            : rows.map((row) => toAllowed(refusalIn(options.can?.(row, session), locale), notAllowed))
         const resource = options.resource?.key
         const asked = options.requires ?? options.id
         const fromSession =
@@ -365,11 +394,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
       return start(target, input, run)
     },
     running: () => inFlight !== undefined,
-    countOf(target) {
-      if (target.kind === ActionTargetKind.none) return 0
-      if (target.kind === ActionTargetKind.query) return undefined
-      return rowsOf(target).length
-    },
+    countOf,
     rowsOf,
   }
   return action

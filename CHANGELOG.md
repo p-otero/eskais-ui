@@ -6,6 +6,24 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ## Unreleased
 
+### Added
+
+- App SDK: an action's `can` gets the session as its second argument, so a rule can name a record's owner: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.userId) || { allowed: false, reason: msg("bookings.notYours") }`.
+- App SDK: a `msg(…)` in an action's `confirm` gets `{ count }`, the rows it runs on, so a bulk action asks "Close 3 tickets?" (`action.confirmFor(target)`). `ResourceActionButton` words its confirmation with it.
+- App SDK: `defineImport(resource, { server, localCheck: false })` leaves every row to the server's dry run, so an upsert's update row that carries only the fields it changes isn't dropped in the browser; a dry run's `actions: [{ index, action: ImportRowAction.update }]` reaches each row as its `action`, for a preview's New or Update column.
+- App SDK: `defineUpload({ issues })` gives an upload its own sentence for a refused file over the catalog's: `issues: { [UploadIssueCode.type]: msg("products.imageType") }`, a message getting `{ file, max }`.
+- `resource-lines`: `layout: LinesLayout.groups` (on the field or the block) draws each line as a group named "Line 1" with plain field labels; Add line puts the focus in the new line's first field and Remove gives it back to Add line. The block takes `labels` for one form's words and `control(column, line)` for a cell's own control, such as a `NativeSelect` that reads "Name (SKU)".
+- `resource-upload`: `labels` (`browse`, `drop`, `remove`) and `alt`, a stored image's text alternative such as the record's name.
+- `relative-time`: `TimeLeft smallestUnit="minute"` keeps whole minutes, rounded down, to the end ("9m left", "0m left") instead of counting the last minute in seconds.
+- `eskais-app-sdk-skill`, `eskais-ui-skill`: keeping pins exact is the first install step, for npm (`save-exact=true` in `.npmrc`), pnpm (`saveExact: true` in `pnpm-workspace.yaml`, since pnpm 12 ignores the `.npmrc` line) and bun (`exact = true` in `bunfig.toml`), checked with shadcn 4.23. The install section adds one block per step and says how many files each brings (`nav-sign-in` 34, `nav-shell` 168, `resource-page` 212, `resource-form` 136, the skill's 10 included) and that this is expected.
+- `eskais-app-sdk-skill`: an app with no resources defines them in the step it's in and moves earlier `fetch` + `useState` code onto them as it's touched, with a migration recipe; ownership rules and a backend's user as the permission claims; and a list of what not to hand-write (`useText`, `NativeSelect`, `TimeLeft`, 429 polling, order lines, raw uploads, server dry runs, a one-call bulk endpoint).
+
+### Changed
+
+- `resource-lines`: Add and Remove read "Add line" and "Remove line 2" (the catalog's new `lines.add` and `lines.remove`) instead of "Add row" and "Remove row 2".
+- `resource-kit`: its `useText`, which words a definition's `Text`, is now `useResolveText`, so it no longer shadows App SDK's `useText()` (`t(key, values)`) from `@eskais/app-sdk/react`. Code that imported it from `resource-kit` imports `useResolveText` instead.
+- `eskais-app-sdk-skill`: every sample takes `useText` from `@eskais/app-sdk/react`; the skill no longer has you write a `use-text.ts` of your own.
+
 ### Fixed
 
 - `filter-chips`: removing a chip sends focus to Add filter on the next frame only if no chip's editor opened first; taking focus from a just-opened editor closed it.

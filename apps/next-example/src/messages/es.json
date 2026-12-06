@@ -130,7 +130,7 @@
     },
     "orders": {
       "onlyPending": "Solo se cancelan pedidos pendientes.",
-      "cancelTitle": "¿Cancelar el pedido?",
+      "cancelTitle": "¿Cancelar {count, plural, one {el pedido} other {# pedidos}}?",
       "cancelDescription": "Cancela el pedido",
       "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}",
       "approveTitle": "¿Aprobar el pedido?",
@@ -158,7 +158,9 @@
     },
     "products": {
       "simulateEditDescription": "Cambia el producto en el servidor sin que esta pestaña lo sepa, como haría un compañero.",
-      "simulatedEdit": "Cambiado en el servidor. Guarda una edición aquí para ver el conflicto."
+      "simulatedEdit": "Cambiado en el servidor. Guarda una edición aquí para ver el conflicto.",
+      "imageType": "La imagen debe ser PNG, JPEG o WebP.",
+      "imageSize": "La imagen debe ocupar {max} o menos."
     },
     "flows": {
       "newCustomer": {

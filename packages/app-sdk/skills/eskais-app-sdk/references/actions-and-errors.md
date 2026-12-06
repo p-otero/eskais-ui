@@ -104,10 +104,12 @@ export const cancelOrders = defineBulkAction<Order>({
   Pass `context` (signal, session, idempotency key) to the service.
 
 - `input` is a Standard Schema. The blocks draw a form for it, and agents pass it as `input`.
-- `confirm: { tone: Tone.destructive }` makes it a red button that carries `data-agent-confirm`.
-- `can(row)` runs after the session's permission (`requires: Op.approve` names an operation, otherwise the action's id is asked) and after `capabilities`. The first refusal's reason turns the control off and fails an agent's step.
+- `confirm: { tone: Tone.destructive }` makes it a red button that carries `data-agent-confirm`. A `msg(…)` in its `title`, `description` or `confirmLabel` gets `{ count }`, the number of rows it runs on: "Close {count, plural, one {# ticket} other {# tickets}}?" (`action.confirmFor(target)` words it from your own code).
+- `can(row, session)` runs after the session's permission (`requires: Op.approve` names an operation, otherwise the action's id is asked) and after `capabilities`. The first refusal's reason turns the control off and fails an agent's step.
 - `optimistic` changes every cached copy at once and puts it back on failure. `undo` adds Undo to the success toast.
 - `defineBulkAction` runs `each` row by row. The table then shows "3 done, 2 failed" with the reasons and "Retry failed", and keeps the failed rows selected.
+- **A backend with one bulk endpoint** (`POST /api/tickets/bulk-close` with the ids, answering `{ closed }`) is a `defineAction` with `scope: [ActionScope.bulk]`: `run` reads the ids from the `rows` target and posts them once, and `success: (result) => msg("tickets.closed", { count: result.closed })` words the toast. Don't draw a dialog of your own for the count: the confirmation's `msg(…)` gets it.
+- **Who may run it, by the record.** `can` gets the session as its second argument, so "only the author" is `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }`. A rule every block asks belongs in `definePermissions` instead (`references/permissions-and-nav.md`, "Ownership").
 
 ## Where they show
 

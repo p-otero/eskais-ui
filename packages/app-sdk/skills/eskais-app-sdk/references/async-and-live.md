@@ -125,13 +125,12 @@ export const ordersLive = defineLive(orders, {
 "use client"
 
 import { LiveStatus } from "@eskais/app-sdk"
-import { useLive } from "@eskais/app-sdk/react"
+import { useLive, useText } from "@eskais/app-sdk/react"
 
 import { StatusPill } from "@/components/ui/status-pill"
 import { Tone } from "@/lib/tone"
 
 import { ordersLive } from "./live"
-import { useText } from "./use-text"
 
 export function LiveBadge() {
   const t = useText()
@@ -159,11 +158,10 @@ Reads until the answer is final: a payment verified after the provider's redirec
 "use client"
 
 import { PollStatus } from "@eskais/app-sdk"
-import { usePollUntil } from "@eskais/app-sdk/react"
+import { usePollUntil, useText } from "@eskais/app-sdk/react"
 import { z } from "zod"
 
 import { callJson } from "./http"
-import { useText } from "./use-text"
 
 const payment = z.object({ settled: z.boolean() })
 
@@ -194,13 +192,12 @@ Every poll in App SDK backs off when the server answers 429 and resumes after it
 // admin/new-orders-notice.tsx
 "use client"
 
-import { useResourceCount } from "@eskais/app-sdk/react"
+import { useResourceCount, useText } from "@eskais/app-sdk/react"
 
 import { Button } from "@/components/ui/button"
 
 import { orders } from "./resources"
 import { OrderStatus } from "./schemas"
-import { useText } from "./use-text"
 
 const pending = { status: [OrderStatus.pending] }
 
@@ -269,11 +266,9 @@ One timer per granularity serves the whole page. Never call `Date.now()` in rend
 "use client"
 
 import { Granularity } from "@eskais/app-sdk"
-import { useCooldown, useNow } from "@eskais/app-sdk/react"
+import { useCooldown, useNow, useText } from "@eskais/app-sdk/react"
 
 import { Button } from "@/components/ui/button"
-
-import { useText } from "./use-text"
 
 export function DueIn({ dueAt }: { dueAt: number }) {
   const t = useText()
@@ -307,12 +302,10 @@ A countdown to a deadline, like an SLA, is `useNow` and `fmt.duration`: "1h 29m 
 "use client"
 
 import { DurationUnit, Granularity } from "@eskais/app-sdk"
-import { useFormat, useNow } from "@eskais/app-sdk/react"
+import { useFormat, useNow, useText } from "@eskais/app-sdk/react"
 
 import { StatusPill } from "@/components/ui/status-pill"
 import { Tone } from "@/lib/tone"
-
-import { useText } from "./use-text"
 
 export function Sla({ dueAt }: { dueAt: number }) {
   const t = useText()
@@ -329,4 +322,4 @@ export function Sla({ dueAt }: { dueAt: number }) {
 }
 ```
 
-Without App SDK, the registry's `TimeLeft` (in `relative-time`) is the same component on its own clock.
+The registry's `TimeLeft` (in `relative-time`) is the same countdown as a component, on its own clock: `<TimeLeft deadline={dueAt} labels={{ left: (span) => t("tickets.left", { span }), overdue: () => t("tickets.breached") }} smallestUnit="minute" />` reads "1h 29m left", "9m left", "0m left" (rounded down, never seconds), then "Breached". Use it rather than computing minutes from milliseconds by hand; without `smallestUnit` the last minute counts in seconds.

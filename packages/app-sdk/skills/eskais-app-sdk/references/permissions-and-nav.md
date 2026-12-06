@@ -80,6 +80,50 @@ declare module "@eskais/app-sdk" {
 - Columns and fields take `requires: Op.x`. Without the operation they aren't there, in tables, forms, the record page and exports.
 - Registering `Register` types every `requires` with your operations.
 
+### Ownership: "only the author can edit"
+
+A rule that names the record's owner needs the signed-in person's id in the claims. With a backend that owns the session, the user it reads usually is the claims: `roles: (user: User) => user.role`, then `permissions.session({ user, claims: user, locale })`, in `nextSession` on the server and `usePermissionSession` in the browser. Don't build `createSession({ can })` with a hand-written `canDo(user, action)`: the rule below is the same check, typed, and every block, route and agent asks it.
+
+```ts
+// admin/booking-permissions.ts
+import { definePermissions, msg, ResourceAction } from "@eskais/app-sdk"
+
+export const Role = { admin: "admin", member: "member" } as const
+export type Role = (typeof Role)[keyof typeof Role]
+
+export type User = { id: number; name: string; role: Role }
+export type Booking = { id: number; title: string; userId: number }
+
+export const Op = { read: "read", book: "book", cancel: "cancel" } as const
+
+const notYours = { allowed: false, reason: msg("bookings.notYours") } as const
+
+export const permissions = definePermissions({
+  operations: Op,
+  uses: {
+    [ResourceAction.list]: Op.read,
+    [ResourceAction.get]: Op.read,
+    [ResourceAction.create]: Op.book,
+    "bookings.cancel": Op.cancel,
+  },
+  roles: (user: User) => user.role,
+  rules: {
+    roles: {
+      [Role.admin]: { read: true, book: true, cancel: true },
+      [Role.member]: { read: true, book: true, cancel: true },
+    },
+    resources: {
+      bookings: {
+        cancel: (context, row?: Booking) =>
+          row === undefined || context.roles.includes(Role.admin) || row.userId === context.claims.id || notYours,
+      },
+    },
+  },
+})
+```
+
+The Cancel action then needs no check of its own: the row menu, the record page's button and an agent's call are off for someone else's booking, with "only its owner or an admin can cancel it" as the reason. For a rule that lives with one action rather than the role table, an action's `can` gets the session too: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.userId) || notYours`.
+
 Build the session in the browser with `permissions.session({ user, claims, locale })`. Next.js builds it on the server with `nextPermissionSession` and rebuilds it in the browser with `usePermissionSession` (see `references/nextjs.md`).
 
 ```tsx
@@ -275,12 +319,10 @@ For a dashboard's filters or tabs outside a resource's view, use `defineUrlState
 "use client"
 
 import { defineUrlState } from "@eskais/app-sdk"
-import { useUrlState } from "@eskais/app-sdk/react"
+import { useText, useUrlState } from "@eskais/app-sdk/react"
 import { z } from "zod"
 
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
-
-import { useText } from "./use-text"
 
 export const Period = { week: "week", month: "month", year: "year" } as const
 

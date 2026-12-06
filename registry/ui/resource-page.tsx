@@ -29,7 +29,7 @@ import { PageLayout } from "@/components/ui/page-layout"
 import type { AnyAction } from "@/components/ui/resource-actions"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
-import { isScreen, reasonOf, useText } from "@/components/ui/resource-kit"
+import { isScreen, reasonOf, useResolveText } from "@/components/ui/resource-kit"
 import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
@@ -89,7 +89,7 @@ function ScopeTab<T, Id, F>({
   scope: NonNullable<ViewOptions<F>["scopes"]>[number]
 }) {
   const { locale } = useDataLayer()
-  const text = useText()
+  const text = useResolveText()
   const count = useResourceCount(resource, { ...view.options.baseFilter, ...scope.filter }, {}).count
   return (
     <TabsTab value={scope.id}>

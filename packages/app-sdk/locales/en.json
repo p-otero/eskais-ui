@@ -269,6 +269,8 @@
   },
   "lines": {
     "line": "Line {line}",
+    "add": "Add line",
+    "remove": "Remove line {line}",
     "moveUp": "Move line {line} up",
     "moveDown": "Move line {line} down",
     "total": "Total",

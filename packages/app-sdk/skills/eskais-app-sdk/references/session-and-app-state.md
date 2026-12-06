@@ -189,13 +189,12 @@ export const invoicing = defineSettings({
 "use client"
 
 import { FormLayout } from "@eskais/app-sdk"
-import { useSettings } from "@eskais/app-sdk/react"
+import { useSettings, useText } from "@eskais/app-sdk/react"
 
 import { NavSettings } from "@/components/ui/nav-settings"
 import { Switch } from "@/components/ui/switch"
 
 import { Density, invoicing, preferences } from "./preferences"
-import { useText } from "./use-text"
 
 export function SettingsScreen() {
   return (
@@ -250,11 +249,9 @@ Promise-based dialogs in the `DataLayer`'s language, drawn by `NavDialogs` (whic
 "use client"
 
 import { msg } from "@eskais/app-sdk"
-import { useDialogs } from "@eskais/app-sdk/react"
+import { useDialogs, useText } from "@eskais/app-sdk/react"
 
 import { Button } from "@/components/ui/button"
-
-import { useText } from "./use-text"
 
 export function VoidInvoiceButton({ number, onVoid }: { number: string; onVoid: (reason: string) => Promise<void> }) {
   const t = useText()

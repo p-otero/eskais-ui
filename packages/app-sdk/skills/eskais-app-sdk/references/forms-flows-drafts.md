@@ -133,6 +133,8 @@ export const purchaseOrders = defineResource<PurchaseOrder>()({
 - A line field's `resource` makes its id a combobox; `as` sets any other control. `total` adds a running total, formatted in the `DataLayer`'s language.
 - Lines are added, removed and moved up or down from the keyboard. Agents use the lines' group: `add({ productId, quantity })`, `remove(2)`, `moveUp(2)`, `moveDown(2)`, refused with why.
 - The server's error on a line, `lines[2].quantity` as Spring writes it or `lines.2.quantity`, shows on that cell; one at `lines` ("Add at least one line.") under the table. `fieldPathOf` reads both forms the same.
+- `layout: LinesLayout.groups` on the field draws each line as a group named "Line 1" with plain field labels (Product, Quantity), instead of table rows whose cells are named "Product 1". Add line puts the focus in the new line's first field and Remove line gives it back to Add line.
+- In a form of your own, render `ResourceLines name label fields layout` inside the registry `Form`; `labels={{ add, remove, line, total }}` changes the words for this form, and `control={(column, line) => …}` puts a control of your own in a cell (a `NativeSelect` whose options read "Wing nut M6 (WN-M6)"), still bound, validated and named by the cell's `FormField`. Don't rebuild the lines with `useFormFieldArray` because a label didn't fit.
 
 ```tsx
 // admin/new-purchase-order.tsx
@@ -167,6 +169,7 @@ A flow is a form split into steps:
 "use client"
 
 import { defineConsent, defineFlow, DraftPersist, FlushOn, msg, type ConsentRecord } from "@eskais/app-sdk"
+import { useText } from "@eskais/app-sdk/react"
 import { z } from "zod"
 
 import { FormField } from "@/components/ui/form"
@@ -175,7 +178,6 @@ import { ResourceFlow } from "@/components/ui/resource-flow"
 
 import { customers } from "./resources"
 import { CustomerStatus } from "./schemas"
-import { useText } from "./use-text"
 
 const newCustomer = z.object({
   name: z.string().min(1).max(120),
@@ -275,12 +277,10 @@ For a form of your own, `useDraft` gives the same controller:
 "use client"
 
 import { DraftPersist, DraftStatus, FlushOn } from "@eskais/app-sdk"
-import { useDraft } from "@eskais/app-sdk/react"
+import { useDraft, useText } from "@eskais/app-sdk/react"
 import { useState } from "react"
 
 import { Textarea } from "@/components/ui/textarea"
-
-import { useText } from "./use-text"
 
 export function NoteEditor({ orderId }: { orderId: number }) {
   const t = useText()
@@ -363,13 +363,12 @@ A consent is a checkbox whose value is the record your server keeps, `{ document
 "use client"
 
 import { defineConsent, withConsents } from "@eskais/app-sdk"
+import { useText } from "@eskais/app-sdk/react"
 import { z } from "zod"
 
 import { Form, FormActions, FormField } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { ConsentField } from "@/components/ui/resource-consent"
-
-import { useText } from "./use-text"
 
 const privacy = defineConsent({ document: "privacy", version: "2026-11", href: "/legal/privacy" })
 const signUp = withConsents(z.object({ email: z.email() }), [privacy])

@@ -183,12 +183,30 @@ export default function Installation() {
         </li>
       </Ul>
 
-      <H3 id="ui-sdk-beta">While UI SDK is in beta</H3>
+      <H3 id="exact-pins">Exact pins</H3>
+      <P>
+        Before the first <Code>shadcn add</Code>, tell the package manager to save exact versions. Each item pins its
+        npm dependencies; without this, npm saves them as <Code>^</Code> ranges, also over an exact pin the project
+        already had, and pnpm and Bun save <Code>lucide-react</Code>, which items list without a version, as a range. A
+        later UI SDK beta can break, so keep them exact:
+      </P>
       <Ul>
         <li>
-          With npm, <Code>shadcn add</Code> writes a caret range for <Code>@ui-sdk/*</Code>. Change it to the exact
-          version the registry pins, since later betas can break. pnpm and Bun keep the exact version.
+          npm: <Code>save-exact=true</Code> in <Code>.npmrc</Code>;
         </li>
+        <li>
+          pnpm: <Code>saveExact: true</Code> in <Code>pnpm-workspace.yaml</Code> (pnpm 12 ignores the{" "}
+          <Code>.npmrc</Code> line);
+        </li>
+        <li>
+          Bun: <Code>exact = true</Code> under <Code>[install]</Code> in <Code>bunfig.toml</Code>, or the{" "}
+          <Code>.npmrc</Code> line.
+        </li>
+      </Ul>
+      <P>Checked with shadcn 4.23, npm 11, pnpm 12 and Bun 1.4.</P>
+
+      <H3 id="ui-sdk-beta">While UI SDK is in beta</H3>
+      <Ul>
         <li>
           pnpm 11+ refuses packages younger than <Code>minimumReleaseAge</Code>, and so does Bun when{" "}
           <Code>bunfig.toml</Code> sets one. Every other dependency the registry pins is at least 7 days old, but UI

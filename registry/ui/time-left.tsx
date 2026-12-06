@@ -6,7 +6,15 @@ import { useState, useSyncExternalStore } from "react"
 import { useNow } from "@/components/ui/use-now"
 import { useLocale, useTimeZone } from "@/lib/locale"
 import type { Tone } from "@/lib/tone"
-import { formatInstant, formatTimeSpan, toISO, toTime, type FormatTimeSpanOptions, type Instant } from "@/lib/time"
+import {
+  formatInstant,
+  formatTimeSpan,
+  toISO,
+  toTime,
+  type FormatTimeSpanOptions,
+  type Instant,
+  type TimeSpanUnit,
+} from "@/lib/time"
 import { cn } from "@/lib/utils"
 
 type TimeLeftLabels = {
@@ -32,6 +40,11 @@ type TimeLeftProps = Omit<PartProps<"time">, "children" | "dateTime"> & {
   formatStyle?: FormatTimeSpanOptions["style"]
   /** How many units it shows at most. Default 2. */
   maxUnits?: number
+  /**
+   * The smallest unit it shows, rounded down. By default minutes, then seconds in the last minute; `"minute"` keeps
+   * whole minutes to the end ("0m left") and never ticks each second.
+   */
+  smallestUnit?: TimeSpanUnit
   /** The colour of an overdue deadline. Default `destructive`. */
   overdueTone?: Tone
   /** The words around the time, in the page's language. */
@@ -66,6 +79,7 @@ function TimeLeft({
   timeZone: timeZoneProp,
   formatStyle,
   maxUnits,
+  smallestUnit,
   overdueTone = "destructive",
   labels: labelOverrides,
   intervalMs = 30_000,
@@ -79,7 +93,7 @@ function TimeLeft({
   const [eachSecond, setEachSecond] = useState(false)
   const current = useNow({ now, intervalMs: eachSecond ? 1000 : intervalMs })
   const remaining = toTime(deadline) - toTime(current)
-  const close = Math.abs(remaining) < 2 * MINUTE
+  const close = smallestUnit === undefined && Math.abs(remaining) < 2 * MINUTE
   if (close !== eachSecond) setEachSecond(close)
   const known = hydrated || now !== undefined
   const overdue = known && remaining < 0
@@ -88,7 +102,7 @@ function TimeLeft({
     locale,
     style: formatStyle,
     maxUnits,
-    smallestUnit: Math.abs(remaining) < MINUTE ? "second" : "minute",
+    smallestUnit: smallestUnit ?? (Math.abs(remaining) < MINUTE ? "second" : "minute"),
   })
   const instant = formatInstant(deadline, { locale, timeZone })
   const text = !known ? instant : overdue ? labels.overdue(span, -remaining) : labels.left(span, remaining)

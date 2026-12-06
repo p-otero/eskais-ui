@@ -31,6 +31,7 @@ export function ProductImage({ product: row, upload }: { product: Product; uploa
       }}
       label={t("image")}
       image
+      alt={() => row.name}
     />
   )
 }

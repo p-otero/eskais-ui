@@ -1,4 +1,11 @@
-import { defineImport, httpServiceError, ImportMode, ServiceFailure, type ServerImport } from "@eskais/app-sdk"
+import {
+  defineImport,
+  httpServiceError,
+  ImportMode,
+  ImportRowAction,
+  ServiceFailure,
+  type ServerImport,
+} from "@eskais/app-sdk"
 import { z } from "zod"
 
 import { customers, products } from "./resources"
@@ -14,6 +21,7 @@ const importAnswer = z.object({
   created: z.number(),
   updated: z.number(),
   errors: z.array(z.object({ row: z.number(), property: z.string(), message: z.string() })),
+  actions: z.array(z.enum([ImportRowAction.create, ImportRowAction.update])).default([]),
 })
 
 async function sendImport(rows: Partial<Product>[], dryRun: boolean, signal: AbortSignal) {
@@ -37,6 +45,7 @@ const productServer: ServerImport<Product> = {
       created: answer.created,
       updated: answer.updated,
       issues: answer.errors.map((error) => ({ index: error.row - 1, field: error.property, message: error.message })),
+      actions: answer.actions.map((action, index) => ({ index, action })),
     }
   },
   async commit(rows, { signal }) {
@@ -48,4 +57,5 @@ const productServer: ServerImport<Product> = {
 export const productImport = defineImport(products, {
   match: { Nombre: "name", Precio: "price", Product: "name" },
   server: productServer,
+  localCheck: false,
 })

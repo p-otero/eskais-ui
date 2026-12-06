@@ -1086,6 +1086,9 @@ declare function valuesOf<const Values extends Record<string, string>>(values: V
 type LinesLabels = {
   /** "Line 2". */
   line: (line: number) => string
+  /** The button under the lines. */
+  add: string
+  remove: (line: number) => string
   moveUp: (line: number) => string
   moveDown: (line: number) => string
   total: string
@@ -2303,6 +2306,7 @@ const session = permissions.session({ user, claims, locale })
 - A rule is `true`, `false` or a function `(context, row?)` that may return a `Refusal` whose reason is a `msg()`, worded in the session's `locale`. Without a row it answers for the resource as a whole (the New button, a column, a route); with one, for that record.
 - `rules.roles` grant operations by role: any role that grants it passes. `rules.resources` narrow them per resource, so an operation a resource's rule names needs both. Without `rules.roles` and `grants`, roles limit nothing and only the resources' rules count.
 - `grants(claims)` adds operations a server sent in the claims, by resource key, or `GrantScope.everyResource` for all of them.
+- Ownership ("only the author can edit", "its owner or an admin can cancel") is a resource rule over the row and an id in the claims: `bookings: { cancel: (context, row?: Booking) => row === undefined || row.userId === context.claims.id || notYours }`. With a backend that owns the session, the user it reads can be the claims: `roles: (user: User) => user.role` and `permissions.session({ user, claims: user })`, rather than `createSession({ can })` over a hand-written check.
 - `defineAction({ requires: Op.approve })` asks for an operation instead of the action's id. Columns and fields take `requires` too: without it they aren't there, in tables, lists, forms, the record page and agents' exports.
 - From your own code: `permissions.check(op, { claims, resource, row })`, `allows(session, op, { resource, row })`, `permitted(items, session, resource)` and, in React, `usePermission(op, target)`. Each answers `true` or a `Refusal` with the reason (or the catalog's `notAllowed`).
 - Registering types every `requires` with your operations:
@@ -2905,7 +2909,7 @@ export function Notice({ locale, at }: { locale: string; at: string }) {
 
 - `locale` is the code the server resolved, or a `Locale`; `locales` maps each code the app ships to its `Locale` (made in the browser: a `Locale` holds functions, so a server component passes the code). A code with no catalog formats numbers and dates and shows message keys.
 - The server and the browser render with the same `locale` and time zone, so the text matches on hydration. `setLocale(code)` switches without a reload and calls `onLocaleChange`, where the app saves the choice; it's refused for a code `locales` doesn't have.
-- `useText()` returns `t(key, values)`, which also takes a `msg(...)`; `useLocale()` returns `{ code, i18n, timeZone, setLocale }`.
+- `useText()` returns `t(key, values)`, which also takes a `msg(...)`; `useLocale()` returns `{ code, i18n, timeZone, setLocale }`. Both read a `DataLayer` as well as a `LocaleProvider`, so `useText` is the one hook for an app's own words on every page: don't write a `use-text.ts` over `resolveText(msg(…))`.
 
 The request's language: `nextLocale({ supported, fallback, cookie, profile })` from `@eskais/app-sdk/next/server` resolves it once per request: after sign-in the profile's (`profile` reads it from the session), before it the `cookie` a choice left, then `Accept-Language`, then `fallback`. Pass the result to `LocaleProvider`, your i18n library's request config and `<html lang>`. `pickLocale` and `negotiateLocale` are the same rules without Next.js.
 
@@ -3718,6 +3722,8 @@ type FieldDef<T> = {
   upload?: Upload<unknown>
   /** For `FieldKind.rows`: a running total under the lines. */
   total?: LinesTotal
+  /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
+  layout?: LinesLayout
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -3978,6 +3984,7 @@ type ResolvedField<T> = {
   requires?: string
   upload?: Upload<unknown>
   total?: LinesTotal
+  layout?: LinesLayout
 }
 
 type ResolvedFilter = {
@@ -4361,8 +4368,8 @@ export const markOrderPaid = defineAction<Order>({
 - `scope` says where it shows: `ActionScope.row`, `bulk` or `global`. Default `row` with a `resource`, `global` without.
 - `run(target, input, context)` gets an `ActionTarget`: `ActionTargetKind.none`, one `row`, the selected `rows`, or a `query` (every row matching a filter, minus `except`) when the person selected all of them. `context` carries the signal, the session and the submit's `idempotencyKey`.
 - `input` is a Standard Schema for what the action asks (a reason, a date): the blocks draw a form for it and `action.parseInput` checks it.
-- `confirm: true`, or `{ title, description, tone, confirmLabel }`, asks first. `tone: Tone.destructive` makes the action `destructive`: a red button that carries `data-agent-confirm`, so an agent shows a person before pressing it.
-- Permissions: the session's permission comes first (`requires` names an operation instead of the action's id), then `capabilities` ([Drafts, flows, capabilities and consent](#11-drafts-flows-capabilities-and-consent)), then `can(row)`. The first refusal's reason turns the control off and makes an agent's step fail with it. `action.check(target, session)` asks the same from your code.
+- `confirm: true`, or `{ title, description, tone, confirmLabel }`, asks first. `tone: Tone.destructive` makes the action `destructive`: a red button that carries `data-agent-confirm`, so an agent shows a person before pressing it. A `msg(…)` in the confirmation gets `{ count }`, the rows it runs on, as `success` does: `title: msg("tickets.closeTitle")` with `"Close {count, plural, one {# ticket} other {# tickets}}?"`. `action.confirmFor(target)` words it for a target; `action.confirm` is the same without a count.
+- Permissions: the session's permission comes first (`requires` names an operation instead of the action's id), then `capabilities` ([Drafts, flows, capabilities and consent](#11-drafts-flows-capabilities-and-consent)), then `can(row, session)`. `session` is the signed-in person's, so a rule can name a record's owner: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }` (a rule every block asks reads better in `definePermissions`, [5.3](#53-definepermissions)). The first refusal's reason turns the control off and makes an agent's step fail with it. `action.check(target, session)` asks the same from your code.
 - `optimistic(row, input)` shows the change in every cached copy of the target rows (pages, feeds, the record) while `run` goes, after stopping reloads in flight, and puts every copy back if it fails; the error toast says it was undone. It needs a `resource`.
 - `undo(target, result, context)` offers Undo in the success toast. After `run` or `undo`, the action's resource, the resources showing it through a relation and `invalidates` refresh.
 - `success` and `failure`: a string, a `msg(…)` (which gets `{ count }`), a function of the result and count (or of the error) that returns either, or `false` for no toast. A function that returns a message words the result in the reader's language: `success: (invoice) => msg("invoices.issued", { number: invoice.number })`. `feedback` overrides where the outcome shows ([Errors and retries](#4-errors-and-retries)).
@@ -4394,6 +4401,28 @@ export const cancelOrders = defineBulkAction<Order>({
 - `each(row, input, context)` runs for every row, `parallel` at a time (default 4). Its scopes default to `row` and `bulk`.
 - It resolves with a `BulkResult`: `succeeded`, `failed` (each row with its classified error and reason) and the `idempotencyKey` it used. `failedTarget(result)` targets only the failed rows; passing the result's `idempotencyKey` back gives each row the key it had.
 - `ResourceTable`'s selection bar shows "3 done, 2 failed" with the reasons and Retry failed, keeping the failed rows selected.
+
+A backend that does the whole selection in one call (`POST /api/tickets/bulk-close` with the ids, answering `{ closed: 3 }`) isn't row by row: give a `defineAction` the bulk scope and post the ids once.
+
+```tsx
+import { ActionScope, ActionTargetKind, createBackendClient, defineAction, msg } from "@eskais/app-sdk"
+
+import { Tone } from "@/lib/tone"
+
+const backend = createBackendClient()
+
+export const closeTickets = defineAction<Ticket, void, { closed: number }>({
+  id: "tickets.closeSelected",
+  resource: tickets,
+  scope: [ActionScope.bulk],
+  confirm: { tone: Tone.destructive, title: msg("tickets.closeTitle") },
+  run: (target, _input, { signal }) => {
+    const ids = target.kind === ActionTargetKind.rows ? target.rows.map((row) => row.id) : []
+    return backend.post("/api/tickets/bulk-close", { ids }, { signal })
+  },
+  success: (result) => msg("tickets.closed", { count: result.closed }),
+})
+```
 
 ### 9.3 Running actions from React
 
@@ -4477,8 +4506,11 @@ type ActionOptions<T, I, R> = {
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
   confirm?: boolean | ActionConfirmDef
-  /** A refusal's reason may be a message, worded in the `DataLayer`'s locale. */
-  can?: (row?: T) => boolean | Refusal | TextRefusal
+  /**
+   * A refusal's reason may be a message, worded in the `DataLayer`'s locale. `session` is the signed-in person's, so a
+   * rule can name the record's owner: `(row, session) => (isRecord(session?.user) && session.user.id === row?.authorId)`.
+   */
+  can?: (row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
   /** Asked of the session instead of the action's id. */
   requires?: RegisteredOperation
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
@@ -4536,6 +4568,8 @@ type Action<T = unknown, I = void, R = unknown> = {
   readonly scopes: readonly ActionScope[]
   readonly destructive: boolean
   readonly confirm: ActionConfirm | undefined
+  /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
+  confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
   check(target: ActionTarget<T>, session?: Session, notAllowed?: string): Allowed
   parseInput(input: unknown): Promise<I>
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
@@ -5627,6 +5661,8 @@ fields: [
 ```
 
 - An embedded list's `fields` set a line field's control: `resource` makes an id a combobox, `as` any other kind. `total` shows a running total under the lines, formatted with `useFormat` (`linesTotal` sums any list; a line whose amount isn't a number counts as 0).
+- `layout: LinesLayout.groups` draws each line as a group named by `lines.line` ("Line 1") with plain field labels, instead of table rows whose cells read "Product 1". Add (`lines.add`, "Add line") puts the focus in the new line's first field, and a line's Remove (`lines.remove`, "Remove line 2") gives it back to Add.
+- The block itself takes `labels` (any of `LinesLabels`, for one form's words) and `control(column, line)`, a cell's own control inside its `FormField`: a `NativeSelect` whose options read "Wing nut M6 (WN-M6)".
 - Lines are added, removed and moved up or down with buttons named by the line's number, from the keyboard; agents use the lines' group (`add`, `remove`, `moveUp`, `moveDown`), refused with why.
 - A server's field error that names a line, `lines[2].quantity` as Spring writes it or `lines.2.quantity`, lands on that cell; one at `lines` shows under the table. `fieldPathOf(path)` reads both as `lines.2.quantity`, `fieldErrorsByPath(fields)` keys a `ServiceError`'s fields that way for a form, and `rowErrorsOf(fields, "rows")` gives the errors under a collection by the row's index. `moveItem(list, from, to)` moves an item in a copy.
 
@@ -5649,6 +5685,13 @@ declare function fieldErrorsByPath(fields: readonly ServiceFieldError[] | undefi
 
 /** The errors under `collection` that name a row: `rows[2].sku`, `rows.2.sku`, or `rows[2]` itself (field `""`). */
 declare function rowErrorsOf(fields: readonly ServiceFieldError[] | undefined, collection: string): RowFieldError[]
+
+/** How a record's lines are drawn: rows of one table, or one labelled group of fields per line ("Line 1"). */
+declare const LinesLayout: {
+  readonly table: "table"
+  readonly groups: "groups"
+}
+type LinesLayout = (typeof LinesLayout)[keyof typeof LinesLayout]
 
 /** A running total under a list of lines: each line's amount, summed, in `currency` when given. */
 type LinesTotal = {
@@ -6362,6 +6405,7 @@ export const productImport = defineImport(products, {
 ```
 
 - `dryRun(preview, context)` sends the valid rows to `check` and joins its issues to the rows they name, with `created` and `updated` (`ImportDryRun`); without `server` it returns the preview. `ResourceImport` runs it after the schema check, so the preview shows both, and says what saving would do.
+- A server that decides creates and updates says so per row: `check` returns `actions: [{ index, action: ImportRowAction.update }]`, and each row of the dry run gets its `action` (a preview's "New" or "Update"). `localCheck: false` skips the create schema in the browser, so an upsert's update row that carries only the fields it changes reaches the server's dry run instead of being dropped as invalid. A number column keeps a cell that isn't a number as its text (`"n/a"`), for the server to word.
 - With `server`, `run` commits every row in one call. A commit refused with field errors that name rows (`rows[2].sku`, read by `rowErrorsOf` under `collection`, `rows` by default) fails those rows by their line; any other failure fails every row.
 
 <!-- reference . import -->
@@ -6402,6 +6446,11 @@ type ImportOptions<T> = {
   run?: (rows: Partial<T>[], context: CallContext) => Promise<ImportChunkResult>
   /** A server that checks the file in a dry run, then saves it whole: `run` then commits, `dryRun` checks. */
   server?: ServerImport<T>
+  /**
+   * Checks each row against the create schema in the browser. Default true. `false` leaves every row to the server's
+   * dry run: an upsert whose update rows carry only the fields they change.
+   */
+  localCheck?: boolean
 }
 
 /** By header; `undefined` leaves the column out. */
@@ -6418,6 +6467,8 @@ type ImportRow<T> = {
   values: Partial<T>
   issues: readonly ImportIssue[]
   titles?: Readonly<Record<string, string>>
+  /** What the server's dry run said saving the row would do. */
+  action?: ImportRowAction
 }
 
 type ImportCheckOptions = {
@@ -6487,11 +6538,23 @@ declare function invalidRowsText(invalid: readonly ImportRow<unknown>[]): string
 
 declare function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options?: ImportOptions<T>): Import<T, Id, F>
 
+/** What saving a row would do, as a server's dry run reports it per row. */
+declare const ImportRowAction: {
+  readonly create: "create"
+  readonly update: "update"
+}
+type ImportRowAction = (typeof ImportRowAction)[keyof typeof ImportRowAction]
+
 /** What a server's dry run found: each issue by the row's index in the rows sent, and what saving would do. */
 type ServerImportCheck = {
   issues: readonly RowFieldError[]
   created?: number
   updated?: number
+  /** Each row's outcome by its index in the rows sent; a preview's "New" or "Update" column. */
+  actions?: readonly {
+    index: number
+    action: ImportRowAction
+  }[]
 }
 
 /**
@@ -6701,6 +6764,7 @@ Three transports (`UploadTransportKind`):
 Contracts:
 
 - `check` refuses a file by type, size, count (`maxFiles` counts the files the field already holds) and `validate`, each with an `UploadIssue` worded from the catalog's `upload.issues.*` (`UploadIssueCode`). With `transform` (your compression or HEIC conversion; nothing is bundled), the size is checked on what it produces.
+- `issues` gives this upload its own sentence for a refusal, over the catalog's: `issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") }`. A message gets `{ file, max }`, the file's name and the size ("2 MB") or count limit. The `resource-upload` block takes `labels` (`browse`, `drop`, `remove`) and `alt` (a stored file's text alternative, like the record's name) for the field's own words.
 - Each file is sent `concurrency` at a time (3 by default), with its own progress, cancel and retry. A failed send retries with backoff through `defineErrors`' machinery (2 retries by default, `retry: false` for none) with one idempotency key for every try, also on a retry by hand. An error that retrying can't fix (`forbidden`, `validation`) fails at once.
 - `describe(ref)` names a stored file for the field (`{ name, url, size, type }`); a URL string or `{ url, name }` reads as it is by default (`uploadedFileOf`). `fileSizeText(bytes, code)` writes "5 MB" in a language.
 - `createUploadQueue(upload, options)` is the queue without React: `add`, `cancel`, `retry`, `remove`, `clear`, and `idle()`, which resolves once nothing waits or is being sent. Each `UploadItem` has its `state` (`JobState`), `progress` (0 to 1), `attempts`, `ref` or `error`.
@@ -6896,6 +6960,11 @@ type UploadOptions<Ref> = {
    * `ResourceUpload` write it into the resource's cache.
    */
   resource?: () => AnyResource
+  /**
+   * This upload's own sentence for a refused file, over the catalog's `upload.issues.*`: `msg("products.imageType")`
+   * for "Image must be PNG, JPEG or WebP.". A message gets `{ file, max }`: the file's name and the size or count limit.
+   */
+  issues?: Readonly<Partial<Record<UploadIssueCode, Text>>>
 }
 
 /** `message` is in the language of the labels it was checked with. */

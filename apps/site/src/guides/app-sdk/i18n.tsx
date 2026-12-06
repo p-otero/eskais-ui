@@ -59,8 +59,9 @@ export function AppSdkI18n() {
       <P>
         An app that uses App SDK only for its words, or a page with no session, needs no data client.{" "}
         <Code>LocaleProvider</Code> gives <Code>useFormat</Code>, <Code>useText</Code> and <Code>msg()</Code> a language
-        on its own, and a <Code>DataLayer</Code> inside it takes the same one. <Code>nextLocale</Code> resolves it on
-        the server once per request: the profile&apos;s after sign-in, the cookie a choice left before it, then{" "}
+        on its own, and a <Code>DataLayer</Code> inside it takes the same one. <Code>useText</Code> reads either, so
+        it&apos;s the one hook for the app&apos;s own words on every page. <Code>nextLocale</Code> resolves it on the
+        server once per request: the profile&apos;s after sign-in, the cookie a choice left before it, then{" "}
         <Code>Accept-Language</Code>. The server and the browser render with the same code, so the text matches on
         hydration, and <Code>setLocale</Code> switches it without a reload.
       </P>

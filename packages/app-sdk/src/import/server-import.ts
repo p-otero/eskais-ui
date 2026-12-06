@@ -4,11 +4,17 @@ import { serviceError, toServiceError, type ServiceError } from "../core/errors.
 import { rowErrorsOf, type RowFieldError } from "../forms/field-path.ts"
 import type { ImportPreview, ImportRow, ImportSummary } from "./import.ts"
 
+/** What saving a row would do, as a server's dry run reports it per row. */
+export const ImportRowAction = { create: "create", update: "update" } as const
+export type ImportRowAction = (typeof ImportRowAction)[keyof typeof ImportRowAction]
+
 /** What a server's dry run found: each issue by the row's index in the rows sent, and what saving would do. */
 export type ServerImportCheck = {
   issues: readonly RowFieldError[]
   created?: number
   updated?: number
+  /** Each row's outcome by its index in the rows sent; a preview's "New" or "Update" column. */
+  actions?: readonly { index: number; action: ImportRowAction }[]
 }
 
 /**
@@ -38,6 +44,10 @@ export async function dryRunOnServer<T>(
     context,
   )
   const byRow = new Map<ImportRow<T>, ImportRow<T>>()
+  for (const { index, action } of found.actions ?? []) {
+    const row = sent[index]
+    if (row !== undefined) byRow.set(row, { ...(byRow.get(row) ?? row), action })
+  }
   for (const issue of found.issues) {
     const row = sent[issue.index]
     if (row === undefined) continue

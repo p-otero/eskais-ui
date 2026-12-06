@@ -117,20 +117,28 @@ export const remindOrder = defineAction<Order>({
 })
 ```
 
-`resolveText(text, locale)` and `refusalIn(answer, locale)` word a `Text` or a refusal yourself. For your own components, a small hook over the `DataLayer`'s locale reads like any `t`. The other references use this one:
+`resolveText(text, locale)` and `refusalIn(answer, locale)` word a `Text` or a refusal yourself. For your own components' words, use `useText()` from `@eskais/app-sdk/react`; don't write a hook of your own. It reads the nearest `DataLayer` or `LocaleProvider`, so it works on signed-out pages too, and the other references use it:
 
-```ts
-// admin/use-text.ts
+```tsx
+// admin/order-heading.tsx
 "use client"
 
-import { msg, resolveText, type MessageValues } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { msg } from "@eskais/app-sdk"
+import { useText } from "@eskais/app-sdk/react"
 
-export function useText() {
-  const { i18n } = useDataLayer()
-  return (key: string, values?: MessageValues) => resolveText(msg(key, values), i18n)
+export function OrderHeading({ count }: { count: number }) {
+  const t = useText()
+  return (
+    <hgroup>
+      <h1>{t("orders.title")}</h1>
+      <p>{t("orders.count", { count })}</p>
+      <p>{t(msg("orders.hint"))}</p>
+    </hgroup>
+  )
 }
 ```
+
+A key no catalog has prints as the key. The registry's `useResolveText()` (in `resource-kit`) is another thing: it words a definition's `Text` (a string, `msg(…)` or a function of `t`) the way the blocks do.
 
 With next-intl or i18next, use their own `t` for your texts instead, and keep `resources.*` in the `eskais` namespace.
 

@@ -14,6 +14,7 @@ import {
   ResourceAction,
   belongsTo,
   embeds,
+  LinesLayout,
   hasMany,
   HttpMethod,
   msg,
@@ -24,6 +25,7 @@ import {
   httpServiceError,
   ServiceFailure,
   defineUpload,
+  UploadIssueCode,
   UploadTransportKind,
   type ActionTarget,
   type Resource,
@@ -202,6 +204,7 @@ export const productImage = defineUpload<Product>({
   maxSize: productImageMaxSize,
   maxFiles: 1,
   resource: () => products,
+  issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") },
   describe: (row) => ({ name: row.name, ...(row.imageUrl ? { url: row.imageUrl } : {}) }),
   transport: {
     kind: UploadTransportKind.raw,
@@ -245,6 +248,7 @@ export const purchaseOrders = defineResource<PurchaseOrder>()({
     { key: "expectedDate" },
     {
       key: "lines",
+      layout: LinesLayout.groups,
       fields: [{ key: "productId", resource: () => products }],
       total: { amount: quantityTimes("unitCost"), currency: "EUR" },
     },

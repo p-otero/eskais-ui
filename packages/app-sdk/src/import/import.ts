@@ -21,7 +21,13 @@ import { resolveRelations, type RelationContext } from "../resource/relations.ts
 import { valueAt } from "../services/memory-query.ts"
 import { parseCsv, type CsvTable } from "./csv-parse.ts"
 import { fileFormatOf, readImportFile, type ImportFile, type ReadFileOptions } from "./xlsx.ts"
-import { commitOnServer, dryRunOnServer, type ImportDryRun, type ServerImport } from "./server-import.ts"
+import {
+  commitOnServer,
+  dryRunOnServer,
+  type ImportDryRun,
+  type ImportRowAction,
+  type ServerImport,
+} from "./server-import.ts"
 
 const Saved = { created: "created", updated: "updated" } as const
 type Saved = (typeof Saved)[keyof typeof Saved]
@@ -44,6 +50,11 @@ export type ImportOptions<T> = {
   run?: (rows: Partial<T>[], context: CallContext) => Promise<ImportChunkResult>
   /** A server that checks the file in a dry run, then saves it whole: `run` then commits, `dryRun` checks. */
   server?: ServerImport<T>
+  /**
+   * Checks each row against the create schema in the browser. Default true. `false` leaves every row to the server's
+   * dry run: an upsert whose update rows carry only the fields they change.
+   */
+  localCheck?: boolean
 }
 
 /** By header; `undefined` leaves the column out. */
@@ -57,6 +68,8 @@ export type ImportRow<T> = {
   values: Partial<T>
   issues: readonly ImportIssue[]
   titles?: Readonly<Record<string, string>>
+  /** What the server's dry run said saving the row would do. */
+  action?: ImportRowAction
 }
 
 export type ImportCheckOptions = {
@@ -266,11 +279,14 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
     },
     async check(records, firstLine = 2, checking = {}) {
       const describe = checking.describe ?? ((issue: StandardIssue) => issue.message)
-      const schema = formSchemaOf(
-        resource,
-        FormStage.create,
-        fields().map((field) => field.key),
-      )
+      const schema =
+        options.localCheck === false
+          ? undefined
+          : formSchemaOf(
+              resource,
+              FormStage.create,
+              fields().map((field) => field.key),
+            )
       const checked = await Promise.all(
         records.map(async (record, index): Promise<ImportRow<T>> => {
           const line = index + firstLine

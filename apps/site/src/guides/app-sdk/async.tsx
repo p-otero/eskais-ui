@@ -42,7 +42,9 @@ export function AppSdkAsync() {
         counts down to when something may run again: a <Code>Retry-After</Code> header, a body&apos;s{" "}
         <Code>retryAfter</Code> or a Firebase callable&apos;s <Code>details.retryAfter</Code> arrive as the error&apos;s{" "}
         <Code>retryAt</Code>. A countdown to a deadline, like a ticket&apos;s SLA, is <Code>useNow</Code> and{" "}
-        <Code>fmt.duration</Code>: &quot;1h 29m left&quot;, then overdue in words and a destructive tone.
+        <Code>fmt.duration</Code>: &quot;1h 29m left&quot;, then overdue in words and a destructive tone. The
+        registry&apos;s <Code>TimeLeft</Code> is the same as a component; <Code>smallestUnit=&quot;minute&quot;</Code>{" "}
+        keeps whole minutes to the end for an SLA that never shows seconds.
       </P>
       <Pre code={cooldownCode} />
       <Pre code={countdownCode} />

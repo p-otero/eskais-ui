@@ -1,10 +1,17 @@
 "use client"
 
-import { FieldKind, linesTotal, type LinesTotal, type ResolvedField } from "@eskais/app-sdk"
+import {
+  FieldKind,
+  LinesLayout,
+  linesTotal,
+  type LinesLabels,
+  type LinesTotal,
+  type ResolvedField,
+} from "@eskais/app-sdk"
 import { useDataLayer, useFormat } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react"
-import { useId, useRef, useState, type ReactElement } from "react"
+import { useId, useRef, useState, type ReactElement, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { useFormState } from "react-hook-form"
 
@@ -40,8 +47,16 @@ type ResourceLinesProps = {
   total?: LinesTotal
   /** A new line's values. Empty by default. */
   newLine?: () => Line
+  /** `LinesLayout.table` by default; `groups` draws each line as a group named "Line 1" with labelled fields. */
+  layout?: LinesLayout
+  /** This form's own words over the catalog's: `add` ("Add line"), `remove`, `line`, `total`. */
+  labels?: Partial<LinesLabels>
+  /** A cell's own control, inside its `FormField`, like a `NativeSelect` that reads "Name (SKU)"; `undefined` keeps the default. */
+  control?: (column: Column, line: number) => ReactElement | undefined
   className?: string
 }
+
+const focusable = 'input:not([type="hidden"]), select, textarea, [role="combobox"]'
 
 function cellControl(column: Column, readOnly: boolean): ReactElement {
   if (column.kind === FieldKind.number || column.kind === FieldKind.currency)
@@ -90,11 +105,55 @@ function lineSummary(columns: readonly Column[], line: unknown) {
     .join(", ")
 }
 
+type LineButtonsProps = {
+  index: number
+  count: number
+  readOnly: boolean
+  text: LinesLabels
+  onMove: (index: number, direction: MoveDirection) => void
+  onRemove: (index: number) => void
+}
+
+function LineButtons({ index, count, readOnly, text, onMove, onRemove }: LineButtonsProps) {
+  return (
+    <div className="flex items-center gap-inline">
+      <Button
+        variant="ghost"
+        size="icon"
+        data-move={MoveDirection.up}
+        aria-label={text.moveUp(index + 1)}
+        disabled={readOnly || index === 0}
+        onClick={() => onMove(index, MoveDirection.up)}
+      >
+        <ArrowUpIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        data-move={MoveDirection.down}
+        aria-label={text.moveDown(index + 1)}
+        disabled={readOnly || index === count - 1}
+        onClick={() => onMove(index, MoveDirection.down)}
+      >
+        <ArrowDownIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={text.remove(index + 1)}
+        disabled={readOnly}
+        onClick={() => onRemove(index)}
+      >
+        <Trash2Icon />
+      </Button>
+    </div>
+  )
+}
+
 /**
- * The lines of a record edited in its form, saved with it: an order's products, quantities and unit costs. Add,
- * remove and move lines up or down with buttons named by the line's number; a running total; each line's errors,
- * from the schema or the server (`lines[2].quantity`), on its cell. Agents use the lines' group: `add(values)`,
- * `remove(line)`, `moveUp(line)` and `moveDown(line)` by the line's number, refused with why.
+ * A record's lines edited and saved with its form: add, remove and move them by buttons named by the line's number,
+ * a running total, each line's errors on its cell. Add focuses the new line and Remove gives the focus back to Add.
+ * Agents use the lines' group: `add(values)`, `remove(line)`, `moveUp(line)`, `moveDown(line)`, refused with why.
  */
 function ResourceLines({
   name,
@@ -104,10 +163,13 @@ function ResourceLines({
   readOnly = false,
   total,
   newLine,
+  layout = LinesLayout.table,
+  labels: ownLabels,
+  control,
   className,
 }: ResourceLinesProps) {
   const { labels } = useDataLayer()
-  const text = labels.lines
+  const text: LinesLabels = { ...labels.lines, ...ownLabels }
   const fmt = useFormat()
   const form = useFormContext("ResourceLines")
   const { errors } = useFormState({ control: form.form.control, name })
@@ -115,11 +177,13 @@ function ResourceLines({
   const watched: unknown = useFormWatch(name)
   const values: unknown[] = Array.isArray(watched) ? watched : []
   const [announcement, setAnnouncement] = useState("")
-  const body = useRef<HTMLTableSectionElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
   const labelId = useId()
   const descriptionId = useId()
   const shown = columns.filter((column) => !column.hidden({}))
   const count = lines.fields.length
+  const grouped = layout === LinesLayout.groups
 
   const listError = errorAt(errors, name)
   const ownError = listError && typeof listError.message === "string" ? listError : errorAt(errors, `${name}.root`)
@@ -130,8 +194,10 @@ function ResourceLines({
     return Number.isInteger(number) && number >= 1 && number <= count ? number - 1 : undefined
   }
 
+  const lineElement = (index: number) => body.current?.querySelector(`[data-line="${String(index + 1)}"]`)
+
   const focusMove = (index: number, direction: MoveDirection) => {
-    const row = body.current?.querySelector(`[data-line="${String(index + 1)}"]`)
+    const row = lineElement(index)
     const wanted = row?.querySelector<HTMLButtonElement>(`[data-move="${direction}"]:not(:disabled)`)
     const other = row?.querySelector<HTMLButtonElement>("[data-move]:not(:disabled)")
     ;(wanted ?? other)?.focus()
@@ -142,6 +208,16 @@ function ResourceLines({
     flushSync(() => lines.move(index, to))
     setAnnouncement(text.moved(index + 1, to + 1))
     if (focus) focusMove(to, direction)
+  }
+
+  const append = (given: Line | undefined, focus: boolean) => {
+    flushSync(() => lines.append({ ...emptyLine(columns), ...newLine?.(), ...given }))
+    if (focus) lineElement(count)?.querySelector<HTMLElement>(focusable)?.focus()
+  }
+
+  const remove = (index: number, focus: boolean) => {
+    flushSync(() => lines.remove(index))
+    if (focus) addButton.current?.focus()
   }
 
   const handle: ResourceLinesHandle = {
@@ -155,14 +231,14 @@ function ResourceLines({
       }),
     add(given) {
       if (readOnly) return text.readOnly
-      lines.append({ ...emptyLine(columns), ...newLine?.(), ...picked(shown, given) })
+      append(picked(shown, given), false)
       return true
     },
     remove(line) {
       if (readOnly) return text.readOnly
       const index = indexOf(line)
       if (index === undefined) return text.noLine(line)
-      lines.remove(index)
+      remove(index, false)
       return true
     },
     moveUp(line) {
@@ -184,6 +260,28 @@ function ResourceLines({
   }
 
   const sum = total ? linesTotal(values, (line) => (isRecord(line) ? total.amount(line) : 0)) : undefined
+  const sumText =
+    sum === undefined ? undefined : total?.currency === undefined ? fmt.number(sum) : fmt.currency(sum, total.currency)
+
+  const cell = (column: Column, index: number, fieldLabel: string, hiddenLabel: boolean): ReactNode => (
+    <FormField
+      name={`${name}.${String(index)}.${column.key}`}
+      label={fieldLabel}
+      className={hiddenLabel ? "[&>[data-slot=field-label]]:sr-only" : "min-w-0 flex-1"}
+    >
+      {control?.(column, index + 1) ?? cellControl(column, readOnly || column.readOnly(undefined))}
+    </FormField>
+  )
+  const buttons = (index: number) => (
+    <LineButtons
+      index={index}
+      count={count}
+      readOnly={readOnly}
+      text={text}
+      onMove={(at, direction) => move(at, direction, true)}
+      onRemove={(at) => remove(at, true)}
+    />
+  )
 
   return (
     <LinesRoot
@@ -191,6 +289,7 @@ function ResourceLines({
       aria-labelledby={labelId}
       aria-describedby={description === undefined ? undefined : descriptionId}
       data-slot="resource-lines"
+      data-layout={layout}
       data-invalid={listMessage === undefined ? undefined : ""}
       className={cn("flex min-w-0 flex-col gap-items sm:col-span-2", className)}
     >
@@ -202,103 +301,87 @@ function ResourceLines({
           {description}
         </span>
       )}
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {shown.map((column) => (
-              <TableHead key={column.key}>{column.label}</TableHead>
+      <div ref={body} className="flex min-w-0 flex-col gap-items">
+        {grouped ? (
+          <>
+            {count === 0 ? <p className="text-body-sm text-muted-foreground">{text.empty}</p> : null}
+            {lines.fields.map((field, index) => (
+              <fieldset
+                key={field.fieldKey}
+                data-slot="resource-lines-line"
+                data-line={index + 1}
+                className="flex min-w-0 flex-wrap items-end gap-items rounded-control border px-inset-item py-inset-item"
+              >
+                <legend className="sr-only">{text.line(index + 1)}</legend>
+                {shown.map((column) => (
+                  <div key={column.key} className="flex min-w-0 flex-1 basis-40">
+                    {cell(column, index, column.label, false)}
+                  </div>
+                ))}
+                {buttons(index)}
+              </fieldset>
             ))}
-            <TableHead>
-              <span className="sr-only">{labels.actions}</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody ref={body}>
-          {count === 0 ? (
-            <TableRow>
-              <TableCell colSpan={shown.length + 1} className="text-muted-foreground">
-                {text.empty}
-              </TableCell>
-            </TableRow>
-          ) : null}
-          {lines.fields.map((field, index) => (
-            <TableRow key={field.fieldKey} data-slot="resource-lines-line" data-line={index + 1}>
-              {shown.map((column) => (
-                <TableCell key={column.key} className="align-top">
-                  <FormField
-                    name={`${name}.${String(index)}.${column.key}`}
-                    label={`${column.label} ${String(index + 1)}`}
-                    className="[&>[data-slot=field-label]]:sr-only"
-                  >
-                    {cellControl(column, readOnly || column.readOnly(undefined))}
-                  </FormField>
-                </TableCell>
+            {sumText === undefined ? null : (
+              <p data-slot="resource-lines-total" className="text-end font-medium tabular-nums">
+                {text.total} <output aria-live="polite">{sumText}</output>
+              </p>
+            )}
+          </>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {shown.map((column) => (
+                  <TableHead key={column.key}>{column.label}</TableHead>
+                ))}
+                <TableHead>
+                  <span className="sr-only">{labels.actions}</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {count === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={shown.length + 1} className="text-muted-foreground">
+                    {text.empty}
+                  </TableCell>
+                </TableRow>
+              ) : null}
+              {lines.fields.map((field, index) => (
+                <TableRow key={field.fieldKey} data-slot="resource-lines-line" data-line={index + 1}>
+                  {shown.map((column) => (
+                    <TableCell key={column.key} className="align-top">
+                      {cell(column, index, `${column.label} ${String(index + 1)}`, true)}
+                    </TableCell>
+                  ))}
+                  <TableCell className="align-top">{buttons(index)}</TableCell>
+                </TableRow>
               ))}
-              <TableCell className="align-top">
-                <div className="flex items-center gap-inline">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    data-move={MoveDirection.up}
-                    aria-label={text.moveUp(index + 1)}
-                    disabled={readOnly || index === 0}
-                    onClick={() => move(index, MoveDirection.up, true)}
-                  >
-                    <ArrowUpIcon />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    data-move={MoveDirection.down}
-                    aria-label={text.moveDown(index + 1)}
-                    disabled={readOnly || index === count - 1}
-                    onClick={() => move(index, MoveDirection.down, true)}
-                  >
-                    <ArrowDownIcon />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={labels.removeRow(index + 1)}
-                    disabled={readOnly}
-                    onClick={() => lines.remove(index)}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-        {sum === undefined ? null : (
-          <TableFooter>
-            <TableRow>
-              <TableCell colSpan={shown.length} className="text-end font-medium">
-                {text.total}
-              </TableCell>
-              <TableCell data-slot="resource-lines-total" className="font-medium tabular-nums">
-                <output aria-live="polite">
-                  {total?.currency === undefined ? fmt.number(sum) : fmt.currency(sum, total.currency)}
-                </output>
-              </TableCell>
-            </TableRow>
-          </TableFooter>
+            </TableBody>
+            {sumText === undefined ? null : (
+              <TableFooter>
+                <TableRow>
+                  <TableCell colSpan={shown.length} className="text-end font-medium">
+                    {text.total}
+                  </TableCell>
+                  <TableCell data-slot="resource-lines-total" className="font-medium tabular-nums">
+                    <output aria-live="polite">{sumText}</output>
+                  </TableCell>
+                </TableRow>
+              </TableFooter>
+            )}
+          </Table>
         )}
-      </Table>
+      </div>
       {listMessage === undefined ? null : (
         <p role="alert" data-slot="resource-lines-error" className="text-body-sm text-destructive">
           {listMessage}
         </p>
       )}
       <div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={readOnly}
-          onClick={() => lines.append({ ...emptyLine(columns), ...newLine?.() })}
-        >
+        <Button ref={addButton} variant="outline" size="sm" disabled={readOnly} onClick={() => append(undefined, true)}>
           <PlusIcon />
-          {labels.addRow}
+          {text.add}
         </Button>
       </div>
       <p aria-live="polite" className="sr-only">

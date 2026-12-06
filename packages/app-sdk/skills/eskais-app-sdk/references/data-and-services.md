@@ -319,6 +319,7 @@ Use the single blocks for a screen of your own: a master and its detail, a recor
 "use client"
 
 import { ResourceFormMode } from "@eskais/app-sdk"
+import { useText } from "@eskais/app-sdk/react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -328,7 +329,6 @@ import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceTable } from "@/components/ui/resource-table"
 
 import { countries, customers, orders } from "./resources"
-import { useText } from "./use-text"
 
 export function CustomerPanel({ id }: { id: number }) {
   const t = useText()
@@ -355,7 +355,7 @@ export function CustomerPanel({ id }: { id: number }) {
 }
 ```
 
-`useText` is the small catalog hook from `references/i18n-and-formatting.md`: every text in a sample comes from the catalog.
+`useText` is App SDK's catalog hook (`references/i18n-and-formatting.md`): every text in a sample comes from the catalog.
 
 - `ResourceForm`:
   - without `id` it creates;
@@ -534,3 +534,67 @@ export function ShipSwitch({ order }: { order: Order }) {
 | `useView(resource, view?, options)`                       | `{ view, snapshot }`, attached to the router                                             |
 
 Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.
+
+## Moving fetch + useState onto a resource
+
+An app whose first screens load data by hand still gets resources: define them in the step you're in and move each old screen as you touch it. Never add a screen on the old pattern. A typical hand-written list:
+
+```tsx
+// admin/tasks-before.tsx
+"use client"
+
+import { useEffect, useState } from "react"
+
+type Task = { id: number; title: string }
+
+export function TasksBefore({ status, page }: { status: string; page: number }) {
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    fetch(`/api/tasks?status=${status}&page=${String(page)}`)
+      .then((response) => response.json())
+      .then((body: { items: Task[] }) => setTasks(body.items))
+      .catch(() => setFailed(true))
+  }, [status, page])
+  return failed ? null : (
+    <ul>
+      {tasks.map((task) => (
+        <li key={task.id}>{task.title}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+1. **Declare the resource once**, with the schema the screen already trusts and a service for the backend's shapes. The URL, page and error parsing the `useEffect` did by hand become options:
+
+   ```ts
+   // admin/resources.ts
+   import { defineQueryCodec, defineResource, ErrorFormat, QueryPreset, restService } from "@eskais/app-sdk"
+
+   import { task, type Task } from "./schemas"
+
+   export const tasks = defineResource<Task>()({
+     key: "tasks",
+     schema: task,
+     service: restService<Task, number>("/api/tasks", {
+       errorFormat: ErrorFormat.rest,
+       query: defineQueryCodec({ preset: QueryPreset.rest }),
+     }),
+   })
+   ```
+
+2. **Mount the `DataLayer` once** in the providers (with `createDataClient()`, the session and the locale) if the app has none yet.
+3. **Replace the screen.** The whole list, with its filter in the URL, is `ResourcePage resource={tasks}` or `ResourceTable resource={tasks}`. A list of your own keeps its markup and swaps the state for the hook:
+
+   ```tsx
+   // after: admin/tasks-screen.tsx
+   const { view } = useView(tasks)
+   const list = useResourceList(tasks, { view })
+   // list.rows, list.isLoading, list.error; view.setFilter("status", status) writes the URL
+   ```
+
+4. **Move the writes** to `useResourceMutations(tasks)` or a `defineAction`, so a save refreshes every list that shows the record.
+5. **Delete what the resource now does**: the `useEffect`, the loading and error state, the query string, the error-body parsing. Keep the screen's markup and words.
+
+Do one screen at a time; the rest of the app keeps working, since a resource and a bare `fetch` don't share state. Once two screens show the same records, both should be on the resource.

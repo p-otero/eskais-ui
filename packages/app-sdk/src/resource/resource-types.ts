@@ -23,7 +23,7 @@ import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 import type { ConcurrencyOptions } from "../concurrency/concurrency.ts"
 import type { Upload } from "../upload/upload.ts"
-import type { LinesTotal } from "../forms/lines.ts"
+import type { LinesLayout, LinesTotal } from "../forms/lines.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -101,6 +101,8 @@ export type FieldDef<T> = {
   upload?: Upload<unknown>
   /** For `FieldKind.rows`: a running total under the lines. */
   total?: LinesTotal
+  /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
+  layout?: LinesLayout
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -327,6 +329,7 @@ export type ResolvedField<T> = {
   requires?: string
   upload?: Upload<unknown>
   total?: LinesTotal
+  layout?: LinesLayout
 }
 
 export type ResolvedFilter = {
