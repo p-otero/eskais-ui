@@ -12030,7 +12030,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12096,7 +12096,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12121,7 +12121,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "react-hook-form@7.91.0",
         "lucide-react"
       ],
@@ -12158,7 +12158,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12236,7 +12236,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12262,7 +12262,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12300,7 +12300,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/form",
@@ -12324,7 +12324,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/narrow",
@@ -12361,7 +12361,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@standard-schema/spec@1.1.0"
       ],
       "registryDependencies": [
@@ -12397,7 +12397,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0"
       ],
@@ -12430,7 +12430,7 @@
       "docs": "`<ResourceStatus workflow={orderWorkflow} row={order} />` draws the state and one `ResourceActionButton` per transition leaving it (`transitions=\"menu\"` lists them in one menu, `\"none\"` shows the pill alone). A transition with `input` opens a dialog for it, one with a destructive `confirm` needs a person's approval for agents, and one the session refuses is off with the reason. Put the workflow's `all()` in the resource's `actions` so agents also get `move({ to })`. `<ValueBadge values={ticketStatus} value={row.status} />` shows any `defineValues` value with its label and tone.",
       "dependencies": [
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12458,7 +12458,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12514,7 +12514,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12540,7 +12540,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12587,7 +12587,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12629,7 +12629,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -12661,7 +12661,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12694,7 +12694,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "@tanstack/react-router@1.170.46"
       ],
@@ -12723,7 +12723,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12747,7 +12747,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -12772,7 +12772,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -12806,7 +12806,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -12830,7 +12830,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/auth-page",
@@ -12856,7 +12856,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -12890,7 +12890,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12921,7 +12921,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12944,7 +12944,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [

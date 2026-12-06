@@ -42,6 +42,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
+- `@eskais/app-sdk` 0.5.0: every App SDK block pins it.
 - `resource-lines`: Add and Remove read "Add line" and "Remove line 2" (the catalog's new `lines.add` and `lines.remove`) instead of "Add row" and "Remove row 2".
 - `resource-kit`: its `useText`, which words a definition's `Text`, is now `useResolveText`, so it no longer shadows App SDK's `useText()` (`t(key, values)`) from `@eskais/app-sdk/react`. Code that imported it from `resource-kit` imports `useResolveText` instead.
 - `eskais-app-sdk-skill`: every sample takes `useText` from `@eskais/app-sdk/react`; the skill no longer has you write a `use-text.ts` of your own.
