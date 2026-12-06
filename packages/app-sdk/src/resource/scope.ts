@@ -19,7 +19,9 @@ export function scopedUnder(parent: AnyResource): AnyResource[] {
 }
 
 /** `{ projectId: 7 }` for a resource bound with `at(7)`; empty otherwise. */
-export function parentFilter(resource: { readonly parent: { key: string; id: unknown } | undefined }) {
+export function parentFilter(resource: {
+  readonly parent: { key: string; id: unknown } | undefined
+}): Readonly<Record<string, unknown>> {
   return resource.parent ? { [resource.parent.key]: resource.parent.id } : {}
 }
 

@@ -4542,9 +4542,7 @@ declare function parentFilter(resource: {
         id: unknown
       }
     | undefined
-}): {
-  [resource.parent.key]: unknown
-}
+}): Readonly<Record<string, unknown>>
 ```
 
 <!-- /reference -->
