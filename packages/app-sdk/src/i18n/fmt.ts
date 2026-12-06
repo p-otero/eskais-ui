@@ -1,5 +1,6 @@
 import { isFunction, isNumber, isString } from "../core/guards.ts"
 import type { Locale } from "./locale.ts"
+import { plainDate, type PlainDate } from "./plain-date.ts"
 
 export const DateLength = { short: "short", medium: "medium", long: "long", full: "full" } as const
 export type DateLength = (typeof DateLength)[keyof typeof DateLength]
@@ -46,7 +47,13 @@ export type RelativeOptions = {
 export type Formatter = {
   readonly locale: string
   readonly timeZone: string
+  /** A `YYYY-MM-DD` string is a calendar day, printed as `day` prints it; anything else in the zone. */
   date(value: DateInput, length?: DateLength): string
+  /**
+   * A calendar day that never moves with a zone: `"2026-12-06"` is Dec 6 everywhere. An instant (a `Date`, a number,
+   * a date-time) prints the day it falls on in the formatter's zone.
+   */
+  day(value: PlainDate | Date | number, length?: DateLength): string
   time(value: DateInput, length?: DateLength): string
   dateTime(value: DateInput, length?: DateLength): string
   /** In the largest unit that fits. */
@@ -172,6 +179,16 @@ export function format(locale: string | Locale, options: FormatOptions = {}): Fo
       () => new Intl.DateTimeFormat(code, { ...given, timeZone }),
       isDateFormat,
     )
+  const days = (length: DateLength) =>
+    cached(
+      `day|${code}|${length}`,
+      () => new Intl.DateTimeFormat(code, { dateStyle: length, timeZone: "UTC" }),
+      isDateFormat,
+    )
+  const calendarDay = (value: PlainDate | Date | number, length: DateLength = DateLength.medium) => {
+    const shown = plainDate.is(value) ? value : plainDate.of(value, timeZone)
+    return days(length).format(plainDate.toUtc(shown))
+  }
   const relatives = (numeric: RelativeNumeric) =>
     cached(`r|${code}|${numeric}`, () => new Intl.RelativeTimeFormat(code, { numeric }), isRelativeFormat)
   const lists = (type: ListJoin) => cached(`l|${code}|${type}`, () => new Intl.ListFormat(code, { type }), isListFormat)
@@ -181,7 +198,9 @@ export function format(locale: string | Locale, options: FormatOptions = {}): Fo
   return {
     locale: code,
     timeZone,
-    date: (value, length = DateLength.medium) => dates({ dateStyle: length }).format(toTime(value)),
+    date: (value, length = DateLength.medium) =>
+      plainDate.is(value) ? calendarDay(value, length) : dates({ dateStyle: length }).format(toTime(value)),
+    day: calendarDay,
     time: (value, length = DateLength.short) => dates({ timeStyle: length }).format(toTime(value)),
     dateTime: (value, length = DateLength.medium) =>
       dates({ dateStyle: length, timeStyle: DateLength.short }).format(toTime(value)),

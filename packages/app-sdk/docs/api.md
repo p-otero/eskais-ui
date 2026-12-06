@@ -278,6 +278,7 @@ declare const FilterKind: {
   readonly numberRange: "numberRange"
   readonly boolean: "boolean"
   readonly search: "search"
+  readonly checkbox: "checkbox"
 }
 type FilterKind = (typeof FilterKind)[keyof typeof FilterKind]
 
@@ -822,6 +823,8 @@ type DataLabels = {
   forbidden: (one: string) => string
   notAllowed: string
   forbiddenPage: string
+  /** The heading of a path no screen has. */
+  notFoundPage: string
   newRows: (count: number, locale?: string) => string
   /** Confirm's yes and alert's button. */
   confirm: string
@@ -838,7 +841,8 @@ type DataLabels = {
   removeFilter: (field: string) => string
   previousPage: string
   nextPage: string
-  page: (page: number) => string
+  /** A page link's name; `pageCount` lets it say "Page 2 of 16". */
+  page: (page: number, pageCount?: number) => string
   pagination: (other: string) => string
   loadMore: string
   showDeleted: string
@@ -1165,6 +1169,16 @@ export const demoOrders = memoryService(orderSchema, { count: 200, latency: [80,
 - `version` sends a record's version back as `If-Match` or a body field (see [Version transport](#36-version-transport)). A version a resource's `concurrency` passes goes as `If-Match` without it, and a 412 to a write that sent one is an `ErrorReason.editConflict`.
 - RFC 9457 problems, Spring validation and JSON:API errors become `ServiceError`s with their fields; `errorFormat` picks a preset for a backend's own shape (see [Error formats](#35-error-formats)) and `mapError` adjusts the result.
 - `paths` gives an operation its own path when it isn't the base: `list`, `count`, `create`, and `get`, `update` and `remove`, each a base the id is appended to or a function of the id. `count` is only there when its path is: a `GET` with the filter's parameters that answers a number, `{ count }`, `{ total }` or `{ totalElements }`.
+- A collection under a parent: a `{name}` in the base or a path is filled from the filter (`list`, `count`, a delete or restore by query) or from the body (`create`), and that value leaves the query and the body. `list`, `count` and `create` also take a function of the filter or the body, and `get`, `update` and `remove` a path with `{id}` in it. A path whose value is missing fails as an `ErrorReason.validation` that names it, before any request. With a resource's `scope` ([8.1](#81-defineresource)), the filter always carries the parent's id.
+
+```ts
+export const taskService = restService<Task, number, TaskFilter, TaskInput>("/api/projects/{projectId}/tasks", {
+  paths: { get: "/api/tasks", update: "/api/tasks", remove: "/api/tasks" },
+})
+// list({ filter: { projectId: 7, status: "todo" } }) → GET /api/projects/7/tasks?status=todo
+// create({ projectId: 7, title: "Copy" })           → POST /api/projects/7/tasks { "title": "Copy" }
+// get(12)                                           → GET /api/tasks/12
+```
 
 ```ts
 import { restService } from "@eskais/app-sdk"
@@ -1340,19 +1354,26 @@ declare const HttpMethod: {
 }
 type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
 
-/** A path per operation, over the service's base: a list read from a search endpoint, writes to the collection. */
-type OperationPaths<Id> = {
-  list?: string
+/**
+ * A path per operation, over the service's base: a list read from a search endpoint, writes to the collection. A
+ * `{name}` in a path, or in the base, is filled from the filter (list, count, a delete by query) or the body
+ * (create) and leaves the query and the body: `"/api/projects/{projectId}/tasks"`.
+ */
+type OperationPaths<Id, F = Record<string, unknown>, Create = unknown> = {
+  list?: string | ((filter: F) => string)
   /** `GET` with the filter's parameters, answering a number, or `{ count }`, `{ total }` or `{ totalElements }`. */
-  count?: string
-  create?: string
-  /** A base the id is appended to (`/api/products` → `/api/products/7`), or the record's whole path. */
+  count?: string | ((filter: F) => string)
+  create?: string | ((input: Create) => string)
+  /**
+   * A base the id is appended to (`/api/products` → `/api/products/7`), a path with `{id}` in it, or the record's
+   * whole path.
+   */
   get?: string | ((id: Id) => string)
   update?: string | ((id: Id) => string)
   remove?: string | ((id: Id) => string)
 }
 
-type RestServiceOptions<T, F, Id = unknown> = {
+type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   fetch?: typeof fetch
   /**
    * `session.token()` is sent as `Authorization: Bearer …` unless set here, and a write's `idempotencyKey` as
@@ -1395,7 +1416,7 @@ type RestServiceOptions<T, F, Id = unknown> = {
   /** How the backend writes errors: `ErrorFormat.auto` by default, a preset, or your own parser. */
   errorFormat?: ErrorFormat | ErrorParser
   /** Each operation's path when it isn't the base. */
-  paths?: OperationPaths<Id>
+  paths?: OperationPaths<Id, F, Create>
   total?: TotalKind
   maxPageSize?: number
   /** `DELETE /x?…` with the filter instead of one call per id. */
@@ -1419,7 +1440,7 @@ type RestServiceOptions<T, F, Id = unknown> = {
  */
 declare function restService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
   base: string,
-  options?: RestServiceOptions<T, F, Id>,
+  options?: RestServiceOptions<T, F, Id, Create>,
 ): ResourceService<T, Id, F, Create, Update>
 
 type Rng = {
@@ -1451,8 +1472,8 @@ type SpringPage<T> = {
   }
 }
 
-type SpringServiceOptions<T, F, Id = unknown> = Omit<
-  RestServiceOptions<T, F, Id>,
+type SpringServiceOptions<T, F, Id = unknown, Create = Partial<T>> = Omit<
+  RestServiceOptions<T, F, Id, Create>,
   "pageBase" | "position" | "read" | "sortStyle" | "total" | "includeParams"
 > & {
   /** A `Slice<T>` backend: no total, only whether another slice follows. */
@@ -1486,7 +1507,7 @@ declare function springParams(filter: unknown, prefix?: string): Record<string, 
  */
 declare function springService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
   base: string,
-  options?: SpringServiceOptions<T, F, Id>,
+  options?: SpringServiceOptions<T, F, Id, Create>,
 ): ResourceService<T, Id, F, Create, Update>
 ```
 
@@ -2857,6 +2878,7 @@ function OrderSummary({ order }: { order: Order }) {
 
 - `currency(value)` without a code and without `currency` in the options throws a `TypeError`.
 - `relative` picks the largest unit that fits; `RelativeNumeric.auto` (the default) says "yesterday" and "now", `always` says "1 day ago".
+- `date` and `day` print a `YYYY-MM-DD` string as that calendar day in every zone: `"2026-12-06"` is Dec 6 in Los Angeles and Auckland alike, where an instant at midnight UTC would print the 5th west of UTC. `day(value, length)` takes the day itself, or an instant and prints the day it falls on in the formatter's zone. `plainDate` works on such days without a zone: `today(timeZone)` (pass `fmt.timeZone`), `of(instant, timeZone)`, `add(day, n)`, `weekday`, `daysBetween`, `compare`, `is` and `parse`.
 - `duration(ms, { style, maxUnits, smallestUnit })` writes a length of time, its sign ignored, in its largest units: "1h 29m" (`DurationStyle.narrow`, the default), "1 hr, 29 min" (`short`) or "1 hour, 29 minutes" (`long`). It shows at most `maxUnits` (2) from the largest that isn't zero, drops zeros and what's below `smallestUnit` (`DurationUnit.second`), and never rounds up, so a countdown never shows more than is left. It goes through `Intl.DurationFormat` where the runtime has it and joins the same CLDR units with `Intl.ListFormat` otherwise; both read the same, so the server and the browser agree. For a countdown, compute `dueAt - now` from `useNow` ([The clock](#121-the-clock-usenow-and-usecooldown)).
 - A relative time depends on when it renders: until the page has hydrated, `useFormat`'s `relative` prints the date instead (unless given `now`), so the server and the browser agree. After that, a component whose render calls `relative` renders again once a minute on the shared clock (see [Background work](#12-background-work)), so its relative times stay current; one that only formats numbers or dates never renders again for the clock.
 
@@ -3042,7 +3064,13 @@ type RelativeOptions = {
 type Formatter = {
   readonly locale: string
   readonly timeZone: string
+  /** A `YYYY-MM-DD` string is a calendar day, printed as `day` prints it; anything else in the zone. */
   date(value: DateInput, length?: DateLength): string
+  /**
+   * A calendar day that never moves with a zone: `"2026-12-06"` is Dec 6 everywhere. An instant (a `Date`, a number,
+   * a date-time) prints the day it falls on in the formatter's zone.
+   */
+  day(value: PlainDate | Date | number, length?: DateLength): string
   time(value: DateInput, length?: DateLength): string
   dateTime(value: DateInput, length?: DateLength): string
   /** In the largest unit that fits. */
@@ -3230,6 +3258,36 @@ type PickLocaleOptions = {
 /** The profile's language after sign-in; before, a choice this browser made, then `Accept-Language`, then `fallback`. */
 declare function pickLocale({ supported, fallback, profile, chosen, acceptLanguage }: PickLocaleOptions): string
 
+/** A calendar day as `YYYY-MM-DD`, with no time and no zone: a due date, a birthday, a booking's day. */
+type PlainDate = string
+
+type PlainDates = {
+  /** A real day of the calendar written as `YYYY-MM-DD`: `"2026-02-30"` isn't one. */
+  is(value: unknown): value is PlainDate
+  /** The day itself, or the day of an ISO date-time (`2026-12-06T10:00:00Z`) as written; `undefined` otherwise. */
+  parse(raw: unknown): PlainDate | undefined
+  /** The day an instant falls on in `timeZone` (an IANA zone, default `UTC`). */
+  of(value: Date | number | string, timeZone?: string): PlainDate
+  /** Today in `timeZone` (default `UTC`); `now` is the instant to read, `Date.now()` by default. */
+  today(timeZone?: string, now?: Date | number): PlainDate
+  /** `days` later, or earlier when negative. */
+  add(day: PlainDate, days: number): PlainDate
+  /** 0 for Sunday to 6 for Saturday, as `Date.getDay`. */
+  weekday(day: PlainDate): number
+  /** Negative when `to` comes first. */
+  daysBetween(from: PlainDate, to: PlainDate): number
+  /** For `sort`: earlier days first. */
+  compare(a: PlainDate, b: PlainDate): number
+  /** Midnight UTC of the day, to format with `Intl` in `UTC`. */
+  toUtc(day: PlainDate): number
+}
+
+/**
+ * Calendar days as `YYYY-MM-DD` strings, computed in UTC so they never move a day with the runtime's or the viewer's
+ * zone. Pair with `fmt.day` to show one.
+ */
+declare const plainDate: PlainDates
+
 type RichPart =
   | string
   | {
@@ -3391,6 +3449,35 @@ export const orders = defineResource<Order>()({
 - `concurrency.version` reads a record's version; updates and deletes send it, and a newer record on the server rejects them with an `EditConflict` ([8.4](#84-edit-conflicts)). Without it, the service's `versionOf`.
 - `routes` names the paths (`base`, a `create` or `edit` segment such as `"nuevo"`) and may replace a screen with a component; `detail` adds `tabs`, `sections` and an `aside` to the record page. `shortcuts` gives the keys that go to the list (`"g o"`) and open a new record (`"n"`).
 - `actions` lists the resource's own actions ([Actions](#9-actions)); a function when they refer back to the resource.
+- A column's `link: true` makes its value a link to the row's own page (`paths.record(row)`), followed on mouse press and named by the value.
+- Filters the blocks draw: `FilterKind.checkbox` is one checkbox (checked filters by `true`, unchecked doesn't filter; a codec's `flagParam({ on: "overdue" })` writes it as a word); `allLabel` names the choice that clears a filter ("All statuses", "Anyone"); `tokens` are fixed choices before its options, for values the query reads as words (Me and Unassigned, written `me` and `none` with a `tokenParam`), and a resource filter with `tokens` offers every row of the target as an option after them.
+- `scope: { parent, key }` lists the resource under a parent record. `resource.at(id)` is the resource bound to that parent, cached per id: its lists filter by `key`, its creates send it, the parent's column, field and filter go, and its paths start at the parent's record (`/projects/7/tasks`, `/projects/7/tasks/12/edit`). `match` reads those nested paths with the parent's id (`parent` on the match), `paths.record(row)` is a row's page under its own parent, and `nav.resources()` serves the scoped resources of the manifest's resources before them, so `NavScreen` and `navPage` open `/projects/7/tasks` bound to project 7. `parentFilter(resource)` is `{ projectId: 7 }` for a bound resource. `parent` is a function when the two modules import each other.
+
+```ts
+export const tasks = defineResource<Task>()({
+  key: "tasks",
+  schema: task,
+  service: taskService,
+  scope: { parent: () => projects, key: "projectId" },
+  columns: [
+    { key: "title", link: true },
+    { key: "status", as: ColumnKind.status },
+    { key: "dueDate", as: ColumnKind.date },
+  ],
+  filters: [
+    { key: "status", allLabel: msg("tasks.allStatuses") },
+    {
+      key: "assigneeId",
+      resource: () => members,
+      tokens: [{ value: "me", label: msg("tasks.me") }],
+      allLabel: msg("tasks.anyone"),
+    },
+    { key: "overdue", as: FilterKind.checkbox },
+  ],
+})
+
+tasks.at(7).paths.list() // "/projects/7/tasks"
+```
 
 ### 8.2 Refresh policy
 
@@ -3516,6 +3603,35 @@ declare function formSchemaOf<T, Id, F>(
 ): StandardSchema<Record<string, unknown>, Record<string, unknown>> | undefined
 
 declare function issueText(issues: readonly StandardIssue[]): string
+
+/** How many rows `listAll` and `useResourceOptions` read by default before they stop. */
+declare const listAllMax = 1000
+
+type ListAllOptions<F> = {
+  filter?: Partial<F>
+  search?: string
+  /** Default the resource's `defaultSort`. */
+  sort?: readonly SortSpec[]
+  /** The most rows it reads; past it, `truncated` is true. Default `listAllMax`. */
+  max?: number
+  /** Default the service's `maxPageSize`, else 100. */
+  pageSize?: number
+}
+
+type ListAll<T> = {
+  rows: T[]
+  truncated: boolean
+}
+
+/**
+ * Every row that matches, a page at a time (by page number or cursor, as the service reads), up to `max`. For a small
+ * resource read whole: a select's options, a filter's choices.
+ */
+declare function listAll<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  context: CallContext,
+  options?: ListAllOptions<F>,
+): Promise<ListAll<T>>
 
 type BelongsTo<Row = unknown> = {
   readonly kind: typeof RelationKind.belongsTo
@@ -3685,6 +3801,8 @@ type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   mobile?: MobileSlot | false
   /** Without this operation on the resource, the session doesn't get the column. */
   requires?: RegisteredOperation
+  /** The value links to the row's own page (`paths.record`), followed on press, named by the value. */
+  link?: boolean
 }
 
 type FieldDef<T> = {
@@ -3734,12 +3852,39 @@ type FilterDef<F> = {
   as?: FilterKind
   resource?: () => AnyResource
   options?: readonly OptionDef[]
+  /**
+   * Fixed choices before the options or the resource's rows, for values the query reads as words: Me and Unassigned,
+   * written as `me` and `none` with a `tokenParam`. A resource filter with tokens offers all its rows as options.
+   */
+  tokens?: readonly OptionDef[]
+  /** The choice that clears it: "All statuses", "Anyone". Default the catalog's "Any". */
+  allLabel?: Text
   default?: F[keyof F]
 }
 
 type ResourceShortcuts = {
   list?: string
   create?: string
+}
+
+/** A resource listed under a parent record: `{ parent: projects, key: "projectId" }`. */
+type ResourceScope = {
+  /** A function when the two modules import each other. */
+  parent: AnyResource | (() => AnyResource)
+  /** The row's field that holds the parent's id, and the filter the service reads it from. */
+  key: string
+}
+
+type ResolvedScope = {
+  parent(): AnyResource
+  key: string
+}
+
+/** The parent record a resource from `at(id)` is bound to. */
+type ResourceParent = {
+  resource: AnyResource
+  key: string
+  id: unknown
 }
 
 /** Default the locale's `resources.<key>.one`, `other`, `create` and `gender`. */
@@ -3894,6 +4039,11 @@ type ResourceOptions<T, Id, F, Key extends string = string> = {
   introspect?: Introspect
   /** Lists read the related records in batches. */
   relations?: Relations
+  /**
+   * Lists it under a parent record, at `/projects/7/tasks`: `at(7)` gives the resource bound to that parent, whose
+   * lists filter by `key`, whose creates send it, and whose paths start at the parent's record.
+   */
+  scope?: ResourceScope
 }
 
 type DefineResourceOptions<
@@ -3950,6 +4100,7 @@ type ResolvedColumn<T> = {
   /** `name` in `customer.name`. */
   relationPath?: string
   requires?: string
+  link?: boolean
 }
 
 type ResolvedField<T> = {
@@ -3985,14 +4136,18 @@ type ResolvedFilter = {
   label: string
   kind: FilterKind
   options?: readonly Option[]
+  tokens?: readonly Option[]
+  allLabel?: string
   resource?: () => AnyResource
   default?: unknown
 }
 
+/** `parent` is the parent record's id, as written in the path, for a resource with a `scope`. */
 type ResourceMatch = {
   screen: ResourceScreen
   id?: string
   tab?: string
+  parent?: string
 }
 
 type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = string> = {
@@ -4075,9 +4230,19 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
     edit(id: Id): string
     /** `/orders/12/lines`. */
     tab(id: Id, relation: string): string
+    /** The row's own page: under its parent (`/projects/7/tasks/12`) for a resource with a `scope`. */
+    record(row: T): string
   }
   match(pathname: string): ResourceMatch | undefined
   readonly relations: Relations
+  readonly scope: ResolvedScope | undefined
+  /** Set on a resource from `at(id)`. */
+  readonly parent: ResourceParent | undefined
+  /**
+   * Bound to one parent record (cached per id): lists filter by the scope's key, creates send it, the parent's column,
+   * field and filter go, and paths start at the parent's record. Throws for a resource without a `scope`.
+   */
+  at(parentId: unknown): Resource<T, Id, F, Key>
   actions(): readonly unknown[]
   readonly audit: ResourceAudit<T> | undefined
 }
@@ -4183,6 +4348,21 @@ declare function validate<Output>(
   schema: StandardSchema<unknown, Output>,
   value: unknown,
 ): Promise<StandardResult<Output>>
+
+/** The resources defined with a `scope` under `parent`. */
+declare function scopedUnder(parent: AnyResource): AnyResource[]
+
+/** `{ projectId: 7 }` for a resource bound with `at(7)`; empty otherwise. */
+declare function parentFilter(resource: {
+  readonly parent:
+    | {
+        key: string
+        id: unknown
+      }
+    | undefined
+}): {
+  [resource.parent.key]: unknown
+}
 ```
 
 <!-- /reference -->
@@ -7441,7 +7621,8 @@ function PendingOrders() {
 
 - `useResourceList(resource, { view, filter, enabled, refresh })` reads the page the view asks for (without one, its own state: page 1, 25 rows, the resource's `defaultSort`), with `rows`, `total` (`TotalKind.exact`, `estimate` or `none`), `state`, `setState`, `isLoading`, `isFetching`, `error` and `refetch`. Its reads are keyed by the session's scope, and it follows the [refresh policy](#82-refresh-policy): under `NewRows.hold` it reports `newRows` and `showNewRows()` puts them in, keeping the rows already shown in place.
 - `useResource(resource, id, { paths })` reads one record (`row`, `version`, `isLoading`, `error`, `refetch`). With `paths`, the related records come with it, one request per relation through the cache.
-- `useResourceCount(resource, filter, { refetchInterval, refetchIntervalInBackground, enabled })` reads a count (`count`, `error`, `isFetching`, `refetch`), for tabs and badges, through the service's `count`, else one row of `list` and its `total`. Polled with `refetchInterval` it backs a "3 new tickets" notice: a 429 keeps the last count and the next poll waits for its `Retry-After`. A backend's own "new since" endpoint is the service's `count(filter, context)`; `NewRows.hold` is for a list that holds back rows it read.
+- `useResourceCount(resource, filter, { refetchInterval, refetchIntervalInBackground, enabled, read })` reads a count (`count`, `error`, `isFetching`, `refetch`), for tabs and badges, through the service's `count`, else one row of `list` and its `total`. With the service's `count` it shares its cache entry and request with the total of a `ResourceTable` that shows the same filter. Polled with `refetchInterval` it backs a "3 new tickets" notice: a 429 keeps the last count and the next poll waits for its `Retry-After`. A backend's own "new since" endpoint goes in `read: { key, count(filter, context) }`, a count of its own that never becomes the table's total; `NewRows.hold` is for a list that holds back rows it read.
+- `useResourceOptions(resource, { filter, label, value, sort, max, enabled })` gives every matching row of a small resource as `{ value, label }` options (`options`, `rows`, `truncated`, `isLoading`, `error`, `refetch`), for a native select, a radio group or a filter's choices. It reads all the pages at the service's `maxPageSize`, by page number or cursor, up to `max` (`listAllMax`, 1000), and development builds warn when it stops there. Its rows are cached per filter and session for the resource's `staleTime`; `resourceOptionsQuery(resource, read, layer)` is the same query for several resources at once, and `listAll(resource, context, options)` the read without React.
 - `useResourceMutations(resource)` gives `create`, `update`, `remove` and `restore`. Each goes through the error policy: an expired session signs in again and the write runs once more, and a network error retries only a write the resource declares `idempotency` for. `update(id, patch, { version, base, optimistic })` sends the version and rejects with an `EditConflict` when the server's record is newer ([Edit conflicts](#84-edit-conflicts)); `optimistic: true` merges the patch into every cached copy at once and puts it back on failure. `remove(target, { version })` sends one too. After a write the resource and its dependents refresh, and the change counts as this browser's own, so held lists show it.
 - `writeRow(client, resource, row)` puts a record into the cache (`{ own: false }` leaves held lists holding); `invalidateResource(client, resource)` reloads a resource and the resources that show it through a relation; `refreshOptions(policy)` turns a resolved policy into TanStack Query options.
 
@@ -7665,29 +7846,97 @@ declare function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Pa
   resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
 ): ResourceMutations<T, Id, F, Create, Update>
 
-type ResourceCountOptions = {
+type ResourceCountOptions<F = Record<string, unknown>> = {
   /** Polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last count. */
   refetchInterval?: number | undefined
   /** Polls while the page is hidden too. Default false. */
   refetchIntervalInBackground?: boolean | undefined
   enabled?: boolean | undefined
+  /**
+   * A count of its own, kept apart from the table's total: a "new since" endpoint the list's filter never carries.
+   * `key` names it in the cache.
+   */
+  read?:
+    | {
+        key: string
+        count: (filter: F, context: CallContext) => Promise<number>
+      }
+    | undefined
 }
 
 /**
- * How many records match `filter`: the service's `count`, else one row of `list` and its `total`. Polled with
+ * How many records match `filter`: the service's `count`, else one row of `list` and its `total`. With the service's
+ * `count` it shares the request of a `ResourceTable` showing the same filter, whose total it is. Polled with
  * `refetchInterval`, it backs a "3 new tickets" notice: a rate-limited poll keeps the last count and waits as long as
- * the server says before it asks again.
+ * the server says before it asks again; a `read` of its own keeps that count apart from the table's total.
  */
 declare function useResourceCount<T, Id, F>(
   resource: Resource<T, Id, F>,
   filter: Partial<F>,
-  options?: ResourceCountOptions,
+  options?: ResourceCountOptions<F>,
 ): {
   count: number | undefined
   error: ServiceError | undefined
   isFetching: boolean
   refetch(): void
 }
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-resource-options -->
+
+```ts
+type ResourceOptionsRead<T, F> = {
+  filter?: Partial<F>
+  /** Default the resource's `title`. */
+  label?: (row: T) => string
+  /** Default the row's id, as text. */
+  value?: (row: T) => string
+  /** Default the resource's `defaultSort`. */
+  sort?: readonly SortSpec[]
+  /** The most rows it reads; past it, `truncated` is true and development builds warn. Default `listAllMax`. */
+  max?: number
+  enabled?: boolean
+}
+
+type ResourceOptionsState<T> = {
+  options: readonly Option[]
+  rows: readonly T[]
+  /** More rows matched than `max`: the options aren't all of them. */
+  truncated: boolean
+  isLoading: boolean
+  error: ServiceError | undefined
+  refetch(): void
+}
+
+/**
+ * The query `useResourceOptions` caches a resource's rows under, for `useQueries` or a server prefetch: blocks that
+ * read several resources whole share its cache entries.
+ */
+declare function resourceOptionsQuery<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  read: {
+    filter?: Partial<F> | undefined
+    sort?: readonly SortSpec[] | undefined
+    max?: number | undefined
+  },
+  layer: OptionsLayer,
+): {
+  queryKey: unknown[]
+  queryFn: ({ signal }: { signal: AbortSignal }) => Promise<ListAll<T>>
+  retry: boolean
+  staleTime: number
+}
+
+/**
+ * Every row of a small resource as `{ value, label }` options, for a native select, a radio group or a filter's
+ * choices: all its pages, cached per filter and session for the resource's `staleTime`.
+ */
+declare function useResourceOptions<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  read?: ResourceOptionsRead<T, F>,
+): ResourceOptionsState<T>
 ```
 
 <!-- /reference -->
@@ -7892,7 +8141,7 @@ export const generateMetadata = page.generateMetadata
 | `["customers", id, tab]`    | A record's `hasMany` tab               | `/customers/7/orders` |
 | `[]`                        | Redirects to the manifest's first page | `/`                   |
 
-The segments come from each resource's `routes`. An unknown path or record calls `notFound()`; a route of your own (`app/(admin)/settings/page.tsx`) wins over the catch-all.
+The segments come from each resource's `routes`. A resource with a `scope` adds its nested paths (`["projects", "7", "tasks", ...]`), and the screen's resource is bound to the parent with `at(id)`. An unknown path or record calls `notFound()`, which renders your `not-found.tsx` (`<NavNotFound />` inside the shell); a route of your own (`app/(admin)/settings/page.tsx`) wins over the catch-all.
 
 `resourcePage(resource, options)` serves one resource instead: in a catch-all of its own (`app/customers/[[...slug]]/page.tsx`) it reads the screen from the segments; in a folder per screen (`app/customers/[id]/edit/page.tsx`) give it `screen: ResourceScreen.edit` and it reads the id from the `id` param.
 
@@ -8367,11 +8616,11 @@ Main props:
 <ResourceImport importer={customerImport} onDone={(summary) => announce(summary.created)} />
 ```
 
-- `ResourcePage`: `form` is where create and edit happen (`ResourceFormMode.dialog` by default, `drawer`, `page`, or `false`); `detail` is what opening a row does (the record's page by default, `false` edits it). `exporter` is `true` ("Export CSV", the default), `false`, or `{ formats }` for a menu. `importer` adds "Import file" ("Import CSV" when it takes CSV only). `view` takes a `defineView` or its options; `scopes`, `title`, `description`, `eyebrow` and `headerActions` fill the header.
-- `ResourceTable`: `view`, `filter` (fixed, for master–detail), `columns` (keys or `ColumnDef`s), `actions` (`false` for none), `selection`, `onRowOpen` (the record's page by default), `onRowEdit`, `toolbar`, `exporter`, `pageSize`, `refresh`, and `labels` over `ServerDataTable`'s.
+- `ResourcePage`: `form` is where create and edit happen (`ResourceFormMode.dialog` by default, `drawer`, `page`, or `false`); `detail` is what opening a row does (the record's page by default, `false` edits it, and with `form={false}` too rows don't open). `inlineActions` puts each row's actions in the row as buttons, for a resource with no page per record. `exporter` is `true` ("Export CSV", the default), `false`, or `{ formats }` for a menu. `importer` adds "Import file" ("Import CSV" when it takes CSV only). `view` takes a `defineView` or its options; `scopes`, `title`, `description`, `eyebrow` and `headerActions` fill the header.
+- `ResourceTable`: `view`, `filter` (fixed, for master–detail), `columns` (keys or `ColumnDef`s), `actions` (`false` for none), `selection`, `onRowOpen` (the record's page by default, `paths.record(row)`; `false` for a resource with no page per record), `onRowEdit`, `inlineActions` (the row's edit, actions and delete as buttons in a group named "Actions for …", not a menu), `toolbar`, `exporter`, `pageSize`, `refresh`, and `labels` over `ServerDataTable`'s. Its page links' `page(page, pageCount)` label can say "Page 2 of 16". A bound resource (`tasks.at(7)`) lists only its parent's rows.
 - `ResourceList`: `view`, `filter`, `item(row)` (`{ title, description, meta, status, avatar }`; the columns' `mobile` slots by default), `onItemOpen`, `views`.
 - `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`FormLayout.stack` by default, or `FormLayout.grid`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`.
-- `ResourceCombobox`: `value`/`onValueChange` (an id, or ids with `multiple`), `filter`, `placeholder`, `labels`. `create` (`true` or `CreateMode.text`) creates from the typed text at once, in the resource's `titleField` unless a function prop builds the values from the text; `CreateMode.form` opens a quick-create form, from a `ResourceForm` or under `ResourceQuickCreate`. Either asks the session's `create` first, and the new record is chosen.
+- `ResourceCombobox`: `value`/`onValueChange` (an id, or ids with `multiple`), `filter`, `placeholder`, `labels`. `all` offers every row of a small resource in a `Select` (`useResourceOptions`) instead of searching the server. `create` (`true` or `CreateMode.text`) creates from the typed text at once, in the resource's `titleField` unless a function prop builds the values from the text; `CreateMode.form` opens a quick-create form, from a `ResourceForm` or under `ResourceQuickCreate`. Either asks the session's `create` first, and the new record is chosen.
 - `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `onEdit`, `onRemoved`, `headingLevel`. A record that doesn't exist and one the session can't see get states of their own.
 - `ResourceActionButton`: `action`, `target`, `variant`, `size`, `open`/`onOpenChange`, `onDone`, `hideTrigger`. Off with the reason in its tooltip when the action isn't allowed. Agents run an action through the group named by its id: `run({ target, input })`, `target` being `{ id }`, `{ ids }`, `"selection"` (on a detail page, its record) or, for a global action, nothing. A run without a row, with the row outside `target` or with an id no record has fails the step with why, and the step ends once the action has run.
 - `ResourceImport`: `importer`, `trigger`, `onDone(summary)`.
@@ -8387,7 +8636,7 @@ Main props:
 | `nav-shell`        | `NavShell`                                                        | `Shell` from the manifest: sidebar groups with favourites, live counts, the mobile bar, the palette, the dialogs |
 | `nav-command`      | `NavCommand`, `NavCommandGroups`, `NavShortcuts`, `useNavCommand` | A ⌘K palette: favourites, recents, every page, global actions, shortcuts                                         |
 | `nav-breadcrumb`   | `NavBreadcrumb`                                                   | The trail to the current page, with a record's title where the path has its id                                   |
-| `nav-screen`       | `NavScreen`, `NavGuard`, `NavForbidden`                           | The current path's screen for one catch-all route; a guard for pages of your own                                 |
+| `nav-screen`       | `NavScreen`, `NavGuard`, `NavForbidden`, `NavNotFound`            | The current path's screen for one catch-all route; a guard for pages of your own                                 |
 | `nav-dialogs`      | `NavDialogs`                                                      | `useDialogs`' confirms, alerts and prompts with `AlertDialog` parts, one at a time                               |
 | `nav-jobs`         | `NavJobs`                                                         | `defineJob` runs in a popover: progress, Cancel, Download, Dismiss, a toast when one ends                        |
 | `nav-idle-timeout` | `NavIdleTimeout`                                                  | The idle warning with its countdown, "Stay signed in" and "Sign out"                                             |
@@ -8404,7 +8653,7 @@ Main props:
 - `NavShell` takes `Shell`'s props (but its routes, groups and palette, which come from `nav`), plus `actions`, `commands` (global actions for the palette), `account`, and `documentTitle` (`false` where the framework titles pages, as Next.js metadata does). It registers the manifest's shortcuts and renders `NavDialogs`. Agents `navigate`, `pin` and `unpin` by item id and read `pages` through the "Pages" group.
 - `NavCommand` is the palette for an app without `NavShell`: `nav`, `actions`, `trigger`, `shortcut`, `title`, `placeholder`, and `shortcuts` (registers the pages' and actions' keys; true by default, leave it off beside a `NavShell`). An action that confirms or takes input opens its dialog.
 - `NavBreadcrumb`: `nav`, `className`.
-- `NavScreen`: `nav`, `form` (`ResourceFormMode.page` by default), `fallback` for a path no resource has, `forbidden(reason)` for a screen the session may not open (`NavForbidden` by default), and `lists`, a list screen of your own by resource key. `NavGuard` wraps a page of your own (`/settings`) with the same check.
+- `NavScreen`: `nav`, `form` (`ResourceFormMode.page` by default), `fallback` for a path no resource has (`NavNotFound`, the catalog's `notFoundPage` heading, by default), `forbidden(reason)` for a screen the session may not open (`NavForbidden` by default), and `lists`, a list screen of your own by resource key. `NavGuard` wraps a page of your own (`/settings`) with the same check.
 - `NavJobs`: `jobs` (keep the array stable), `notify` (a toast when a run ends; true by default). Agents cancel or dismiss a run by its label.
 - `NavIdleTimeout` takes `IdleTimeoutOptions` (`after`, `warnFor`, `crossTab`, `onIdle`…) or `timeout`, a `createIdleTimeout` of yours. "Sign out" carries `data-agent-confirm`.
 - `NavSettings`: `settings`, `fields`, `layout`. App-wide settings the session may not change are read-only with the reason; agents read `values()` and `set({ … })`.
@@ -8870,6 +9119,7 @@ type Nav<Route = unknown> = {
   current(pathname?: string): NavItem | undefined
   trail(pathname?: string): readonly TrailEntry[]
   documentTitle(pathname?: string, locale?: Locale): string | undefined
+  /** The items' resources, after the resources with a `scope` under them, whose nested paths come first. */
   resources(): readonly AnyResource[]
   routes(): Route[]
   getSnapshot(): NavSnapshot

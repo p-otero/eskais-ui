@@ -97,6 +97,7 @@ function summarizeFilter(
       return values.length > 2 ? labels.selected(values.length, locale) : values.map(name).join(", ")
     }
     case "boolean":
+      if (field.checkbox === true && value === true) return ""
       return value === true ? (field.trueLabel ?? labels.yes) : (field.falseLabel ?? labels.no)
     case "number": {
       if (!isNumberFilter(value)) return String(value)

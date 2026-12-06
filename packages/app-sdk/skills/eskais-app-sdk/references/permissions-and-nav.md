@@ -264,7 +264,7 @@ export function AdminShell({ brand, children }: { brand: ReactNode; children?: R
 }
 ```
 
-`NavShell` brings the sidebar with favourites and counts, the mobile bar, the palette, the shortcuts and the dialogs host. `NavScreen` renders the current path's resource screen: `/customers`, `/customers/new`, `/customers/7` and `/customers/7/edit`. A path no resource has goes to its `fallback`, and one the session may not open to `NavForbidden`. Use `NavGuard` to wrap a page of your own with the same check.
+`NavShell` brings the sidebar with favourites and counts, the mobile bar, the palette, the shortcuts and the dialogs host. `NavScreen` renders the current path's resource screen: `/customers`, `/customers/new`, `/customers/7` and `/customers/7/edit`. A path no resource has shows `NavNotFound` (its `fallback` replaces it), and one the session may not open `NavForbidden`. A resource with a `scope` (`tasks` under `projects`) adds its nested paths, `/projects/7/tasks`, served bound to the parent in the path. Use `NavGuard` to wrap a page of your own with the same check.
 
 ## Typed state in the URL
 

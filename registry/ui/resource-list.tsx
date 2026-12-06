@@ -1,19 +1,14 @@
 "use client"
 
-import { ColumnKind, MobileSlot, permitted, type Resource, type View } from "@eskais/app-sdk"
+import { ColumnKind, MobileSlot, parentFilter, permitted, type Resource, type View } from "@eskais/app-sdk"
 import { useResourceLayer, useView } from "@eskais/app-sdk/react"
 import { useMemo, useState, type ReactNode } from "react"
 
 import { ListItem } from "@/components/ui/list-item"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import {
-  filterSchemaOf,
-  rangeLabel,
-  useCanRead,
-  useResourceSource,
-  viewPageController,
-} from "@/components/ui/resource-kit"
+import { rangeLabel, useCanRead, useResourceSource, viewPageController } from "@/components/ui/resource-kit"
+import { useFilterSchema } from "@/components/ui/resource-filter-schema"
 import { ResourceViewSelect } from "@/components/ui/resource-view-select"
 import { ServerList } from "@/components/ui/server-list"
 import { cn } from "@/lib/utils"
@@ -33,7 +28,8 @@ type ResourceListProps<T, Id, F> = {
   filter?: Partial<F>
   item?: (row: T) => ResourceListItem
   /** Opening a row: the record's page by default. */
-  onItemOpen?: (row: T) => void
+  /** Opening an item: the record's page by default; `false` for a resource with no page per record. */
+  onItemOpen?: ((row: T) => void) | false
   /** Shows a compact picker of saved views and presets above the cards. Default true. */
   views?: boolean
   className?: string
@@ -52,7 +48,10 @@ function ResourceList<T, Id, F>({
   const { labels, locale, session, router, resource } = useResourceLayer(resourceProp)
   const { view, snapshot } = useView(resource, viewProp)
   const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
-  const fixed = useMemo(() => ({ ...view.options.baseFilter, ...scopeFilter, ...filter }), [view, scopeFilter, filter])
+  const fixed = useMemo(
+    () => ({ ...parentFilter(resource), ...view.options.baseFilter, ...scopeFilter, ...filter }),
+    [resource, view, scopeFilter, filter],
+  )
   const columns = permitted(resource.columns(), session, resource)
   const source = useResourceSource(
     resource,
@@ -60,12 +59,14 @@ function ResourceList<T, Id, F>({
     columns.flatMap((column) => (column.mobile === undefined || column.mobile === false ? [] : [column.key])),
   )
   const canRead = useCanRead()
-  const schema = useMemo(() => filterSchemaOf(resource, labels, session), [resource, labels, session])
+  const schema = useFilterSchema(resource)
   const [controller] = useState(() => viewPageController(view, source))
   const now = useNow()
   const other = resource.label(2)
   const open =
-    onItemOpen ?? (router ? (row: T) => router.navigate(resource.paths.detail(resource.idOf(row))) : undefined)
+    onItemOpen === false
+      ? undefined
+      : (onItemOpen ?? (router ? (row: T) => router.navigate(resource.paths.record(row)) : undefined))
   const slot = (row: T, name: MobileSlot) => {
     const column = columns.find((entry) => entry.mobile === name)
     return column ? renderCell(column, row, { labels, locale, now, canRead }) : undefined

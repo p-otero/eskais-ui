@@ -28,13 +28,14 @@ import {
   type ActionTarget,
   type Resource,
 } from "@eskais/app-sdk"
-import { BoxIcon, ClipboardListIcon, GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+import { BoxIcon, ClipboardListIcon, PackageIcon, UsersIcon } from "lucide-react"
 import { z } from "zod"
 
 import { ResourceActionButton } from "@/components/ui/resource-actions"
 
 import { Tone } from "@/lib/tone"
 
+import { countries } from "./countries"
 import { guardedEditScreen } from "./guarded-edit"
 import { exportOrders } from "./jobs"
 import { NewCustomerScreen } from "./new-customer"
@@ -45,7 +46,6 @@ import { RecentOrders } from "./recent-orders"
 import { customerService, productService } from "./services"
 
 import {
-  country,
   customer,
   CustomerStatus,
   order,
@@ -58,7 +58,6 @@ import {
   purchaseOrderInput,
   purchaseOrderLine,
   PurchaseOrderStatus,
-  type Country,
   type Customer,
   type Order,
   type OrderLine,
@@ -68,19 +67,10 @@ import {
 } from "./schemas"
 import { invoicePdf } from "./uploads"
 
+export { countries }
+
 // Spec: the definitions load on the server (pages, metadata, route handlers) and in the browser. Their services call
 // the route handlers in `app/api`; on the server, `navPage` and `resourceHandler` use the backend in `backend.ts`.
-export const countries = defineResource<Country>()({
-  key: "countries",
-  icon: GlobeIcon,
-  schema: country,
-  service: restService<Country, number>("/api/countries", { batch: true }),
-  title: (row) => row.name,
-  description: (row) => row.code,
-  can: (action) => action === ResourceAction.list || action === ResourceAction.get,
-  staleTime: 60 * 60_000,
-})
-
 export const customers = defineResource<Customer>()({
   key: "customers",
   icon: UsersIcon,
@@ -93,7 +83,7 @@ export const customers = defineResource<Customer>()({
     orders: hasMany("orders", { foreignKey: "customerId" }),
   },
   columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title },
+    { key: "name", sortable: true, mobile: MobileSlot.title, link: true },
     { key: "email", mobile: MobileSlot.description },
     { key: "country.name", mobile: MobileSlot.meta },
     {
@@ -141,6 +131,7 @@ export const orderLines = defineResource<OrderLine>()({
   title: (row) => `#${String(row.id)}`,
   relations: { product: belongsTo(() => products, { key: "productId" }) },
   columns: [{ key: "product" }, { key: "product.price" }, { key: "quantity", align: Align.end }],
+  scope: { parent: (): Resource<Order, number> => orders, key: "orderId" },
 })
 
 export const orders = defineResource<Order>()({
@@ -155,7 +146,7 @@ export const orders = defineResource<Order>()({
     lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
   },
   columns: [
-    { key: "number", sortable: true, mobile: MobileSlot.title },
+    { key: "number", sortable: true, mobile: MobileSlot.title, link: true },
     { key: "customer", mobile: MobileSlot.description },
     { key: "customer.country.name" },
     { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
@@ -186,7 +177,7 @@ export const orders = defineResource<Order>()({
   detail: {
     aside: (row) => (
       <>
-        <OrderAside order={row} />
+        <OrderAside order={row} linesPath={orderLines.at(row.id).paths.list()} />
         <ResourceActionButton action={markOrderPaid} target={{ kind: ActionTargetKind.row, row }} />
       </>
     ),

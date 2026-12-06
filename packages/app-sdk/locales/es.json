@@ -23,6 +23,7 @@
   "forbidden": "{gender, select, f {No tienes permiso para ver esta {one}} other {No tienes permiso para ver este {one}}}",
   "notAllowed": "No tienes permiso",
   "forbiddenPage": "No tienes acceso a esta página",
+  "notFoundPage": "Página no encontrada",
   "newRows": "Mostrar {count} {count, plural, one {fila nueva} other {filas nuevas}}",
   "confirm": "Confirmar",
   "ok": "Aceptar",

@@ -1,7 +1,7 @@
 "use client"
 
 import { defineConsent, defineFlow, DraftPersist, FlushOn, msg, type ConsentRecord } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { useDataLayer, useResourceOptions } from "@eskais/app-sdk/react"
 import { useTranslations } from "next-intl"
 import { z } from "zod"
 
@@ -14,7 +14,8 @@ import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import { ResourceFlow } from "@/components/ui/resource-flow"
 
-import { CustomerStatus, seedCountries } from "./schemas"
+import { countries } from "./countries"
+import { CustomerStatus } from "./schemas"
 import { customerService } from "./services"
 
 const newCustomer = z.object({
@@ -53,8 +54,6 @@ export const newCustomerFlow = defineFlow<NewCustomer>({
     customerService.create({ ...values, ...(taxId ? { taxId } : {}), status: CustomerStatus.active }, context),
 })
 
-const countries = seedCountries.map((country) => ({ value: String(country.id), label: country.name }))
-
 const customersPath = "/customers"
 
 function Created() {
@@ -75,6 +74,7 @@ function Created() {
 export function NewCustomerScreen() {
   const t = useTranslations("app.newCustomer")
   const fields = useTranslations("eskais.resources.customers.fields")
+  const countryOptions = useResourceOptions(countries).options
   return (
     <PageLayout header={<PageHeader title={t("title")} />}>
       <ResourceFlow
@@ -95,7 +95,7 @@ export function NewCustomerScreen() {
           billing: (
             <>
               <FormField name="countryId" label={fields("countryId")}>
-                <NativeSelect options={countries} placeholder={t("chooseCountry")} />
+                <NativeSelect options={countryOptions} placeholder={t("chooseCountry")} />
               </FormField>
               <FormField name="taxId" label={fields("taxId")} description={t("taxIdHint")}>
                 <Input />

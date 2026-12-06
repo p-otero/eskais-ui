@@ -524,13 +524,92 @@ export function ShipSwitch({ order }: { order: Order }) {
 }
 ```
 
-| Hook                                                      | Gives                                                                                    |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `useResourceList(resource, { view, filter, refresh })`    | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows` |
-| `useResource(resource, id, { paths })`                    | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it       |
-| `useResourceCount(resource, filter, { refetchInterval })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count       |
-| `useResourceFeed(resource, { filter, sort, size })`       | an endless list: `rows`, `hasMore`, `loadMore()`                                         |
-| `useResourceMutations(resource)`                          | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`              |
-| `useView(resource, view?, options)`                       | `{ view, snapshot }`, attached to the router                                             |
+| Hook                                                      | Gives                                                                                       |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `useResourceList(resource, { view, filter, refresh })`    | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`    |
+| `useResource(resource, id, { paths })`                    | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it          |
+| `useResourceCount(resource, filter, { refetchInterval })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count          |
+| `useResourceOptions(resource, { filter, label, value })`  | every row of a small resource as `{ value, label }` options, cached; `truncated` past `max` |
+| `useResourceFeed(resource, { filter, sort, size })`       | an endless list: `rows`, `hasMore`, `loadMore()`                                            |
+| `useResourceMutations(resource)`                          | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                 |
+| `useView(resource, view?, options)`                       | `{ view, snapshot }`, attached to the router                                                |
 
 Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.
+
+## Lists: options, nested resources, links and filters
+
+Don't write a loop that reads every page for a select's options. `useResourceOptions` reads all of them (at the service's `maxPageSize`, up to `max`, 1000 by default, with a development warning past it) and caches them per filter and session:
+
+```tsx
+import { defineResource, restService } from "@eskais/app-sdk"
+import { useResourceOptions } from "@eskais/app-sdk/react"
+import { z } from "zod"
+
+import { NativeSelect } from "@/components/ui/native-select"
+
+const supplier = z.object({ id: z.number(), name: z.string(), active: z.boolean() })
+type Supplier = z.infer<typeof supplier>
+
+const suppliers = defineResource<Supplier>()({
+  key: "suppliers",
+  schema: supplier,
+  service: restService<Supplier, number>("/api/suppliers"),
+})
+
+export function SupplierSelect(props: { value: string; onChange: (value: string) => void }) {
+  const { options } = useResourceOptions(suppliers, { filter: { active: true }, label: (row) => row.name })
+  return <NativeSelect options={options} value={props.value} onValueChange={(value) => props.onChange(value ?? "")} />
+}
+```
+
+`ResourceCombobox all` does the same inside a form: a `Select` of every row instead of a server search. `listAll(resource, context, { filter, max })` is the read without React.
+
+A collection under a parent (`GET /api/projects/{id}/tasks`) is one resource with a `scope`. Put the parent's id in the service's path, and give the item paths their own base:
+
+```ts
+import { defineResource, restService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const project = z.object({ id: z.number(), name: z.string() })
+const task = z.object({ id: z.number(), projectId: z.number(), title: z.string() })
+type Project = z.infer<typeof project>
+type Task = z.infer<typeof task>
+type TaskFilter = { projectId?: number; status?: string }
+type TaskInput = { projectId: number; title: string }
+
+export const projects = defineResource<Project>()({
+  key: "projects",
+  schema: project,
+  service: restService<Project, number>("/api/projects"),
+})
+
+export const tasks = defineResource<Task>()({
+  key: "tasks",
+  schema: task,
+  service: restService<Task, number, TaskFilter, TaskInput>("/api/projects/{projectId}/tasks", {
+    paths: { get: "/api/tasks", update: "/api/tasks", remove: "/api/tasks" },
+  }),
+  scope: { parent: () => projects, key: "projectId" },
+})
+
+export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
+```
+
+- `{projectId}` comes from the list's filter or the create's body, and leaves the query and the body. A function of the filter (`list: (filter) => …`) works too.
+- `tasks.at(7)` is the resource bound to project 7: it lists only that project's tasks, sends `projectId: 7` on create, drops the project column, field and filter, and its paths are `/projects/7/tasks`, `/projects/7/tasks/new` and `/projects/7/tasks/12`.
+- `NavScreen` and `navPage` serve those nested paths once `projects` is in the manifest; the scoped resource needs no nav item. Link to a task from elsewhere with `tasks.paths.record(row)`, which nests it under its own project.
+- Without a nested collection, a `hasMany` tab on the parent's page still works: its table is fixed to the parent and its form starts with the parent's id.
+
+A column with `link: true` shows its value as a link to the row's page. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>".
+
+Filters the blocks draw besides selects and ranges:
+
+| Filter                                                                                                                                     | Draws                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `{ key: "lowStock", as: FilterKind.checkbox }`                                                                                             | one checkbox; checked filters by `true`, unchecked by nothing |
+| `{ key: "status", allLabel: msg("…allStatuses") }`                                                                                         | the select's clearing choice says "All statuses"              |
+| `{ key: "assigneeId", resource: () => users, tokens: [{ value: "me", label: msg("…me") }, { value: "none", label: msg("…unassigned") }] }` | Me, Unassigned, then every user by name                       |
+
+Write tokens and checkboxes to the backend's words with the codec: `tokenParam({ me: "me", unassigned: "none" })`, `flagParam({ on: "overdue" })`.
+
+`useResourceCount` with the service's `count` shares its request with the total of a `ResourceTable` that shows the same filter. A count that isn't the table's total ("new since") goes in `read: { key: "new", count: (filter, context) => … }`, never on the service.

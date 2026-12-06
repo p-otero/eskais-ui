@@ -12058,6 +12058,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-filter-schema.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-primitive.ts",
           "type": "registry:ui"
         },

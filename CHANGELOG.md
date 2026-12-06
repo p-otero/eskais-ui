@@ -6,10 +6,24 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ## Unreleased
 
+### Added
+
+- App SDK: `useResourceOptions(resource, { filter, label, value, max })` gives every row of a small resource as `{ value, label }` options for a select, a radio group or a filter, reading all its pages (by page or cursor, at the service's largest size) up to `max` (1000 by default, with a development warning past it), cached per filter and session. `listAll(resource, context, options)` is the same read without React, and `resourceOptionsQuery` the query for several resources at once. `ResourceCombobox all` offers a small resource's rows in a `Select` instead of a server search.
+- App SDK: a collection under a parent. A `{name}` in a `restService` base or path is filled from the list's filter or the create's body and leaves the query and the body (`"/api/projects/{projectId}/tasks"`); `paths.list`, `count` and `create` also take a function of the filter or the body, and an item path may hold `{id}`. A missing value fails as a validation error that names it, before any request.
+- App SDK: `defineResource({ scope: { parent: projects, key: "projectId" } })` lists a resource under a parent record. `tasks.at(7)` is bound to project 7: its lists filter by the parent, its creates send its id, the parent's column, field and filter go, and its pages are `/projects/7/tasks`, `/projects/7/tasks/new` and `/projects/7/tasks/12`. `NavScreen`, `navPage`, `nav.checkPath` and the server prefetch serve those paths bound to the parent in the URL, and `paths.record(row)` is a row's page under its own parent.
+- App SDK: a column's `link: true` shows its value as a link to the row's page, followed on mouse press. `ResourceTable onRowOpen={false}` and `inlineActions` (also on `ResourcePage`, and `ResourcePage detail={false} form={false}` no longer opens rows) give a resource with no page per record a table whose rows don't open and whose edit, actions and Delete are buttons in a group named "Actions for …".
+- App SDK: filters the blocks couldn't draw. `FilterKind.checkbox` is one checkbox (checked filters by `true`); `allLabel` names a filter's clearing choice ("All statuses", "Anyone"); `tokens` are fixed choices before a filter's options, such as Me and Unassigned for a `tokenParam`, and a resource filter with `tokens` offers every row of the target after them.
+- App SDK: `useResourceCount(resource, filter, { read: { key, count } })` counts through a read of its own, such as a "new since" endpoint, which never becomes a table's total. Without `read`, and with the service's `count`, it shares its request with the total of a `ResourceTable` showing the same filter.
+- App SDK: `NavScreen` shows `NavNotFound`, a page headed by the catalog's new `notFoundPage` ("Page not found", "Página no encontrada"), on a path no resource has, instead of nothing; `fallback` still replaces it.
+- App SDK: `fmt.day(value, length)` and `plainDate` (`today(timeZone)`, `of`, `add`, `weekday`, `daysBetween`, `compare`, `is`, `parse`) for `YYYY-MM-DD` days that never shift with a time zone.
+- App SDK: the page links' label is `page(page, pageCount)`, so a catalog can say "Page {page} of {pageCount}"; `Pagination`'s `labels.page` gets the page count too.
+
 ### Fixed
 
 - `filter-chips`: removing a chip sends focus to Add filter on the next frame only if no chip's editor opened first; taking focus from a just-opened editor closed it.
 - `form`, `filter-schema`: path reads (`valueAt`, `errorAt`, `readPath`) read only an object's own properties, so a path like `constructor` or `__proto__.toString` reads nothing, and static analysers such as Semgrep's prototype-pollution rule no longer flag them in consumer apps.
+- App SDK: `fmt.date("2026-12-06")` printed Dec 5 in a locale whose time zone is west of UTC. A `YYYY-MM-DD` string is now that calendar day in every zone.
+- `data-table`: a sortable column's header is named by its text ("Name"), not by its sort button's name ("Sort by Name"), so `getByRole("columnheader", { name: "Name" })` and screen readers' cell headers read the column.
 
 ## 0.2.27 (2026-12-06)
 

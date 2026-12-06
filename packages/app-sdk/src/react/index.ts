@@ -35,6 +35,12 @@ export {
 } from "./hooks/use-resource.ts"
 export { politeInterval, politeRead } from "./polling.ts"
 export {
+  resourceOptionsQuery,
+  useResourceOptions,
+  type ResourceOptionsRead,
+  type ResourceOptionsState,
+} from "./hooks/use-resource-options.ts"
+export {
   invalidateAfter,
   useAction,
   useErrorText,

@@ -20,11 +20,18 @@ import type { Errors } from "../../errors/define-errors.ts"
 import { dependentsOf, refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
 import type { ResolvedRefresh, ResourceInputs } from "../../resource/resource-types.ts"
 import { includeOf, resolveRelations } from "../../resource/relations.ts"
+import { parentFilter } from "../../resource/scope.ts"
 import { warnInDevelopment } from "../../navigation/shortcuts.ts"
 import { sessionScope, type SessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { resourceCountKey, resourceDetailKey, resourceDetailWithKey, resourcePageKey } from "../keys.ts"
+import {
+  resourceCountKey,
+  resourceDetailKey,
+  resourceDetailWithKey,
+  resourcePageKey,
+  resourceSourceKey,
+} from "../keys.ts"
 import { heldRead, markOwnChange } from "../new-rows.ts"
 import { changeCachedRows, restoreCache } from "../optimistic.ts"
 import { politeInterval, politeRead } from "../polling.ts"
@@ -345,7 +352,7 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
       })
     return {
       async create(input, options = {}) {
-        const body = resource.inputOf(input)
+        const body = resource.inputOf(resource.parent ? { ...parentFilter(resource), ...input } : input)
         const row = await write(ResourceAction.create, options, (context) => resource.service.create(body, context))
         void invalidateResource(client, resource)
         return row
@@ -393,31 +400,44 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
   }, [client, resource, session, errors])
 }
 
-export type ResourceCountOptions = {
+export type ResourceCountOptions<F = Record<string, unknown>> = {
   /** Polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last count. */
   refetchInterval?: number | undefined
   /** Polls while the page is hidden too. Default false. */
   refetchIntervalInBackground?: boolean | undefined
   enabled?: boolean | undefined
+  /**
+   * A count of its own, kept apart from the table's total: a "new since" endpoint the list's filter never carries.
+   * `key` names it in the cache.
+   */
+  read?: { key: string; count: (filter: F, context: CallContext) => Promise<number> } | undefined
 }
 
 /**
- * How many records match `filter`: the service's `count`, else one row of `list` and its `total`. Polled with
+ * How many records match `filter`: the service's `count`, else one row of `list` and its `total`. With the service's
+ * `count` it shares the request of a `ResourceTable` showing the same filter, whose total it is. Polled with
  * `refetchInterval`, it backs a "3 new tickets" notice: a rate-limited poll keeps the last count and waits as long as
- * the server says before it asks again.
+ * the server says before it asks again; a `read` of its own keeps that count apart from the table's total.
  */
 export function useResourceCount<T, Id, F>(
   resource: Resource<T, Id, F>,
   filter: Partial<F>,
-  options: ResourceCountOptions = {},
+  options: ResourceCountOptions<F> = {},
 ): { count: number | undefined; error: ServiceError | undefined; isFetching: boolean; refetch(): void } {
   const layer = useDataLayer()
+  const own = options.read
+  const queryKey = own
+    ? [...resourceCountKey(resource, resource.filterOf(filter)), own.key]
+    : resource.service.count
+      ? [...resourceSourceKey(resource, parentFilter(resource)), "total", filter]
+      : resourceCountKey(resource, resource.filterOf(filter))
   const result = useQuery<number>({
-    queryKey: resourceCountKey(resource, filter),
+    queryKey,
     queryFn: (context) =>
       politeRead(context, () =>
         read(layer, context.signal, async (call) => {
           const full = resource.filterOf(filter)
+          if (own) return own.count(full, call)
           if (resource.service.count) return resource.service.count(full, call)
           const page = await resource.service.list({ filter: full, sort: [], size: 1, position: { page: 1 } }, call)
           return page.total ?? page.items.length

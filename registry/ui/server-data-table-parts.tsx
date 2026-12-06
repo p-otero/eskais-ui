@@ -36,7 +36,7 @@ type ServerDataTableLabels = {
   pagination?: (label: string) => string
   previousPage?: string
   nextPage?: string
-  page?: (page: number) => string
+  page?: (page: number, pageCount: number) => string
   loadMore?: string
   /** Names the filters for agents. */
   filters?: (label: string) => string

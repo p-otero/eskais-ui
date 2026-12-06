@@ -89,6 +89,7 @@ export const FilterKind = {
   numberRange: "numberRange",
   boolean: "boolean",
   search: "search",
+  checkbox: "checkbox",
 } as const
 export type FilterKind = (typeof FilterKind)[keyof typeof FilterKind]
 

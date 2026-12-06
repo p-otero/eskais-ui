@@ -23,6 +23,7 @@
   "forbidden": "You can't see this {one}",
   "notAllowed": "You don't have permission",
   "forbiddenPage": "You don't have access to this page",
+  "notFoundPage": "Page not found",
   "newRows": "Show {count} new {count, plural, one {row} other {rows}}",
   "confirm": "Confirm",
   "ok": "OK",

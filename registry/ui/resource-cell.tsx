@@ -20,6 +20,8 @@ type CellOptions = {
   link?: RelationLink | undefined
   /** Whether the session may read a related resource; the cell shows its id otherwise. */
   canRead?: ((target: AnyResource) => boolean) | undefined
+  /** The row's own page, for a column with `link` (`useRecordLink`). */
+  record?: ((row: unknown) => { href: string; follow: () => void } | undefined) | undefined
 }
 
 const formats = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>()
@@ -164,6 +166,17 @@ function byField(field: FieldKind | undefined, value: unknown, label: string): R
 }
 
 function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions): ReactNode {
+  const content = cellContent(column, row, options)
+  const to = column.link === true ? options.record?.(row) : undefined
+  if (!to) return content
+  return (
+    <Link href={to.href} data-slot="resource-record-link" onNavigate={() => to.follow()}>
+      {content}
+    </Link>
+  )
+}
+
+function cellContent<T>(column: ResolvedColumn<T>, row: T, options: CellOptions): ReactNode {
   if (column.cell) {
     const own = column.cell(row)
     return isNode(own) ? own : textOf(own, options.locale)

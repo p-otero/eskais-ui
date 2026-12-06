@@ -101,6 +101,7 @@ function DataTableHeaderCell<Row>({
   return (
     <TableHead
       scope="col"
+      aria-label={sortable && typeof column.header === "string" ? column.header : undefined}
       aria-sort={sortable ? (primary ?? "none") : undefined}
       data-align={column.align}
       className={headerClassName}

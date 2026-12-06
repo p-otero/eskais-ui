@@ -18,7 +18,7 @@ type ViewParamsOptions<F> = {
 function byKind(definition: ResolvedFilter, values: readonly string[]): unknown {
   const first = values[0] ?? ""
   if (definition.kind === FilterKind.multiSelect) return [...values]
-  if (definition.kind === FilterKind.boolean) return first === "true"
+  if (definition.kind === FilterKind.boolean || definition.kind === FilterKind.checkbox) return first === "true"
   if (definition.kind === FilterKind.dateRange || definition.kind === FilterKind.numberRange) return parseJson(first)
   return first
 }

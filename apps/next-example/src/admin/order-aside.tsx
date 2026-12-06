@@ -15,6 +15,7 @@ import { useMemo } from "react"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
+import { Link } from "@/components/ui/link"
 import { StatusPill } from "@/components/ui/status-pill"
 import { Tone } from "@/lib/tone"
 
@@ -123,12 +124,23 @@ function OrderShipBy({ order }: { order: Order }) {
   )
 }
 
-export function OrderAside({ order }: { order: Order }) {
+function OrderLinesLink({ path }: { path: string }) {
+  const t = useTranslations("app.order")
+  const { router } = useDataLayer()
+  return (
+    <Link href={router?.href(path) ?? path} onNavigate={() => router?.navigate(path)}>
+      {t("allLines")}
+    </Link>
+  )
+}
+
+export function OrderAside({ order, linesPath }: { order: Order; linesPath: string }) {
   return (
     <div className="flex flex-col gap-group">
       <OrderShipBy order={order} />
       <OrderLease order={order} />
       <OrderReminder order={order} />
+      <OrderLinesLink path={linesPath} />
     </div>
   )
 }

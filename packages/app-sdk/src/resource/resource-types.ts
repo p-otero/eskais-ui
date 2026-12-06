@@ -68,6 +68,8 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   mobile?: MobileSlot | false
   /** Without this operation on the resource, the session doesn't get the column. */
   requires?: RegisteredOperation
+  /** The value links to the row's own page (`paths.record`), followed on press, named by the value. */
+  link?: boolean
 }
 
 export type FieldDef<T> = {
@@ -112,10 +114,30 @@ export type FilterDef<F> = {
   as?: FilterKind
   resource?: () => AnyResource
   options?: readonly OptionDef[]
+  /**
+   * Fixed choices before the options or the resource's rows, for values the query reads as words: Me and Unassigned,
+   * written as `me` and `none` with a `tokenParam`. A resource filter with tokens offers all its rows as options.
+   */
+  tokens?: readonly OptionDef[]
+  /** The choice that clears it: "All statuses", "Anyone". Default the catalog's "Any". */
+  allLabel?: Text
   default?: F[keyof F]
 }
 
 export type ResourceShortcuts = { list?: string; create?: string }
+
+/** A resource listed under a parent record: `{ parent: projects, key: "projectId" }`. */
+export type ResourceScope = {
+  /** A function when the two modules import each other. */
+  parent: AnyResource | (() => AnyResource)
+  /** The row's field that holds the parent's id, and the filter the service reads it from. */
+  key: string
+}
+
+export type ResolvedScope = { parent(): AnyResource; key: string }
+
+/** The parent record a resource from `at(id)` is bound to. */
+export type ResourceParent = { resource: AnyResource; key: string; id: unknown }
 
 /** Default the locale's `resources.<key>.one`, `other`, `create` and `gender`. */
 export type ResourceLabel =
@@ -246,6 +268,11 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   introspect?: Introspect
   /** Lists read the related records in batches. */
   relations?: Relations
+  /**
+   * Lists it under a parent record, at `/projects/7/tasks`: `at(7)` gives the resource bound to that parent, whose
+   * lists filter by `key`, whose creates send it, and whose paths start at the parent's record.
+   */
+  scope?: ResourceScope
 }
 
 export type DefineResourceOptions<
@@ -299,6 +326,7 @@ export type ResolvedColumn<T> = {
   /** `name` in `customer.name`. */
   relationPath?: string
   requires?: string
+  link?: boolean
 }
 
 export type ResolvedField<T> = {
@@ -334,11 +362,14 @@ export type ResolvedFilter = {
   label: string
   kind: FilterKind
   options?: readonly Option[]
+  tokens?: readonly Option[]
+  allLabel?: string
   resource?: () => AnyResource
   default?: unknown
 }
 
-export type ResourceMatch = { screen: ResourceScreen; id?: string; tab?: string }
+/** `parent` is the parent record's id, as written in the path, for a resource with a `scope`. */
+export type ResourceMatch = { screen: ResourceScreen; id?: string; tab?: string; parent?: string }
 
 export type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = string> = {
   readonly key: Key
@@ -401,9 +432,19 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
     edit(id: Id): string
     /** `/orders/12/lines`. */
     tab(id: Id, relation: string): string
+    /** The row's own page: under its parent (`/projects/7/tasks/12`) for a resource with a `scope`. */
+    record(row: T): string
   }
   match(pathname: string): ResourceMatch | undefined
   readonly relations: Relations
+  readonly scope: ResolvedScope | undefined
+  /** Set on a resource from `at(id)`. */
+  readonly parent: ResourceParent | undefined
+  /**
+   * Bound to one parent record (cached per id): lists filter by the scope's key, creates send it, the parent's column,
+   * field and filter go, and paths start at the parent's record. Throws for a resource without a `scope`.
+   */
+  at(parentId: unknown): Resource<T, Id, F, Key>
   actions(): readonly unknown[]
   readonly audit: ResourceAudit<T> | undefined
 }
