@@ -20,7 +20,7 @@ export const { getSession, payload } = nextPermissionSession(permissions, async 
     locale: await getLocale(),
     timeZone: await getTimeZone(),
   })
-  return { user: { name: user.name, role }, claims: { role }, locale }
+  return { user: { id: user.id, name: user.name, role }, claims: { role }, locale }
 })
 
 export const { requireSession, signInPage } = nextSessionGuard(getSession, { signIn: signInPath, home: "/dashboard" })

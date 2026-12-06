@@ -36,6 +36,7 @@ test("a badge tone maps to semantic tokens, and a tone passed as variant still w
   render(
     <>
       <Badge tone="warning">Stale</Badge>
+      {/* oxlint-disable-next-line eskais/no-ignored-props -- checks that the tone wins */}
       <Badge tone="neutral" variant="outline">
         Draft
       </Badge>

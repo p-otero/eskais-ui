@@ -2,6 +2,7 @@
 
 import {
   Align,
+  parentFilter,
   permitted,
   RelationDenied,
   ResourceAction,
@@ -26,14 +27,16 @@ import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import {
   chipLabels,
-  filterSchemaOf,
   pageOfLabel,
   rangeLabel,
+  recordOwner,
   useCanRead,
+  useRecordLink,
   useRelationLink,
   useResourceSource,
   viewPageController,
 } from "@/components/ui/resource-kit"
+import { useFilterSchema } from "@/components/ui/resource-filter-schema"
 import { ResourceRowActions, type ResourceRowActionsProps } from "@/components/ui/resource-row-actions"
 import { ResourceSelectionBar, ResourceTableToolbar, type ExporterOption } from "@/components/ui/resource-table-toolbar"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
@@ -57,9 +60,11 @@ type ResourceTableProps<T, Id, F> = {
   columns?: readonly (string | ColumnDef<T>)[]
   actions?: readonly AnyAction[] | false
   selection?: SelectionMode
-  /** Opening a row (Enter, a double press): the record's page by default. */
-  onRowOpen?: (row: T) => void
+  /** Opening a row (Enter, a double press): the record's page by default; `false` for a resource with no page per record. */
+  onRowOpen?: ((row: T) => void) | false
   onRowEdit?: (row: T) => void
+  /** Each row's actions as buttons in the row, not behind a menu: for a resource with no page per record. */
+  inlineActions?: boolean
   toolbar?: boolean | ReactNode
   /** Shows "Export CSV" (`true`, the default), or a menu of `formats`: `{ formats: [FileFormat.csv, FileFormat.xlsx] }`. */
   exporter?: ExporterOption
@@ -107,6 +112,7 @@ function resolveColumns<T, Id, F>(
         ...(entry.cell === undefined ? {} : { cell: entry.cell }),
         ...(entry.hidden === undefined ? {} : { hidden: entry.hidden }),
         ...(entry.align === undefined ? {} : { align: entry.align }),
+        ...(entry.link === undefined ? {} : { link: entry.link }),
         ...(entry.sortable === true
           ? { sortField: key }
           : typeof entry.sortable === "string"
@@ -130,6 +136,7 @@ function ResourceTable<T, Id, F>({
   selection: selectionProp,
   onRowOpen,
   onRowEdit,
+  inlineActions = false,
   toolbar = true,
   exporter = true,
   pageSize,
@@ -142,9 +149,13 @@ function ResourceTable<T, Id, F>({
   const { view, snapshot } = useView(resource, viewProp, pageSize === undefined ? undefined : { size: pageSize })
   const other = resource.label(2)
   const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
-  const fixed = useMemo(() => ({ ...view.options.baseFilter, ...scopeFilter, ...filter }), [view, scopeFilter, filter])
+  const fixed = useMemo(
+    () => ({ ...parentFilter(resource), ...view.options.baseFilter, ...scopeFilter, ...filter }),
+    [resource, view, scopeFilter, filter],
+  )
   const canRead = useCanRead()
   const link = useRelationLink()
+  const record = useRecordLink(resource)
   const all = useMemo(
     () =>
       permitted(resolveColumns(resource, chosen, i18n), session, resource).filter(
@@ -155,7 +166,7 @@ function ResourceTable<T, Id, F>({
   const visible = snapshot.state.columns ?? all.filter((column) => !column.hidden).map((column) => column.key)
   const policy = refreshPolicy(resource, refresh)
   const source = useHeldSource(resource, useResourceSource(resource, fixed, visible), policy.newRows)
-  const schema = useMemo(() => filterSchemaOf(resource, labels, session), [resource, labels, session])
+  const schema = useFilterSchema(resource)
   const [controller] = useState(() => viewPageController(view, source))
   const controllerState = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
   const client = useQueryClient()
@@ -169,9 +180,12 @@ function ResourceTable<T, Id, F>({
   const now = useNow()
   const rowActions = actions === false ? [] : actions
   const openRow =
-    onRowOpen ?? (router ? (row: T) => router.navigate(resource.paths.detail(resource.idOf(row))) : undefined)
+    onRowOpen === false
+      ? undefined
+      : (onRowOpen ?? (router ? (row: T) => router.navigate(resource.paths.record(row)) : undefined))
   const editRow =
-    onRowEdit ?? (router ? (row: T) => router.navigate(resource.paths.edit(resource.idOf(row))) : undefined)
+    onRowEdit ??
+    (router ? (row: T) => router.navigate(recordOwner(resource, row).paths.edit(resource.idOf(row))) : undefined)
   const mode = selectionProp ?? view.selectionMode
   const removable = resource.check(ResourceAction.remove, undefined, session, labels.notAllowed) === true
   const selectable = mode !== SelectionMode.none && (removable || rowActions.length > 0)
@@ -181,7 +195,7 @@ function ResourceTable<T, Id, F>({
     .map((column) => ({
       id: column.key,
       header: column.label,
-      cell: (row: T) => renderCell(column, row, { labels, locale, now, link, canRead }),
+      cell: (row: T) => renderCell(column, row, { labels, locale, now, link, canRead, record }),
       ...(column.sortField === undefined ? {} : { sortField: column.sortField }),
       ...(column.align === Align.end ? { align: "end" as const } : {}),
     }))
@@ -189,7 +203,15 @@ function ResourceTable<T, Id, F>({
     tableColumns.push({
       id: "$actions",
       header: <span className="sr-only">{labels.actions}</span>,
-      cell: (row: T) => rowActionsCell({ resource, row, actions: rowActions, onOpen: openRow, onEdit: editRow }),
+      cell: (row: T) =>
+        rowActionsCell({
+          resource,
+          row,
+          actions: rowActions,
+          onOpen: openRow,
+          onEdit: editRow,
+          inline: inlineActions,
+        }),
       align: "end",
     })
 

@@ -18,8 +18,8 @@ export type SpringPage<T> = {
   page?: { size?: number; number?: number; totalElements?: number; totalPages?: number }
 }
 
-export type SpringServiceOptions<T, F, Id = unknown> = Omit<
-  RestServiceOptions<T, F, Id>,
+export type SpringServiceOptions<T, F, Id = unknown, Create = Partial<T>> = Omit<
+  RestServiceOptions<T, F, Id, Create>,
   "pageBase" | "position" | "read" | "sortStyle" | "total" | "includeParams"
 > & {
   /** A `Slice<T>` backend: no total, only whether another slice follows. */
@@ -132,7 +132,7 @@ function readSpringPage<T>(raw: unknown, slice: boolean): Page<T> {
  */
 export function springService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
   base: string,
-  options: SpringServiceOptions<T, F, Id> = {},
+  options: SpringServiceOptions<T, F, Id, Create> = {},
 ): ResourceService<T, Id, F, Create, Update> {
   const { slice = false, select, springFilter: expression, fieldPath, projection, ...rest } = options
   const pathOf = fieldPath ?? ((path: string) => path.replace(violationPrefix, ""))

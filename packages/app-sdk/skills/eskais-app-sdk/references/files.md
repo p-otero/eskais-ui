@@ -127,6 +127,9 @@ export const productImport = defineImport(products, { server })
 
 - `check`'s issues are by the row's index in the rows sent (the valid ones); `dryRun(preview, context)` joins them to the preview's lines.
 - A refused commit whose field errors name rows (`rows[2].sku`) fails those lines; a service error builder (`httpServiceError`, or the Spring presets) already reads them as field errors.
+- **The server decides creates and updates.** Return `actions: [{ index, action: ImportRowAction.update }]` from `check` and each preview row gets its `action`, a "New" or "Update" column of your own preview. In an upsert whose update rows carry only the fields they change (`WN-M6` with just `reorderPoint`), pass `localCheck: false`: the create schema then doesn't drop them in the browser, and the server's dry run words every problem.
+- A number column keeps a cell that isn't a number as its text (`"n/a"`), so the server says what's wrong with it.
+- A page instead of the dialog: `readFile`, `match`, `recordsOf`, `check`, `dryRun` and `run` are the steps `ResourceImport` takes; call them from your own screen with the same import.
 
 ## Export CSV and Excel
 
@@ -227,12 +230,12 @@ Outside a resource form, `ResourceUpload` is the same field:
 // admin/invoice-upload.tsx
 "use client"
 
+import { useText } from "@eskais/app-sdk/react"
 import { useState } from "react"
 
 import { ResourceUpload } from "@/components/ui/resource-upload"
 
 import { invoicePdf } from "./uploads"
-import { useText } from "./use-text"
 
 export function InvoiceUpload() {
   const t = useText()
@@ -291,3 +294,9 @@ export function ProductImageField({ row, label }: { row: Product; label: string 
 ```
 
 `target` is what `url(file, target)` gets: the record's id. Don't hand-roll a `fetch` with the bytes and a cache update.
+
+When the contract words its own refusals and labels, keep the upload and say them:
+
+- `issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") }` on `defineUpload` replaces the catalog's sentence for that upload; a message gets `{ file, max }` ("Image must be {max} or smaller.").
+- `ResourceUpload labels={{ browse, drop, remove }}` names the picker and the remove button ("Remove image"), and `alt={() => product.name}` gives a stored image the record's name as its text alternative.
+- A field of your own (a plain labelled file input) keeps the transport, the checks and the cache write through `useUpload(productImage, { target: row.id })`.

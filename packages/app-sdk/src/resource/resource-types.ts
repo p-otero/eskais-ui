@@ -23,7 +23,9 @@ import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 import type { ConcurrencyOptions } from "../concurrency/concurrency.ts"
 import type { Upload } from "../upload/upload.ts"
-import type { LinesTotal } from "../forms/lines.ts"
+import type { LinesLayout, LinesTotal } from "../forms/lines.ts"
+import type { ResourceFormTexts } from "./resource-form-texts.ts"
+import type { AnyValues } from "../values/values.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -58,6 +60,13 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   tones?: Partial<Record<string, ToneName>>
   /** Shown in pills, badges and filters; the stored value stays. Default `resources.<key>.values.<column>.<value>`. */
   valueLabels?: Readonly<Record<string, Text>>
+  /**
+   * The enum's labels, tones and order (`defineValues`), also for the field and the filter of the same key. Its
+   * labels come after `valueLabels` and before `resources.<key>.values.<column>.<value>`.
+   */
+  values?: AnyValues
+  /** Shown when the value, the relation or `cell`'s answer is empty: "Unassigned". Default the "not set" label. */
+  empty?: Text
   cell?: (row: T) => unknown
   /** `true` sorts by the key on the server; a string names the server's sort field. */
   sortable?: boolean | string
@@ -68,6 +77,8 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   mobile?: MobileSlot | false
   /** Without this operation on the resource, the session doesn't get the column. */
   requires?: RegisteredOperation
+  /** The value links to the row's own page (`paths.record`), followed on press, named by the value. */
+  link?: boolean
 }
 
 export type FieldDef<T> = {
@@ -86,6 +97,8 @@ export type FieldDef<T> = {
   create?: boolean | CreateMode
   /** Shown in radios, selects and the column's pills; the stored value stays. */
   valueLabels?: Readonly<Record<string, Text>>
+  /** The options, in their order; the column's of the same key by default. */
+  values?: AnyValues
   multiple?: boolean
   options?: readonly OptionDef[] | (() => Promise<readonly Option[]>)
   readOnly?: boolean | ((row: T | undefined) => boolean)
@@ -101,6 +114,8 @@ export type FieldDef<T> = {
   upload?: Upload<unknown>
   /** For `FieldKind.rows`: a running total under the lines. */
   total?: LinesTotal
+  /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
+  layout?: LinesLayout
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -112,10 +127,32 @@ export type FilterDef<F> = {
   as?: FilterKind
   resource?: () => AnyResource
   options?: readonly OptionDef[]
+  /**
+   * Fixed choices before the options or the resource's rows, for values the query reads as words: Me and Unassigned,
+   * written as `me` and `none` with a `tokenParam`. A resource filter with tokens offers all its rows as options.
+   */
+  tokens?: readonly OptionDef[]
+  /** The choice that clears it: "All statuses", "Anyone". Default the catalog's "Any". */
+  allLabel?: Text
+  /** The options, in their order; the column's or field's of the same key by default. */
+  values?: AnyValues
   default?: F[keyof F]
 }
 
 export type ResourceShortcuts = { list?: string; create?: string }
+
+/** A resource listed under a parent record: `{ parent: projects, key: "projectId" }`. */
+export type ResourceScope = {
+  /** A function when the two modules import each other. */
+  parent: AnyResource | (() => AnyResource)
+  /** The row's field that holds the parent's id, and the filter the service reads it from. */
+  key: string
+}
+
+export type ResolvedScope = { parent(): AnyResource; key: string }
+
+/** The parent record a resource from `at(id)` is bound to. */
+export type ResourceParent = { resource: AnyResource; key: string; id: unknown }
 
 /** Default the locale's `resources.<key>.one`, `other`, `create` and `gender`. */
 export type ResourceLabel =
@@ -246,6 +283,13 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   introspect?: Introspect
   /** Lists read the related records in batches. */
   relations?: Relations
+  /**
+   * Lists it under a parent record, at `/projects/7/tasks`: `at(7)` gives the resource bound to that parent, whose
+   * lists filter by `key`, whose creates send it, and whose paths start at the parent's record.
+   */
+  scope?: ResourceScope
+  /** The submit button and the sentence after a save; the catalog's `resources.<key>.submit` and `.success` by default. */
+  form?: ResourceFormTexts
 }
 
 export type DefineResourceOptions<
@@ -287,6 +331,7 @@ export type ResolvedColumn<T> = {
   label: string
   kind: ColumnKind
   tones?: Partial<Record<string, ToneName>>
+  empty?: string
   cell?: (row: T) => unknown
   sortField?: string
   hidden: boolean
@@ -299,6 +344,7 @@ export type ResolvedColumn<T> = {
   /** `name` in `customer.name`. */
   relationPath?: string
   requires?: string
+  link?: boolean
 }
 
 export type ResolvedField<T> = {
@@ -327,6 +373,7 @@ export type ResolvedField<T> = {
   requires?: string
   upload?: Upload<unknown>
   total?: LinesTotal
+  layout?: LinesLayout
 }
 
 export type ResolvedFilter = {
@@ -334,11 +381,14 @@ export type ResolvedFilter = {
   label: string
   kind: FilterKind
   options?: readonly Option[]
+  tokens?: readonly Option[]
+  allLabel?: string
   resource?: () => AnyResource
   default?: unknown
 }
 
-export type ResourceMatch = { screen: ResourceScreen; id?: string; tab?: string }
+/** `parent` is the parent record's id, as written in the path, for a resource with a `scope`. */
+export type ResourceMatch = { screen: ResourceScreen; id?: string; tab?: string; parent?: string }
 
 export type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = string> = {
   readonly key: Key
@@ -361,6 +411,10 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   readonly queryKey: readonly unknown[]
   label(count?: number): string
   readonly createLabel: string | undefined
+  /** The form's submit button for `stage`: `form.submit`, else `resources.<key>.submit.<stage>`. */
+  submitLabel(stage: FormStage): string | undefined
+  /** The sentence after saving `row`: `form.success`, else `resources.<key>.success.<stage>`, with `{title}`. */
+  successText(stage: FormStage, row: T): string | undefined
   title(row: T): string
   /** When `title` isn't given: the schema's first text property. */
   readonly titleField: string | undefined
@@ -401,9 +455,19 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
     edit(id: Id): string
     /** `/orders/12/lines`. */
     tab(id: Id, relation: string): string
+    /** The row's own page: under its parent (`/projects/7/tasks/12`) for a resource with a `scope`. */
+    record(row: T): string
   }
   match(pathname: string): ResourceMatch | undefined
   readonly relations: Relations
+  readonly scope: ResolvedScope | undefined
+  /** Set on a resource from `at(id)`. */
+  readonly parent: ResourceParent | undefined
+  /**
+   * Bound to one parent record (cached per id): lists filter by the scope's key, creates send it, the parent's column,
+   * field and filter go, and paths start at the parent's record. Throws for a resource without a `scope`.
+   */
+  at(parentId: unknown): Resource<T, Id, F, Key>
   actions(): readonly unknown[]
   readonly audit: ResourceAudit<T> | undefined
 }

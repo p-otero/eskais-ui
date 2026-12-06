@@ -23,6 +23,7 @@
   "forbidden": "{gender, select, f {No tienes permiso para ver esta {one}} other {No tienes permiso para ver este {one}}}",
   "notAllowed": "No tienes permiso",
   "forbiddenPage": "No tienes acceso a esta página",
+  "notFoundPage": "Página no encontrada",
   "newRows": "Mostrar {count} {count, plural, one {fila nueva} other {filas nuevas}}",
   "confirm": "Confirmar",
   "ok": "Aceptar",
@@ -221,7 +222,11 @@
     "keepMine": "Mantener lo mío",
     "takeTheirs": "Usar lo suyo",
     "merge": "Guardar combinado",
-    "choice": "Conservar en {field}"
+    "choice": "Conservar en {field}",
+    "changed": "{gender, select, f {Otra persona ha cambiado esta {one}.} other {Otra persona ha cambiado este {one}.}}",
+    "changedDescription": "Recarga para ver la última versión. Perderás los cambios que has hecho aquí.",
+    "reload": "Recargar",
+    "saveAnyway": "Guardar igualmente"
   },
   "reverted": "El cambio se ha deshecho.",
   "work": {
@@ -269,6 +274,8 @@
   },
   "lines": {
     "line": "Línea {line}",
+    "add": "Añadir línea",
+    "remove": "Quitar la línea {line}",
     "moveUp": "Subir la línea {line}",
     "moveDown": "Bajar la línea {line}",
     "total": "Total",
@@ -278,6 +285,23 @@
     "noLine": "no hay línea {line}",
     "first": "la línea {line} ya es la primera",
     "last": "la línea {line} ya es la última"
+  },
+  "workflow": {
+    "to": "Pasar a {state}",
+    "change": "Cambiar estado",
+    "notFrom": "{transition} requiere {from} y está en {state}.",
+    "same": "Ya está en {state}.",
+    "final": "{state} es un estado final.",
+    "noPath": "No puede pasar de {state} a {to}.",
+    "unknown": "No hay ningún estado {state}."
+  },
+  "assignee": {
+    "me": "Yo",
+    "unassigned": "Sin asignar",
+    "assignToMe": "Asignármelo",
+    "assigned": "Asignado a ti",
+    "alreadyYours": "Ya está asignado a ti.",
+    "signedOut": "Solo un usuario con sesión iniciada puede asignárselo."
   },
   "session": {
     "idleTitle": "¿Sigues ahí?",
@@ -295,6 +319,7 @@
   "settingsScreen": {
     "title": "Ajustes",
     "saved": "Ajustes guardados",
-    "reset": "Restaurar los valores predeterminados"
+    "reset": "Restaurar los valores predeterminados",
+    "changed": "Otra persona ha cambiado estos ajustes."
   }
 }

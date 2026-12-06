@@ -48,6 +48,30 @@ export const orderLine = z.object({
 export type OrderLine = z.infer<typeof orderLine>
 ```
 
+An enum's labels, tones and order are declared once with `defineValues`, never as `statusLabels`, `statusTones` and `statusOptions` maps in each screen. A column, its field and its filter, a `ValueBadge` and a workflow's states read it:
+
+```ts
+// admin/values.ts
+import { defineValues } from "@eskais/app-sdk"
+
+import { Tone } from "@/lib/tone"
+
+import { OrderStatus } from "./schemas"
+
+export const orderStatus = defineValues(OrderStatus, {
+  messages: "resources.orders.values.status",
+  tones: {
+    [OrderStatus.pending]: Tone.warning,
+    [OrderStatus.paid]: Tone.info,
+    [OrderStatus.shipped]: Tone.success,
+    [OrderStatus.cancelled]: Tone.neutral,
+  },
+})
+```
+
+- A label is `labels[value]`, then `<messages>.<value>` in the catalog, then the value. `useValues(orderStatus)` words it in the `DataLayer`'s language: `label(value)`, `tone(value)`, `options({ all, only, except })` for a select or a filter, `parse(raw)` for a URL value, and `schema` to validate one.
+- On a resource, `{ key: "status", values: orderStatus }` gives the column its labels and tones (a status pill), and the field and the filter of the same key their options. A column's `tones` and `valueLabels` still work, and still win.
+
 ## Resources
 
 `defineResource<T>()({ … })` is curried: give the row type, and the id, filter, relations and key are inferred. Columns, fields and filters you leave out come from the schema. Column keys are checked against the row and its relations (`"customer.name"`).
@@ -79,12 +103,12 @@ import {
   CustomerStatus,
   order,
   orderLine,
-  OrderStatus,
   type Country,
   type Customer,
   type Order,
   type OrderLine,
 } from "./schemas"
+import { orderStatus } from "./values"
 
 export const countries = defineResource<Country>()({
   key: "countries",
@@ -151,11 +175,7 @@ export const orders = defineResource<Order>()({
     { key: "number", sortable: true, mobile: MobileSlot.title },
     { key: "customer", mobile: MobileSlot.description },
     { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: { [OrderStatus.pending]: Tone.warning, [OrderStatus.paid]: Tone.success },
-    },
+    { key: "status", values: orderStatus },
     { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
   ],
   filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
@@ -175,6 +195,65 @@ export const orders = defineResource<Order>()({
   - `embeds(schema)` is a subdocument (`shipping.city`).
 - `detail: { tabs, sections, aside }` adds to the record page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component.
 - `refresh` reloads lists on an interval or on focus. With the default `NewRows.hold`, new rows wait behind "Show N new rows" instead of moving the table.
+
+## Assignment
+
+A record "assigned to" a user (`assigneeId`, or `null`) is one `assignee` declaration: the filter's **Me** and **Unassigned**, the form's `null`, the "Unassigned" cell and an "Assign to me" action that writes the session's user. Never write `<option value="me">` or `row.assignee?.name ?? "Unassigned"` by hand.
+
+```ts
+// admin/tickets.ts
+import { assignee, defineResource, defineValues, restService, type Option, type Resource } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { Tone } from "@/lib/tone"
+
+export const TicketStatus = { open: "open", pending: "pending", closed: "closed" } as const
+
+export const ticket = z.object({
+  id: z.number(),
+  subject: z.string(),
+  status: z.enum(TicketStatus),
+  assigneeId: z.number().nullable(),
+})
+export type Ticket = z.infer<typeof ticket>
+
+export const agents: readonly Option[] = [
+  { value: "7", label: "Ana Ruiz" },
+  { value: "9", label: "Marc Soler" },
+]
+
+const agentName = (id: number | null) => agents.find((agent) => agent.value === String(id))?.label
+
+export const ticketStatus = defineValues(TicketStatus, {
+  messages: "resources.tickets.values.status",
+  tones: { [TicketStatus.open]: Tone.info, [TicketStatus.pending]: Tone.warning, [TicketStatus.closed]: Tone.neutral },
+})
+
+export const ticketAssignee = assignee<Ticket>()({
+  resource: (): Resource<Ticket, number> => tickets,
+  key: "assigneeId",
+  parse: Number,
+})
+
+export const tickets = defineResource<Ticket>()({
+  key: "tickets",
+  schema: ticket,
+  service: restService<Ticket, number>("/api/tickets"),
+  title: (row) => row.subject,
+  columns: [
+    { key: "subject" },
+    { key: "status", values: ticketStatus },
+    ticketAssignee.column({ cell: (row) => agentName(row.assigneeId) }),
+  ],
+  filters: [{ key: "status" }, ticketAssignee.filter(agents)],
+  actions: (): readonly unknown[] => [ticketAssignee.assignToMe],
+})
+```
+
+- The filter's values are `AssigneeToken.me` and `AssigneeToken.none`. A backend that takes other tokens gets them through `ticketAssignee.param` in its `defineQueryCodec` (`tokens: { none: "unassigned" }`); one that stores ids reads the filter through `ticketAssignee.filterFor(filter, context.session)` in its route handler's service.
+- In a form or a select, `fieldOptions(agents, locale)` starts with "Unassigned" as `""`, and `value(raw)` turns `""` back into `null`.
+- `assignToMe` writes `session.user.id` (or `me(session)`), and refuses "It's already assigned to you." and, without a user, "Only a signed-in user can take it."
+- `resource` is a function so the resource's own columns and filters can use the helper.
 
 ## Services
 
@@ -319,6 +398,7 @@ Use the single blocks for a screen of your own: a master and its detail, a recor
 "use client"
 
 import { ResourceFormMode } from "@eskais/app-sdk"
+import { useText } from "@eskais/app-sdk/react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -328,7 +408,6 @@ import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceTable } from "@/components/ui/resource-table"
 
 import { countries, customers, orders } from "./resources"
-import { useText } from "./use-text"
 
 export function CustomerPanel({ id }: { id: number }) {
   const t = useText()
@@ -355,7 +434,7 @@ export function CustomerPanel({ id }: { id: number }) {
 }
 ```
 
-`useText` is the small catalog hook from `references/i18n-and-formatting.md`: every text in a sample comes from the catalog.
+`useText` is App SDK's catalog hook (`references/i18n-and-formatting.md`): every text in a sample comes from the catalog.
 
 - `ResourceForm`:
   - without `id` it creates;
@@ -524,13 +603,156 @@ export function ShipSwitch({ order }: { order: Order }) {
 }
 ```
 
-| Hook                                                      | Gives                                                                                    |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `useResourceList(resource, { view, filter, refresh })`    | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows` |
-| `useResource(resource, id, { paths })`                    | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it       |
-| `useResourceCount(resource, filter, { refetchInterval })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count       |
-| `useResourceFeed(resource, { filter, sort, size })`       | an endless list: `rows`, `hasMore`, `loadMore()`                                         |
-| `useResourceMutations(resource)`                          | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`              |
-| `useView(resource, view?, options)`                       | `{ view, snapshot }`, attached to the router                                             |
+| Hook                                                      | Gives                                                                                       |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `useResourceList(resource, { view, filter, refresh })`    | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`    |
+| `useResource(resource, id, { paths })`                    | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it          |
+| `useResourceCount(resource, filter, { refetchInterval })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count          |
+| `useResourceOptions(resource, { filter, label, value })`  | every row of a small resource as `{ value, label }` options, cached; `truncated` past `max` |
+| `useResourceFeed(resource, { filter, sort, size })`       | an endless list: `rows`, `hasMore`, `loadMore()`                                            |
+| `useResourceMutations(resource)`                          | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                 |
+| `useView(resource, view?, options)`                       | `{ view, snapshot }`, attached to the router                                                |
 
 Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.
+
+## Moving fetch + useState onto a resource
+
+An app whose first screens load data by hand still gets resources: define them in the step you're in and move each old screen as you touch it. Never add a screen on the old pattern. A typical hand-written list:
+
+```tsx
+// admin/tasks-before.tsx
+"use client"
+
+import { useEffect, useState } from "react"
+
+type Task = { id: number; title: string }
+
+export function TasksBefore({ status, page }: { status: string; page: number }) {
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    fetch(`/api/tasks?status=${status}&page=${String(page)}`)
+      .then((response) => response.json())
+      .then((body: { items: Task[] }) => setTasks(body.items))
+      .catch(() => setFailed(true))
+  }, [status, page])
+  return failed ? null : (
+    <ul>
+      {tasks.map((task) => (
+        <li key={task.id}>{task.title}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+1. **Declare the resource once**, with the schema the screen already trusts and a service for the backend's shapes. The URL, page and error parsing the `useEffect` did by hand become options:
+
+   ```ts
+   // admin/resources.ts
+   import { defineQueryCodec, defineResource, ErrorFormat, QueryPreset, restService } from "@eskais/app-sdk"
+
+   import { task, type Task } from "./schemas"
+
+   export const tasks = defineResource<Task>()({
+     key: "tasks",
+     schema: task,
+     service: restService<Task, number>("/api/tasks", {
+       errorFormat: ErrorFormat.rest,
+       query: defineQueryCodec({ preset: QueryPreset.rest }),
+     }),
+   })
+   ```
+
+2. **Mount the `DataLayer` once** in the providers (with `createDataClient()`, the session and the locale) if the app has none yet.
+3. **Replace the screen.** The whole list, with its filter in the URL, is `ResourcePage resource={tasks}` or `ResourceTable resource={tasks}`. A list of your own keeps its markup and swaps the state for the hook:
+
+   ```tsx
+   // after: admin/tasks-screen.tsx
+   const { view } = useView(tasks)
+   const list = useResourceList(tasks, { view })
+   // list.rows, list.isLoading, list.error; view.setFilter("status", status) writes the URL
+   ```
+
+4. **Move the writes** to `useResourceMutations(tasks)` or a `defineAction`, so a save refreshes every list that shows the record.
+5. **Delete what the resource now does**: the `useEffect`, the loading and error state, the query string, the error-body parsing. Keep the screen's markup and words.
+
+Do one screen at a time; the rest of the app keeps working, since a resource and a bare `fetch` don't share state. Once two screens show the same records, both should be on the resource.
+
+## Lists: options, nested resources, links and filters
+
+Don't write a loop that reads every page for a select's options. `useResourceOptions` reads all of them (at the service's `maxPageSize`, up to `max`, 1000 by default, with a development warning past it) and caches them per filter and session:
+
+```tsx
+import { defineResource, restService } from "@eskais/app-sdk"
+import { useResourceOptions } from "@eskais/app-sdk/react"
+import { z } from "zod"
+
+import { NativeSelect } from "@/components/ui/native-select"
+
+const supplier = z.object({ id: z.number(), name: z.string(), active: z.boolean() })
+type Supplier = z.infer<typeof supplier>
+
+const suppliers = defineResource<Supplier>()({
+  key: "suppliers",
+  schema: supplier,
+  service: restService<Supplier, number>("/api/suppliers"),
+})
+
+export function SupplierSelect(props: { value: string; onChange: (value: string) => void }) {
+  const { options } = useResourceOptions(suppliers, { filter: { active: true }, label: (row) => row.name })
+  return <NativeSelect options={options} value={props.value} onValueChange={(value) => props.onChange(value ?? "")} />
+}
+```
+
+`ResourceCombobox all` does the same inside a form: a `Select` of every row instead of a server search. `listAll(resource, context, { filter, max })` is the read without React.
+
+A collection under a parent (`GET /api/projects/{id}/tasks`) is one resource with a `scope`. Put the parent's id in the service's path, and give the item paths their own base:
+
+```ts
+import { defineResource, restService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const project = z.object({ id: z.number(), name: z.string() })
+const task = z.object({ id: z.number(), projectId: z.number(), title: z.string() })
+type Project = z.infer<typeof project>
+type Task = z.infer<typeof task>
+type TaskFilter = { projectId?: number; status?: string }
+type TaskInput = { projectId: number; title: string }
+
+export const projects = defineResource<Project>()({
+  key: "projects",
+  schema: project,
+  service: restService<Project, number>("/api/projects"),
+})
+
+export const tasks = defineResource<Task>()({
+  key: "tasks",
+  schema: task,
+  service: restService<Task, number, TaskFilter, TaskInput>("/api/projects/{projectId}/tasks", {
+    paths: { get: "/api/tasks", update: "/api/tasks", remove: "/api/tasks" },
+  }),
+  scope: { parent: () => projects, key: "projectId" },
+})
+
+export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
+```
+
+- `{projectId}` comes from the list's filter or the create's body, and leaves the query and the body. A function of the filter (`list: (filter) => …`) works too.
+- `tasks.at(7)` is the resource bound to project 7: it lists only that project's tasks, sends `projectId: 7` on create, drops the project column, field and filter, and its paths are `/projects/7/tasks`, `/projects/7/tasks/new` and `/projects/7/tasks/12`.
+- `NavScreen` and `navPage` serve those nested paths once `projects` is in the manifest; the scoped resource needs no nav item. Link to a task from elsewhere with `tasks.paths.record(row)`, which nests it under its own project.
+- Without a nested collection, a `hasMany` tab on the parent's page still works: its table is fixed to the parent and its form starts with the parent's id.
+
+A column with `link: true` shows its value as a link to the row's page. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>".
+
+Filters the blocks draw besides selects and ranges:
+
+| Filter                                                                                                                                     | Draws                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `{ key: "lowStock", as: FilterKind.checkbox }`                                                                                             | one checkbox; checked filters by `true`, unchecked by nothing |
+| `{ key: "status", allLabel: msg("…allStatuses") }`                                                                                         | the select's clearing choice says "All statuses"              |
+| `{ key: "assigneeId", resource: () => users, tokens: [{ value: "me", label: msg("…me") }, { value: "none", label: msg("…unassigned") }] }` | Me, Unassigned, then every user by name                       |
+
+Write tokens and checkboxes to the backend's words with the codec: `tokenParam({ me: "me", unassigned: "none" })`, `flagParam({ on: "overdue" })`.
+
+`useResourceCount` with the service's `count` shares its request with the total of a `ResourceTable` that shows the same filter. A count that isn't the table's total ("new since") goes in `read: { key: "new", count: (filter, context) => … }`, never on the service.

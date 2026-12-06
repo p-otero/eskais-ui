@@ -2,6 +2,7 @@ import { memoryService, type ResourceService } from "@eskais/app-sdk"
 
 import { country, customer, order, orderLine, product, seedCountries, seedProducts } from "./schemas"
 import { purchaseOrderService } from "./purchasing-backend"
+import { assignable } from "./team"
 import { withLiveEvents } from "./work-backend"
 
 declare global {
@@ -57,6 +58,8 @@ const createBackend = () => ({
         generate: {
           number: (_rng, index) => `PO-${String(1001 + index)}`,
           customerId: (_rng, index) => (index % 300) + 1,
+          assigneeId: (rng) => rng.pick([null, ...assignable.map((member) => member.id)]),
+          cancelReason: () => undefined,
         },
       }),
     ),

@@ -1,6 +1,9 @@
 import {
+  dataLabelsEn,
   dataLabelsEs,
   defineResource,
+  LinesLayout,
+  type ResolvedField,
   embeds,
   httpServiceError,
   memoryRouter,
@@ -18,7 +21,11 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { Form } from "@/components/ui/form"
+import { NativeSelect } from "@/components/ui/native-select"
 import { ResourceForm } from "@/components/ui/resource-form"
+import { ResourceLines } from "@/components/ui/resource-lines"
+import { ToastStack } from "@/components/ui/toast"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 const agent = createAgent()
@@ -30,6 +37,7 @@ function Layer({ children }: { children: ReactNode }) {
   return (
     <DataLayer client={client} router={memoryRouter("/purchase-orders/new")} labels={dataLabelsEs} locale="es">
       {children}
+      <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
   )
 }
@@ -122,9 +130,9 @@ describe("ResourceLines", () => {
     expect((within(lines).getByRole("textbox", { name: /^Cantidad 1\b/u }) as HTMLInputElement).value).toBe("300")
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Subir la línea 2")
     expect(within(lines).getByText("Línea 1 movida a la posición 2.")).toBeTruthy()
-    await user.click(within(lines).getByRole("button", { name: "Quitar la fila 2" }))
+    await user.click(within(lines).getByRole("button", { name: "Quitar la línea 2" }))
     expect(within(lines).getByText(/90,00\s€/u)).toBeTruthy()
-    await user.click(within(lines).getByRole("button", { name: "Añadir fila" }))
+    await user.click(within(lines).getByRole("button", { name: "Añadir línea" }))
     expect(within(lines).getByRole("textbox", { name: /^Cantidad 2\b/u })).toBeTruthy()
   })
 
@@ -188,5 +196,114 @@ describe("ResourceLines", () => {
       "Línea 1: Producto: 2, Cantidad: 300, Coste: 0.3",
       "Línea 2: Producto: 1, Cantidad: 2, Coste: 1.5",
     ])
+  })
+})
+
+function EnglishLayer({ children }: { children: ReactNode }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return (
+    <DataLayer client={client} router={memoryRouter("/orders/new")} labels={dataLabelsEn} locale="en-US">
+      {children}
+      <ToastStack labels={{ close: "Close" }} />
+    </DataLayer>
+  )
+}
+
+const orderLine = z.object({
+  productId: z.number().meta({ title: "Product" }),
+  quantity: z.number().int().min(1).meta({ title: "Quantity" }),
+  unitCost: z.number().min(0).meta({ title: "Unit cost" }),
+})
+const newOrder = z.object({ id: z.number(), lines: z.array(orderLine).meta({ title: "Lines" }) })
+
+describe("ResourceLines as one group per line", () => {
+  test("each line is a group named Line n with plain field labels; Add focuses the new line, Remove gives it back to Add", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
+    const orders = defineResource<z.infer<typeof newOrder>>()({
+      key: "grouped-orders",
+      schema: newOrder,
+      service: memoryService(newOrder, { rows: [] }),
+      relations: { lines: embeds(z.array(orderLine)) },
+      fields: [
+        { key: "lines", layout: LinesLayout.groups, total: { amount: quantityTimes("unitCost"), currency: "USD" } },
+      ],
+    })
+    render(
+      <EnglishLayer>
+        <ResourceForm
+          resource={orders}
+          defaults={{ lines: [{ productId: 1, quantity: 2, unitCost: 1.5 }] }}
+          draft={false}
+        />
+      </EnglishLayer>,
+    )
+    const lines = await screen.findByRole("group", { name: "Lines" })
+    const first = within(lines).getByRole("group", { name: "Line 1" })
+    expect(within(first).getByRole("textbox", { name: "Quantity" })).toBeTruthy()
+    expect(within(lines).getByText("$3.00")).toBeTruthy()
+    await user.click(within(lines).getByRole("button", { name: "Add line" }))
+    const second = within(lines).getByRole("group", { name: "Line 2" })
+    expect(second.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement?.closest("[data-slot=field]")?.textContent).toContain("Product")
+    await user.click(within(second).getByRole("button", { name: "Remove line 2" }))
+    expect(within(lines).queryByRole("group", { name: "Line 2" })).toBeNull()
+    expect(document.activeElement?.textContent).toBe("Add line")
+  })
+
+  test("a form's own words and a cell's own control: a native select that reads Name (SKU)", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
+    const columns: ResolvedField<Record<string, unknown>>[] = [
+      {
+        key: "productId",
+        label: "Product",
+        kind: "resource",
+        required: true,
+        multiple: false,
+        readOnly: () => false,
+        hidden: () => false,
+        colSpan: 1,
+      },
+      {
+        key: "quantity",
+        label: "Quantity",
+        kind: "number",
+        required: true,
+        multiple: false,
+        readOnly: () => false,
+        hidden: () => false,
+        colSpan: 1,
+      },
+    ]
+    const choices = [
+      { value: "1", label: "Wing nut M6 (WN-M6)" },
+      { value: "2", label: "Washer M6 (WS-M6)" },
+    ]
+    render(
+      <EnglishLayer>
+        <Form
+          schema={z.object({ lines: z.array(z.object({ productId: z.string(), quantity: z.number() })) })}
+          defaultValues={{ lines: [] }}
+          onSubmit={() => {}}
+          label="New purchase order"
+        >
+          <ResourceLines
+            name="lines"
+            label="Lines"
+            fields={columns}
+            layout={LinesLayout.groups}
+            labels={{ add: "Add another line" }}
+            control={(column) =>
+              column.key === "productId" ? <NativeSelect options={choices} placeholder="Choose" /> : undefined
+            }
+          />
+        </Form>
+      </EnglishLayer>,
+    )
+    await user.click(screen.getByRole("button", { name: "Add another line" }))
+    const firstLine = screen.getByRole("group", { name: "Line 1" })
+    const productSelect = within(firstLine).getByRole("combobox", { name: "Product" })
+    expect(productSelect.tagName).toBe("SELECT")
+    expect(document.activeElement).toBe(productSelect)
+    expect(within(firstLine).getByRole("option", { name: "Wing nut M6 (WN-M6)" })).toBeTruthy()
   })
 })

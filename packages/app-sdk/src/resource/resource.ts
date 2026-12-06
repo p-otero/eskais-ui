@@ -19,12 +19,14 @@ import type {
   RefreshPolicy,
   ResolvedRefresh,
   ResourceInputs,
+  ResourceMatch,
   ResourceOptions,
   ResourceScreens,
   RoutedScreen,
   ScreenComponent,
 } from "./resource-types.ts"
 import { resourceTexts } from "./resource-texts.ts"
+import { boundResource, registerScoped, resolveScope } from "./scope.ts"
 import { resourceWords } from "./resource-words.ts"
 import { zodIntrospect, type SchemaProperty } from "./schema.ts"
 import type { Session } from "../session/session.ts"
@@ -140,7 +142,7 @@ function createResource<T, Id, F, Key extends string>(
   const auditKeys = new Set<string>(Object.values(options.audit ?? {}).filter(isString))
   const relations: Relations = options.relations ?? {}
 
-  const words = resourceWords({ options, properties, relations, auditKeys, numericIds })
+  const words = resourceWords({ options, properties, relations, auditKeys, numericIds, title })
 
   // Workaround: a filter that crossed a boundary (URL, agent, table) is a record the service validates as its `F`.
   const filterOf = (value: unknown) => assumeType<F & { q?: string | undefined }>(isRecord(value) ? value : {})
@@ -230,6 +232,49 @@ function createResource<T, Id, F, Key extends string>(
       )
     }
 
+  const scope = resolveScope(options.scope)
+  const bound = new WeakMap<object, Map<string, Resource<T, Id, F, Key>>>()
+  function at(this: Resource<T, Id, F, Key>, parentId: unknown): Resource<T, Id, F, Key> {
+    if (!scope)
+      throw new Error(
+        `The resource "${options.key}" has no scope: defineResource({ scope: { parent, key } }) lists it under a parent.`,
+      )
+    const byParent = bound.get(this) ?? new Map<string, Resource<T, Id, F, Key>>()
+    bound.set(this, byParent)
+    const parentKey = String(parentId)
+    const known = byParent.get(parentKey)
+    if (known) return known
+    const made = boundResource(this, scope, routes, parentId)
+    byParent.set(parentKey, made)
+    return made
+  }
+
+  function matchUnder(parts: readonly string[]): ResourceMatch | undefined {
+    const baseParts = routes.base.split("/").filter(Boolean)
+    if (baseParts.some((part, index) => parts[index] !== part)) return undefined
+    const [first, second, ...extra] = parts.slice(baseParts.length)
+    if (extra.length > 0) return undefined
+    if (first === undefined) return { screen: ResourceScreen.list }
+    if (first === routes.create && second === undefined) return { screen: ResourceScreen.create }
+    if (second === undefined) return { screen: ResourceScreen.detail, id: decodeURIComponent(first) }
+    if (second === routes.edit) return { screen: ResourceScreen.edit, id: decodeURIComponent(first) }
+    const tab = decodeURIComponent(second)
+    if (relations[tab]?.kind === RelationKind.hasMany || detailTabs.has(tab))
+      return { screen: ResourceScreen.detail, id: decodeURIComponent(first), tab }
+    return undefined
+  }
+
+  function match(pathname: string): ResourceMatch | undefined {
+    const parts = segment(pathname).split("/").filter(Boolean)
+    if (!scope) return matchUnder(parts)
+    const parentParts = scope.parent().routes.base.split("/").filter(Boolean)
+    if (parentParts.some((part, index) => parts[index] !== part)) return undefined
+    const parentId = parts[parentParts.length]
+    if (parentId === undefined) return undefined
+    const found = matchUnder(parts.slice(parentParts.length + 1))
+    return found ? { ...found, parent: decodeURIComponent(parentId) } : undefined
+  }
+
   const localized = new WeakMap<object, WeakMap<Locale, Resource<T, Id, F, Key>>>()
   const origins = new WeakMap<object, Resource<T, Id, F, Key>>()
   function inLocale(this: Resource<T, Id, F, Key>, locale: Locale | undefined): Resource<T, Id, F, Key> {
@@ -275,6 +320,8 @@ function createResource<T, Id, F, Key extends string>(
     queryKey,
     label: base.label,
     createLabel: base.createLabel,
+    submitLabel: base.submitLabel,
+    successText: base.successText,
     title,
     titleField: firstText?.key,
     // Workaround: the title field is one of `T`'s text properties, so a text in it is part of a `T`.
@@ -306,27 +353,19 @@ function createResource<T, Id, F, Key extends string>(
       detail: (id) => `/${routes.base}/${encodeURIComponent(idKey(id))}`,
       edit: (id) => `/${routes.base}/${encodeURIComponent(idKey(id))}/${routes.edit}`,
       tab: (id, relation) => `/${routes.base}/${encodeURIComponent(idKey(id))}/${encodeURIComponent(relation)}`,
+      record: (row) =>
+        scope ? resource.at(valueAt(row, scope.key)).paths.detail(idOf(row)) : resource.paths.detail(idOf(row)),
     },
     relations,
-    match(pathname) {
-      const parts = segment(pathname).split("/").filter(Boolean)
-      const baseParts = routes.base.split("/").filter(Boolean)
-      if (baseParts.some((part, index) => parts[index] !== part)) return undefined
-      const [first, second, ...extra] = parts.slice(baseParts.length)
-      if (extra.length > 0) return undefined
-      if (first === undefined) return { screen: ResourceScreen.list }
-      if (first === routes.create && second === undefined) return { screen: ResourceScreen.create }
-      if (second === undefined) return { screen: ResourceScreen.detail, id: decodeURIComponent(first) }
-      if (second === routes.edit) return { screen: ResourceScreen.edit, id: decodeURIComponent(first) }
-      const tab = decodeURIComponent(second)
-      if (relations[tab]?.kind === RelationKind.hasMany || detailTabs.has(tab))
-        return { screen: ResourceScreen.detail, id: decodeURIComponent(first), tab }
-      return undefined
-    },
+    scope,
+    parent: undefined,
+    at,
+    match,
     actions: base.actions,
     audit: options.audit,
   }
   if (Object.keys(relations).length > 0) defined.add(resource)
   registerResource(resource)
+  registerScoped(resource)
   return resource
 }

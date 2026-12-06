@@ -33,6 +33,12 @@
         "actions": {
           "block": "Block",
           "issueInvoice": "Issue invoice"
+        },
+        "submit": {
+          "create": "Create customer"
+        },
+        "success": {
+          "create": "Customer {title} created"
         }
       },
       "products": {
@@ -46,6 +52,12 @@
         },
         "actions": {
           "simulateEdit": "Simulate a concurrent edit"
+        },
+        "submit": {
+          "edit": "Save product"
+        },
+        "success": {
+          "edit": "{title} saved at {price, number} €"
         }
       },
       "order-lines": {
@@ -73,8 +85,12 @@
           "total": "Total",
           "status": "Status",
           "placedAt": "Placed",
+          "assigneeId": "Assignee",
           "invoice": "Invoice (PDF)",
-          "lines": "Lines"
+          "lines": "Lines",
+          "amount": "Refund amount",
+          "reason": "Reason",
+          "cancelReason": "Cancellation reason"
         },
         "values": {
           "status": {
@@ -86,9 +102,18 @@
         },
         "actions": {
           "approve": "Approve",
+          "ship": "Mark as shipped",
           "cancel": "Cancel order",
-          "markPaid": "Mark as paid",
-          "export": "Export"
+          "export": "Export",
+          "refund": "Refund"
+        },
+        "errors": {
+          "amount": {
+            "exceeds_refundable": "{field} can be at most {max, number} €."
+          },
+          "reason": {
+            "min_length": "Give a reason of at least {min} characters."
+          }
         }
       },
       "purchase-orders": {
@@ -128,20 +153,19 @@
       "invoiceIssued": "Invoice issued"
     },
     "orders": {
-      "onlyPending": "Only pending orders can be cancelled.",
       "cancelTitle": "Cancel the order?",
       "cancelDescription": "Cancels the order",
       "cancelled": "{count, plural, one {Order cancelled} other {# orders cancelled}}",
       "approveTitle": "Approve the order?",
       "approveDescription": "Marks the order as paid, ready to ship.",
-      "onlyPendingApproval": "Only pending orders can be approved.",
       "approved": "{count, plural, one {Order approved} other {# orders approved}}",
-      "onlyPendingPayment": "Only pending orders can be marked as paid.",
-      "markedPaid": "{count, plural, one {Order marked as paid} other {# orders marked as paid}}",
+      "shipped": "{count, plural, one {Order shipped} other {# orders shipped}}",
       "exportJob": "Export orders",
       "exportStarted": "Export started. Follow it in Background jobs.",
       "remind": "Send invoice reminder",
-      "onlyPendingReminder": "Only pending orders have an invoice to remind."
+      "onlyPendingReminder": "Only pending orders have an invoice to remind.",
+      "refunded": "Refunded {amount, number} €. {left, number} € left to refund.",
+      "refundUnpaid": "Only paid orders can be refunded."
     },
     "nav": {
       "operations": "Operations",
@@ -157,7 +181,9 @@
     },
     "products": {
       "simulateEditDescription": "Changes the product on the server behind this tab’s back, as a colleague would.",
-      "simulatedEdit": "Changed on the server. Save an edit here to see the conflict."
+      "simulatedEdit": "Changed on the server. Save an edit here to see the conflict.",
+      "imageType": "The image must be PNG, JPEG or WebP.",
+      "imageSize": "The image must be {max} or smaller."
     },
     "flows": {
       "newCustomer": {
@@ -192,6 +218,13 @@
             "default": "Comfortable",
             "compact": "Compact"
           }
+        }
+      },
+      "store": {
+        "title": "Store hours",
+        "fields": {
+          "opening": "Opens at",
+          "closing": "Closes at"
         }
       }
     },
@@ -254,7 +287,9 @@
       "sending": "Sending the reminder…",
       "delivered": "Reminder delivered",
       "shipWithin": "Ship within {span}",
-      "shippingOverdue": "Shipping overdue by {span}"
+      "shippingOverdue": "Shipping overdue by {span}",
+      "allLines": "All lines",
+      "assignee": "Assignee"
     },
     "newCustomer": {
       "title": "New customer",

@@ -27,8 +27,6 @@ export function servicePreferences(
         throw error
       }
     },
-    async set(key, value) {
-      await service.update(key, isRecord(value) ? value : { value }, context())
-    },
+    set: (key, value) => service.update(key, isRecord(value) ? value : { value }, context()),
   }
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { JobState, type Upload, type UploadItem } from "@eskais/app-sdk"
+import { JobState, type Upload, type UploadedFile, type UploadItem } from "@eskais/app-sdk"
 import { useDataLayer, useUpload } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { RotateCcwIcon, UploadIcon, XIcon } from "lucide-react"
@@ -30,7 +30,20 @@ type ResourceUploadProps<Ref> = {
   image?: boolean
   /** Given to the transport with each file: the id of the record it belongs to (`PUT /api/products/7/image`). */
   target?: unknown
+  /** This field's own words over the catalog's: "Choose an image", "Remove image". */
+  labels?: Partial<ResourceUploadLabels>
+  /** A stored file's text alternative, like the record's name; the file's name by default. */
+  alt?: (file: UploadedFile) => string
   className?: string
+}
+
+type ResourceUploadLabels = {
+  /** Beside the picker, in the drop zone. */
+  drop: string
+  /** The picker's button. */
+  browse: string
+  /** A stored file's remove button. */
+  remove: (name: string) => string
 }
 
 function storedOf<Ref>(value: unknown, multiple: boolean): Ref[] {
@@ -54,6 +67,8 @@ function ResourceUpload<Ref>({
   multiple: multipleProp,
   image = false,
   target,
+  labels: ownLabels,
+  alt,
   className,
 }: ResourceUploadProps<Ref>) {
   const multiple = multipleProp ?? upload.multiple
@@ -138,7 +153,7 @@ function ResourceUpload<Ref>({
                   name: entry.file.name,
                   kind: image || entry.file.type?.startsWith("image/") === true ? "image" : "file",
                   src: entry.file.url ?? "",
-                  alt: entry.file.name,
+                  alt: alt?.(entry.file) ?? entry.file.name,
                   ...(entry.file.url === undefined ? {} : { href: entry.file.url }),
                   ...(entry.file.size === undefined ? {} : { size: entry.file.size }),
                   ...(entry.file.type === undefined ? {} : { mimeType: entry.file.type }),
@@ -148,7 +163,7 @@ function ResourceUpload<Ref>({
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={text.remove(entry.file.name)}
+                  aria-label={(ownLabels?.remove ?? text.remove)(entry.file.name)}
                   onClick={() => handle.remove(entry.id)}
                 >
                   <XIcon />
@@ -240,8 +255,8 @@ function ResourceUpload<Ref>({
       >
         <FileInputDropzone data-invalid={state.rejected.length > 0 ? "" : undefined}>
           <UploadIcon aria-hidden className="size-5" />
-          <span className="text-body font-medium text-foreground">{labels.dropFile}</span>
-          <FileInputTrigger>{labels.browseFiles}</FileInputTrigger>
+          <span className="text-body font-medium text-foreground">{ownLabels?.drop ?? labels.dropFile}</span>
+          <FileInputTrigger>{ownLabels?.browse ?? labels.browseFiles}</FileInputTrigger>
         </FileInputDropzone>
       </FileInput>
       <output
@@ -257,4 +272,4 @@ function ResourceUpload<Ref>({
 }
 
 export { ResourceUpload }
-export type { ResourceUploadProps }
+export type { ResourceUploadLabels, ResourceUploadProps }

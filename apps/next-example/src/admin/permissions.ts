@@ -14,7 +14,7 @@ export function isRole(value: unknown): value is Role {
   return roles.some((role) => role === value)
 }
 
-export type User = { name: string; role: Role }
+export type User = { id: number; name: string; role: Role }
 
 export type Claims = { role: Role }
 
@@ -35,6 +35,7 @@ export const permissions = definePermissions({
     [ResourceAction.restore]: Op.write,
     [ResourceAction.import]: Op.write,
     "settings.read": Op.configure,
+    "settings.update": Op.configure,
   },
   roles: (claims: Claims) => claims.role,
   rules: {

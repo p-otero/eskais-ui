@@ -23,7 +23,12 @@ export function AppSdkActions() {
         </li>
         <li>
           <Code>input</Code> takes a schema and asks for it in a dialog; <Code>confirm</Code> asks first, and a
-          destructive one carries <Code>data-agent-confirm</Code>.
+          destructive one carries <Code>data-agent-confirm</Code>. A <Code>msg()</Code> in the confirmation gets{" "}
+          <Code>{"{ count }"}</Code>, the rows it runs on: &quot;Close 3 tickets?&quot;.
+        </li>
+        <li>
+          <Code>can(row, session)</Code> gets the signed-in person, so &quot;only its owner can cancel it&quot; is one
+          line of the action, refused with the reason.
         </li>
         <li>
           <Code>undo</Code> adds Undo to the toast, <Code>invalidates</Code> refreshes other resources and{" "}
@@ -39,6 +44,11 @@ export function AppSdkActions() {
         failed rows stay selected and only they run again.
       </P>
       <Pre code={bulkAction} />
+      <P>
+        A backend that changes the whole selection in one call, answering a count, takes a <Code>defineAction</Code>{" "}
+        with the bulk scope instead: <Code>run</Code> posts the selected ids once and <Code>success</Code> words the
+        count it answered.
+      </P>
       <Gallery id="bulk-actions-examples" title="Bulk action examples" examples={bulkExamples} />
 
       <H2 id="action-button">An action as a button</H2>

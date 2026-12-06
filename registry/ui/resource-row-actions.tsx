@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { MoreHorizontalIcon } from "lucide-react"
 import { useState } from "react"
 
+import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   DropdownMenu,
@@ -27,6 +28,8 @@ type ResourceRowActionsProps<T, Id, F> = {
   actions?: readonly AnyAction[]
   onOpen?: (row: T) => void
   onEdit?: (row: T) => void
+  /** Buttons in the row, in a group named "Actions for <title>", instead of a menu. */
+  inline?: boolean
 }
 
 const singleStep = (keys: string | undefined) => (keys === undefined || /\s/u.test(keys.trim()) ? undefined : keys)
@@ -37,7 +40,7 @@ const removeValue = "$remove"
 
 /**
  * A row's menu, named "Actions for <title>": open, edit, the actions for a row, and delete behind a destructive
- * confirmation. What the row can't do is left out or disabled with why.
+ * confirmation. What the row can't do is left out or disabled with why. `inline` shows them as buttons in the row.
  */
 function ResourceRowActions<T, Id, F>({
   resource: resourceProp,
@@ -45,6 +48,7 @@ function ResourceRowActions<T, Id, F>({
   actions = noActions,
   onOpen,
   onEdit,
+  inline = false,
 }: ResourceRowActionsProps<T, Id, F>) {
   const { labels, session, i18n, errors, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
@@ -70,6 +74,45 @@ function ResourceRowActions<T, Id, F>({
       else setRunning(action ?? null)
     }
   }
+  const confirmRemove = (
+    <ConfirmDialog
+      tone="destructive"
+      agentConfirm={labels.removeAgentConfirm(title)}
+      title={labels.confirmRemove(title)}
+      description={labels.confirmRemoveDescription}
+      confirmLabel={labels.remove}
+      labels={{ cancel: labels.cancel }}
+      open={removing}
+      onOpenChange={setRemoving}
+      onConfirm={async () => {
+        await mutations.remove({ kind: TargetKind.ids, ids: [id] })
+        toast.success(labels.removed(1, resource.label(1)))
+      }}
+    />
+  )
+  if (inline)
+    return (
+      <fieldset
+        aria-label={labels.rowActions(title)}
+        data-slot="resource-row-buttons"
+        className="m-0 flex min-w-0 flex-wrap items-center justify-end gap-inline border-0 p-0"
+      >
+        {onEdit && canUpdate === undefined ? (
+          <Button variant="outline" size="sm" onClick={() => onEdit(row)}>
+            {labels.edit}
+          </Button>
+        ) : null}
+        {rowActions.map((action) => (
+          <ResourceActionButton key={action.id} action={action} target={target} />
+        ))}
+        {canRemove === undefined ? (
+          <Button variant="outline" size="sm" onClick={() => setRemoving(true)}>
+            {labels.remove}
+          </Button>
+        ) : null}
+        {confirmRemove}
+      </fieldset>
+    )
   return (
     <>
       <DropdownMenu onAction={(value) => select(String(value))}>
@@ -114,20 +157,7 @@ function ResourceRowActions<T, Id, F>({
           onDone={() => setRunning(null)}
         />
       ) : null}
-      <ConfirmDialog
-        tone="destructive"
-        agentConfirm={labels.removeAgentConfirm(title)}
-        title={labels.confirmRemove(title)}
-        description={labels.confirmRemoveDescription}
-        confirmLabel={labels.remove}
-        labels={{ cancel: labels.cancel }}
-        open={removing}
-        onOpenChange={setRemoving}
-        onConfirm={async () => {
-          await mutations.remove({ kind: TargetKind.ids, ids: [id] })
-          toast.success(labels.removed(1, resource.label(1)))
-        }}
-      />
+      {confirmRemove}
     </>
   )
 }

@@ -3,8 +3,8 @@ import {
   ActionTargetKind,
   Align,
   ColumnKind,
+  ConflictMode,
   defineAction,
-  defineBulkAction,
   defineCapability,
   defineResource,
   ErrorFormat,
@@ -14,6 +14,7 @@ import {
   ResourceAction,
   belongsTo,
   embeds,
+  LinesLayout,
   hasMany,
   HttpMethod,
   msg,
@@ -24,18 +25,22 @@ import {
   httpServiceError,
   ServiceFailure,
   defineUpload,
+  UploadIssueCode,
+  defineWorkflow,
+  assignee,
   UploadTransportKind,
   type ActionTarget,
   type Resource,
 } from "@eskais/app-sdk"
-import { BoxIcon, ClipboardListIcon, GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+import { BoxIcon, ClipboardListIcon, PackageIcon, UsersIcon } from "lucide-react"
 import { z } from "zod"
 
-import { ResourceActionButton } from "@/components/ui/resource-actions"
-
+import { ActionForm } from "@/components/ui/resource-action-form"
 import { Tone } from "@/lib/tone"
 
+import { countries } from "./countries"
 import { guardedEditScreen } from "./guarded-edit"
+import { callJson } from "./http"
 import { exportOrders } from "./jobs"
 import { NewCustomerScreen } from "./new-customer"
 import { OrderAside } from "./order-aside"
@@ -43,9 +48,10 @@ import { ProductImage } from "./product-image"
 import { Op } from "./permissions"
 import { RecentOrders } from "./recent-orders"
 import { customerService, productService } from "./services"
+import { memberName, teamOptions } from "./team"
+import { orderStatus } from "./values"
 
 import {
-  country,
   customer,
   CustomerStatus,
   order,
@@ -58,7 +64,6 @@ import {
   purchaseOrderInput,
   purchaseOrderLine,
   PurchaseOrderStatus,
-  type Country,
   type Customer,
   type Order,
   type OrderLine,
@@ -68,19 +73,10 @@ import {
 } from "./schemas"
 import { invoicePdf } from "./uploads"
 
+export { countries }
+
 // Spec: the definitions load on the server (pages, metadata, route handlers) and in the browser. Their services call
 // the route handlers in `app/api`; on the server, `navPage` and `resourceHandler` use the backend in `backend.ts`.
-export const countries = defineResource<Country>()({
-  key: "countries",
-  icon: GlobeIcon,
-  schema: country,
-  service: restService<Country, number>("/api/countries", { batch: true }),
-  title: (row) => row.name,
-  description: (row) => row.code,
-  can: (action) => action === ResourceAction.list || action === ResourceAction.get,
-  staleTime: 60 * 60_000,
-})
-
 export const customers = defineResource<Customer>()({
   key: "customers",
   icon: UsersIcon,
@@ -93,7 +89,7 @@ export const customers = defineResource<Customer>()({
     orders: hasMany("orders", { foreignKey: "customerId" }),
   },
   columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title },
+    { key: "name", sortable: true, mobile: MobileSlot.title, link: true },
     { key: "email", mobile: MobileSlot.description },
     { key: "country.name", mobile: MobileSlot.meta },
     {
@@ -130,7 +126,7 @@ export const products = defineResource<Product>()({
   fields: [{ key: "name" }, { key: "price" }],
   detail: { aside: (row) => <ProductImage product={row} upload={productImage} /> },
   audit: { updatedAt: "updatedAt" },
-  concurrency: { version: (row) => row.updatedAt },
+  concurrency: { version: (row) => row.updatedAt, mode: ConflictMode.alert, saveAnyway: true },
   actions: (): readonly unknown[] => (process.env.NODE_ENV === "production" ? [] : [simulateConcurrentEdit]),
 })
 
@@ -141,6 +137,14 @@ export const orderLines = defineResource<OrderLine>()({
   title: (row) => `#${String(row.id)}`,
   relations: { product: belongsTo(() => products, { key: "productId" }) },
   columns: [{ key: "product" }, { key: "product.price" }, { key: "quantity", align: Align.end }],
+  scope: { parent: (): Resource<Order, number> => orders, key: "orderId" },
+})
+
+export const orderAssignee = assignee<Order>()({
+  resource: (): Resource<Order, number> => orders,
+  key: "assigneeId",
+  parse: Number,
+  requires: Op.write,
 })
 
 export const orders = defineResource<Order>()({
@@ -155,23 +159,15 @@ export const orders = defineResource<Order>()({
     lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
   },
   columns: [
-    { key: "number", sortable: true, mobile: MobileSlot.title },
+    { key: "number", sortable: true, mobile: MobileSlot.title, link: true },
     { key: "customer", mobile: MobileSlot.description },
     { key: "customer.country.name" },
     { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: {
-        [OrderStatus.pending]: Tone.warning,
-        [OrderStatus.paid]: Tone.info,
-        [OrderStatus.shipped]: Tone.success,
-        [OrderStatus.cancelled]: Tone.neutral,
-      },
-    },
+    { key: "status", values: orderStatus },
+    orderAssignee.column({ cell: (row) => memberName(row.assigneeId) }),
     { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
   ],
-  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
+  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }, orderAssignee.filter(teamOptions)],
   fields: [
     { key: "number" },
     { key: "customer" },
@@ -182,17 +178,58 @@ export const orders = defineResource<Order>()({
     { key: "lines" },
   ],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
-  actions: (): readonly unknown[] => [markOrderPaid, approveOrder, cancelOrder, exportSelectedOrders],
+  actions: (): readonly unknown[] => [...orderWorkflow.all(), orderAssignee.assignToMe, exportSelectedOrders],
   detail: {
     aside: (row) => (
       <>
-        <OrderAside order={row} />
-        <ResourceActionButton action={markOrderPaid} target={{ kind: ActionTargetKind.row, row }} />
+        <OrderAside
+          order={row}
+          linesPath={orderLines.at(row.id).paths.list()}
+          workflow={orderWorkflow}
+          assignee={orderAssignee}
+        />
+        <ActionForm action={refundOrder} target={{ kind: ActionTargetKind.row, row }} defaults={{ reason: "" }} />
       </>
     ),
   },
   routes: { edit: guardedEditScreen((): Resource<Order, number> => orders) },
   refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
+})
+
+const cancelReason = z.object({ reason: z.string().trim().min(3).max(200) })
+
+// Spec: an order moves pending → paid → shipped, and is cancelled, with a reason, before it ships. Approving needs
+// `Op.approve`, and the permissions refuse it over the approval limit.
+export const orderWorkflow = defineWorkflow({
+  resource: orders,
+  field: "status",
+  states: orderStatus,
+  final: [OrderStatus.shipped, OrderStatus.cancelled],
+  transitions: {
+    approve: {
+      from: [OrderStatus.pending],
+      to: OrderStatus.paid,
+      requires: Op.approve,
+      scope: [ActionScope.row, ActionScope.bulk],
+      confirm: { title: msg("orders.approveTitle"), description: msg("orders.approveDescription") },
+      success: msg("orders.approved"),
+    },
+    ship: { from: [OrderStatus.paid], to: OrderStatus.shipped, requires: Op.write, success: msg("orders.shipped") },
+    cancel: {
+      from: [OrderStatus.pending, OrderStatus.paid],
+      to: OrderStatus.cancelled,
+      requires: Op.write,
+      input: cancelReason,
+      confirm: {
+        tone: Tone.destructive,
+        title: msg("orders.cancelTitle"),
+        description: msg("orders.cancelDescription"),
+      },
+      run: (row, input, context) =>
+        orders.service.update(row.id, { status: OrderStatus.cancelled, cancelReason: input.reason }, context),
+      success: msg("orders.cancelled"),
+    },
+  },
 })
 
 // Spec: the image is the raw file `PUT` to the product's own URL, and the answer is the updated product, so the
@@ -202,6 +239,7 @@ export const productImage = defineUpload<Product>({
   maxSize: productImageMaxSize,
   maxFiles: 1,
   resource: () => products,
+  issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") },
   describe: (row) => ({ name: row.name, ...(row.imageUrl ? { url: row.imageUrl } : {}) }),
   transport: {
     kind: UploadTransportKind.raw,
@@ -245,6 +283,7 @@ export const purchaseOrders = defineResource<PurchaseOrder>()({
     { key: "expectedDate" },
     {
       key: "lines",
+      layout: LinesLayout.groups,
       fields: [{ key: "productId", resource: () => products }],
       total: { amount: quantityTimes("unitCost"), currency: "EUR" },
     },
@@ -288,57 +327,6 @@ export const blockCustomer = defineAction<Customer>({
   success: msg("customers.blocked"),
 })
 
-export const approveOrder = defineAction<Order>({
-  id: "orders.approve",
-  resource: orders,
-  scope: [ActionScope.row, ActionScope.bulk],
-  requires: Op.approve,
-  confirm: { title: msg("orders.approveTitle"), description: msg("orders.approveDescription") },
-  can: (row) =>
-    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPendingApproval") } : true,
-  run: async (target) => {
-    const rows =
-      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
-    await Promise.all(
-      rows.map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, { signal: signal() })),
-    )
-  },
-  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
-  success: msg("orders.approved"),
-})
-
-export const cancelOrder = defineBulkAction<Order>({
-  id: "orders.cancel",
-  resource: orders,
-  idempotency: Idempotency.idempotent,
-  confirm: {
-    tone: Tone.destructive,
-    title: msg("orders.cancelTitle"),
-    description: msg("orders.cancelDescription"),
-  },
-  can: (row) =>
-    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true,
-  each: (row, _input, context) => orders.service.update(row.id, { status: OrderStatus.cancelled }, context),
-  optimistic: (row) => ({ ...row, status: OrderStatus.cancelled }),
-  success: msg("orders.cancelled"),
-})
-
-export const markOrderPaid = defineAction<Order>({
-  id: "orders.markPaid",
-  resource: orders,
-  requires: Op.write,
-  scope: [ActionScope.row, ActionScope.bulk],
-  can: (row) =>
-    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPendingPayment") } : true,
-  run: async (target, _input, context) => {
-    const rows =
-      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
-    await Promise.all(rows.map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, context)))
-  },
-  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
-  success: msg("orders.markedPaid"),
-})
-
 const unversionedProducts = restService<Product, number>("/api/products", { errorFormat: ErrorFormat.spring })
 
 export const simulateConcurrentEdit = defineAction<Product>({
@@ -348,12 +336,33 @@ export const simulateConcurrentEdit = defineAction<Product>({
   description: msg("products.simulateEditDescription"),
   label: msg("resources.products.actions.simulateEdit"),
   // Spec: a dev helper. It changes the product on the server without this tab's cache knowing, so the next save here
-  // sends an old `updatedAt` and opens the conflict dialog, as a colleague's save in another tab would.
+  // sends an old `updatedAt` and shows the "changed by someone else" alert, as a colleague's save in another tab would.
   run: async (target, _input, context) => {
     if (target.kind !== ActionTargetKind.row) return
     await unversionedProducts.update(target.row.id, { price: target.row.price + 1 }, context)
   },
   success: msg("products.simulatedEdit"),
+})
+
+const refundInput = z.object({ amount: z.number().positive(), reason: z.string() })
+const refundAnswer = z.object({ amount: z.number(), left: z.number() })
+
+// Spec: the server checks the reason's length and the amount left to refund; its 422 names each field with a code and
+// the values to word it with (`resources.orders.errors.amount.exceeds_refundable`, `{max}`).
+export const refundOrder = defineAction<Order, z.infer<typeof refundInput>, z.infer<typeof refundAnswer>>({
+  id: "orders.refund",
+  resource: orders,
+  requires: Op.write,
+  input: refundInput,
+  can: (row) => (row?.status === OrderStatus.pending ? { allowed: false, reason: msg("orders.refundUnpaid") } : true),
+  run: (target, input, context) =>
+    callJson(refundAnswer, `/api/order-refunds/${String(orderIds(target)[0])}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      signal: context.signal,
+    }),
+  success: (result) => msg("orders.refunded", { amount: result.amount, left: result.left }),
 })
 
 function orderIds(target: ActionTarget<Order>) {

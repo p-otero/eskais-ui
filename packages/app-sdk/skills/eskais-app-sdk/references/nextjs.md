@@ -283,12 +283,12 @@ export default async function DashboardPage({
 // admin/dashboard-screen.tsx
 "use client"
 
+import { useText } from "@eskais/app-sdk/react"
 import { NavGuard } from "@/components/ui/nav-screen"
 
 import { nav } from "./nav"
 import { PendingOrders } from "./pending-orders"
 import { PeriodSwitch } from "./dashboard-filter"
-import { useText } from "./use-text"
 
 export function DashboardScreen({ period }: { period: string }) {
   const t = useText()

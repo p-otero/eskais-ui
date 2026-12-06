@@ -29,7 +29,7 @@ import { PageLayout } from "@/components/ui/page-layout"
 import type { AnyAction } from "@/components/ui/resource-actions"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
-import { isScreen, reasonOf, useText } from "@/components/ui/resource-kit"
+import { isScreen, reasonOf, useResolveText } from "@/components/ui/resource-kit"
 import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
@@ -39,8 +39,10 @@ type ResourcePageProps<T, Id, F> = {
   view?: View<T, F, Id> | ViewOptions<F>
   /** Where create and edit happen: a dialog (default), a drawer, a page of their own, or `false` for none. */
   form?: ResourceFormMode | false
-  /** Opening a row shows the record's page (default) or `false` edits it. */
+  /** Opening a row shows the record's page (default) or `false` edits it; with `form={false}` too, rows don't open. */
   detail?: ResourceDetailMode | false
+  /** Each row's actions as buttons in the row, not behind a menu: for a resource with no page per record. */
+  inlineActions?: boolean
   baseFilter?: Partial<F>
   scopes?: ViewOptions<F>["scopes"]
   rowActions?: readonly AnyAction[]
@@ -89,7 +91,7 @@ function ScopeTab<T, Id, F>({
   scope: NonNullable<ViewOptions<F>["scopes"]>[number]
 }) {
   const { locale } = useDataLayer()
-  const text = useText()
+  const text = useResolveText()
   const count = useResourceCount(resource, { ...view.options.baseFilter, ...scope.filter }, {}).count
   return (
     <TabsTab value={scope.id}>
@@ -114,6 +116,7 @@ function ResourcePage<T, Id, F>({
   scopes,
   rowActions: rowActionsProp,
   bulkActions: bulkActionsProp,
+  inlineActions = false,
   headerActions,
   importer,
   exporter = true,
@@ -207,7 +210,7 @@ function ResourcePage<T, Id, F>({
       : pageForms
         ? (row: T) => router?.navigate(resource.paths.edit(resource.idOf(row)))
         : (row: T) => setEditing(row)
-  const openRow = detail === false ? editRow : undefined
+  const openRow = detail === false ? (editRow ?? false) : undefined
   const overlay = form === ResourceFormMode.drawer ? ResourceFormMode.drawer : ResourceFormMode.dialog
   const tabs =
     view.scopes.length > 0 ? (
@@ -238,15 +241,16 @@ function ResourcePage<T, Id, F>({
       }
     >
       {narrow ? (
-        <ResourceList resource={resource} view={view} {...(openRow ? { onItemOpen: openRow } : {})} />
+        <ResourceList resource={resource} view={view} {...(openRow === undefined ? {} : { onItemOpen: openRow })} />
       ) : (
         <ResourceTable
           resource={resource}
           view={view}
           actions={actions}
           exporter={exporter}
+          inlineActions={inlineActions}
           {...(refresh ? { refresh } : {})}
-          {...(openRow ? { onRowOpen: openRow } : {})}
+          {...(openRow === undefined ? {} : { onRowOpen: openRow })}
           {...(editRow ? { onRowEdit: editRow } : {})}
         />
       )}

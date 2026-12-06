@@ -117,20 +117,28 @@ export const remindOrder = defineAction<Order>({
 })
 ```
 
-`resolveText(text, locale)` and `refusalIn(answer, locale)` word a `Text` or a refusal yourself. For your own components, a small hook over the `DataLayer`'s locale reads like any `t`. The other references use this one:
+`resolveText(text, locale)` and `refusalIn(answer, locale)` word a `Text` or a refusal yourself. For your own components' words, use `useText()` from `@eskais/app-sdk/react`; don't write a hook of your own. It reads the nearest `DataLayer` or `LocaleProvider`, so it works on signed-out pages too, and the other references use it:
 
-```ts
-// admin/use-text.ts
+```tsx
+// admin/order-heading.tsx
 "use client"
 
-import { msg, resolveText, type MessageValues } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { msg } from "@eskais/app-sdk"
+import { useText } from "@eskais/app-sdk/react"
 
-export function useText() {
-  const { i18n } = useDataLayer()
-  return (key: string, values?: MessageValues) => resolveText(msg(key, values), i18n)
+export function OrderHeading({ count }: { count: number }) {
+  const t = useText()
+  return (
+    <hgroup>
+      <h1>{t("orders.title")}</h1>
+      <p>{t("orders.count", { count })}</p>
+      <p>{t(msg("orders.hint"))}</p>
+    </hgroup>
+  )
 }
 ```
+
+A key no catalog has prints as the key. The registry's `useResolveText()` (in `resource-kit`) is another thing: it words a definition's `Text` (a string, `msg(…)` or a function of `t`) the way the blocks do.
 
 With next-intl or i18next, use their own `t` for your texts instead, and keep `resources.*` in the `eskais` namespace.
 
@@ -283,6 +291,27 @@ export function OrderSummary({ order }: { order: Order }) {
 - `duration(ms, { style, maxUnits, smallestUnit })` writes a length of time in its two largest units, its sign ignored: "1h 29m" (`DurationStyle.narrow`, the default), "1 hr, 29 min" or "1 hour, 29 minutes", in the locale through `Intl.DurationFormat` where the runtime has it and the same CLDR units otherwise, so server and browser agree. What's below `smallestUnit` is dropped, never rounded up. For a countdown, see "The shared clock" in `references/async-and-live.md`.
 - `currency(value)` without a code, and without `currency` in the options, throws.
 - `format(locale, options)` is the same formatter without React, on the server.
+
+## Calendar days
+
+A `YYYY-MM-DD` value (a due date, a booking's day) is a calendar day, not an instant. `fmt.date("2026-12-06")` and `fmt.day("2026-12-06")` print Dec 6 in every zone, so don't pin `timeZone: "UTC"` by hand. `plainDate` does the arithmetic without a zone:
+
+```ts
+import { format, plainDate } from "@eskais/app-sdk"
+
+const fmt = format("en", { timeZone: "America/Los_Angeles" })
+
+export function dueText(dueDate: string | null) {
+  if (dueDate === null) return ""
+  const today = plainDate.today(fmt.timeZone)
+  const overdue = plainDate.compare(dueDate, today) < 0
+  return overdue ? `Overdue since ${fmt.day(dueDate)}` : fmt.day(dueDate)
+}
+
+export const nextWeek = plainDate.add("2026-12-06", 7) // "2026-12-13"; plainDate.weekday("2026-12-06") is 0, a Sunday
+```
+
+`fmt.day(instant)` prints the day an instant falls on in the formatter's zone; `plainDate.of(instant, zone)` gives it as `YYYY-MM-DD`. Read `today` in an effect or a handler, not during a server render.
 
 ## Links inside a sentence
 

@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/command-dialog"
 import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
-import { useText } from "@/components/ui/resource-kit"
+import { useResolveText } from "@/components/ui/resource-kit"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 import { useAppShortcut } from "@/components/ui/use-app-shortcut"
 
@@ -51,7 +51,7 @@ const noActions: readonly AnyAction[] = []
 
 function PaletteEntry({ prefix, item }: { prefix: string; item: NavItem }) {
   const badge = item.badge
-  const label = useText()(item.label)
+  const label = useResolveText()(item.label)
   return (
     <CommandItem
       value={`${prefix}${item.id}`}
@@ -95,7 +95,7 @@ function commandGroups<Route>(
 }
 
 function ShortcutEntry({ entry }: { entry: ShortcutDef }) {
-  const label = useText()(entry.label)
+  const label = useResolveText()(entry.label)
   return (
     <CommandItem value={`${shortcutPrefix}${entry.id}`} label={label} keywords={[entry.keys]}>
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -106,7 +106,7 @@ function ShortcutEntry({ entry }: { entry: ShortcutDef }) {
 
 function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: NavCommandGroupsProps<Route>) {
   const { labels, i18n } = useDataLayer()
-  const text = useText()
+  const text = useResolveText()
   const state = useNav(nav)
   const byId = new Map(state.items.map((item) => [item.id, item]))
   const favorites = state.snapshot.favorites.flatMap((id) => {
@@ -174,7 +174,7 @@ function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: Nav
 }
 
 function ManifestShortcut<Route>({ nav, entry }: { nav: Nav<Route>; entry: ShortcutDef }) {
-  const text = useText()
+  const text = useResolveText()
   const group = text(entry.group)
   useAppShortcut(entry.keys, () => nav.shortcuts().run(entry.id), {
     id: entry.id,

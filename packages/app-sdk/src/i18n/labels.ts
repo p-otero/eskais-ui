@@ -3,6 +3,7 @@ import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../cor
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
 import { consentLabelsOf, flowLabelsOf, linesLabelsOf } from "./flow-messages.ts"
+import { assigneeLabelsOf, workflowLabelsOf } from "./workflow-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -156,6 +157,7 @@ function build(locale: Locale, gender: string): DataLabels {
     forbidden: (name) => t("forbidden", one(name)),
     notAllowed: t("notAllowed"),
     forbiddenPage: t("forbiddenPage"),
+    notFoundPage: t("notFoundPage"),
     newRows: (count) => t("newRows", { count }),
     confirm: t("confirm"),
     ok: t("ok"),
@@ -177,7 +179,7 @@ function build(locale: Locale, gender: string): DataLabels {
     removeFilter: (field) => t("removeFilter", { field }),
     previousPage: t("previousPage"),
     nextPage: t("nextPage"),
-    page: (page) => t("page", { page }),
+    page: (page, pageCount) => t("page", { page, pageCount: pageCount ?? page }),
     pagination: (name) => t("pagination", other(name)),
     loadMore: t("loadMore"),
     showDeleted: t("showDeleted"),
@@ -278,6 +280,10 @@ function build(locale: Locale, gender: string): DataLabels {
       takeTheirs: t("editConflict.takeTheirs"),
       merge: t("editConflict.merge"),
       choice: (field) => t("editConflict.choice", { field }),
+      changed: (name) => t("editConflict.changed", one(name)),
+      changedDescription: t("editConflict.changedDescription"),
+      reload: t("editConflict.reload"),
+      saveAnyway: t("editConflict.saveAnyway"),
     },
     reverted: t("reverted"),
     work: workOf(t),
@@ -288,6 +294,8 @@ function build(locale: Locale, gender: string): DataLabels {
     exportFile: t("exportFile"),
     upload: uploadOf(t),
     lines: linesLabelsOf(t),
+    workflow: workflowLabelsOf(t),
+    assignee: assigneeLabelsOf(t),
     session: {
       idleTitle: t("session.idleTitle"),
       idleCountdown: (time) => t("session.idleCountdown", { time }),
@@ -305,6 +313,7 @@ function build(locale: Locale, gender: string): DataLabels {
       title: t("settingsScreen.title"),
       saved: t("settingsScreen.saved"),
       reset: t("settingsScreen.reset"),
+      changed: t("settingsScreen.changed"),
     },
   }
 }

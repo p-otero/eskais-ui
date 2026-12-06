@@ -22,6 +22,12 @@ export function AppSdkPermissions() {
         <Code>requires</Code> accepts only your operations, on actions, columns and fields alike.
       </P>
       <Pre code={approvalCode} />
+      <P>
+        Ownership is a resource rule over the row: &quot;its owner or an admin can cancel it&quot; compares the
+        row&apos;s <Code>userId</Code> with an id in the claims. With a backend that owns the session, the user it reads
+        can be the claims, <Code>{"permissions.session({ user, claims: user })"}</Code>, so the rule stays typed and
+        every block asks it, rather than a hand-written check passed to <Code>createSession</Code>.
+      </P>
       <Ul>
         <li>
           What isn&apos;t allowed doesn&apos;t show (New, edit, delete, a nav entry, a column or a field) or is off with

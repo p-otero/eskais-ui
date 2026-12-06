@@ -85,6 +85,7 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
       hidden: isFunction(hidden) ? hidden : hidden === true ? always : never,
       colSpan: field.colSpan ?? 1,
       ...(field.total ? { total: field.total } : {}),
+      ...(field.layout ? { layout: field.layout } : {}),
       ...(property?.type === undefined ? {} : { valueType: property.type }),
       ...(description === undefined ? {} : { description }),
       ...(placeholder === undefined ? {} : { placeholder }),

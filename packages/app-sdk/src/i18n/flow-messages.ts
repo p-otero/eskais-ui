@@ -33,6 +33,8 @@ export function linesLabelsOf(t: Translate): LinesLabels {
   const l = (key: string, values?: MessageValues) => t(`lines.${key}`, values)
   return {
     line: (line) => l("line", { line }),
+    add: l("add"),
+    remove: (line) => l("remove", { line }),
     moveUp: (line) => l("moveUp", { line }),
     moveDown: (line) => l("moveDown", { line }),
     total: l("total"),

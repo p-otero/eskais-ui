@@ -1,6 +1,7 @@
 import { actionLabel, actionOrder } from "./eskais-action-rules.js"
 import { attribute, CLASS_FUNCTIONS, elementName, inClassContext, splitVariants } from "./eskais-class-context.js"
 import { floatingElevation } from "./eskais-floating-elevation.js"
+import { noIgnoredProps } from "./eskais-ignored-props.js"
 import {
   imageSize,
   noHoverFontWeight,
@@ -296,6 +297,7 @@ export {
   iconButtonNeedsLabel,
   imageSize,
   noHoverFontWeight,
+  noIgnoredProps,
   noInlineIcons,
   noLayoutTransition,
   noMountGate,
@@ -314,6 +316,7 @@ export default {
     "icon-button-needs-label": iconButtonNeedsLabel,
     "image-size": imageSize,
     "no-hover-font-weight": noHoverFontWeight,
+    "no-ignored-props": noIgnoredProps,
     "no-inline-icons": noInlineIcons,
     "no-layout-transition": noLayoutTransition,
     "no-mount-gate": noMountGate,

@@ -14,4 +14,4 @@ export {
   type ImportSummary,
 } from "./import.ts"
 export { fileFormatOf, readImportFile, readXlsx, type ImportFile, type ReadFileOptions, type XlsxBook } from "./xlsx.ts"
-export { type ImportDryRun, type ServerImport, type ServerImportCheck } from "./server-import.ts"
+export { ImportRowAction, type ImportDryRun, type ServerImport, type ServerImportCheck } from "./server-import.ts"

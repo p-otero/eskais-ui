@@ -8,6 +8,14 @@ import {
   type FlowLabels,
 } from "./flow-labels.ts"
 import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
+import {
+  assigneeLabelsEn,
+  assigneeLabelsEs,
+  workflowLabelsEn,
+  workflowLabelsEs,
+  type AssigneeLabels,
+  type WorkflowLabels,
+} from "./workflow-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -118,6 +126,8 @@ export type DataLabels = {
   forbidden: (one: string) => string
   notAllowed: string
   forbiddenPage: string
+  /** The heading of a path no screen has. */
+  notFoundPage: string
   newRows: (count: number, locale?: string) => string
   /** Confirm's yes and alert's button. */
   confirm: string
@@ -134,7 +144,8 @@ export type DataLabels = {
   removeFilter: (field: string) => string
   previousPage: string
   nextPage: string
-  page: (page: number) => string
+  /** A page link's name; `pageCount` lets it say "Page 2 of 16". */
+  page: (page: number, pageCount?: number) => string
   pagination: (other: string) => string
   loadMore: string
   showDeleted: string
@@ -240,6 +251,8 @@ export type DataLabels = {
     title: string
     saved: string
     reset: string
+    /** A versioned save over a newer version. */
+    changed: string
   }
   /** The import button when it takes more than CSV. */
   importFile: string
@@ -250,6 +263,8 @@ export type DataLabels = {
   exportFile: string
   upload: UploadLabels
   lines: LinesLabels
+  workflow: WorkflowLabels
+  assignee: AssigneeLabels
   work: WorkLabels
   editConflict: EditConflictLabels
   /** When an optimistic change failed and was put back. */
@@ -267,6 +282,12 @@ export type EditConflictLabels = {
   takeTheirs: string
   merge: string
   choice: (field: string) => string
+  /** The alert over a stale save: "This product was changed by someone else." */
+  changed: (one: string) => string
+  /** What Reload does to the edit. */
+  changedDescription: string
+  reload: string
+  saveAnyway: string
 }
 
 const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).format(value)
@@ -298,6 +319,7 @@ export const dataLabelsEn: DataLabels = {
   forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}`,
   notAllowed: "You don't have permission",
   forbiddenPage: "You don't have access to this page",
+  notFoundPage: "Page not found",
   newRows: (value, locale) => `Show ${count(value, locale)} new ${value === 1 ? "row" : "rows"}`,
   confirm: "Confirm",
   ok: "OK",
@@ -490,6 +512,10 @@ export const dataLabelsEn: DataLabels = {
     takeTheirs: "Take theirs",
     merge: "Save merged",
     choice: (field) => `Keep for ${field}`,
+    changed: (one) => `This ${one.toLocaleLowerCase()} was changed by someone else.`,
+    changedDescription: "Reload to see the latest version. Your changes here will be lost.",
+    reload: "Reload",
+    saveAnyway: "Save anyway",
   },
   reverted: "The change was undone.",
   importFile: "Import file",
@@ -515,6 +541,8 @@ export const dataLabelsEn: DataLabels = {
     },
   },
   lines: linesLabelsEn,
+  workflow: workflowLabelsEn,
+  assignee: assigneeLabelsEn,
   session: {
     idleTitle: "Are you still there?",
     idleCountdown: (time) => `You'll be signed out in ${time}.`,
@@ -531,6 +559,7 @@ export const dataLabelsEn: DataLabels = {
   settingsScreen: {
     title: "Settings",
     saved: "Settings saved",
+    changed: "These settings were changed by someone else.",
     reset: "Restore defaults",
   },
 }
@@ -591,6 +620,7 @@ export const dataLabelsEs: DataLabels = {
   forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}`,
   notAllowed: "No tienes permiso",
   forbiddenPage: "No tienes acceso a esta página",
+  notFoundPage: "Página no encontrada",
   newRows: (value, locale) => `Mostrar ${count(value, locale)} ${value === 1 ? "fila nueva" : "filas nuevas"}`,
   confirm: "Confirmar",
   ok: "Aceptar",
@@ -790,6 +820,10 @@ export const dataLabelsEs: DataLabels = {
     takeTheirs: "Usar lo suyo",
     merge: "Guardar combinado",
     choice: (field) => `Conservar en ${field}`,
+    changed: (one) => `Otra persona ha cambiado este ${one.toLocaleLowerCase()}.`,
+    changedDescription: "Recarga para ver la última versión. Perderás los cambios que has hecho aquí.",
+    reload: "Recargar",
+    saveAnyway: "Guardar igualmente",
   },
   reverted: "El cambio se ha deshecho.",
   importFile: "Importar archivo",
@@ -815,6 +849,8 @@ export const dataLabelsEs: DataLabels = {
     },
   },
   lines: linesLabelsEs,
+  workflow: workflowLabelsEs,
+  assignee: assigneeLabelsEs,
   session: {
     idleTitle: "¿Sigues ahí?",
     idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,
@@ -831,6 +867,7 @@ export const dataLabelsEs: DataLabels = {
   settingsScreen: {
     title: "Ajustes",
     saved: "Ajustes guardados",
+    changed: "Otra persona ha cambiado estos ajustes.",
     reset: "Restaurar los valores predeterminados",
   },
 }

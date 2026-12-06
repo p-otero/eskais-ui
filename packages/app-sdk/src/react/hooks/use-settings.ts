@@ -14,6 +14,10 @@ export type SettingsState<Values> = SettingsSnapshot<Values> & {
   allowed: Allowed
   set(patch: Partial<Values>): Promise<Allowed>
   reset(): Promise<Allowed>
+  /** With `version`: reads the server's settings again and drops the conflict. */
+  reload(): Promise<Values>
+  /** With `version`: sends the conflict's values again over the newer version. */
+  saveAnyway(): Promise<Allowed>
 }
 
 /**
@@ -29,6 +33,8 @@ export function useSettings<Values>(settings: Settings<Values>): SettingsState<V
       loaded: hydrated !== undefined,
       saving: false,
       error: undefined,
+      version: undefined,
+      conflict: undefined,
     }),
     [settings, hydrated],
   )
@@ -40,5 +46,7 @@ export function useSettings<Values>(settings: Settings<Values>): SettingsState<V
     allowed: settings.check(asking),
     set: (patch) => settings.set(patch, asking),
     reset: () => settings.reset(asking),
+    reload: () => settings.reload(),
+    saveAnyway: () => settings.saveAnyway(asking),
   }
 }

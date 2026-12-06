@@ -35,6 +35,12 @@ export {
 } from "./hooks/use-resource.ts"
 export { politeInterval, politeRead } from "./polling.ts"
 export {
+  resourceOptionsQuery,
+  useResourceOptions,
+  type ResourceOptionsRead,
+  type ResourceOptionsState,
+} from "./hooks/use-resource-options.ts"
+export {
   invalidateAfter,
   useAction,
   useErrorText,
@@ -43,6 +49,14 @@ export {
 } from "./hooks/use-action.ts"
 export { useReauthenticate } from "./hooks/use-reauthenticate.ts"
 export { useActionDialog, type ActionDialogOptions, type ActionDialogState } from "./hooks/use-action-dialog.ts"
+export {
+  useActionForm,
+  type ActionFormOptions,
+  type ActionFormPartial,
+  type ActionFormState,
+  type ActionFormSubmit,
+} from "./hooks/use-action-form.ts"
+export { useEditConflict, type EditConflictOptions, type EditConflictState } from "./hooks/use-edit-conflict.ts"
 export {
   useBulkAction,
   type UseBulkActionOptions,
@@ -78,3 +92,4 @@ export { SettingsHydration, type SettingsHydrationProps } from "./settings-hydra
 export { useUrlState, type SetUrlState, type UseUrlStateOptions } from "./hooks/use-url-state.ts"
 export { useFormat } from "./hooks/use-format.ts"
 export { LocaleProvider, useLocale, useText, type LocaleProviderProps, type LocaleState } from "./locale.tsx"
+export { useValues, useWorkflow, type WorkflowState } from "./hooks/use-workflow.ts"

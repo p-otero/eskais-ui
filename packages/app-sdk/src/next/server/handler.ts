@@ -113,7 +113,7 @@ function wholeNumber(raw: string | null, fallback: number) {
 function byKind(kind: FilterKind | undefined, values: readonly string[]): unknown {
   const first = values[0] ?? ""
   if (kind === FilterKind.multiSelect) return values
-  if (kind === FilterKind.boolean) return first === "true"
+  if (kind === FilterKind.boolean || kind === FilterKind.checkbox) return first === "true"
   if (kind === FilterKind.dateRange || kind === FilterKind.numberRange) return parseJson(first)
   return values.length > 1 ? values : first
 }

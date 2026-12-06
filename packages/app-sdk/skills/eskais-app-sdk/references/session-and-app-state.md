@@ -183,19 +183,46 @@ export const invoicing = defineSettings({
 - `SettingsScope.user` (the default) is the person's own. `SettingsScope.app` asks the session's `can` before a write, and shows read-only with the reason to those who may not.
 - Texts come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`).
 - With `cookiePreferences`, a Next.js layout reads the values with `readSettings` and passes them to `SettingsHydration`, so the first render already shows them (see `references/nextjs.md`).
+- Settings kept as one backend record with a version (opening hours, an invoicing policy) take `version: "version"`: each save sends the version it read and takes the one the server answers. A save over someone else's keeps `conflict` in the snapshot, and `NavSettings` shows "These settings were changed by someone else." with Reload (`reload()`) and Save anyway (`saveAnyway()`). The store's `set` resolves with the saved record:
+
+```ts
+// admin/store-settings.ts
+import { defineSettings, remotePreferences, SettingsScope } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { callJson } from "./http"
+
+const clock = z.string().regex(/^\d{2}:\d{2}$/u)
+
+export const storeSettings = defineSettings({
+  key: "store",
+  schema: z.object({ opening: clock, closing: clock }),
+  defaults: { opening: "09:00", closing: "18:00" },
+  scope: SettingsScope.app,
+  version: "version",
+  storage: remotePreferences({
+    get: () => callJson(z.unknown(), "/api/store-settings", {}),
+    set: (_key, value) =>
+      callJson(z.unknown(), "/api/store-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(value),
+      }),
+  }),
+})
+```
 
 ```tsx
 // admin/settings-screen.tsx
 "use client"
 
 import { FormLayout } from "@eskais/app-sdk"
-import { useSettings } from "@eskais/app-sdk/react"
+import { useSettings, useText } from "@eskais/app-sdk/react"
 
 import { NavSettings } from "@/components/ui/nav-settings"
 import { Switch } from "@/components/ui/switch"
 
 import { Density, invoicing, preferences } from "./preferences"
-import { useText } from "./use-text"
 
 export function SettingsScreen() {
   return (
@@ -250,11 +277,9 @@ Promise-based dialogs in the `DataLayer`'s language, drawn by `NavDialogs` (whic
 "use client"
 
 import { msg } from "@eskais/app-sdk"
-import { useDialogs } from "@eskais/app-sdk/react"
+import { useDialogs, useText } from "@eskais/app-sdk/react"
 
 import { Button } from "@/components/ui/button"
-
-import { useText } from "./use-text"
 
 export function VoidInvoiceButton({ number, onVoid }: { number: string; onVoid: (reason: string) => Promise<void> }) {
   const t = useText()

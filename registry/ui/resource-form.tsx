@@ -1,10 +1,10 @@
 "use client"
 
 import {
+  ConflictMode,
   ErrorReason,
   FieldKind,
   FormStage,
-  isEditConflict,
   type EditConflict,
   permitted,
   ResourceAction,
@@ -12,20 +12,24 @@ import {
   ServiceErrorKind,
   formSchemaOf,
   isStoredDraft,
-  toServiceError,
   valueAt,
   type DraftOptions,
   type FieldDef,
   FormLayout,
   type Resource,
-  type ResolvedField,
-  type ServiceError,
   type ResourceInputs,
   type Version,
 } from "@eskais/app-sdk"
-import { useDataLayer, useDraft, useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
+import {
+  useDataLayer,
+  useDraft,
+  useEditConflict,
+  useResource,
+  useResourceLayer,
+  useResourceMutations,
+} from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -40,9 +44,11 @@ import {
   type QuickCreateRequest,
 } from "@/components/ui/resource-combobox"
 import { ResourceConflictDialog } from "@/components/ui/resource-conflict"
+import { ResourceConflictAlert } from "@/components/ui/resource-conflict-alert"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { resourceDraft, type ResourceDraftHandle } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
+import { ResourceRecord } from "@/components/ui/resource-record"
 import { toast } from "@/components/ui/toast"
 import { useResourceChildren } from "@/components/ui/resource-form-children"
 import {
@@ -53,11 +59,15 @@ import {
   withoutBlankObjects,
   type Values,
 } from "@/components/ui/resource-form-values"
+import { fieldLabel, save, type ServerWords } from "@/components/ui/resource-form-save"
 import { useResourceDraftSync } from "@/components/ui/use-resource-draft"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const { Root: DraftRoot } = createParts(resourceDraft, { root: "div" })
+
+const RefusedEdit = { view: "view", form: "form" } as const
+type RefusedEdit = (typeof RefusedEdit)[keyof typeof RefusedEdit]
 
 type ResourceFormProps<T, Id, F, Create = Partial<T>> = {
   resource: Resource<T, Id, F> & ResourceInputs<Create, unknown>
@@ -75,41 +85,16 @@ type ResourceFormProps<T, Id, F, Create = Partial<T>> = {
   draft?: boolean | Omit<DraftOptions, "key">
   onSaved?: (row: T) => void
   onCancel?: () => void
+  /** How a save over a newer version shows: the resource's `concurrency.mode`, `ConflictMode.dialog` by default. */
+  conflict?: ConflictMode
+  /** With `ConflictMode.alert`, also offers Save anyway; the resource's `concurrency.saveAnyway` by default. */
+  saveAnyway?: boolean
+  /**
+   * An edit the session may not make, inline: `RefusedEdit.view` (default) shows the record's values without a form,
+   * `RefusedEdit.form` the form with its fields off.
+   */
+  refused?: RefusedEdit
   className?: string
-}
-
-type ServerWords = {
-  failed: string
-  code: (failure: ServiceError) => string | undefined
-  fields: (failure: ServiceError) => Record<string, string>
-}
-
-function serverError(error: unknown, words: ServerWords) {
-  const failure = toServiceError(error)
-  const coded = words.code(failure)
-  if (failure.kind === ServiceErrorKind.conflict) return new FormServerError(coded ?? words.failed)
-  return new FormServerError(coded ?? failure.message, words.fields(failure))
-}
-
-async function save<T>(
-  write: () => Promise<T>,
-  words: ServerWords,
-  onEditConflict?: (error: EditConflict<T>) => FormServerError,
-): Promise<T> {
-  try {
-    return await write()
-  } catch (error) {
-    if (onEditConflict && isEditConflict<T>(error)) throw onEditConflict(error)
-    throw serverError(error, words)
-  }
-}
-
-function fieldLabel(fields: readonly Pick<ResolvedField<unknown>, "key" | "label" | "fields">[], path: string) {
-  const [key = "", index, child] = path.split(".")
-  const field = fields.find((entry) => entry.key === key)
-  const inner = index !== undefined && /^\d+$/u.test(index) ? child : index
-  if (inner === undefined) return field?.label
-  return field?.fields?.find((entry) => entry.key === inner)?.label ?? field?.label
 }
 
 function DraftControls({ draft, label }: { draft: ReturnType<typeof useDraft<Values>>; label: string }) {
@@ -207,6 +192,9 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   draft: draftOption = true,
   onSaved,
   onCancel,
+  conflict: conflictProp,
+  saveAnyway,
+  refused = RefusedEdit.view,
   className,
 }: ResourceFormProps<T, Id, F, Create>) {
   const { labels, resource, i18n, session, errors } = useResourceLayer(resourceProp)
@@ -236,8 +224,15 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   const words: ServerWords = {
     failed: labels.failed,
     code: (failure) => errors.codeText(failure.code, i18n),
-    fields: (failure) => errors.fieldTexts(failure, i18n, (path) => fieldLabel(shown, path)),
+    fields: (failure) =>
+      errors.fieldTexts(failure, i18n, (path) => fieldLabel(shown, path), { resource: resource.key }),
   }
+  const conflictMode = conflictProp ?? resource.options.concurrency?.mode ?? ConflictMode.dialog
+  const conflictValues = useRef<Values>({})
+  const staleSave = useEditConflict(rows, id, {
+    onReload: () => setFormKey((key) => key + 1),
+    onSaved: (saved) => void finish(saved, conflictValues.current),
+  })
   const row = record.row
   const title =
     stage === FormStage.create
@@ -268,10 +263,9 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       stage === FormStage.edit && previous !== undefined && id !== undefined
         ? { action: { label: labels.undo, onAction: () => void mutations.update(id, previous) } }
         : {}
-    toast.success(
-      stage === FormStage.create ? labels.created(resource.title(saved)) : labels.saved(resource.title(saved)),
-      undo,
-    )
+    const fallback =
+      stage === FormStage.create ? labels.created(resource.title(saved)) : labels.saved(resource.title(saved))
+    toast.success(resource.successText(stage, saved) ?? fallback, undo)
     setFormKey((key) => key + 1)
     onSaved?.(saved)
   }
@@ -291,6 +285,11 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: readVersion }),
       words,
       (error) => {
+        if (conflictMode === ConflictMode.alert) {
+          conflictValues.current = values
+          staleSave.hold(error)
+          return new FormServerError()
+        }
         setConflict({ error, values })
         return new FormServerError(labels.errors[ErrorReason.editConflict])
       },
@@ -299,7 +298,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   }
 
   const conflictDialog =
-    id === undefined ? null : (
+    id === undefined || conflictMode !== ConflictMode.dialog ? null : (
       <ResourceConflictDialog
         resource={resource}
         id={id}
@@ -324,8 +323,12 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
         context={{ row, values: resource.inputOf(defaultValues), disabled: allowed !== undefined }}
         grid={layout === FormLayout.grid}
       />
+      {conflictMode === ConflictMode.alert ? (
+        <ResourceConflictAlert resource={resource} conflict={staleSave} saveAnyway={saveAnyway} />
+      ) : null}
     </>
   )
+  const submitLabel = resource.submitLabel(stage) ?? labels.save
 
   if (id !== undefined && (record.isLoading || children.loading)) return <LoadingState label={labels.loading} />
   if (id !== undefined && record.error)
@@ -337,6 +340,15 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
           </EmptyTitle>
         </EmptyHeader>
       </Empty>
+    )
+
+  const inline = mode !== ResourceFormMode.dialog && mode !== ResourceFormMode.drawer
+  if (inline && refused === RefusedEdit.view && stage === FormStage.edit && allowed !== undefined && row !== undefined)
+    return (
+      <div data-slot="resource-form-read-only" className={cn("flex flex-col gap-group", className)}>
+        <p className="text-body-sm text-muted-foreground">{allowed}</p>
+        <ResourceRecord resource={resource} row={row} fields={keys} />
+      </div>
     )
 
   if (mode === ResourceFormMode.dialog)
@@ -354,7 +366,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
             onOpenChange?.(next)
             if (!next) onCancel?.()
           }}
-          submitLabel={labels.save}
+          submitLabel={submitLabel}
           cancelLabel={labels.cancel}
           confirmDiscard={labels.unsavedChanges}
           discardLabel={labels.discard}
@@ -381,7 +393,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       {body}
       <FormRootError />
       <FormActions
-        submitLabel={labels.save}
+        submitLabel={submitLabel}
         secondaryAction={
           onCancel ? (
             <Button type="button" variant="ghost" onClick={onCancel}>
@@ -418,5 +430,5 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   )
 }
 
-export { ResourceForm, ResourceQuickCreate }
+export { RefusedEdit, ResourceForm, ResourceQuickCreate }
 export type { ResourceFormProps }

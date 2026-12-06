@@ -39,6 +39,7 @@ Eskais UI has two, one on top of the other. Pick one per app:
 - **Don't mix them for the same resource.** A `useServerQuery`, `useSourceMutation` or `ServerDataTable` over records that are also a resource skips its session scope, permissions, error policy and refreshes. Drop to a single block or a hook of App SDK instead (see "Every level is an exit" below).
 - `server-data`'s `defineServerResource` (deprecated name `defineResource`) declares one cached query. App SDK's `defineResource` declares a kind of record. Import the one of the layer you chose.
 - **Decide the data layer in the first step that touches data, even a small one** (a shell with sign-in, one list). Later steps build on that decision. If the app will have screens over data, install App SDK in that first step; "not a dependency yet" isn't a decision to keep.
+- **If the app has no resources yet, define them now, even if earlier code uses `fetch` + `useState`.** Move that code onto resources as you touch it. Don't extend a hand-written fetch pattern because it's "the established architecture": each screen added on it is one more to move later, without the cache, session scope, permissions, error policy or refreshes. `references/data-and-services.md`, "Moving fetch + useState onto a resource", has the recipe.
 
 ## The mental model
 
@@ -57,14 +58,33 @@ Every level is an exit. You can use `ResourcePage`, single blocks (`ResourceTabl
 
 ## Install
 
-One command, safe at any point, including in an app that already has screens built without it. It adds packages to `package.json` and the blocks' files under your `ui` alias, and changes nothing else. The `@eskais` registry must be in `components.json` (the `eskais-ui` skill's "Install" says how).
+### First: keep the pins exact
 
-| Package manager | Command                                                                                                   |
-| --------------- | --------------------------------------------------------------------------------------------------------- |
-| npm             | `npx shadcn@latest add @eskais/nav-shell @eskais/nav-sign-in @eskais/resource-page && npm install zod`    |
-| pnpm            | `pnpm dlx shadcn@latest add @eskais/nav-shell @eskais/nav-sign-in @eskais/resource-page && pnpm add zod`  |
-| bun             | `bunx --bun shadcn@latest add @eskais/nav-shell @eskais/nav-sign-in @eskais/resource-page && bun add zod` |
-| yarn            | `yarn dlx shadcn@latest add @eskais/nav-shell @eskais/nav-sign-in @eskais/resource-page && yarn add zod`  |
+Before the first `shadcn add`, tell the package manager to save exact versions. `shadcn add` installs each item's npm dependencies at the exact version it was built with, and without this npm saves them as `^` ranges, also over an exact pin the project already had (`"@ui-sdk/core": "0.1.0-beta.12"` becomes `"^0.1.0-beta.12"`); pnpm and bun save a versionless dependency (`lucide-react`) as a range.
+
+| Package manager | File and line                                  |
+| --------------- | ---------------------------------------------- |
+| npm             | `.npmrc`: `save-exact=true`                    |
+| pnpm            | `pnpm-workspace.yaml`: `saveExact: true`       |
+| bun             | `bunfig.toml`: `[install]` then `exact = true` |
+| yarn            | `.yarnrc.yml`: `defaultSemverRangePrefix: ""`  |
+
+Checked with shadcn 4.23, npm 11, pnpm 12 and bun 1.4 (not yarn): with these, every dependency `add` writes is exact. pnpm 12 ignores `save-exact` in `.npmrc`; bun reads either file. A pin already turned into a range goes back to exact by hand.
+
+### Then add the blocks
+
+Each command is safe at any point, including in an app that already has screens built without App SDK. It adds packages to `package.json` and the blocks' files under your `ui` alias, and changes nothing else. The `@eskais` registry must be in `components.json` (the `eskais-ui` skill's "Install" says how). Add what the step needs:
+
+| Step                                            | Command (npm; `pnpm dlx`, `bunx --bun`, `yarn dlx` the same) | Files it adds |
+| ----------------------------------------------- | ------------------------------------------------------------ | ------------- |
+| Sign-in against a backend that owns the session | `npx shadcn@latest add @eskais/nav-sign-in`                  | 34            |
+| The app shell (sidebar, ⌘K, dialogs)            | `npx shadcn@latest add @eskais/nav-shell`                    | 168           |
+| The first list with its forms and record page   | `npx shadcn@latest add @eskais/resource-page`                | 212           |
+| A form on its own                               | `npx shadcn@latest add @eskais/resource-form`                | 136           |
+
+Then `npm install zod` (or any Standard Schema library). The three first together add 241 files, since they share most of them.
+
+**That size is expected; keep the files.** Every count includes the 10 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
 
 What it brings:
 
@@ -73,9 +93,7 @@ What it brings:
 - `zod`, for the schemas (any Standard Schema library works);
 - the blocks' source files, and this skill.
 
-The blocks install `@eskais/app-sdk` and `@tanstack/react-query` at the versions they were built with, so there's nothing to install first. Add more as needed: `resource-actions`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-idle-timeout`, `nav-settings` and `resource-routes` (TanStack Router).
-
-It fits a small first step too: `nav-shell` and `nav-sign-in` are a shell and a working sign-in against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"). Add `resource-page` with the first list.
+Add more as needed: `resource-actions`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-idle-timeout`, `nav-settings` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
 
 ### Next.js App Router
 
@@ -143,6 +161,9 @@ export function App() {
 | A URL or backend query with its own names, sort syntax or page base | `defineQueryCodec`, `flagParam`, `QueryPreset`                        |                                                        | `references/data-and-services.md`     |
 | Your own list or widget over a resource                             | `useResourceList`, `useResource`, `useResourceMutations`              |                                                        | `references/data-and-services.md`     |
 | A button that does something to records                             | `defineAction`, `useAction`                                           | `ResourceActionButton`, `rowActions`, `bulkActions`    | `references/actions-and-errors.md`    |
+| A status with rules: approve, ship, cancel with a reason            | `defineWorkflow`, `useWorkflow`                                       | `ResourceStatus`, every action place                   | `references/actions-and-errors.md`    |
+| An enum's labels, tones and options (statuses, kinds)               | `defineValues`, `useValues`                                           | columns, filters, fields, `ValueBadge`                 | `references/data-and-services.md`     |
+| Assigned to a user: Me / Unassigned filters, "Assign to me"         | `assignee`                                                            | a column, a filter and an action                       | `references/data-and-services.md`     |
 | Many rows at once, with per-row failures                            | `defineBulkAction`, `useBulkAction`                                   | `ResourceTable` selection bar                          | `references/actions-and-errors.md`    |
 | How errors read, show and retry                                     | `defineErrors`, `useErrorText`                                        | toasts, inline errors                                  | `references/actions-and-errors.md`    |
 | Edit conflicts                                                      | `concurrency`, `isEditConflict`                                       | `ResourceConflictDialog` (inside `ResourceForm`)       | `references/actions-and-errors.md`    |
@@ -200,26 +221,42 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 
 ## Common mistakes
 
-| Mistake                                                                 | Instead                                                                                                    |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| A table component with its own fetch, loading flag and pagination state | `ResourceTable resource={x}`, or `useResourceList(x, { view })`                                            |
-| `if (user.role === "admin")` around buttons                             | `definePermissions` + `usePermission(op, { resource })`, or let blocks ask `can`                           |
-| `toast.success("Saved")` after a call                                   | `defineAction({ success: msg("…") })`; `useResourceMutations` and the blocks toast per the error policy    |
-| `can: () => false`                                                      | `can: () => ({ allowed: false, reason: msg("orders.onlyPending") })`                                       |
-| `status === "paid"`                                                     | `const OrderStatus = { paid: "paid", … } as const` and `status === OrderStatus.paid`                       |
-| `"Customers"` in a column or nav label                                  | `resources.customers.other` in the catalog; `navItem(customers)` names itself                              |
-| `defineResource({ … })`                                                 | It's curried: `defineResource<Customer>()({ … })`                                                          |
-| A `router` in a `defineNav` that Next.js loads on the server            | No router in the manifest; `useRoutedNav(nav)` in the browser                                              |
-| `useNextRouter` under a `<Suspense>` above the page                     | Render it in the dynamic layout; a stream that starts early turns `notFound()` into a 200                  |
-| Reading `window`, `Date.now()` or `localStorage` during render          | `useNow`, `useFormat().relative`, preference stores; they agree between server and browser                 |
-| A hand-made confirm `Dialog` before a delete                            | `confirm` on the action, or `useDialogs().confirm({ destructive: true })`                                  |
-| A new `QueryClient` beside a `ServerDataTable`                          | `DataLayer client={createDataClient()}`, so the blocks and hooks share one cache                           |
-| Dropping the reason when a write fails                                  | `useAction(...).errorText`, `useErrorText()`, or `useActionDialog`, which keeps it in the dialog           |
-| `useServerQuery` or `ServerDataTable` over records that are a resource  | One layer per resource: the resource's blocks, or `useResourceList`, `useResource`, `useResourceMutations` |
-| Reading and writing `URLSearchParams` for a list's filter, sort, page   | `defineView` or `ResourcePage view={{ codec }}` with `defineQueryCodec`; `defineUrlState` for the rest     |
-| A hand-written cookie forward, `/api/session` fetch, sign-in or guard   | `backendSession`, `createBackend`, `nextSessionGuard`, `NavSignIn`, `NavSignOut`                           |
-| Parsing error bodies into field errors by hand                          | `errorFormat: ErrorFormat.rest` or `ErrorFormat.spring`; codes worded under `errors.codes`                 |
-| Putting off App SDK because the first step is small                     | Install it in the first step that touches data; later steps build on that choice                           |
+| Mistake                                                                  | Instead                                                                                                                      |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| A table component with its own fetch, loading flag and pagination state  | `ResourceTable resource={x}`, or `useResourceList(x, { view })`                                                              |
+| `if (user.role === "admin")` around buttons                              | `definePermissions` + `usePermission(op, { resource })`, or let blocks ask `can`                                             |
+| `toast.success("Saved")` after a call                                    | `defineAction({ success: msg("…") })`; `useResourceMutations` and the blocks toast per the error policy                      |
+| `can: () => false`                                                       | `can: () => ({ allowed: false, reason: msg("orders.onlyPending") })`                                                         |
+| `status === "paid"`                                                      | `const OrderStatus = { paid: "paid", … } as const` and `status === OrderStatus.paid`                                         |
+| -----------------------------------------------------------------------  | ----------------------------------------------------------------------------------------------------------                   |
+| `statusLabels`, `statusTones` and `statusOptions` maps per screen        | `defineValues(OrderStatus, { messages, tones })` on the column, the filter and the badge                                     |
+| `order.status === OrderStatus.draft && <Button>Submit</Button>`          | `defineWorkflow` transitions and `ResourceStatus`; refusals say why                                                          |
+| `<option value="me">Me</option>` and `assignee?.name ?? "Unassigned"`    | `assignee<T>()({ key, resource })`: its `filter`, `column`, `fieldOptions` and `assignToMe`                                  |
+| `"Customers"` in a column or nav label                                   | `resources.customers.other` in the catalog; `navItem(customers)` names itself                                                |
+| `defineResource({ … })`                                                  | It's curried: `defineResource<Customer>()({ … })`                                                                            |
+| A `router` in a `defineNav` that Next.js loads on the server             | No router in the manifest; `useRoutedNav(nav)` in the browser                                                                |
+| `useNextRouter` under a `<Suspense>` above the page                      | Render it in the dynamic layout; a stream that starts early turns `notFound()` into a 200                                    |
+| Reading `window`, `Date.now()` or `localStorage` during render           | `useNow`, `useFormat().relative`, preference stores; they agree between server and browser                                   |
+| A hand-made confirm `Dialog` before a delete                             | `confirm` on the action, or `useDialogs().confirm({ destructive: true })`                                                    |
+| A new `QueryClient` beside a `ServerDataTable`                           | `DataLayer client={createDataClient()}`, so the blocks and hooks share one cache                                             |
+| Dropping the reason when a write fails                                   | `useAction(...).errorText`, `useErrorText()`, or `useActionDialog`, which keeps it in the dialog                             |
+| `useServerQuery` or `ServerDataTable` over records that are a resource   | One layer per resource: the resource's blocks, or `useResourceList`, `useResource`, `useResourceMutations`                   |
+| Reading and writing `URLSearchParams` for a list's filter, sort, page    | `defineView` or `ResourcePage view={{ codec }}` with `defineQueryCodec`; `defineUrlState` for the rest                       |
+| A hand-written cookie forward, `/api/session` fetch, sign-in or guard    | `backendSession`, `createBackend`, `nextSessionGuard`, `NavSignIn`, `NavSignOut`                                             |
+| Parsing error bodies into field errors by hand                           | `errorFormat: ErrorFormat.rest` or `ErrorFormat.spring`; codes worded under `errors.codes`                                   |
+| Putting off App SDK because the first step is small                      | Install it in the first step that touches data; later steps build on that choice                                             |
+| Adding a screen on the `fetch` + `useState` pattern an earlier step left | Define the resource now and move the old code onto it as you touch it                                                        |
+| A `use-text.ts` of your own over `resolveText(msg(…))`                   | `useText()` from `@eskais/app-sdk/react`: `t("orders.title")`, `t("orders.count", { count })`                                |
+| A labelled `<select>` written by hand                                    | `NativeSelect options placeholder` from the registry inside a `FormField` or `Field`; agents can set it                      |
+| An SLA or countdown text computed with `Math.floor(ms / 60000)`          | `TimeLeft deadline labels smallestUnit="minute"`, or `useNow` with `fmt.duration`                                            |
+| A poll loop reading `Retry-After` by hand                                | `useResourceCount(…, { refetchInterval })`, `refresh: { interval }`, or `politeRead` and `politeInterval`                    |
+| Language tables and `lang === "es" ? … : …` in components                | `defineLocale` catalogs, `LocaleProvider` and `nextLocale`; `useText` and `useFormat`                                        |
+| Order lines written with `useFieldArray` because the labels didn't fit   | `ResourceLines layout={LinesLayout.groups}` ("Line 1", "Add line"), its `labels`, and `control` for a cell                   |
+| An image `fetch(url, { method: "PUT", body: file })`                     | `defineUpload({ transport: { kind: UploadTransportKind.raw, url }, issues })` and `useUpload` or `ResourceUpload labels alt` |
+| A dry run posted by hand because the browser check dropped update rows   | `defineImport(resource, { server, localCheck: false })`; the server's per-row `actions` reach each row                       |
+| A hand dialog because a bulk endpoint answers one count                  | `defineAction({ scope: [ActionScope.bulk], run })` posting the ids once; `confirm.title: msg(…)` gets `{ count }`            |
+| `booking.userId === user.id` around a Cancel button                      | `definePermissions` rule `(context, row) => row?.userId === context.claims.id`, or the action's `can(row, session)`          |
+| `createSession({ can })` with a hand `canDo(user, action)`               | `definePermissions({ roles: (user: User) => user.role })` and `permissions.session({ user, claims: user })`                  |
 
 ## References
 

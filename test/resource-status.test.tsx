@@ -1,0 +1,273 @@
+import {
+  ColumnKind,
+  createSession,
+  dataLabelsEs,
+  defineLocale,
+  defineResource,
+  defineValues,
+  defineWorkflow,
+  memoryRouter,
+  memoryService,
+  type Session,
+} from "@eskais/app-sdk"
+import es from "@eskais/app-sdk/locales/es.json"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { QueryClient } from "@tanstack/react-query"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { createAgent } from "@ui-sdk/react/agent"
+import type { ReactNode } from "react"
+import { afterEach, beforeEach, describe, expect, test } from "vitest"
+import { z } from "zod"
+
+import { ResourceStatus, StatusTransitions, ValueBadge } from "@/components/ui/resource-status"
+import { ResourceTable } from "@/components/ui/resource-table"
+import { ToastStack } from "@/components/ui/toast"
+
+import { axeViolations } from "./axe"
+import { settle } from "./overlay-helpers"
+
+let approve = false
+const agent = createAgent({ allow: (step) => !step.confirm || approve })
+
+beforeEach(() => {
+  approve = false
+})
+afterEach(cleanup)
+
+const OrderStatus = { draft: "draft", submitted: "submitted", received: "received", cancelled: "cancelled" } as const
+
+const purchaseOrder = z.object({
+  id: z.number(),
+  number: z.string(),
+  status: z.enum(OrderStatus),
+  reason: z.string().optional(),
+})
+type PurchaseOrder = z.infer<typeof purchaseOrder>
+
+const locale = defineLocale("es", {
+  base: es,
+  messages: {
+    resources: {
+      "purchase-orders": {
+        one: "Pedido",
+        other: "Pedidos",
+        fields: { number: "Número", status: "Estado", reason: "Motivo" },
+        values: {
+          status: { draft: "Borrador", submitted: "Enviado", received: "Recibido", cancelled: "Cancelado" },
+        },
+        actions: { submit: "Enviar", receive: "Recibir", cancel: "Cancelar el pedido" },
+      },
+    },
+  },
+})
+
+const orderStatus = defineValues(OrderStatus, {
+  messages: "resources.purchase-orders.values.status",
+  tones: { draft: "neutral", submitted: "info", received: "success", cancelled: "destructive" },
+})
+
+function office(rows: PurchaseOrder[]) {
+  const service = memoryService<PurchaseOrder, number>(purchaseOrder, { rows })
+  const orders = defineResource<PurchaseOrder>()({
+    key: "purchase-orders",
+    schema: purchaseOrder,
+    service,
+    title: (row) => row.number,
+    columns: [{ key: "number" }, { key: "status", values: orderStatus }],
+    actions: (): readonly unknown[] => workflow.all(),
+  })
+  const workflow = defineWorkflow({
+    resource: orders,
+    field: "status",
+    states: orderStatus,
+    final: [OrderStatus.received, OrderStatus.cancelled],
+    transitions: {
+      submit: { from: [OrderStatus.draft], to: OrderStatus.submitted, success: "Pedido enviado" },
+      receive: { from: [OrderStatus.submitted], to: OrderStatus.received, requires: "receive" },
+      cancel: {
+        from: [OrderStatus.draft, OrderStatus.submitted],
+        to: OrderStatus.cancelled,
+        confirm: { tone: "destructive", description: "Cancela el pedido" },
+        input: z.object({ reason: z.string().min(3) }),
+        run: (row, input, context) =>
+          service.update(row.id, { status: OrderStatus.cancelled, reason: input.reason }, context),
+      },
+    },
+  })
+  return { service, orders, workflow }
+}
+
+const clerk = createSession({
+  user: { id: 3 },
+  can: (operation) => operation !== "receive" || { allowed: false, reason: "Solo un responsable recibe pedidos." },
+})
+
+function Layer({ children, session = clerk }: { children: ReactNode; session?: Session }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return (
+    <DataLayer
+      client={client}
+      router={memoryRouter("/purchase-orders")}
+      session={session}
+      labels={dataLabelsEs}
+      locale={locale}
+    >
+      {children}
+      <ToastStack labels={{ close: "Cerrar" }} />
+    </DataLayer>
+  )
+}
+
+function tooltipOf(button: HTMLElement) {
+  const id = button.getAttribute("aria-describedby") ?? button.getAttribute("aria-labelledby")
+  return id ? document.getElementById(id) : null
+}
+
+function refOf(component: string, label?: string) {
+  const entry = agent
+    .snapshot()
+    .find((item) => item.component === component && !item.offPage && (label === undefined || item.label === label))
+  if (!entry) throw new Error(`No ${component} on the page.`)
+  return entry.ref
+}
+
+describe("ResourceStatus", () => {
+  test("shows the state and the transitions that leave it, refused ones off with why", async () => {
+    const { workflow, service } = office([{ id: 1, number: "PC-1", status: OrderStatus.submitted }])
+    const { container } = render(
+      <Layer>
+        <ResourceStatus workflow={workflow} row={service.rows()[0]!} />
+      </Layer>,
+    )
+    await settle()
+    const group = screen.getByRole("group", { name: "Estado" })
+    expect(within(group).getByText("Enviado").closest("[data-slot=status-pill]")?.getAttribute("data-tone")).toBe(
+      "info",
+    )
+    expect(within(group).queryByRole("button", { name: "Enviar" })).toBeNull()
+    const receive = within(group).getByRole("button", { name: "Recibir" })
+    expect(receive.getAttribute("aria-disabled")).toBe("true")
+    expect(tooltipOf(receive)?.textContent).toBe("Solo un responsable recibe pedidos.")
+    const pressed = await act(() => agent.act({ steps: [{ ref: "Recibir", action: "press" }] }))
+    expect(pressed.ok).toBe(false)
+    expect(await axeViolations(container)).toEqual([])
+  })
+
+  test("runs a transition and moves on to the next state", async () => {
+    const { workflow, service } = office([{ id: 1, number: "PC-1", status: OrderStatus.draft }])
+    function Live() {
+      return <ResourceStatus workflow={workflow} row={service.rows()[0]!} />
+    }
+    const view = render(
+      <Layer>
+        <Live />
+      </Layer>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }))
+    expect(await screen.findByText("Pedido enviado")).toBeTruthy()
+    expect(service.rows()[0]!.status).toBe(OrderStatus.submitted)
+    view.rerender(
+      <Layer>
+        <Live />
+      </Layer>,
+    )
+    expect(screen.getByRole("button", { name: "Recibir" })).toBeTruthy()
+  })
+
+  test("a transition with input asks for it in a destructive dialog", async () => {
+    const { workflow, service } = office([{ id: 1, number: "PC-1", status: OrderStatus.draft }])
+    render(
+      <Layer>
+        <ResourceStatus workflow={workflow} row={service.rows()[0]!} />
+      </Layer>,
+    )
+    const user = userEvent.setup({ delay: null })
+    await user.click(screen.getByRole("button", { name: "Cancelar el pedido" }))
+    const dialog = await screen.findByRole("dialog")
+    const submit = within(dialog).getByRole("button", { name: "Cancelar el pedido" })
+    expect(submit.dataset.agentConfirm).toBe("Cancela el pedido")
+    await user.type(within(dialog).getByRole("textbox", { name: "Motivo" }), "Proveedor equivocado")
+    expect(await axeViolations(dialog)).toEqual([])
+    await user.click(submit)
+    await waitFor(() =>
+      expect(service.rows()[0]).toMatchObject({ status: OrderStatus.cancelled, reason: "Proveedor equivocado" }),
+    )
+  })
+
+  test("as a menu, lists the transitions and opens a transition's dialog", async () => {
+    const { workflow, service } = office([{ id: 1, number: "PC-1", status: OrderStatus.submitted }])
+    render(
+      <Layer>
+        <ResourceStatus workflow={workflow} row={service.rows()[0]!} transitions={StatusTransitions.menu} />
+      </Layer>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar estado" }))
+    const menu = await screen.findByRole("menu")
+    expect(within(menu).getByRole("menuitem", { name: "Recibir" }).getAttribute("aria-disabled")).toBe("true")
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Cancelar el pedido" }))
+    expect(await screen.findByRole("dialog")).toBeTruthy()
+  })
+
+  test("a final state shows the pill alone, and ValueBadge shows any value", async () => {
+    const { workflow, service } = office([{ id: 1, number: "PC-1", status: OrderStatus.received }])
+    render(
+      <Layer>
+        <ResourceStatus workflow={workflow} row={service.rows()[0]!} />
+        <ValueBadge values={orderStatus} value={OrderStatus.cancelled} />
+      </Layer>,
+    )
+    expect(within(screen.getByRole("group", { name: "Estado" })).queryAllByRole("button")).toEqual([])
+    expect(screen.getByText("Cancelado").closest("[data-slot=status-pill]")?.getAttribute("data-tone")).toBe(
+      "destructive",
+    )
+  })
+})
+
+describe("a workflow's actions for agents", () => {
+  test("a table's column takes the values, and agents move a row or are told why not", async () => {
+    const { orders, workflow, service } = office([
+      { id: 1, number: "PC-1", status: OrderStatus.submitted },
+      { id: 2, number: "PC-2", status: OrderStatus.draft },
+    ])
+    expect(orders.columns()[1]!.kind).toBe(ColumnKind.status)
+    render(
+      <Layer>
+        <ResourceTable resource={orders} actions={workflow.all()} />
+      </Layer>,
+    )
+    const table = await screen.findByRole("table", { name: "Pedidos" })
+    await waitFor(() => expect(within(table).getByText("Borrador")).toBeTruthy())
+    const move = refOf("resource-action", "purchase-orders.setStatus")
+    const refused = await agent.act({
+      steps: [{ ref: move, action: "run", args: [{ target: { id: 1 }, input: { to: OrderStatus.received } }] }],
+    })
+    expect(refused.ok).toBe(false)
+    expect(refused.error?.message).toContain("Solo un responsable recibe pedidos.")
+    const backwards = await agent.act({
+      steps: [{ ref: move, action: "run", args: [{ target: { id: 1 }, input: { to: OrderStatus.draft } }] }],
+    })
+    expect(backwards.error?.message).toContain("No puede pasar de Enviado a Borrador")
+    const submitted = await agent.act({
+      steps: [{ ref: move, action: "run", args: [{ target: { id: 2 }, input: { to: OrderStatus.submitted } }] }],
+    })
+    expect(submitted.ok).toBe(true)
+    await waitFor(() => expect(service.rows()[1]!.status).toBe(OrderStatus.submitted))
+    const cancel = refOf("resource-action", "purchase-orders.cancel")
+    const unapproved = await agent.act({
+      steps: [{ ref: cancel, action: "run", args: [{ target: { id: 1 }, input: { reason: "Duplicado" } }] }],
+    })
+    expect(unapproved.ok).toBe(false)
+    approve = true
+    const withoutReason = await agent.act({
+      steps: [{ ref: move, action: "run", args: [{ target: { id: 1 }, input: { to: OrderStatus.cancelled } }] }],
+    })
+    expect(withoutReason.ok).toBe(false)
+    expect(service.rows()[0]!.status).toBe(OrderStatus.submitted)
+    const cancelled = await agent.act({
+      steps: [{ ref: cancel, action: "run", args: [{ target: { id: 1 }, input: { reason: "Duplicado" } }] }],
+    })
+    expect(cancelled.ok).toBe(true)
+    await waitFor(() => expect(service.rows()[0]).toMatchObject({ status: OrderStatus.cancelled, reason: "Duplicado" }))
+  })
+})

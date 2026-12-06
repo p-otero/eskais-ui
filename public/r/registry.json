@@ -9821,8 +9821,8 @@
       "name": "lint-rules",
       "type": "registry:file",
       "title": "Lint Rules (optional)",
-      "description": "Optional oxlint config for Eskais UI consumers: the React, React Compiler and spacing-token presets of @p-otero/oxlint-rules, the @shadcn/lint design-system rules with no-unknown-classes (a class your Tailwind generates no CSS for), eskais/theme-utilities (a theme token on a root it has no utility for, like p-inset-item), eskais/icon-button-needs-label (an icon-only Button or Toggle takes size=\"icon\" and an aria-label, so it shows a tooltip), and as warnings eskais/action-label (an action button named in more than three words), eskais/action-order (the primary action away from the end of a footer or action row), eskais/scroll-area (a bare overflow-auto or overflow-scroll class: scroll in a ScrollArea), eskais/no-inline-icons (a hand-drawn <svg>) and the layout-stability rules eskais/no-layout-transition (a width, height, inset or margin transition), eskais/viewport-units (100vh, 100vw, h-screen), eskais/no-hover-font-weight, eskais/skeleton-line-height (a text-line Skeleton shorter than its line), eskais/image-size (an image without its size) and eskais/no-mount-gate (if (!mounted) return null), and eskais/floating-elevation (shadow-floating or surface-floating on a card, panel or page section). Extend it from your .oxlintrc.json.",
-      "docs": "Extend it: `{ \"extends\": [\"./eskais-ui.oxlintrc.json\"] }` in `.oxlintrc.json`, then `npx oxlint`. Rules you set in your own config win, so each option below goes there.\n\n- `shadcn/no-unknown-classes` (error) compiles every class it finds with your project's Tailwind and stylesheet: Tailwind ignores an unknown class without a warning, so a typo or a token that doesn't exist styles nothing. For classes outside className, `cn()` and `cva()` (a plain string, an `.html` or `.vue` file), run `bun .agents/tools/eskais-mockup/cli.ts classes` from `@eskais/eskais-mockup-cli`.\n- `eskais/theme-utilities` (error) knows every utility the Eskais theme defines, so it flags a theme token on a root that has none, in any variant, negative or important form: `p-inset-item` (the item and chip insets exist only as `px-inset-item py-inset-item` and `px-inset-chip py-inset-chip`, there is no `p-` shorthand), `rounded-inline`, `z-items`. `--fix` writes both axes for a shorthand. Options: `allow` (classes you define yourself), `functions` (merge functions besides `cn`, `cva`, `clsx`, `cnState`…).\n- `eskais/action-label` (warn): a Button, ConfirmButton or FormActions label written in the code has at most `maxWords` words (3): a verb first, like \"Save\", \"Discard\", \"Delete project\"; the explanation goes in the description or a tooltip. Translations and variables are skipped. Options: `maxWords`, `allow` (labels you keep, like \"Back to sign in\"), `components` (`{ \"SettingsDangerAction\": [\"trigger\"] }`: the props or `children` to read; adds to the defaults).\n- `eskais/action-order` (warn): in a `DialogFooter`, `DrawerFooter`, `CardFooter` (and shadcn's alert dialog and sheet footers) or a `flex … justify-end` row of buttons, the one primary action (the `type=\"submit\"` button, or else the one with the default or destructive variant) comes last, at the row's logical end: bottom right in a left-to-right page, bottom left in right-to-left. `FormActions` and `DialogFooter` already lay them out that way. Options: `primary: \"start\"` for a project that puts it first, `footers` (your own footer components, replacing the list), `actions` (button components, `Button` and `ConfirmButton` by default), `primaryComponents` (components of yours that are always the primary, like a submit button).\n- `eskais/icon-button-needs-label` (error), `eskais/scroll-area` and `eskais/no-inline-icons` (warn): see Button, ScrollArea and the icon rules in the skill.\n- `eskais/no-layout-transition`, `eskais/viewport-units`, `eskais/no-hover-font-weight`, `eskais/skeleton-line-height`, `eskais/image-size` and `eskais/no-mount-gate` (warn): layout stability; see the perf skill.\n- `eskais/floating-elevation` (warn): `shadow-floating`, `surface-floating`, `bg-floating` and `backdrop-floating` are for what floats above the page (popovers, menus, list popups, toasts, dialogs and drawers, tooltips, `Floating` bars, command palettes); cards, panels, stat tiles and page sections take `shadow-surface`. It reports them beside `bg-card`, `rounded-surface`, a `Card` or a card, panel, tile, stat or section `data-slot`, and on any element that isn't placed over the page (`fixed`, `absolute`, `sticky`, a `z-popover`, `z-toast`, `z-overlay` or `z-sticky` layer, `pointer-events-auto`), named like a floating part (`PopoverContent`, `…Menu`, `…Tooltip`, `…Dialog`…) or in a file named like one (`popover`, `menu`, `tooltip`, `toast`, `dialog`…). A drag state (`data-moving:shadow-floating`) is fine. Options: `components` (your own floating components) and `files` (regular expressions on the file name).\n\nSet a preference once in your `.oxlintrc.json`: `\"eskais/action-order\": [\"warn\", { \"primary\": \"start\" }]`, `\"eskais/action-label\": [\"error\", { \"maxWords\": 2 }]`.",
+      "description": "Optional oxlint config for Eskais UI consumers: the React, React Compiler and spacing-token presets of @p-otero/oxlint-rules, the @shadcn/lint design-system rules with no-unknown-classes (a class your Tailwind generates no CSS for), eskais/theme-utilities (a theme token on a root it has no utility for, like p-inset-item), eskais/icon-button-needs-label (an icon-only Button or Toggle takes size=\"icon\" and an aria-label, so it shows a tooltip), eskais/no-ignored-props (a prop a component ignores under another prop's value, like PageLayout's width with variant=\"workspace\"), and as warnings eskais/action-label (an action button named in more than three words), eskais/action-order (the primary action away from the end of a footer or action row), eskais/scroll-area (a bare overflow-auto or overflow-scroll class: scroll in a ScrollArea), eskais/no-inline-icons (a hand-drawn <svg>) and the layout-stability rules eskais/no-layout-transition (a width, height, inset or margin transition), eskais/viewport-units (100vh, 100vw, h-screen), eskais/no-hover-font-weight, eskais/skeleton-line-height (a text-line Skeleton shorter than its line), eskais/image-size (an image without its size) and eskais/no-mount-gate (if (!mounted) return null), and eskais/floating-elevation (shadow-floating or surface-floating on a card, panel or page section). Extend it from your .oxlintrc.json.",
+      "docs": "Extend it: `{ \"extends\": [\"./eskais-ui.oxlintrc.json\"] }` in `.oxlintrc.json`, then run `npx oxlint` (or your lint script, if it runs oxlint with that config) before you finish a change. Rules you set in your own config win, so each option below goes there.\n\n- `shadcn/no-unknown-classes` (error) compiles every class it finds with your project's Tailwind and stylesheet: Tailwind ignores an unknown class without a warning, so a typo or a token that doesn't exist styles nothing. For classes outside className, `cn()` and `cva()` (a plain string, an `.html` or `.vue` file), run `bun .agents/tools/eskais-mockup/cli.ts classes` from `@eskais/eskais-mockup-cli`.\n- `eskais/theme-utilities` (error) knows every utility the Eskais theme defines, so it flags a theme token on a root that has none, in any variant, negative or important form: `p-inset-item` (the item and chip insets exist only as `px-inset-item py-inset-item` and `px-inset-chip py-inset-chip`, there is no `p-` shorthand), `rounded-inline`, `z-items`. `--fix` writes both axes for a shorthand. Options: `allow` (classes you define yourself), `functions` (merge functions besides `cn`, `cva`, `clsx`, `cnState`…).\n- `eskais/action-label` (warn): a Button, ConfirmButton or FormActions label written in the code has at most `maxWords` words (3): a verb first, like \"Save\", \"Discard\", \"Delete project\"; the explanation goes in the description or a tooltip. Translations and variables are skipped. Options: `maxWords`, `allow` (labels you keep, like \"Back to sign in\"), `components` (`{ \"SettingsDangerAction\": [\"trigger\"] }`: the props or `children` to read; adds to the defaults).\n- `eskais/action-order` (warn): in a `DialogFooter`, `DrawerFooter`, `CardFooter` (and shadcn's alert dialog and sheet footers) or a `flex … justify-end` row of buttons, the one primary action (the `type=\"submit\"` button, or else the one with the default or destructive variant) comes last, at the row's logical end: bottom right in a left-to-right page, bottom left in right-to-left. `FormActions` and `DialogFooter` already lay them out that way. Options: `primary: \"start\"` for a project that puts it first, `footers` (your own footer components, replacing the list), `actions` (button components, `Button` and `ConfirmButton` by default), `primaryComponents` (components of yours that are always the primary, like a submit button).\n- `eskais/no-ignored-props` (error): a prop a component documents as having no effect under another prop's value, which it drops without an error: `PageLayout variant=\"workspace\"` with `width` (workspace has no padding or cap), `Section surface=\"none\"` with `padding`, `SidebarBrand menu` with `href` or `link`, `ServerDataTable toolbar` with `filterUi`, `Badge tone` with `variant`, `UsageTable columns` with `usage`, `VoiceInput elapsed` with `startedAt` and either without `variant=\"bar\"`, a selectable `List` (`value`, `defaultValue`, `onValueChange`) with `sortable`, `SidebarGroup collapsible` without `label` and `open`, `defaultOpen` or `onOpenChange` without `collapsible`, `DataTable total` or `pageCount` without `manual`, `Select aria-label`, `size` or `triggerProps` without `options` and `clearable` with `multiple`, `CommandItem onFollow` or `fast` without `href`. It checks components imported from those files, counts a condition only when its value is written (a literal, `PageLayoutVariant.workspace`, JSX), and skips an element whose spread could set it. Option: `cases`, your own `{ component, when: { prop, value } | { prop, present: true } | { prop, absent: true }, ignored, message }`.\n- `eskais/icon-button-needs-label` (error), `eskais/scroll-area` and `eskais/no-inline-icons` (warn): see Button, ScrollArea and the icon rules in the skill.\n- `eskais/no-layout-transition`, `eskais/viewport-units`, `eskais/no-hover-font-weight`, `eskais/skeleton-line-height`, `eskais/image-size` and `eskais/no-mount-gate` (warn): layout stability; see the perf skill.\n- `eskais/floating-elevation` (warn): `shadow-floating`, `surface-floating`, `bg-floating` and `backdrop-floating` are for what floats above the page (popovers, menus, list popups, toasts, dialogs and drawers, tooltips, `Floating` bars, command palettes); cards, panels, stat tiles and page sections take `shadow-surface`. It reports them beside `bg-card`, `rounded-surface`, a `Card` or a card, panel, tile, stat or section `data-slot`, and on any element that isn't placed over the page (`fixed`, `absolute`, `sticky`, a `z-popover`, `z-toast`, `z-overlay` or `z-sticky` layer, `pointer-events-auto`), named like a floating part (`PopoverContent`, `…Menu`, `…Tooltip`, `…Dialog`…) or in a file named like one (`popover`, `menu`, `tooltip`, `toast`, `dialog`…). A drag state (`data-moving:shadow-floating`) is fine. Options: `components` (your own floating components) and `files` (regular expressions on the file name).\n\nSet a preference once in your `.oxlintrc.json`: `\"eskais/action-order\": [\"warn\", { \"primary\": \"start\" }]`, `\"eskais/action-label\": [\"error\", { \"maxWords\": 2 }]`.",
       "devDependencies": [
         "oxlint@1.93.0",
         "@shadcn/lint@0.2.5",
@@ -9858,6 +9858,11 @@
           "path": "registry/rules/eskais-floating-elevation.js",
           "type": "registry:file",
           "target": "~/eskais-floating-elevation.js"
+        },
+        {
+          "path": "registry/rules/eskais-ignored-props.js",
+          "type": "registry:file",
+          "target": "~/eskais-ignored-props.js"
         },
         {
           "path": "registry/rules/eskais-theme-utilities.js",
@@ -12030,7 +12035,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12055,6 +12060,10 @@
       "files": [
         {
           "path": "registry/ui/resource-kit.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-filter-schema.ts",
           "type": "registry:ui"
         },
         {
@@ -12092,7 +12101,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12113,11 +12122,11 @@
       "type": "registry:ui",
       "title": "Resource Lines",
       "description": "The lines of a record edited in its form and saved with it, like an order's products, quantities and unit costs: add, remove and move lines up or down from the keyboard, a running total in the DataLayer's language, and each line's errors from the schema or the server on its cell. Agents add, remove and move lines through a group of their own, refused with why.",
-      "docs": "`ResourceForm` draws it for a `FieldKind.rows` field (an inline `hasMany` or an embedded list): `{ key: \"lines\", fields: [{ key: \"productId\", resource: () => products }], total: { amount: quantityTimes(\"unitCost\"), currency: \"EUR\" } }`. Inside any `Form`: `<ResourceLines name=\"lines\" label=\"Lines\" fields={resource.fields(FormStage.create).find((field) => field.key === \"lines\")?.fields ?? []} total={…} />`. A server error at `lines[2].quantity` or `lines.2.quantity` shows on that cell, one at `lines` under the table. Agents use the lines' group: `add({ productId, quantity })`, `remove(2)`, `moveUp(2)` and `moveDown(2)` by the line's number, refused with why (`moveUp isn't available: line 1 is already the first.`).",
+      "docs": "`ResourceForm` draws it for a `FieldKind.rows` field (an inline `hasMany` or an embedded list): `{ key: \"lines\", fields: [{ key: \"productId\", resource: () => products }], total: { amount: quantityTimes(\"unitCost\"), currency: \"EUR\" } }`. Inside any `Form`: `<ResourceLines name=\"lines\" label=\"Lines\" fields={resource.fields(FormStage.create).find((field) => field.key === \"lines\")?.fields ?? []} total={…} />`. A server error at `lines[2].quantity` or `lines.2.quantity` shows on that cell, one at `lines` under the table. Agents use the lines' group: `add({ productId, quantity })`, `remove(2)`, `moveUp(2)` and `moveDown(2)` by the line's number, refused with why (`moveUp isn't available: line 1 is already the first.`). `layout: LinesLayout.groups` on the field (or the prop) draws each line as a group named \"Line 1\" with plain field labels; Add line focuses the new line's first field and Remove line gives the focus back to Add line. `labels={{ add, remove, line, total }}` changes the words for one form, and `control={(column, line) => <NativeSelect options={choices} />}` puts your own control in a cell, still bound and named by its `FormField`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "react-hook-form@7.91.0",
         "lucide-react"
       ],
@@ -12150,11 +12159,11 @@
       "type": "registry:ui",
       "title": "Resource Form",
       "description": "Create or edit an App SDK resource's record inline, in a dialog or in a drawer: fields from the resource and its schema (text, email, number, select, radio, switch, date, tags, a ResourceCombobox for references), validation with the schema, the server's field errors on their fields, a draft that warns before changes are lost and can come back, and a toast with Undo after an edit.",
-      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`, or with the field's `upload`, a `ResourceUpload` that sends it and keeps the stored reference). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are lines in a `ResourceLines` table saved with the record (each line checked with its schema, the server's `lines[2].quantity` errors on their cells, a field's `total` under them), and an embedded subdocument its fields. A combobox whose resource the session can't read is off. A save over a newer version (the resource's `concurrency`) opens `ResourceConflictDialog`.",
+      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`, or with the field's `upload`, a `ResourceUpload` that sends it and keeps the stored reference). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are lines in a `ResourceLines` table saved with the record (each line checked with its schema, the server's `lines[2].quantity` errors on their cells, a field's `total` under them), and an embedded subdocument its fields. A combobox whose resource the session can't read is off. A save over a newer version (the resource's `concurrency`) opens `ResourceConflictDialog`. The resource's `form` (or the catalog's `resources.<key>.submit.create`/`.edit` and `.success.create`/`.edit`) words the submit button and the sentence after a save: \"Create project\", \"Invite sent to {email}\". A server's field error is worded for its field first (`resources.<key>.errors.<field>.<code>`, with the error's `params`). With `conflict={ConflictMode.alert}` (or the resource's `concurrency.mode`), a stale save shows `ResourceConflictAlert` with Reload and, with `saveAnyway`, Save anyway. An edit the session may not make shows `ResourceRecord` with the reason instead of the form; `refused=\"form\"` keeps the form with its fields off.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12163,6 +12172,7 @@
         "@eskais/resource-kit",
         "@eskais/resource-combobox",
         "@eskais/resource-conflict",
+        "@eskais/resource-record",
         "@eskais/form",
         "@eskais/form-dialog",
         "@eskais/field",
@@ -12205,6 +12215,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-form-save.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-fields.tsx",
           "type": "registry:ui"
         },
@@ -12219,15 +12233,41 @@
       ]
     },
     {
-      "name": "resource-conflict",
+      "name": "resource-record",
       "type": "registry:ui",
-      "title": "Resource Conflict",
-      "description": "The dialog that settles an App SDK edit someone else saved first: each field that differs with yours, theirs and the original, and keep mine, take theirs, or a merge chosen field by field. Agents choose and settle it, refused with why.",
-      "docs": "`ResourceForm` opens it when a save rejects with an `EditConflict` (a resource with `concurrency: { version }`, or a versioned service). On its own: `<ResourceConflictDialog resource={products} id={7} conflict={error} onResolved={(row, saved) => …} onDismiss={…} />`. A field only the other side changed starts on theirs, one you changed on yours. Agents use the conflict's group: `choose(field, \"mine\" | \"theirs\")`, `keepMine()`, `takeTheirs()` and `merge()`; `choose` refuses a field that doesn't differ (`choose isn't available: no field named \"color\" differs.`), and every action refuses while it saves.",
+      "title": "Resource Record",
+      "description": "An App SDK record's values without a form: each field formatted as the resource's columns show it (status pills, money, dates, related records as links), in cards of description lists. What a role that can't edit sees, and the body of a record's page.",
+      "docs": "`<ResourceRecord resource={products} row={product} />` shows the visible columns in one card; `fields={[\"name\", \"price\"]}` picks them and `sections={[{ id: \"main\", title: \"Pricing\", fields: [\"price\"] }, { id: \"notes\", content: (row) => row.notes }]}` makes several cards. `ResourceForm` shows it in place of the form when the session may not edit the record (`refused=\"form\"` keeps the disabled form), and `ResourceDetail` draws its sections with it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/card",
+        "@eskais/description-list",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-record.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-conflict",
+      "type": "registry:ui",
+      "title": "Resource Conflict",
+      "description": "How an App SDK edit someone else saved first is settled: a dialog with each field that differs (yours, theirs and the original) and keep mine, take theirs or a merge chosen field by field; or one alert that says the record changed, with Reload and Save anyway. Agents settle either, refused with why.",
+      "docs": "`ResourceForm` opens it when a save rejects with an `EditConflict` (a resource with `concurrency: { version }`, or a versioned service). On its own: `<ResourceConflictDialog resource={products} id={7} conflict={error} onResolved={(row, saved) => …} onDismiss={…} />`. A field only the other side changed starts on theirs, one you changed on yours. Agents use the conflict's group: `choose(field, \"mine\" | \"theirs\")`, `keepMine()`, `takeTheirs()` and `merge()`; `choose` refuses a field that doesn't differ (`choose isn't available: no field named \"color\" differs.`), and every action refuses while it saves. `ConflictAlert title onReload onSaveAnyway` is the alert on its own, and `ResourceConflictAlert resource conflict={useEditConflict(resource, id)}` words it with the resource's name (\"This product was changed by someone else.\") for any versioned write: a form, a status change, a toggle. Reload drops the edit and shows the server's record; Save anyway, offered by `concurrency.saveAnyway`, sends the edit again over the newer version and carries `data-agent-confirm`. `ResourceForm` shows it for a resource with `concurrency: { version, mode: ConflictMode.alert }`, or with `conflict={ConflictMode.alert}`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12237,6 +12277,8 @@
         "@eskais/dialog",
         "@eskais/label",
         "@eskais/radio-group",
+        "@eskais/alert",
+        "@eskais/toast",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -12246,6 +12288,10 @@
         },
         {
           "path": "registry/ui/resource-conflict.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-conflict-alert.tsx",
           "type": "registry:ui"
         }
       ]
@@ -12259,7 +12305,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/form",
@@ -12283,7 +12329,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/narrow",
@@ -12312,24 +12358,60 @@
       ]
     },
     {
+      "name": "resource-action-form",
+      "type": "registry:ui",
+      "title": "Action Form",
+      "description": "A form bound to an App SDK action that isn't a create or an update (invite a member, reply to a ticket, receive stock, cancel with a reason), inline or in a dialog: its input schema's fields, the server's field errors on their fields worded by code with their values, a partial answer that keeps it open with a retry, the action's success sentence, and back to its defaults. Agents submit and retry it, refused with why.",
+      "docs": "`<ActionForm action={refundOrder} target={{ kind: ActionTargetKind.row, row: order }} defaults={{ amount: 0, reason: \"\" }} />` draws the action's `input` fields (`fields` picks them, `children` brings your own `FormField`s), checks them with the schema, and runs the action. A 422's `errors[{ field, code, params }]` land on their fields, worded by `resources.<key>.errors.<field>.<code>` or `errors.codes.<code>` with `{field}` and the params (`values` adds ones the server doesn't send); anything else shows in the form's root error. `partial={(answer) => …}` turns an answer that isn't done (a 409 `series_conflict`, a bulk result with failures) into a message with a retry button that sends the values again with `retry.input` over them. Done, it shows the action's `success` sentence and puts the defaults back (`resetOnDone={false}` keeps the values). `ActionFormDialog` is the same in a `FormDialog` with a `trigger`: it closes and toasts once done, and stays open on errors or a partial answer. `ResourceActionButton` uses it for an action with `input`. Agents use the form's group, named by the action's label: `submit(values)` and `retry()`, which fail the step with the field errors or the reason the action isn't allowed; a destructive action carries `data-agent-confirm`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.5.0",
+        "@standard-schema/spec@1.1.0"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/resource-form",
+        "@eskais/form",
+        "@eskais/form-dialog",
+        "@eskais/alert",
+        "@eskais/button",
+        "@eskais/toast",
+        "@eskais/narrow",
+        "@eskais/utils",
+        "@eskais/action-refusal",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-action-form-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-form.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-actions",
       "type": "registry:ui",
       "title": "Resource Actions",
-      "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or a FormDialog for its input, off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
+      "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or an ActionFormDialog for its input (the server's field errors on its fields), off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
       "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0"
       ],
       "registryDependencies": [
         "@eskais/resource-kit",
         "@eskais/resource-form",
+        "@eskais/resource-action-form",
         "@eskais/button",
         "@eskais/confirm-dialog",
-        "@eskais/form-dialog",
         "@eskais/toast",
         "@eskais/narrow",
         "@eskais/eskais-app-sdk-skill"
@@ -12346,6 +12428,33 @@
       ]
     },
     {
+      "name": "resource-status",
+      "type": "registry:ui",
+      "title": "Resource Status",
+      "description": "A record's status from an App SDK defineWorkflow: the state as a pill in its tone, then the transitions that leave it as buttons or a menu, each a real action behind its confirmation or input dialog and off with why when the session can't run it; and ValueBadge, one defineValues value as a pill.",
+      "docs": "`<ResourceStatus workflow={orderWorkflow} row={order} />` draws the state and one `ResourceActionButton` per transition leaving it (`transitions=\"menu\"` lists them in one menu, `\"none\"` shows the pill alone). A transition with `input` opens a dialog for it, one with a destructive `confirm` needs a person's approval for agents, and one the session refuses is off with the reason. Put the workflow's `all()` in the resource's `actions` so agents also get `move({ to })`. `<ValueBadge values={ticketStatus} value={row.status} />` shows any `defineValues` value with its label and tone.",
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.5.0",
+        "@tanstack/react-query@5.107.1",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/resource-actions",
+        "@eskais/status-pill",
+        "@eskais/dropdown-menu",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-status.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-table",
       "type": "registry:ui",
       "title": "Resource Table",
@@ -12354,7 +12463,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12410,7 +12519,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12436,12 +12545,13 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
       "registryDependencies": [
         "@eskais/resource-kit",
+        "@eskais/resource-record",
         "@eskais/resource-actions",
         "@eskais/page-header",
         "@eskais/card",
@@ -12482,7 +12592,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12520,11 +12630,11 @@
       "type": "registry:ui",
       "title": "Resource Upload",
       "description": "A file field that sends each file as it's chosen, through an App SDK defineUpload: the drop zone and picker, each file's progress with Cancel, Retry and Remove, the stored files, and why a file was left out, in the DataLayer's language. The value is the stored reference, never the bytes. Agents cancel, retry and remove files through a group of their own.",
-      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`). A raw-bytes endpoint that answers with the record (`PUT /api/products/7/image`): `transport: { kind: UploadTransportKind.raw, url: (file, id) => productImagePath(id), read: (body) => product.parse(body) }` with `resource: () => products`, then `<ResourceUpload upload={productImage} target={7} value={row} … />` writes the answer into the products' cache.",
+      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`). A raw-bytes endpoint that answers with the record (`PUT /api/products/7/image`): `transport: { kind: UploadTransportKind.raw, url: (file, id) => productImagePath(id), read: (body) => product.parse(body) }` with `resource: () => products`, then `<ResourceUpload upload={productImage} target={7} value={row} … />` writes the answer into the products' cache. `labels={{ browse, drop, remove }}` gives the field its own words (\"Remove image\"), `alt={() => product.name}` a stored image's text alternative, and the upload's `issues: { [UploadIssueCode.type]: msg(\"products.imageType\") }` its own refusal sentences.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -12556,7 +12666,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12589,7 +12699,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1",
         "@tanstack/react-router@1.170.46"
       ],
@@ -12618,7 +12728,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12642,7 +12752,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -12667,7 +12777,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -12701,7 +12811,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -12725,7 +12835,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/auth-page",
@@ -12747,11 +12857,11 @@
       "type": "registry:ui",
       "title": "Nav Settings",
       "description": "A settings screen drawn from an App SDK defineSettings schema with the resource form's fields: the catalog words each field and value, saving shows at once and rolls back with the error if the store fails, and agents read and set the values through it.",
-      "docs": "`<NavSettings settings={preferences} />` on a page the nav reaches with `settingsItem(preferences, { to: \"/settings\" })`. Labels come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`). App-wide settings (`scope: SettingsScope.app`) the session may not change show read-only with why. Agents use the settings' group: `values()` and `set({ pageSize: 50 })`, which fails with the schema's or the permission's reason. Restore defaults carries `data-agent-confirm`.",
+      "docs": "`<NavSettings settings={preferences} />` on a page the nav reaches with `settingsItem(preferences, { to: \"/settings\" })`. Labels come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`). App-wide settings (`scope: SettingsScope.app`) the session may not change show read-only with why. Agents use the settings' group: `values()` and `set({ pageSize: 50 })`, which fails with the schema's or the permission's reason. Restore defaults carries `data-agent-confirm`. Settings saved as one backend record with `version` (`defineSettings({ version: \"version\" })`) show `ConflictAlert` when someone else saved first: Reload reads them again and Save anyway sends yours over the newer version.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0"
+        "@eskais/app-sdk@0.5.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -12762,6 +12872,7 @@
         "@eskais/action-refusal",
         "@eskais/resource-kit",
         "@eskais/resource-form",
+        "@eskais/resource-conflict",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -12784,7 +12895,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12815,7 +12926,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12838,7 +12949,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.4.0",
+        "@eskais/app-sdk@0.5.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [

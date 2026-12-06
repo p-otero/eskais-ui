@@ -26,8 +26,21 @@ type FieldBase = {
 }
 
 type TextField = FieldBase & { kind: "text"; search?: SearchMapping; placeholder?: string }
-type OptionsField = FieldBase & { kind: "options"; options: readonly FilterOption[]; multiple?: boolean }
-type BooleanField = FieldBase & { kind: "boolean"; trueLabel?: string; falseLabel?: string }
+type OptionsField = FieldBase & {
+  kind: "options"
+  options: readonly FilterOption[]
+  multiple?: boolean
+  /** The choice that clears it: "All statuses". The labels' `any` by default. */
+  allLabel?: string
+}
+type BooleanField = FieldBase & {
+  kind: "boolean"
+  trueLabel?: string
+  falseLabel?: string
+  /** One checkbox named by `label`: checked filters by `true`, unchecked doesn't filter. */
+  checkbox?: boolean
+  allLabel?: string
+}
 type NumberOp = Extract<FilterOp, "eq" | "neq" | "lt" | "lte" | "gt" | "gte">
 type NumberField = FieldBase & {
   kind: "number"
@@ -54,6 +67,7 @@ type RemoteOptionField<Option = unknown> = FieldBase & {
   /** The value stored for an option. Default: the source's `getId`. */
   getValue?(option: Option): string
   multiple?: boolean
+  allLabel?: string
 }
 
 type FilterField =

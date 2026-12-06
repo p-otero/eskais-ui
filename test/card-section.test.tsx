@@ -157,7 +157,13 @@ test("Section surfaces, padding and heading level", () => {
   expect(screen.getByRole("heading", { level: 3 })).toBeTruthy()
 
   rerender(
-    <Section title="Plain" surface="none" padding="sm">
+    <Section
+      title="Plain"
+      surface="none"
+      // @ts-expect-error a section without a box takes no padding
+      // oxlint-disable-next-line eskais/no-ignored-props -- checks that the padding is ignored
+      padding="sm"
+    >
       body
     </Section>,
   )

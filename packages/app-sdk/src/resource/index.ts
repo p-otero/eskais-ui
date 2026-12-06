@@ -21,6 +21,8 @@ export {
   type Relations,
 } from "./relations.ts"
 export { schemaFields } from "./resource-schema.ts"
+export { parentFilter, scopedUnder } from "./scope.ts"
+export { listAll, listAllMax, type ListAll, type ListAllOptions } from "./list-all.ts"
 export {
   defineResource,
   dependentsOf,
@@ -51,6 +53,9 @@ export {
   type ResourceLabel,
   type ResourceMatch,
   type ResourceOptions,
+  type ResourceParent,
+  type ResourceScope,
+  type ResolvedScope,
   type ResourceRoutes,
   type ResourceScreens,
   type ResourceShortcuts,
@@ -72,3 +77,4 @@ export {
   type StandardResult,
   type StandardSchema,
 } from "./schema.ts"
+export type { ResourceFormTexts } from "./resource-form-texts.ts"

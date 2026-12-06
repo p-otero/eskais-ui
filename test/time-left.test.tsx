@@ -85,3 +85,17 @@ test("the server renders the deadline itself, and the browser hydrates it withou
   container.remove()
   error.mockRestore()
 })
+
+test("smallestUnit minute keeps whole minutes to the end, rounded down, as an SLA wants", () => {
+  vi.useFakeTimers({ now })
+  render(
+    <TimeLeft deadline={minutes(89.9)} locale="en-US" smallestUnit="minute" labels={{ overdue: () => "Breached" }} />,
+  )
+  const time = screen.getByText("1h 29m left")
+  act(() => vi.advanceTimersByTime(81 * 60_000))
+  expect(time.textContent).toBe("8m left")
+  act(() => vi.advanceTimersByTime(8 * 60_000 + 30_000))
+  expect(time.textContent).toBe("0m left")
+  act(() => vi.advanceTimersByTime(30_000))
+  expect(time.textContent).toBe("Breached")
+})

@@ -104,10 +104,12 @@ export const cancelOrders = defineBulkAction<Order>({
   Pass `context` (signal, session, idempotency key) to the service.
 
 - `input` is a Standard Schema. The blocks draw a form for it, and agents pass it as `input`.
-- `confirm: { tone: Tone.destructive }` makes it a red button that carries `data-agent-confirm`.
-- `can(row)` runs after the session's permission (`requires: Op.approve` names an operation, otherwise the action's id is asked) and after `capabilities`. The first refusal's reason turns the control off and fails an agent's step.
+- `confirm: { tone: Tone.destructive }` makes it a red button that carries `data-agent-confirm`. A `msg(…)` in its `title`, `description` or `confirmLabel` gets `{ count }`, the number of rows it runs on: "Close {count, plural, one {# ticket} other {# tickets}}?" (`action.confirmFor(target)` words it from your own code).
+- `can(row, session)` runs after the session's permission (`requires: Op.approve` names an operation, otherwise the action's id is asked) and after `capabilities`. The first refusal's reason turns the control off and fails an agent's step.
 - `optimistic` changes every cached copy at once and puts it back on failure. `undo` adds Undo to the success toast.
 - `defineBulkAction` runs `each` row by row. The table then shows "3 done, 2 failed" with the reasons and "Retry failed", and keeps the failed rows selected.
+- **A backend with one bulk endpoint** (`POST /api/tickets/bulk-close` with the ids, answering `{ closed }`) is a `defineAction` with `scope: [ActionScope.bulk]`: `run` reads the ids from the `rows` target and posts them once, and `success: (result) => msg("tickets.closed", { count: result.closed })` words the toast. Don't draw a dialog of your own for the count: the confirmation's `msg(…)` gets it.
+- **Who may run it, by the record.** `can` gets the session as its second argument, so "only the author" is `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }`. A rule every block asks belongs in `definePermissions` instead (`references/permissions-and-nav.md`, "Ownership").
 
 ## Where they show
 
@@ -140,6 +142,78 @@ export function MarkPaidButton({ order }: { order: Order }) {
 ```
 
 To have the actions on the record page and in the palette everywhere, list them on the resource: `actions: (): readonly unknown[] => [markOrderPaid]`. Keep the actions in the same module as the resource when you do, since the two refer to each other.
+
+## Status workflows
+
+When a status field has rules (an order goes pending → paid → shipped, and is cancelled with a reason before it ships), declare them once with `defineWorkflow`. Never write the transition table again in `can`s and in `order.status === … && <Button>` checks. Each transition becomes a real `defineAction`, so every place above, the palette and agents get it, refused with the reason.
+
+```ts
+// admin/order-workflow.ts
+import { ActionScope, defineWorkflow, msg } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { Tone } from "@/lib/tone"
+
+import { Op } from "./permissions"
+import { orders } from "./resources"
+import { OrderStatus } from "./schemas"
+import { orderStatus } from "./values"
+
+export const orderWorkflow = defineWorkflow({
+  resource: orders,
+  field: "status",
+  states: orderStatus,
+  final: [OrderStatus.shipped, OrderStatus.cancelled],
+  transitions: {
+    approve: {
+      from: [OrderStatus.pending],
+      to: OrderStatus.paid,
+      requires: Op.approve,
+      scope: [ActionScope.row, ActionScope.bulk],
+      confirm: { title: msg("orders.approveTitle") },
+      success: msg("orders.approved"),
+    },
+    ship: { from: [OrderStatus.paid], to: OrderStatus.shipped, requires: Op.write, success: msg("orders.shipped") },
+    cancel: {
+      from: [OrderStatus.pending, OrderStatus.paid],
+      to: OrderStatus.cancelled,
+      requires: Op.write,
+      input: z.object({ reason: z.string().trim().min(3) }),
+      confirm: { tone: Tone.destructive, title: msg("orders.cancelTitle") },
+      when: (row) => row.total < 10_000 || { allowed: false, reason: msg("orders.callTheCustomer") },
+    },
+  },
+})
+```
+
+```tsx
+// admin/order-status.tsx
+"use client"
+
+import { ResourcePage } from "@/components/ui/resource-page"
+import { ResourceStatus, StatusTransitions } from "@/components/ui/resource-status"
+
+import { orderWorkflow } from "./order-workflow"
+import { orders } from "./resources"
+import type { Order } from "./schemas"
+
+export function OrdersWithStatus() {
+  return (
+    <ResourcePage resource={orders} rowActions={orderWorkflow.all()} bulkActions={[orderWorkflow.actions.approve]} />
+  )
+}
+
+export function OrderStatusPanel({ order }: { order: Order }) {
+  return <ResourceStatus workflow={orderWorkflow} row={order} transitions={StatusTransitions.menu} />
+}
+```
+
+- The actions are `orders.approve`, `orders.ship` and `orders.cancel`, labelled `resources.orders.actions.<name>` (else "Move to <state>"). Each is allowed only from its `from` states and never out of a `final` one, then the session's `requires` (the action's id without it), `when(row, session)` and `capabilities` decide, and every refusal has a reason: "Mark as shipped needs Paid, and this is Pending."
+- Without `run`, a transition writes `{ [field]: to }` with the row's version, idempotently and optimistically. `input` opens a dialog first (fields labelled `resources.<key>.fields.<name>`), and a destructive `confirm` makes the button, the dialog and the agent carry `data-agent-confirm`.
+- `orderWorkflow.move` (`orders.setStatus`) takes `{ to, ...input }` and runs whichever allowed transition reaches `to`. Agents and boards use it; `canMove(row, to, session)` answers a board's `accepts`.
+- Without `transitions` the workflow is free: any state goes to any other, as in a task board.
+- `useWorkflow(workflow, row)` gives `{ state, label, tone, transitions, run }` for a screen of your own; `ResourceStatus` is the block (`transitions={StatusTransitions.menu}`, or `buttons` and `none`).
+- To list the transitions on the resource itself (`actions: () => orderWorkflow.all()`), declare the workflow in the resource's module, after it: the two refer to each other.
 
 ## Running an action from your own component
 
@@ -175,6 +249,7 @@ export function MarkPaidMenuItem({ order }: { order: Order }) {
 - `run()` rejects with a `forbidden` failure when refused, and with the classified error when it fails. Either way the state keeps `error` and `errorText`, worded in the `DataLayer`'s language.
 - `useActionDialog(action, { onSuccess })` is for an action inside a dialog of your own: the error stays in the dialog, and `submit(input)` never rejects.
 - `useBulkAction(action, { selection })` gives `run(target)`, `failed` and `retryFailed()`.
+- `useActionForm(action, target, options)` is the form around an action with `input`: `submit(values)`, `fieldErrors` worded by code, `rootError`, the `message` after success, and a `partial` answer with `retry()`. The `ActionForm` block draws it; see `references/forms-flows-drafts.md`.
 
 ## The error policy
 
@@ -224,6 +299,30 @@ A backend's own error codes go in the catalog, never in a hand-written map:
 - `errors.fieldTexts(error, locale, label)` gives each field error's message by its form path, `{field}` being the label; `ResourceForm` does this for you.
 - A service's `errorFormat` (`ErrorFormat.rest`, `ErrorFormat.spring`) reads the backend's bodies so the codes and fields arrive; see "A real backend" in data-and-services.md.
 
+### Field errors with values
+
+A backend that sends a field error's values (`{ field: "password", code: "min_length", params: { min: 8 } }`, or `meta`) gets them in the message: `"min_length": "{field} needs at least {min} characters."`. Word a code that reads differently on one field under its resource, `resources.<key>.errors.<field>.<code>` (`"end": { "overlaps": "This booking ends inside {with}." }`); `ResourceForm` and `ActionForm` look there first. Values the server doesn't send come from the screen:
+
+```ts
+// admin/booking-errors.ts
+import type { AppError, Errors, FieldLabel, Locale } from "@eskais/app-sdk"
+
+export function bookingFieldErrors(
+  error: AppError,
+  errors: Errors,
+  locale: Locale | undefined,
+  label: FieldLabel,
+  maxDuration: number,
+) {
+  return errors.fieldTexts(error, locale, label, {
+    resource: "bookings",
+    values: (path, code) => (path === "duration" && code === "too_long" ? { max: maxDuration } : undefined),
+  })
+}
+```
+
+`ActionForm` and `useActionForm` take the same `values`. `formErrorTexts(error, errors, { locale, label, resource, values })` gives `{ fields, root }` for a form of your own: never map `error.fields` to messages by hand.
+
 ## Retries and idempotency
 
 Writes never retry unless declared. A retried create that isn't keyed creates twice.
@@ -240,8 +339,51 @@ With `concurrency: { version: (row) => row.updatedAt }` on the resource:
 
 - updates and deletes send the version (`If-Match` with `restService`, or a body field with `version: bodyVersion()`);
 - a newer record on the server rejects them with an `EditConflict`: a 412 (the form reads the record again) or a 409 with the record in `current`;
-- `ResourceForm` then opens `ResourceConflictDialog` (keep mine, take theirs, merge);
+- `ResourceForm` then opens `ResourceConflictDialog` (keep mine, take theirs, merge), or, with `mode: ConflictMode.alert` in `concurrency` (or `conflict={ConflictMode.alert}`), one alert: "This product was changed by someone else.", with Reload and, with `saveAnyway: true`, Save anyway;
 - `resourceHandler` answers 412 on the server.
+
+A versioned write that isn't a form (a status select, a toggle) gets the same alert from `useEditConflict`:
+
+```tsx
+// admin/order-status-select.tsx
+"use client"
+
+import { FormStage } from "@eskais/app-sdk"
+import { useEditConflict, useLocalized } from "@eskais/app-sdk/react"
+
+import { NativeSelect } from "@/components/ui/native-select"
+import { ResourceConflictAlert } from "@/components/ui/resource-conflict-alert"
+
+import { orders } from "./resources"
+import { OrderStatus, type Order } from "./schemas"
+
+const statuses = Object.values(OrderStatus)
+
+export function OrderStatusSelect({ order }: { order: Order }) {
+  const resource = useLocalized(orders)
+  const conflict = useEditConflict(orders, order.id)
+  const field = resource.fields(FormStage.edit).find((entry) => entry.key === "status")
+  const options = field?.options === undefined || typeof field.options === "function" ? [] : field.options
+  return (
+    <>
+      <NativeSelect
+        aria-label={field?.label ?? "status"}
+        value={order.status}
+        options={options}
+        onValueChange={(value) => {
+          const status = statuses.find((entry) => entry === value)
+          if (status) void conflict.save({ status })
+        }}
+      />
+      <ResourceConflictAlert resource={orders} conflict={conflict} saveAnyway />
+    </>
+  )
+}
+```
+
+- `save(change)` sends the version of the cached record; a newer one is held as `conflict`, and any other failure rejects.
+- `reload()` puts the server's record in every cached copy; `saveAnyway()` sends the change again over the new version.
+- Settings saved as one record with a version take `defineSettings({ version: "version" })`; `NavSettings` shows the same alert (see `references/session-and-app-state.md`).
 
 From your own code:
 

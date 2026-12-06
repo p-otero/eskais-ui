@@ -72,7 +72,12 @@ export function AppSdkForms() {
         </li>
         <li>
           agents <Code>add</Code>, <Code>remove</Code>, <Code>moveUp</Code> and <Code>moveDown</Code> lines by number,
-          refused with why (&quot;line 1 is already the first&quot;).
+          refused with why (&quot;line 1 is already the first&quot;);
+        </li>
+        <li>
+          <Code>layout: LinesLayout.groups</Code> draws each line as a group named &quot;Line 1&quot; with plain field
+          labels; Add line focuses the new line and Remove gives the focus back to Add line. <Code>labels</Code> and{" "}
+          <Code>control</Code> give one form its own words and a cell its own control.
         </li>
       </Ul>
       <Pre code={linesCode} />

@@ -42,8 +42,16 @@ export function pathOfParams(params: RouteParams, prefix = ""): string {
 export function resourceScreen(resource: AnyResource, pathname: string): NextScreen | undefined {
   const match = resource.match(pathname)
   if (!match) return undefined
-  const id: unknown = match.id === undefined ? undefined : resource.parseId(match.id)
-  return { resource, screen: match.screen, id, pathname, ...(match.tab === undefined ? {} : { tab: match.tab }) }
+  const scope = resource.scope
+  const shown = scope && match.parent !== undefined ? resource.at(scope.parent().parseId(match.parent)) : resource
+  const id: unknown = match.id === undefined ? undefined : shown.parseId(match.id)
+  return {
+    resource: shown,
+    screen: match.screen,
+    id,
+    pathname,
+    ...(match.tab === undefined ? {} : { tab: match.tab }),
+  }
 }
 
 /** `undefined` when no resource of the manifest has that path. */

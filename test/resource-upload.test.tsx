@@ -136,4 +136,29 @@ describe("ResourceUpload", () => {
     const missing = await agent.act({ steps: [{ ref, action: "retry", args: ["nope.png"] }] })
     expect(missing.error?.message).toContain("there's no file nope.png to send again")
   })
+  test("a field's own words and the record's name as the image's text alternative", async () => {
+    const productImage = defineUpload<string>({
+      accept: ["image/png"],
+      maxFiles: 1,
+      transport: { kind: UploadTransportKind.custom, send: (file) => Promise.resolve(stored(file)) },
+    })
+    render(
+      <Layer>
+        <ResourceUpload
+          upload={productImage}
+          value="https://files.test/wing-nut.png"
+          onValueChange={() => undefined}
+          label="Imagen del producto"
+          image
+          alt={() => "Tuerca de mariposa M6"}
+          labels={{ browse: "Elegir imagen", drop: "Arrastra una imagen", remove: () => "Quitar imagen" }}
+        />
+      </Layer>,
+    )
+    const group = await screen.findByRole("group", { name: "Subidas de Imagen del producto" })
+    expect(within(group).getByRole("img", { name: "Tuerca de mariposa M6" })).toBeTruthy()
+    expect(within(group).getByRole("button", { name: "Quitar imagen" })).toBeTruthy()
+    expect(within(group).getByText("Elegir imagen")).toBeTruthy()
+    expect(within(group).getByText("Arrastra una imagen")).toBeTruthy()
+  })
 })

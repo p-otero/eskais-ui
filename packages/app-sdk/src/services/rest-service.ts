@@ -24,23 +24,31 @@ import { errorParserOf, readHttpFailure, type ErrorFormat, type ErrorParser } fr
 import { isBoolean, isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
+import { fillPath, hasPlaceholders, type FilledPath } from "./path-template.ts"
 
 export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
 export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
 
-/** A path per operation, over the service's base: a list read from a search endpoint, writes to the collection. */
-export type OperationPaths<Id> = {
-  list?: string
+/**
+ * A path per operation, over the service's base: a list read from a search endpoint, writes to the collection. A
+ * `{name}` in a path, or in the base, is filled from the filter (list, count, a delete by query) or the body
+ * (create) and leaves the query and the body: `"/api/projects/{projectId}/tasks"`.
+ */
+export type OperationPaths<Id, F = Record<string, unknown>, Create = unknown> = {
+  list?: string | ((filter: F) => string)
   /** `GET` with the filter's parameters, answering a number, or `{ count }`, `{ total }` or `{ totalElements }`. */
-  count?: string
-  create?: string
-  /** A base the id is appended to (`/api/products` → `/api/products/7`), or the record's whole path. */
+  count?: string | ((filter: F) => string)
+  create?: string | ((input: Create) => string)
+  /**
+   * A base the id is appended to (`/api/products` → `/api/products/7`), a path with `{id}` in it, or the record's
+   * whole path.
+   */
   get?: string | ((id: Id) => string)
   update?: string | ((id: Id) => string)
   remove?: string | ((id: Id) => string)
 }
 
-export type RestServiceOptions<T, F, Id = unknown> = {
+export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   fetch?: typeof fetch
   /**
    * `session.token()` is sent as `Authorization: Bearer …` unless set here, and a write's `idempotencyKey` as
@@ -83,7 +91,7 @@ export type RestServiceOptions<T, F, Id = unknown> = {
   /** How the backend writes errors: `ErrorFormat.auto` by default, a preset, or your own parser. */
   errorFormat?: ErrorFormat | ErrorParser
   /** Each operation's path when it isn't the base. */
-  paths?: OperationPaths<Id>
+  paths?: OperationPaths<Id, F, Create>
   total?: TotalKind
   maxPageSize?: number
   /** `DELETE /x?…` with the filter instead of one call per id. */
@@ -130,6 +138,12 @@ function appendValue(params: URLSearchParams, name: string, value: unknown) {
   params.append(name, isRecord(value) ? JSON.stringify(value) : String(value))
 }
 
+function without(value: unknown, used: ReadonlySet<string>) {
+  return used.size === 0 || !isRecord(value)
+    ? value
+    : Object.fromEntries(Object.entries(value).filter(([key]) => !used.has(key)))
+}
+
 function countOf(raw: unknown): number {
   if (isNumber(raw)) return raw
   if (isString(raw) && raw.trim() !== "" && Number.isFinite(Number(raw))) return Number(raw)
@@ -152,7 +166,7 @@ function etagKey(row: unknown) {
  */
 export function restService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
   base: string,
-  options: RestServiceOptions<T, F, Id> = {},
+  options: RestServiceOptions<T, F, Id, Create> = {},
 ): ResourceService<T, Id, F, Create, Update> {
   const send = options.fetch ?? ((input, init) => fetch(input, init))
   const names = {
@@ -172,11 +186,27 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   const paths = options.paths ?? {}
   const url = (path = "", params?: URLSearchParams, root = base) => {
     const query = params?.toString() ?? ""
-    return `${root.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
+    const filled = hasPlaceholders(root) ? fillPath(root, {}).path : root
+    return `${filled.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
   }
   const itemPath = (id: Id) => `/${encodeURIComponent(String(id))}`
-  const itemUrl = (id: Id, path: string | ((id: Id) => string) | undefined) =>
-    isFunction(path) ? path(id) : url(itemPath(id), undefined, path)
+  const itemUrl = (id: Id, path: string | ((id: Id) => string) | undefined) => {
+    if (isFunction(path)) return path(id)
+    const root = path ?? base
+    if (root.includes("{id}")) return fillPath(root, { id }).path
+    return url(itemPath(id), undefined, fillPath(root, {}).path)
+  }
+  const fromValues = <Value>(
+    path: string | ((value: Value) => string) | undefined,
+    value: Value,
+    values: unknown,
+  ): FilledPath => {
+    if (isFunction(path)) return { path: path(value), used: new Set() }
+    const template = path ?? base
+    return hasPlaceholders(template)
+      ? fillPath(template, isRecord(values) ? values : {})
+      : { path: template, used: new Set() }
+  }
   const versionField = options.version?.field ?? "version"
   const sendsField = options.version?.send === VersionSend.field
   const versioned = (headers: Record<string, string>, body: unknown) =>
@@ -234,9 +264,10 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
 
   const codec = options.query
 
-  function filterParams(params: URLSearchParams, value: F) {
+  function filterParams(params: URLSearchParams, value: F, used: ReadonlySet<string> = new Set()) {
     const filter = options.filterParams ? options.filterParams(value) : isRecord(value) ? value : {}
     for (const [name, entry] of Object.entries(filter)) {
+      if (used.has(name)) continue
       if (!codec) appendValue(params, name, entry)
       else if (entry !== undefined && entry !== null && entry !== "")
         for (const text of codec.encodeValue(name, entry)) params.append(codec.paramName(name), text)
@@ -257,9 +288,9 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
 
   const searchName = codec?.names.search ?? names.search
 
-  function listParams(query: Query<F>) {
+  function listParams(query: Query<F>, used: ReadonlySet<string>) {
     const params = new URLSearchParams()
-    filterParams(params, query.filter)
+    filterParams(params, query.filter, used)
     if (query.search !== undefined && query.search !== "") params.set(searchName, query.search)
     sortParams(params, query.sort)
     if (query.include && query.include.length > 0 && options.includeParams !== false) {
@@ -282,10 +313,10 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     return params
   }
 
-  function targetParams(target: Target<Id, F>) {
+  function targetParams(target: Target<Id, F>, used?: ReadonlySet<string>) {
     if (target.kind === TargetKind.ids) return undefined
     const params = new URLSearchParams()
-    filterParams(params, target.filter)
+    filterParams(params, target.filter, used)
     if (target.search !== undefined) params.set(searchName, target.search)
     for (const id of target.except) params.append("except", String(id))
     return params
@@ -313,7 +344,8 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       ...(isRecord(options.batch) && options.batch.size !== undefined ? { batchSize: options.batch.size } : {}),
     },
     async list(query, context) {
-      const response = await call(HttpMethod.get, url("", listParams(query), paths.list), context)
+      const root = fromValues(paths.list, query.filter, query.filter)
+      const response = await call(HttpMethod.get, url("", listParams(query, root.used), root.path), context)
       const raw = await json(response)
       return options.read ? options.read(raw, response) : defaultRead<T>(raw)
     },
@@ -334,7 +366,8 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
           },
         }),
     async create(input, context) {
-      return readRow(await call(HttpMethod.post, url("", undefined, paths.create), context, input))
+      const root = fromValues(paths.create, input, input)
+      return readRow(await call(HttpMethod.post, url("", undefined, root.path), context, without(input, root.used)))
     },
     async update(id, patch, context) {
       const version = context.version
@@ -360,20 +393,24 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       }
       if (options.bulkByQuery !== true)
         throw new ServiceFailure(serviceError(ServiceErrorKind.validation, "This service removes by id only."))
-      const root = isString(paths.remove) ? paths.remove : base
-      await call(HttpMethod.delete, url("", targetParams(target), root), context)
+      const root = fromValues(isString(paths.remove) ? paths.remove : base, target.filter, target.filter)
+      await call(HttpMethod.delete, url("", targetParams(target, root.used), root.path), context)
     },
     async restore(target, context) {
       if (target.kind === TargetKind.ids) await call(HttpMethod.post, url("/restore"), context, { ids: target.ids })
-      else await call(HttpMethod.post, url("/restore", targetParams(target)), context)
+      else {
+        const root = fromValues(base, target.filter, target.filter)
+        await call(HttpMethod.post, url("/restore", targetParams(target, root.used), root.path), context)
+      }
     },
     ...(paths.count === undefined
       ? {}
       : {
           async count(filter: F, context: CallContext) {
             const params = new URLSearchParams()
-            filterParams(params, filter)
-            return countOf(await json(await call(HttpMethod.get, url("", params, paths.count), context)))
+            const root = fromValues(paths.count, filter, filter)
+            filterParams(params, filter, root.used)
+            return countOf(await json(await call(HttpMethod.get, url("", params, root.path), context)))
           },
         }),
     versionOf,

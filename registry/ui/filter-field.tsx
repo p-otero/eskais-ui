@@ -82,8 +82,8 @@ function OptionsControl({
           options={field.options}
           value={typeof value === "string" ? value : null}
           onValueChange={(next) => onValueChange(next ?? undefined)}
-          placeholder={labels.any}
-          clearable={labels.any}
+          placeholder={field.allLabel ?? labels.any}
+          clearable={field.allLabel ?? labels.any}
         />
       </Field>
     )
@@ -122,6 +122,21 @@ function BooleanControl({
   className,
 }: FilterFieldProps & { labels: FilterFieldLabels }) {
   if (field.kind !== "boolean") return null
+  if (field.checkbox === true)
+    return (
+      <Label
+        data-slot="filter-field"
+        className={cn("flex items-center gap-items pointer-coarse:min-h-(--control-height-touch)", className)}
+      >
+        <Checkbox
+          checked={value === true}
+          onCheckedChange={(checked) => onValueChange(checked === true ? true : undefined)}
+        >
+          <CheckboxIndicator />
+        </Checkbox>
+        {field.label}
+      </Label>
+    )
   const options = [
     { value: "true", label: field.trueLabel ?? labels.yes },
     { value: "false", label: field.falseLabel ?? labels.no },
@@ -133,8 +148,8 @@ function BooleanControl({
         options={options}
         value={typeof value === "boolean" ? String(value) : null}
         onValueChange={(next) => onValueChange(next === null ? undefined : next === "true")}
-        placeholder={labels.any}
-        clearable={labels.any}
+        placeholder={field.allLabel ?? labels.any}
+        clearable={field.allLabel ?? labels.any}
       />
     </Field>
   )
@@ -358,7 +373,7 @@ function RemoteControl({
           getLabel={(option) => field.getLabel(option)}
           getValue={getValue}
           valueLabels={valueLabels}
-          placeholder={labels.any}
+          placeholder={field.allLabel ?? labels.any}
           value={typeof value === "string" ? value : null}
           onValueChange={(next, change) => {
             onValueLabels?.(change.labels)
