@@ -216,13 +216,11 @@ function issuePath(issue: StandardSchemaV1.Issue) {
   return issue.path.map((segment) => String(typeof segment === "object" ? segment.key : segment)).join(".")
 }
 
+const ownValue = (record: unknown, key: string) =>
+  isRecord(record) && Object.hasOwn(record, key) ? record[key] : undefined
+
 function valueAt(values: unknown, path: string) {
-  let current = values
-  for (const key of path.split(".")) {
-    if (!isRecord(current)) return undefined
-    current = current[key]
-  }
-  return current
+  return path.split(".").reduce(ownValue, values)
 }
 
 /**

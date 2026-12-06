@@ -4,6 +4,13 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Fixed
+
+- `filter-chips`: removing a chip sends focus to Add filter on the next frame only if no chip's editor opened first; taking focus from a just-opened editor closed it.
+- `form`, `filter-schema`: path reads (`valueAt`, `errorAt`, `readPath`) read only an object's own properties, so a path like `constructor` or `__proto__.toString` reads nothing, and static analysers such as Semgrep's prototype-pollution rule no longer flag them in consumer apps.
+
 ## 0.2.27 (2026-12-06)
 
 ### Added

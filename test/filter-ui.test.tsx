@@ -69,6 +69,7 @@ function Editor({
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe("FilterField", () => {
@@ -234,6 +235,32 @@ describe("FilterChips", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Points" }))
     await user.type(await screen.findByRole("textbox", { name: "Value" }), "8{Enter}")
     await waitFor(() => expect(chipNames(toolbar)).toEqual(["Status: Done", "Points: = 8"]))
+  })
+
+  test("a chip opened before the frame after a removal keeps its editor open", async () => {
+    const user = userEvent.setup({ delay: null })
+    render(
+      <Scope filter={{ points: { op: "gte", value: 3 } }}>
+        <FilterChips />
+      </Scope>,
+    )
+    const toolbar = screen.getByRole("toolbar", { name: "Filters" })
+    const frames = new Map<number, FrameRequestCallback>()
+    let next = 0
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      next += 1
+      frames.set(next, callback)
+      return next
+    })
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => void frames.delete(id))
+    await user.click(within(toolbar).getByRole("button", { name: "Remove Points filter" }))
+    await user.click(within(toolbar).getByRole("button", { name: "Add filter" }))
+    await user.click(await screen.findByRole("menuitem", { name: "Points" }))
+    const value = await screen.findByRole("textbox", { name: "Value" })
+    act(() => {
+      for (const frame of frames.values()) frame(performance.now())
+    })
+    expect(value.isConnected).toBe(true)
   })
 
   test("a filter an agent adds goes after the chips already there", async () => {

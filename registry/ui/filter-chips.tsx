@@ -165,12 +165,23 @@ function FilterChips<S extends FilterSchema>({
     // Workaround: the controller's filter type is invariant, so it can't widen to a record of what each field's editor produced.
     assumeType<PageController<Record<string, unknown>>>(controller).setFilterValue(key, value)
 
+  // Spec: a removed chip sends focus to Add filter on the next frame, unless an editor opens first: taking focus from
+  // it would close it.
+  const refocus = useRef<number | undefined>(undefined)
+  const refocusAddLater = () => {
+    refocus.current = requestAnimationFrame(() => addButton.current?.focus())
+  }
+  const startEditing = (key: string, draft: unknown) => {
+    if (refocus.current !== undefined) cancelAnimationFrame(refocus.current)
+    setEditing({ key, draft })
+  }
+
   const close = (key: string) => {
     if (editing?.key !== key) return
     apply(key, editing.draft)
     setEditing(null)
     const chipGoesAway = !isActiveValue(editing.draft)
-    if (chipGoesAway) requestAnimationFrame(() => addButton.current?.focus())
+    if (chipGoesAway) refocusAddLater()
   }
 
   return (
@@ -193,7 +204,7 @@ function FilterChips<S extends FilterSchema>({
         const summary = summarizeFilter(field, values[key], labels, valueLabels, locale)
         return (
           <span key={key} data-slot="filter-chip" className="inline-flex items-center">
-            <Popover open={open} onOpenChange={(next) => (next ? setEditing({ key, draft: values[key] }) : close(key))}>
+            <Popover open={open} onOpenChange={(next) => (next ? startEditing(key, values[key]) : close(key))}>
               <FilterBarButton
                 render={<PopoverTrigger />}
                 size="sm"
@@ -226,7 +237,7 @@ function FilterChips<S extends FilterSchema>({
                 if (open) setEditing(null)
                 setOrderAddedHere(shown.filter((other) => other !== key))
                 apply(key, undefined)
-                requestAnimationFrame(() => addButton.current?.focus())
+                refocusAddLater()
               }}
             >
               <XIcon />
@@ -239,7 +250,7 @@ function FilterChips<S extends FilterSchema>({
           onAction={(value) => {
             const key = String(value)
             setOrderAddedHere([...shown, key])
-            setEditing({ key, draft: undefined })
+            startEditing(key, undefined)
           }}
         >
           <FilterBarButton ref={addButton} render={<MenuTrigger />} variant="ghost" size="sm">
