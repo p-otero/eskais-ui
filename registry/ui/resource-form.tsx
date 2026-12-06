@@ -66,6 +66,9 @@ import { cn } from "@/lib/utils"
 
 const { Root: DraftRoot } = createParts(resourceDraft, { root: "div" })
 
+const RefusedEdit = { view: "view", form: "form" } as const
+type RefusedEdit = (typeof RefusedEdit)[keyof typeof RefusedEdit]
+
 type ResourceFormProps<T, Id, F, Create = Partial<T>> = {
   resource: Resource<T, Id, F> & ResourceInputs<Create, unknown>
   id?: Id
@@ -87,10 +90,10 @@ type ResourceFormProps<T, Id, F, Create = Partial<T>> = {
   /** With `ConflictMode.alert`, also offers Save anyway; the resource's `concurrency.saveAnyway` by default. */
   saveAnyway?: boolean
   /**
-   * An edit the session may not make, inline: `"view"` (default) shows the record's values without a form, `"form"`
-   * the form with its fields off.
+   * An edit the session may not make, inline: `RefusedEdit.view` (default) shows the record's values without a form,
+   * `RefusedEdit.form` the form with its fields off.
    */
-  refused?: "view" | "form"
+  refused?: RefusedEdit
   className?: string
 }
 
@@ -191,7 +194,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   onCancel,
   conflict: conflictProp,
   saveAnyway,
-  refused = "view",
+  refused = RefusedEdit.view,
   className,
 }: ResourceFormProps<T, Id, F, Create>) {
   const { labels, resource, i18n, session, errors } = useResourceLayer(resourceProp)
@@ -340,7 +343,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
     )
 
   const inline = mode !== ResourceFormMode.dialog && mode !== ResourceFormMode.drawer
-  if (inline && refused === "view" && stage === FormStage.edit && allowed !== undefined && row !== undefined)
+  if (inline && refused === RefusedEdit.view && stage === FormStage.edit && allowed !== undefined && row !== undefined)
     return (
       <div data-slot="resource-form-read-only" className={cn("flex flex-col gap-group", className)}>
         <p className="text-body-sm text-muted-foreground">{allowed}</p>
@@ -427,5 +430,5 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   )
 }
 
-export { ResourceForm, ResourceQuickCreate }
+export { RefusedEdit, ResourceForm, ResourceQuickCreate }
 export type { ResourceFormProps }

@@ -22,7 +22,7 @@ import { z } from "zod"
 import { Button } from "@/components/ui/button"
 import { NavSettings } from "@/components/ui/nav-settings"
 import { ResourceConflictAlert } from "@/components/ui/resource-conflict-alert"
-import { ResourceForm } from "@/components/ui/resource-form"
+import { RefusedEdit, ResourceForm } from "@/components/ui/resource-form"
 import { ToastStack } from "@/components/ui/toast"
 
 import { axeViolations } from "./axe"
@@ -209,7 +209,7 @@ describe("ResourceForm's words and read-only view", () => {
     cleanup()
     render(
       <Layer session={viewer}>
-        <ResourceForm resource={products} id={1} draft={false} refused="form" />
+        <ResourceForm resource={products} id={1} draft={false} refused={RefusedEdit.form} />
       </Layer>,
     )
     const name = await screen.findByRole("textbox", { name: "Nombre" })

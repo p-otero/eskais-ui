@@ -20,7 +20,7 @@ import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
-import { ResourceStatus, ValueBadge } from "@/components/ui/resource-status"
+import { ResourceStatus, StatusTransitions, ValueBadge } from "@/components/ui/resource-status"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { ToastStack } from "@/components/ui/toast"
 
@@ -199,7 +199,7 @@ describe("ResourceStatus", () => {
     const { workflow, service } = office([{ id: 1, number: "PC-1", status: OrderStatus.submitted }])
     render(
       <Layer>
-        <ResourceStatus workflow={workflow} row={service.rows()[0]!} transitions="menu" />
+        <ResourceStatus workflow={workflow} row={service.rows()[0]!} transitions={StatusTransitions.menu} />
       </Layer>,
     )
     fireEvent.click(screen.getByRole("button", { name: "Cambiar estado" }))

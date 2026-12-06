@@ -27,6 +27,9 @@ function ValueBadge<V extends string>({ values, value, ...props }: ValueBadgePro
   )
 }
 
+const StatusTransitions = { buttons: "buttons", menu: "menu", none: "none" } as const
+type StatusTransitions = (typeof StatusTransitions)[keyof typeof StatusTransitions]
+
 type StepsProps<T> = { steps: readonly WorkflowStep<T>[]; row: T }
 
 function StatusButtons<T>({ steps, row }: StepsProps<T>) {
@@ -92,8 +95,11 @@ function StatusMenu<T>({ steps, row }: StepsProps<T>) {
 type ResourceStatusProps<T, V extends string, Inputs extends TransitionInputs> = {
   workflow: Workflow<T, V, Inputs>
   row: T
-  /** `buttons`: one per transition leaving the state; `menu`: one button that lists them; `none`: the pill alone. */
-  transitions?: "buttons" | "menu" | "none"
+  /**
+   * `StatusTransitions.buttons` (default): one per transition leaving the state; `menu`: one button that lists them;
+   * `none`: the pill alone.
+   */
+  transitions?: StatusTransitions
   className?: string
 }
 
@@ -104,13 +110,13 @@ type ResourceStatusProps<T, V extends string, Inputs extends TransitionInputs> =
 function ResourceStatus<T, V extends string, Inputs extends TransitionInputs>({
   workflow,
   row,
-  transitions = "buttons",
+  transitions = StatusTransitions.buttons,
   className,
 }: ResourceStatusProps<T, V, Inputs>) {
   const { i18n } = useDataLayer()
   const status = useWorkflow(workflow, row)
   const field = workflow.resource.in(i18n).fieldLabel(workflow.field) ?? workflow.field
-  const shown = transitions === "none" ? [] : status.transitions
+  const shown = transitions === StatusTransitions.none ? [] : status.transitions
   return (
     <fieldset
       aria-label={field}
@@ -118,7 +124,7 @@ function ResourceStatus<T, V extends string, Inputs extends TransitionInputs>({
       className={cn("flex min-w-0 flex-wrap items-center gap-items", className)}
     >
       <StatusPill tone={toneOf(status.tone)}>{status.label}</StatusPill>
-      {shown.length === 0 ? null : transitions === "menu" ? (
+      {shown.length === 0 ? null : transitions === StatusTransitions.menu ? (
         <StatusMenu steps={shown} row={row} />
       ) : (
         <StatusButtons steps={shown} row={row} />
@@ -127,5 +133,5 @@ function ResourceStatus<T, V extends string, Inputs extends TransitionInputs>({
   )
 }
 
-export { ResourceStatus, ValueBadge }
+export { ResourceStatus, StatusTransitions, ValueBadge }
 export type { ResourceStatusProps, ValueBadgeProps }

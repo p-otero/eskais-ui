@@ -59,12 +59,12 @@ export const orderWorkflow = defineWorkflow({
 // Every transition is a real action: orders.approve, orders.ship, orders.cancel, and orders.setStatus({ to }).
 // Declared in the resource's module, after it, the resource lists them: actions: () => orderWorkflow.all()`
 
-export const statusBlockCode = `import { ResourceStatus } from "@/components/ui/resource-status"
+export const statusBlockCode = `import { ResourceStatus, StatusTransitions } from "@/components/ui/resource-status"
 import { useWorkflow } from "@eskais/app-sdk/react"
 
 // The state as a pill, then a button per transition leaving it: off with why, or behind its dialog
 <ResourceStatus workflow={orderWorkflow} row={order} />
-<ResourceStatus workflow={orderWorkflow} row={order} transitions="menu" />
+<ResourceStatus workflow={orderWorkflow} row={order} transitions={StatusTransitions.menu} />
 
 // Or your own: each transition with allowed and the reason, in the DataLayer's language
 const { label, tone, transitions, run } = useWorkflow(orderWorkflow, order)

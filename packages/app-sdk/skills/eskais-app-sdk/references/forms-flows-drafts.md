@@ -110,7 +110,7 @@ Put them in the catalog, never in the screen. `resources.<key>.submit.create` an
 
 ### A role that can't edit
 
-An inline edit the session may not make (`can`, or the session's permissions) shows the reason and `ResourceRecord`, the record's values formatted as the columns show them, instead of a disabled form. Nothing to write: the same edit route serves both roles. `refused="form"` keeps the form with its fields off. On a page of your own, `<ResourceRecord resource={products} row={product} fields={["name", "price"]} />` shows a record read-only; `ResourceDetail` is the whole record page.
+An inline edit the session may not make (`can`, or the session's permissions) shows the reason and `ResourceRecord`, the record's values formatted as the columns show them, instead of a disabled form. Nothing to write: the same edit route serves both roles. `refused={RefusedEdit.form}` (from `resource-form`) keeps the form with its fields off. On a page of your own, `<ResourceRecord resource={products} row={product} fields={["name", "price"]} />` shows a record read-only; `ResourceDetail` is the whole record page.
 
 ## A form bound to an action: invite, reply, receive, cancel with a reason
 

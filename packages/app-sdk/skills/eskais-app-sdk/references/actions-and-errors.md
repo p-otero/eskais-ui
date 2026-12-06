@@ -191,7 +191,7 @@ export const orderWorkflow = defineWorkflow({
 "use client"
 
 import { ResourcePage } from "@/components/ui/resource-page"
-import { ResourceStatus } from "@/components/ui/resource-status"
+import { ResourceStatus, StatusTransitions } from "@/components/ui/resource-status"
 
 import { orderWorkflow } from "./order-workflow"
 import { orders } from "./resources"
@@ -204,7 +204,7 @@ export function OrdersWithStatus() {
 }
 
 export function OrderStatusPanel({ order }: { order: Order }) {
-  return <ResourceStatus workflow={orderWorkflow} row={order} transitions="menu" />
+  return <ResourceStatus workflow={orderWorkflow} row={order} transitions={StatusTransitions.menu} />
 }
 ```
 
@@ -212,7 +212,7 @@ export function OrderStatusPanel({ order }: { order: Order }) {
 - Without `run`, a transition writes `{ [field]: to }` with the row's version, idempotently and optimistically. `input` opens a dialog first (fields labelled `resources.<key>.fields.<name>`), and a destructive `confirm` makes the button, the dialog and the agent carry `data-agent-confirm`.
 - `orderWorkflow.move` (`orders.setStatus`) takes `{ to, ...input }` and runs whichever allowed transition reaches `to`. Agents and boards use it; `canMove(row, to, session)` answers a board's `accepts`.
 - Without `transitions` the workflow is free: any state goes to any other, as in a task board.
-- `useWorkflow(workflow, row)` gives `{ state, label, tone, transitions, run }` for a screen of your own; `ResourceStatus` is the block (`transitions="buttons"`, `"menu"` or `"none"`).
+- `useWorkflow(workflow, row)` gives `{ state, label, tone, transitions, run }` for a screen of your own; `ResourceStatus` is the block (`transitions={StatusTransitions.menu}`, or `buttons` and `none`).
 - To list the transitions on the resource itself (`actions: () => orderWorkflow.all()`), declare the workflow in the resource's module, after it: the two refer to each other.
 
 ## Running an action from your own component

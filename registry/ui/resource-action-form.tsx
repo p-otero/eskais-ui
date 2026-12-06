@@ -23,7 +23,7 @@ import { useRef, useState, type ReactNode } from "react"
 
 import { actionForm, type ActionFormHandle } from "@/components/ui/resource-action-form-primitive"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { Button, type ButtonLookProps } from "@/components/ui/button"
 import {
   Form,
   FormActions,
@@ -75,7 +75,7 @@ type ActionFormProps = ActionFormBaseProps & {
 type ActionFormDialogProps = ActionFormBaseProps & {
   /** Content of the button that opens it; leave it out to open it through `open`. */
   trigger?: ReactNode
-  triggerVariant?: "default" | "secondary" | "outline" | "ghost" | "destructive"
+  triggerVariant?: ButtonLookProps["variant"]
   open?: boolean
   onOpenChange?: (open: boolean) => void
   /** Shows the success sentence; a toast by default. */
