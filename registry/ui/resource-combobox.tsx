@@ -9,12 +9,19 @@ import {
   unavailableError,
   type Resource,
 } from "@eskais/app-sdk"
-import { invalidateResource, resourceDetailKey, useDataLayer, useResourceLayer } from "@eskais/app-sdk/react"
+import {
+  invalidateResource,
+  resourceDetailKey,
+  useDataLayer,
+  useResourceLayer,
+  useResourceOptions,
+} from "@eskais/app-sdk/react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { createContext, use, useState } from "react"
 
 import { formControlAdapters } from "@/components/ui/form"
+import { Select } from "@/components/ui/select"
 import { ServerCombobox, type ServerComboboxLabels } from "@/components/ui/server-combobox"
 import { checkedValues } from "@/components/ui/resource-agent"
 import { reasonOf, useResourceSource } from "@/components/ui/resource-kit"
@@ -49,6 +56,11 @@ type ResourceComboboxBaseProps<T, Id, F> = {
   /** A new record's values from the text: the resource's `titleField` by default. */
   createValues?: (text: string) => Partial<T>
   onCreated?: (row: T) => void
+  /**
+   * For a small resource: every matching row read once (`useResourceOptions`) and offered in a `Select`, not searched
+   * on the server. `create` doesn't apply.
+   */
+  all?: boolean
 }
 
 type ResourceComboboxProps<T, Id, F> = ResourceComboboxBaseProps<T, Id, F> &
@@ -153,11 +165,45 @@ function useQuickCreate<T, Id, F>(
   }
 }
 
+function ResourceSelect<T, Id, F>(props: ResourceComboboxProps<T, Id, F>) {
+  const { resource } = useResourceLayer(props.resource)
+  const { options } = useResourceOptions(resource, props.filter === undefined ? {} : { filter: props.filter })
+  const shared = {
+    options,
+    disabled: props.disabled,
+    placeholder: props.placeholder,
+    "aria-label": props["aria-label"],
+  }
+  if (props.multiple === true) {
+    const { onValueChange } = props
+    return (
+      <Select<string, true>
+        {...shared}
+        multiple
+        value={props.value?.map((id) => resource.idKey(id)) ?? []}
+        onValueChange={(next) => onValueChange?.(next.map((id) => resource.parseId(id)))}
+      />
+    )
+  }
+  const { onValueChange } = props
+  return (
+    <Select
+      {...shared}
+      value={props.value === undefined || props.value === null ? null : resource.idKey(props.value)}
+      onValueChange={(next) => onValueChange?.(next === null ? null : resource.parseId(next))}
+    />
+  )
+}
+
 /**
  * A `ServerCombobox` over a resource, searched on the server. What's chosen shows by its `title` even when it isn't
- * in the loaded page, read with `getMany` (or `get`).
+ * in the loaded page, read with `getMany` (or `get`). With `all`, a `Select` of every row of a small resource.
  */
 function ResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>) {
+  return props.all === true ? <ResourceSelect {...props} /> : <ServerResourceCombobox {...props} />
+}
+
+function ServerResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>) {
   const { filter, placeholder, disabled, labels: own } = props
   const { labels: text, resource } = useResourceLayer(props.resource)
   const source = useResourceSource(resource, filter)

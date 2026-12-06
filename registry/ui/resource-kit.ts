@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  FilterKind,
   includeOf,
   resolveText,
   ResourceAction,
@@ -10,7 +9,6 @@ import {
   type AnyResource,
   type DataLabels,
   type Refusal,
-  type ResolvedFilter,
   type Resource,
   type RouterAdapter,
   type Session,
@@ -21,16 +19,7 @@ import { resourceDetailKey, resourceSourceKey, useDataLayer } from "@eskais/app-
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, type ComponentType } from "react"
 
-import {
-  defineFilters,
-  isDateInput,
-  isDateRange,
-  isNumberFilter,
-  remoteOption,
-  type FilterField,
-  type FilterSchema,
-  type FilterValues,
-} from "@/lib/filter-schema"
+import { isDateInput, isDateRange, isNumberFilter, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
 import { isOneOf, isRecord, isStringArray } from "@/lib/narrow"
 import type { PageController, PageControllerState } from "@/lib/page-controller"
 import {
@@ -110,49 +99,30 @@ function useRelationLink(): RelationLinkMaker | undefined {
   )
 }
 
+/** The resource bound to the row's parent, for a resource with a `scope` that isn't bound yet; itself otherwise. */
+function recordOwner<T, Id, F>(resource: Resource<T, Id, F>, row: T): Resource<T, Id, F> {
+  const scope = resource.scope
+  return scope && !resource.parent ? resource.at(isRecord(row) ? row[scope.key] : undefined) : resource
+}
+
+/** A row's own page (`resource.paths.record`) through the `DataLayer`'s router, for cells with `link`. */
+function useRecordLink(resource: AnyResource) {
+  const { router } = useDataLayer()
+  return useMemo(
+    () =>
+      router
+        ? (row: unknown) => {
+            const path = resource.paths.record(row)
+            return { href: router.href(path), follow: () => router.navigate(path) }
+          }
+        : undefined,
+    [router, resource],
+  )
+}
+
 function useCanRead() {
   const { session } = useDataLayer()
   return useCallback((target: AnyResource) => target.check(ResourceAction.get, undefined, session) === true, [session])
-}
-
-function filterSchemaOf(
-  resource: AnyResource,
-  labels: DataLabels,
-  session?: Parameters<AnyResource["sourceFor"]>[0],
-): FilterSchema {
-  const fields: Record<string, FilterField> = {}
-  if (resource.searchable) fields[searchKey] = { kind: "text", label: labels.search(resource.label(2)) }
-  for (const filter of resource.filters()) fields[filter.key] = filterField(filter, session)
-  if (resource.softDelete)
-    fields.deleted = { kind: "boolean", label: labels.showDeleted, trueLabel: labels.yes, falseLabel: labels.no }
-  return defineFilters(fields)
-}
-
-function filterField(filter: ResolvedFilter, session?: Parameters<AnyResource["sourceFor"]>[0]): FilterField {
-  const { label } = filter
-  switch (filter.kind) {
-    case FilterKind.select:
-      return { kind: "options", label, options: filter.options ?? [] }
-    case FilterKind.multiSelect:
-      return { kind: "options", label, options: filter.options ?? [], multiple: true }
-    case FilterKind.boolean:
-      return { kind: "boolean", label }
-    case FilterKind.dateRange:
-      return { kind: "dateRange", label }
-    case FilterKind.numberRange:
-      return { kind: "number", label, operators: ["between", "gte", "lte"] }
-    case FilterKind.resource: {
-      const target = filter.resource?.()
-      if (!target) return { kind: "text", label, search: { fields: [filter.key], op: "eq" } }
-      return remoteOption({
-        label,
-        source: target.sourceFor(session),
-        getLabel: (row: unknown) => target.title(row),
-      })
-    }
-    default:
-      return { kind: "text", label, search: { fields: [filter.key], op: "contains" } }
-  }
 }
 
 function toneOf(name: string | undefined): Tone {
@@ -386,14 +356,15 @@ function isScreen<Props>(value: unknown): value is ComponentType<Props> {
 export {
   chipLabels,
   relationContext,
-  filterSchemaOf,
   pageOfLabel,
   rangeLabel,
   reasonOf,
+  recordOwner,
   isScreen,
   toneOf,
   toUrlRouter,
   useCanRead,
+  useRecordLink,
   useRelationLink,
   useResourceSource,
   useResolveText,

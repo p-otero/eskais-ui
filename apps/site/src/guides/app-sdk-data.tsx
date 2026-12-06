@@ -1,6 +1,7 @@
 import { AppSdkResources } from "./app-sdk/resources"
 import { AppSdkBackends } from "./app-sdk/backends"
 import { AppSdkData } from "./app-sdk/data"
+import { AppSdkLists } from "./app-sdk/lists"
 import { AppSdkQueryGrammar } from "./app-sdk/query-grammar"
 import { AppSdkRefresh } from "./app-sdk/refresh"
 import { AppSdkDemoLink } from "./app-sdk/areas"
@@ -18,6 +19,7 @@ export default function AppSdkDataGuide() {
       <AppSdkResources />
       <AppSdkBackends />
       <AppSdkQueryGrammar />
+      <AppSdkLists />
       <AppSdkData />
       <AppSdkRefresh />
     </Article>

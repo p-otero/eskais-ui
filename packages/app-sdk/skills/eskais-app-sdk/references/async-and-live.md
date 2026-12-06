@@ -216,7 +216,7 @@ export function NewOrdersNotice({ shown, onShow }: { shown: number; onShow: () =
 }
 ```
 
-A backend with its own "new items" endpoint ("3 new tickets since you looked") gives the resource's service a `count(filter, context)` that calls it. `NewRows.hold` is for a list that holds back rows it already read; a count endpoint is `useResourceCount`. For a poll of your own on TanStack Query, `politeRead(context, read)` and `politeInterval(ms)` from `@eskais/app-sdk/react` do the same; `rateLimitedUntil(error)` and `pollDelay(interval, until)` from `@eskais/app-sdk` are the parts without React.
+A backend with its own "new items" endpoint ("3 new tickets since you looked") goes in `useResourceCount(resource, filter, { read: { key: "new", count: (filter, context) => … } })`, not on the service: the service's `count` is also the table's total. `NewRows.hold` is for a list that holds back rows it already read; a count endpoint is `useResourceCount`. For a poll of your own on TanStack Query, `politeRead(context, read)` and `politeInterval(ms)` from `@eskais/app-sdk/react` do the same; `rateLimitedUntil(error)` and `pollDelay(interval, until)` from `@eskais/app-sdk` are the parts without React.
 
 ## A server lock: `useLease`
 

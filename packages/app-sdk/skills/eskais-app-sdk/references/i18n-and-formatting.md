@@ -292,6 +292,27 @@ export function OrderSummary({ order }: { order: Order }) {
 - `currency(value)` without a code, and without `currency` in the options, throws.
 - `format(locale, options)` is the same formatter without React, on the server.
 
+## Calendar days
+
+A `YYYY-MM-DD` value (a due date, a booking's day) is a calendar day, not an instant. `fmt.date("2026-12-06")` and `fmt.day("2026-12-06")` print Dec 6 in every zone, so don't pin `timeZone: "UTC"` by hand. `plainDate` does the arithmetic without a zone:
+
+```ts
+import { format, plainDate } from "@eskais/app-sdk"
+
+const fmt = format("en", { timeZone: "America/Los_Angeles" })
+
+export function dueText(dueDate: string | null) {
+  if (dueDate === null) return ""
+  const today = plainDate.today(fmt.timeZone)
+  const overdue = plainDate.compare(dueDate, today) < 0
+  return overdue ? `Overdue since ${fmt.day(dueDate)}` : fmt.day(dueDate)
+}
+
+export const nextWeek = plainDate.add("2026-12-06", 7) // "2026-12-13"; plainDate.weekday("2026-12-06") is 0, a Sunday
+```
+
+`fmt.day(instant)` prints the day an instant falls on in the formatter's zone; `plainDate.of(instant, zone)` gives it as `YYYY-MM-DD`. Read `today` in an effect or a handler, not during a server render.
+
 ## Links inside a sentence
 
 A message with tags keeps the link inside each language's sentence, instead of concatenating fragments:

@@ -4,6 +4,7 @@ import type { Query, SortSpec } from "../core/contracts.ts"
 import { isBoolean, isRecord, isString } from "../core/guards.ts"
 import { includeOf } from "../resource/relations.ts"
 import { searchKey, type Resource } from "../resource/resource.ts"
+import { parentFilter } from "../resource/scope.ts"
 import type { SessionScope } from "../session/scope.ts"
 import type { View } from "../view/view.ts"
 
@@ -92,7 +93,7 @@ export function resourceTableQuery<T, Id, F>(
   const include = includeOf(resource.relations, paths)
   const state = view.getState()
   const scope = view.scopes.find((entry) => entry.id === state.scope)?.filter
-  const fixed = { ...view.options.baseFilter, ...scope, ...filter }
+  const fixed = { ...parentFilter(resource), ...view.options.baseFilter, ...scope, ...filter }
   const values = Object.fromEntries(Object.entries(state.filter).filter(([, value]) => isFilterValue(value)))
   const shown = state.search === "" ? values : { ...values, [searchKey]: state.search }
   const source = resourceSourceKey(resource, fixed, include)

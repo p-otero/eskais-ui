@@ -256,7 +256,8 @@
       "sending": "Sending the reminder…",
       "delivered": "Reminder delivered",
       "shipWithin": "Ship within {span}",
-      "shippingOverdue": "Shipping overdue by {span}"
+      "shippingOverdue": "Shipping overdue by {span}",
+      "allLines": "All lines"
     },
     "newCustomer": {
       "title": "New customer",

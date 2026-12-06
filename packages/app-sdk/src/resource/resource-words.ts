@@ -127,6 +127,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ...(enumOptions ? { options: enumOptions } : {}),
           ...(field === undefined ? {} : { field }),
           ...(column.requires === undefined ? {} : { requires: column.requires }),
+          ...(column.link === true ? { link: true } : {}),
         }
       })
     }
@@ -219,6 +220,18 @@ export function resourceWords<T, Id, F, Key extends string>({
       return (options.filters ?? []).map((filter): ResolvedFilter => {
         const reached = relationAt(filter.key)
         const ownLabel = texts.text(filter.label) ?? texts.field(filter.key)
+        const allLabel = texts.text(filter.allLabel)
+        const choices = {
+          ...(filter.tokens
+            ? {
+                tokens: filter.tokens.map((token) => ({
+                  value: token.value,
+                  label: resolveText(token.label, texts.locale),
+                })),
+              }
+            : {}),
+          ...(allLabel === undefined ? {} : { allLabel }),
+        }
         if (reached && reached.rest === undefined && reached.relation.kind !== RelationKind.hasMany) {
           const target = texts.related(reached.relation.target())
           return {
@@ -226,6 +239,7 @@ export function resourceWords<T, Id, F, Key extends string>({
             label: ownLabel ?? target.label(1),
             kind: FilterKind.resource,
             resource: reached.relation.target,
+            ...choices,
             ...(filter.default === undefined ? {} : { default: filter.default }),
           }
         }
@@ -248,6 +262,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           kind,
           ...(filterOptions ? { options: filterOptions } : {}),
           ...(filter.resource ? { resource: filter.resource } : {}),
+          ...choices,
           ...(filter.default === undefined ? {} : { default: filter.default }),
         }
       })

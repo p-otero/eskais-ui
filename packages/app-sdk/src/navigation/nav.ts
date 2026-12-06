@@ -3,6 +3,7 @@ import { isFunction, isRecord, isString } from "../core/guards.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import { firstRefusal, refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
+import { scopedUnder } from "../resource/scope.ts"
 import { memoryRouter, type RouterAdapter } from "./router.ts"
 import type { Session } from "../session/session.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
@@ -87,6 +88,7 @@ export type Nav<Route = unknown> = {
   current(pathname?: string): NavItem | undefined
   trail(pathname?: string): readonly TrailEntry[]
   documentTitle(pathname?: string, locale?: Locale): string | undefined
+  /** The items' resources, after the resources with a `scope` under them, whose nested paths come first. */
   resources(): readonly AnyResource[]
   routes(): Route[]
   getSnapshot(): NavSnapshot
@@ -320,6 +322,12 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     return allowed === true ? true : firstRefusal(allowed)
   }
 
+  function resourcesAndScoped() {
+    const found = [...new Set(allItems().flatMap((item) => (item.resource ? [item.resource] : [])))]
+    const scoped = found.flatMap((resource) => scopedUnder(resource)).filter((resource) => !found.includes(resource))
+    return [...scoped, ...found]
+  }
+
   const nav: Nav<Route> = {
     router,
     session,
@@ -335,9 +343,9 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     check,
     checkPath(given, asking = session, notAllowed = "") {
       const path = pathname(given)
-      for (const item of allItems()) {
-        const match = item.resource?.match(path)
-        if (item.resource && match) return item.resource.check(screenUse(match.screen), undefined, asking, notAllowed)
+      for (const resource of resourcesAndScoped()) {
+        const match = resource.match(path)
+        if (match) return resource.check(screenUse(match.screen), undefined, asking, notAllowed)
       }
       const item = current(path)
       return item ? checkWith(item, asking, notAllowed) : true
@@ -357,10 +365,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       const text = last === undefined ? undefined : resolveText(last, locale)
       return text === undefined || text === "" ? undefined : text
     },
-    resources() {
-      const found = allItems().flatMap((item) => (item.resource ? [item.resource] : []))
-      return [...new Set(found)]
-    },
+    resources: resourcesAndScoped,
     routes() {
       if (!options.routes)
         throw new Error(

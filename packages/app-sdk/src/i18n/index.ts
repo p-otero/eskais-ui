@@ -21,6 +21,7 @@ export {
   type Formatter,
   type RelativeOptions,
 } from "./fmt.ts"
+export { plainDate, type PlainDate, type PlainDates } from "./plain-date.ts"
 export { checkMessage, formatMessage } from "./format.ts"
 export { dataLabelsOf } from "./labels.ts"
 export {

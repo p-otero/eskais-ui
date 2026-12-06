@@ -118,6 +118,8 @@ export type DataLabels = {
   forbidden: (one: string) => string
   notAllowed: string
   forbiddenPage: string
+  /** The heading of a path no screen has. */
+  notFoundPage: string
   newRows: (count: number, locale?: string) => string
   /** Confirm's yes and alert's button. */
   confirm: string
@@ -134,7 +136,8 @@ export type DataLabels = {
   removeFilter: (field: string) => string
   previousPage: string
   nextPage: string
-  page: (page: number) => string
+  /** A page link's name; `pageCount` lets it say "Page 2 of 16". */
+  page: (page: number, pageCount?: number) => string
   pagination: (other: string) => string
   loadMore: string
   showDeleted: string
@@ -298,6 +301,7 @@ export const dataLabelsEn: DataLabels = {
   forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}`,
   notAllowed: "You don't have permission",
   forbiddenPage: "You don't have access to this page",
+  notFoundPage: "Page not found",
   newRows: (value, locale) => `Show ${count(value, locale)} new ${value === 1 ? "row" : "rows"}`,
   confirm: "Confirm",
   ok: "OK",
@@ -591,6 +595,7 @@ export const dataLabelsEs: DataLabels = {
   forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}`,
   notAllowed: "No tienes permiso",
   forbiddenPage: "No tienes acceso a esta página",
+  notFoundPage: "Página no encontrada",
   newRows: (value, locale) => `Mostrar ${count(value, locale)} ${value === 1 ? "fila nueva" : "filas nuevas"}`,
   confirm: "Confirmar",
   ok: "Aceptar",

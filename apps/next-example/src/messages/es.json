@@ -257,7 +257,8 @@
       "sending": "Enviando el recordatorio…",
       "delivered": "Recordatorio entregado",
       "shipWithin": "Enviar en {span}",
-      "shippingOverdue": "Envío con {span} de retraso"
+      "shippingOverdue": "Envío con {span} de retraso",
+      "allLines": "Todas las líneas"
     },
     "newCustomer": {
       "title": "Nuevo cliente",
