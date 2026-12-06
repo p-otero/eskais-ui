@@ -1,10 +1,10 @@
 import { act, render, screen } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
-import { expect, test, vi } from "vitest"
+import { expect, expectTypeOf, test, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/ui/page-header"
-import { PageLayout } from "@/components/ui/page-layout"
+import { PageLayout, PageLayoutVariant, type PageLayoutProps } from "@/components/ui/page-layout"
 
 import { axeViolations } from "./axe"
 
@@ -34,15 +34,31 @@ test("widths cap the content, and the workspace variant drops padding and cap", 
   expect(content().className).toContain("max-w-360")
   rerender(<PageLayout width="full">x</PageLayout>)
   expect(content().className).not.toMatch(/max-w-/)
-  rerender(
-    <PageLayout variant="workspace" width="dense">
-      x
-    </PageLayout>,
-  )
+  const ignoredWidth = { variant: PageLayoutVariant.workspace, width: "dense" } as const
+  // @ts-expect-error the workspace variant takes no width
+  rerender(<PageLayout {...ignoredWidth}>x</PageLayout>)
   const root = container.querySelector("[data-slot=page-layout]")!
   expect(root.getAttribute("data-variant")).toBe("workspace")
   expect(root.className).not.toMatch(/\bp[xy]-/)
   expect(content().className).not.toMatch(/max-w-|gap-section/)
+})
+
+test("the workspace variant rejects a width at compile time", () => {
+  expectTypeOf<{ variant: "workspace"; width: "full" }>().not.toExtend<PageLayoutProps>()
+  expectTypeOf<{ variant: typeof PageLayoutVariant.workspace; width: "full" }>().not.toExtend<PageLayoutProps>()
+  expectTypeOf<{ variant: "workspace" }>().toExtend<PageLayoutProps>()
+  expectTypeOf<{ variant: "default"; width: "full" }>().toExtend<PageLayoutProps>()
+  expectTypeOf<{ width: "wide" }>().toExtend<PageLayoutProps>()
+  const ignored = (
+    <PageLayout
+      variant="workspace"
+      // @ts-expect-error `width` has no effect with the workspace variant
+      // oxlint-disable-next-line eskais/no-ignored-props -- the type error is what this checks
+      width="full"
+    />
+  )
+  const padded = <PageLayout variant={PageLayoutVariant.default} width="full" />
+  expect([ignored, padded]).toHaveLength(2)
 })
 
 test("as main renders the main landmark with a focusable #main target", async () => {

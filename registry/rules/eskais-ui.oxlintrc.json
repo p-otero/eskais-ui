@@ -38,6 +38,7 @@
     "shadcn/no-unknown-classes": ["error", { "mergeFunctions": ["cnState"] }],
     "shadcn/no-restyle": ["error", { "allow": ["layout"], "mergeFunctions": ["cnState"] }],
     "eskais/icon-button-needs-label": "error",
+    "eskais/no-ignored-props": "error",
     "eskais/scroll-area": "warn",
     "eskais/no-inline-icons": "warn",
     "eskais/no-layout-transition": "warn",
