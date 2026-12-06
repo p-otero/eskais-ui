@@ -25,6 +25,7 @@ import { Form } from "@/components/ui/form"
 import { NativeSelect } from "@/components/ui/native-select"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceLines } from "@/components/ui/resource-lines"
+import { ToastStack } from "@/components/ui/toast"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 const agent = createAgent()
@@ -36,6 +37,7 @@ function Layer({ children }: { children: ReactNode }) {
   return (
     <DataLayer client={client} router={memoryRouter("/purchase-orders/new")} labels={dataLabelsEs} locale="es">
       {children}
+      <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
   )
 }
@@ -202,6 +204,7 @@ function EnglishLayer({ children }: { children: ReactNode }) {
   return (
     <DataLayer client={client} router={memoryRouter("/orders/new")} labels={dataLabelsEn} locale="en-US">
       {children}
+      <ToastStack labels={{ close: "Close" }} />
     </DataLayer>
   )
 }
