@@ -8,6 +8,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Fixed
 
+- `filter-chips`: removing a chip sends focus to Add filter on the next frame only if no chip's editor opened first; taking focus from a just-opened editor closed it.
 - `form`, `filter-schema`: path reads (`valueAt`, `errorAt`, `readPath`) read only an object's own properties, so a path like `constructor` or `__proto__.toString` reads nothing, and static analysers such as Semgrep's prototype-pollution rule no longer flag them in consumer apps.
 
 ## 0.2.27 (2026-12-06)
