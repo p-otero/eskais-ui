@@ -135,13 +135,11 @@ function valuesOf(leaf: FilterLeaf): readonly FilterScalar[] {
   return Array.isArray(leaf.value) ? (leaf.value as readonly FilterScalar[]) : [leaf.value as FilterScalar]
 }
 
+const ownValue = (record: unknown, key: string) =>
+  isRecord(record) && Object.hasOwn(record, key) ? record[key] : undefined
+
 function readPath(item: unknown, path: string): unknown {
-  let current = item
-  for (const key of path.split(".")) {
-    if (!isRecord(current)) return undefined
-    current = current[key]
-  }
-  return current
+  return path.split(".").reduce(ownValue, item)
 }
 
 const dateOnly = /^\d{4}-\d{2}-\d{2}$/

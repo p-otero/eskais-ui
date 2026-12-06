@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import { FilterSerializeError, type FilterNode } from "@/lib/filter-ast"
+import { FilterSerializeError, readPath, type FilterNode } from "@/lib/filter-ast"
 import { graphqlWhere } from "@/lib/filter-graphql"
 import { odata } from "@/lib/filter-odata"
 import { rsql } from "@/lib/filter-rsql"
@@ -312,4 +312,12 @@ test("a field whitelist refuses anything the schema doesn't name, in every forma
     expect(serialize).toThrow(/isn't a field of this filter schema/)
   expect(() => rsql({ field: "status", op: "like" as never, value: "x" })).toThrow(/Unknown operator/)
   expect(() => rsql({ field: "status", op: "in", value: "x" })).toThrow(/needs a list/)
+})
+
+test("readPath reads only a row's own fields, never what it inherits", () => {
+  const row = { id: 1, owner: { name: "Ana" } }
+  expect(readPath(row, "owner.name")).toBe("Ana")
+  expect(readPath(row, "constructor")).toBeUndefined()
+  expect(readPath(row, "__proto__.toString")).toBeUndefined()
+  expect(readPath(row, "owner.hasOwnProperty")).toBeUndefined()
 })

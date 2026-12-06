@@ -107,13 +107,11 @@ function requiredProbe(schema: StandardSchemaV1, defaults: unknown) {
   }
 }
 
+const ownValue = (record: unknown, key: string) =>
+  isRecord(record) && Object.hasOwn(record, key) ? record[key] : undefined
+
 function valueAt(values: unknown, path: string[]) {
-  let current = values
-  for (const key of path) {
-    if (!isRecord(current)) return undefined
-    current = current[key]
-  }
-  return current
+  return path.reduce(ownValue, values)
 }
 
 function useFormContext(part: string) {
@@ -128,12 +126,8 @@ type IssueError = FieldError & { params?: Record<string, unknown> }
 type ErrorLike = { type?: string | number; message?: string; params?: Record<string, unknown> }
 
 function errorAt(errors: Record<string, unknown>, path: string) {
-  let current: unknown = errors
-  for (const key of path.split(".")) {
-    if (!isRecord(current)) return undefined
-    current = current[key]
-  }
-  return isRecord(current) ? current : undefined
+  const found = path.split(".").reduce(ownValue, errors)
+  return isRecord(found) ? found : undefined
 }
 
 /** `standardSchemaResolver`, plus each issue's code and params on its error, so messages translate from codes. */
