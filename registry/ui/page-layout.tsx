@@ -23,11 +23,10 @@ const pageContentVariants = cva("flex w-full min-w-0 flex-col", {
   defaultVariants: { variant: "default", width: "dense" },
 })
 
-type PageLayoutProps = Omit<ComponentProps<"div">, "title"> & {
-  /** `dense` caps the content at 73.75rem, `wide` at 90rem, `full` has no cap. Ignored by the workspace variant. */
-  width?: PageWidth
-  /** `workspace` drops the padding and the cap for app-like screens that lay out their own panes. */
-  variant?: "default" | "workspace"
+const PageLayoutVariant = { default: "default", workspace: "workspace" } as const
+type PageLayoutVariant = (typeof PageLayoutVariant)[keyof typeof PageLayoutVariant]
+
+type PageLayoutBaseProps = Omit<ComponentProps<"div">, "title"> & {
   /** Usually a PageHeader. It comes first, in the same column as the content. */
   header?: ReactNode
   /**
@@ -37,9 +36,25 @@ type PageLayoutProps = Omit<ComponentProps<"div">, "title"> & {
   as?: "div" | "main"
 }
 
+type PageLayoutProps = PageLayoutBaseProps &
+  (
+    | {
+        /** `workspace` drops the padding and the cap for app-like screens that lay out their own panes. */
+        variant?: typeof PageLayoutVariant.default
+        /** `dense` caps the content at 73.75rem, `wide` at 90rem, `full` has no cap. */
+        width?: PageWidth
+      }
+    | {
+        /** `workspace` drops the padding and the cap for app-like screens that lay out their own panes. */
+        variant: typeof PageLayoutVariant.workspace
+        /** The workspace variant has no cap: leave `variant` out for the padded page with a width. */
+        width?: never
+      }
+  )
+
 function PageLayout({
   width = "dense",
-  variant = "default",
+  variant = PageLayoutVariant.default,
   header,
   as = "div",
   id,
@@ -48,7 +63,7 @@ function PageLayout({
   ...props
 }: PageLayoutProps) {
   const Element = as
-  const workspace = variant === "workspace"
+  const workspace = variant === PageLayoutVariant.workspace
   // Spec: tabIndex -1 lets a skip link move focus into <main>, not only scroll to it.
   return (
     <Element
@@ -71,5 +86,5 @@ function PageLayout({
   )
 }
 
-export { PageLayout }
+export { PageLayout, PageLayoutVariant }
 export type { PageLayoutProps, PageWidth }

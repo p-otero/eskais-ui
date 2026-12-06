@@ -112,6 +112,7 @@
       }
     ],
     "eskais/icon-button-needs-label": "error",
+    "eskais/no-ignored-props": "error",
     "eskais/comment-tags": "error",
     "eskais/theme-utilities": "error",
     "eskais/action-label": "error",
