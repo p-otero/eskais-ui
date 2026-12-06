@@ -6,6 +6,19 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ## Unreleased
 
+### Added
+
+- App SDK: `defineWorkflow({ resource, field, states, transitions, final })` declares a status field's states, transitions and guards once. Each transition is a real `defineAction` (`orders.approve`, `orders.cancel`), allowed only from its `from` states and never out of a `final` one, then by the session's `requires`, its `when(row, session)` and its capabilities; a wrong state refuses with the states' labels ("Mark as shipped needs Paid, and this is Pending."). Without `run` a transition writes the field with the row's version, optimistically; `input` asks for a reason first and a destructive `confirm` needs a person's approval for agents. `move` (`orders.setStatus`) runs whichever allowed transition reaches `{ to }`, for agents and boards (`canMove` answers a `Board`'s `accepts`); `steps(row, session)` lists what the record can do now, and a workflow without `transitions` lets any state go to any other.
+- App SDK: `useWorkflow(workflow, row)` gives the state's label and tone and each transition with `allowed` and its reason, in the `DataLayer`'s locale, and `run(transition, input)`.
+- `resource-status`: `ResourceStatus workflow row` shows a record's state as a pill and the transitions that leave it as buttons (`transitions="menu"` lists them in a menu), each behind its confirmation or input dialog and off with the reason when the session can't run it. `ValueBadge values value` shows one `defineValues` value as a pill.
+- App SDK: `defineValues(OrderStatus, { messages, labels, tones, order })` declares an enum's labels, tones and order once: `label`, `tone`, `options({ all, only, except })`, `parse` for URL values and a Standard Schema, worded with `in(locale)` or `useValues`. A resource column's `values` gives it its labels and tones, and the field and the filter of the same key their options; a column's `tones` and `valueLabels` still work and come first.
+- App SDK: `assignee<Task>()({ resource: () => tasks, key: "assigneeId" })` for a nullable user reference: `filter(users)` with "Me" and "Unassigned" (`AssigneeToken.me`, `AssigneeToken.none`, mapped to a backend's tokens by `param`), `filterFor(filter, session)` for a backend that stores ids, `fieldOptions` and `value` for a form whose "Unassigned" is saved as `null`, `column` with the "Unassigned" cell, and `assignToMe`, an action that writes the session's user and refuses when it's already theirs or nobody is signed in. Its texts are in the catalogs under `assignee`, and the workflow's under `workflow`.
+- App SDK: a column's `empty` is the text shown when its value, relation or `cell` is empty, and an action's `can` gets the session as its second argument, for ownership rules.
+
+### Changed
+
+- `resource-actions`: an action with `input` and a destructive `confirm` asks in a destructive dialog whose submit carries `data-agent-confirm`, the input's fields take their labels from `resources.<key>.fields.<name>`, and an agent's run that the action refuses while running fails with that refusal instead of a generic error.
+
 ### Fixed
 
 - `filter-chips`: removing a chip sends focus to Add filter on the next frame only if no chip's editor opened first; taking focus from a just-opened editor closed it.

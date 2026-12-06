@@ -24,6 +24,7 @@ import type { Session } from "../session/session.ts"
 import type { ConcurrencyOptions } from "../concurrency/concurrency.ts"
 import type { Upload } from "../upload/upload.ts"
 import type { LinesTotal } from "../forms/lines.ts"
+import type { AnyValues } from "../values/values.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -58,6 +59,13 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   tones?: Partial<Record<string, ToneName>>
   /** Shown in pills, badges and filters; the stored value stays. Default `resources.<key>.values.<column>.<value>`. */
   valueLabels?: Readonly<Record<string, Text>>
+  /**
+   * The enum's labels, tones and order (`defineValues`), also for the field and the filter of the same key. Its
+   * labels come after `valueLabels` and before `resources.<key>.values.<column>.<value>`.
+   */
+  values?: AnyValues
+  /** Shown when the value, the relation or `cell`'s answer is empty: "Unassigned". Default the "not set" label. */
+  empty?: Text
   cell?: (row: T) => unknown
   /** `true` sorts by the key on the server; a string names the server's sort field. */
   sortable?: boolean | string
@@ -86,6 +94,8 @@ export type FieldDef<T> = {
   create?: boolean | CreateMode
   /** Shown in radios, selects and the column's pills; the stored value stays. */
   valueLabels?: Readonly<Record<string, Text>>
+  /** The options, in their order; the column's of the same key by default. */
+  values?: AnyValues
   multiple?: boolean
   options?: readonly OptionDef[] | (() => Promise<readonly Option[]>)
   readOnly?: boolean | ((row: T | undefined) => boolean)
@@ -112,6 +122,8 @@ export type FilterDef<F> = {
   as?: FilterKind
   resource?: () => AnyResource
   options?: readonly OptionDef[]
+  /** The options, in their order; the column's or field's of the same key by default. */
+  values?: AnyValues
   default?: F[keyof F]
 }
 
@@ -287,6 +299,7 @@ export type ResolvedColumn<T> = {
   label: string
   kind: ColumnKind
   tones?: Partial<Record<string, ToneName>>
+  empty?: string
   cell?: (row: T) => unknown
   sortField?: string
   hidden: boolean

@@ -102,6 +102,8 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     [1, 0],
   ],
   "lines.moved": [[1, 2]],
+  "workflow.notFrom": [["Recibir", "Enviado o Borrador", "Cancelado"]],
+  "workflow.noPath": [["Enviado", "Borrador"]],
   bulkResult: [
     [3, 2],
     [1200, 1],

@@ -3,6 +3,7 @@ import { AppSdkBackends } from "./app-sdk/backends"
 import { AppSdkData } from "./app-sdk/data"
 import { AppSdkQueryGrammar } from "./app-sdk/query-grammar"
 import { AppSdkRefresh } from "./app-sdk/refresh"
+import { AppSdkValues } from "./app-sdk/workflow"
 import { AppSdkDemoLink } from "./app-sdk/areas"
 import { Article, DocTitle } from "../docs/prose"
 
@@ -16,6 +17,7 @@ export default function AppSdkDataGuide() {
       />
       <AppSdkDemoLink />
       <AppSdkResources />
+      <AppSdkValues />
       <AppSdkBackends />
       <AppSdkQueryGrammar />
       <AppSdkData />

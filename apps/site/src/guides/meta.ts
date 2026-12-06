@@ -136,6 +136,7 @@ const guides: GuideMeta[] = [
     metaTitle: "App SDK actions, bulk actions and errors",
     description:
       "Row, bulk and global actions with confirmation and undo, error reasons, retries, idempotency keys and dialogs, by example.",
+    covers: ["resource-status"],
   },
   {
     slug: "app-sdk-permissions",

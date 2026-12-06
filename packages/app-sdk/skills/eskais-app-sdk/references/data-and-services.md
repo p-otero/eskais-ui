@@ -48,6 +48,30 @@ export const orderLine = z.object({
 export type OrderLine = z.infer<typeof orderLine>
 ```
 
+An enum's labels, tones and order are declared once with `defineValues`, never as `statusLabels`, `statusTones` and `statusOptions` maps in each screen. A column, its field and its filter, a `ValueBadge` and a workflow's states read it:
+
+```ts
+// admin/values.ts
+import { defineValues } from "@eskais/app-sdk"
+
+import { Tone } from "@/lib/tone"
+
+import { OrderStatus } from "./schemas"
+
+export const orderStatus = defineValues(OrderStatus, {
+  messages: "resources.orders.values.status",
+  tones: {
+    [OrderStatus.pending]: Tone.warning,
+    [OrderStatus.paid]: Tone.info,
+    [OrderStatus.shipped]: Tone.success,
+    [OrderStatus.cancelled]: Tone.neutral,
+  },
+})
+```
+
+- A label is `labels[value]`, then `<messages>.<value>` in the catalog, then the value. `useValues(orderStatus)` words it in the `DataLayer`'s language: `label(value)`, `tone(value)`, `options({ all, only, except })` for a select or a filter, `parse(raw)` for a URL value, and `schema` to validate one.
+- On a resource, `{ key: "status", values: orderStatus }` gives the column its labels and tones (a status pill), and the field and the filter of the same key their options. A column's `tones` and `valueLabels` still work, and still win.
+
 ## Resources
 
 `defineResource<T>()({ … })` is curried: give the row type, and the id, filter, relations and key are inferred. Columns, fields and filters you leave out come from the schema. Column keys are checked against the row and its relations (`"customer.name"`).
@@ -79,12 +103,12 @@ import {
   CustomerStatus,
   order,
   orderLine,
-  OrderStatus,
   type Country,
   type Customer,
   type Order,
   type OrderLine,
 } from "./schemas"
+import { orderStatus } from "./values"
 
 export const countries = defineResource<Country>()({
   key: "countries",
@@ -151,11 +175,7 @@ export const orders = defineResource<Order>()({
     { key: "number", sortable: true, mobile: MobileSlot.title },
     { key: "customer", mobile: MobileSlot.description },
     { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: { [OrderStatus.pending]: Tone.warning, [OrderStatus.paid]: Tone.success },
-    },
+    { key: "status", values: orderStatus },
     { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
   ],
   filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
@@ -175,6 +195,65 @@ export const orders = defineResource<Order>()({
   - `embeds(schema)` is a subdocument (`shipping.city`).
 - `detail: { tabs, sections, aside }` adds to the record page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component.
 - `refresh` reloads lists on an interval or on focus. With the default `NewRows.hold`, new rows wait behind "Show N new rows" instead of moving the table.
+
+## Assignment
+
+A record "assigned to" a user (`assigneeId`, or `null`) is one `assignee` declaration: the filter's **Me** and **Unassigned**, the form's `null`, the "Unassigned" cell and an "Assign to me" action that writes the session's user. Never write `<option value="me">` or `row.assignee?.name ?? "Unassigned"` by hand.
+
+```ts
+// admin/tickets.ts
+import { assignee, defineResource, defineValues, restService, type Option, type Resource } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { Tone } from "@/lib/tone"
+
+export const TicketStatus = { open: "open", pending: "pending", closed: "closed" } as const
+
+export const ticket = z.object({
+  id: z.number(),
+  subject: z.string(),
+  status: z.enum(TicketStatus),
+  assigneeId: z.number().nullable(),
+})
+export type Ticket = z.infer<typeof ticket>
+
+export const agents: readonly Option[] = [
+  { value: "7", label: "Ana Ruiz" },
+  { value: "9", label: "Marc Soler" },
+]
+
+const agentName = (id: number | null) => agents.find((agent) => agent.value === String(id))?.label
+
+export const ticketStatus = defineValues(TicketStatus, {
+  messages: "resources.tickets.values.status",
+  tones: { [TicketStatus.open]: Tone.info, [TicketStatus.pending]: Tone.warning, [TicketStatus.closed]: Tone.neutral },
+})
+
+export const ticketAssignee = assignee<Ticket>()({
+  resource: (): Resource<Ticket, number> => tickets,
+  key: "assigneeId",
+  parse: Number,
+})
+
+export const tickets = defineResource<Ticket>()({
+  key: "tickets",
+  schema: ticket,
+  service: restService<Ticket, number>("/api/tickets"),
+  title: (row) => row.subject,
+  columns: [
+    { key: "subject" },
+    { key: "status", values: ticketStatus },
+    ticketAssignee.column({ cell: (row) => agentName(row.assigneeId) }),
+  ],
+  filters: [{ key: "status" }, ticketAssignee.filter(agents)],
+  actions: (): readonly unknown[] => [ticketAssignee.assignToMe],
+})
+```
+
+- The filter's values are `AssigneeToken.me` and `AssigneeToken.none`. A backend that takes other tokens gets them through `ticketAssignee.param` in its `defineQueryCodec` (`tokens: { none: "unassigned" }`); one that stores ids reads the filter through `ticketAssignee.filterFor(filter, context.session)` in its route handler's service.
+- In a form or a select, `fieldOptions(agents, locale)` starts with "Unassigned" as `""`, and `value(raw)` turns `""` back into `null`.
+- `assignToMe` writes `session.user.id` (or `me(session)`), and refuses "It's already assigned to you." and, without a user, "Only a signed-in user can take it."
+- `resource` is a function so the resource's own columns and filters can use the helper.
 
 ## Services
 

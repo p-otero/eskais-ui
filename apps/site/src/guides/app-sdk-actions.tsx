@@ -1,5 +1,6 @@
 import { AppSdkActions } from "./app-sdk/actions"
 import { AppSdkErrors } from "./app-sdk/errors"
+import { AppSdkWorkflows } from "./app-sdk/workflow"
 import { AppSdkDemoLink } from "./app-sdk/areas"
 import { Article, DocTitle } from "../docs/prose"
 
@@ -13,6 +14,7 @@ export default function AppSdkActionsGuide() {
       />
       <AppSdkDemoLink />
       <AppSdkActions />
+      <AppSdkWorkflows />
       <AppSdkErrors />
     </Article>
   )

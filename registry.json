@@ -12346,6 +12346,33 @@
       ]
     },
     {
+      "name": "resource-status",
+      "type": "registry:ui",
+      "title": "Resource Status",
+      "description": "A record's status from an App SDK defineWorkflow: the state as a pill in its tone, then the transitions that leave it as buttons or a menu, each a real action behind its confirmation or input dialog and off with why when the session can't run it; and ValueBadge, one defineValues value as a pill.",
+      "docs": "`<ResourceStatus workflow={orderWorkflow} row={order} />` draws the state and one `ResourceActionButton` per transition leaving it (`transitions=\"menu\"` lists them in one menu, `\"none\"` shows the pill alone). A transition with `input` opens a dialog for it, one with a destructive `confirm` needs a person's approval for agents, and one the session refuses is off with the reason. Put the workflow's `all()` in the resource's `actions` so agents also get `move({ to })`. `<ValueBadge values={ticketStatus} value={row.status} />` shows any `defineValues` value with its label and tone.",
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.4.0",
+        "@tanstack/react-query@5.107.1",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/resource-actions",
+        "@eskais/status-pill",
+        "@eskais/dropdown-menu",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-status.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-table",
       "type": "registry:ui",
       "title": "Resource Table",

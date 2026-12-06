@@ -49,6 +49,14 @@ export {
   type FlowLabels,
 } from "./flow-labels.ts"
 export { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
+export {
+  assigneeLabelsEn,
+  assigneeLabelsEs,
+  workflowLabelsEn,
+  workflowLabelsEs,
+  type AssigneeLabels,
+  type WorkflowLabels,
+} from "./workflow-labels.ts"
 export { isOneOf, isRecord, valuesOf } from "./guards.ts"
 export {
   AppActionRefusedError,

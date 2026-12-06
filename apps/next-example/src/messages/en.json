@@ -73,8 +73,11 @@
           "total": "Total",
           "status": "Status",
           "placedAt": "Placed",
+          "assigneeId": "Assignee",
           "invoice": "Invoice (PDF)",
-          "lines": "Lines"
+          "lines": "Lines",
+          "reason": "Reason",
+          "cancelReason": "Cancellation reason"
         },
         "values": {
           "status": {
@@ -86,8 +89,8 @@
         },
         "actions": {
           "approve": "Approve",
+          "ship": "Mark as shipped",
           "cancel": "Cancel order",
-          "markPaid": "Mark as paid",
           "export": "Export"
         }
       },
@@ -128,16 +131,13 @@
       "invoiceIssued": "Invoice issued"
     },
     "orders": {
-      "onlyPending": "Only pending orders can be cancelled.",
       "cancelTitle": "Cancel the order?",
       "cancelDescription": "Cancels the order",
       "cancelled": "{count, plural, one {Order cancelled} other {# orders cancelled}}",
       "approveTitle": "Approve the order?",
       "approveDescription": "Marks the order as paid, ready to ship.",
-      "onlyPendingApproval": "Only pending orders can be approved.",
       "approved": "{count, plural, one {Order approved} other {# orders approved}}",
-      "onlyPendingPayment": "Only pending orders can be marked as paid.",
-      "markedPaid": "{count, plural, one {Order marked as paid} other {# orders marked as paid}}",
+      "shipped": "{count, plural, one {Order shipped} other {# orders shipped}}",
       "exportJob": "Export orders",
       "exportStarted": "Export started. Follow it in Background jobs.",
       "remind": "Send invoice reminder",
@@ -254,7 +254,8 @@
       "sending": "Sending the reminder…",
       "delivered": "Reminder delivered",
       "shipWithin": "Ship within {span}",
-      "shippingOverdue": "Shipping overdue by {span}"
+      "shippingOverdue": "Shipping overdue by {span}",
+      "assignee": "Assignee"
     },
     "newCustomer": {
       "title": "New customer",

@@ -2,6 +2,7 @@
 
 import {
   ActionTargetKind,
+  AppActionRefusedError,
   appShortcuts,
   failedError,
   failedTarget,
@@ -288,9 +289,15 @@ function ResourceActionButton({
       </Button>
     )
   if (input && isStandard(input)) {
-    const fields = schemaFields(input)
+    const owner = action.options.resource?.in(layer.i18n)
+    const fields = schemaFields(input).map((field) => ({
+      ...field,
+      label: owner?.fieldLabel(field.key) ?? field.label,
+    }))
+    const sentence = confirm?.description ?? action.label
     return (
       <FormDialog
+        {...(action.destructive ? ({ tone: "destructive", confirm: sentence } as const) : {})}
         messages={labels.issues}
         schema={input}
         title={confirm?.title ?? action.label}
@@ -397,6 +404,7 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
           return result
         } catch (error) {
           const failure = errors.classify(error)
+          if (failure.cause instanceof AppActionRefusedError) throw failure.cause
           throw failedError(action.id, `${errors.text(failure, i18n, labels.errors)} (${failure.reason})`, error)
         }
       },

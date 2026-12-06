@@ -74,8 +74,11 @@
           "total": "Total",
           "status": "Estado",
           "placedAt": "Fecha",
+          "assigneeId": "Responsable",
           "invoice": "Factura (PDF)",
-          "lines": "Líneas"
+          "lines": "Líneas",
+          "reason": "Motivo",
+          "cancelReason": "Motivo de la cancelación"
         },
         "values": {
           "status": {
@@ -87,8 +90,8 @@
         },
         "actions": {
           "approve": "Aprobar",
+          "ship": "Marcar como enviado",
           "cancel": "Cancelar pedido",
-          "markPaid": "Marcar como pagado",
           "export": "Exportar"
         }
       },
@@ -129,16 +132,13 @@
       "invoiceIssued": "Factura emitida"
     },
     "orders": {
-      "onlyPending": "Solo se cancelan pedidos pendientes.",
       "cancelTitle": "¿Cancelar el pedido?",
       "cancelDescription": "Cancela el pedido",
       "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}",
       "approveTitle": "¿Aprobar el pedido?",
       "approveDescription": "Marca el pedido como pagado, listo para enviar.",
-      "onlyPendingApproval": "Solo se aprueban pedidos pendientes.",
       "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}",
-      "onlyPendingPayment": "Solo se pueden marcar como pagados los pedidos pendientes.",
-      "markedPaid": "{count, plural, one {Pedido marcado como pagado} other {# pedidos marcados como pagados}}",
+      "shipped": "{count, plural, one {Pedido enviado} other {# pedidos enviados}}",
       "exportJob": "Exportar pedidos",
       "exportStarted": "Exportación iniciada. Síguela en Tareas en segundo plano.",
       "remind": "Enviar recordatorio de factura",
@@ -255,7 +255,8 @@
       "sending": "Enviando el recordatorio…",
       "delivered": "Recordatorio entregado",
       "shipWithin": "Enviar en {span}",
-      "shippingOverdue": "Envío con {span} de retraso"
+      "shippingOverdue": "Envío con {span} de retraso",
+      "assignee": "Responsable"
     },
     "newCustomer": {
       "title": "Nuevo cliente",

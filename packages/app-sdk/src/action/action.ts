@@ -72,8 +72,8 @@ export type ActionOptions<T, I, R> = {
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
   confirm?: boolean | ActionConfirmDef
-  /** A refusal's reason may be a message, worded in the `DataLayer`'s locale. */
-  can?: (row?: T) => boolean | Refusal | TextRefusal
+  /** A refusal's reason may be a message, worded in the `DataLayer`'s locale. Gets the session asking, if any. */
+  can?: (row?: T, session?: Session) => boolean | Refusal | TextRefusal
   /** Asked of the session instead of the action's id. */
   requires?: RegisteredOperation
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
@@ -311,8 +311,8 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
         const rows = rowsOf(target)
         const own =
           rows.length === 0
-            ? [toAllowed(refusalIn(options.can?.(), locale), notAllowed)]
-            : rows.map((row) => toAllowed(refusalIn(options.can?.(row), locale), notAllowed))
+            ? [toAllowed(refusalIn(options.can?.(undefined, session), locale), notAllowed)]
+            : rows.map((row) => toAllowed(refusalIn(options.can?.(row, session), locale), notAllowed))
         const resource = options.resource?.key
         const asked = options.requires ?? options.id
         const fromSession =

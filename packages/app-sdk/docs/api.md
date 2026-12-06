@@ -959,6 +959,8 @@ type DataLabels = {
   exportFile: string
   upload: UploadLabels
   lines: LinesLabels
+  workflow: WorkflowLabels
+  assignee: AssigneeLabels
   work: WorkLabels
   editConflict: EditConflictLabels
   /** When an optimistic change failed and was put back. */
@@ -1137,6 +1139,36 @@ declare function unavailableError(action: string, why: string): AppActionRefused
 declare function refusedError(action: string, why?: string): AppActionRefusedError
 
 declare function failedError(action: string, why: string, cause?: unknown): Error
+
+type WorkflowLabels = {
+  /** A transition's default label: "Move to Shipped". */
+  to: (state: string) => string
+  /** The parametrised move's label and the transitions menu's button. */
+  change: string
+  /** `from` is already joined: "Pending or Paid". */
+  notFrom: (transition: string, from: string, state: string) => string
+  same: (state: string) => string
+  final: (state: string) => string
+  noPath: (state: string, to: string) => string
+  unknown: (state: string) => string
+}
+
+type AssigneeLabels = {
+  me: string
+  unassigned: string
+  assignToMe: string
+  assigned: string
+  alreadyYours: string
+  signedOut: string
+}
+
+declare const workflowLabelsEn: WorkflowLabels
+
+declare const workflowLabelsEs: WorkflowLabels
+
+declare const assigneeLabelsEn: AssigneeLabels
+
+declare const assigneeLabelsEs: AssigneeLabels
 ```
 
 <!-- /reference -->
@@ -3675,6 +3707,13 @@ type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   tones?: Partial<Record<string, ToneName>>
   /** Shown in pills, badges and filters; the stored value stays. Default `resources.<key>.values.<column>.<value>`. */
   valueLabels?: Readonly<Record<string, Text>>
+  /**
+   * The enum's labels, tones and order (`defineValues`), also for the field and the filter of the same key. Its
+   * labels come after `valueLabels` and before `resources.<key>.values.<column>.<value>`.
+   */
+  values?: AnyValues
+  /** Shown when the value, the relation or `cell`'s answer is empty: "Unassigned". Default the "not set" label. */
+  empty?: Text
   cell?: (row: T) => unknown
   /** `true` sorts by the key on the server; a string names the server's sort field. */
   sortable?: boolean | string
@@ -3703,6 +3742,8 @@ type FieldDef<T> = {
   create?: boolean | CreateMode
   /** Shown in radios, selects and the column's pills; the stored value stays. */
   valueLabels?: Readonly<Record<string, Text>>
+  /** The options, in their order; the column's of the same key by default. */
+  values?: AnyValues
   multiple?: boolean
   options?: readonly OptionDef[] | (() => Promise<readonly Option[]>)
   readOnly?: boolean | ((row: T | undefined) => boolean)
@@ -3734,6 +3775,8 @@ type FilterDef<F> = {
   as?: FilterKind
   resource?: () => AnyResource
   options?: readonly OptionDef[]
+  /** The options, in their order; the column's or field's of the same key by default. */
+  values?: AnyValues
   default?: F[keyof F]
 }
 
@@ -3938,6 +3981,7 @@ type ResolvedColumn<T> = {
   label: string
   kind: ColumnKind
   tones?: Partial<Record<string, ToneName>>
+  empty?: string
   cell?: (row: T) => unknown
   sortField?: string
   hidden: boolean
@@ -4329,6 +4373,213 @@ declare function staleWrite(
 
 <!-- /reference -->
 
+### 8.6 Enum values: `defineValues`
+
+An enum's labels, tones and order, declared once from the `as const` object its type comes from. A column, a filter, a form's options, a badge and a workflow's states all read it, so the labels and tones stop being repeated in each screen.
+
+```ts
+import { defineResource, defineValues, FilterKind } from "@eskais/app-sdk"
+import { Tone } from "@/lib/tone"
+
+export const TicketStatus = { open: "open", pending: "pending", solved: "solved", closed: "closed" } as const
+
+export const ticketStatus = defineValues(TicketStatus, {
+  messages: "resources.tickets.values.status",
+  tones: {
+    [TicketStatus.open]: Tone.info,
+    [TicketStatus.pending]: Tone.warning,
+    [TicketStatus.solved]: Tone.success,
+    [TicketStatus.closed]: Tone.neutral,
+  },
+})
+
+export const tickets = defineResource<Ticket>()({
+  key: "tickets",
+  schema: ticket,
+  service: ticketService,
+  columns: [{ key: "subject" }, { key: "status", values: ticketStatus }],
+  fields: [{ key: "subject" }, { key: "status" }],
+  filters: [{ key: "status", as: FilterKind.multiSelect }],
+})
+```
+
+- A value's label is `labels[value]`, then `<messages>.<value>` in the locale, then the value itself. `ownLabel(value)` is `undefined` when neither `labels` nor the catalog has it.
+- `values.in(locale)`, or `useValues(values)` in React, words it in a language. `options({ only, except, all })` gives `{ value, label }` options for a select, radios or a filter, in `order` (the object's by default); `all` puts a first option with the value `""`. `parse(raw)` narrows a URL or form value to one of the values, and `schema` validates one as a Standard Schema.
+- On a resource, `values` on a column gives it its options and tones, and makes it a status pill (a badge without tones). The field and the filter of the same key take them too, unless they declare `options` or `values` of their own. A column's `valueLabels` still come first, then the values' labels, then `resources.<key>.values.<field>.<value>`: a column that declares `tones` and `valueLabels` works as before.
+- `empty` on a column is the text shown when its value, its relation or its `cell` is empty ("Unassigned"); the catalog's "not set" by default.
+- `ValueBadge` (in the `resource-status` block) shows one value as a pill with its label and tone.
+
+<!-- reference . values -->
+
+```ts
+type ValuesOptions<V extends string> = {
+  /** A catalog prefix: a value's label is `<messages>.<value>`, as `resources.orders.values.status.paid`. */
+  messages?: string
+  /** Over the catalog. */
+  labels?: Partial<Readonly<Record<V, Text>>>
+  tones?: Partial<Readonly<Record<V, ToneName>>>
+  /** Default the object's order. */
+  order?: readonly V[]
+}
+
+type ValueChoice<V extends string> = {
+  only?: readonly V[]
+  except?: readonly V[]
+  /** A first option with the value `""`, for "any" in a filter or a native select. */
+  all?: Text
+}
+
+type Values<V extends string = string> = {
+  readonly list: readonly V[]
+  readonly definition: ValuesOptions<V>
+  /** `undefined` for the definition itself. */
+  readonly locale: Locale | undefined
+  /** Cached per locale. */
+  in(locale: Locale | undefined): Values<V>
+  is(value: unknown): value is V
+  /** A value from the URL or a form: one of the values, or `undefined`. */
+  parse(raw: unknown): V | undefined
+  /** `labels`, then the catalog, then the value itself. */
+  label(value: string): string
+  /** `undefined` when neither `labels` nor the catalog has it. */
+  ownLabel(value: string): string | undefined
+  tone(value: string): ToneName | undefined
+  readonly tones: Partial<Readonly<Record<V, ToneName>>> | undefined
+  options(choice?: ValueChoice<V>): Option[]
+  /** Accepts one of the values; the issue is the catalog's `issues.invalid`. */
+  readonly schema: StandardSchema<unknown, V>
+}
+
+type AnyValues = Values<any>
+
+declare function isValues(value: unknown): value is AnyValues
+
+/**
+ * An enum declared once, as the `as const` object its type comes from: its labels, tones and order serve a column, a
+ * filter, a form's options, a badge and a workflow's states.
+ */
+declare function defineValues<const Enum extends Record<string, string>>(
+  values: Enum,
+  options?: ValuesOptions<Enum[keyof Enum]>,
+): Values<Enum[keyof Enum]>
+```
+
+<!-- /reference -->
+
+### 8.7 Assignment: `assignee`
+
+A nullable reference to a user, declared once: the filter's **Me** and **Unassigned** with the query's tokens, the form's `null`, the "Unassigned" cell and an "Assign to me" action, with the current user taken from the session.
+
+```tsx
+import { assignee, defineResource, type Resource } from "@eskais/app-sdk"
+
+import { Op } from "./permissions"
+import { memberName, teamOptions } from "./team"
+
+export const orderAssignee = assignee<Order>()({
+  resource: (): Resource<Order, number> => orders,
+  key: "assigneeId",
+  parse: Number,
+  requires: Op.write,
+})
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: orderService,
+  columns: [{ key: "number" }, orderAssignee.column({ cell: (row) => memberName(row.assigneeId) })],
+  filters: [orderAssignee.filter(teamOptions)],
+  actions: (): readonly unknown[] => [orderAssignee.assignToMe],
+})
+```
+
+- `filter(users)` is a select filter on `key` whose options are "Me" (`AssigneeToken.me`), "Unassigned" (`AssigneeToken.none`) and the users; `filterOptions(users, locale)` gives the same options for a filter of your own. `param` writes the tokens a backend expects in a `defineQueryCodec` (`tokens: { none: "unassigned" }`), through `tokenParam`.
+- A backend that stores ids and doesn't know the tokens reads the filter through `filterFor(filter, session)`: `me` becomes the session's user and `none` becomes `null`. In a Next.js route handler, wrap the service's `list` and `count` with it; `context.session` is the request's.
+- `fieldOptions(users, locale)` starts with "Unassigned" as `""`, and `value(raw)` reads `""`, `null` and the `none` token back as `null`, else as a user's id through `parse` (the text by default):
+
+  ```tsx
+  <NativeSelect
+    aria-label={t("assignee")}
+    options={orderAssignee.fieldOptions(teamOptions, i18n)}
+    value={String(order.assigneeId ?? "")}
+    onValueChange={(raw) => void mutations.update(order.id, { assigneeId: orderAssignee.value(raw) })}
+  />
+  ```
+
+- `column({ cell })` is a column on `key` that reads "Unassigned" when `cell` gives nothing; `text(name, locale)` does the same for a screen of your own.
+- `assignToMe` is a real `defineAction`, `<resource>.assignToMe`, that writes the session's user (`session.user.id`, or `me(session)`) with the row's version, or through `write`. It refuses "It's already assigned to you." on a row that is, and "Only a signed-in user can take it." without a user. `resource` is a function so the resource's own columns and filters can use the helper.
+- The texts are the catalog's `assignee.*`.
+
+<!-- reference . assignee -->
+
+```ts
+/** A filter's values for the signed-in user and for nobody; `tokens` names them in the query. */
+declare const AssigneeToken: {
+  readonly me: "me"
+  readonly none: "none"
+}
+type AssigneeToken = (typeof AssigneeToken)[keyof typeof AssigneeToken]
+
+type AssigneeOptions<T, Key extends keyof T & string, UserId> = {
+  /** Read when "Assign to me" runs, so the resource's columns and filters can use the helper. */
+  resource: () => AnyResource
+  /** The row's field holding the user's id, or `null`. */
+  key: Key
+  /** The signed-in user's id. Default `session.user.id`. */
+  me?: (session: Session | undefined) => UserId | undefined
+  /** How a filter's or a form's text reads as a user's id. Default the text: then `UserId` is `string`. */
+  parse?: (raw: string) => UserId
+  /** What the query writes for each token. Default `me` and `none`. */
+  tokens?: Partial<Readonly<Record<AssigneeToken, string>>>
+  /** Asked of the session for "Assign to me" instead of its id. */
+  requires?: RegisteredOperation
+  /** Default the service's update of `key`, with the row's version. */
+  write?: (row: T, user: UserId, context: CallContext) => Promise<unknown>
+  /** Default `assignee.assigned`; `false` shows no toast. */
+  success?: ActionMessage<[result: unknown, count: number]>
+}
+
+type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
+  readonly resource: () => AnyResource
+  readonly key: Key
+  /** `<resource>.assignToMe`: refused without a signed-in user and when it's already theirs. */
+  readonly assignToMe: Action<T, void, unknown>
+  /** The tokens as the query writes them; other values pass through. */
+  readonly param: ParamCodec<string>
+  /** "Me", "Unassigned", then the users: a filter's options. */
+  filterOptions(users: readonly Option[], locale?: Locale): Option[]
+  /** "Unassigned" as `""`, then the users: a form's options; `value` reads `""` back as `null`. */
+  fieldOptions(users: readonly Option[], locale?: Locale): Option[]
+  /** A select filter on `key` with `filterOptions`, for a resource's `filters`. */
+  filter(users: readonly OptionDef[]): FilterDef<F>
+  /** A column on `key` that reads "Unassigned" when empty; `cell` shows the user's name. Its own `key` is ignored. */
+  column(column?: Partial<ColumnDef<T, Key>>): ColumnDef<T, Key>
+  /** A form's or a select's value: `""`, `null` and the `none` token are `null`; anything else a user's id. */
+  value(raw: unknown): UserId | null
+  /** A filter's value as the backend reads it: `me` is the session's user, `none` is `null`, absent is `undefined`. */
+  resolve(raw: unknown, session: Session | undefined): UserId | null | undefined
+  /** The filter with `key` resolved, for a backend that doesn't know the tokens. */
+  filterFor<Filter>(filter: Filter, session: Session | undefined): Filter
+  meOf(session: Session | undefined): UserId | undefined
+  isMine(row: T, session: Session | undefined): boolean
+  /** The user's name, or "Unassigned". */
+  text(name: string | undefined | null, locale?: Locale): string
+}
+
+/**
+ * A nullable reference to a user, declared once: the filter's Me and Unassigned with the query's tokens, the form's
+ * `null`, the "Unassigned" cell and an "Assign to me" action, with the current user from the session.
+ */
+declare function assignee<T, F = Record<string, unknown>>(): <
+  const Key extends keyof T & keyof F & string,
+  UserId = string,
+>(
+  options: AssigneeOptions<T, Key, UserId>,
+) => Assignee<T, F, Key, UserId>
+```
+
+<!-- /reference -->
+
 ## 9. Actions
 
 ### 9.1 `defineAction`
@@ -4477,8 +4728,8 @@ type ActionOptions<T, I, R> = {
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
   confirm?: boolean | ActionConfirmDef
-  /** A refusal's reason may be a message, worded in the `DataLayer`'s locale. */
-  can?: (row?: T) => boolean | Refusal | TextRefusal
+  /** A refusal's reason may be a message, worded in the `DataLayer`'s locale. Gets the session asking, if any. */
+  can?: (row?: T, session?: Session) => boolean | Refusal | TextRefusal
   /** Asked of the session instead of the action's id. */
   requires?: RegisteredOperation
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
@@ -4688,6 +4939,207 @@ declare function useBulkAction<T, I>(
   action: Action<T, I, BulkResult<T>>,
   options?: UseBulkActionOptions,
 ): BulkActionState<T>
+```
+
+<!-- /reference -->
+
+### 9.4 Workflows: `defineWorkflow`
+
+A status field's states, transitions and guards, declared once. Each transition becomes a real `defineAction`, so `ResourceActionButton`, row menus, the palette and agents run it and refuse it with the reason, and the screens list only what the record can do now.
+
+```ts
+import { ActionScope, defineWorkflow, msg } from "@eskais/app-sdk"
+import { Tone } from "@/lib/tone"
+import { z } from "zod"
+
+export const orderWorkflow = defineWorkflow({
+  resource: orders,
+  field: "status",
+  states: orderStatus,
+  final: [OrderStatus.shipped, OrderStatus.cancelled],
+  transitions: {
+    approve: {
+      from: [OrderStatus.pending],
+      to: OrderStatus.paid,
+      requires: Op.approve,
+      scope: [ActionScope.row, ActionScope.bulk],
+      confirm: { title: msg("orders.approveTitle") },
+      success: msg("orders.approved"),
+    },
+    ship: { from: [OrderStatus.paid], to: OrderStatus.shipped, requires: Op.write },
+    cancel: {
+      from: [OrderStatus.pending, OrderStatus.paid],
+      to: OrderStatus.cancelled,
+      requires: Op.write,
+      input: z.object({ reason: z.string().min(3) }),
+      confirm: { tone: Tone.destructive, title: msg("orders.cancelTitle") },
+      run: (row, input, context) =>
+        orders.service.update(row.id, { status: OrderStatus.cancelled, cancelReason: input.reason }, context),
+    },
+  },
+})
+```
+
+Put `orderWorkflow.all()` in the resource's `actions` (`actions: () => [...orderWorkflow.all()]`) so its record page, row menus and agents get every transition.
+
+- **Actions.** `orderWorkflow.actions.cancel` is the action `orders.cancel`. Its label is `resources.<key>.actions.<transition>` in the locale, else "Move to <state>" (`workflow.to`). Its scope is `ActionScope.row` unless `scope` says otherwise, and `input`, `confirm`, `requires`, `capabilities`, `invalidates`, `success`, `shortcut` and `idempotency` work as on `defineAction`.
+- **Guards.** A transition is allowed when the row's state is one of `from` and isn't `final`, the session allows `requires` (the action's id without it), its `when(row, session)` and the workflow's `when` allow it, and its `capabilities` do. A wrong state refuses with the states' labels, "Move to received needs submitted, and this is draft." (`workflow.notFrom`), and a final one with `workflow.final`. A refusal's reason may be a message.
+- **Writing.** Without `run`, a transition updates `field` to `to` with the row's version (`service.update(id, { status }, { version })`), retried as idempotent; every cached copy shows the new state while it runs. Its own `run(row, input, context)` gets the parsed input.
+- **Input and confirmation.** A transition with `input` asks for it first: `ResourceActionButton` and `ResourceStatus` open a dialog whose fields take their labels from `resources.<key>.fields.<name>`. A destructive `confirm` makes it destructive, so its button, dialog and agent carry `data-agent-confirm`.
+- **`move`.** `orderWorkflow.move` is `<resource>.set<Field>` (`orders.setStatus`): it takes `{ to, ...input }`, finds the allowed transition that reaches `to` and runs it with the rest as its input. It refuses an unknown state (`workflow.unknown`), the same one (`workflow.same`), a final one, a state no transition reaches (`workflow.noPath`) and the transition's own refusal, all with `AppActionRefusedError`. Agents and boards use it.
+- **Free workflows.** Without `transitions`, every state goes to every other one, through one transition per state named by its value (`tasks.done`), except out of `final` states.
+- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, session)` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `canMove(row, to, session)` says whether any transition takes the row there. `in(locale)` words all of it.
+- **React.** `useWorkflow(workflow, row)` gives `{ state, label, tone, transitions, run }` in the `DataLayer`'s locale and session; `run(transition, input)` runs one through the cache, refused first with the reason. The `resource-status` block draws it: `<ResourceStatus workflow={orderWorkflow} row={order} />` shows the state as a pill and the transitions as buttons (`transitions="menu"` lists them in a menu).
+- **Boards.** A `Board` from `board` moves cards between lists named by the states; `accepts` asks the workflow and `onValueChange` runs `move`, so a drop the workflow refuses never happens:
+
+  ```tsx
+  const session = useSession()
+  const lists = Object.fromEntries(orderStatus.list.map((state) => [state, rows.filter((row) => row.status === state).map((row) => String(row.id))]))
+  const rowOf = (key: string) => rows.find((row) => String(row.id) === key)!
+
+  <Board
+    aria-label="Orders by status"
+    value={lists}
+    accepts={(key, to) => orderWorkflow.canMove(rowOf(key), to, session) === true}
+    onValueChange={(_lists, move) => void run(orderWorkflow.move, rowOf(move.key), { to: move.to })}
+  >
+    {orderStatus.list.map((state) => <BoardColumn key={state} value={state} title={orderStatus.label(state)}>{(key) => <OrderCard order={rowOf(key)} />}</BoardColumn>)}
+  </Board>
+  ```
+
+  Here `run` is your `runAction` (or `useAction(orderWorkflow.move).run` with the row as `target`); a transition with input needs its dialog, so a board only drops on transitions without one.
+
+<!-- reference . workflow -->
+
+```ts
+type TransitionDef<T, V extends string, I = void> = {
+  from: readonly V[]
+  to: V
+  /** Default `resources.<key>.actions.<transition>` in the locale, else "Move to <state>". */
+  label?: Text
+  description?: Text
+  /** Asked of the session instead of the action's id. */
+  requires?: RegisteredOperation
+  /** After the state and the session: a record or ownership rule. A refusal's reason may be a message. */
+  when?: (row: T, session: Session | undefined) => boolean | Refusal | TextRefusal
+  capabilities?: readonly Capability<T>[]
+  /** What the transition asks first, as a reason; it opens a dialog in `ResourceStatus`. */
+  input?: StandardSchema<unknown, I>
+  /** A `tone: "destructive"` confirmation makes the transition destructive: agents need a person's approval. */
+  confirm?: boolean | ActionConfirmDef
+  /** Default the service's update of the field to `to`, with the row's version. */
+  run?(row: T, input: I, context: CallContext): Promise<unknown>
+  /** `ActionScope.row` by default. */
+  scope?: ActionScope | readonly ActionScope[]
+  invalidates?: readonly AnyResource[] | (() => readonly AnyResource[])
+  success?: ActionMessage<[result: unknown, count: number]>
+  shortcut?: string
+  /** `Idempotency.idempotent` for the default `run`, which sets a value; none for your own. */
+  idempotency?: Idempotency
+}
+
+/** Each transition's input by its name. */
+type TransitionInputs = Readonly<Record<string, unknown>>
+
+type Transitions<T, V extends string, Inputs extends TransitionInputs> = {
+  readonly [Name in keyof Inputs]: TransitionDef<T, V, Inputs[Name]>
+}
+
+type WorkflowOptions<T, Id, F, V extends string, Inputs extends TransitionInputs> = {
+  resource: Resource<T, Id, F>
+  field: keyof T & string
+  states: Values<V>
+  /** Without it, every state goes to every other: one transition per state, named by its value. */
+  transitions?: Transitions<T, V, Inputs>
+  /** Nothing leaves them. */
+  final?: readonly V[]
+  /** For every transition, after its own `when`. */
+  when?: (row: T, session: Session | undefined) => boolean | Refusal | TextRefusal
+}
+
+/** What `move` takes: the state to go to and the input of the transition that reaches it. */
+type MoveInput = {
+  to: string
+} & Readonly<Record<string, unknown>>
+
+type WorkflowStep<T> = {
+  /** The transition's name. */
+  readonly id: string
+  readonly action: Action<T, unknown, unknown>
+  readonly to: string
+  readonly label: string
+  readonly toLabel: string
+  readonly tone: ToneName | undefined
+  readonly allowed: Allowed
+  readonly reason: string | undefined
+  readonly destructive: boolean
+  /** It asks for input first. */
+  readonly asks: boolean
+}
+
+type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
+  readonly resource: AnyResource
+  readonly field: string
+  readonly states: Values<V>
+  readonly final: readonly V[]
+  /** `undefined` for the definition itself. */
+  readonly locale: Locale | undefined
+  /** Cached per locale. */
+  in(locale: Locale | undefined): Workflow<T, V, Inputs>
+  /** One `defineAction` per transition, `<resource>.<transition>`. */
+  readonly actions: {
+    readonly [Name in keyof Inputs]: Action<T, Inputs[Name], unknown>
+  }
+  /** `<resource>.set<Field>`: any transition by its target, `{ to, ...input }`; for agents and boards. */
+  readonly move: Action<T, MoveInput, unknown>
+  /** The transitions' actions, then `move`: for a resource's `actions`. */
+  all(): readonly AnyAction[]
+  stateOf(row: T): V | undefined
+  is(row: T, state: V): boolean
+  label(row: T): string
+  tone(row: T): ToneName | undefined
+  /** The transitions that leave the row's state, each allowed or with why not. */
+  steps(row: T, session?: Session, notAllowed?: string): readonly WorkflowStep<T>[]
+  /** Whether a transition takes the row to `to`: a board's `accepts`. */
+  canMove(row: T, to: string, session?: Session, notAllowed?: string): Allowed
+}
+
+/**
+ * A status field's states, transitions and guards, declared once. Each transition is a real `defineAction`, so
+ * buttons, menus, the palette and agents run it and refuse it with the reason; `move` reaches any of them by target.
+ */
+declare function defineWorkflow<
+  T,
+  Id,
+  F,
+  V extends string,
+  Inputs extends TransitionInputs = Readonly<Record<V, void>>,
+>(options: WorkflowOptions<T, Id, F, V, Inputs>): Workflow<T, V, Inputs>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-workflow -->
+
+```ts
+type WorkflowState<T, V extends string> = {
+  /** `undefined` without a row or with a value that isn't a state. */
+  state: V | undefined
+  label: string | undefined
+  tone: ToneName | undefined
+  /** The transitions that leave the state, each allowed or with why not, in the `DataLayer`'s locale. */
+  transitions: readonly WorkflowStep<T>[]
+  /** Runs a transition by its name, refused first with the reason; no toast. */
+  run(transition: string, input?: unknown): Promise<unknown>
+}
+
+declare function useWorkflow<T, V extends string, Inputs extends TransitionInputs>(
+  workflow: Workflow<T, V, Inputs>,
+  row: T | undefined,
+): WorkflowState<T, V>
+
+/** The values in the `DataLayer`'s locale: `label`, `tone` and `options` for a badge, a select or a filter. */
+declare function useValues<V extends string>(values: Values<V>): Values<V>
 ```
 
 <!-- /reference -->
@@ -8326,6 +8778,7 @@ The npm package is headless. The screens are registry items, copied into the pro
 | `resource-combobox` | `ResourceCombobox`                                  | `ServerCombobox` searched on the server, each option the record's title, with "Create “x”"                                                                           |
 | `resource-detail`   | `ResourceDetail`                                    | A record's page: title, status, edit, actions, delete behind a destructive confirmation, sections, tabs (its `hasMany` ones too), audit                              |
 | `resource-actions`  | `ResourceActionButton`, `ResourceActionAgent`       | Any `defineAction` as a button, behind a `ConfirmDialog` or a `FormDialog`, with a toast and Undo; its agent group                                                   |
+| `resource-status`   | `ResourceStatus`, `ValueBadge`                      | A `defineWorkflow` record's state as a pill and the transitions leaving it as buttons or a menu, each with its dialog; one `defineValues` value as a pill            |
 | `resource-import`   | `ResourceImport`                                    | The four import steps of a `defineImport`: file and sheet, columns, preview with errors, run with progress and cancel                                                |
 | `resource-upload`   | `ResourceUpload`                                    | A `defineUpload` field: drop zone and picker, each file's progress with Cancel, Retry and Remove, stored and refused files                                           |
 | `resource-conflict` | `ResourceConflictDialog`                            | An `EditConflict`: each differing field with yours, theirs and the original; keep mine, take theirs or merge                                                         |

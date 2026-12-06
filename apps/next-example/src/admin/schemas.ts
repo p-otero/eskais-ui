@@ -31,6 +31,8 @@ export const order = z.object({
   status: z.enum(OrderStatus),
   placedAt: z.iso.datetime(),
   invoice: z.string().optional(),
+  assigneeId: z.number().nullable(),
+  cancelReason: z.string().optional(),
 })
 export type Order = z.infer<typeof order>
 
