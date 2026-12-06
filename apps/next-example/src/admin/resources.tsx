@@ -3,6 +3,7 @@ import {
   ActionTargetKind,
   Align,
   ColumnKind,
+  ConflictMode,
   defineAction,
   defineBulkAction,
   defineCapability,
@@ -32,10 +33,12 @@ import { BoxIcon, ClipboardListIcon, GlobeIcon, PackageIcon, UsersIcon } from "l
 import { z } from "zod"
 
 import { ResourceActionButton } from "@/components/ui/resource-actions"
+import { ActionForm } from "@/components/ui/resource-action-form"
 
 import { Tone } from "@/lib/tone"
 
 import { guardedEditScreen } from "./guarded-edit"
+import { callJson } from "./http"
 import { exportOrders } from "./jobs"
 import { NewCustomerScreen } from "./new-customer"
 import { OrderAside } from "./order-aside"
@@ -130,7 +133,7 @@ export const products = defineResource<Product>()({
   fields: [{ key: "name" }, { key: "price" }],
   detail: { aside: (row) => <ProductImage product={row} upload={productImage} /> },
   audit: { updatedAt: "updatedAt" },
-  concurrency: { version: (row) => row.updatedAt },
+  concurrency: { version: (row) => row.updatedAt, mode: ConflictMode.alert, saveAnyway: true },
   actions: (): readonly unknown[] => (process.env.NODE_ENV === "production" ? [] : [simulateConcurrentEdit]),
 })
 
@@ -188,6 +191,7 @@ export const orders = defineResource<Order>()({
       <>
         <OrderAside order={row} />
         <ResourceActionButton action={markOrderPaid} target={{ kind: ActionTargetKind.row, row }} />
+        <ActionForm action={refundOrder} target={{ kind: ActionTargetKind.row, row }} defaults={{ reason: "" }} />
       </>
     ),
   },
@@ -348,12 +352,33 @@ export const simulateConcurrentEdit = defineAction<Product>({
   description: msg("products.simulateEditDescription"),
   label: msg("resources.products.actions.simulateEdit"),
   // Spec: a dev helper. It changes the product on the server without this tab's cache knowing, so the next save here
-  // sends an old `updatedAt` and opens the conflict dialog, as a colleague's save in another tab would.
+  // sends an old `updatedAt` and shows the "changed by someone else" alert, as a colleague's save in another tab would.
   run: async (target, _input, context) => {
     if (target.kind !== ActionTargetKind.row) return
     await unversionedProducts.update(target.row.id, { price: target.row.price + 1 }, context)
   },
   success: msg("products.simulatedEdit"),
+})
+
+const refundInput = z.object({ amount: z.number().positive(), reason: z.string() })
+const refundAnswer = z.object({ amount: z.number(), left: z.number() })
+
+// Spec: the server checks the reason's length and the amount left to refund; its 422 names each field with a code and
+// the values to word it with (`resources.orders.errors.amount.exceeds_refundable`, `{max}`).
+export const refundOrder = defineAction<Order, z.infer<typeof refundInput>, z.infer<typeof refundAnswer>>({
+  id: "orders.refund",
+  resource: orders,
+  requires: Op.write,
+  input: refundInput,
+  can: (row) => (row?.status === OrderStatus.pending ? { allowed: false, reason: msg("orders.refundUnpaid") } : true),
+  run: (target, input, context) =>
+    callJson(refundAnswer, `/api/order-refunds/${String(orderIds(target)[0])}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      signal: context.signal,
+    }),
+  success: (result) => msg("orders.refunded", { amount: result.amount, left: result.left }),
 })
 
 function orderIds(target: ActionTarget<Order>) {

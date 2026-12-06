@@ -24,6 +24,7 @@ import type { Session } from "../session/session.ts"
 import type { ConcurrencyOptions } from "../concurrency/concurrency.ts"
 import type { Upload } from "../upload/upload.ts"
 import type { LinesTotal } from "../forms/lines.ts"
+import type { ResourceFormTexts } from "./resource-form-texts.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -246,6 +247,8 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   introspect?: Introspect
   /** Lists read the related records in batches. */
   relations?: Relations
+  /** The submit button and the sentence after a save; the catalog's `resources.<key>.submit` and `.success` by default. */
+  form?: ResourceFormTexts
 }
 
 export type DefineResourceOptions<
@@ -361,6 +364,10 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   readonly queryKey: readonly unknown[]
   label(count?: number): string
   readonly createLabel: string | undefined
+  /** The form's submit button for `stage`: `form.submit`, else `resources.<key>.submit.<stage>`. */
+  submitLabel(stage: FormStage): string | undefined
+  /** The sentence after saving `row`: `form.success`, else `resources.<key>.success.<stage>`, with `{title}`. */
+  successText(stage: FormStage, row: T): string | undefined
   title(row: T): string
   /** When `title` isn't given: the schema's first text property. */
   readonly titleField: string | undefined

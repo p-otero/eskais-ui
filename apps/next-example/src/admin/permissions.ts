@@ -35,6 +35,7 @@ export const permissions = definePermissions({
     [ResourceAction.restore]: Op.write,
     [ResourceAction.import]: Op.write,
     "settings.read": Op.configure,
+    "settings.update": Op.configure,
   },
   roles: (claims: Claims) => claims.role,
   rules: {

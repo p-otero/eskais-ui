@@ -12,12 +12,13 @@ import {
 } from "@eskais/app-sdk"
 import { useDataLayer, useErrorText, useSettings } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Form, FormActions, FormRootError, FormServerError } from "@/components/ui/form"
 import { navSettingsAgent, type NavSettingsHandle } from "@/components/ui/nav-settings-primitive"
+import { ConflictAlert } from "@/components/ui/resource-conflict-alert"
 import { reasonOf } from "@/components/ui/resource-kit"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { toast } from "@/components/ui/toast"
@@ -82,6 +83,7 @@ function NavSettings<Values>({
   const defaultValues = Object.fromEntries(keys.map((key) => [key, values[key]]))
   const denied = reasonOf(state.allowed)
   const asking = { session, notAllowed: labels.notAllowed }
+  const [reloads, setReloads] = useState(0)
 
   const handle: NavSettingsHandle = {
     values: () => values,
@@ -98,8 +100,20 @@ function NavSettings<Values>({
       toast.success(labels.settingsScreen.saved)
       return
     }
-    const failure = settings.getSnapshot().error
+    const { error: failure, conflict } = settings.getSnapshot()
+    if (conflict) throw new FormServerError()
     throw new FormServerError(failure ? errorText(errors.classify(failure)) : done.reason)
+  }
+
+  const reload = async () => {
+    await state.reload()
+    setReloads((count) => count + 1)
+  }
+
+  const saveAnyway = async () => {
+    const done = await state.saveAnyway()
+    if (done === true) toast.success(labels.settingsScreen.saved)
+    else toast.error(labels.failed, { description: done.reason })
   }
 
   return (
@@ -114,8 +128,16 @@ function NavSettings<Values>({
           <AlertDescription>{denied}</AlertDescription>
         </Alert>
       )}
+      {state.conflict ? (
+        <ConflictAlert
+          title={labels.settingsScreen.changed}
+          onReload={() => void reload()}
+          onSaveAnyway={saveAnyway}
+          pending={state.saving}
+        />
+      ) : null}
       <Form
-        key={state.loaded ? "stored" : "defaults"}
+        key={`${state.loaded ? "stored" : "defaults"}:${String(reloads)}`}
         messages={labels.issues}
         schema={schema}
         defaultValues={defaultValues}

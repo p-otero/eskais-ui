@@ -1,6 +1,8 @@
+import { isEditConflictError } from "../concurrency/concurrency.ts"
 import { ValueType } from "../core/constants.ts"
+import type { Version } from "../core/contracts.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
-import { isRecord } from "../core/guards.ts"
+import { isNumber, isRecord, isString } from "../core/guards.ts"
 import { refuse, toAllowed, type Allowed } from "../core/refusal.ts"
 import { issueText } from "../resource/form-schema.ts"
 import { issuePath, type StandardResult, type StandardSchema } from "../resource/schema.ts"
@@ -32,6 +34,20 @@ export type SettingsOptions<Values> = {
   /** Default the catalog's `settings.<key>.title`. */
   label?: Text
   channel?: TabChannel
+  /**
+   * The stored record's version field, for settings kept as one backend record: a write sends the version it read and
+   * takes the one the store answers; a newer one on the server fails it as a `conflict`, which `reload` or
+   * `saveAnyway` settles.
+   */
+  version?: string
+}
+
+/** A versioned write that found newer settings on the server. */
+export type SettingsConflict<Values> = {
+  /** The values the write sent, which `saveAnyway` sends again. */
+  mine: Values
+  /** The server's settings, when the failure carried them. */
+  current: Values | undefined
 }
 
 export type SettingsSnapshot<Values> = {
@@ -41,6 +57,10 @@ export type SettingsSnapshot<Values> = {
   readonly saving: boolean
   /** The last write's failure; its change was rolled back. */
   readonly error: ServiceError | undefined
+  /** With `version`, the one the next write sends. */
+  readonly version: Version | undefined
+  /** With `version`, a write over newer settings until `reload` or `saveAnyway`. */
+  readonly conflict: SettingsConflict<Values> | undefined
 }
 
 export type SettingsWriteOptions = { session?: Session | undefined; notAllowed?: string }
@@ -68,6 +88,10 @@ export type Settings<Values> = {
   /** Whether `apply(input)` would be accepted, synchronously and without writing. */
   checkApply(input: unknown, options?: SettingsWriteOptions): Allowed
   reset(options?: SettingsWriteOptions): Promise<Allowed>
+  /** Reads the server's settings and version again, dropping the conflict and the edit it held. */
+  reload(): Promise<Values>
+  /** Sends the conflict's values again over the newer version; refused without a conflict. */
+  saveAnyway(options?: SettingsWriteOptions): Promise<Allowed>
   /** Browser only. Returns the cleanup. */
   attach(): () => void
 }
@@ -85,7 +109,15 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
   const scope = options.scope ?? SettingsScope.user
   const storageKey = `settings.${options.key}`
   const defaults = options.defaults
-  let snapshot: SettingsSnapshot<Values> = { values: defaults, loaded: false, saving: false, error: undefined }
+  const versionField = options.version
+  let snapshot: SettingsSnapshot<Values> = {
+    values: defaults,
+    loaded: false,
+    saving: false,
+    error: undefined,
+    version: undefined,
+    conflict: undefined,
+  }
   let confirmed = defaults
   let queue: Promise<unknown> = Promise.resolve()
   let channel: TabChannel | undefined
@@ -111,12 +143,28 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     }
   }
 
+  const versionOf = (stored: unknown): Version | undefined => {
+    if (versionField === undefined || !isRecord(stored)) return undefined
+    const value = stored[versionField]
+    return isString(value) || isNumber(value) ? value : undefined
+  }
+
+  const stamped = (values: Values) =>
+    versionField === undefined ? values : { ...values, [versionField]: snapshot.version }
+
   const loadSync = () => {
     if (snapshot.loaded || snapshot.saving || typeof window === ValueType.undefined) return
     const stored = storage.get(storageKey)
     if (stored instanceof Promise) return
     confirmed = read(stored)
-    snapshot = { ...snapshot, values: confirmed, loaded: true }
+    snapshot = { ...snapshot, values: confirmed, loaded: true, version: versionOf(stored) }
+  }
+
+  function failed(failure: ServiceError, next: Values): Partial<SettingsSnapshot<Values>> {
+    if (versionField === undefined || !isEditConflictError(failure, true)) return { error: failure }
+    const current = failure.current === undefined ? undefined : read(failure.current)
+    const newer = versionOf(failure.current)
+    return { error: failure, conflict: { mine: next, current }, ...(newer === undefined ? {} : { version: newer }) }
   }
 
   function check(given: SettingsWriteOptions = {}): Allowed {
@@ -140,20 +188,29 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     const resolved = resolve(input, given)
     if (!isRecord(resolved) || !("next" in resolved)) return resolved
     const next = resolved.next
-    write({ values: next, saving: true, error: undefined })
-    const stored = queue.then(() => storage.set(storageKey, next))
+    write({ values: next, saving: true, error: undefined, conflict: undefined })
+    const stored = queue.then(() => storage.set(storageKey, stamped(next)))
     queue = stored.catch(() => undefined)
     try {
-      await stored
+      const answer: unknown = await stored
       confirmed = next
-      channel?.post({ values: next })
-      if (snapshot.values === next) write({ saving: false })
+      const version = versionOf(answer) ?? snapshot.version
+      channel?.post({ values: next, version })
+      write(snapshot.values === next ? { saving: false, version } : { version })
       return true
     } catch (error) {
       const failure = toServiceError(error)
-      write(snapshot.values === next ? { values: confirmed, saving: false, error: failure } : { error: failure })
+      const settled = failed(failure, next)
+      write(snapshot.values === next ? { values: confirmed, saving: false, ...settled } : settled)
       return refuse(failure.message)
     }
+  }
+
+  async function load() {
+    const stored = await storage.get(storageKey)
+    confirmed = read(stored)
+    write({ values: confirmed, loaded: true, version: versionOf(stored) })
+    return confirmed
   }
 
   return {
@@ -173,10 +230,17 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     },
     read,
     fromCookies: (cookies) => read(isCookiePreferences(storage) ? storage.read(cookies, storageKey) : undefined),
-    async load() {
-      confirmed = read(await storage.get(storageKey))
-      write({ values: confirmed, loaded: true })
-      return confirmed
+    load,
+    async reload() {
+      const values = await load()
+      write({ conflict: undefined, error: undefined })
+      return values
+    },
+    async saveAnyway(given = {}) {
+      const conflict = snapshot.conflict
+      if (!conflict) return refuse("there is no conflict to settle")
+      if (conflict.current === undefined) write({ version: versionOf(await storage.get(storageKey)) })
+      return apply(conflict.mine, given)
     },
     check,
     checkApply(input, given = {}) {
@@ -192,7 +256,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
         (stored) => {
           if (!active || snapshot.saving) return
           confirmed = read(stored)
-          write({ values: confirmed, loaded: true })
+          write({ values: confirmed, loaded: true, version: versionOf(stored) })
         },
         (error: unknown) => {
           if (active) write({ loaded: true, error: toServiceError(error) })
@@ -202,7 +266,8 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
       const off = channel?.subscribe((message) => {
         if (!isRecord(message) || snapshot.saving) return
         confirmed = read(message.values)
-        write({ values: confirmed, loaded: true, error: undefined })
+        const version = versionOf({ [versionField ?? ""]: message.version })
+        write({ values: confirmed, loaded: true, error: undefined, ...(version === undefined ? {} : { version }) })
       })
       return () => {
         active = false

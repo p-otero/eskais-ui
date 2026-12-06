@@ -240,6 +240,8 @@ export type DataLabels = {
     title: string
     saved: string
     reset: string
+    /** A versioned save over a newer version. */
+    changed: string
   }
   /** The import button when it takes more than CSV. */
   importFile: string
@@ -267,6 +269,12 @@ export type EditConflictLabels = {
   takeTheirs: string
   merge: string
   choice: (field: string) => string
+  /** The alert over a stale save: "This product was changed by someone else." */
+  changed: (one: string) => string
+  /** What Reload does to the edit. */
+  changedDescription: string
+  reload: string
+  saveAnyway: string
 }
 
 const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).format(value)
@@ -490,6 +498,10 @@ export const dataLabelsEn: DataLabels = {
     takeTheirs: "Take theirs",
     merge: "Save merged",
     choice: (field) => `Keep for ${field}`,
+    changed: (one) => `This ${one.toLocaleLowerCase()} was changed by someone else.`,
+    changedDescription: "Reload to see the latest version. Your changes here will be lost.",
+    reload: "Reload",
+    saveAnyway: "Save anyway",
   },
   reverted: "The change was undone.",
   importFile: "Import file",
@@ -531,6 +543,7 @@ export const dataLabelsEn: DataLabels = {
   settingsScreen: {
     title: "Settings",
     saved: "Settings saved",
+    changed: "These settings were changed by someone else.",
     reset: "Restore defaults",
   },
 }
@@ -790,6 +803,10 @@ export const dataLabelsEs: DataLabels = {
     takeTheirs: "Usar lo suyo",
     merge: "Guardar combinado",
     choice: (field) => `Conservar en ${field}`,
+    changed: (one) => `Otra persona ha cambiado este ${one.toLocaleLowerCase()}.`,
+    changedDescription: "Recarga para ver la última versión. Perderás los cambios que has hecho aquí.",
+    reload: "Recargar",
+    saveAnyway: "Guardar igualmente",
   },
   reverted: "El cambio se ha deshecho.",
   importFile: "Importar archivo",
@@ -831,6 +848,7 @@ export const dataLabelsEs: DataLabels = {
   settingsScreen: {
     title: "Ajustes",
     saved: "Ajustes guardados",
+    changed: "Otra persona ha cambiado estos ajustes.",
     reset: "Restaurar los valores predeterminados",
   },
 }

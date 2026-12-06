@@ -262,6 +262,10 @@ const metaDescriptions: Record<string, string> = {
     "A React card list for an App SDK resource that loads as you scroll, each card from the columns' mobile slots and its status.",
   "resource-form":
     "A React form for an App SDK resource: fields from its Zod schema, server errors on their fields, drafts, dialogs and drawers.",
+  "resource-action-form":
+    "A React form for an App SDK action: its input fields, the server's field errors worded by code, a retry on a partial answer.",
+  "resource-record":
+    "A React read-only view of an App SDK record: each field formatted as its columns show it, in cards, for roles that can't edit.",
   "resource-flow":
     "A React wizard for an App SDK flow: one step's fields at a time, async guards, skipped steps and progress that resumes.",
   "resource-consent":

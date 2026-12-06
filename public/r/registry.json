@@ -12150,7 +12150,7 @@
       "type": "registry:ui",
       "title": "Resource Form",
       "description": "Create or edit an App SDK resource's record inline, in a dialog or in a drawer: fields from the resource and its schema (text, email, number, select, radio, switch, date, tags, a ResourceCombobox for references), validation with the schema, the server's field errors on their fields, a draft that warns before changes are lost and can come back, and a toast with Undo after an edit.",
-      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`, or with the field's `upload`, a `ResourceUpload` that sends it and keeps the stored reference). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are lines in a `ResourceLines` table saved with the record (each line checked with its schema, the server's `lines[2].quantity` errors on their cells, a field's `total` under them), and an embedded subdocument its fields. A combobox whose resource the session can't read is off. A save over a newer version (the resource's `concurrency`) opens `ResourceConflictDialog`.",
+      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`, or with the field's `upload`, a `ResourceUpload` that sends it and keeps the stored reference). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are lines in a `ResourceLines` table saved with the record (each line checked with its schema, the server's `lines[2].quantity` errors on their cells, a field's `total` under them), and an embedded subdocument its fields. A combobox whose resource the session can't read is off. A save over a newer version (the resource's `concurrency`) opens `ResourceConflictDialog`. The resource's `form` (or the catalog's `resources.<key>.submit.create`/`.edit` and `.success.create`/`.edit`) words the submit button and the sentence after a save: \"Create project\", \"Invite sent to {email}\". A server's field error is worded for its field first (`resources.<key>.errors.<field>.<code>`, with the error's `params`). With `conflict={ConflictMode.alert}` (or the resource's `concurrency.mode`), a stale save shows `ResourceConflictAlert` with Reload and, with `saveAnyway`, Save anyway. An edit the session may not make shows `ResourceRecord` with the reason instead of the form; `refused=\"form\"` keeps the form with its fields off.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12163,6 +12163,7 @@
         "@eskais/resource-kit",
         "@eskais/resource-combobox",
         "@eskais/resource-conflict",
+        "@eskais/resource-record",
         "@eskais/form",
         "@eskais/form-dialog",
         "@eskais/field",
@@ -12205,6 +12206,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-form-save.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-fields.tsx",
           "type": "registry:ui"
         },
@@ -12219,11 +12224,37 @@
       ]
     },
     {
+      "name": "resource-record",
+      "type": "registry:ui",
+      "title": "Resource Record",
+      "description": "An App SDK record's values without a form: each field formatted as the resource's columns show it (status pills, money, dates, related records as links), in cards of description lists. What a role that can't edit sees, and the body of a record's page.",
+      "docs": "`<ResourceRecord resource={products} row={product} />` shows the visible columns in one card; `fields={[\"name\", \"price\"]}` picks them and `sections={[{ id: \"main\", title: \"Pricing\", fields: [\"price\"] }, { id: \"notes\", content: (row) => row.notes }]}` makes several cards. `ResourceForm` shows it in place of the form when the session may not edit the record (`refused=\"form\"` keeps the disabled form), and `ResourceDetail` draws its sections with it.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.4.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/card",
+        "@eskais/description-list",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-record.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-conflict",
       "type": "registry:ui",
       "title": "Resource Conflict",
-      "description": "The dialog that settles an App SDK edit someone else saved first: each field that differs with yours, theirs and the original, and keep mine, take theirs, or a merge chosen field by field. Agents choose and settle it, refused with why.",
-      "docs": "`ResourceForm` opens it when a save rejects with an `EditConflict` (a resource with `concurrency: { version }`, or a versioned service). On its own: `<ResourceConflictDialog resource={products} id={7} conflict={error} onResolved={(row, saved) => …} onDismiss={…} />`. A field only the other side changed starts on theirs, one you changed on yours. Agents use the conflict's group: `choose(field, \"mine\" | \"theirs\")`, `keepMine()`, `takeTheirs()` and `merge()`; `choose` refuses a field that doesn't differ (`choose isn't available: no field named \"color\" differs.`), and every action refuses while it saves.",
+      "description": "How an App SDK edit someone else saved first is settled: a dialog with each field that differs (yours, theirs and the original) and keep mine, take theirs or a merge chosen field by field; or one alert that says the record changed, with Reload and Save anyway. Agents settle either, refused with why.",
+      "docs": "`ResourceForm` opens it when a save rejects with an `EditConflict` (a resource with `concurrency: { version }`, or a versioned service). On its own: `<ResourceConflictDialog resource={products} id={7} conflict={error} onResolved={(row, saved) => …} onDismiss={…} />`. A field only the other side changed starts on theirs, one you changed on yours. Agents use the conflict's group: `choose(field, \"mine\" | \"theirs\")`, `keepMine()`, `takeTheirs()` and `merge()`; `choose` refuses a field that doesn't differ (`choose isn't available: no field named \"color\" differs.`), and every action refuses while it saves. `ConflictAlert title onReload onSaveAnyway` is the alert on its own, and `ResourceConflictAlert resource conflict={useEditConflict(resource, id)}` words it with the resource's name (\"This product was changed by someone else.\") for any versioned write: a form, a status change, a toggle. Reload drops the edit and shows the server's record; Save anyway, offered by `concurrency.saveAnyway`, sends the edit again over the newer version and carries `data-agent-confirm`. `ResourceForm` shows it for a resource with `concurrency: { version, mode: ConflictMode.alert }`, or with `conflict={ConflictMode.alert}`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12237,6 +12268,8 @@
         "@eskais/dialog",
         "@eskais/label",
         "@eskais/radio-group",
+        "@eskais/alert",
+        "@eskais/toast",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -12246,6 +12279,10 @@
         },
         {
           "path": "registry/ui/resource-conflict.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-conflict-alert.tsx",
           "type": "registry:ui"
         }
       ]
@@ -12312,10 +12349,46 @@
       ]
     },
     {
+      "name": "resource-action-form",
+      "type": "registry:ui",
+      "title": "Action Form",
+      "description": "A form bound to an App SDK action that isn't a create or an update (invite a member, reply to a ticket, receive stock, cancel with a reason), inline or in a dialog: its input schema's fields, the server's field errors on their fields worded by code with their values, a partial answer that keeps it open with a retry, the action's success sentence, and back to its defaults. Agents submit and retry it, refused with why.",
+      "docs": "`<ActionForm action={refundOrder} target={{ kind: ActionTargetKind.row, row: order }} defaults={{ amount: 0, reason: \"\" }} />` draws the action's `input` fields (`fields` picks them, `children` brings your own `FormField`s), checks them with the schema, and runs the action. A 422's `errors[{ field, code, params }]` land on their fields, worded by `resources.<key>.errors.<field>.<code>` or `errors.codes.<code>` with `{field}` and the params (`values` adds ones the server doesn't send); anything else shows in the form's root error. `partial={(answer) => …}` turns an answer that isn't done (a 409 `series_conflict`, a bulk result with failures) into a message with a retry button that sends the values again with `retry.input` over them. Done, it shows the action's `success` sentence and puts the defaults back (`resetOnDone={false}` keeps the values). `ActionFormDialog` is the same in a `FormDialog` with a `trigger`: it closes and toasts once done, and stays open on errors or a partial answer. `ResourceActionButton` uses it for an action with `input`. Agents use the form's group, named by the action's label: `submit(values)` and `retry()`, which fail the step with the field errors or the reason the action isn't allowed; a destructive action carries `data-agent-confirm`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.4.0",
+        "@standard-schema/spec@1.1.0"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/resource-form",
+        "@eskais/form",
+        "@eskais/form-dialog",
+        "@eskais/alert",
+        "@eskais/button",
+        "@eskais/toast",
+        "@eskais/narrow",
+        "@eskais/utils",
+        "@eskais/action-refusal",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-action-form-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-form.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-actions",
       "type": "registry:ui",
       "title": "Resource Actions",
-      "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or a FormDialog for its input, off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
+      "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or an ActionFormDialog for its input (the server's field errors on its fields), off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
       "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
@@ -12327,9 +12400,9 @@
       "registryDependencies": [
         "@eskais/resource-kit",
         "@eskais/resource-form",
+        "@eskais/resource-action-form",
         "@eskais/button",
         "@eskais/confirm-dialog",
-        "@eskais/form-dialog",
         "@eskais/toast",
         "@eskais/narrow",
         "@eskais/eskais-app-sdk-skill"
@@ -12442,6 +12515,7 @@
       ],
       "registryDependencies": [
         "@eskais/resource-kit",
+        "@eskais/resource-record",
         "@eskais/resource-actions",
         "@eskais/page-header",
         "@eskais/card",
@@ -12747,7 +12821,7 @@
       "type": "registry:ui",
       "title": "Nav Settings",
       "description": "A settings screen drawn from an App SDK defineSettings schema with the resource form's fields: the catalog words each field and value, saving shows at once and rolls back with the error if the store fails, and agents read and set the values through it.",
-      "docs": "`<NavSettings settings={preferences} />` on a page the nav reaches with `settingsItem(preferences, { to: \"/settings\" })`. Labels come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`). App-wide settings (`scope: SettingsScope.app`) the session may not change show read-only with why. Agents use the settings' group: `values()` and `set({ pageSize: 50 })`, which fails with the schema's or the permission's reason. Restore defaults carries `data-agent-confirm`.",
+      "docs": "`<NavSettings settings={preferences} />` on a page the nav reaches with `settingsItem(preferences, { to: \"/settings\" })`. Labels come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`). App-wide settings (`scope: SettingsScope.app`) the session may not change show read-only with why. Agents use the settings' group: `values()` and `set({ pageSize: 50 })`, which fails with the schema's or the permission's reason. Restore defaults carries `data-agent-confirm`. Settings saved as one backend record with `version` (`defineSettings({ version: \"version\" })`) show `ConflictAlert` when someone else saved first: Reload reads them again and Save anyway sends yours over the newer version.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12762,6 +12836,7 @@
         "@eskais/action-refusal",
         "@eskais/resource-kit",
         "@eskais/resource-form",
+        "@eskais/resource-conflict",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [

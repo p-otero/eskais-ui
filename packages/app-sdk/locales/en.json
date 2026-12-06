@@ -221,7 +221,11 @@
     "keepMine": "Keep mine",
     "takeTheirs": "Take theirs",
     "merge": "Save merged",
-    "choice": "Keep for {field}"
+    "choice": "Keep for {field}",
+    "changed": "This {one} was changed by someone else.",
+    "changedDescription": "Reload to see the latest version. Your changes here will be lost.",
+    "reload": "Reload",
+    "saveAnyway": "Save anyway"
   },
   "reverted": "The change was undone.",
   "work": {
@@ -295,6 +299,7 @@
   "settingsScreen": {
     "title": "Settings",
     "saved": "Settings saved",
-    "reset": "Restore defaults"
+    "reset": "Restore defaults",
+    "changed": "These settings were changed by someone else."
   }
 }

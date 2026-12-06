@@ -9,7 +9,6 @@ import {
   isBulkResult,
   isRefusal,
   Operation,
-  schemaFields,
   ServiceFailure,
   unavailableError,
   type ActionTarget,
@@ -32,8 +31,7 @@ import { useMemo, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { FormDialog } from "@/components/ui/form-dialog"
-import { ResourceFields } from "@/components/ui/resource-fields"
+import { ActionFormDialog } from "@/components/ui/resource-action-form"
 import { resourceAction, type ResourceActionHandle } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
 import {
@@ -145,7 +143,6 @@ async function runWithToast(
   input: unknown,
   options: { target?: ActionTarget<unknown>; idempotencyKey?: string } = {},
 ) {
-  const { action, layer } = toasting
   const target = options.target ?? toasting.target
   let result: unknown
   try {
@@ -164,11 +161,16 @@ async function runWithToast(
     reportBulk(toasting, result, input)
     return result
   }
+  announceSuccess({ ...toasting, target }, result)
+  return result
+}
+
+function announceSuccess(toasting: Toasting, result: unknown) {
+  const { action, layer, target } = toasting
   const count = isBulkResult(result) ? result.succeeded.length : (action.countOf(target) ?? 0)
   const text = action.successText(result, count)
   if (text !== undefined && layer.errors.successFeedback(action.options.feedback?.success) === Feedback.toast)
     toast.success(text, undoOf(toasting, result))
-  return result
 }
 
 function runsAtOnce(action: AnyAction) {
@@ -208,6 +210,7 @@ function useRunAction(
     ...(onDone ? { onDone } : {}),
   })
   const run = (input?: unknown) => runWithToast(toasting(false), input)
+  const announce = (result: unknown) => announceSuccess(toasting(true), result)
   const runInDialog = async (input?: unknown) => {
     try {
       return await runWithToast(toasting(true), input)
@@ -215,7 +218,7 @@ function useRunAction(
       throw wordedFailure(layer, error)
     }
   }
-  return { ...state, run, runInDialog }
+  return { ...state, run, runInDialog, announce }
 }
 
 const noTarget: ActionTarget<unknown> = { kind: ActionTargetKind.none }
@@ -287,26 +290,19 @@ function ResourceActionButton({
         {content}
       </Button>
     )
-  if (input && isStandard(input)) {
-    const fields = schemaFields(input)
+  if (input && isStandard(input))
     return (
-      <FormDialog
-        messages={labels.issues}
-        schema={input}
-        title={confirm?.title ?? action.label}
-        description={confirm?.description ?? action.description}
+      <ActionFormDialog
+        action={action}
+        target={target}
         trigger={trigger}
         triggerVariant={variant ?? "outline"}
         open={dialogOpen}
         onOpenChange={(next) => setDialogOpen(next)}
-        submitLabel={confirm?.confirmLabel ?? action.label}
-        cancelLabel={labels.cancel}
-        onSubmit={async (values) => finish(await state.runInDialog(values))}
-      >
-        <ResourceFields fields={fields} context={{ row: undefined, values: {} }} />
-      </FormDialog>
+        onSuccess={state.announce}
+        onDone={finish}
+      />
     )
-  }
   if (confirm) {
     const sentence = confirm.description ?? action.label
     const tone = action.destructive

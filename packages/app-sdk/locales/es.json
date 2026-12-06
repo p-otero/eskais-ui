@@ -221,7 +221,11 @@
     "keepMine": "Mantener lo mío",
     "takeTheirs": "Usar lo suyo",
     "merge": "Guardar combinado",
-    "choice": "Conservar en {field}"
+    "choice": "Conservar en {field}",
+    "changed": "{gender, select, f {Otra persona ha cambiado esta {one}.} other {Otra persona ha cambiado este {one}.}}",
+    "changedDescription": "Recarga para ver la última versión. Perderás los cambios que has hecho aquí.",
+    "reload": "Recargar",
+    "saveAnyway": "Guardar igualmente"
   },
   "reverted": "El cambio se ha deshecho.",
   "work": {
@@ -295,6 +299,7 @@
   "settingsScreen": {
     "title": "Ajustes",
     "saved": "Ajustes guardados",
-    "reset": "Restaurar los valores predeterminados"
+    "reset": "Restaurar los valores predeterminados",
+    "changed": "Otra persona ha cambiado estos ajustes."
   }
 }

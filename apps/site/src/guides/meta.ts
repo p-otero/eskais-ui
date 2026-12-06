@@ -149,9 +149,9 @@ const guides: GuideMeta[] = [
     slug: "app-sdk-forms",
     group: "App SDK",
     title: "Forms and flows",
-    metaTitle: "App SDK forms: drafts, flows and consent",
+    metaTitle: "App SDK forms: actions, conflicts, drafts and flows",
     description:
-      "Drafts that survive a reload, multi-step flows with guards, capabilities that explain why, and versioned legal consent.",
+      "Forms bound to actions with the server's field errors, conflict alerts, read-only records, drafts that survive a reload and guarded flows.",
   },
   {
     slug: "app-sdk-files",
