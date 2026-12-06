@@ -4,6 +4,7 @@ export {
   SettingsAction,
   SettingsScope,
   type Settings,
+  type SettingsConflict,
   type SettingsOptions,
   type SettingsSnapshot,
   type SettingsWriteOptions,

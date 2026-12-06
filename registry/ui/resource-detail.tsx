@@ -18,7 +18,6 @@ import { useResource, useResourceLayer, useResourceMutations } from "@eskais/app
 import { isValidElement, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm } from "@/components/ui/description-list"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -29,6 +28,7 @@ import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import { reasonOf, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
+import { ResourceRecord } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
@@ -219,39 +219,12 @@ function ResourceDetail<T, Id, F>({
       />
       <div data-slot="resource-detail-body" className="@container min-w-0">
         <div className="flex min-w-0 flex-col gap-section @3xl:flex-row">
-          <div className="flex min-w-0 flex-1 flex-col gap-group">
-            {[...groups, ...resource.detail.sections].map((section) => (
-              <Card key={section.id} data-slot="resource-detail-section">
-                {section.title === undefined ? null : (
-                  <CardHeader>
-                    <CardTitle>{section.title}</CardTitle>
-                  </CardHeader>
-                )}
-                <CardContent>
-                  {"content" in section && section.content ? (
-                    nodeOf(section.content(row))
-                  ) : (
-                    <DescriptionList layout="grid" labels={{ empty: labels.notSet }}>
-                      {(section.fields ?? []).map((key) => {
-                        const column = columns.find((entry) => entry.key === key) ?? {
-                          key,
-                          label: key,
-                          kind: ColumnKind.text,
-                          hidden: false,
-                        }
-                        return (
-                          <DescriptionItem key={key}>
-                            <DescriptionTerm>{column.label}</DescriptionTerm>
-                            <DescriptionDetails>{cell(column)}</DescriptionDetails>
-                          </DescriptionItem>
-                        )
-                      })}
-                    </DescriptionList>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <ResourceRecord
+            resource={resource}
+            row={row}
+            sections={[...groups, ...resource.detail.sections]}
+            className="flex-1"
+          />
           {aside ? (
             <aside
               data-slot="resource-detail-aside"

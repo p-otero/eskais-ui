@@ -33,6 +33,12 @@
         "actions": {
           "block": "Block",
           "issueInvoice": "Issue invoice"
+        },
+        "submit": {
+          "create": "Create customer"
+        },
+        "success": {
+          "create": "Customer {title} created"
         }
       },
       "products": {
@@ -46,6 +52,12 @@
         },
         "actions": {
           "simulateEdit": "Simulate a concurrent edit"
+        },
+        "submit": {
+          "edit": "Save product"
+        },
+        "success": {
+          "edit": "{title} saved at {price, number} €"
         }
       },
       "order-lines": {
@@ -74,7 +86,9 @@
           "status": "Status",
           "placedAt": "Placed",
           "invoice": "Invoice (PDF)",
-          "lines": "Lines"
+          "lines": "Lines",
+          "amount": "Refund amount",
+          "reason": "Reason"
         },
         "values": {
           "status": {
@@ -88,7 +102,16 @@
           "approve": "Approve",
           "cancel": "Cancel order",
           "markPaid": "Mark as paid",
-          "export": "Export"
+          "export": "Export",
+          "refund": "Refund"
+        },
+        "errors": {
+          "amount": {
+            "exceeds_refundable": "{field} can be at most {max, number} €."
+          },
+          "reason": {
+            "min_length": "Give a reason of at least {min} characters."
+          }
         }
       },
       "purchase-orders": {
@@ -141,7 +164,9 @@
       "exportJob": "Export orders",
       "exportStarted": "Export started. Follow it in Background jobs.",
       "remind": "Send invoice reminder",
-      "onlyPendingReminder": "Only pending orders have an invoice to remind."
+      "onlyPendingReminder": "Only pending orders have an invoice to remind.",
+      "refunded": "Refunded {amount, number} €. {left, number} € left to refund.",
+      "refundUnpaid": "Only paid orders can be refunded."
     },
     "nav": {
       "operations": "Operations",
@@ -194,6 +219,13 @@
             "default": "Comfortable",
             "compact": "Compact"
           }
+        }
+      },
+      "store": {
+        "title": "Store hours",
+        "fields": {
+          "opening": "Opens at",
+          "closing": "Closes at"
         }
       }
     },

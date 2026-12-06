@@ -54,6 +54,12 @@ export type ResourceMessages = {
   readonly actions?: Readonly<Record<string, string>>
   readonly tabs?: Readonly<Record<string, string>>
   readonly sections?: Readonly<Record<string, string>>
+  /** The form's submit button by stage: `create`, `edit`. */
+  readonly submit?: Readonly<Record<string, string>>
+  /** The sentence after a save by stage, with `{title}` and the record's plain fields. */
+  readonly success?: Readonly<Record<string, string>>
+  /** A backend code worded for one field, by field path and code, with `{field}` and the error's `params`. */
+  readonly errors?: Readonly<Record<string, Readonly<Record<string, string>>>>
 }
 
 export type MessagesInput = DeepPartial<Messages> & {

@@ -4,10 +4,23 @@ import { ServiceFailure, type ServiceError } from "../core/errors.ts"
 import { isRecord } from "../core/guards.ts"
 
 /**
+ * How a form shows a save over a newer version: `dialog` settles it field by field; `alert` says the record changed
+ * and offers Reload, and Save anyway when allowed.
+ */
+export const ConflictMode = { dialog: "dialog", alert: "alert" } as const
+export type ConflictMode = (typeof ConflictMode)[keyof typeof ConflictMode]
+
+/**
  * Updates and deletes send `version(row)` (`If-Match`, or a version field); a newer server record fails them with an
  * `EditConflict`.
  */
-export type ConcurrencyOptions<T> = { version: (row: T) => Version | undefined }
+export type ConcurrencyOptions<T> = {
+  version: (row: T) => Version | undefined
+  /** Default `ConflictMode.dialog`. */
+  mode?: ConflictMode
+  /** `ConflictMode.alert` also offers Save anyway, which sends the edit again over the newer version. */
+  saveAnyway?: boolean
+}
 
 export const ConflictChoice = { mine: "mine", theirs: "theirs" } as const
 export type ConflictChoice = (typeof ConflictChoice)[keyof typeof ConflictChoice]

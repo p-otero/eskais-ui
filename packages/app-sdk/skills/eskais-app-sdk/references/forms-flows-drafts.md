@@ -7,8 +7,9 @@ Don't build a create or edit form for a resource by hand. `ResourceForm` draws t
 - the schema's checks, and server field errors on their fields;
 - relations as comboboxes, and uploads with progress;
 - a draft and a warning before changes are lost;
-- the edit-conflict dialog;
-- an order's lines, with a total and each line's server errors.
+- the edit-conflict dialog, or an alert with Reload and Save anyway;
+- an order's lines, with a total and each line's server errors;
+- the record's values without a form for a role that can't edit it.
 
 Shape it in the definition:
 
@@ -81,9 +82,91 @@ export function ProductEditor({ id }: { id?: number }) {
 }
 ```
 
-A form that asks for an action's input (a reason, a date) needs no form of yours either. Give the action an `input` schema and `ResourceActionButton` opens a `FormDialog` for it (see `references/actions-and-errors.md`).
+### Its words: the submit button and the sentence after a save
 
-For a form that isn't about a resource (a contact form, a password change), use Eskais UI's `Form` and `FormField` (see the forms reference of the `eskais-ui` skill), and submit through an action or `useResourceMutations`.
+Put them in the catalog, never in the screen. `resources.<key>.submit.create` and `.edit` word the submit button ("Create project", "Save changes"), and `.success.create` and `.edit` the toast after a save, with `{title}` and the record's plain fields ("Invite sent to {email}"). The resource's `form: { submit, success }` says the same in the definition. Without either, the button says "Save" and the toast "{title} saved". `resource.submitLabel(stage)` and `resource.successText(stage, row)` read them for your own screens.
+
+```json
+{
+  "resources": {
+    "projects": {
+      "submit": { "create": "Create project", "edit": "Save changes" },
+      "success": { "create": "Project {title} created" },
+      "errors": { "slug": { "taken": "{field} is already used by another project." } }
+    }
+  }
+}
+```
+
+`errors.<field>.<code>` words a backend code for one field of this resource, with `{field}` and the values the server sends in the error's `params` (see "Field errors with values" in `references/actions-and-errors.md`).
+
+### A save over someone else's: dialog or alert
+
+`concurrency: { version }` makes a stale save fail with an `EditConflict`. `ResourceForm` settles it field by field in `ResourceConflictDialog` by default. When the screen should only say "This product was changed by someone else.", ask for the alert in the resource's definition: `concurrency: { version: (row) => row.updatedAt, mode: ConflictMode.alert, saveAnyway: true }`.
+
+- **Reload** drops the edit and shows the server's record; **Save anyway** (with `saveAnyway`) sends the edit again over the newer version, and agents need a person's approval for it.
+- `ResourceForm`'s `conflict={ConflictMode.alert}` and `saveAnyway` choose it for one form.
+- For a single-field write (a status select, a toggle), use `useEditConflict` with `ResourceConflictAlert`; see "Edit conflicts" in `references/actions-and-errors.md`.
+
+### A role that can't edit
+
+An inline edit the session may not make (`can`, or the session's permissions) shows the reason and `ResourceRecord`, the record's values formatted as the columns show them, instead of a disabled form. Nothing to write: the same edit route serves both roles. `refused="form"` keeps the form with its fields off. On a page of your own, `<ResourceRecord resource={products} row={product} fields={["name", "price"]} />` shows a record read-only; `ResourceDetail` is the whole record page.
+
+## A form bound to an action: invite, reply, receive, cancel with a reason
+
+A write that isn't a create or an update is a `defineAction` with an `input` schema, and its form is `ActionForm`, never a hand-written `busy / errors / message` handler:
+
+```tsx
+// admin/refund-order.tsx
+"use client"
+
+import { ActionTargetKind, defineAction, msg, type ActionTarget } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { ActionForm } from "@/components/ui/resource-action-form"
+
+import { callJson } from "./http"
+import { orders } from "./resources"
+import type { Order } from "./schemas"
+
+const refundInput = z.object({ amount: z.number().positive(), reason: z.string() })
+const refunded = z.object({ amount: z.number() })
+
+const orderId = (target: ActionTarget<Order>) => (target.kind === ActionTargetKind.row ? target.row.id : undefined)
+
+export const refundOrder = defineAction<Order, z.infer<typeof refundInput>, z.infer<typeof refunded>>({
+  id: "orders.refund",
+  resource: orders,
+  input: refundInput,
+  run: (target, input, { signal }) =>
+    callJson(refunded, `/api/orders/${String(orderId(target))}/refund`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      signal,
+    }),
+  success: (result) => msg("orders.refunded", { amount: result.amount }),
+})
+
+export function RefundOrder({ order }: { order: Order }) {
+  return (
+    <ActionForm action={refundOrder} target={{ kind: ActionTargetKind.row, row: order }} defaults={{ reason: "" }} />
+  )
+}
+```
+
+A 422 `{ errors: [{ field: "amount", code: "exceeds_refundable", params: { max: 40 } }] }` shows under the amount as `resources.orders.errors.amount.exceeds_refundable` words it: "Refund amount can be at most 40 €."
+
+- It draws the input schema's fields (`fields` picks them, `children` brings your own `FormField`s), labelled by `resources.<key>.fields.<field>` for the action's resource.
+- The schema checks the values; the server's 422 lands on its fields, worded by code with its values; anything else shows in the form's root error.
+- Done, it shows the action's `success` sentence and puts the defaults back.
+- `partial={(answer) => …}` keeps it open on an answer that isn't done (a 409 `series_conflict`, a bulk result with failures), with its message and a retry that sends the values again with `retry.input` over them: `{ message: msg("bookings.someTaken"), retry: { label: msg("bookings.bookFree"), input: { skipConflicts: true } } }`.
+- A refused action shows the reason and keeps the submit off. Agents `submit(values)` and `retry()` through its group, and a failure tells them each field's error.
+- `ActionFormDialog` (`trigger`) is the same in a dialog that closes and toasts once done. `ResourceActionButton` opens it for an action with `input`, so the button needs no form of yours either.
+
+For your own markup, `useActionForm(action, target, { partial, values })` gives `submit(values)` (it never rejects: `FormOutcome.done`, `partial` or `failed`), `fieldErrors`, `rootError`, `message`, `partial`, `retry()` and `reset()`.
+
+For a form that isn't about a resource and runs no action (a filter panel, a local calculator), use Eskais UI's `Form` and `FormField` (see the forms reference of the `eskais-ui` skill). A password change or a contact message is an action: use `ActionForm`.
 
 ## Lines and nested bodies: an order with its lines
 

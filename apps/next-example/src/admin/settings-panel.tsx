@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/toast"
 
 import { nav } from "./nav"
 import { preferences as appPreferences } from "./preferences"
+import { storeSettings } from "./store-settings"
 
 const preferences = localPreferences("next-example")
 
@@ -41,6 +42,7 @@ export function SettingsPanel() {
     <NavGuard nav={routed} headingLevel={2}>
       <div className="flex max-w-xl flex-col gap-section">
         <NavSettings settings={appPreferences} />
+        <NavSettings settings={storeSettings} />
         <ForgetBrowser />
       </div>
     </NavGuard>

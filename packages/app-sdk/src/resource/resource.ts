@@ -142,7 +142,7 @@ function createResource<T, Id, F, Key extends string>(
   const auditKeys = new Set<string>(Object.values(options.audit ?? {}).filter(isString))
   const relations: Relations = options.relations ?? {}
 
-  const words = resourceWords({ options, properties, relations, auditKeys, numericIds })
+  const words = resourceWords({ options, properties, relations, auditKeys, numericIds, title })
 
   // Workaround: a filter that crossed a boundary (URL, agent, table) is a record the service validates as its `F`.
   const filterOf = (value: unknown) => assumeType<F & { q?: string | undefined }>(isRecord(value) ? value : {})
@@ -320,6 +320,8 @@ function createResource<T, Id, F, Key extends string>(
     queryKey,
     label: base.label,
     createLabel: base.createLabel,
+    submitLabel: base.submitLabel,
+    successText: base.successText,
     title,
     titleField: firstText?.key,
     // Workaround: the title field is one of `T`'s text properties, so a text in it is part of a `T`.

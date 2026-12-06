@@ -33,6 +33,12 @@
         "actions": {
           "block": "Bloquear",
           "issueInvoice": "Emitir factura"
+        },
+        "submit": {
+          "create": "Crear cliente"
+        },
+        "success": {
+          "create": "Cliente {title} creado"
         }
       },
       "products": {
@@ -46,6 +52,12 @@
         },
         "actions": {
           "simulateEdit": "Simular una edición simultánea"
+        },
+        "submit": {
+          "edit": "Guardar producto"
+        },
+        "success": {
+          "edit": "{title} guardado a {price, number} €"
         }
       },
       "order-lines": {
@@ -75,7 +87,9 @@
           "status": "Estado",
           "placedAt": "Fecha",
           "invoice": "Factura (PDF)",
-          "lines": "Líneas"
+          "lines": "Líneas",
+          "amount": "Importe a devolver",
+          "reason": "Motivo"
         },
         "values": {
           "status": {
@@ -89,7 +103,16 @@
           "approve": "Aprobar",
           "cancel": "Cancelar pedido",
           "markPaid": "Marcar como pagado",
-          "export": "Exportar"
+          "export": "Exportar",
+          "refund": "Devolver"
+        },
+        "errors": {
+          "amount": {
+            "exceeds_refundable": "{field} no puede pasar de {max, number} €."
+          },
+          "reason": {
+            "min_length": "Escribe un motivo de al menos {min} caracteres."
+          }
         }
       },
       "purchase-orders": {
@@ -142,7 +165,9 @@
       "exportJob": "Exportar pedidos",
       "exportStarted": "Exportación iniciada. Síguela en Tareas en segundo plano.",
       "remind": "Enviar recordatorio de factura",
-      "onlyPendingReminder": "Solo los pedidos pendientes tienen una factura que recordar."
+      "onlyPendingReminder": "Solo los pedidos pendientes tienen una factura que recordar.",
+      "refunded": "Devueltos {amount, number} €. Quedan {left, number} € por devolver.",
+      "refundUnpaid": "Solo se pueden devolver pedidos pagados."
     },
     "nav": {
       "operations": "Operación",
@@ -195,6 +220,13 @@
             "default": "Cómoda",
             "compact": "Compacta"
           }
+        }
+      },
+      "store": {
+        "title": "Horario de la tienda",
+        "fields": {
+          "opening": "Abre a las",
+          "closing": "Cierra a las"
         }
       }
     },

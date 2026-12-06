@@ -2,7 +2,8 @@ import { parseJson } from "./json.ts"
 
 export interface PreferencesStore {
   get(key: string): Promise<unknown> | unknown
-  set(key: string, value: unknown): Promise<void> | void
+  /** May resolve with what the store kept: a versioned setting takes its new version from it. */
+  set(key: string, value: unknown): Promise<unknown> | unknown
 }
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">
@@ -60,7 +61,8 @@ export function memoryPreferences(initial: Record<string, unknown> = {}): Prefer
 
 export function remotePreferences(service: {
   get(key: string): Promise<unknown>
-  set(key: string, value: unknown): Promise<void>
+  /** May resolve with what the server kept, for a versioned setting. */
+  set(key: string, value: unknown): Promise<unknown>
 }): PreferencesStore {
   return {
     get: (key) => service.get(key),

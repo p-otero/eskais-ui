@@ -5,6 +5,7 @@ import { resolveText } from "../i18n/locale.ts"
 import { columnKindOf, fieldKindOf, isGroup, optionsOfEnum, propertyAt } from "./resource-schema.ts"
 import { inheritedColumn, relationTools, valueLabelsIn } from "./resource-relations.ts"
 import type { Relations } from "./relations.ts"
+import { resourceFormTexts } from "./resource-form-texts.ts"
 import type { ResourceTexts } from "./resource-texts.ts"
 import type {
   ColumnDef,
@@ -25,6 +26,7 @@ type WordsContext<T, Id, F, Key extends string> = {
   relations: Relations
   auditKeys: ReadonlySet<string>
   numericIds: SchemaProperty | undefined
+  title: (row: T) => string
 }
 
 const always = () => true
@@ -36,6 +38,7 @@ export function resourceWords<T, Id, F, Key extends string>({
   relations,
   auditKeys,
   numericIds,
+  title,
 }: WordsContext<T, Id, F, Key>) {
   function declaredKind(key: string) {
     const declared = (options.fields ?? []).flatMap((entry) => (isGroup(entry) ? entry.fields : [entry]))
@@ -296,6 +299,20 @@ export function resourceWords<T, Id, F, Key extends string>({
 
     const fieldLabel = (path: string) => texts.field(path) ?? propertyAt(properties(), path)?.title
 
-    return { gender, label, createLabel, columns, fields, filters, detail: detail(), actions, fieldLabel }
+    const { submitLabel, successText } = resourceFormTexts(options.form, texts, title)
+
+    return {
+      gender,
+      label,
+      createLabel,
+      submitLabel,
+      successText,
+      columns,
+      fields,
+      filters,
+      detail: detail(),
+      actions,
+      fieldLabel,
+    }
   }
 }

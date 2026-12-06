@@ -279,6 +279,10 @@ function build(locale: Locale, gender: string): DataLabels {
       takeTheirs: t("editConflict.takeTheirs"),
       merge: t("editConflict.merge"),
       choice: (field) => t("editConflict.choice", { field }),
+      changed: (name) => t("editConflict.changed", one(name)),
+      changedDescription: t("editConflict.changedDescription"),
+      reload: t("editConflict.reload"),
+      saveAnyway: t("editConflict.saveAnyway"),
     },
     reverted: t("reverted"),
     work: workOf(t),
@@ -306,6 +310,7 @@ function build(locale: Locale, gender: string): DataLabels {
       title: t("settingsScreen.title"),
       saved: t("settingsScreen.saved"),
       reset: t("settingsScreen.reset"),
+      changed: t("settingsScreen.changed"),
     },
   }
 }

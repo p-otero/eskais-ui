@@ -1,0 +1,28 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "resource-record",
+  "title": "Resource Record",
+  "description": "An App SDK record's values without a form: each field formatted as the resource's columns show it (status pills, money, dates, related records as links), in cards of description lists. What a role that can't edit sees, and the body of a record's page.",
+  "dependencies": [
+    "@ui-sdk/core@0.1.0-beta.12",
+    "@ui-sdk/react@0.1.0-beta.12",
+    "@eskais/app-sdk@0.4.0",
+    "@tanstack/react-query@5.107.1"
+  ],
+  "registryDependencies": [
+    "@eskais/resource-kit",
+    "@eskais/card",
+    "@eskais/description-list",
+    "@eskais/utils",
+    "@eskais/eskais-app-sdk-skill"
+  ],
+  "files": [
+    {
+      "path": "registry/ui/resource-record.tsx",
+      "content": "\"use client\"\n\nimport { ColumnKind, permitted, type ResolvedColumn, type Resource } from \"@eskais/app-sdk\"\nimport { useResourceLayer } from \"@eskais/app-sdk/react\"\nimport { isValidElement, type ReactNode } from \"react\"\n\nimport { Card, CardContent, CardHeader, CardTitle } from \"@/components/ui/card\"\nimport { DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm } from \"@/components/ui/description-list\"\nimport { renderCell } from \"@/components/ui/resource-cell\"\nimport { useCanRead, useRelationLink } from \"@/components/ui/resource-kit\"\nimport { useNow } from \"@/components/ui/use-now\"\nimport { cn } from \"@/lib/utils\"\n\ntype RecordSection<T> = { id: string; title?: string; fields?: readonly string[]; content?: (row: T) => unknown }\n\ntype ResourceRecordProps<T, Id, F> = {\n  resource: Resource<T, Id, F>\n  row: T\n  /** Cards of fields, or of content of their own. One card of `fields` by default. */\n  sections?: readonly RecordSection<T>[]\n  /** The fields of the default card: the resource's visible columns by default. */\n  fields?: readonly string[]\n  className?: string\n}\n\nfunction isNode(value: unknown): value is ReactNode {\n  return (\n    value === null ||\n    value === undefined ||\n    typeof value !== \"object\" ||\n    Array.isArray(value) ||\n    isValidElement(value) ||\n    Symbol.iterator in value\n  )\n}\n\nfunction nodeOf(value: unknown): ReactNode {\n  return isNode(value) ? value : null\n}\n\n/**\n * A record's values, formatted as the resource's columns show them, in cards of description lists: what a role that\n * can't edit sees in place of the form, and the body of a record's page.\n */\nfunction ResourceRecord<T, Id, F>({\n  resource: resourceProp,\n  row,\n  sections,\n  fields,\n  className,\n}: ResourceRecordProps<T, Id, F>) {\n  const { labels, locale, session, resource } = useResourceLayer(resourceProp)\n  const now = useNow()\n  const link = useRelationLink()\n  const canRead = useCanRead()\n  const columns = permitted(resource.columns(), session, resource)\n  const shown: readonly RecordSection<T>[] = sections ?? [\n    { id: \"main\", fields: fields ?? columns.filter((column) => !column.hidden).map((column) => column.key) },\n  ]\n  const columnOf = (key: string): ResolvedColumn<T> =>\n    columns.find((entry) => entry.key === key) ?? {\n      key,\n      label: resource.fieldLabel(key) ?? key,\n      kind: ColumnKind.text,\n      hidden: false,\n    }\n  return (\n    <div data-slot=\"resource-record\" className={cn(\"flex min-w-0 flex-col gap-group\", className)}>\n      {shown.map((section) => (\n        <Card key={section.id} data-slot=\"resource-record-section\">\n          {section.title === undefined ? null : (\n            <CardHeader>\n              <CardTitle>{section.title}</CardTitle>\n            </CardHeader>\n          )}\n          <CardContent>\n            {section.content ? (\n              nodeOf(section.content(row))\n            ) : (\n              <DescriptionList layout=\"grid\" labels={{ empty: labels.notSet }}>\n                {(section.fields ?? []).map((key) => {\n                  const column = columnOf(key)\n                  return (\n                    <DescriptionItem key={key}>\n                      <DescriptionTerm>{column.label}</DescriptionTerm>\n                      <DescriptionDetails>\n                        {renderCell(column, row, { labels, locale, now, link, canRead })}\n                      </DescriptionDetails>\n                    </DescriptionItem>\n                  )\n                })}\n              </DescriptionList>\n            )}\n          </CardContent>\n        </Card>\n      ))}\n    </div>\n  )\n}\n\nexport { ResourceRecord }\nexport type { RecordSection, ResourceRecordProps }\n",
+      "type": "registry:ui"
+    }
+  ],
+  "docs": "`<ResourceRecord resource={products} row={product} />` shows the visible columns in one card; `fields={[\"name\", \"price\"]}` picks them and `sections={[{ id: \"main\", title: \"Pricing\", fields: [\"price\"] }, { id: \"notes\", content: (row) => row.notes }]}` makes several cards. `ResourceForm` shows it in place of the form when the session may not edit the record (`refused=\"form\"` keeps the disabled form), and `ResourceDetail` draws its sections with it.",
+  "type": "registry:ui"
+}

@@ -77,3 +77,4 @@ export {
   type StandardResult,
   type StandardSchema,
 } from "./schema.ts"
+export type { ResourceFormTexts } from "./resource-form-texts.ts"

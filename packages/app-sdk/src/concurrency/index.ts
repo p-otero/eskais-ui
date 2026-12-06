@@ -1,6 +1,7 @@
 export {
   ConflictChange,
   ConflictChoice,
+  ConflictMode,
   conflictFields,
   defaultChoices,
   EditConflict,

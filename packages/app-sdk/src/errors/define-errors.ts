@@ -9,6 +9,7 @@ import {
   type ServiceError,
   type ServiceFieldError,
 } from "../core/errors.ts"
+import { isFunction } from "../core/guards.ts"
 import { lookup, resolveText, type Locale, type MessageValues, type Text } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
 import type { ErrorAdapter } from "./adapters.ts"
@@ -22,6 +23,18 @@ export function errorCodeKey(code: string): string {
 
 /** A field's label for `{field}` in a code's message; the path when it gives none. */
 export type FieldLabel = (path: string) => string | undefined
+
+/** Where the locale words a code for one field: `resources.orders.errors.amount.exceeds_total`. */
+export function fieldErrorKey(resource: string, path: string, code: string): string {
+  return `resources.${resource}.errors.${path}.${code}`
+}
+
+export type FieldTextOptions = {
+  /** A resource's key: its `resources.<key>.errors.<path>.<code>` words the code for that field first. */
+  resource?: string | undefined
+  /** Values the server doesn't send, from the screen: a setting's maximum. Over the field error's `params`. */
+  values?: MessageValues | ((path: string, code: string) => MessageValues | undefined) | undefined
+}
 
 export type AppError = ServiceError & { reason: ErrorReason }
 
@@ -76,10 +89,19 @@ export type Errors = {
   text(error: AppError, locale?: Locale, fallback?: Readonly<Record<ErrorReason, string>>): string
   /** The code's own message, else `errors.codes.<code>` in the locale; `undefined` when neither words it. */
   codeText(code: string | undefined, locale?: Locale, values?: MessageValues): string | undefined
-  /** The code's message, `errors.codes.<code>` in the locale with `{field}`, else the server's own message. */
-  fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel): string
+  /**
+   * The code's message for the field (`resources.<resource>.errors.<path>.<code>`), the code's own or
+   * `errors.codes.<code>` in the locale, else the server's own message. Each gets `{field}`, the error's `params` and
+   * `values`.
+   */
+  fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel, options?: FieldTextOptions): string
   /** Each field error's `fieldText` by its form path: `lines[2].quantity` is `lines.2.quantity`. */
-  fieldTexts(error: ServiceError, locale?: Locale, label?: FieldLabel): Record<string, string>
+  fieldTexts(
+    error: ServiceError,
+    locale?: Locale,
+    label?: FieldLabel,
+    options?: FieldTextOptions,
+  ): Record<string, string>
   /** The action's `feedback.error`, then the code's, the reason's and `mutations.error`. */
   feedback(error: AppError, options?: FeedbackOptions): Feedback
   /** The action's `feedback.success`, then `mutations.success`. */
@@ -217,8 +239,16 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
     return own === undefined ? lookup(locale, errorCodeKey(code), values) : resolveText(own, locale)
   }
 
-  function fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel) {
-    return codeText(field.code, locale, { field: label?.(formPath(field.path)) ?? field.path }) ?? field.message
+  function fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel, given: FieldTextOptions = {}) {
+    const path = formPath(field.path)
+    const code = field.code
+    const extra = isFunction(given.values) ? (code === undefined ? undefined : given.values(path, code)) : given.values
+    const values = { ...field.params, ...extra, field: label?.(path) ?? field.path }
+    const forField =
+      code === undefined || given.resource === undefined
+        ? undefined
+        : lookup(locale, fieldErrorKey(given.resource, path.replace(/\.\d+(?=\.|$)/gu, ""), code), values)
+    return forField ?? codeText(code, locale, values) ?? field.message
   }
 
   return {
@@ -233,9 +263,9 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
     },
     codeText,
     fieldText,
-    fieldTexts(error, locale, label) {
+    fieldTexts(error, locale, label, given) {
       const texts: Record<string, string> = {}
-      for (const field of error.fields ?? []) texts[formPath(field.path)] ??= fieldText(field, locale, label)
+      for (const field of error.fields ?? []) texts[formPath(field.path)] ??= fieldText(field, locale, label, given)
       return texts
     },
     feedback(error, { operation = Operation.query, feedback } = {}) {

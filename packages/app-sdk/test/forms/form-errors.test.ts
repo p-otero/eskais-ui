@@ -1,0 +1,135 @@
+import { describe, expect, test } from "vitest"
+import { z } from "zod"
+
+import {
+  defineErrors,
+  defineLocale,
+  defineResource,
+  fieldErrorKey,
+  formErrorTexts,
+  FormStage,
+  memoryService,
+  msg,
+  restErrors,
+} from "../../src/index.ts"
+
+const locale = defineLocale("en", {
+  messages: {
+    errors: {
+      validation: "Check the highlighted fields.",
+      codes: {
+        min_length: "{field} needs at least {min} characters.",
+        overlaps: "{field} overlaps {with}.",
+        too_long: "{field} can be at most {max} characters.",
+      },
+    },
+    resources: {
+      bookings: {
+        errors: { end: { overlaps: "This booking ends inside {with}." }, "lines.quantity": { min: "At least {min}." } },
+      },
+    },
+  },
+})
+
+const validation = restErrors({
+  status: 422,
+  body: {
+    message: "Validation failed.",
+    code: "validation_failed",
+    errors: [
+      { field: "password", code: "min_length", message: "Too short.", params: { min: 8 } },
+      { field: "end", code: "overlaps", message: "Overlaps.", meta: { with: "Team sync" } },
+      { field: "reason", code: "too_long", message: "Reason must be 300 characters or fewer." },
+      { field: "lines[2].quantity", code: "min", message: "Too few.", params: { min: 1 } },
+      { field: "notes", code: "unknown_code", message: "The server's own words." },
+    ],
+  },
+})
+
+describe("field error codes with values", () => {
+  test("reads a field error's params from params or meta", () => {
+    expect(validation.fields?.[0]).toMatchObject({ path: "password", code: "min_length", params: { min: 8 } })
+    expect(validation.fields?.[1]).toMatchObject({ path: "end", params: { with: "Team sync" } })
+  })
+
+  test("words each code with its params, the field's label and the screen's values, the field's own key first", () => {
+    const errors = defineErrors()
+    const error = errors.classify(validation)
+    const labels: Record<string, string> = { password: "Password", reason: "Reason" }
+    expect(
+      errors.fieldTexts(error, locale, (path) => labels[path], {
+        resource: "bookings",
+        values: (path, code) => (path === "reason" && code === "too_long" ? { max: 300 } : undefined),
+      }),
+    ).toEqual({
+      password: "Password needs at least 8 characters.",
+      end: "This booking ends inside Team sync.",
+      reason: "Reason can be at most 300 characters.",
+      "lines.2.quantity": "At least 1.",
+      notes: "The server's own words.",
+    })
+    expect(fieldErrorKey("bookings", "end", "overlaps")).toBe("resources.bookings.errors.end.overlaps")
+  })
+
+  test("formErrorTexts leaves the root empty when the fields say it all, and words anything else", () => {
+    const errors = defineErrors()
+    const onFields = formErrorTexts(errors.classify(validation), errors, { locale })
+    expect(onFields.root).toBeUndefined()
+    expect(onFields.fields.password).toBe("password needs at least 8 characters.")
+    const conflict = formErrorTexts(errors.classify(restErrors({ status: 409, body: { message: "Taken." } })), errors, {
+      locale,
+    })
+    expect(conflict).toEqual({ fields: {}, root: "errors.conflict" })
+  })
+})
+
+const project = z.object({ id: z.number(), name: z.string(), owner: z.string() })
+
+describe("a resource's submit label and success sentence", () => {
+  const service = memoryService(project, { rows: [] })
+
+  test("come from the catalog by stage, with the title and the record's plain fields", () => {
+    const projects = defineResource<z.infer<typeof project>>()({
+      key: "projects",
+      schema: project,
+      service,
+      title: (row) => row.name,
+    })
+    const es = defineLocale("es", {
+      messages: {
+        resources: {
+          projects: {
+            submit: { create: "Crear proyecto", edit: "Guardar cambios" },
+            success: { create: "Proyecto {title} creado para {owner}" },
+          },
+        },
+      },
+    })
+    const localized = projects.in(es)
+    const row = { id: 1, name: "Apollo", owner: "Ana" }
+    expect(localized.submitLabel(FormStage.create)).toBe("Crear proyecto")
+    expect(localized.submitLabel(FormStage.edit)).toBe("Guardar cambios")
+    expect(localized.successText(FormStage.create, row)).toBe("Proyecto Apollo creado para Ana")
+    expect(localized.successText(FormStage.edit, row)).toBeUndefined()
+    expect(projects.submitLabel(FormStage.create)).toBeUndefined()
+  })
+
+  test("the resource's own `form` wins, and a message gets the same values", () => {
+    const invites = defineResource<z.infer<typeof project>>()({
+      key: "invites",
+      schema: project,
+      service,
+      title: (row) => row.owner,
+      form: {
+        submit: { create: "Send invite" },
+        success: { create: msg("invites.sent") },
+      },
+    })
+    const en = defineLocale("en", { messages: { invites: { sent: "Invite sent to {title}." } } })
+    const localized = invites.in(en)
+    expect(localized.submitLabel(FormStage.create)).toBe("Send invite")
+    expect(localized.successText(FormStage.create, { id: 2, name: "x", owner: "gus@tasks.example" })).toBe(
+      "Invite sent to gus@tasks.example.",
+    )
+  })
+})

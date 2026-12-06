@@ -2,7 +2,13 @@ import { retryAtOfResponse } from "../async/retry-after.ts"
 import { ErrorReason, ServiceErrorKind } from "./constants.ts"
 import { isBoolean, isNumber, isRecord, isString, isText } from "./guards.ts"
 
-export type ServiceFieldError = { path: string; message: string; code?: string }
+/** `params` are the values a code's message takes: `{ min: 8 }` for `min_length`. */
+export type ServiceFieldError = {
+  path: string
+  message: string
+  code?: string
+  params?: Readonly<Record<string, unknown>>
+}
 
 export type ServiceError = {
   kind: ServiceErrorKind
@@ -119,10 +125,12 @@ function fieldEntry(entry: unknown): ServiceFieldError | undefined {
   const message = text(entry.defaultMessage) ?? text(entry.message) ?? text(entry.reason) ?? text(entry.detail)
   if (path === undefined || message === undefined) return undefined
   const code = text(entry.code)
+  const params = isRecord(entry.params) ? entry.params : isRecord(entry.meta) ? entry.meta : undefined
   return {
     path: path.replace(/^\/(?:data\/attributes\/)?/u, "").replaceAll("/", "."),
     message,
     ...(code === undefined ? {} : { code }),
+    ...(params === undefined ? {} : { params }),
   }
 }
 

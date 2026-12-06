@@ -177,6 +177,7 @@ export function MarkPaidMenuItem({ order }: { order: Order }) {
 - `run()` rejects with a `forbidden` failure when refused, and with the classified error when it fails. Either way the state keeps `error` and `errorText`, worded in the `DataLayer`'s language.
 - `useActionDialog(action, { onSuccess })` is for an action inside a dialog of your own: the error stays in the dialog, and `submit(input)` never rejects.
 - `useBulkAction(action, { selection })` gives `run(target)`, `failed` and `retryFailed()`.
+- `useActionForm(action, target, options)` is the form around an action with `input`: `submit(values)`, `fieldErrors` worded by code, `rootError`, the `message` after success, and a `partial` answer with `retry()`. The `ActionForm` block draws it; see `references/forms-flows-drafts.md`.
 
 ## The error policy
 
@@ -226,6 +227,30 @@ A backend's own error codes go in the catalog, never in a hand-written map:
 - `errors.fieldTexts(error, locale, label)` gives each field error's message by its form path, `{field}` being the label; `ResourceForm` does this for you.
 - A service's `errorFormat` (`ErrorFormat.rest`, `ErrorFormat.spring`) reads the backend's bodies so the codes and fields arrive; see "A real backend" in data-and-services.md.
 
+### Field errors with values
+
+A backend that sends a field error's values (`{ field: "password", code: "min_length", params: { min: 8 } }`, or `meta`) gets them in the message: `"min_length": "{field} needs at least {min} characters."`. Word a code that reads differently on one field under its resource, `resources.<key>.errors.<field>.<code>` (`"end": { "overlaps": "This booking ends inside {with}." }`); `ResourceForm` and `ActionForm` look there first. Values the server doesn't send come from the screen:
+
+```ts
+// admin/booking-errors.ts
+import type { AppError, Errors, FieldLabel, Locale } from "@eskais/app-sdk"
+
+export function bookingFieldErrors(
+  error: AppError,
+  errors: Errors,
+  locale: Locale | undefined,
+  label: FieldLabel,
+  maxDuration: number,
+) {
+  return errors.fieldTexts(error, locale, label, {
+    resource: "bookings",
+    values: (path, code) => (path === "duration" && code === "too_long" ? { max: maxDuration } : undefined),
+  })
+}
+```
+
+`ActionForm` and `useActionForm` take the same `values`. `formErrorTexts(error, errors, { locale, label, resource, values })` gives `{ fields, root }` for a form of your own: never map `error.fields` to messages by hand.
+
 ## Retries and idempotency
 
 Writes never retry unless declared. A retried create that isn't keyed creates twice.
@@ -242,8 +267,51 @@ With `concurrency: { version: (row) => row.updatedAt }` on the resource:
 
 - updates and deletes send the version (`If-Match` with `restService`, or a body field with `version: bodyVersion()`);
 - a newer record on the server rejects them with an `EditConflict`: a 412 (the form reads the record again) or a 409 with the record in `current`;
-- `ResourceForm` then opens `ResourceConflictDialog` (keep mine, take theirs, merge);
+- `ResourceForm` then opens `ResourceConflictDialog` (keep mine, take theirs, merge), or, with `mode: ConflictMode.alert` in `concurrency` (or `conflict={ConflictMode.alert}`), one alert: "This product was changed by someone else.", with Reload and, with `saveAnyway: true`, Save anyway;
 - `resourceHandler` answers 412 on the server.
+
+A versioned write that isn't a form (a status select, a toggle) gets the same alert from `useEditConflict`:
+
+```tsx
+// admin/order-status-select.tsx
+"use client"
+
+import { FormStage } from "@eskais/app-sdk"
+import { useEditConflict, useLocalized } from "@eskais/app-sdk/react"
+
+import { NativeSelect } from "@/components/ui/native-select"
+import { ResourceConflictAlert } from "@/components/ui/resource-conflict-alert"
+
+import { orders } from "./resources"
+import { OrderStatus, type Order } from "./schemas"
+
+const statuses = Object.values(OrderStatus)
+
+export function OrderStatusSelect({ order }: { order: Order }) {
+  const resource = useLocalized(orders)
+  const conflict = useEditConflict(orders, order.id)
+  const field = resource.fields(FormStage.edit).find((entry) => entry.key === "status")
+  const options = field?.options === undefined || typeof field.options === "function" ? [] : field.options
+  return (
+    <>
+      <NativeSelect
+        aria-label={field?.label ?? "status"}
+        value={order.status}
+        options={options}
+        onValueChange={(value) => {
+          const status = statuses.find((entry) => entry === value)
+          if (status) void conflict.save({ status })
+        }}
+      />
+      <ResourceConflictAlert resource={orders} conflict={conflict} saveAnyway />
+    </>
+  )
+}
+```
+
+- `save(change)` sends the version of the cached record; a newer one is held as `conflict`, and any other failure rejects.
+- `reload()` puts the server's record in every cached copy; `saveAnyway()` sends the change again over the new version.
+- Settings saved as one record with a version take `defineSettings({ version: "version" })`; `NavSettings` shows the same alert (see `references/session-and-app-state.md`).
 
 From your own code:
 
