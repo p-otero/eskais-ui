@@ -5,7 +5,6 @@ import {
   ColumnKind,
   ConflictMode,
   defineAction,
-  defineBulkAction,
   defineCapability,
   defineResource,
   ErrorFormat,
@@ -27,6 +26,8 @@ import {
   ServiceFailure,
   defineUpload,
   UploadIssueCode,
+  defineWorkflow,
+  assignee,
   UploadTransportKind,
   type ActionTarget,
   type Resource,
@@ -34,9 +35,7 @@ import {
 import { BoxIcon, ClipboardListIcon, PackageIcon, UsersIcon } from "lucide-react"
 import { z } from "zod"
 
-import { ResourceActionButton } from "@/components/ui/resource-actions"
 import { ActionForm } from "@/components/ui/resource-action-form"
-
 import { Tone } from "@/lib/tone"
 
 import { countries } from "./countries"
@@ -49,6 +48,8 @@ import { ProductImage } from "./product-image"
 import { Op } from "./permissions"
 import { RecentOrders } from "./recent-orders"
 import { customerService, productService } from "./services"
+import { memberName, teamOptions } from "./team"
+import { orderStatus } from "./values"
 
 import {
   customer,
@@ -139,6 +140,13 @@ export const orderLines = defineResource<OrderLine>()({
   scope: { parent: (): Resource<Order, number> => orders, key: "orderId" },
 })
 
+export const orderAssignee = assignee<Order>()({
+  resource: (): Resource<Order, number> => orders,
+  key: "assigneeId",
+  parse: Number,
+  requires: Op.write,
+})
+
 export const orders = defineResource<Order>()({
   key: "orders",
   icon: PackageIcon,
@@ -155,19 +163,11 @@ export const orders = defineResource<Order>()({
     { key: "customer", mobile: MobileSlot.description },
     { key: "customer.country.name" },
     { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: {
-        [OrderStatus.pending]: Tone.warning,
-        [OrderStatus.paid]: Tone.info,
-        [OrderStatus.shipped]: Tone.success,
-        [OrderStatus.cancelled]: Tone.neutral,
-      },
-    },
+    { key: "status", values: orderStatus },
+    orderAssignee.column({ cell: (row) => memberName(row.assigneeId) }),
     { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
   ],
-  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
+  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }, orderAssignee.filter(teamOptions)],
   fields: [
     { key: "number" },
     { key: "customer" },
@@ -178,18 +178,58 @@ export const orders = defineResource<Order>()({
     { key: "lines" },
   ],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
-  actions: (): readonly unknown[] => [markOrderPaid, approveOrder, cancelOrder, exportSelectedOrders],
+  actions: (): readonly unknown[] => [...orderWorkflow.all(), orderAssignee.assignToMe, exportSelectedOrders],
   detail: {
     aside: (row) => (
       <>
-        <OrderAside order={row} linesPath={orderLines.at(row.id).paths.list()} />
-        <ResourceActionButton action={markOrderPaid} target={{ kind: ActionTargetKind.row, row }} />
+        <OrderAside
+          order={row}
+          linesPath={orderLines.at(row.id).paths.list()}
+          workflow={orderWorkflow}
+          assignee={orderAssignee}
+        />
         <ActionForm action={refundOrder} target={{ kind: ActionTargetKind.row, row }} defaults={{ reason: "" }} />
       </>
     ),
   },
   routes: { edit: guardedEditScreen((): Resource<Order, number> => orders) },
   refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
+})
+
+const cancelReason = z.object({ reason: z.string().trim().min(3).max(200) })
+
+// Spec: an order moves pending → paid → shipped, and is cancelled, with a reason, before it ships. Approving needs
+// `Op.approve`, and the permissions refuse it over the approval limit.
+export const orderWorkflow = defineWorkflow({
+  resource: orders,
+  field: "status",
+  states: orderStatus,
+  final: [OrderStatus.shipped, OrderStatus.cancelled],
+  transitions: {
+    approve: {
+      from: [OrderStatus.pending],
+      to: OrderStatus.paid,
+      requires: Op.approve,
+      scope: [ActionScope.row, ActionScope.bulk],
+      confirm: { title: msg("orders.approveTitle"), description: msg("orders.approveDescription") },
+      success: msg("orders.approved"),
+    },
+    ship: { from: [OrderStatus.paid], to: OrderStatus.shipped, requires: Op.write, success: msg("orders.shipped") },
+    cancel: {
+      from: [OrderStatus.pending, OrderStatus.paid],
+      to: OrderStatus.cancelled,
+      requires: Op.write,
+      input: cancelReason,
+      confirm: {
+        tone: Tone.destructive,
+        title: msg("orders.cancelTitle"),
+        description: msg("orders.cancelDescription"),
+      },
+      run: (row, input, context) =>
+        orders.service.update(row.id, { status: OrderStatus.cancelled, cancelReason: input.reason }, context),
+      success: msg("orders.cancelled"),
+    },
+  },
 })
 
 // Spec: the image is the raw file `PUT` to the product's own URL, and the answer is the updated product, so the
@@ -285,57 +325,6 @@ export const blockCustomer = defineAction<Customer>({
   undo: setStatus(CustomerStatus.active),
   invalidates: [orders],
   success: msg("customers.blocked"),
-})
-
-export const approveOrder = defineAction<Order>({
-  id: "orders.approve",
-  resource: orders,
-  scope: [ActionScope.row, ActionScope.bulk],
-  requires: Op.approve,
-  confirm: { title: msg("orders.approveTitle"), description: msg("orders.approveDescription") },
-  can: (row) =>
-    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPendingApproval") } : true,
-  run: async (target) => {
-    const rows =
-      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
-    await Promise.all(
-      rows.map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, { signal: signal() })),
-    )
-  },
-  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
-  success: msg("orders.approved"),
-})
-
-export const cancelOrder = defineBulkAction<Order>({
-  id: "orders.cancel",
-  resource: orders,
-  idempotency: Idempotency.idempotent,
-  confirm: {
-    tone: Tone.destructive,
-    title: msg("orders.cancelTitle"),
-    description: msg("orders.cancelDescription"),
-  },
-  can: (row) =>
-    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true,
-  each: (row, _input, context) => orders.service.update(row.id, { status: OrderStatus.cancelled }, context),
-  optimistic: (row) => ({ ...row, status: OrderStatus.cancelled }),
-  success: msg("orders.cancelled"),
-})
-
-export const markOrderPaid = defineAction<Order>({
-  id: "orders.markPaid",
-  resource: orders,
-  requires: Op.write,
-  scope: [ActionScope.row, ActionScope.bulk],
-  can: (row) =>
-    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPendingPayment") } : true,
-  run: async (target, _input, context) => {
-    const rows =
-      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
-    await Promise.all(rows.map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, context)))
-  },
-  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
-  success: msg("orders.markedPaid"),
 })
 
 const unversionedProducts = restService<Product, number>("/api/products", { errorFormat: ErrorFormat.spring })

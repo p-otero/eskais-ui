@@ -3,6 +3,7 @@ import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../cor
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
 import { consentLabelsOf, flowLabelsOf, linesLabelsOf } from "./flow-messages.ts"
+import { assigneeLabelsOf, workflowLabelsOf } from "./workflow-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -293,6 +294,8 @@ function build(locale: Locale, gender: string): DataLabels {
     exportFile: t("exportFile"),
     upload: uploadOf(t),
     lines: linesLabelsOf(t),
+    workflow: workflowLabelsOf(t),
+    assignee: assigneeLabelsOf(t),
     session: {
       idleTitle: t("session.idleTitle"),
       idleCountdown: (time) => t("session.idleCountdown", { time }),

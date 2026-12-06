@@ -143,6 +143,78 @@ export function MarkPaidButton({ order }: { order: Order }) {
 
 To have the actions on the record page and in the palette everywhere, list them on the resource: `actions: (): readonly unknown[] => [markOrderPaid]`. Keep the actions in the same module as the resource when you do, since the two refer to each other.
 
+## Status workflows
+
+When a status field has rules (an order goes pending → paid → shipped, and is cancelled with a reason before it ships), declare them once with `defineWorkflow`. Never write the transition table again in `can`s and in `order.status === … && <Button>` checks. Each transition becomes a real `defineAction`, so every place above, the palette and agents get it, refused with the reason.
+
+```ts
+// admin/order-workflow.ts
+import { ActionScope, defineWorkflow, msg } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { Tone } from "@/lib/tone"
+
+import { Op } from "./permissions"
+import { orders } from "./resources"
+import { OrderStatus } from "./schemas"
+import { orderStatus } from "./values"
+
+export const orderWorkflow = defineWorkflow({
+  resource: orders,
+  field: "status",
+  states: orderStatus,
+  final: [OrderStatus.shipped, OrderStatus.cancelled],
+  transitions: {
+    approve: {
+      from: [OrderStatus.pending],
+      to: OrderStatus.paid,
+      requires: Op.approve,
+      scope: [ActionScope.row, ActionScope.bulk],
+      confirm: { title: msg("orders.approveTitle") },
+      success: msg("orders.approved"),
+    },
+    ship: { from: [OrderStatus.paid], to: OrderStatus.shipped, requires: Op.write, success: msg("orders.shipped") },
+    cancel: {
+      from: [OrderStatus.pending, OrderStatus.paid],
+      to: OrderStatus.cancelled,
+      requires: Op.write,
+      input: z.object({ reason: z.string().trim().min(3) }),
+      confirm: { tone: Tone.destructive, title: msg("orders.cancelTitle") },
+      when: (row) => row.total < 10_000 || { allowed: false, reason: msg("orders.callTheCustomer") },
+    },
+  },
+})
+```
+
+```tsx
+// admin/order-status.tsx
+"use client"
+
+import { ResourcePage } from "@/components/ui/resource-page"
+import { ResourceStatus } from "@/components/ui/resource-status"
+
+import { orderWorkflow } from "./order-workflow"
+import { orders } from "./resources"
+import type { Order } from "./schemas"
+
+export function OrdersWithStatus() {
+  return (
+    <ResourcePage resource={orders} rowActions={orderWorkflow.all()} bulkActions={[orderWorkflow.actions.approve]} />
+  )
+}
+
+export function OrderStatusPanel({ order }: { order: Order }) {
+  return <ResourceStatus workflow={orderWorkflow} row={order} transitions="menu" />
+}
+```
+
+- The actions are `orders.approve`, `orders.ship` and `orders.cancel`, labelled `resources.orders.actions.<name>` (else "Move to <state>"). Each is allowed only from its `from` states and never out of a `final` one, then the session's `requires` (the action's id without it), `when(row, session)` and `capabilities` decide, and every refusal has a reason: "Mark as shipped needs Paid, and this is Pending."
+- Without `run`, a transition writes `{ [field]: to }` with the row's version, idempotently and optimistically. `input` opens a dialog first (fields labelled `resources.<key>.fields.<name>`), and a destructive `confirm` makes the button, the dialog and the agent carry `data-agent-confirm`.
+- `orderWorkflow.move` (`orders.setStatus`) takes `{ to, ...input }` and runs whichever allowed transition reaches `to`. Agents and boards use it; `canMove(row, to, session)` answers a board's `accepts`.
+- Without `transitions` the workflow is free: any state goes to any other, as in a task board.
+- `useWorkflow(workflow, row)` gives `{ state, label, tone, transitions, run }` for a screen of your own; `ResourceStatus` is the block (`transitions="buttons"`, `"menu"` or `"none"`).
+- To list the transitions on the resource itself (`actions: () => orderWorkflow.all()`), declare the workflow in the resource's module, after it: the two refer to each other.
+
 ## Running an action from your own component
 
 Use `ResourceActionButton` whenever a button will do. For a control of your own, `useAction` runs the action through the `DataLayer`'s session and error policy, and gives you `allowed` with its reason:

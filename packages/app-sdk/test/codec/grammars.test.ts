@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
 import {
+  AssigneeToken,
   defineQueryCodec,
   defineResource,
   defineUrlState,
@@ -88,7 +89,7 @@ describe("a list whose URL differs from the backend's", () => {
     const page = await client.list(view.query(), { signal: signal() })
     expect(requests).toEqual(["/api/tickets?status=open&assigneeId=me&sort=slaDueAt%2Cdesc&size=5&page=2"])
     const expected = rows
-      .filter((row) => row.status === "open" && row.assignee === "me")
+      .filter((row) => row.status === "open" && row.assignee === AssigneeToken.me)
       .toSorted((a, b) => b.slaDueAt.localeCompare(a.slaDueAt))
       .slice(5, 10)
     expect(page.items.map((row) => row.id)).toEqual(expected.map((row) => row.id))

@@ -286,6 +286,23 @@
     "first": "line {line} is already the first",
     "last": "line {line} is already the last"
   },
+  "workflow": {
+    "to": "Move to {state}",
+    "change": "Change status",
+    "notFrom": "{transition} needs {from}, and this is {state}.",
+    "same": "It's already {state}.",
+    "final": "{state} is a final status.",
+    "noPath": "It can't go from {state} to {to}.",
+    "unknown": "There's no status {state}."
+  },
+  "assignee": {
+    "me": "Me",
+    "unassigned": "Unassigned",
+    "assignToMe": "Assign to me",
+    "assigned": "Assigned to you",
+    "alreadyYours": "It's already assigned to you.",
+    "signedOut": "Only a signed-in user can take it."
+  },
   "session": {
     "idleTitle": "Are you still there?",
     "idleCountdown": "You'll be signed out in {time}.",

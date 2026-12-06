@@ -286,6 +286,23 @@
     "first": "la línea {line} ya es la primera",
     "last": "la línea {line} ya es la última"
   },
+  "workflow": {
+    "to": "Pasar a {state}",
+    "change": "Cambiar estado",
+    "notFrom": "{transition} requiere {from} y está en {state}.",
+    "same": "Ya está en {state}.",
+    "final": "{state} es un estado final.",
+    "noPath": "No puede pasar de {state} a {to}.",
+    "unknown": "No hay ningún estado {state}."
+  },
+  "assignee": {
+    "me": "Yo",
+    "unassigned": "Sin asignar",
+    "assignToMe": "Asignármelo",
+    "assigned": "Asignado a ti",
+    "alreadyYours": "Ya está asignado a ti.",
+    "signedOut": "Solo un usuario con sesión iniciada puede asignárselo."
+  },
   "session": {
     "idleTitle": "¿Sigues ahí?",
     "idleCountdown": "Se cerrará tu sesión en {time}.",

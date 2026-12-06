@@ -85,10 +85,12 @@
           "total": "Total",
           "status": "Status",
           "placedAt": "Placed",
+          "assigneeId": "Assignee",
           "invoice": "Invoice (PDF)",
           "lines": "Lines",
           "amount": "Refund amount",
-          "reason": "Reason"
+          "reason": "Reason",
+          "cancelReason": "Cancellation reason"
         },
         "values": {
           "status": {
@@ -100,8 +102,8 @@
         },
         "actions": {
           "approve": "Approve",
+          "ship": "Mark as shipped",
           "cancel": "Cancel order",
-          "markPaid": "Mark as paid",
           "export": "Export",
           "refund": "Refund"
         },
@@ -151,16 +153,13 @@
       "invoiceIssued": "Invoice issued"
     },
     "orders": {
-      "onlyPending": "Only pending orders can be cancelled.",
-      "cancelTitle": "Cancel {count, plural, one {the order} other {# orders}}?",
+      "cancelTitle": "Cancel the order?",
       "cancelDescription": "Cancels the order",
       "cancelled": "{count, plural, one {Order cancelled} other {# orders cancelled}}",
       "approveTitle": "Approve the order?",
       "approveDescription": "Marks the order as paid, ready to ship.",
-      "onlyPendingApproval": "Only pending orders can be approved.",
       "approved": "{count, plural, one {Order approved} other {# orders approved}}",
-      "onlyPendingPayment": "Only pending orders can be marked as paid.",
-      "markedPaid": "{count, plural, one {Order marked as paid} other {# orders marked as paid}}",
+      "shipped": "{count, plural, one {Order shipped} other {# orders shipped}}",
       "exportJob": "Export orders",
       "exportStarted": "Export started. Follow it in Background jobs.",
       "remind": "Send invoice reminder",
@@ -289,7 +288,8 @@
       "delivered": "Reminder delivered",
       "shipWithin": "Ship within {span}",
       "shippingOverdue": "Shipping overdue by {span}",
-      "allLines": "All lines"
+      "allLines": "All lines",
+      "assignee": "Assignee"
     },
     "newCustomer": {
       "title": "New customer",

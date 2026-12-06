@@ -8,6 +8,14 @@ import {
   type FlowLabels,
 } from "./flow-labels.ts"
 import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
+import {
+  assigneeLabelsEn,
+  assigneeLabelsEs,
+  workflowLabelsEn,
+  workflowLabelsEs,
+  type AssigneeLabels,
+  type WorkflowLabels,
+} from "./workflow-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -255,6 +263,8 @@ export type DataLabels = {
   exportFile: string
   upload: UploadLabels
   lines: LinesLabels
+  workflow: WorkflowLabels
+  assignee: AssigneeLabels
   work: WorkLabels
   editConflict: EditConflictLabels
   /** When an optimistic change failed and was put back. */
@@ -531,6 +541,8 @@ export const dataLabelsEn: DataLabels = {
     },
   },
   lines: linesLabelsEn,
+  workflow: workflowLabelsEn,
+  assignee: assigneeLabelsEn,
   session: {
     idleTitle: "Are you still there?",
     idleCountdown: (time) => `You'll be signed out in ${time}.`,
@@ -837,6 +849,8 @@ export const dataLabelsEs: DataLabels = {
     },
   },
   lines: linesLabelsEs,
+  workflow: workflowLabelsEs,
+  assignee: assigneeLabelsEs,
   session: {
     idleTitle: "¿Sigues ahí?",
     idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,

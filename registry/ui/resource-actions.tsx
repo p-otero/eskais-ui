@@ -2,6 +2,7 @@
 
 import {
   ActionTargetKind,
+  AppActionRefusedError,
   appShortcuts,
   failedError,
   failedTarget,
@@ -393,6 +394,7 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
           return result
         } catch (error) {
           const failure = errors.classify(error)
+          if (failure.cause instanceof AppActionRefusedError) throw failure.cause
           throw failedError(action.id, `${errors.text(failure, i18n, labels.errors)} (${failure.reason})`, error)
         }
       },

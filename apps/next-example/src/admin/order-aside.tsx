@@ -8,7 +8,17 @@ import {
   PollStatus,
   type LeaseContext,
 } from "@eskais/app-sdk"
-import { useAction, useCooldown, useDataLayer, useFormat, useLease, useNow, usePollUntil } from "@eskais/app-sdk/react"
+import {
+  useAction,
+  useCooldown,
+  useDataLayer,
+  useFormat,
+  useLease,
+  useNow,
+  usePermission,
+  usePollUntil,
+  useResourceMutations,
+} from "@eskais/app-sdk/react"
 import { MailIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useMemo } from "react"
@@ -16,12 +26,18 @@ import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
 import { Link } from "@/components/ui/link"
+import { NativeSelect } from "@/components/ui/native-select"
+import { ResourceActionButton } from "@/components/ui/resource-actions"
+import { ResourceStatus } from "@/components/ui/resource-status"
 import { StatusPill } from "@/components/ui/status-pill"
 import { Tone } from "@/lib/tone"
 
 import { callJson } from "./http"
+import { Op } from "./permissions"
 import { remindOrder, reminderDelivery } from "./reminders"
+import type { orderAssignee, orderWorkflow } from "./resources"
 import { OrderStatus, type Order } from "./schemas"
+import { teamOptions } from "./team"
 
 const grant = z.object({ token: z.string(), expiresAt: z.number() })
 
@@ -134,9 +150,41 @@ function OrderLinesLink({ path }: { path: string }) {
   )
 }
 
-export function OrderAside({ order, linesPath }: { order: Order; linesPath: string }) {
+// Spec: anyone who can write takes an order with "Assign to me"; a manager hands it to someone else or to nobody.
+function OrderAssigneeField({ order, assignee }: { order: Order; assignee: typeof orderAssignee }) {
+  const t = useTranslations("app.order")
+  const { i18n } = useDataLayer()
+  const mutations = useResourceMutations(assignee.resource())
+  const reassign = usePermission(Op.approve)
+  return (
+    <div data-slot="order-assignee" className="flex flex-col items-start gap-inline">
+      <NativeSelect
+        aria-label={t("assignee")}
+        options={assignee.fieldOptions(teamOptions, i18n)}
+        value={String(order.assigneeId ?? "")}
+        disabled={reassign !== true}
+        title={reassign === true ? undefined : reassign.reason}
+        onValueChange={(raw) =>
+          void mutations.update(order.id, { assigneeId: assignee.value(raw) }).catch(() => undefined)
+        }
+      />
+      <ResourceActionButton action={assignee.assignToMe} target={{ kind: ActionTargetKind.row, row: order }} />
+    </div>
+  )
+}
+
+type OrderAsideProps = {
+  order: Order
+  linesPath: string
+  workflow: typeof orderWorkflow
+  assignee: typeof orderAssignee
+}
+
+export function OrderAside({ order, linesPath, workflow, assignee }: OrderAsideProps) {
   return (
     <div className="flex flex-col gap-group">
+      <ResourceStatus workflow={workflow} row={order} />
+      <OrderAssigneeField order={order} assignee={assignee} />
       <OrderShipBy order={order} />
       <OrderLease order={order} />
       <OrderReminder order={order} />

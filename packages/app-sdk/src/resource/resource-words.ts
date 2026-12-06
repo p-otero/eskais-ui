@@ -19,6 +19,7 @@ import type {
   ResourceOptions,
 } from "./resource-types.ts"
 import type { SchemaProperty } from "./schema.ts"
+import type { AnyValues } from "../values/values.ts"
 
 type WordsContext<T, Id, F, Key extends string> = {
   options: ResourceOptions<T, Id, F, Key>
@@ -50,6 +51,13 @@ export function resourceWords<T, Id, F, Key extends string>({
 
   const valueLabelsOf = (key: string) => valueLabelsIn(options, key)
 
+  function declaredValues(key: string): AnyValues | undefined {
+    const declared = (options.fields ?? []).flatMap((entry) => (isGroup(entry) ? entry.fields : [entry]))
+    return (
+      options.columns?.find((entry) => entry.key === key)?.values ?? declared.find((entry) => entry.key === key)?.values
+    )
+  }
+
   return function words(texts: ResourceTexts) {
     const { relationAt, relationField } = relationTools<T>({
       relations,
@@ -68,6 +76,13 @@ export function resourceWords<T, Id, F, Key extends string>({
       ? texts.own("create")
       : (texts.text(declaredLabel?.create) ?? texts.own("create"))
     const valueLabel = (key: string, labels = valueLabelsOf(key)) => texts.valueLabel(key, labels)
+    const valueOptions = (key: string, values: AnyValues, labels = valueLabelsOf(key)) => {
+      const local = values.in(texts.locale)
+      return local.list.map((value: string) => ({
+        value,
+        label: texts.text(labels?.[value]) ?? local.ownLabel(value) ?? valueLabel(key, labels)(value) ?? value,
+      }))
+    }
 
     function columns(): ResolvedColumn<T>[] {
       const declared: readonly ColumnDef<T>[] =
@@ -84,10 +99,11 @@ export function resourceWords<T, Id, F, Key extends string>({
         const property = propertyAt(properties(), column.key)
         const sortField =
           column.sortable === true ? column.key : isString(column.sortable) ? column.sortable : undefined
-        const enumOptions = optionsOfEnum(
-          property,
-          valueLabel(column.key, column.valueLabels ?? valueLabelsOf(column.key)),
-        )
+        const values = column.values ?? declaredValues(column.key)
+        const labels = column.valueLabels ?? valueLabelsOf(column.key)
+        const enumOptions = values
+          ? valueOptions(column.key, values, labels)
+          : optionsOfEnum(property, valueLabel(column.key, labels))
         const field = declaredKind(column.key)
         const reached = relationAt(column.key)
         const target = reached?.relation.target()
@@ -102,7 +118,8 @@ export function resourceWords<T, Id, F, Key extends string>({
         const sortable =
           reached === undefined || (reached.rest !== undefined && options.service.capabilities.relationSort === true)
         const inherited = inheritedColumn(related, reached?.rest)
-        const tones = column.tones ?? inherited.tones
+        const tones = column.tones ?? values?.tones ?? inherited.tones
+        const empty = texts.text(column.empty)
         const inheritedKind = inherited.kind(tones !== undefined)
         const align = column.align ?? inherited.align
         const relatedOptions = inherited.options
@@ -113,11 +130,16 @@ export function resourceWords<T, Id, F, Key extends string>({
             column.as ??
             (reached
               ? (inheritedKind ?? ColumnKind.text)
-              : property
-                ? columnKindOf(property, column.tones !== undefined)
-                : ColumnKind.text),
+              : values
+                ? tones
+                  ? ColumnKind.status
+                  : ColumnKind.badge
+                : property
+                  ? columnKindOf(property, column.tones !== undefined)
+                  : ColumnKind.text),
           hidden: column.hidden ?? false,
           ...(tones ? { tones } : {}),
+          ...(empty === undefined ? {} : { empty }),
           ...(relatedOptions && !enumOptions ? { options: relatedOptions } : {}),
           ...(column.cell ? { cell: column.cell } : {}),
           ...(sortField === undefined || !sortable ? {} : { sortField }),
@@ -143,11 +165,15 @@ export function resourceWords<T, Id, F, Key extends string>({
       const property = propertyAt(properties(), field.key)
       const readOnly = field.readOnly
       const hidden = field.hidden
+      const values = field.values ?? declaredValues(field.key)
+      const labels = field.valueLabels ?? valueLabelsOf(field.key)
       const fieldOptions = isFunction(field.options)
         ? field.options
         : field.options
           ? field.options.map((option) => ({ value: option.value, label: resolveText(option.label, texts.locale) }))
-          : optionsOfEnum(property, valueLabel(field.key, field.valueLabels ?? valueLabelsOf(field.key)))
+          : values
+            ? valueOptions(field.key, values, labels)
+            : optionsOfEnum(property, valueLabel(field.key, labels))
       const description =
         texts.text(field.description) ?? texts.own(`descriptions.${field.key}`) ?? property?.description
       const placeholder = texts.text(field.placeholder)
@@ -158,7 +184,17 @@ export function resourceWords<T, Id, F, Key extends string>({
       return {
         key: field.key,
         label: texts.text(field.label) ?? texts.field(field.key) ?? property?.title ?? field.key,
-        kind: field.as ?? (field.resource ? FieldKind.resource : field.upload ? FieldKind.file : fieldKindOf(property)),
+        kind:
+          field.as ??
+          (field.resource
+            ? FieldKind.resource
+            : field.upload
+              ? FieldKind.file
+              : values
+                ? values.list.length <= 4
+                  ? FieldKind.radio
+                  : FieldKind.select
+                : fieldKindOf(property)),
         required: property?.required ?? false,
         multiple: field.multiple ?? property?.type === JsonType.array,
         ...(field.upload ? { upload: field.upload } : {}),
@@ -247,18 +283,21 @@ export function resourceWords<T, Id, F, Key extends string>({
           }
         }
         const property = propertyAt(properties(), filter.key)
+        const values = filter.values ?? declaredValues(filter.key)
         const kind =
           filter.as ??
           (filter.resource
             ? FilterKind.resource
-            : property?.enum
+            : property?.enum || values
               ? FilterKind.select
               : property?.type === JsonType.boolean
                 ? FilterKind.boolean
                 : FilterKind.search)
         const filterOptions = filter.options
           ? filter.options.map((option) => ({ value: option.value, label: resolveText(option.label, texts.locale) }))
-          : optionsOfEnum(property, valueLabel(filter.key))
+          : values
+            ? valueOptions(filter.key, values)
+            : optionsOfEnum(property, valueLabel(filter.key))
         return {
           key: filter.key,
           label: ownLabel ?? texts.field(filter.key) ?? property?.title ?? filter.key,

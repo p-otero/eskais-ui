@@ -177,20 +177,21 @@ function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions):
 }
 
 function cellContent<T>(column: ResolvedColumn<T>, row: T, options: CellOptions): ReactNode {
+  const empty = <span className="text-muted-foreground">{column.empty ?? options.labels.notSet}</span>
   if (column.cell) {
     const own = column.cell(row)
+    if (column.empty !== undefined && (own === undefined || own === null || own === "")) return empty
     return isNode(own) ? own : textOf(own, options.locale)
   }
   if (column.relation && column.relationPath === undefined)
     return renderRelation(column.relation, row, {
-      labels: options.labels,
+      labels: column.empty === undefined ? options.labels : { ...options.labels, notSet: column.empty },
       columnLabel: column.label,
       link: options.link,
       readable: options.canRead?.(column.relation.target()) ?? true,
     })
   const value = valueAt(row, column.key)
-  if (value === undefined || value === null || value === "")
-    return <span className="text-muted-foreground">{options.labels.notSet}</span>
+  if (value === undefined || value === null || value === "") return empty
   const label = column.options?.find((option) => option.value === value)?.label ?? textOf(value, options.locale)
   switch (column.kind) {
     case ColumnKind.status:

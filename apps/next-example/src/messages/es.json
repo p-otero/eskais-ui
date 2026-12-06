@@ -86,10 +86,12 @@
           "total": "Total",
           "status": "Estado",
           "placedAt": "Fecha",
+          "assigneeId": "Responsable",
           "invoice": "Factura (PDF)",
           "lines": "Líneas",
           "amount": "Importe a devolver",
-          "reason": "Motivo"
+          "reason": "Motivo",
+          "cancelReason": "Motivo de la cancelación"
         },
         "values": {
           "status": {
@@ -101,8 +103,8 @@
         },
         "actions": {
           "approve": "Aprobar",
+          "ship": "Marcar como enviado",
           "cancel": "Cancelar pedido",
-          "markPaid": "Marcar como pagado",
           "export": "Exportar",
           "refund": "Devolver"
         },
@@ -152,16 +154,13 @@
       "invoiceIssued": "Factura emitida"
     },
     "orders": {
-      "onlyPending": "Solo se cancelan pedidos pendientes.",
-      "cancelTitle": "¿Cancelar {count, plural, one {el pedido} other {# pedidos}}?",
+      "cancelTitle": "¿Cancelar el pedido?",
       "cancelDescription": "Cancela el pedido",
       "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}",
       "approveTitle": "¿Aprobar el pedido?",
       "approveDescription": "Marca el pedido como pagado, listo para enviar.",
-      "onlyPendingApproval": "Solo se aprueban pedidos pendientes.",
       "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}",
-      "onlyPendingPayment": "Solo se pueden marcar como pagados los pedidos pendientes.",
-      "markedPaid": "{count, plural, one {Pedido marcado como pagado} other {# pedidos marcados como pagados}}",
+      "shipped": "{count, plural, one {Pedido enviado} other {# pedidos enviados}}",
       "exportJob": "Exportar pedidos",
       "exportStarted": "Exportación iniciada. Síguela en Tareas en segundo plano.",
       "remind": "Enviar recordatorio de factura",
@@ -290,7 +289,8 @@
       "delivered": "Recordatorio entregado",
       "shipWithin": "Enviar en {span}",
       "shippingOverdue": "Envío con {span} de retraso",
-      "allLines": "Todas las líneas"
+      "allLines": "Todas las líneas",
+      "assignee": "Responsable"
     },
     "newCustomer": {
       "title": "Nuevo cliente",
