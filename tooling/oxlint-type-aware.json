@@ -75,15 +75,6 @@
         "typescript/no-unsafe-return": "off",
         "typescript/no-unnecessary-type-parameters": "off"
       }
-    },
-    {
-      "files": ["**/registry/ui/resource-actions.tsx", "**/registry/ui/resource-row-actions.tsx"],
-      "rules": {
-        "typescript/no-confusing-void-expression": "off",
-        "typescript/no-unnecessary-condition": "off",
-        "typescript/no-unnecessary-type-conversion": "off",
-        "typescript/unbound-method": "off"
-      }
     }
   ]
 }

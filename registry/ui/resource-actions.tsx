@@ -129,9 +129,9 @@ function reportBulk(toasting: Toasting, result: BulkResult<unknown>, input: unkn
       target: failedTarget(result),
       ...(key === undefined ? {} : { idempotencyKey: key }),
     }).then(toasting.onDone, () => undefined)
-  toast.warning(layer.labels.bulkResult(result.succeeded.length, result.failed.length, layer.i18n?.code), {
+  toast.warning(layer.labels.bulkResult(result.succeeded.length, result.failed.length, layer.i18n.code), {
     description: reasons.join("\n"),
-    action: { label: layer.labels.retryFailed(result.failed.length, layer.i18n?.code), onAction: retry },
+    action: { label: layer.labels.retryFailed(result.failed.length, layer.i18n.code), onAction: retry },
   })
 }
 
@@ -209,7 +209,7 @@ function useRunAction(
   const toasting = (inDialog: boolean): Toasting => ({
     action,
     target,
-    run: state.run,
+    run: (input, options) => state.run(input, options),
     layer,
     client,
     inDialog,
@@ -217,7 +217,9 @@ function useRunAction(
     ...(onDone ? { onDone } : {}),
   })
   const run = (input?: unknown) => runWithToast(toasting(false), input)
-  const announce = (result: unknown) => announceSuccess(toasting(true), result)
+  const announce = (result: unknown) => {
+    announceSuccess(toasting(true), result)
+  }
   const runInDialog = async (input?: unknown) => {
     try {
       return await runWithToast(toasting(true), input)
@@ -269,12 +271,18 @@ function ResourceActionButton({
     onOpenChange?.(next)
   }
   const keyed = shortcut !== undefined && !hideTrigger && reason === undefined && visible
-  useAppShortcut(shortcut, () => setDialogOpen(true), {
-    id: action.id,
-    tracker: appShortcuts,
-    description: label,
-    enabled: keyed && opens,
-  })
+  useAppShortcut(
+    shortcut,
+    () => {
+      setDialogOpen(true)
+    },
+    {
+      id: action.id,
+      tracker: appShortcuts,
+      description: label,
+      enabled: keyed && opens,
+    },
+  )
   useShortcutOwner(shortcut, {
     id: action.id,
     tracker: appShortcuts,
@@ -310,7 +318,7 @@ function ResourceActionButton({
         trigger={trigger}
         triggerVariant={variant ?? "outline"}
         open={dialogOpen}
-        onOpenChange={(next) => setDialogOpen(next)}
+        onOpenChange={setDialogOpen}
         onSuccess={state.announce}
         onDone={finish}
         {...(fields === undefined ? {} : { fields })}
@@ -335,7 +343,7 @@ function ResourceActionButton({
         triggerDisabled={reason !== undefined}
         triggerPending={state.pending}
         open={dialogOpen}
-        onOpenChange={(next) => setDialogOpen(next)}
+        onOpenChange={setDialogOpen}
         onConfirm={async () => finish(await state.runInDialog())}
         renderError={(error) => errorTextOf(layer, layer.errors.classify(error))}
       />

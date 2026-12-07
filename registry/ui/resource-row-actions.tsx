@@ -97,7 +97,13 @@ function ResourceRowActions<T, Id, F>({
         className="m-0 flex min-w-0 flex-wrap items-center justify-end gap-inline border-0 p-0"
       >
         {onEdit && canUpdate === undefined ? (
-          <Button variant="outline" size="sm" onClick={() => onEdit(row)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              onEdit(row)
+            }}
+          >
             {labels.edit}
           </Button>
         ) : null}
@@ -105,7 +111,13 @@ function ResourceRowActions<T, Id, F>({
           <ResourceActionButton key={action.id} action={action} target={target} {...formOf(entry)} />
         ))}
         {canRemove === undefined ? (
-          <Button variant="outline" size="sm" onClick={() => setRemoving(true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setRemoving(true)
+            }}
+          >
             {labels.remove}
           </Button>
         ) : null}
@@ -114,7 +126,11 @@ function ResourceRowActions<T, Id, F>({
     )
   return (
     <>
-      <DropdownMenu onAction={(value) => select(String(value))}>
+      <DropdownMenu
+        onAction={(value) => {
+          select(value)
+        }}
+      >
         <DropdownMenuTrigger variant="ghost" size="icon" aria-label={labels.rowActions(title)}>
           <MoreHorizontalIcon />
         </DropdownMenuTrigger>
@@ -154,7 +170,9 @@ function ResourceRowActions<T, Id, F>({
           onOpenChange={(open) => {
             if (!open) setRunning(null)
           }}
-          onDone={() => setRunning(null)}
+          onDone={() => {
+            setRunning(null)
+          }}
         />
       ) : null}
       {confirmRemove}

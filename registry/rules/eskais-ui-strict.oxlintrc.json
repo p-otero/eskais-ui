@@ -55,15 +55,6 @@
         "typescript/no-unsafe-return": "off",
         "typescript/no-unnecessary-type-parameters": "off"
       }
-    },
-    {
-      "files": ["**/resource-actions.tsx", "**/resource-row-actions.tsx"],
-      "rules": {
-        "typescript/no-confusing-void-expression": "off",
-        "typescript/no-unnecessary-condition": "off",
-        "typescript/no-unnecessary-type-conversion": "off",
-        "typescript/unbound-method": "off"
-      }
     }
   ]
 }
