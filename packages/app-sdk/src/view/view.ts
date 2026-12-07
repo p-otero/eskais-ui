@@ -1,6 +1,6 @@
 import { assumeType } from "../core/assume.ts"
 import { ActionTargetKind, Operation, SelectionKind, SelectionMode, TargetKind } from "../core/constants.ts"
-import { callWith, isRouterAdapter, type AttachContext, type CallContext, type RunOptions } from "../core/contracts.ts"
+import { callWith, isRouterAdapter, type AttachContext, type RunOptions } from "../core/contracts.ts"
 import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, same } from "./view-url.ts"
