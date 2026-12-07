@@ -77,6 +77,8 @@ export type UploadLabels = {
   cancel: (name: string) => string
   retry: (name: string) => string
   remove: (name: string) => string
+  /** Beside a form's submit, held while a file is still being sent. */
+  busy: string
   issues: {
     type: (name: string) => string
     /** `max` is already formatted: "5 MB". */
@@ -532,6 +534,7 @@ export const dataLabelsEn: DataLabels = {
     cancel: (name) => `Cancel uploading ${name}`,
     retry: (name) => `Retry ${name}`,
     remove: (name) => `Remove ${name}`,
+    busy: "Wait for the files to finish uploading.",
     issues: {
       type: (name) => `${name} isn't a type of file this takes.`,
       size: (name, max) => `${name} is larger than ${max}.`,
@@ -840,6 +843,7 @@ export const dataLabelsEs: DataLabels = {
     cancel: (name) => `Cancelar la subida de ${name}`,
     retry: (name) => `Reintentar ${name}`,
     remove: (name) => `Quitar ${name}`,
+    busy: "Espera a que terminen de subirse los archivos.",
     issues: {
       type: (name) => `${name} no es un tipo de archivo admitido.`,
       size: (name, max) => `${name} ocupa más de ${max}.`,

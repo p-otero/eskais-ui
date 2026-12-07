@@ -91,7 +91,7 @@ type FormDialogProps<Schema extends StandardSchemaV1> = Omit<
   FormProps<Schema>,
   "onPendingChange" | "onDirtyChange" | "className" | "children"
 > &
-  Pick<FormActionsProps, "tone" | "confirm" | "secondaryAction"> &
+  Pick<FormActionsProps, "tone" | "confirm" | "secondaryAction" | "submitDisabled" | "submitDisabledReason"> &
   DialogFrameProps & {
     open?: boolean
     defaultOpen?: boolean
@@ -144,6 +144,8 @@ function FormDialog<Schema extends StandardSchemaV1>({
   rootErrorTitle,
   tone,
   confirm,
+  submitDisabled,
+  submitDisabledReason,
   onSubmit,
   className,
   children,
@@ -261,6 +263,8 @@ function FormDialog<Schema extends StandardSchemaV1>({
       {...(tone === "destructive" ? { tone, confirm: confirm! } : { confirm })}
       submitLabel={reviewing ? reviewStep!.confirmLabel : submitLabel}
       pendingLabel={pendingLabel}
+      submitDisabled={submitDisabled}
+      submitDisabledReason={submitDisabledReason}
       cancel={cancelLabel}
       onCancel={() => requestClose({ reason: "cancel" })}
       secondaryAction={

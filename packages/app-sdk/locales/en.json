@@ -265,6 +265,7 @@
     "cancel": "Cancel uploading {name}",
     "retry": "Retry {name}",
     "remove": "Remove {name}",
+    "busy": "Wait for the files to finish uploading.",
     "issues": {
       "type": "{name} isn't a type of file this takes.",
       "size": "{name} is larger than {max}.",

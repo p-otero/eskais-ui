@@ -17,7 +17,8 @@ export type UseUploadOptions<Ref> = {
   target?: unknown
 }
 
-export type UploadState<Ref> = UploadSnapshot<Ref> & Omit<UploadQueue<Ref>, "getSnapshot" | "subscribe" | "configure">
+export type UploadState<Ref> = UploadSnapshot<Ref> &
+  Omit<UploadQueue<Ref>, "getSnapshot" | "subscribe" | "configure" | "close">
 
 /**
  * Failures go through the `DataLayer`'s `errors` policy; unmounting cancels what's still being sent. With the upload's
@@ -26,7 +27,7 @@ export type UploadState<Ref> = UploadSnapshot<Ref> & Omit<UploadQueue<Ref>, "get
 export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Ref> = {}): UploadState<Ref> {
   const { errors, session, i18n, labels, locale } = useDataLayer()
   const client = useQueryClient()
-  const [queue] = useState(() => upload.queue())
+  const [queue] = useState(() => upload.open())
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
   const existing = useEffectEvent(() => options.existing ?? 0)
   const onDone = useEffectEvent((item: UploadItem<Ref>) => {
@@ -49,7 +50,7 @@ export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Re
     })
   }, [queue, errors, session, i18n, labels, locale, target])
 
-  useEffect(() => () => queue.clear(), [queue])
+  useEffect(() => () => queue.close(), [queue])
 
   return {
     ...snapshot,

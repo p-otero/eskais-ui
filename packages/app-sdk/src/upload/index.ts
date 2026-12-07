@@ -8,7 +8,10 @@ export {
 export {
   defineUpload,
   fileSizeText,
+  uploadAuthFor,
   uploadedFileOf,
+  uploadRequest,
+  UploadAuth,
   UploadIssueCode,
   UploadTransportKind,
   type CustomTransport,
@@ -22,6 +25,9 @@ export {
   type UploadedFile,
   type UploadIssue,
   type UploadOptions,
+  type UploadRequest,
+  type UploadRequestContext,
+  type UploadResponse,
   type UploadSendContext,
   type UploadTransport,
 } from "./upload.ts"

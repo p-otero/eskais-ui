@@ -820,6 +820,8 @@ type UploadLabels = {
   cancel: (name: string) => string
   retry: (name: string) => string
   remove: (name: string) => string
+  /** Beside a form's submit, held while a file is still being sent. */
+  busy: string
   issues: {
     type: (name: string) => string
     /** `max` is already formatted: "5 MB". */
@@ -1350,6 +1352,17 @@ export const tasks = restService<Task, number>("/api/tasks", {
 <!-- reference . services -->
 
 ```ts
+/**
+ * How a create or update body goes: `json`, or `multipart` (`multipart/form-data`) with the record as a JSON part and
+ * each `File` or `Blob` value, or list of them, as a part under its field's key: Spring's `@RequestPart` DTO plus
+ * `MultipartFile` in one request.
+ */
+declare const BodyEncoding: {
+  readonly json: "json"
+  readonly multipart: "multipart"
+}
+type BodyEncoding = (typeof BodyEncoding)[keyof typeof BodyEncoding]
+
 type PageSourceCrud<T, Id, F> = {
   get(id: Id, context: CallContext): Promise<T>
   create?(input: Partial<T>, context: CallContext): Promise<T>
@@ -1508,6 +1521,13 @@ type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   read?: (raw: unknown, response: Response) => Page<T>
   /** Default `PATCH`. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
+  /**
+   * `BodyEncoding.json` by default, which refuses a body holding a file with a validation error on its field rather
+   * than send it as `{}`. `BodyEncoding.multipart` sends creates and updates as `multipart/form-data`.
+   */
+  body?: BodyEncoding
+  /** The JSON part's name with `BodyEncoding.multipart`: `data` by default. */
+  dataPart?: string
   /**
    * Sent back on updates and deletes as `If-Match`, or as `field` in the body (`ifMatchVersion`, `bodyVersion`). A
    * version a resource's `concurrency` passes goes as `If-Match` without it. A 412, or a 409 carrying the record, to
@@ -2889,6 +2909,11 @@ type Backend = {
   /** The response as it came, for a body that isn't JSON; a failed status still rejects. */
   response(path: string, request?: BackendRequest): Promise<Response>
   url(path: string, query?: BackendQuery): string
+  /** `""` for the page's own origin. */
+  readonly baseUrl?: string
+  readonly credentials?: RequestCredentials
+  /** The client's own headers (CSRF, tenant), read now; uploads send them to the backend. */
+  headers?(): Promise<Readonly<Record<string, string>>>
 }
 
 type BackendClientOptions = {
@@ -8384,11 +8409,16 @@ export const invoicePdf = defineUpload<string>({
 })
 ```
 
-Three transports (`UploadTransportKind`):
+Four transports (`UploadTransportKind`):
 
-- `signedUrl`: `sign(file)` asks your service for `{ url, method, headers, ref }`, then the file goes there by `XMLHttpRequest`, the browser API that reports upload progress. `method` is `PUT` by default.
-- `multipart`: a `multipart/form-data` POST to `url`, under `field` (`file` by default), with the session's token as `Authorization: Bearer …` and the idempotency key as `Idempotency-Key`; `read(body, file)` turns the answer (JSON when it parses) into the reference.
-- `custom`: `send(file, { signal, onProgress })` for Firebase Storage or any SDK of yours.
+- `signedUrl`: `sign(file)` asks your service for `{ url, method, headers, ref }`, then the file goes there by `XMLHttpRequest`, the browser API that reports upload progress. `method` is `PUT` by default. The storage never gets the session.
+- `multipart`: a `multipart/form-data` POST to `url`, under `field` (`file` by default); `read(body, file)` turns the answer (JSON when it parses) into the reference.
+- `raw`: the file itself as the body (below).
+- `custom`: `send(file, { signal, session, idempotencyKey, onProgress, target, backend })` for Firebase Storage or any SDK of yours.
+
+Who gets the session (`UploadAuth`): `multipart` and `raw` send the session's token as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`, and the backend client's headers only to the app's own origin, a relative URL or one on the page's or the backend's origin (`UploadAuth.session`). Any other origin, like Cloudinary's or UploadThing's, gets only the transport's own `headers` (`UploadAuth.none`). The transport's `auth` overrides it either way: `auth: UploadAuth.none` for a third party served from your own domain, `auth: UploadAuth.session` for your API on another origin that isn't the backend client's. `uploadAuthFor(url, backend)` tells which one applies.
+
+`backend` (a `createBackendClient`) sends uploads through the app's backend client: a relative transport URL is joined to its `baseUrl`, and a request with `UploadAuth.session` carries its `headers` (a CSRF token, a tenant) and, with `credentials: "include"`, its cookies to another origin. `uploadRequest({ method, url, body, headers, auth, accept }, context)` is that request for a transport of your own: it reports progress through `context.onProgress`, resolves with `{ status, headers, body }` (an S3 part's `ETag`), and resolves on a status in `accept` instead of rejecting (GCS's `308 Resume Incomplete`). A `custom` transport passes its own `context`, which carries the upload's `backend`.
 
 Contracts:
 
@@ -8396,11 +8426,11 @@ Contracts:
 - `issues` gives this upload its own sentence for a refusal, over the catalog's: `issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") }`. A message gets `{ file, max }`, the file's name and the size ("2 MB") or count limit. The `resource-upload` block takes `labels` (`browse`, `drop`, `remove`) and `alt` (a stored file's text alternative, like the record's name) for the field's own words.
 - Each file is sent `concurrency` at a time (3 by default), with its own progress, cancel and retry. A failed send retries with backoff through `defineErrors`' machinery (2 retries by default, `retry: false` for none) with one idempotency key for every try, also on a retry by hand. An error that retrying can't fix (`forbidden`, `validation`) fails at once.
 - `describe(ref)` names a stored file for the field (`{ name, url, size, type }`); a URL string or `{ url, name }` reads as it is by default (`uploadedFileOf`). `fileSizeText(bytes, code)` writes "5 MB" in a language.
-- `createUploadQueue(upload, options)` is the queue without React: `add`, `cancel`, `retry`, `remove`, `clear`, and `idle()`, which resolves once nothing waits or is being sent. Each `UploadItem` has its `state` (`JobState`), `progress` (0 to 1), `attempts`, `ref` or `error`.
+- `upload.open(options)` is the queue without React (`upload.queue(options)` and `createUploadQueue(upload, options)` still work; `queue` is deprecated): `add`, `cancel`, `retry`, `remove`, `clear`, `idle()`, which resolves once nothing waits or is being sent, and `close()`, which cancels everything once nothing shows the queue. Each `UploadItem` has its `state` (`JobState`), `progress` (0 to 1), `attempts`, `ref` or `error`.
 
 #### A raw `PUT` that answers with the record
 
-`UploadTransportKind.raw` sends the file itself as the body with its type as `Content-Type` (`PUT` by default, or `POST` and `PATCH`), with the session's token and the idempotency key, and `read(body, file)` turns the answer into the reference. With `resource`, the reference is the record the server answered with, and `useUpload` and `ResourceUpload` write it into that resource's cache.
+`UploadTransportKind.raw` sends the file itself as the body with its type as `Content-Type` (`PUT` by default, or `POST` and `PATCH`), with the session as `UploadAuth` says, and `read(body, file)` turns the answer into the reference. With `resource`, the reference is the record the server answered with, and `useUpload` and `ResourceUpload` write it into that resource's cache.
 
 ```ts
 export const productImage = defineUpload<Product>({
@@ -8419,7 +8449,11 @@ export const productImage = defineUpload<Product>({
 <ResourceUpload upload={productImage} target={row.id} value={row.imageUrl ? row : undefined} onValueChange={…} label="Image" image />
 ```
 
-`target` (on `useUpload`, `ResourceUpload` or the queue's options) is what the `raw` and `multipart` transports' `url(file, target)` and a `custom` transport's `context.target` get: the record the file belongs to.
+`target` (on `useUpload`, `ResourceUpload` or the queue's options) is what the `raw` and `multipart` transports' `url(file, target)` and a `custom` transport's `context.target` get: the record the file belongs to. `ResourceForm` gives each upload field the `id` it edits; a create form has no record yet, so a field whose URL needs one shows only when editing (`only: FormStage.edit`). While a field's files wait or are being sent, `ResourceForm` holds Save with the catalog's `upload.busy` beside it ("Wait for the files to finish uploading."), and an agent's `submit` fails with that reason.
+
+#### A file field without `upload`
+
+Without `upload`, a file field puts the `File` itself in the form's value. `restService` refuses to send it inside JSON, where it would arrive as `{}`: the create or update fails with a validation error on that field. `restService(base, { body: BodyEncoding.multipart })` sends creates and updates as `multipart/form-data` instead: the record as a JSON part named `data` (`dataPart` renames it, for Spring's `@RequestPart("product")`) and each `File` or `Blob` value, or list of them, as parts under its field's key, so a Spring `@RequestPart` DTO and its `MultipartFile` arrive in one request.
 
 <!-- reference . upload -->
 
@@ -8477,6 +8511,8 @@ type UploadQueue<Ref> = {
   /** Cancels it first when it's being sent. */
   remove(id: string): Allowed
   clear(): void
+  /** Ends the queue: cancels what's being sent and empties it, as an unmounted field does. */
+  close(): void
   /** Resolves once nothing is waiting or being sent. */
   idle(): Promise<UploadSnapshot<Ref>>
   configure(options: UploadQueueOptions<Ref>): void
@@ -8501,10 +8537,47 @@ declare const UploadIssueCode: {
 }
 type UploadIssueCode = (typeof UploadIssueCode)[keyof typeof UploadIssueCode]
 
-/** `onProgress` takes bytes; `target` is the queue's when the file was added (the record it belongs to). */
+/**
+ * Who a request carries the session to: `session` sends the backend client's headers and credentials, the session's
+ * bearer token and the idempotency key; `none` sends only the transport's own headers, for a third-party store.
+ */
+declare const UploadAuth: {
+  readonly session: "with-session"
+  readonly none: "without-session"
+}
+type UploadAuth = (typeof UploadAuth)[keyof typeof UploadAuth]
+
+/**
+ * `onProgress` takes bytes; `target` is the queue's when the file was added (the record it belongs to); `backend` is
+ * the upload's, for `uploadRequest`.
+ */
 type UploadSendContext = CallContext & {
   onProgress: (loaded: number, total?: number) => void
   target?: unknown
+  backend?: Backend | undefined
+}
+
+type UploadRequest = {
+  method: HttpMethod
+  /** A relative URL is joined to the backend client's `baseUrl`. */
+  url: string
+  body: Blob | FormData
+  headers?: Readonly<Record<string, string>>
+  /**
+   * `UploadAuth.session` by default for a relative URL or one on the page's or the backend's origin, `none` for any
+   * other: a third party never gets the session's token unless this says so.
+   */
+  auth?: UploadAuth
+  /** Statuses outside 200–299 that resolve instead of rejecting, like GCS's `308 Resume Incomplete`. */
+  accept?: readonly number[]
+}
+
+type UploadResponse = XhrResponse
+
+type UploadRequestContext = CallContext & {
+  /** The app's backend client: its `baseUrl`, headers (CSRF) and credentials. */
+  backend?: Backend | undefined
+  onProgress?: (loaded: number, total?: number) => void
 }
 
 type SignedTarget<Ref> = {
@@ -8526,7 +8599,9 @@ type MultipartTransport<Ref> = {
   /** Default `file`. */
   field?: string
   fields?: (file: File) => Readonly<Record<string, string>>
-  /** `session.token()` is sent as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`. */
+  /** By the URL's origin by default: `session` for the app's own, `none` for another (see `UploadAuth`). */
+  auth?: UploadAuth
+  /** With `UploadAuth.session`, `session.token()` goes as `Authorization: Bearer …`, the key as `Idempotency-Key`. */
   headers?: (context: CallContext) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
   /** `body` is JSON when it parses, else text. */
   read(body: unknown, file: File): Ref
@@ -8542,7 +8617,9 @@ type RawTransport<Ref> = {
   url: string | ((file: File, target: unknown) => string)
   /** Default `PUT`. */
   method?: typeof HttpMethod.put | typeof HttpMethod.post | typeof HttpMethod.patch
-  /** `session.token()` is sent as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`. */
+  /** By the URL's origin by default: `session` for the app's own, `none` for another (see `UploadAuth`). */
+  auth?: UploadAuth
+  /** With `UploadAuth.session`, `session.token()` goes as `Authorization: Bearer …`, the key as `Idempotency-Key`. */
   headers?: (context: CallContext) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
   /** `body` is JSON when it parses, else text. */
   read(body: unknown, file: File): Ref
@@ -8578,6 +8655,11 @@ type UploadOptions<Ref> = {
     },
   ): Promise<File | Blob> | File | Blob
   transport: UploadTransport<Ref>
+  /**
+   * The app's backend client (`createBackendClient`): a relative transport URL is joined to its `baseUrl`, and a
+   * request with `UploadAuth.session` carries its headers (CSRF) and, with `credentials: "include"`, its cookies.
+   */
+  backend?: Backend
   /** One idempotency key for every try. 2 retries by default; `false` for none. */
   retry?: RetryOptions | false
   /** Default 3. */
@@ -8632,10 +8714,14 @@ type Upload<Ref> = {
     },
     options?: UploadCheckOptions,
   ): UploadIssue | undefined
-  /** Runs `transform` and the transport once, without retry. */
+  /** Runs `transform`, once. */
   prepare(file: File, signal: AbortSignal): Promise<File>
+  /** Runs the transport once, without retry. */
   send(file: File, context: UploadSendContext): Promise<Ref>
   describe(ref: Ref): UploadedFile
+  /** A queue for one field or record; `close()` it once nothing shows it. */
+  open(context?: UploadQueueOptions<Ref>): UploadQueue<Ref>
+  /** @deprecated Use `open`. */
   queue(options?: UploadQueueOptions<Ref>): UploadQueue<Ref>
 }
 
@@ -8645,13 +8731,24 @@ declare function fileSizeText(bytes: number, code?: string): string
 /** A URL's last segment is its name; an object gives `name` and `url` (or `src`, `path`). */
 declare function uploadedFileOf(ref: unknown): UploadedFile
 
+/** `session` for a relative URL or one on the page's or the backend's origin, `none` for any other. */
+declare function uploadAuthFor(url: string, backend?: Backend): UploadAuth
+
+/**
+ * One request with upload progress, for a transport of your own: a relative URL goes to the backend client's
+ * `baseUrl`, and `UploadAuth.session` (the default for the app's own origin) adds the client's headers and
+ * credentials, the session's bearer token and the idempotency key. Resolves with the status, the headers and the body
+ * (JSON when it parses, else text); a status outside 200–299 and `accept` rejects with a `ServiceFailure`.
+ */
+declare function uploadRequest(request: UploadRequest, context: UploadRequestContext): Promise<UploadResponse>
+
 /** A record keeps the reference the transport resolves with, never the bytes. */
 declare function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref>
 ```
 
 <!-- /reference -->
 
-`useUpload(upload, { existing, onDone })` gives a component the queue with the `DataLayer`'s error policy, session and language. Unmounting cancels what's still being sent. The `resource-upload` block (`ResourceUpload`) draws it, and `ResourceForm` uses it for every field with `upload`.
+`useUpload(upload, { existing, onDone })` gives a component the queue (`upload.open()`) with the `DataLayer`'s error policy, session and language. Unmounting closes it, which cancels what's still being sent. The `resource-upload` block (`ResourceUpload`) draws it, and `ResourceForm` uses it for every field with `upload`.
 
 <!-- reference /react use-upload -->
 
@@ -8665,7 +8762,8 @@ type UseUploadOptions<Ref> = {
   target?: unknown
 }
 
-type UploadState<Ref> = UploadSnapshot<Ref> & Omit<UploadQueue<Ref>, "getSnapshot" | "subscribe" | "configure">
+type UploadState<Ref> = UploadSnapshot<Ref> &
+  Omit<UploadQueue<Ref>, "getSnapshot" | "subscribe" | "configure" | "close">
 
 /**
  * Failures go through the `DataLayer`'s `errors` policy; unmounting cancels what's still being sent. With the upload's

@@ -85,6 +85,57 @@ describe("ResourceUpload", () => {
     expect(service.rows()[0]).toMatchObject({ number: "F-2026-001", document: "https://files.test/F-2026-001.pdf" })
   })
 
+  test("an edit form gives the upload its record's id and holds Save until the file is stored", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0, applyAccept: false })
+    const service = memoryService(invoice, { rows: [{ id: 7, number: "F-7", document: "" }] })
+    const targets: unknown[] = []
+    const gates: (() => void)[] = []
+    const pdfUpload = defineUpload<string>({
+      maxFiles: 1,
+      transport: {
+        kind: UploadTransportKind.custom,
+        send: (file, { target }: UploadSendContext) => {
+          targets.push(target)
+          return new Promise((resolve) => gates.push(() => resolve(`/api/invoices/${String(target)}/${file.name}`)))
+        },
+      },
+    })
+    const invoices = defineResource<Invoice>()({
+      key: "invoices",
+      label: { one: "Factura", other: "Facturas" },
+      schema: invoice,
+      service,
+      title: (row) => row.number,
+      fields: [{ key: "number" }, { key: "document", upload: pdfUpload }],
+    })
+    render(
+      <Layer>
+        <ResourceForm resource={invoices} id={7} />
+      </Layer>,
+    )
+    const form = await screen.findByRole("form")
+    const name = form.getAttribute("aria-label")!
+    const group = within(form).getByRole("group", { name: "Subidas de Factura en PDF" })
+    const input = group.querySelector<HTMLInputElement>('input[type="file"]')!
+    await user.upload(input, new File(["%PDF"], "F-7.pdf", { type: "application/pdf" }))
+    await waitFor(() => expect(targets).toEqual([7]))
+    const save = within(form).getByRole("button", { name: "Guardar" })
+    const reason = "Espera a que terminen de subirse los archivos."
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(true))
+    expect(within(form).getByText(reason)).toBeTruthy()
+    const held = await agent.act({ steps: [{ ref: name, action: "submit" }] })
+    expect(held.ok).toBe(false)
+    expect(parseActionRefusal(held.error)).toMatchObject({ action: "submit", kind: "unavailable" })
+    expect(held.error?.message).toContain("Espera a que terminen de subirse los archivos")
+    expect(service.rows()[0]?.document).toBe("")
+    gates[0]?.()
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false))
+    expect(within(form).queryByText(reason)).toBeNull()
+    const sent = await agent.act({ steps: [{ ref: name, action: "submit" }] })
+    expect(sent.ok).toBe(true)
+    await waitFor(() => expect(service.rows()[0]?.document).toBe("/api/invoices/7/F-7.pdf"))
+  })
+
   test("agents cancel, retry and remove files by name, and get why when they can't", async () => {
     const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
     const gates: (() => void)[] = []

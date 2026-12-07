@@ -265,6 +265,7 @@
     "cancel": "Cancelar la subida de {name}",
     "retry": "Reintentar {name}",
     "remove": "Quitar {name}",
+    "busy": "Espera a que terminen de subirse los archivos.",
     "issues": {
       "type": "{name} no es un tipo de archivo admitido.",
       "size": "{name} ocupa más de {max}.",

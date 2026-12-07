@@ -10,6 +10,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 - App SDK: a sign-out or an expiry in one tab reaches the app's other tabs. `shareSessionEnd({ onOtherTab })` (`useSharedSessionEnd` while mounted) runs this tab's `onSessionEnd` work when another tab announces the end with `announceSessionEnd(reason)`, then `onOtherTab`. `expireSession()` is for a session the backend revoked without a failed call: it ends the session here and in every tab.
 - App SDK: `backendSession` announces its sign-out after the `DELETE`, `reauthenticate` ends an expired session in every tab, `account.expire()` handles a revoked one, and `account.attach()` (`useSharedSessionEnd(account)`) follows the other tabs to the sign-in page.
+- App SDK uploads: `UploadAuth` (`session`, `none`) and the `auth` option of the `multipart` and `raw` transports say who gets the session; `uploadAuthFor(url, backend)` tells which applies. `defineUpload({ backend })` sends uploads through the app's backend client, and `uploadRequest(request, context)` is that request for a transport of your own: progress, the client's `baseUrl`, headers and credentials, `{ status, headers, body }` back, and `accept` for statuses like GCS's `308`. `upload.open(options)` gives the queue, with `close()`; `upload.queue()` still works and is deprecated. `Backend` exposes its `baseUrl`, `credentials` and `headers()`.
+- App SDK `restService({ body: BodyEncoding.multipart, dataPart })`: creates and updates go as `multipart/form-data`, the record as a JSON part and each file as its own part, for Spring's `@RequestPart` DTO plus `MultipartFile`.
+- `form`: `FormActions submitDisabledReason` (and `FormDialog`'s) shows why submit is off beside it, and an agent's `submit` fails with that reason. `ResourceUpload onBusyChange` says when its files are waiting or being sent.
 
 ### Changed
 
@@ -47,6 +50,12 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK: `Nav.navigate` returns `Allowed`, the refusal when `checkNavigate` doesn't allow the page, instead of nothing; `View.setFilter`, `setPage` and `setScope` run `checkFilter`, `checkPage` and the new `checkScope` and return the refusal, keeping the state, instead of writing anything.
 - App SDK docs: rule 6 says which definitions agents reach through the blocks and which have no agent actions; "Routers and navigation" is section 6 again, so its links resolve, with the navigation reference and the polling reference placed; §1.2 lists `/next/server`'s `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload`.
 - `eskais-app-sdk-skill`, `eskais-ui-skill`: the install counts are the current ones (`nav-shell` 179, `resource-page` 219, `resource-form` 144, the three together 246).
+- App SDK uploads no longer send the session's bearer token and idempotency key to any URL: the `multipart` and `raw` transports send them, and the backend client's headers, only to a relative URL or one on the page's or the backend's origin, so pointing `multipart` at Cloudinary or UploadThing doesn't hand them the token.
+- App SDK uploads use the backend client (`defineUpload({ backend })`): its `baseUrl`, its headers (CSRF) and its credentials, so a cross-origin backend with cookie auth works. Upload responses keep their headers, and a status the caller accepts (GCS's `308`) resolves instead of failing.
+- `resource-form`: an edit form gives each upload field the record's `id` as its `target`, so ``url: (_file, id) => `/api/products/${id}/image` `` no longer sends to `/api/products/undefined/image`.
+- `resource-form`: Save is held while a file is still uploading, with the reason beside it (`upload.busy`), and an agent's `submit` fails with it; before, a save during an upload kept the old value and the file's reference landed after.
+- App SDK `restService`: a body holding a `File` or `Blob` (a file field without `upload`) fails with a validation error on that field instead of sending the file as `{}`.
+- App SDK `backendProxy` streams a request's body to the backend (`duplex: "half"`, keeping `Content-Length`) instead of holding the whole upload in memory first.
 
 ### Changed
 

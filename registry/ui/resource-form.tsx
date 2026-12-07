@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/resource-combobox"
 import { ResourceConflictDialog } from "@/components/ui/resource-conflict"
 import { ResourceConflictAlert } from "@/components/ui/resource-conflict-alert"
+import { ResourceFormUploadsContext, useResourceFormUploads } from "@/components/ui/resource-field-controls"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { resourceDraft, type ResourceDraftHandle } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
@@ -211,6 +212,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
         },
   )
   const [formKey, setFormKey] = useState(0)
+  const { uploads, held } = useResourceFormUploads(id, labels.upload.busy)
   const [conflict, setConflict] = useState<{ error: EditConflict<T>; values: Values }>()
   const [readFor, setReadFor] = useState<{ formKey: number; version: Version | undefined }>()
   if (record.row !== undefined && readFor?.formKey !== formKey) setReadFor({ formKey, version: record.version })
@@ -314,7 +316,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
 
   const draftLabel = labels.draft(title)
   const body = (
-    <>
+    <ResourceFormUploadsContext value={uploads}>
       {draft.draft ? <DraftControls draft={draft} label={draftLabel} /> : null}
       <ResourceFields
         fields={shown}
@@ -324,7 +326,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       {conflictMode === ConflictMode.alert ? (
         <ResourceConflictAlert resource={resource} conflict={staleSave} saveAnyway={saveAnyway} />
       ) : null}
-    </>
+    </ResourceFormUploadsContext>
   )
   const submitLabel = resource.submitLabel(stage) ?? labels.save
 
@@ -365,6 +367,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
             if (!next) onCancel?.()
           }}
           submitLabel={submitLabel}
+          {...held}
           cancelLabel={labels.cancel}
           confirmDiscard={labels.unsavedChanges}
           discardLabel={labels.discard}
@@ -392,6 +395,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       <FormRootError />
       <FormActions
         submitLabel={submitLabel}
+        {...held}
         secondaryAction={
           onCancel ? (
             <Button type="button" variant="ghost" onClick={onCancel}>

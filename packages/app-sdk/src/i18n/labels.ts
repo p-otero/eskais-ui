@@ -72,6 +72,7 @@ function uploadOf(t: (key: string, values?: MessageValues) => string): UploadLab
     cancel: (name) => u("cancel", { name }),
     retry: (name) => u("retry", { name }),
     remove: (name) => u("remove", { name }),
+    busy: u("busy"),
     issues: {
       type: (name) => u("issues.type", { name }),
       size: (name, max) => u("issues.size", { name, max }),

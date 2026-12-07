@@ -130,6 +130,7 @@ function Form<Schema extends StandardSchemaV1>({
   const form = useForm<Values>({ resolver, defaultValues, shouldFocusError: false })
   const [pending, setPending] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [blockedReason, setBlockedReason] = useState<string>()
   const [focusRequest, setFocusRequest] = useState(0)
   const element = useRef<HTMLFormElement>(null)
   const rootElement = useRef<HTMLElement | null>(null)
@@ -227,6 +228,7 @@ function Form<Schema extends StandardSchemaV1>({
       setBlocked: (next) => {
         blocked.current = next
       },
+      setBlockedReason,
       setInterceptor: (next) => {
         interceptor.current = next
       },
@@ -244,6 +246,7 @@ function Form<Schema extends StandardSchemaV1>({
         noValidate
         named={Boolean(label || labelledBy)}
         confirm={confirm}
+        blocked={blockedReason}
         onResetRequest={() => {
           form.reset()
           clearSecrets(secrets)

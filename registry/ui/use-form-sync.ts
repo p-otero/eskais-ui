@@ -37,6 +37,15 @@ function useFormFlag(set: (value: boolean) => void, value: boolean) {
   }, [value])
 }
 
+/** Holds a form-wide reason at `value` while the caller is mounted, and clears it after. */
+function useFormReason(set: (value: string | undefined) => void, value: string | undefined) {
+  const apply = useEffectEvent(set)
+  useEffect(() => {
+    apply(value)
+    return () => apply(undefined)
+  }, [value])
+}
+
 /** Records a rendered field and its text label, so errors for it land on the field rather than the root. */
 function useFieldRegistration(fields: Map<string, string | undefined>, name: string, label: string | undefined) {
   useEffect(() => {
@@ -73,6 +82,7 @@ export {
   useSensitiveField,
   useFocusRequest,
   useFormFlag,
+  useFormReason,
   useReportChange,
   useRestoreFocusAfterPending,
 }

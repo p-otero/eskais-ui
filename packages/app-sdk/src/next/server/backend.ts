@@ -41,9 +41,10 @@ export type BackendProxyOptions = {
 
 export type BackendProxy = Readonly<Record<HttpMethod, (request: Request) => Promise<Response>>>
 
-// Spec: RFC 9110 §7.6.1 connection-specific fields don't cross a proxy; `host` names this server, and fetch already
-// decoded the body, so its length and encoding no longer hold.
-const notForwarded = new Set([
+// Spec: RFC 9110 §7.6.1 connection-specific fields don't cross a proxy, and `host` names this server. A request's
+// body streams through as it came, so its length and encoding still hold (S3 needs the length of a streamed PUT);
+// fetch already decoded a response's body, so those two no longer hold for it.
+const notForwardedRequest = new Set([
   "connection",
   "keep-alive",
   "proxy-connection",
@@ -52,15 +53,19 @@ const notForwarded = new Set([
   "te",
   "trailer",
   "host",
-  "content-length",
-  "content-encoding",
 ])
+const notForwardedResponse = new Set([...notForwardedRequest, "content-length", "content-encoding"])
 
-function copyHeaders(from: Headers) {
+function copyHeaders(from: Headers, dropped: ReadonlySet<string>) {
   const copy = new Headers()
-  for (const [name, value] of from) if (!notForwarded.has(name) && name !== "set-cookie") copy.append(name, value)
+  for (const [name, value] of from) if (!dropped.has(name) && name !== "set-cookie") copy.append(name, value)
   for (const cookie of from.getSetCookie()) copy.append("set-cookie", cookie)
   return copy
+}
+
+type StreamedRequestInit = RequestInit & {
+  /** Spec: fetch needs `duplex: "half"` to send a `ReadableStream` body. */
+  duplex?: "half"
 }
 
 /**
@@ -72,19 +77,21 @@ export function backendProxy(options: BackendProxyOptions): BackendProxy {
   const send = options.fetch ?? ((input, init) => fetch(input, init))
   async function pass(request: Request): Promise<Response> {
     const url = new URL(request.url)
-    const hasBody = request.method !== HttpMethod.get && request.method !== "HEAD"
-    const upstream = await send(joinUrl(options.baseUrl, `${url.pathname}${url.search}`), {
+    const body = request.method !== HttpMethod.get && request.method !== "HEAD" ? request.body : null
+    const init: StreamedRequestInit = {
       method: request.method,
-      headers: copyHeaders(request.headers),
+      headers: copyHeaders(request.headers, notForwardedRequest),
       redirect: "manual",
       cache: "no-store",
       signal: request.signal,
-      ...(hasBody ? { body: await request.arrayBuffer() } : {}),
-    })
+      // Perf: the body streams to the backend as it arrives, never held whole in memory.
+      ...(body === null ? {} : { body, duplex: "half" }),
+    }
+    const upstream = await send(joinUrl(options.baseUrl, `${url.pathname}${url.search}`), init)
     return new Response(upstream.body, {
       status: upstream.status,
       statusText: upstream.statusText,
-      headers: copyHeaders(upstream.headers),
+      headers: copyHeaders(upstream.headers, notForwardedResponse),
     })
   }
   return { GET: pass, POST: pass, PUT: pass, PATCH: pass, DELETE: pass }

@@ -29,6 +29,11 @@ export type Backend = {
   /** The response as it came, for a body that isn't JSON; a failed status still rejects. */
   response(path: string, request?: BackendRequest): Promise<Response>
   url(path: string, query?: BackendQuery): string
+  /** `""` for the page's own origin. */
+  readonly baseUrl?: string
+  readonly credentials?: RequestCredentials
+  /** The client's own headers (CSRF, tenant), read now; uploads send them to the backend. */
+  headers?(): Promise<Readonly<Record<string, string>>>
 }
 
 export type BackendClientOptions = {
@@ -91,6 +96,7 @@ export function createBackendClient(options: BackendClientOptions = {}): Backend
   const send = options.fetch ?? ((input, init) => fetch(input, init))
   const baseUrl = options.baseUrl ?? ""
   const url = (path: string, query?: BackendQuery) => joinUrl(baseUrl, path, query)
+  const credentials = options.credentials ?? "same-origin"
   const fail = (error: ServiceFailure) => (options.errors ? new ServiceFailure(options.errors.classify(error)) : error)
 
   async function response(path: string, given: BackendRequest = {}): Promise<Response> {
@@ -106,7 +112,7 @@ export function createBackendClient(options: BackendClientOptions = {}): Backend
       answer = await send(url(path, given.query), {
         method: given.method ?? (body === undefined ? HttpMethod.get : HttpMethod.post),
         headers,
-        credentials: options.credentials ?? "same-origin",
+        credentials,
         ...(options.cache === undefined ? {} : { cache: options.cache }),
         ...(given.signal === undefined ? {} : { signal: given.signal }),
         ...(body === undefined ? {} : { body: isRawBody(body) ? body : JSON.stringify(body) }),
@@ -137,5 +143,8 @@ export function createBackendClient(options: BackendClientOptions = {}): Backend
     delete: (path, given = {}) => request(path, { ...given, method: HttpMethod.delete }),
     response,
     url,
+    baseUrl,
+    credentials,
+    headers: async () => ({ ...(await options.headers?.()) }),
   }
 }

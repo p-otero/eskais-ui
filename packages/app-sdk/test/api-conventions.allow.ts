@@ -28,7 +28,6 @@ export const allowedViolations: Readonly<Record<string, string>> = {
   "Permissions.for: locale": "locale pass: in(locale)",
   "usePermissionSession(): locale": "locale pass: in(locale)",
   "DialogQueue.attach: lifecycle": "a host token, not a context",
-  "Upload.queue: lifecycle": "lifecycle pass: open(context?)",
 }
 
 /** Refusals that still reject as a forbidden `ServiceFailure`, by source file. */

@@ -26,6 +26,7 @@ import { isBoolean, isFunction, isNumber, isRecord, isString } from "../core/gua
 import { valueAt } from "./memory-query.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
 import { fillPath, hasPlaceholders, pathSegment, type FilledPath } from "./path-template.ts"
+import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encoding.ts"
 
 export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
 export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
@@ -87,6 +88,13 @@ export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   read?: (raw: unknown, response: Response) => Page<T>
   /** Default `PATCH`. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
+  /**
+   * `BodyEncoding.json` by default, which refuses a body holding a file with a validation error on its field rather
+   * than send it as `{}`. `BodyEncoding.multipart` sends creates and updates as `multipart/form-data`.
+   */
+  body?: BodyEncoding
+  /** The JSON part's name with `BodyEncoding.multipart`: `data` by default. */
+  dataPart?: string
   /**
    * Sent back on updates and deletes as `If-Match`, or as `field` in the body (`ifMatchVersion`, `bodyVersion`). A
    * version a resource's `concurrency` passes goes as `If-Match` without it. A 412, or a 409 carrying the record, to
@@ -219,20 +227,35 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     headers["if-match"] !== undefined || (sendsField && isRecord(body) && body[versionField] !== undefined)
   const fail = (error: ServiceError) => new ServiceFailure(options.mapError ? options.mapError(error) : error)
 
+  function encode(body: unknown, record: boolean): string | FormData {
+    if (record && options.body === BodyEncoding.multipart) {
+      const form = multipartOf(body, options.dataPart ?? "data")
+      if (form instanceof FormData) return form
+      throw fail(fileRefusal(form))
+    }
+    const files = filePaths(body, "")
+    if (files.length > 0) throw fail(fileRefusal(files))
+    return JSON.stringify(body)
+  }
+
   async function call(
     method: HttpMethod,
     path: string,
     context: CallContext,
     body?: unknown,
     extra: Record<string, string> = {},
+    record = false,
   ) {
+    const payload = body === undefined ? undefined : encode(body, record)
     // Spec: header names are case-insensitive, so the app's `Authorization` or `Content-Type` replaces the built-in one.
     const headers = new Headers({ accept: "application/json" })
     for (const [name, value] of Object.entries({ ...(await options.headers?.(context)), ...extra }))
       headers.set(name, value)
     const token = await context.session?.token?.()
     if (token !== undefined && !headers.has("authorization")) headers.set("authorization", `Bearer ${token}`)
-    if (body !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json")
+    // Spec: fetch writes a form's own `Content-Type`, with its boundary.
+    if (payload instanceof FormData) headers.delete("content-type")
+    else if (payload !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json")
     if (context.idempotencyKey !== undefined && method !== HttpMethod.get)
       headers.set("idempotency-key", context.idempotencyKey)
     let response: Response
@@ -241,7 +264,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
         method,
         headers,
         signal: context.signal,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(payload === undefined ? {} : { body: payload }),
       })
     } catch (error) {
       throw fail(toServiceError(error))
@@ -372,7 +395,9 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
         }),
     async create(input, context) {
       const root = fromValues(paths.create, input, input)
-      return readRow(await call(HttpMethod.post, url("", undefined, root.path), context, without(input, root.used)))
+      return readRow(
+        await call(HttpMethod.post, url("", undefined, root.path), context, without(input, root.used), {}, true),
+      )
     },
     async update(id, patch, context) {
       const version = context.version
@@ -383,7 +408,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
         else headers["if-match"] = ifMatchValue(version, options.version)
       }
       return readRow(
-        await call(options.updateMethod ?? HttpMethod.patch, itemUrl(id, paths.update), context, body, headers),
+        await call(options.updateMethod ?? HttpMethod.patch, itemUrl(id, paths.update), context, body, headers, true),
       )
     },
     async remove(target, context) {

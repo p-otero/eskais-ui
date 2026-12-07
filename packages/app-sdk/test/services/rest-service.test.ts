@@ -1,7 +1,16 @@
 import { describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
-import { createSession, defineResource, memoryService, restService, searchKey } from "../../src/index.ts"
+import {
+  BodyEncoding,
+  createSession,
+  defineResource,
+  memoryService,
+  restService,
+  searchKey,
+  ServiceErrorKind,
+  ServiceFailure,
+} from "../../src/index.ts"
 import { signal } from "../fixtures.ts"
 
 type Row = { id: number; name: string }
@@ -44,6 +53,51 @@ describe("restService headers", () => {
     await service.update(1, { name: "Uno" }, { signal: signal(), session })
     expect(sent().headers.get("authorization")).toBe("Bearer t")
     expect(sent().headers.get("content-type")).toBe("application/json")
+  })
+})
+
+describe("restService file bodies", () => {
+  type Product = { id: number; name: string; image?: unknown; gallery?: unknown }
+  const image = new File(["png"], "a.png", { type: "image/png" })
+
+  test("a JSON body holding a file fails on its field instead of sending {}", async () => {
+    const { fetch } = recorded()
+    const service = restService<Product, number>("/api/products", { fetch })
+    const failure = await service.create({ name: "Tuerca", image }, { signal: signal() }).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
+    expect(fetch).not.toHaveBeenCalled()
+    expect(failure).toBeInstanceOf(ServiceFailure)
+    expect(failure).toMatchObject({ kind: ServiceErrorKind.validation, fields: [{ path: "image" }] })
+    await expect(service.update(1, { gallery: [image] }, { signal: signal() })).rejects.toMatchObject({
+      fields: [{ path: "gallery" }],
+    })
+  })
+
+  test("BodyEncoding.multipart sends the record as a JSON part and each file as its own part", async () => {
+    const { fetch } = recorded({ id: 1, name: "Tuerca" })
+    const service = restService<Product, number>("/api/products", {
+      fetch,
+      body: BodyEncoding.multipart,
+      dataPart: "product",
+      headers: () => ({ "content-type": "application/json" }),
+    })
+    const photo = new File(["jpg"], "b.jpg", { type: "image/jpeg" })
+    await service.create({ name: "Tuerca", image, gallery: [image, photo] }, { signal: signal() })
+    const init = fetch.mock.calls.at(-1)?.[1]
+    const form = init?.body
+    if (!(form instanceof FormData)) throw new Error("The create didn't send a form.")
+    expect(new Headers(init?.headers).has("content-type")).toBe(false)
+    const data = form.get("product")
+    if (!(data instanceof Blob)) throw new Error("The record isn't a part.")
+    expect(data.type).toBe("application/json")
+    expect(JSON.parse(await data.text())).toEqual({ name: "Tuerca" })
+    expect(form.getAll("image").map((part) => (part instanceof File ? part.name : part))).toEqual(["a.png"])
+    expect(form.getAll("gallery").map((part) => (part instanceof File ? part.name : part))).toEqual(["a.png", "b.jpg"])
+    await expect(
+      service.update(1, { name: "x", gallery: { cover: image } }, { signal: signal() }),
+    ).rejects.toMatchObject({ fields: [{ path: "gallery.cover" }] })
   })
 })
 

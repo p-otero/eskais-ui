@@ -2,7 +2,7 @@
 
 import { FieldKind, JsonType, type DataLabels, type ResolvedField } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
-import type { ReactNode } from "react"
+import { createContext, use, useMemo, useState, type ReactNode } from "react"
 
 import { ColorPicker } from "@/components/ui/color-picker"
 import { DateTimePicker, TimeInput } from "@/components/ui/date-time-picker"
@@ -54,6 +54,37 @@ function filesOf(value: unknown): File[] {
 
 type ControlProps<T> = { field: ResolvedField<T>; state: FormFieldState; readOnly: boolean }
 
+type ResourceFormUploads = {
+  /** Given to each upload field's transport: the id of the record being edited. */
+  target?: unknown
+  /** A field's uploads started or settled, by the field's key. */
+  onBusyChange?: (field: string, busy: boolean) => void
+}
+
+/** What a resource form tells its upload fields, and hears back from them. */
+const ResourceFormUploadsContext = createContext<ResourceFormUploads>({})
+
+/** The context for a form's upload fields, and the props that hold its submit while any of them is sending. */
+function useResourceFormUploads(target: unknown, reason: string) {
+  const [uploading, setUploading] = useState<ReadonlySet<string>>(() => new Set())
+  const uploads = useMemo<ResourceFormUploads>(
+    () => ({
+      target,
+      onBusyChange: (key, busy) =>
+        setUploading((current) => {
+          if (current.has(key) === busy) return current
+          const next = new Set(current)
+          if (busy) next.add(key)
+          else next.delete(key)
+          return next
+        }),
+    }),
+    [target],
+  )
+  const held = uploading.size > 0 ? { submitDisabled: true, submitDisabledReason: reason } : {}
+  return { uploads, held }
+}
+
 function DateTimeControl<T>({ field, state, readOnly }: ControlProps<T>) {
   const { labels } = useDataLayer()
   return (
@@ -97,6 +128,7 @@ function ColorControl<T>({ state, readOnly }: ControlProps<T>) {
 
 function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
   const { labels, locale } = useDataLayer()
+  const uploads = use(ResourceFormUploadsContext)
   const image = field.kind === FieldKind.image
   if (field.upload)
     return (
@@ -108,6 +140,8 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
         disabled={readOnly || state.disabled}
         multiple={field.multiple}
         image={image}
+        target={uploads.target}
+        onBusyChange={(busy) => uploads.onBusyChange?.(field.key, busy)}
       />
     )
   const files = filesOf(state.value)
@@ -173,4 +207,14 @@ function dateLabels(labels: DataLabels) {
   }
 }
 
-export { dateLabels, instantOf, isoDurationOf, kindControl, localOf, timeControl }
+export {
+  dateLabels,
+  instantOf,
+  isoDurationOf,
+  kindControl,
+  localOf,
+  ResourceFormUploadsContext,
+  timeControl,
+  useResourceFormUploads,
+}
+export type { ResourceFormUploads }

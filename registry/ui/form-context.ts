@@ -38,6 +38,8 @@ type FormContextValue = {
   setConfirm: (confirm: boolean) => void
   /** While `true`, submits are held. */
   setBlocked: (blocked: boolean) => void
+  /** Why submits are held, for an agent's refused submit; `undefined` when nothing says. */
+  setBlockedReason: (reason: string | undefined) => void
   setInterceptor: (interceptor: SubmitInterceptor | null) => void
   /** Puts an error in any shape `onSubmit` may throw on its fields and the root error. */
   applyError: (error: unknown) => void

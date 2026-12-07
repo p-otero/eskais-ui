@@ -12635,7 +12635,7 @@
       "type": "registry:ui",
       "title": "Resource Upload",
       "description": "A file field that sends each file as it's chosen, through an App SDK defineUpload: the drop zone and picker, each file's progress with Cancel, Retry and Remove, the stored files, and why a file was left out, in the DataLayer's language. The value is the stored reference, never the bytes. Agents cancel, retry and remove files through a group of their own.",
-      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`). A raw-bytes endpoint that answers with the record (`PUT /api/products/7/image`): `transport: { kind: UploadTransportKind.raw, url: (file, id) => productImagePath(id), read: (body) => product.parse(body) }` with `resource: () => products`, then `<ResourceUpload upload={productImage} target={7} value={row} … />` writes the answer into the products' cache. `labels={{ browse, drop, remove }}` gives the field its own words (\"Remove image\"), `alt={() => product.name}` a stored image's text alternative, and the upload's `issues: { [UploadIssueCode.type]: msg(\"products.imageType\") }` its own refusal sentences.",
+      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`). A raw-bytes endpoint that answers with the record (`PUT /api/products/7/image`): `transport: { kind: UploadTransportKind.raw, url: (file, id) => productImagePath(id), read: (body) => product.parse(body) }` with `resource: () => products`, then `<ResourceUpload upload={productImage} target={7} value={row} … />` writes the answer into the products' cache. `labels={{ browse, drop, remove }}` gives the field its own words (\"Remove image\"), `alt={() => product.name}` a stored image's text alternative, and the upload's `issues: { [UploadIssueCode.type]: msg(\"products.imageType\") }` its own refusal sentences. `onBusyChange` says when files are waiting or being sent: `ResourceForm` holds Save until they finish, and gives each field the record's `id` as its `target`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12658,6 +12658,10 @@
         },
         {
           "path": "registry/ui/resource-upload.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-upload-busy.ts",
           "type": "registry:ui"
         }
       ]

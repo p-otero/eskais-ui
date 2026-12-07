@@ -197,11 +197,15 @@ export const invoicePdf = defineUpload<string>({
 | Transport (`UploadTransportKind`) | How                                                                                                        |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `signedUrl`                       | `sign(file)` returns `{ url, method, headers, ref }`, then the file goes there with progress (S3, GCS, R2) |
-| `multipart`                       | a `multipart/form-data` POST to `url`, with the session's token and an idempotency key                     |
+| `multipart`                       | a `multipart/form-data` POST to `url`, under `field`; `read` reads the answer                              |
 | `raw`                             | the raw file as the body with its type, to `url(file, target)`; `read` reads the answer                    |
-| `custom`                          | `send(file, { signal, onProgress })` for Firebase Storage or any SDK                                       |
+| `custom`                          | `send(file, { signal, session, idempotencyKey, onProgress, target, backend })` for Firebase or any SDK     |
 
 Each file sends with its own progress, cancel and retry (2 retries with backoff, one idempotency key). Type, size and count are refused with the catalog's `upload.issues.*` words.
+
+The session goes only to the app's own origin. `multipart` and `raw` add the session's bearer token, the idempotency key and the backend client's headers for a relative URL or one on the page's or the backend's origin (`UploadAuth.session`); any other origin (Cloudinary, UploadThing) gets only the transport's own `headers` (`UploadAuth.none`). Set `auth` on the transport only to change that: `UploadAuth.session` for your own API on another origin, `UploadAuth.none` for a third party behind your domain. `signedUrl` never sends the session.
+
+Give the upload the app's backend client (`backend: createBackendClient({ baseUrl, headers, credentials })`) when the API isn't on the page's origin or needs a CSRF header: a relative URL goes to its `baseUrl`, with its headers and, with `credentials: "include"`, its cookies. A `custom` transport that sends with progress calls `uploadRequest({ method, url, body, headers, accept }, context)`, which applies the same rules and resolves with `{ status, headers, body }` (an S3 part's `ETag`; `accept: [308]` for a GCS resumable chunk).
 
 Put it on a resource's field and `ResourceForm` draws the drop zone:
 
@@ -244,7 +248,11 @@ export function InvoiceUpload() {
 }
 ```
 
-`useUpload(upload, { existing, onDone })` gives a component the queue (`add`, `cancel`, `retry`, `remove`, `items`) for a UI of your own. Hold the idle timeout while files send with `useIdleHold("upload", busy)` (see `references/session-and-app-state.md`).
+In an edit form, `ResourceForm` gives each upload the record's id as its `target`. While files are still sending, it holds Save with the reason beside it, and an agent's `submit` fails with that reason.
+
+A file field without `upload` holds the `File` itself, and `restService` refuses to put it in a JSON body (a validation error on the field). For a backend that takes the record and its files in one request (Spring's `@RequestPart` DTO plus a `MultipartFile`), give the service `body: BodyEncoding.multipart`: the record goes as a JSON part (`data`, or `dataPart`) and each file under its field's key.
+
+`useUpload(upload, { existing, onDone })` gives a component the queue (`add`, `cancel`, `retry`, `remove`, `items`) for a UI of your own; without React, `upload.open(options)` is the queue and `close()` ends it. Hold the idle timeout while files send with `useIdleHold("upload", busy)` (see `references/session-and-app-state.md`).
 
 ### An image `PUT` that answers with the record
 

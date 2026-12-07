@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@/components/ui/file-input"
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "@/components/ui/progress"
 import { resourceUpload, type ResourceUploadHandle } from "@/components/ui/resource-upload-primitive"
+import { useUploadBusy } from "@/components/ui/use-upload-busy"
 import { cn } from "@/lib/utils"
 
 const { Root: UploadRoot } = createParts(resourceUpload, { root: "div" })
@@ -34,6 +35,8 @@ type ResourceUploadProps<Ref> = {
   labels?: Partial<ResourceUploadLabels>
   /** A stored file's text alternative, like the record's name; the file's name by default. */
   alt?: (file: UploadedFile) => string
+  /** `true` while a file waits or is being sent: a form holds its submit until then. */
+  onBusyChange?: (busy: boolean) => void
   className?: string
 }
 
@@ -69,6 +72,7 @@ function ResourceUpload<Ref>({
   target,
   labels: ownLabels,
   alt,
+  onBusyChange,
   className,
 }: ResourceUploadProps<Ref>) {
   const multiple = multipleProp ?? upload.multiple
@@ -93,6 +97,7 @@ function ResourceUpload<Ref>({
       state.remove(item.id)
     },
   })
+  useUploadBusy(state.busy, onBusyChange)
   const pending = state.items
   const files = stored.map((ref, index) => ({ id: `stored-${String(index)}`, ref, file: upload.describe(ref) }))
 
