@@ -12398,7 +12398,7 @@
       "type": "registry:ui",
       "title": "Resource Actions",
       "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or an ActionFormDialog for its input (the server's field errors on its fields), off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
-      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
+      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. `ResourceActionMenuItem reason run` (in `resource-action-menu-item.tsx`) is an action's menu item: off with its reason, which an agent's press on it fails with, and `run` keeps the menu open until the run settles, so an agent's press fails with why it didn't run. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12412,6 +12412,7 @@
         "@eskais/resource-action-form",
         "@eskais/button",
         "@eskais/confirm-dialog",
+        "@eskais/dropdown-menu",
         "@eskais/toast",
         "@eskais/narrow",
         "@eskais/eskais-app-sdk-skill"
@@ -12419,6 +12420,10 @@
       "files": [
         {
           "path": "registry/ui/resource-actions.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-menu-item.tsx",
           "type": "registry:ui"
         },
         {

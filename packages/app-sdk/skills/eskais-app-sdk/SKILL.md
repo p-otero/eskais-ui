@@ -80,11 +80,11 @@ Each command is safe at any point, including in an app that already has screens 
 | Step                                            | Command (npm; `pnpm dlx`, `bunx --bun`, `yarn dlx` the same) | Files it adds |
 | ----------------------------------------------- | ------------------------------------------------------------ | ------------- |
 | Sign-in against a backend that owns the session | `npx shadcn@latest add @eskais/nav-sign-in`                  | 34            |
-| The app shell (sidebar, ⌘K, dialogs)            | `npx shadcn@latest add @eskais/nav-shell`                    | 168           |
-| The first list with its forms and record page   | `npx shadcn@latest add @eskais/resource-page`                | 212           |
-| A form on its own                               | `npx shadcn@latest add @eskais/resource-form`                | 136           |
+| The app shell (sidebar, ⌘K, dialogs)            | `npx shadcn@latest add @eskais/nav-shell`                    | 179           |
+| The first list with its forms and record page   | `npx shadcn@latest add @eskais/resource-page`                | 219           |
+| A form on its own                               | `npx shadcn@latest add @eskais/resource-form`                | 144           |
 
-Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library. The three first together add 241 files, since they share most of them.
+Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library. The three first together add 246 files, since they share most of them.
 
 **That size is expected; keep the files.** Every count includes the 10 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
 

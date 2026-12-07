@@ -412,4 +412,6 @@ An action an agent calls that can't run throws an `AppActionRefusedError` with t
 - runs an action through the group named by its id: `run({ target: { id } | { ids } | "selection", input })`;
 - asks a person first when the action carries `data-agent-confirm`.
 
+The row menu, the status menu and the ⌘K palette run actions too. In the menus a refused one is off with its reason, which an agent's press on it fails with, and an agent's press on one that runs waits for the run and fails with why it didn't; in the palette an agent's `run` of a refused one fails with the reason. In the core, `nav.navigate`, `view.setFilter`, `setPage` and `setScope` return the refusal (an `Allowed`) and change nothing.
+
 Keep reasons in the catalog and they reach people and agents alike.

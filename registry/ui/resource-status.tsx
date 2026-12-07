@@ -6,7 +6,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import { ChevronDownIcon } from "lucide-react"
 import { useState, type ComponentProps } from "react"
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { ResourceActionMenuItem } from "@/components/ui/resource-action-menu-item"
 import { ResourceActionButton, runActionNow, runsAtOnce } from "@/components/ui/resource-actions"
 import { toneOf } from "@/components/ui/resource-kit"
 import { StatusPill } from "@/components/ui/status-pill"
@@ -49,13 +50,9 @@ function StatusMenu<T>({ steps, row }: StepsProps<T>) {
   const client = useQueryClient()
   const [running, setRunning] = useState<WorkflowStep<T> | null>(null)
   const target = { kind: ActionTargetKind.row, row } as const
-  const select = (value: string) => {
-    const step = steps.find((entry) => entry.id === value)
-    if (!step) return
-    if (runsAtOnce(step.action))
-      void runActionNow(client, step.action, target, { labels, session, i18n, errors }).catch(() => undefined)
-    else setRunning(step)
-  }
+  const select = (value: string) => setRunning(steps.find((entry) => entry.id === value) ?? null)
+  const runNow = (step: WorkflowStep<T>) => () =>
+    runActionNow(client, step.action, target, { labels, session, i18n, errors })
   return (
     <>
       <DropdownMenu onAction={(value) => select(String(value))}>
@@ -65,14 +62,14 @@ function StatusMenu<T>({ steps, row }: StepsProps<T>) {
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           {steps.map((step) => (
-            <DropdownMenuItem
+            <ResourceActionMenuItem
               key={step.id}
-              value={step.id}
-              disabled={step.reason !== undefined}
+              {...(runsAtOnce(step.action) ? { run: runNow(step) } : { value: step.id })}
+              reason={step.reason}
               destructive={step.destructive}
             >
               {step.label}
-            </DropdownMenuItem>
+            </ResourceActionMenuItem>
           ))}
         </DropdownMenuContent>
       </DropdownMenu>

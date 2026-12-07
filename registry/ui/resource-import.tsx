@@ -377,6 +377,7 @@ function ResourceImport<T, Id, F>({
                 ) : null}
                 <Button
                   disabled={preview.valid.length === 0}
+                  data-agent-confirm={labels.importRows(preview.valid.length, locale)}
                   onClick={() => void run().catch((error: unknown) => failed(error, ImportStage.preview))}
                 >
                   {labels.importRows(preview.valid.length, locale)}

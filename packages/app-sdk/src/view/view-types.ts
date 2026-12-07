@@ -75,18 +75,22 @@ export type View<T, F, Id = unknown> = {
   subscribe(listener: () => void): () => void
   /** A new filter, search, sort, size or scope goes back to page 1 and clears a query selection. */
   setState(patch: Partial<ViewState<F>>): void
-  setFilter(key: string, value: unknown): void
+  /** Sets one filter when `checkFilter` allows its key; otherwise keeps the state and returns the refusal. */
+  setFilter(key: string, value: unknown): Allowed
   clearFilters(): void
   setSearch(text: string): void
   setSort(sort: readonly SortSpec[]): void
-  setPage(page: number): void
+  /** Goes to the page when `checkPage` allows it; otherwise keeps the state and returns the refusal. */
+  setPage(page: number): Allowed
   setSize(size: number): void
-  setScope(id: string | undefined): void
+  /** Switches to a scope when `checkScope` allows it (`undefined` leaves every scope); otherwise returns the refusal. */
+  setScope(id: string | undefined): Allowed
   setColumns(columns: readonly string[] | undefined): void
   filter(): Partial<F>
   query(): Query<Partial<F>>
   checkFilter(key: string): Allowed
   checkPage(page: number, pageCount?: number): Allowed
+  checkScope(id: string | undefined): Allowed
   readonly selection: {
     get(): Selection
     select(ids: readonly string[]): void

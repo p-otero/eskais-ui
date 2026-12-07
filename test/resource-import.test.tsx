@@ -13,6 +13,8 @@ import { parseActionRefusal } from "@/lib/action-refusal"
 import { backoffice, CustomerStatus } from "./fixtures/backoffice"
 
 const agent = createAgent()
+let approve = false
+const confirming = createAgent({ allow: (step) => !step.confirm || approve })
 
 afterEach(cleanup)
 
@@ -67,6 +69,34 @@ describe("ResourceImport", () => {
     expect(office.customerService.rows().map((row) => row.name)).toEqual(
       expect.arrayContaining(["Atlas S.L.", "Cielo"]),
     )
+  })
+
+  test("an agent's import of the previewed rows needs a person: refused, then approved", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
+    const office = backoffice({ count: 2 })
+    const importer = defineImport(office.customers, { match: { "E-mail": "email", País: "countryId" } })
+    render(
+      <Layer session={office.session}>
+        <ResourcePage resource={office.customers} importer={importer} />
+      </Layer>,
+    )
+    await user.click(await screen.findByRole("button", { name: "Importar archivo" }))
+    const dialog = await screen.findByRole("dialog", { name: "Importar clientes" })
+    const input = dialog.querySelector<HTMLInputElement>('input[type="file"]')!
+    await user.upload(input, new File([csv], "clientes.csv", { type: "text/csv" }))
+    await user.click(await within(dialog).findByRole("button", { name: "Siguiente" }))
+    const commit = await within(dialog).findByRole("button", { name: "Importar 2 filas" })
+    expect(commit.dataset.agentConfirm).toBe("Importar 2 filas")
+    const before = office.customerService.rows().length
+    approve = false
+    const press = { steps: [{ ref: "Importar 2 filas", action: "press" }] }
+    expect((await confirming.act(press)).ok).toBe(false)
+    expect(office.customerService.rows()).toHaveLength(before)
+    approve = true
+    const approved = await confirming.act(press)
+    expect(approved.ok, approved.error?.message).toBe(true)
+    expect(await within(dialog).findByText("2 creadas, 0 actualizadas, 0 con error.")).toBeTruthy()
+    expect(office.customerService.rows()).toHaveLength(before + 2)
   })
 
   test("the preview shows an enum's values with the field's valueLabels", async () => {

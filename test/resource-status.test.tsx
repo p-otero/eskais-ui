@@ -209,6 +209,48 @@ describe("ResourceStatus", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy()
   })
 
+  test("as a menu, a refused transition says why, and an agent's press on it fails with the reason", async () => {
+    const { workflow, service } = office([{ id: 1, number: "PC-1", status: OrderStatus.submitted }])
+    render(
+      <Layer>
+        <ResourceStatus workflow={workflow} row={service.rows()[0]!} transitions={StatusTransitions.menu} />
+      </Layer>,
+    )
+    await settle()
+    const pressed = await agent.act({ steps: [{ ref: "Cambiar estado", action: "press", args: ["Recibir"] }] })
+    expect(pressed.ok).toBe(false)
+    expect(pressed.error?.message).toContain("Solo un responsable recibe pedidos.")
+    expect(service.rows()[0]!.status).toBe(OrderStatus.submitted)
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar estado" }))
+    const receive = within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Recibir" })
+    expect(receive.getAttribute("aria-disabled")).toBe("true")
+    expect(receive.getAttribute("aria-describedby")).toBeTruthy()
+    expect(document.getElementById(receive.getAttribute("aria-describedby")!)?.textContent).toBe(
+      "Solo un responsable recibe pedidos.",
+    )
+  })
+
+  test("as a menu, an agent's press waits for a transition's run and fails with why it didn't run", async () => {
+    const { workflow, service } = office([{ id: 1, number: "PC-1", status: OrderStatus.draft }])
+    const update = service.update.bind(service)
+    let down = true
+    service.update = (...args) => (down ? Promise.reject(new Error("El servidor no responde")) : update(...args))
+    render(
+      <Layer>
+        <ResourceStatus workflow={workflow} row={service.rows()[0]!} transitions={StatusTransitions.menu} />
+      </Layer>,
+    )
+    await settle()
+    const failed = await agent.act({ steps: [{ ref: "Cambiar estado", action: "press", args: ["Enviar"] }] })
+    expect(failed.ok).toBe(false)
+    expect(failed.error?.message).toContain("El servidor no responde")
+    expect(service.rows()[0]!.status).toBe(OrderStatus.draft)
+    down = false
+    const sent = await agent.act({ steps: [{ ref: "Cambiar estado", action: "press", args: ["Enviar"] }] })
+    expect(sent.ok, sent.error?.message).toBe(true)
+    expect(service.rows()[0]!.status).toBe(OrderStatus.submitted)
+  })
+
   test("a final state shows the pill alone, and ValueBadge shows any value", async () => {
     const { workflow, service } = office([{ id: 1, number: "PC-1", status: OrderStatus.received }])
     render(
@@ -225,6 +267,34 @@ describe("ResourceStatus", () => {
 })
 
 describe("a workflow's actions for agents", () => {
+  test("a row's menu: a refused action says why, and a run that fails fails the agent's press", async () => {
+    const { orders, workflow, service } = office([
+      { id: 1, number: "PC-1", status: OrderStatus.submitted },
+      { id: 2, number: "PC-2", status: OrderStatus.draft },
+    ])
+    const update = service.update.bind(service)
+    let down = true
+    service.update = (...args) => (down ? Promise.reject(new Error("El servidor no responde")) : update(...args))
+    render(
+      <Layer>
+        <ResourceTable resource={orders} actions={workflow.all()} />
+      </Layer>,
+    )
+    const table = await screen.findByRole("table", { name: "Pedidos" })
+    await waitFor(() => expect(within(table).getByText("Borrador")).toBeTruthy())
+    const refused = await agent.act({ steps: [{ ref: "Acciones de PC-1", action: "press", args: ["Recibir"] }] })
+    expect(refused.ok).toBe(false)
+    expect(refused.error?.message).toContain("Solo un responsable recibe pedidos.")
+    const failed = await agent.act({ steps: [{ ref: "Acciones de PC-2", action: "press", args: ["Enviar"] }] })
+    expect(failed.ok).toBe(false)
+    expect(failed.error?.message).toContain("El servidor no responde")
+    expect(service.rows()[1]!.status).toBe(OrderStatus.draft)
+    down = false
+    const sent = await agent.act({ steps: [{ ref: "Acciones de PC-2", action: "press", args: ["Enviar"] }] })
+    expect(sent.ok, sent.error?.message).toBe(true)
+    await waitFor(() => expect(service.rows()[1]!.status).toBe(OrderStatus.submitted))
+  })
+
   test("a table's column takes the values, and agents move a row or are told why not", async () => {
     const { orders, workflow, service } = office([
       { id: 1, number: "PC-1", status: OrderStatus.submitted },

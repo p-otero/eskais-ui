@@ -177,6 +177,21 @@ describe("defineView", () => {
     expect(view.checkPage(2, 4)).toBe(true)
   })
 
+  test("setFilter, setPage and setScope run their own check and return the refusal, keeping the state", () => {
+    const view = defineView(backoffice().customers, {
+      scopes: [{ id: "active", label: "Activos", filter: { status: CustomerStatus.active } }],
+    })
+    expect(view.setPage(2)).toBe(true)
+    expect(view.setPage(0)).toEqual({ allowed: false, reason: "pages start at 1" })
+    expect(view.setFilter("x", 1)).toEqual({ allowed: false, reason: 'no filter named "x"' })
+    expect(view.setScope("gone")).toEqual({ allowed: false, reason: 'no scope named "gone"' })
+    expect(view.checkScope(undefined)).toBe(true)
+    expect(view.getState()).toMatchObject({ page: 2, filter: {}, scope: "active" })
+    expect(view.setFilter("status", CustomerStatus.blocked)).toBe(true)
+    expect(view.setScope(undefined)).toBe(true)
+    expect(view.getState()).toMatchObject({ page: 1, filter: { status: CustomerStatus.blocked }, scope: undefined })
+  })
+
   test("remembers the visible columns in its preferences", async () => {
     const preferences = memoryPreferences({ "columns:customers": ["email"] })
     const view = defineView(backoffice().customers, { preferences, url: false })

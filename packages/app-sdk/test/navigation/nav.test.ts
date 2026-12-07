@@ -72,7 +72,10 @@ describe("defineNav", () => {
     expect(nav.checkNavigate("x")).toEqual({ allowed: false, reason: 'no page named "x"' })
     expect(nav.checkNavigate("settings")).toEqual({ allowed: false, reason: "Solo administración." })
     expect(nav.checkNavigate("countries")).toBe(true)
-    nav.navigate("countries")
+    expect(nav.navigate("countries")).toBe(true)
+    expect(router.location().pathname).toBe("/countries")
+    expect(nav.navigate("settings")).toEqual({ allowed: false, reason: "Solo administración." })
+    expect(nav.navigate("x")).toEqual({ allowed: false, reason: 'no page named "x"' })
     expect(router.location().pathname).toBe("/countries")
   })
 

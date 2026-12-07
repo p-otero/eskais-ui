@@ -33,6 +33,14 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK: `restService` and its path templates refuse `.` and `..` as an id or a `{name}` value with a validation error, before any request: `GET /api/orders/..` reached `/api/`.
 - App SDK: `restService` with a `{name}` in its base can batch read and restore by ids, through the new `paths.getMany` and `paths.restore`; both always failed asking for the missing value.
 - App SDK: `resourceHandler` sends a record's version as its `ETag`, so `ifMatchVersion()` works against it as the docs say, and makes a versioned service's write conditional on the version it checked, so a write between the check and the update fails instead of being lost.
+- `resource-row-actions`, `resource-status`: an agent's press on a menu item that runs an action at once reported success when the run was refused or failed. The item (`ResourceActionMenuItem`, in `resource-action-menu-item.tsx` of the `resource-actions` item) keeps the menu open while it runs, and the agent's step waits for it and fails with why it didn't run; a person still gets the toast.
+- `resource-row-actions`, `resource-status`: a refused action or workflow transition in a menu is off and says why under its label (its accessible description), and an agent's press on it fails with that reason; the status menu dropped the reason.
+- `nav-command`, `nav-shell`: an agent's `run` of a palette action or page the session can't run reported success; it fails with why (`customers.reindex isn't available: …`), and a person's press still gets the toast. `Shell`'s `onCommand` gets the press as its second argument (`{ event }`).
+- `resource-import`: Import N rows carries `data-agent-confirm`, so an agent needs a person to import.
+- `resource-primitive`: a refused resource agent action returns what `unavailable` gives instead of running on after it.
+- App SDK: `Nav.navigate` returns `Allowed`, the refusal when `checkNavigate` doesn't allow the page, instead of nothing; `View.setFilter`, `setPage` and `setScope` run `checkFilter`, `checkPage` and the new `checkScope` and return the refusal, keeping the state, instead of writing anything.
+- App SDK docs: rule 6 says which definitions agents reach through the blocks and which have no agent actions; "Routers and navigation" is section 6 again, so its links resolve, with the navigation reference and the polling reference placed; §1.2 lists `/next/server`'s `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload`.
+- `eskais-app-sdk-skill`, `eskais-ui-skill`: the install counts are the current ones (`nav-shell` 179, `resource-page` 219, `resource-form` 144, the three together 246).
 
 ### Changed
 

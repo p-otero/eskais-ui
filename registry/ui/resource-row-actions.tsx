@@ -16,6 +16,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { ResourceActionMenuItem } from "@/components/ui/resource-action-menu-item"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
 import { reasonOf } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
@@ -67,13 +68,9 @@ function ResourceRowActions<T, Id, F>({
     if (value === openValue) onOpen?.(row)
     else if (value === editValue) onEdit?.(row)
     else if (value === removeValue) setRemoving(true)
-    else {
-      const action = rowActions.find((entry) => entry.id === value)
-      if (action && runsAtOnce(action))
-        void runActionNow(client, action, target, { labels, session, i18n, errors }).catch(() => undefined)
-      else setRunning(action ?? null)
-    }
+    else setRunning(rowActions.find((entry) => entry.id === value) ?? null)
   }
+  const runNow = (action: AnyAction) => () => runActionNow(client, action, target, { labels, session, i18n, errors })
   const confirmRemove = (
     <ConfirmDialog
       tone="destructive"
@@ -125,15 +122,15 @@ function ResourceRowActions<T, Id, F>({
             <DropdownMenuItem value={editValue}>{labels.edit}</DropdownMenuItem>
           ) : null}
           {rowActions.map((action) => (
-            <DropdownMenuItem
+            <ResourceActionMenuItem
               key={action.id}
-              value={action.id}
+              {...(runsAtOnce(action) ? { run: runNow(action) } : { value: action.id })}
               shortcut={singleStep(action.options.shortcut)}
-              disabled={reasonOf(action.check(target, session, labels.notAllowed)) !== undefined}
+              reason={reasonOf(action.check(target, session, labels.notAllowed))}
             >
               {action.label}
               {singleStep(action.options.shortcut) === undefined ? null : <DropdownMenuShortcut />}
-            </DropdownMenuItem>
+            </ResourceActionMenuItem>
           ))}
           {canRemove === undefined ? (
             <>

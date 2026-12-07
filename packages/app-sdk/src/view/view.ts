@@ -5,12 +5,19 @@ import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, same } from "./view-url.ts"
 import { viewParams } from "./view-params.ts"
-import { refuse } from "../core/refusal.ts"
+import { refuse, type Allowed } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
 import { joinPath } from "../navigation/router.ts"
 import type { View, ViewOptions, ViewSnapshot, ViewState } from "./view-types.ts"
 
 export type * from "./view-types.ts"
+
+function checkPage(page: number, pageCount?: number): Allowed {
+  if (!Number.isInteger(page) || page < 1) return refuse("pages start at 1")
+  if (pageCount !== undefined && page > pageCount)
+    return refuse(pageCount === 1 ? "there is 1 page" : `there are ${String(pageCount)} pages`)
+  return true
+}
 
 export function defineView<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -70,6 +77,14 @@ export function defineView<T, Id, F>(
   }
 
   const filterKeys = () => new Set(resource.filters().map((definition) => definition.key))
+
+  function checkFilter(key: string): Allowed {
+    return filterKeys().has(key) ? true : refuse(`no filter named "${key}"`)
+  }
+
+  function checkScope(id: string | undefined): Allowed {
+    return id === undefined || scopes.some((scope) => scope.id === id) ? true : refuse(`no scope named "${id}"`)
+  }
 
   function scopeFilter(): Partial<F> {
     return scopes.find((scope) => scope.id === snapshot.state.scope)?.filter ?? {}
@@ -263,16 +278,26 @@ export function defineView<T, Id, F>(
     },
     setState,
     setFilter(key, value) {
-      setState({ filter: { ...snapshot.state.filter, [key]: value } })
+      const allowed = checkFilter(key)
+      if (allowed === true) setState({ filter: { ...snapshot.state.filter, [key]: value } })
+      return allowed
     },
     clearFilters() {
       setState({ filter: {} })
     },
     setSearch: (search) => setState({ search }),
     setSort: (sort) => setState({ sort }),
-    setPage: (page) => setState({ page }),
+    setPage(page) {
+      const allowed = checkPage(page)
+      if (allowed === true) setState({ page })
+      return allowed
+    },
     setSize: (size) => setState({ size }),
-    setScope: (scope) => setState({ scope }),
+    setScope(scope) {
+      const allowed = checkScope(scope)
+      if (allowed === true) setState({ scope })
+      return allowed
+    },
     setColumns(columns) {
       setState({ columns })
       void preferences?.set(`columns:${resource.key}`, columns ?? null)
@@ -282,15 +307,9 @@ export function defineView<T, Id, F>(
       const { search, sort, size, page } = snapshot.state
       return { filter: filter(), search: search === "" ? undefined : search, sort, size, position: { page } }
     },
-    checkFilter(key) {
-      return filterKeys().has(key) ? true : refuse(`no filter named "${key}"`)
-    },
-    checkPage(page, pageCount) {
-      if (!Number.isInteger(page) || page < 1) return refuse("pages start at 1")
-      if (pageCount !== undefined && page > pageCount)
-        return refuse(pageCount === 1 ? "there is 1 page" : `there are ${String(pageCount)} pages`)
-      return true
-    },
+    checkFilter,
+    checkPage,
+    checkScope,
     selection,
     views,
     attach(router) {

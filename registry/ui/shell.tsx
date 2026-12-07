@@ -123,8 +123,11 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
   actions?: ReactNode
   /** More `CommandGroup`s in the palette, after Go to. */
   commandGroups?: ReactNode
-  /** Runs the commands of `commandGroups` by value; the palette closes once a returned Promise settles. */
-  onCommand?: (value: string) => unknown
+  /**
+   * Runs the commands of `commandGroups` by value, with the press behind it (`details.event`; none for an agent's
+   * `run`), so a refusal can throw for an agent. The palette closes once a returned Promise settles.
+   */
+  onCommand?: (value: string, details: { event?: Event | undefined }) => unknown
   /**
    * Above the sidebar's routes, under the brand, like a caption or a search. Hidden while the sidebar is a rail; in
    * the narrow drawer it sits under the drawer's title.

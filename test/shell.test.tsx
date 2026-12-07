@@ -281,7 +281,7 @@ test("commandGroups add commands that onCommand runs before the palette closes",
   await settle()
   await user.click(screen.getByRole("option", { name: "New task" }))
   await settle(50)
-  expect(onCommand).toHaveBeenCalledWith("new-task")
+  expect(onCommand).toHaveBeenCalledWith("new-task", expect.objectContaining({ event: expect.anything() }))
   expect(screen.queryByRole("dialog")).toBeNull()
 })
 
@@ -702,6 +702,6 @@ test("commandGroups still run through onCommand next to the link commands", asyn
   await settle()
   await user.keyboard("New task{Enter}")
   await settle(50)
-  expect(onCommand).toHaveBeenCalledWith("new-task")
+  expect(onCommand).toHaveBeenCalledWith("new-task", expect.objectContaining({ event: expect.anything() }))
   expect(onNavigate).not.toHaveBeenCalled()
 })

@@ -84,7 +84,8 @@ export type Nav<Route = unknown> = {
   /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
   checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
   checkNavigate(id: string): Allowed
-  navigate(id: string, options?: { replace?: boolean }): void
+  /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
+  navigate(id: string, options?: { replace?: boolean }): Allowed
   current(pathname?: string): NavItem | undefined
   trail(pathname?: string): readonly TrailEntry[]
   documentTitle(pathname?: string, locale?: Locale): string | undefined
@@ -352,9 +353,10 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     },
     checkNavigate,
     navigate(id, navigateOptions) {
+      const allowed = checkNavigate(id)
       const item = find(id)
-      if (!item || checkNavigate(id) !== true) return
-      router.navigate(item.to, navigateOptions)
+      if (allowed === true && item) router.navigate(item.to, navigateOptions)
+      return allowed
     },
     current,
     trail,

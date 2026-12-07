@@ -40,21 +40,21 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 3. **Every level is an exit.** A screen can use `ResourcePage`, single blocks (`ResourceTable`, `ResourceForm`), only the hooks (`useResourceList`), or the `ResourceService` contract directly. Nothing forces the level above.
 4. **No fixed backend.** The contract is generic; REST and Spring Data are adapters ([Services](#3-services)).
 5. **No fixed schema library.** Validation goes through [Standard Schema](https://standardschema.dev) (Zod, Valibot, ArkType, Effect Schema). Reading a schema's fields (`introspect`) uses Zod 4 by default.
-6. **Agent-ready.** Every `define…` exposes its actions to UI SDK's agent bridge. An action that can't run throws why (`AppActionRefusedError`), never returns `false` silently.
+6. **Agent-ready through the blocks.** The core has no agent bridge. A `define…` refuses with why, never with a silent `false`: its checks return `Allowed`, an act returns the refusal and stays put (`Nav.navigate`, `pin`, `View.setFilter`, `setPage`, `setScope`, `Settings.set`), and a run throws it (`Action.execute`: `AppActionRefusedError`). The registry blocks give agents actions through UI SDK primitives, and one that can't run throws why: resources and their views (`resource`, `resource-view`), actions and workflow transitions (`resource-action`, and their menu items), action forms, drafts, flows, imports, uploads, lines, edit conflicts, the navigation, jobs and settings. `defineValues`, `defineCapability`, `defineConsent`, `definePermissions`, `defineErrors`, `defineUrlState`, `defineQueryCodec`, `defineLive` and `defineShortcuts` have no agent actions of their own: agents reach them through the UI SDK parts that show them.
 7. **No loose semantic literals.** Every set of meaningful values is an `as const` object with a type of the same name (`ErrorReason`, `FieldKind`). Code, samples included, compares with `ErrorReason.conflict`, never `"conflict"`; union members are typed `typeof X.member`. `packages/app-sdk` lints this with `p-otero/no-loose-semantic-literals`.
 8. **Every visible string comes from a locale catalog** (`locales/en.json`, `locales/es.json`, or your own through `defineLocale`): see [Languages and formatting](#7-languages-and-formatting).
 9. **Headless package.** The npm package draws no UI: its only components are providers and `RichText`. Screens, tables, forms and dialogs ship as registry blocks.
 
 ### 1.2 Entries
 
-| Entry                            | What it holds                                                                                                                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@eskais/app-sdk`                | The core, in TypeScript with no runtime dependency: every `define…`, the contracts and constants, services, errors, sessions, routers, languages, formats and preference stores |
-| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query (a peer dependency)                                                                                                                |
-| `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                      |
-| `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`                                                              |
-| `@eskais/app-sdk/locales/*.json` | The English and Spanish catalogs                                                                                                                                                |
-| Registry blocks                  | `resource-*` and `nav-*` items, copied into the project with `shadcn add`: see [Registry blocks](#17-registry-blocks)                                                           |
+| Entry                            | What it holds                                                                                                                                                                                                    |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@eskais/app-sdk`                | The core, in TypeScript with no runtime dependency: every `define…`, the contracts and constants, services, errors, sessions, routers, languages, formats and preference stores                                  |
+| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query (a peer dependency)                                                                                                                                                 |
+| `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                                                       |
+| `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`, and again `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload` for server code |
+| `@eskais/app-sdk/locales/*.json` | The English and Spanish catalogs                                                                                                                                                                                 |
+| Registry blocks                  | `resource-*` and `nav-*` items, copied into the project with `shadcn add`: see [Registry blocks](#17-registry-blocks)                                                                                            |
 
 The package also has a bin, `app-sdk routes`, which writes one-line TanStack Router file routes for each resource (`resourceRoute.list`, `create`, `detail`, `edit`) and keeps existing files unless given `--force`.
 
@@ -2926,6 +2926,403 @@ declare function useUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,
   options?: UseUrlStateOptions<NoInfer<Values>>,
 ): readonly [Values, SetUrlState<Values>]
+```
+
+<!-- /reference -->
+
+## 6. Routers and navigation
+
+### 6.1 Routers
+
+A `RouterAdapter` is what views, the navigation, drafts and URL state follow: `location()`, `navigate(to, { replace })`, `href(to)` and `subscribe`. The `DataLayer` takes one as `router`, and every definition that needs one reads it there.
+
+| Router                    | For                                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| `historyRouter({ base })` | the browser's history, with real paths                                                       |
+| `hashRouter()`            | `#/customers` paths, for a static host                                                       |
+| `memoryRouter(initial)`   | tests, server renders and embedded screens; `MemoryRouter` also lists the entries it visited |
+| `tanstackRouter(router)`  | an app on TanStack Router (code or file routes)                                              |
+| `useNextRouter({ base })` | the Next.js App Router, from `@eskais/app-sdk/next` ([Next.js](#16-nextjs))                  |
+
+### 6.2 `defineNav`
+
+The navigation manifest: groups of items (`navItem(resource)` for a resource, or `{ id, label, to, can }`), with their badges (`count(...)`), shortcuts and the session that may see them. `NavShell`, `NavCommand` and `NavBreadcrumb` draw it ([Navigation blocks](#172-navigation-blocks)).
+
+```ts
+import { defineNav, navItem } from "@eskais/app-sdk"
+
+export const nav = defineNav({
+  items: [
+    { group: "operations", label: "Operations", items: [navItem(customers, { shortcut: "g c" })] },
+    {
+      group: "system",
+      label: "System",
+      items: [{ id: "settings", label: "Settings", to: "/settings", can: "settings.read" }],
+    },
+  ],
+})
+```
+
+- `visibleGroups()` and `visibleItems()` keep what the session may see; `check(item)`, `checkPath(pathname)` and `checkNavigate(id)` say why one is refused.
+- `navigate(id)` goes to the page when `checkNavigate` allows it and returns `true`; otherwise it stays and returns the refusal. `pin` and `unpin` return `Allowed` the same way.
+- `current()`, `trail()` and `documentTitle()` follow the router's path; favourites, recents and folded groups persist in the nav's preference store.
+- `shortcuts()` is the `defineShortcuts` of the items' shortcuts: `check(id)` and `run(id)` return `Allowed`, and `appShortcuts` reports collisions in development.
+- `defineUrlState(schema)` reads and writes typed values in the search params; `useUrlState(schema)` does it on the `DataLayer`'s router.
+
+<!-- reference . navigation -->
+
+```ts
+/** No key press from the palette or an agent. */
+type ShortcutContext = {
+  readonly router: RouterAdapter | undefined
+  readonly event: KeyboardEvent | undefined
+}
+
+type ShortcutDef = {
+  /** Stable: conflicts and runs by id use it. */
+  id: string
+  /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
+  keys: string
+  run: (context: ShortcutContext) => void
+  /** Checked on each press. */
+  when?: () => boolean | Refusal
+  label: Text
+  group?: Text
+  /** Default true. */
+  palette?: boolean
+}
+
+type Shortcuts = {
+  readonly entries: readonly ShortcutDef[]
+  find(id: string): ShortcutDef | undefined
+  check(id: string): Allowed
+  run(id: string, context?: Partial<ShortcutContext>): Allowed
+  conflicts(): ShortcutConflict[]
+  /** `more` comes after this manifest's entries. */
+  with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
+  /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
+  attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
+}
+
+/** Throws on two entries with one id; keys that collide are reported in the console in development. */
+declare function defineShortcuts(entries: readonly ShortcutDef[]): Shortcuts
+
+/** In ms. */
+declare const sequenceTimeout = 1200
+
+declare function isApplePlatform(): boolean
+
+declare function isTypingTarget(target: EventTarget | null): boolean
+
+declare function hasCommandModifier(step: string): boolean
+
+/**
+ * `mod` is ⌘ on Apple's platforms and Ctrl elsewhere, letters ignore case, and a symbol or digit matches with
+ * whichever Shift or ⌥ the layout needs to type it.
+ */
+declare function matchesStep(step: string, event: KeyboardEvent, apple?: boolean): boolean
+
+type KeyBinding = {
+  keys: string
+  run: (event: KeyboardEvent) => void
+}
+
+/**
+ * A sequence's keys must come within `sequenceTimeout`. Plain keys never fire while someone types in a field or
+ * composes with an IME. Returns whether it ran one, and then prevents the browser's default.
+ */
+declare function keyHandler(
+  bindings: () => readonly KeyBinding[],
+  options?: {
+    now?: () => number
+  },
+): (event: KeyboardEvent) => boolean
+
+type NavCount = {
+  readonly resource: AnyResource
+  readonly filter: Record<string, unknown>
+  readonly tone?: ToneName
+  /** In ms; off by default. */
+  readonly refresh?: number
+}
+
+type NavBadge =
+  | NavCount
+  | {
+      count: () => Promise<number>
+      refresh?: number
+      tone?: ToneName
+    }
+  | string
+  | number
+
+type NavItem = {
+  id: string
+  label: Text
+  to: string
+  icon?: unknown
+  /** `NavMatch.prefix` by default. */
+  match?: NavMatch | ((pathname: string) => boolean)
+  children?: readonly NavItem[]
+  badge?: NavBadge
+  /** Without permission the item doesn't show; a string asks the session's `can`. */
+  can?: ResourceAction | string | (() => boolean | Refusal)
+  shortcut?: string
+  keywords?: readonly string[]
+  mobile?:
+    | boolean
+    | {
+        order: number
+      }
+  placements?: readonly string[]
+  resource?: AnyResource
+}
+
+/** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
+type NavGroup = {
+  group: string
+  label?: Text
+  collapsible?: boolean
+  items: readonly NavItem[]
+}
+
+type TrailEntry = {
+  id: string
+  label: Text
+  to: string
+  item?: NavItem
+  record?: {
+    resource: AnyResource
+    id: string
+  }
+  screen?: typeof ResourceScreen.create | typeof ResourceScreen.edit
+}
+
+type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
+
+type NavOptions<Route = unknown> = {
+  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
+  router?: RouterAdapter
+  items: readonly (NavGroup | NavItem)[]
+  session?: Session
+  preferences?: PreferencesStore
+  title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
+  routes?: NavRouteBuilder<Route>
+  /** Default 5. */
+  recents?: number
+  /** `nav.shortcuts()` puts the pages' own before them. */
+  shortcuts?: Shortcuts | readonly ShortcutDef[]
+}
+
+type NavSnapshot = {
+  favorites: readonly string[]
+  recents: readonly string[]
+  collapsed: readonly string[]
+}
+
+type Nav<Route = unknown> = {
+  readonly router: RouterAdapter
+  readonly session: Session | undefined
+  readonly options: NavOptions<Route>
+  groups(): readonly NavGroup[]
+  visibleGroups(): readonly NavGroup[]
+  items(): readonly NavItem[]
+  visibleItems(): readonly NavItem[]
+  find(id: string): NavItem | undefined
+  check(item: NavItem): Allowed
+  /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
+  checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
+  checkNavigate(id: string): Allowed
+  /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
+  navigate(
+    id: string,
+    options?: {
+      replace?: boolean
+    },
+  ): Allowed
+  current(pathname?: string): NavItem | undefined
+  trail(pathname?: string): readonly TrailEntry[]
+  documentTitle(pathname?: string, locale?: Locale): string | undefined
+  /** The items' resources, after the resources with a `scope` under them, whose nested paths come first. */
+  resources(): readonly AnyResource[]
+  routes(): Route[]
+  getSnapshot(): NavSnapshot
+  subscribe(listener: () => void): () => void
+  isFavorite(id: string): boolean
+  pin(id: string): Allowed
+  unpin(id: string): Allowed
+  isCollapsed(group: string): boolean
+  setCollapsed(group: string, collapsed: boolean): void
+  groupOf(id: string): NavGroup | undefined
+  attach(): () => void
+  /** With its own favorites and recents. */
+  withRouter(router: RouterAdapter): Nav<Route>
+  /**
+   * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
+   * the manifest's own, run under this nav's router.
+   */
+  shortcuts(): Shortcuts
+}
+
+declare function screenUse(screen: ResourceScreen): ResourceAction
+
+declare function navItem(resource: AnyResource, overrides?: Partial<NavItem>): NavItem
+
+declare function count(
+  resource: AnyResource,
+  filter?: Record<string, unknown>,
+  options?: {
+    tone?: ToneName
+    refresh?: number
+  },
+): NavCount
+
+declare function isNavCount(badge: unknown): badge is NavCount
+
+declare function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route>
+
+type RouterLocation = {
+  pathname: string
+  search: string
+  hash: string
+}
+
+type NavigateOptions = {
+  replace?: boolean | undefined
+}
+
+interface RouterAdapter {
+  kind: RouterKind
+  /** The same object until it changes. */
+  location(): RouterLocation
+  subscribe(listener: () => void): () => void
+  /** `to` may carry a query: `/customers/7?tab=orders`. */
+  navigate(to: string, options?: NavigateOptions): void
+  href(to: string): string
+  /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
+  block?(when: () => boolean, ask: () => Promise<boolean>): () => void
+}
+
+declare function splitPath(path: string): RouterLocation
+
+declare function joinPath(location: { pathname: string; search: string }): string
+
+type HashRouterOptions = {
+  /** Default `"#"`. */
+  prefix?: string
+  window?: BrowserWindow
+}
+
+/** The server never sees the route, so there's no server rendering, and it clashes with OAuth's implicit flow. */
+declare function hashRouter(options?: HashRouterOptions): RouterAdapter
+
+type HistoryRouterOptions = {
+  base?: string
+  window?: BrowserWindow
+}
+
+/** The server must answer every path with `index.html`, or a reload of `/customers/7` is a 404. */
+declare function historyRouter(options?: HistoryRouterOptions): RouterAdapter
+
+type MemoryRouter = RouterAdapter & {
+  readonly entries: readonly string[]
+}
+
+declare function memoryRouter(initial?: string): MemoryRouter
+
+type TanstackRouterLike = {
+  history: {
+    location: {
+      pathname: string
+      search: string
+      hash: string
+    }
+    subscribe(listener: () => void): () => void
+    push(path: string): void
+    replace(path: string): void
+    createHref(path: string): string
+    block?(blocker: {
+      blockerFn: () => boolean | Promise<boolean>
+      enableBeforeUnload?: boolean | (() => boolean)
+    }): () => void
+  }
+  navigate?(options: { href: string; replace?: boolean }): Promise<void> | void
+}
+
+/** A function gives a router created after the navigation manifest. */
+declare function tanstackRouter(router: TanstackRouterLike | (() => TanstackRouterLike)): RouterAdapter
+
+type ShortcutEntry = {
+  keys: string
+  id: string
+  label?: string | undefined
+  /** Without one it runs everywhere. */
+  scope?: string | undefined
+}
+
+type ShortcutConflict = {
+  keys: string
+  scope: string | undefined
+  /** In registration order. */
+  ids: readonly string[]
+}
+
+/** Lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
+declare function normalizeShortcut(keys: string): string
+
+/**
+ * The same keys, or a key that starts another's sequence (`g` against `g c`), in the same scope or with one of them
+ * global. One owner registering twice is no conflict.
+ */
+declare function shortcutConflicts(entries: readonly ShortcutEntry[]): ShortcutConflict[]
+
+type ShortcutRegistry = {
+  add(entry: ShortcutEntry): () => void
+  entries(): readonly ShortcutEntry[]
+  conflicts(): ShortcutConflict[]
+}
+
+declare function createShortcutRegistry(options?: {
+  onConflict?: (conflict: ShortcutConflict) => void
+}): ShortcutRegistry
+
+/** Silent in production builds. */
+declare function warnInDevelopment(message: string): void
+
+/** Silent in production builds. */
+declare function warnShortcutConflict(conflict: ShortcutConflict): void
+
+/** `NavShell`, `NavCommand` and the resource blocks register here. */
+declare const appShortcuts: ShortcutRegistry
+
+type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
+
+type UrlStateOptions<Values = Record<string, unknown>> = {
+  /** Prefixes every param: `orders.status`. */
+  key?: string
+  /** Zod 4 by default. */
+  introspect?: Introspect
+  /**
+   * By field: its name in the URL and how its value reads and writes (`flagParam()` for `past=1`). The schema still
+   * validates what `decode` gives and sets the defaults; `omitDefault: false` keeps a default in the URL.
+   */
+  params?: ParamCodecs<Values>
+}
+
+type UrlState<Values> = {
+  readonly schema: StandardSchema<unknown, Values>
+  /** A param the schema rejects takes its default. */
+  parse(search: SearchInput): Values
+  /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
+  write(values: Values, search?: string): string
+  defaults(): Values
+}
+
+/** Every field of the schema must be optional or have a default. */
+declare function defineUrlState<Values extends object>(
+  schema: StandardSchema<unknown, Values>,
+  options?: UrlStateOptions<NoInfer<Values>>,
+): UrlState<Values>
 ```
 
 <!-- /reference -->
@@ -5864,18 +6261,22 @@ type View<T, F, Id = unknown> = {
   subscribe(listener: () => void): () => void
   /** A new filter, search, sort, size or scope goes back to page 1 and clears a query selection. */
   setState(patch: Partial<ViewState<F>>): void
-  setFilter(key: string, value: unknown): void
+  /** Sets one filter when `checkFilter` allows its key; otherwise keeps the state and returns the refusal. */
+  setFilter(key: string, value: unknown): Allowed
   clearFilters(): void
   setSearch(text: string): void
   setSort(sort: readonly SortSpec[]): void
-  setPage(page: number): void
+  /** Goes to the page when `checkPage` allows it; otherwise keeps the state and returns the refusal. */
+  setPage(page: number): Allowed
   setSize(size: number): void
-  setScope(id: string | undefined): void
+  /** Switches to a scope when `checkScope` allows it (`undefined` leaves every scope); otherwise returns the refusal. */
+  setScope(id: string | undefined): Allowed
   setColumns(columns: readonly string[] | undefined): void
   filter(): Partial<F>
   query(): Query<Partial<F>>
   checkFilter(key: string): Allowed
   checkPage(page: number, pageCount?: number): Allowed
+  checkScope(id: string | undefined): Allowed
   readonly selection: {
     get(): Selection
     select(ids: readonly string[]): void
@@ -6838,6 +7239,29 @@ declare function usePollUntil<T>(
   isDone: (data: T) => boolean,
   options?: UsePollOptions,
 ): PollState<T>
+```
+
+<!-- /reference -->
+
+A query that polls with TanStack Query's `refetchInterval` keeps to the server's pace the same way: `politeRead(context, read, shown)` records a rate-limited answer's `Retry-After` and resolves with what's shown, and `politeInterval(interval)` waits that long before the next read.
+
+<!-- reference /react polling -->
+
+```ts
+/**
+ * Runs a query's read; a rate-limited answer records when to read again for `politeInterval`, and, when `shown` has
+ * data, resolves with it, so a poll the server slowed down keeps what's on screen instead of showing an error.
+ */
+declare function politeRead<Value>(
+  context: ReadContext,
+  read: () => Promise<Value>,
+  shown?: () => Value | undefined,
+): Promise<Value>
+
+/** A `refetchInterval` that waits as long as a rate-limited read was told to (`Retry-After`), then resumes. */
+declare function politeInterval<Query extends object>(
+  interval: number | false,
+): number | false | ((query: Query) => number)
 ```
 
 <!-- /reference -->
@@ -9951,383 +10375,3 @@ export function AdminScreen() {
 7. **Export in the browser up to a limit.** A browser export reads the current query's pages up to the resource's `exportLimit` (10 000 rows), with progress and cancel, and writes exactly the visible columns. Above that, `service.export` (or a job) runs it on the server, where `ResourceAction.export` can be permitted apart from `list`.
 8. **Errors classify by reason, never by message.** Every failure maps to an `ErrorReason`, the catalog words it, and writes never retry unless declared idempotent or keyed ([Errors and retries](#4-errors-and-retries)).
 9. **Every text comes from a catalog**, in ICU MessageFormat, with a strict variant that requires every key by type ([Languages and formatting](#7-languages-and-formatting)).
-
-## Unplaced reference
-
-<!-- reference /react polling -->
-
-```ts
-/**
- * Runs a query's read; a rate-limited answer records when to read again for `politeInterval`, and, when `shown` has
- * data, resolves with it, so a poll the server slowed down keeps what's on screen instead of showing an error.
- */
-declare function politeRead<Value>(
-  context: ReadContext,
-  read: () => Promise<Value>,
-  shown?: () => Value | undefined,
-): Promise<Value>
-
-/** A `refetchInterval` that waits as long as a rate-limited read was told to (`Retry-After`), then resumes. */
-declare function politeInterval<Query extends object>(
-  interval: number | false,
-): number | false | ((query: Query) => number)
-```
-
-<!-- /reference -->
-
-<!-- reference . navigation -->
-
-```ts
-/** No key press from the palette or an agent. */
-type ShortcutContext = {
-  readonly router: RouterAdapter | undefined
-  readonly event: KeyboardEvent | undefined
-}
-
-type ShortcutDef = {
-  /** Stable: conflicts and runs by id use it. */
-  id: string
-  /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
-  keys: string
-  run: (context: ShortcutContext) => void
-  /** Checked on each press. */
-  when?: () => boolean | Refusal
-  label: Text
-  group?: Text
-  /** Default true. */
-  palette?: boolean
-}
-
-type Shortcuts = {
-  readonly entries: readonly ShortcutDef[]
-  find(id: string): ShortcutDef | undefined
-  check(id: string): Allowed
-  run(id: string, context?: Partial<ShortcutContext>): Allowed
-  conflicts(): ShortcutConflict[]
-  /** `more` comes after this manifest's entries. */
-  with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
-  /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
-  attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
-}
-
-/** Throws on two entries with one id; keys that collide are reported in the console in development. */
-declare function defineShortcuts(entries: readonly ShortcutDef[]): Shortcuts
-
-/** In ms. */
-declare const sequenceTimeout = 1200
-
-declare function isApplePlatform(): boolean
-
-declare function isTypingTarget(target: EventTarget | null): boolean
-
-declare function hasCommandModifier(step: string): boolean
-
-/**
- * `mod` is ⌘ on Apple's platforms and Ctrl elsewhere, letters ignore case, and a symbol or digit matches with
- * whichever Shift or ⌥ the layout needs to type it.
- */
-declare function matchesStep(step: string, event: KeyboardEvent, apple?: boolean): boolean
-
-type KeyBinding = {
-  keys: string
-  run: (event: KeyboardEvent) => void
-}
-
-/**
- * A sequence's keys must come within `sequenceTimeout`. Plain keys never fire while someone types in a field or
- * composes with an IME. Returns whether it ran one, and then prevents the browser's default.
- */
-declare function keyHandler(
-  bindings: () => readonly KeyBinding[],
-  options?: {
-    now?: () => number
-  },
-): (event: KeyboardEvent) => boolean
-
-type NavCount = {
-  readonly resource: AnyResource
-  readonly filter: Record<string, unknown>
-  readonly tone?: ToneName
-  /** In ms; off by default. */
-  readonly refresh?: number
-}
-
-type NavBadge =
-  | NavCount
-  | {
-      count: () => Promise<number>
-      refresh?: number
-      tone?: ToneName
-    }
-  | string
-  | number
-
-type NavItem = {
-  id: string
-  label: Text
-  to: string
-  icon?: unknown
-  /** `NavMatch.prefix` by default. */
-  match?: NavMatch | ((pathname: string) => boolean)
-  children?: readonly NavItem[]
-  badge?: NavBadge
-  /** Without permission the item doesn't show; a string asks the session's `can`. */
-  can?: ResourceAction | string | (() => boolean | Refusal)
-  shortcut?: string
-  keywords?: readonly string[]
-  mobile?:
-    | boolean
-    | {
-        order: number
-      }
-  placements?: readonly string[]
-  resource?: AnyResource
-}
-
-/** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
-type NavGroup = {
-  group: string
-  label?: Text
-  collapsible?: boolean
-  items: readonly NavItem[]
-}
-
-type TrailEntry = {
-  id: string
-  label: Text
-  to: string
-  item?: NavItem
-  record?: {
-    resource: AnyResource
-    id: string
-  }
-  screen?: typeof ResourceScreen.create | typeof ResourceScreen.edit
-}
-
-type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
-
-type NavOptions<Route = unknown> = {
-  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
-  router?: RouterAdapter
-  items: readonly (NavGroup | NavItem)[]
-  session?: Session
-  preferences?: PreferencesStore
-  title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
-  routes?: NavRouteBuilder<Route>
-  /** Default 5. */
-  recents?: number
-  /** `nav.shortcuts()` puts the pages' own before them. */
-  shortcuts?: Shortcuts | readonly ShortcutDef[]
-}
-
-type NavSnapshot = {
-  favorites: readonly string[]
-  recents: readonly string[]
-  collapsed: readonly string[]
-}
-
-type Nav<Route = unknown> = {
-  readonly router: RouterAdapter
-  readonly session: Session | undefined
-  readonly options: NavOptions<Route>
-  groups(): readonly NavGroup[]
-  visibleGroups(): readonly NavGroup[]
-  items(): readonly NavItem[]
-  visibleItems(): readonly NavItem[]
-  find(id: string): NavItem | undefined
-  check(item: NavItem): Allowed
-  /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
-  checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
-  checkNavigate(id: string): Allowed
-  navigate(
-    id: string,
-    options?: {
-      replace?: boolean
-    },
-  ): void
-  current(pathname?: string): NavItem | undefined
-  trail(pathname?: string): readonly TrailEntry[]
-  documentTitle(pathname?: string, locale?: Locale): string | undefined
-  /** The items' resources, after the resources with a `scope` under them, whose nested paths come first. */
-  resources(): readonly AnyResource[]
-  routes(): Route[]
-  getSnapshot(): NavSnapshot
-  subscribe(listener: () => void): () => void
-  isFavorite(id: string): boolean
-  pin(id: string): Allowed
-  unpin(id: string): Allowed
-  isCollapsed(group: string): boolean
-  setCollapsed(group: string, collapsed: boolean): void
-  groupOf(id: string): NavGroup | undefined
-  attach(): () => void
-  /** With its own favorites and recents. */
-  withRouter(router: RouterAdapter): Nav<Route>
-  /**
-   * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
-   * the manifest's own, run under this nav's router.
-   */
-  shortcuts(): Shortcuts
-}
-
-declare function screenUse(screen: ResourceScreen): ResourceAction
-
-declare function navItem(resource: AnyResource, overrides?: Partial<NavItem>): NavItem
-
-declare function count(
-  resource: AnyResource,
-  filter?: Record<string, unknown>,
-  options?: {
-    tone?: ToneName
-    refresh?: number
-  },
-): NavCount
-
-declare function isNavCount(badge: unknown): badge is NavCount
-
-declare function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route>
-
-type RouterLocation = {
-  pathname: string
-  search: string
-  hash: string
-}
-
-type NavigateOptions = {
-  replace?: boolean | undefined
-}
-
-interface RouterAdapter {
-  kind: RouterKind
-  /** The same object until it changes. */
-  location(): RouterLocation
-  subscribe(listener: () => void): () => void
-  /** `to` may carry a query: `/customers/7?tab=orders`. */
-  navigate(to: string, options?: NavigateOptions): void
-  href(to: string): string
-  /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
-  block?(when: () => boolean, ask: () => Promise<boolean>): () => void
-}
-
-declare function splitPath(path: string): RouterLocation
-
-declare function joinPath(location: { pathname: string; search: string }): string
-
-type HashRouterOptions = {
-  /** Default `"#"`. */
-  prefix?: string
-  window?: BrowserWindow
-}
-
-/** The server never sees the route, so there's no server rendering, and it clashes with OAuth's implicit flow. */
-declare function hashRouter(options?: HashRouterOptions): RouterAdapter
-
-type HistoryRouterOptions = {
-  base?: string
-  window?: BrowserWindow
-}
-
-/** The server must answer every path with `index.html`, or a reload of `/customers/7` is a 404. */
-declare function historyRouter(options?: HistoryRouterOptions): RouterAdapter
-
-type MemoryRouter = RouterAdapter & {
-  readonly entries: readonly string[]
-}
-
-declare function memoryRouter(initial?: string): MemoryRouter
-
-type TanstackRouterLike = {
-  history: {
-    location: {
-      pathname: string
-      search: string
-      hash: string
-    }
-    subscribe(listener: () => void): () => void
-    push(path: string): void
-    replace(path: string): void
-    createHref(path: string): string
-    block?(blocker: {
-      blockerFn: () => boolean | Promise<boolean>
-      enableBeforeUnload?: boolean | (() => boolean)
-    }): () => void
-  }
-  navigate?(options: { href: string; replace?: boolean }): Promise<void> | void
-}
-
-/** A function gives a router created after the navigation manifest. */
-declare function tanstackRouter(router: TanstackRouterLike | (() => TanstackRouterLike)): RouterAdapter
-
-type ShortcutEntry = {
-  keys: string
-  id: string
-  label?: string | undefined
-  /** Without one it runs everywhere. */
-  scope?: string | undefined
-}
-
-type ShortcutConflict = {
-  keys: string
-  scope: string | undefined
-  /** In registration order. */
-  ids: readonly string[]
-}
-
-/** Lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
-declare function normalizeShortcut(keys: string): string
-
-/**
- * The same keys, or a key that starts another's sequence (`g` against `g c`), in the same scope or with one of them
- * global. One owner registering twice is no conflict.
- */
-declare function shortcutConflicts(entries: readonly ShortcutEntry[]): ShortcutConflict[]
-
-type ShortcutRegistry = {
-  add(entry: ShortcutEntry): () => void
-  entries(): readonly ShortcutEntry[]
-  conflicts(): ShortcutConflict[]
-}
-
-declare function createShortcutRegistry(options?: {
-  onConflict?: (conflict: ShortcutConflict) => void
-}): ShortcutRegistry
-
-/** Silent in production builds. */
-declare function warnInDevelopment(message: string): void
-
-/** Silent in production builds. */
-declare function warnShortcutConflict(conflict: ShortcutConflict): void
-
-/** `NavShell`, `NavCommand` and the resource blocks register here. */
-declare const appShortcuts: ShortcutRegistry
-
-type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
-
-type UrlStateOptions<Values = Record<string, unknown>> = {
-  /** Prefixes every param: `orders.status`. */
-  key?: string
-  /** Zod 4 by default. */
-  introspect?: Introspect
-  /**
-   * By field: its name in the URL and how its value reads and writes (`flagParam()` for `past=1`). The schema still
-   * validates what `decode` gives and sets the defaults; `omitDefault: false` keeps a default in the URL.
-   */
-  params?: ParamCodecs<Values>
-}
-
-type UrlState<Values> = {
-  readonly schema: StandardSchema<unknown, Values>
-  /** A param the schema rejects takes its default. */
-  parse(search: SearchInput): Values
-  /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
-  write(values: Values, search?: string): string
-  defaults(): Values
-}
-
-/** Every field of the schema must be optional or have a default. */
-declare function defineUrlState<Values extends object>(
-  schema: StandardSchema<unknown, Values>,
-  options?: UrlStateOptions<NoInfer<Values>>,
-): UrlState<Values>
-```
-
-<!-- /reference -->

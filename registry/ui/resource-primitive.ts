@@ -24,7 +24,7 @@ type ResourceRemoveHandle = {
 const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
 
 function gated<Result>(action: string, gate: Gate, run: () => Result): Result {
-  if (gate !== undefined) unavailable(action, `isn't available: ${sentence(gate)}`)
+  if (gate !== undefined) return unavailable(action, `isn't available: ${sentence(gate)}`)
   return run()
 }
 
@@ -259,6 +259,40 @@ const resourceAction = definePrimitive({
   agent: { actions: ["run"] },
 })
 
+/**
+ * A menu item that runs an action, so an agent's press on it waits for the run and fails with why it didn't run.
+ * Workaround: UI SDK's bridge (0.1.0-beta.12) waits after a press only for a component whose root is the pressed
+ * element, and a menu item is a part of its menu; this root, on the item's element, carries the run's state. Agents
+ * don't see it as a component of its own: they press the item in its menu.
+ */
+const resourceActionPress = definePrimitive({
+  name: "resource-action-press",
+  options: {},
+  state: (): { pending: boolean; error: unknown } => ({ pending: false, error: null }),
+  api: (context) => {
+    let destroyed = false
+    context.onDestroy(() => {
+      destroyed = true
+    })
+    return {
+      track<Result>(running: Promise<Result>) {
+        context.store.set({ pending: true, error: null })
+        running.then(
+          () => {
+            if (!destroyed) context.store.set({ pending: false })
+          },
+          (error: unknown) => {
+            if (!destroyed) context.store.set({ pending: false, error })
+          },
+        )
+        return running
+      },
+    }
+  },
+  slots: (slot) => ({ root: slot({}) }),
+  agent: { actions: [], shown: () => false },
+})
+
 type ResourceDraftHandle = {
   discard(): Gate
   restore(): Gate
@@ -285,6 +319,7 @@ const resourceDraft = definePrimitive({
 
 export {
   resourceAction,
+  resourceActionPress,
   resourceAgent,
   resourceDraft,
   resourceQuickCreate,

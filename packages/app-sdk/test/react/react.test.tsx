@@ -66,7 +66,9 @@ describe("@eskais/app-sdk/react", () => {
       },
       { wrapper },
     )
-    act(() => result.current.view.setFilter("status", CustomerStatus.blocked))
+    act(() => {
+      result.current.view.setFilter("status", CustomerStatus.blocked)
+    })
     await waitFor(() =>
       expect(result.current.list.rows.every((row) => row.status === CustomerStatus.blocked)).toBe(true),
     )

@@ -143,11 +143,7 @@ function NavShell<Route>({
   const current = state.current?.id
   const handle = useMemo<NavHandle>(
     () => ({
-      navigate(id) {
-        const why = reasonOf(nav.checkNavigate(id))
-        if (why === undefined) nav.navigate(id)
-        return why
-      },
+      navigate: (id) => reasonOf(nav.navigate(id)),
       pin: (id) => reasonOf(nav.pin(id)),
       unpin: (id) => reasonOf(nav.unpin(id)),
       pages: () => nav.visibleGroups().flatMap((group) => pagesOf(group.items, i18n)),
@@ -164,7 +160,7 @@ function NavShell<Route>({
         nav.navigate(entry.id.startsWith(favoritePrefix) ? entry.id.slice(favoritePrefix.length) : entry.id)
       }
       commandGroups={<NavCommandGroups nav={nav} actions={commands} pages={false} />}
-      onCommand={(value) => command.run(value)}
+      onCommand={(value, details) => command.run(value, details)}
       actions={
         <>
           {actions}
