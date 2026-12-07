@@ -4,6 +4,24 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: a sign-out or an expiry in one tab reaches the app's other tabs. `shareSessionEnd({ onOtherTab })` (`useSharedSessionEnd` while mounted) runs this tab's `onSessionEnd` work when another tab announces the end with `announceSessionEnd(reason)`, then `onOtherTab`. `expireSession()` is for a session the backend revoked without a failed call: it ends the session here and in every tab.
+- App SDK: `backendSession` announces its sign-out after the `DELETE`, `reauthenticate` ends an expired session in every tab, `account.expire()` handles a revoked one, and `account.attach()` (`useSharedSessionEnd(account)`) follows the other tabs to the sign-in page.
+
+### Fixed
+
+- App SDK: a session that changes in place and reports it through `subscribe` (`betterAuthStoreSession`, or getters over a provider's store) now reaches the `DataLayer`: what reads the session re-renders, memoized checks run again, and a new user or organization drops the cached reads. Before, the `DataLayer` never subscribed, so the old user's rows and permissions stayed until something else re-rendered it.
+
+### Changed
+
+- Site: the landing's setup prompt works the same with npm, pnpm and Bun. It picks the package manager from the lockfile or `packageManager` (and asks only when there is neither), writes every command with that manager's words, saves exact versions first in each manager's config, and says where each one keeps its release-age policy and exclude list. Nothing in it needs Bun.
+- App SDK 0.6.0: the blocks pin it.
+- App SDK skill and API reference: "Any auth provider" sets out the `Session` contract (`user` and `can` required; `organization`, `token` and `subscribe` optional, with what reads each) and a ten-line bridge for Clerk, Auth0, Supabase or a JWT; "Your own shell" shows the breadcrumb (`NavBreadcrumb`, `nav.trail`), the document title (`useDocumentTitle`) and the menu (`useNav`) without `NavShell`.
+- Skills: `eskais-ui`, `eskais-app-sdk` and `eskais-mockup` say how to translate their npm commands to pnpm and Bun, run the mockup CLI and the linter from npm with any manager, and no longer point at the Bun-only copy of the mockup CLI.
+
 ## 0.2.28 (2026-12-07)
 
 ### Added

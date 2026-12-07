@@ -186,13 +186,13 @@ Outside React: `permissions.check(op, { claims, resource, row })` and `allows(se
 
 Sessions stay generic. App SDK reads who is signed in, and signing in, signing out and tokens stay with your auth library.
 
-| Library                                | Adapter                                                                                   |
-| -------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Anything (Firebase Auth, your own JWT) | `createSession({ user, organization, token, can })`, or `permissions.session(...)`        |
-| Better Auth (React)                    | `useBetterAuthSession(authClient.useSession(), { roles, denied })`                        |
-| Better Auth (store)                    | `betterAuthStoreSession(store, options)`, which follows sign-in and organization switches |
-| Better Auth (server)                   | `betterAuthServerSession(auth, headers)`                                                  |
-| CASL                                   | `fromCasl(ability, options)`: a rule's `because(...)` becomes the reason                  |
+| Library                                | Adapter                                                                                                                                      |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anything (Firebase Auth, your own JWT) | `createSession({ user, organization, token, can })`, or `permissions.session(...)`; the contract is in `references/session-and-app-state.md` |
+| Better Auth (React)                    | `useBetterAuthSession(authClient.useSession(), { roles, denied })`                                                                           |
+| Better Auth (store)                    | `betterAuthStoreSession(store, options)`, which follows sign-in and organization switches                                                    |
+| Better Auth (server)                   | `betterAuthServerSession(auth, headers)`                                                                                                     |
+| CASL                                   | `fromCasl(ability, options)`: a rule's `because(...)` becomes the reason                                                                     |
 
 ```tsx
 // admin/better-auth-providers.tsx
@@ -309,6 +309,55 @@ export function AdminShell({ brand, children }: { brand: ReactNode; children?: R
 ```
 
 `NavShell` brings the sidebar with favourites and counts, the mobile bar, the palette, the shortcuts and the dialogs host. `NavScreen` renders the current path's resource screen: `/customers`, `/customers/new`, `/customers/7` and `/customers/7/edit`. A path no resource has shows `NavNotFound` (its `fallback` replaces it), and one the session may not open `NavForbidden`. A resource with a `scope` (`tasks` under `projects`) adds its nested paths, `/projects/7/tasks`, served bound to the parent in the path. Use `NavGuard` to wrap a page of your own with the same check.
+
+### Your own shell
+
+`defineNav` doesn't need `NavShell`. With a layout of your own, keep the manifest and read what you need from it:
+
+| Need                          | Use                                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| The breadcrumb                | the `nav-breadcrumb` block (`NavBreadcrumb nav={routed}`, it needs only `breadcrumb`), or `nav.trail(pathname)` |
+| The document title            | `useDocumentTitle(routed, pathname)`, or `nav.documentTitle(pathname, locale)`; `defineNav({ title })` words it |
+| The current page and the menu | `useNav(routed)`: `location`, `current`, `trail`, `items` (only those the session may open), `navigate(id)`     |
+| Whether a path may open       | `nav.checkPath(pathname, session)`, or `NavGuard` around a page                                                 |
+| The palette and shortcuts     | the `nav-command` block (`NavCommand nav={routed}`) on its own                                                  |
+
+```tsx
+// admin/own-shell.tsx
+"use client"
+
+import { resolveText } from "@eskais/app-sdk"
+import { useDocumentTitle, useLocale, useNav, useRoutedNav } from "@eskais/app-sdk/react"
+import type { ReactNode } from "react"
+
+import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
+
+import { nav } from "./nav"
+
+export function OwnShell({ children }: { children: ReactNode }) {
+  const routed = useRoutedNav(nav)
+  const { location, current, items } = useNav(routed)
+  const { i18n } = useLocale()
+  useDocumentTitle(routed, location.pathname)
+  return (
+    <div className="flex">
+      <nav aria-label="Pages" className="flex flex-col">
+        {items.map((item) => (
+          <a key={item.id} href={item.to} aria-current={item.id === current?.id ? "page" : undefined}>
+            {resolveText(item.label, i18n)}
+          </a>
+        ))}
+      </nav>
+      <main className="flex flex-col">
+        <NavBreadcrumb nav={routed} />
+        {children}
+      </main>
+    </div>
+  )
+}
+```
+
+Use your router's link in place of `<a>` (`next/link`, TanStack's `Link`). Leave `documentTitle` to the framework where it titles pages (Next.js metadata).
 
 ## Typed state in the URL
 

@@ -21,11 +21,15 @@ export {
 } from "./idle-timeout.ts"
 export { sessionScope, type SessionScope } from "./scope.ts"
 export {
+  announceSessionEnd,
   endSession,
+  expireSession,
   onSessionEnd,
   SessionEndReason,
+  shareSessionEnd,
   type SessionEnding,
   type SessionEndListener,
+  type SharedSessionEndOptions,
 } from "./session-end.ts"
 export {
   createSession,

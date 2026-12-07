@@ -58,6 +58,8 @@ Every level is an exit. You can use `ResourcePage`, single blocks (`ResourceTabl
 
 ## Install
 
+Commands are written for npm; use the package manager the project's lockfile names. Translate `npx <package>@<version>` to `pnpm dlx` or `bunx --bun`, `npx <command>` of an installed package to `pnpm exec` or `bunx`, and `npm install` to `pnpm add` or `bun add`.
+
 ### First: keep the pins exact
 
 Before the first `shadcn add`, tell the package manager to save exact versions. `shadcn add` installs each item's npm dependencies at the exact version it was built with, and without this npm saves them as `^` ranges, also over an exact pin the project already had (`"@ui-sdk/core": "0.1.0-beta.12"` becomes `"^0.1.0-beta.12"`); pnpm and bun save a versionless dependency (`lucide-react`) as a range.
@@ -82,7 +84,7 @@ Each command is safe at any point, including in an app that already has screens 
 | The first list with its forms and record page   | `npx shadcn@latest add @eskais/resource-page`                | 212           |
 | A form on its own                               | `npx shadcn@latest add @eskais/resource-form`                | 136           |
 
-Then `npm install zod` (or any Standard Schema library). The three first together add 241 files, since they share most of them.
+Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library. The three first together add 241 files, since they share most of them.
 
 **That size is expected; keep the files.** Every count includes the 10 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
 
@@ -169,6 +171,7 @@ export function App() {
 | Edit conflicts                                                      | `concurrency`, `isEditConflict`                                       | `ResourceConflictDialog` (inside `ResourceForm`)       | `references/actions-and-errors.md`    |
 | Roles and per-record rules                                          | `definePermissions`, `usePermission`, `betterAuthSession`             | every block turns controls off with the reason         | `references/permissions-and-nav.md`   |
 | Sidebar, breadcrumb, ⌘K, shortcuts                                  | `defineNav`, `navItem`, `count`, `defineShortcuts`                    | `NavShell`, `NavBreadcrumb`, `NavCommand`, `NavScreen` | `references/permissions-and-nav.md`   |
+| Breadcrumb, document title or menu in a shell of your own           | `useNav`, `useDocumentTitle`, `nav.trail`                             | `NavBreadcrumb`, `NavCommand`                          | `references/permissions-and-nav.md`   |
 | Typed filters or tabs in the URL                                    | `defineUrlState`, `useUrlState`                                       |                                                        | `references/permissions-and-nav.md`   |
 | A multi-step form or wizard                                         | `defineFlow`, `useFlow`                                               | `ResourceFlow`                                         | `references/forms-flows-drafts.md`    |
 | Keep unsaved changes, warn before leaving                           | `defineDraft`, `useDraft`                                             | `ResourceForm draft`                                   | `references/forms-flows-drafts.md`    |
@@ -181,6 +184,8 @@ export function App() {
 | Pushed changes (SSE, WebSocket, Firestore)                          | `defineLive`, `useLive`                                               | lists and records follow                               | `references/async-and-live.md`        |
 | Poll until done, a server lock, a countdown                         | `usePollUntil`, `useLease`, `useNow`, `useCooldown`                   |                                                        | `references/async-and-live.md`        |
 | Who is signed in, sign out, idle timeout                            | `createSession`, `endSession`, `useIdleTimeout`                       | `NavIdleTimeout`                                       | `references/session-and-app-state.md` |
+| Your own auth provider (Clerk, Auth0, Supabase, a JWT)              | the `Session` contract, `createSession`, `permissions.session`        |                                                        | `references/session-and-app-state.md` |
+| Sign out in every tab, a session the backend revoked                | `shareSessionEnd`, `useSharedSessionEnd`, `expireSession`             |                                                        | `references/session-and-app-state.md` |
 | Sign-in when the backend owns the session (a cookie)                | `backendSession`, `createBackend`, `nextSessionGuard`                 | `NavSignIn`, `NavSignOut`                              | `references/nextjs.md`, the recipe    |
 | User or app settings                                                | `defineSettings`, `useSettings`                                       | `NavSettings`                                          | `references/session-and-app-state.md` |
 | Confirm, alert or prompt from code                                  | `useDialogs`                                                          | `NavDialogs` (inside `NavShell`)                       | `references/session-and-app-state.md` |

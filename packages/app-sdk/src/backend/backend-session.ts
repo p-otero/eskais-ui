@@ -4,7 +4,14 @@ import type { CallContext } from "../core/contracts.ts"
 import { ServiceFailure, toServiceError, type ServiceError } from "../core/errors.ts"
 import type { Reauthenticate } from "../errors/define-errors.ts"
 import { msg } from "../i18n/locale.ts"
-import { endSession, SessionEndReason } from "../session/session-end.ts"
+import {
+  announceSessionEnd,
+  endSession,
+  expireSession,
+  SessionEndReason,
+  shareSessionEnd,
+} from "../session/session-end.ts"
+import type { TabChannel } from "../session/tab-channel.ts"
 import { createBackendClient, type Backend } from "./backend.ts"
 import { signInHref } from "./next-path.ts"
 
@@ -33,8 +40,13 @@ export type BackendSessionOptions<User, Input> = {
   signOut?: (backend: Backend, context: CallContext) => Promise<void>
   /** `/sign-in` by default. */
   signInPath?: string
-  /** Where `reauthenticate` goes, as `signInPath?next=…`; a full page load by default, which drops every cache. */
+  /**
+   * Where an expired or ended session goes, as `signInPath` (with `?next=…` once expired); a full page load by default,
+   * which drops every cache.
+   */
   onExpired?: (href: string) => void
+  /** For `attach`: a name separates apps on one origin. */
+  crossTab?: { name?: string; channel?: TabChannel }
 }
 
 export type BackendSession<User, Input = SignInInput> = {
@@ -47,13 +59,20 @@ export type BackendSession<User, Input = SignInInput> = {
   read(backend?: Backend, signal?: AbortSignal): Promise<User | null>
   /** Resolves with the user. A 401 or 403 rejects as a validation failure coded `invalid_credentials`, never a session end. */
   readonly signIn: Action<unknown, Input, User>
-  /** Runs `endSession("logout")` first, so drafts flush and leases go back; a 401 counts as signed out already. */
+  /**
+   * Runs `endSession("logout")` first, so drafts flush and leases go back; a 401 counts as signed out already. Then
+   * tells the other tabs.
+   */
   readonly signOut: Action<unknown, void, void>
   /**
    * For `defineErrors({ reauthenticate })`: a 401 or an expired session on any call ends the session and opens the
    * sign-in page with `next` set to the page the person was on. Resolves `false`, so the call fails.
    */
   readonly reauthenticate: Reauthenticate
+  /** For a session the backend revoked without a failed call: `expireSession()`, then the sign-in page with `next`. */
+  expire(): Promise<void>
+  /** Follows a sign-out or an expiry in another tab of the app to the sign-in page. Returns the detach. */
+  attach(): () => void
 }
 
 const signedOutStatuses = new Set([401])
@@ -134,30 +153,46 @@ export function backendSession<User, Input = SignInInput>(
     success: false,
   })
 
+  async function deleteSession(context: CallContext) {
+    if (options.signOut) return options.signOut(client, context)
+    try {
+      await client.delete(path, { signal: context.signal })
+    } catch (error) {
+      const status = statusOf(error)
+      if (status === undefined || !signedOutStatuses.has(status)) throw error
+    }
+  }
+
   const signOut = defineAction<unknown, void, void>({
     id: "session.signOut",
     label: msg("session.signOut"),
     run: async (_target, _input, context) => {
       await endSession(SessionEndReason.logout)
-      if (options.signOut) return options.signOut(client, context)
-      try {
-        await client.delete(path, { signal: context.signal })
-      } catch (error) {
-        const status = statusOf(error)
-        if (status === undefined || !signedOutStatuses.has(status)) throw error
-      }
+      await deleteSession(context)
+      announceSessionEnd(SessionEndReason.logout)
     },
     success: false,
   })
 
-  const reauthenticate: Reauthenticate = async () => {
-    await endSession(SessionEndReason.expired)
+  function toSignIn(reason: SessionEndReason) {
     const page = browserPage()
-    const here = page === undefined ? undefined : `${page.pathname}${page.search}`
-    if (page?.pathname === signInPath) return false
+    if (page?.pathname === signInPath) return
+    const here =
+      page === undefined || reason !== SessionEndReason.expired ? undefined : `${page.pathname}${page.search}`
     ;(options.onExpired ?? goToSignIn)(signInHref(signInPath, here))
+  }
+
+  async function expire() {
+    await expireSession()
+    toSignIn(SessionEndReason.expired)
+  }
+
+  const reauthenticate: Reauthenticate = async () => {
+    await expire()
     return false
   }
 
-  return { path, signInPath, read, signIn, signOut, reauthenticate }
+  const attach = () => shareSessionEnd({ ...options.crossTab, onOtherTab: toSignIn })
+
+  return { path, signInPath, read, signIn, signOut, reauthenticate, expire, attach }
 }

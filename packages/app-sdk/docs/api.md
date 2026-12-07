@@ -2045,8 +2045,20 @@ const session = createSession({
 
 - `can(action, subject)` is the one place permissions live. Tables, forms, actions, navigation and agents all ask it. Returning a `Refusal` instead of `false` carries the reason to the tooltip and to an agent's failed step.
 - `createSession` without `can` allows everything.
-- `subscribe` tells the `DataLayer` that the user or organization changed. App SDK reads are keyed by `sessionScope(session)` (organization and user), so one user never sees another's cached rows.
+- `subscribe` is for a session object that changes in place (getters over a provider's store): the `DataLayer` listens, re-renders what reads the session, and drops cached reads when the user or organization changed. A session rebuilt as a new object on each change needs no `subscribe`. App SDK reads are keyed by `sessionScope(session)` (organization and user), so one user never sees another's cached rows.
 - `token()` is what `restService` and the upload transports send as the bearer token.
+
+Any auth provider fits without an adapter from App SDK. The contract is the interface below; only `user` and `can` are required:
+
+| Member         | Required | Read by                                                                                                 |
+| -------------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| `user`         | yes      | the cache scope (its `id`, else `uid`, `sub`, `userId` or `email`); `null` when nobody is signed in     |
+| `can`          | yes      | every table, form, action, nav item and agent tool; synchronous, answers `true`, `false` or a `Refusal` |
+| `organization` | no       | the cache scope, with the user                                                                          |
+| `token`        | no       | `restService` and the upload transports, as the bearer token                                            |
+| `subscribe`    | no       | the `DataLayer`, for a session that changes in place                                                    |
+
+A bridge is a function of the app's: it reads the provider's user and token and returns `createSession({ user, organization, token, can })`, or `permissions.session({ user, claims, organization, token })` with [`definePermissions`](#53-definepermissions). Rebuild it when the provider's user changes (a `useMemo` over it), or make it live with getters and `subscribe`.
 
 Adapters build one from an auth library, with structural types and no dependency on it:
 
@@ -2104,6 +2116,12 @@ What listens already:
 - Named holds keep the session while something must finish: `sessionHolds.hold("upload")` returns the release, and `useIdleHold(name, active)` holds while mounted. While anything holds it, no tab times out. A name held twice needs two releases.
 - Ending awaits `endSession`, then `onIdle`, then the `timeout.onIdle(listener)` listeners, in every tab that ends. `end(reason)` ends it at once, as running out would; `stay()` is refused once the session has ended.
 - `attach()` is browser only; `useIdleTimeout` calls it in an effect.
+
+A sign-out or an expiry in one tab reaches the others through `shareSessionEnd({ onOtherTab, name, channel })`, which listens while attached (`useSharedSessionEnd(options)` from `@eskais/app-sdk/react` while mounted):
+
+- `announceSessionEnd(reason)` tells the other attached tabs, once this one has signed out. Each runs its own `onSessionEnd` work, then `onOtherTab(reason)`, where the app signs that tab out or opens the sign-in page. Nothing is sent while no `shareSessionEnd` is attached in the announcing tab.
+- `expireSession()` is for a session the backend revoked without a failed call (a push, an admin's "sign out everywhere"): it awaits `endSession(SessionEndReason.expired)`, then announces. The app signs out after it.
+- `name` separates two apps on one origin; the channel is `tabChannel`'s, like the idle timeout's, which shares its own ending.
 
 <!-- reference . session -->
 
@@ -2295,6 +2313,29 @@ declare function onSessionEnd(listener: SessionEndListener): () => void
  */
 declare function endSession(reason?: SessionEndReason): Promise<void>
 
+type SharedSessionEndOptions = {
+  /** Signs this tab out after another tab's session ended and this tab's `onSessionEnd` work settled. */
+  onOtherTab: (reason: SessionEndReason) => void
+  /** Separates apps on one origin. */
+  name?: string
+  channel?: TabChannel
+}
+
+/**
+ * While attached, `announceSessionEnd` in another tab of the app runs this tab's `onSessionEnd` work, then
+ * `onOtherTab`. The idle timeout shares its own ending.
+ */
+declare function shareSessionEnd(options: SharedSessionEndOptions): () => void
+
+/** Tells the app's other tabs, once this one has signed out, that the session ended. */
+declare function announceSessionEnd(reason: SessionEndReason): void
+
+/**
+ * For a session the backend revoked without a failed call (a push, a websocket message): runs every `onSessionEnd`
+ * work here, then tells the other tabs. Sign out or open the sign-in page after it.
+ */
+declare function expireSession(): Promise<void>
+
 type PermissionSubject = {
   resource: string
   row?: unknown
@@ -2355,6 +2396,23 @@ type TabChannel = {
  * posts go nowhere. A tab never hears its own posts.
  */
 declare function tabChannel(name: string): TabChannel
+```
+
+<!-- /reference -->
+
+`useSharedSessionEnd` from `@eskais/app-sdk/react`:
+
+<!-- reference /react use-shared-session-end -->
+
+```ts
+/** `shareSessionEnd` while mounted, or a `backendSession`'s `attach`. */
+declare function useSharedSessionEnd(
+  source:
+    | {
+        attach(): () => void
+      }
+    | SharedSessionEndOptions,
+): void
 ```
 
 <!-- /reference -->
@@ -2637,7 +2695,9 @@ export const errors = defineErrors({ reauthenticate: account.reauthenticate })
 - `read(backend?)` answers the user, or `null` on a 401; any other failure rejects. The browser's default backend is `createBackendClient()`, on the page's own origin; on the server pass `createBackend(…)` from `@eskais/app-sdk/next/server`, which forwards the request's cookie.
 - `signIn` is an action posting `{ email, password? }` that resolves with the user. A 422 or a Spring 400 keeps its field errors; a 401 or 403 becomes a validation failure with the code `invalid_credentials` (`SignInCode`), so it never asks to sign in again.
 - `signOut` is an action that awaits `endSession(SessionEndReason.logout)`, then sends `DELETE`; a 401 counts as signed out already.
-- `reauthenticate`, given to `defineErrors`, makes a 401 on any call end the session (`endSession(SessionEndReason.expired)`) and load `signInPath?next=<the page>` (`onExpired` replaces the page load). It resolves `false`, so the call fails.
+- `reauthenticate`, given to `defineErrors`, makes a 401 on any call end the session (`expireSession()`, so every tab) and load `signInPath?next=<the page>` (`onExpired` replaces the page load). It resolves `false`, so the call fails.
+- `expire()` does the same for a session the backend revoked without a failed call.
+- `signOut` announces the end to the other tabs after the `DELETE`. `attach()` (or `useSharedSessionEnd(account)` while mounted) makes this tab follow the others' sign-out or expiry to `signInPath`, with `?next=` after an expiry; `crossTab: { name, channel }` sets its channel.
 - `path` (`/api/session`), `signInPath` (`/sign-in`), `user` (the body's `user` by default) and `read`, `signIn` or `signOut` fit another backend's shape.
 - `signInErrors(error, labels.session, otherwise)` words a sign-in failure from the catalog's `session` (`emailRequired`, `passwordRequired`, `unknownAccount`, `wrongCredentials`); other field errors keep the backend's words.
 - `safeNextPath(raw, fallback)` keeps a `next` value only when it stays on the app's origin, and `signInHref(signIn, next)` builds `/sign-in?next=…`. `backendRewrites(baseUrl, prefixes)` gives `next.config`'s `rewrites()` for the proxy.
@@ -2676,8 +2736,16 @@ type BackendSessionOptions<User, Input> = {
   signOut?: (backend: Backend, context: CallContext) => Promise<void>
   /** `/sign-in` by default. */
   signInPath?: string
-  /** Where `reauthenticate` goes, as `signInPath?next=…`; a full page load by default, which drops every cache. */
+  /**
+   * Where an expired or ended session goes, as `signInPath` (with `?next=…` once expired); a full page load by default,
+   * which drops every cache.
+   */
   onExpired?: (href: string) => void
+  /** For `attach`: a name separates apps on one origin. */
+  crossTab?: {
+    name?: string
+    channel?: TabChannel
+  }
 }
 
 type BackendSession<User, Input = SignInInput> = {
@@ -2690,13 +2758,20 @@ type BackendSession<User, Input = SignInInput> = {
   read(backend?: Backend, signal?: AbortSignal): Promise<User | null>
   /** Resolves with the user. A 401 or 403 rejects as a validation failure coded `invalid_credentials`, never a session end. */
   readonly signIn: Action<unknown, Input, User>
-  /** Runs `endSession("logout")` first, so drafts flush and leases go back; a 401 counts as signed out already. */
+  /**
+   * Runs `endSession("logout")` first, so drafts flush and leases go back; a 401 counts as signed out already. Then
+   * tells the other tabs.
+   */
   readonly signOut: Action<unknown, void, void>
   /**
    * For `defineErrors({ reauthenticate })`: a 401 or an expired session on any call ends the session and opens the
    * sign-in page with `next` set to the page the person was on. Resolves `false`, so the call fails.
    */
   readonly reauthenticate: Reauthenticate
+  /** For a session the backend revoked without a failed call: `expireSession()`, then the sign-in page with `next`. */
+  expire(): Promise<void>
+  /** Follows a sign-out or an expiry in another tab of the app to the sign-in page. Returns the detach. */
+  attach(): () => void
 }
 
 /**
@@ -8543,7 +8618,7 @@ type DataLayerProps = {
 
 declare function DataLayer({
   client,
-  session,
+  session: given,
   router,
   labels,
   preferences,
@@ -9528,6 +9603,24 @@ Main props:
 - `NavJobs`: `jobs` (keep the array stable), `notify` (a toast when a run ends; true by default). Agents cancel or dismiss a run by its label.
 - `NavIdleTimeout` takes `IdleTimeoutOptions` (`after`, `warnFor`, `crossTab`, `onIdle`…) or `timeout`, a `createIdleTimeout` of yours. "Sign out" carries `data-agent-confirm`.
 - `NavSettings`: `settings`, `fields`, `layout`. App-wide settings the session may not change are read-only with the reason; agents read `values()` and `set({ … })`.
+
+### 17.3 Navigation in a shell of your own
+
+`defineNav` doesn't need `NavShell`. A layout of the app's keeps the manifest and reads from it:
+
+- the breadcrumb: `NavBreadcrumb nav={routed}` (the `nav-breadcrumb` item needs only `breadcrumb`), or `nav.trail(pathname)`, each entry with its `label`, `to`, and the `record` or `screen` it stands for;
+- the document title: `useDocumentTitle(routed, pathname)`, or `nav.documentTitle(pathname, locale)`; `defineNav({ title })` words it from the trail;
+- the current page and the menu: `useNav(routed)` gives `location`, `current`, `trail`, `items` (only those the session may open) and `navigate(id)`;
+- whether a path may open: `nav.checkPath(pathname, session)`, or `NavGuard` around a page;
+- the palette and the shortcuts: `NavCommand nav={routed}` on its own.
+
+```tsx
+const routed = useRoutedNav(nav)
+const { location, current, items } = useNav(routed)
+const { i18n } = useLocale()
+useDocumentTitle(routed, location.pathname)
+// items.map((item) => <Link href={item.to}>{resolveText(item.label, i18n)}</Link>), with aria-current on `current`
+```
 
 ## 18. A complete back office
 

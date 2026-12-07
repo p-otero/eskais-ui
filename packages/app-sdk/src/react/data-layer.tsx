@@ -14,6 +14,7 @@ import type { PreferencesStore } from "../preferences/stores.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
 import { useSessionReset } from "./hooks/use-session-reset.ts"
+import { useSessionRevision } from "./hooks/use-session-revision.ts"
 import { LocaleContext, type LocaleState } from "./locale.tsx"
 
 export type DataLayerValue = {
@@ -73,7 +74,7 @@ function labelsFor(i18n: Locale | undefined, labels: DataLabels | undefined): Da
 
 export function DataLayer({
   client,
-  session,
+  session: given,
   router,
   labels,
   preferences,
@@ -87,6 +88,7 @@ export function DataLayer({
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
   const [dialogs] = useState(createDialogQueue)
+  const session = useSessionRevision(given)
   useSessionReset(client ?? existing ?? own, session)
   const i18n = isString(locale) ? undefined : locale
   const code = isString(locale) ? locale : locale?.code
