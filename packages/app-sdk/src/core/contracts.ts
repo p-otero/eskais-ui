@@ -1,4 +1,5 @@
 import type {
+  Operation,
   CursorDirection,
   FileFormat,
   PagePositionKind,
@@ -6,15 +7,58 @@ import type {
   TargetKind,
   TotalKind,
 } from "./constants.ts"
-import { isFunction } from "./guards.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
+import type { Errors } from "../errors/define-errors.ts"
 import type { Session } from "../session/session.ts"
+import { isFunction, isRecord } from "./guards.ts"
 
 export type CallContext = {
   signal: AbortSignal
   session?: Session | undefined
   /** The same on every retry of one submit, for an `Idempotency.key` write: send it as `Idempotency-Key`. */
   idempotencyKey?: string | undefined
+}
+
+/** What a synchronous check asks with: the last argument of every `check*` method. */
+export type CheckContext = {
+  /** The signed-in person's; nothing asks a session without one. */
+  session?: Session | undefined
+  /** The reason a rule's bare `false` refuses with: the catalog's `notAllowed`. Empty by default. */
+  notAllowed?: string | undefined
+}
+
+/** What a run goes with: the last argument of `execute`, `start` and the other acts that call a service. */
+export type RunOptions = {
+  session?: Session | undefined
+  signal?: AbortSignal | undefined
+  /** The `DataLayer` passes its own. */
+  errors?: Errors | undefined
+  /** A new one per run by default. */
+  idempotencyKey?: string | undefined
+}
+
+/** A `Session` always has `can`; a `CheckContext` never does. */
+export function isSession(value: unknown): value is Session {
+  return isRecord(value) && isFunction(value.can)
+}
+
+/** Reads a check's last arguments in the bag form or the deprecated positional `(session?, notAllowed?)`. */
+export function checkContext(given: CheckContext | Session | undefined, notAllowed?: string): CheckContext {
+  if (given === undefined || isSession(given))
+    return { session: given, ...(notAllowed === undefined ? {} : { notAllowed }) }
+  return given
+}
+
+/** Runs `call` with the run's signal (its own when none is given) and session, through `errors` when given. */
+export function callWith<R>(
+  run: RunOptions,
+  operation: Operation,
+  call: (context: CallContext) => Promise<R>,
+): Promise<R> {
+  const signal = run.signal ?? new AbortController().signal
+  const { session, idempotencyKey } = run
+  if (run.errors) return run.errors.run(call, { operation, signal, session, idempotencyKey })
+  return call({ signal, session, ...(idempotencyKey === undefined ? {} : { idempotencyKey }) })
 }
 
 /** A count of the rows the list shows for the same filter and `search`. */

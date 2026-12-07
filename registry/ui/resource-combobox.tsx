@@ -106,7 +106,7 @@ function useQuickCreate<T, Id, F>(
   const openForm = use(ResourceQuickCreateContext)
   const [created, setCreated] = useState<Readonly<Record<string, string>>>(noLabels)
   const mode = modeOf(props.create)
-  const refused = reasonOf(resource.check(ResourceAction.create, undefined, session, labels.notAllowed))
+  const refused = reasonOf(resource.check(ResourceAction.create, undefined, { session, notAllowed: labels.notAllowed }))
   const valuesOf = (text: string) => props.createValues?.(text) ?? resource.inputFromText(text)
 
   const accept = (row: T) => {

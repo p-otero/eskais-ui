@@ -198,7 +198,8 @@ function groupKey(entry: string, entryFile: string, binding: Binding, dist: stri
     .replace(/\/index\.d\.ts$/u, "")}`
 }
 
-function buildDeclarations(): string {
+/** Emits the declarations into a new temporary folder; the caller removes it. */
+export function buildDeclarations(): string {
   const out = mkdtempSync(join(tmpdir(), "app-sdk-api-"))
   const tsc = join(
     dirname(createRequire(join(packageRoot, "package.json")).resolve("typescript/package.json")),

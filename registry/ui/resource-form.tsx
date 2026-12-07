@@ -239,12 +239,10 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       ? (resource.createLabel ?? labels.create(one))
       : labels.editRecord(row === undefined ? one : resource.title(row))
   const allowed = reasonOf(
-    resource.check(
-      stage === FormStage.create ? ResourceAction.create : ResourceAction.update,
-      row,
+    resource.check(stage === FormStage.create ? ResourceAction.create : ResourceAction.update, row, {
       session,
-      labels.notAllowed,
-    ),
+      notAllowed: labels.notAllowed,
+    }),
   )
   const defaultValues: Values = Object.fromEntries(
     shown.map((field) => {

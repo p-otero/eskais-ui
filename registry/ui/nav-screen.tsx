@@ -100,7 +100,7 @@ type NavGuardProps<Route> = {
 function NavGuard<Route>({ nav, pathname: given, forbidden, headingLevel, children }: NavGuardProps<Route>) {
   const { session, labels } = useDataLayer()
   const current = useRouterPath(nav)
-  const allowed = nav.checkPath(given ?? current, session, labels.notAllowed)
+  const allowed = nav.checkPath(given ?? current, { session, notAllowed: labels.notAllowed })
   if (!isRefusal(allowed)) return children
   return forbidden ? (
     forbidden(allowed.reason)
@@ -123,7 +123,7 @@ function NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback, forbidd
   const scope = found.scope
   const resource = scope && match.parent !== undefined ? found.at(scope.parent().parseId(match.parent)) : found
   const screenKey = match.parent === undefined ? resource.key : `${resource.key}:${match.parent}`
-  const allowed = nav.checkPath(pathname, session, labels.notAllowed)
+  const allowed = nav.checkPath(pathname, { session, notAllowed: labels.notAllowed })
   if (isRefusal(allowed)) return forbidden ? forbidden(allowed.reason) : <NavForbidden reason={allowed.reason} />
   const ownList = lists?.[resource.key]
   if (match.screen === ResourceScreen.list && ownList !== undefined)

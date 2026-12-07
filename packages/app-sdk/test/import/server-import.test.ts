@@ -82,6 +82,7 @@ describe("a server-validated import", () => {
     const importer = defineImport(products)
     const preview = await importer.check([{ sku: "A", name: "A", unitPrice: 1 }])
     expect(await importer.dryRun(preview, { signal })).toBe(preview)
+    expect(await importer.dryRun(preview)).toBe(preview)
   })
 
   test("run commits every row in one call", async () => {

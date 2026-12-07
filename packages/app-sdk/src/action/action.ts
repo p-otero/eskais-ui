@@ -8,9 +8,9 @@ import {
   Operation,
   ServiceErrorKind,
 } from "../core/constants.ts"
-import type { CallContext } from "../core/contracts.ts"
+import { checkContext, type CallContext, type CheckContext, type RunOptions } from "../core/contracts.ts"
 import { ServiceFailure, serviceError, type ServiceError } from "../core/errors.ts"
-import { classifyError, type Errors } from "../errors/define-errors.ts"
+import { classifyError } from "../errors/define-errors.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
 import { mapLimited, type BulkFailure, type BulkResult } from "./bulk.ts"
 import { capabilitiesAllow, type Capability } from "../capability/capability.ts"
@@ -107,14 +107,7 @@ export type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "
 // oxlint-disable-next-line typescript/no-explicit-any -- a list of actions mixes row, input and result types; each runs with its own
 export type AnyAction = Action<any, any, any>
 
-export type ActionRunOptions = {
-  session?: Session | undefined
-  signal?: AbortSignal | undefined
-  /** The `DataLayer` passes its own. */
-  errors?: Errors | undefined
-  /** A new one per run by default. */
-  idempotencyKey?: string | undefined
-}
+export type ActionRunOptions = RunOptions
 
 export type Action<T = unknown, I = void, R = unknown> = {
   readonly id: string
@@ -134,7 +127,9 @@ export type Action<T = unknown, I = void, R = unknown> = {
   readonly confirm: ActionConfirm | undefined
   /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
   confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
-  check(target: ActionTarget<T>, session?: Session, notAllowed?: string): Allowed
+  /** @deprecated Pass `{ session, notAllowed }`. */
+  check(target: ActionTarget<T>, session: Session | undefined, notAllowed?: string): Allowed
+  check(target: ActionTarget<T>, context?: CheckContext): Allowed
   parseInput(input: unknown): Promise<I>
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
   running(): boolean
@@ -336,7 +331,8 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
       },
       locale,
       successText: (result: R, count: number) => textOf(options.success, locale, { count }, result, count),
-      check(target: ActionTarget<T>, session?: Session, notAllowed = ""): Allowed {
+      check(target: ActionTarget<T>, given?: CheckContext | Session, legacyNotAllowed?: string): Allowed {
+        const { session, notAllowed = "" } = checkContext(given, legacyNotAllowed)
         const rows = rowsOf(target)
         const own =
           rows.length === 0

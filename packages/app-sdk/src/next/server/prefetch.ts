@@ -40,7 +40,7 @@ export type PrefetchResult = {
 }
 
 function allowed(resource: AnyResource, action: ResourceAction, session: Session | undefined, row?: unknown) {
-  return resource.check(action, row, session) === true
+  return resource.check(action, row, { session }) === true
 }
 
 const nothing = { notFound: false } as const satisfies PrefetchResult

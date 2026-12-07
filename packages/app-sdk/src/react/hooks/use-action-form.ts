@@ -105,7 +105,7 @@ export function useActionForm<T, I, R>(
   const client = useQueryClient()
   const { session } = layer
   const [pending, setPending] = useState(false)
-  const allowed = action.check(target ?? noTarget, session, labels.notAllowed)
+  const allowed = action.check(target ?? noTarget, { session, notAllowed: labels.notAllowed })
   const [shown, setShown] = useState<Shown<R>>(blank)
   const lastValues = useRef<unknown>(undefined)
   const { partial, label, values, onSuccess } = options

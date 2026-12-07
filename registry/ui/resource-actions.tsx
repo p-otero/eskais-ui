@@ -182,7 +182,7 @@ function runActionNow(client: QueryClient, given: AnyAction, target: ActionTarge
   const action = given.in(layer.i18n)
   const run = async (_input?: unknown, options: { target?: ActionTarget<unknown>; idempotencyKey?: string } = {}) => {
     const chosen = options.target ?? target
-    const allowed = action.check(chosen, layer.session, layer.labels.notAllowed)
+    const allowed = action.check(chosen, { session: layer.session, notAllowed: layer.labels.notAllowed })
     if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
     const { session, errors } = layer
     return runAction<unknown, unknown, unknown>(client, action, chosen, undefined, { ...options, session, errors })
@@ -384,10 +384,10 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
     return {
       gate: (raw) =>
         actionTargetProblem(raw, targeting) ??
-        reasonOf(action.check({ kind: ActionTargetKind.none }, session, labels.notAllowed)),
+        reasonOf(action.check({ kind: ActionTargetKind.none }, { session, notAllowed: labels.notAllowed })),
       async run(raw, input) {
         const target = await resolveActionTarget(raw, targeting)
-        const allowed = action.check(target, session, labels.notAllowed)
+        const allowed = action.check(target, { session, notAllowed: labels.notAllowed })
         if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
         try {
           const result: unknown = await state.run(input, { target })

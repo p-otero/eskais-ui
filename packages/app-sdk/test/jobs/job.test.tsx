@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import es from "../../locales/es.json"
 import {
   ActionTargetKind,
+  AppActionRefusedError,
   appError,
   dataLabelsEn,
   dataLabelsEs,
@@ -112,7 +113,9 @@ describe("defineJob", () => {
     expect(server.cancel).toHaveBeenCalledWith("job-1")
     expect(job.getSnapshot().runs[0]?.status).toBe(JobState.cancelled)
     expect(job.checkCancel(run.key)).toEqual({ allowed: false, reason: dataLabelsEn.work.cantCancel })
-    await expect(job.cancel(run.key)).rejects.toThrow(TypeError)
+    await expect(job.cancel(run.key)).rejects.toBeInstanceOf(AppActionRefusedError)
+    await expect(job.cancel(run.key)).rejects.toThrow("[unavailable:cancel]")
+    await expect(job.cancel("missing")).rejects.toThrow("there is no run missing")
     const plain = defineJob({ id: "report", start: () => Promise.resolve("r-1"), status: () => server.status("r-1") })
     const report = await plain.start()
     expect(plain.checkCancel(report.key, { notAllowed: "No" })).toEqual({ allowed: false, reason: "No" })

@@ -1,4 +1,5 @@
 import { ResourceAction } from "../core/constants.ts"
+import type { CheckContext } from "../core/contracts.ts"
 import { isBoolean, isString } from "../core/guards.ts"
 import { isRefusal, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import { refusalIn, type Locale, type TextRefusal } from "../i18n/locale.ts"
@@ -74,7 +75,10 @@ export type PermissionTarget = { resource?: string | { readonly key: string } | 
 
 export type GrantedPermissions<Claims, Operation extends string> = {
   readonly claims: Claims
-  check(operation: Operation, target?: PermissionTarget, notAllowed?: string): Allowed
+  /** @deprecated Pass `{ notAllowed }`. */
+  check(operation: Operation, target: PermissionTarget | undefined, notAllowed: string): Allowed
+  /** The claims are the subject, so the context holds only the refusal text. */
+  check(operation: Operation, target?: PermissionTarget, context?: Pick<CheckContext, "notAllowed">): Allowed
   can(use: string, subject?: PermissionSubject): boolean | Refusal
 }
 
@@ -178,8 +182,15 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
   function granted(claims: Claims, locale?: Locale): GrantedPermissions<Claims, Operation> {
     return {
       claims,
-      check: (operation, target = {}, notAllowed = "") =>
-        toAllowed(decide(claims, operation, operation, keyOf(target.resource), target.row, locale), notAllowed),
+      check: (
+        operation: Operation,
+        target: PermissionTarget = {},
+        context?: string | Pick<CheckContext, "notAllowed">,
+      ) =>
+        toAllowed(
+          decide(claims, operation, operation, keyOf(target.resource), target.row, locale),
+          (isString(context) ? context : context?.notAllowed) ?? "",
+        ),
       can(use, subject) {
         const operation = operationOf(use)
         if (operation === undefined) return false
@@ -193,7 +204,7 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
     options,
     operationOf,
     check: (operation, target) =>
-      granted(target.claims, target.locale).check(operation, target, target.notAllowed ?? ""),
+      granted(target.claims, target.locale).check(operation, target, { notAllowed: target.notAllowed }),
     for: granted,
     session<User>(given: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims> {
       const answers = granted(given.claims, given.locale)

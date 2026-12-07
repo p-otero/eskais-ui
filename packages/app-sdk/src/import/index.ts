@@ -10,6 +10,7 @@ export {
   type ImportOptions,
   type ImportPreview,
   type ImportRow,
+  type ImportCallOptions,
   type ImportRunOptions,
   type ImportSummary,
 } from "./import.ts"

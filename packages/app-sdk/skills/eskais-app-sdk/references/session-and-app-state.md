@@ -117,12 +117,12 @@ export const account = backendSession<User>({
 })
 ```
 
-| Member           | Does                                                                                                                                                                                                                          |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read(backend?)` | `GET`: the user, `null` on a 401; any other failure rejects (a backend that is down isn't a sign-out). The server passes the backend that forwards the request's cookie (`createBackend` from `@eskais/app-sdk/next/server`). |
-| `signIn`         | An action: `POST` of `{ email, password? }`, resolves with the user. A 422 or Spring 400 keeps its field errors; a 401 or 403 becomes a validation failure coded `invalid_credentials`, never a session end.                  |
-| `signOut`        | An action: `endSession("logout")` first (drafts flush, leases go back), then `DELETE`; a 401 counts as signed out.                                                                                                            |
-| `reauthenticate` | For `defineErrors({ reauthenticate })`: a 401 or `session-expired` on any call runs `endSession("expired")` and loads `signInPath?next=<the page>`.                                                                           |
+| Member              | Does                                                                                                                                                                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read({ backend })` | `GET`: the user, `null` on a 401; any other failure rejects (a backend that is down isn't a sign-out). The server passes the backend that forwards the request's cookie (`createBackend` from `@eskais/app-sdk/next/server`). |
+| `signIn`            | An action: `POST` of `{ email, password? }`, resolves with the user. A 422 or Spring 400 keeps its field errors; a 401 or 403 becomes a validation failure coded `invalid_credentials`, never a session end.                  |
+| `signOut`           | An action: `endSession("logout")` first (drafts flush, leases go back), then `DELETE`; a 401 counts as signed out.                                                                                                            |
+| `reauthenticate`    | For `defineErrors({ reauthenticate })`: a 401 or `session-expired` on any call runs `endSession("expired")` and loads `signInPath?next=<the page>`.                                                                           |
 
 - Options: `path` (`/api/session`), `signInPath` (`/sign-in`), `backend` (the browser's: `createBackendClient()`, same origin), `user` (parse the body; `body.user` by default), and `read`, `signIn`, `signOut` to replace a request when the backend's shape differs.
 - `signInErrors(error, labels.session, otherwise)` words a failure: `required`, `unknown_email` and `invalid_credentials` from the catalog's `session`, other field errors as the backend wrote them.

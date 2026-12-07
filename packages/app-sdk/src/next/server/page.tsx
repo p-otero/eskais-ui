@@ -111,7 +111,7 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
       redirect(signInHref(options.signIn, `${base}${screen.pathname}${search}`))
     const client = clientOf()
     // Security: a screen the session may not open renders without its data; the browser's route guard says why.
-    if (screen.resource.check(screenUse(screen.screen), undefined, session) !== true)
+    if (screen.resource.check(screenUse(screen.screen), undefined, { session }) !== true)
       return { screen, client, row: undefined }
     const result = await prefetchScreen(client, screen, {
       session,

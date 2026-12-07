@@ -54,6 +54,19 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK 0.6.0: the blocks pin it.
 - App SDK skill and API reference: "Any auth provider" sets out the `Session` contract (`user` and `can` required; `organization`, `token` and `subscribe` optional, with what reads each) and a ten-line bridge for Clerk, Auth0, Supabase or a JWT; "Your own shell" shows the breadcrumb (`NavBreadcrumb`, `nav.trail`), the document title (`useDocumentTitle`) and the menu (`useNav`) without `NavShell`.
 - Skills: `eskais-ui`, `eskais-app-sdk` and `eskais-mockup` say how to translate their npm commands to pnpm and Bun, run the mockup CLI and the linter from npm with any manager, and no longer point at the Bun-only copy of the mockup CLI.
+- App SDK: every check takes its context as one trailing object, `CheckContext` (`{ session?, notAllowed? }`), and runs take `RunOptions` (`{ session?, signal?, errors?, idempotencyKey? }`); docs/api.md opens with the conventions. The positional forms still work and are deprecated:
+  - `resource.check(action, row, session, notAllowed)` → `resource.check(action, row, { session, notAllowed })`
+  - `action.check(target, session, notAllowed)` → `action.check(target, { session, notAllowed })`
+  - `workflow.steps(row, session, notAllowed)` → `workflow.steps(row, { session, notAllowed })`
+  - `workflow.canMove(row, to, session, notAllowed)` → `workflow.checkMove(row, to, { session, notAllowed })`
+  - `nav.checkPath(pathname, session, notAllowed)` → `nav.checkPath(pathname, { session, notAllowed })`
+  - `permissions.for(claims).check(op, target, notAllowed)` → `check(op, target, { notAllowed })`
+  - `resource.sourceFor(session, { paths, context })` → `resource.sourceFor({ session, paths, context })`
+  - `view.views.save(label, context, { shared, isDefault })` → `view.views.save(label, { shared, isDefault, ...run })`
+  - `account.read(backend, signal)` → `account.read({ backend, signal })`
+- App SDK: the saved views' `load`, `save`, `update`, `rename`, `setDefault` and `remove` take an optional `RunOptions` instead of a required `CallContext`, and an import's `run` and `dryRun` no longer need a `signal`: without one, the call makes its own.
+- App SDK refusals reject with the tagged `AppActionRefusedError` (`[unavailable:<action>]`, which `parseActionRefusal` reads) everywhere: `useAction().run` on a refused target (was a `ServiceFailure` of kind `forbidden`; `error` still holds the refusal for the UI), `job.cancel` of an unknown, uncancellable or finished run (was a `TypeError`), and the saved views' `update`, `rename` and `setDefault` with an unknown id (was an `Error`; `rename` now rejects instead of throwing synchronously). Code that tells a refusal by `instanceof TypeError`, `Error`'s message or `ServiceFailure.kind` reads `AppActionRefusedError` instead.
+- `resource-*`, `nav-*` blocks and the Next.js example use the context objects.
 
 ## 0.2.28 (2026-12-07)
 

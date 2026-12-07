@@ -122,7 +122,7 @@ function ResourceDetail<T, Id, F>({
   const one = resource.label(1)
   if (record.isLoading) return <LoadingState label={labels.loading} />
   const loaded = record.row
-  const hidden = loaded !== undefined && resource.check(ResourceAction.get, loaded, session) !== true
+  const hidden = loaded !== undefined && resource.check(ResourceAction.get, loaded, { session }) !== true
   const row = hidden ? undefined : loaded
   if (record.error || row === undefined) {
     const forbidden = hidden || record.error?.kind === ServiceErrorKind.forbidden
@@ -163,8 +163,8 @@ function ResourceDetail<T, Id, F>({
   const title = resource.title(row)
   const aside = resource.detail.aside
   const edit = onEdit ?? (router ? () => router.navigate(resource.paths.edit(id)) : undefined)
-  const canEdit = reasonOf(resource.check(ResourceAction.update, row, session, labels.notAllowed))
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, row, session, labels.notAllowed))
+  const canEdit = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
+  const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
   const target = { kind: ActionTargetKind.row, row } as const
   const own = actions.filter((action) => action.scopes.includes(ActionScope.row))
   const audit = resource.audit

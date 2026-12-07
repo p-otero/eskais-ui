@@ -150,7 +150,8 @@ function ResourcePage<T, Id, F>({
   )
   const other = resource.label(2)
   const match = location === undefined ? undefined : resource.match(location)
-  const canCreate = reasonOf(resource.check(ResourceAction.create, undefined, session, labels.notAllowed)) === undefined
+  const canCreate =
+    reasonOf(resource.check(ResourceAction.create, undefined, { session, notAllowed: labels.notAllowed })) === undefined
   const actions = [...rowActions, ...bulkActions.filter((action) => !rowActions.includes(action))]
   const toList = () => router?.navigate(resource.paths.list())
   const { create: OwnCreate, edit: OwnEdit, detail: OwnDetail } = resource.screens

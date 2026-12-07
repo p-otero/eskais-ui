@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 
 import {
   ActionTargetKind,
+  AppActionRefusedError,
   defineView,
   localViews,
   memoryPreferences,
@@ -213,4 +214,30 @@ test("attach still takes a router alone, and without a router keeps the URL as i
   const other = defineView(backoffice().customers)
   other.attach()()
   expect(other.getState().filter).toEqual({})
+})
+
+describe("saved views' run options", () => {
+  test("take an optional bag, save takes shared and isDefault in it, and an unknown id is the tagged refusal", async () => {
+    const store = localViews(memoryPreferences())
+    const view = defineView(backoffice().customers, { store })
+    const saved = await view.views.save("Mine", { isDefault: true })
+    expect(saved).toMatchObject({ label: "Mine", isDefault: true })
+    const legacy = await view.views.save("Shared", context(), { shared: true })
+    expect(legacy).toMatchObject({ label: "Shared", shared: true })
+    expect(await view.views.load()).toHaveLength(2)
+    await view.views.rename(saved.id, "Renamed")
+    await view.views.setDefault(legacy.id)
+    expect(view.views.defaultView()?.id).toBe(legacy.id)
+    for (const call of [
+      () => view.views.update("nope"),
+      () => view.views.rename("nope", "x"),
+      () => view.views.setDefault("nope"),
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- each call is checked on its own
+      await expect(call()).rejects.toBeInstanceOf(AppActionRefusedError)
+    }
+    await expect(view.views.update("nope")).rejects.toThrow('there is no saved view named "nope". [unavailable:update]')
+    await view.views.remove(saved.id)
+    expect(view.views.list().map((entry) => entry.id)).toEqual([legacy.id])
+  })
 })

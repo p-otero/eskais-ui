@@ -52,7 +52,7 @@ type ResourceSavedViewsProps<T, Id, F> = {
 function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProps<T, Id, F>) {
   const { labels, session } = useDataLayer()
   const [dialog, setDialog] = useState<{ kind: ViewDialog; view: SavedView<F> } | null>(null)
-  const context = () => ({ signal: new AbortController().signal, session })
+  const context = () => ({ session })
   const currentId = snapshot.state.view
   const saved = currentId === undefined ? undefined : snapshot.views.find((entry) => entry.id === currentId)
   const modified = view.views.modified()

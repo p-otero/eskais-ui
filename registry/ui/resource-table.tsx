@@ -187,7 +187,8 @@ function ResourceTable<T, Id, F>({
     onRowEdit ??
     (router ? (row: T) => router.navigate(recordOwner(resource, row).paths.edit(resource.idOf(row))) : undefined)
   const mode = selectionProp ?? view.selectionMode
-  const removable = resource.check(ResourceAction.remove, undefined, session, labels.notAllowed) === true
+  const removable =
+    resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }) === true
   const selectable = mode !== SelectionMode.none && (removable || rowActions.length > 0)
 
   const tableColumns: DataTableColumn<T>[] = all

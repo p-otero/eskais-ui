@@ -28,7 +28,7 @@ export function useWorkflow<T, V extends string, Inputs extends TransitionInputs
   const { session, i18n, labels, errors } = useDataLayer()
   const client = useQueryClient()
   const local = workflow.in(i18n)
-  const transitions = row === undefined ? [] : local.steps(row, session, labels.notAllowed)
+  const transitions = row === undefined ? [] : local.steps(row, { session, notAllowed: labels.notAllowed })
   const state = row === undefined ? undefined : local.stateOf(row)
   return {
     state,

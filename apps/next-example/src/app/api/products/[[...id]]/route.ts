@@ -26,7 +26,7 @@ async function imageOf(context: NextRouteContext) {
 
 async function writable() {
   const session = await getSession()
-  const allowed = products.check(ResourceAction.update, undefined, session, "Not allowed.")
+  const allowed = products.check(ResourceAction.update, undefined, { session, notAllowed: "Not allowed." })
   return allowed === true ? undefined : Response.json({ message: allowed.reason }, { status: 403 })
 }
 

@@ -6,10 +6,12 @@ import { describe, expect, test } from "vitest"
 import {
   resolveText,
   ActionTargetKind,
+  AppActionRefusedError,
   createSession,
   dataLabelsEs,
   defineAction,
   defineNav,
+  ErrorReason,
   memoryRouter,
   navItem,
   ServiceErrorKind,
@@ -140,6 +142,26 @@ describe("@eskais/app-sdk/react", () => {
     fail = false
     await act(() => result.current.action.run())
     await waitFor(() => expect(result.current.list.rows[0]?.status).toBe(CustomerStatus.blocked))
+  })
+
+  test("useAction's run rejects a refusal with the tagged error and keeps it as the state's error", async () => {
+    const { customers, customerService } = backoffice()
+    const { wrapper } = layer()
+    const block = defineAction<Customer>({
+      id: "customers.block",
+      resource: customers,
+      can: () => ({ allowed: false, reason: "Ya está bloqueado." }),
+      run: () => Promise.resolve(),
+    })
+    const target = customerService.rows()[0]!
+    const { result } = renderHook(() => useAction(block, { kind: ActionTargetKind.row, row: target }), { wrapper })
+    let thrown: unknown
+    await act(async () => {
+      thrown = await result.current.run().catch((error: unknown) => error)
+    })
+    expect(thrown).toBeInstanceOf(AppActionRefusedError)
+    expect(thrown).toMatchObject({ action: "customers.block", kind: "unavailable" })
+    expect(result.current.error).toMatchObject({ reason: ErrorReason.forbidden, message: "Ya está bloqueado." })
   })
 
   test("useResourceCount counts a filter", async () => {

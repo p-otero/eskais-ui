@@ -6,6 +6,7 @@ import { dataLabelsEn } from "../core/data-labels.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
+import { unavailableError } from "../core/refusal.ts"
 import { appError } from "../errors/adapters.ts"
 import { classifyError, type AppError, type Errors } from "../errors/define-errors.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
@@ -251,7 +252,9 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
     async cancel(key, run = {}) {
       const target = find(key)
       const cancel = options.cancel
-      if (!target || !cancel || isFinished(target)) throw new TypeError(`${key} can't be cancelled.`)
+      if (!target) throw unavailableError("cancel", `there is no run ${key}`)
+      if (!cancel) throw unavailableError("cancel", `${options.id} can't be cancelled`)
+      if (isFinished(target)) throw unavailableError("cancel", `run ${key} has already ended`)
       const controller = new AbortController()
       await call(run, controller.signal, (context) => cancel(target.id, context))
       followed.get(key)?.abort()

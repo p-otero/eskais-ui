@@ -211,12 +211,12 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
         : problemResponse(error)
 
   function demand(action: ResourceAction, row: unknown, session: Session | undefined) {
-    const allowed = resource.check(action, row, session, "not allowed")
+    const allowed = resource.check(action, row, { session, notAllowed: "not allowed" })
     if (allowed !== true) fail(ServiceErrorKind.forbidden, allowed.reason === "" ? "Not allowed." : allowed.reason)
   }
 
   const readable = (row: unknown, session: Session | undefined) =>
-    resource.check(ResourceAction.get, row, session) === true
+    resource.check(ResourceAction.get, row, { session }) === true
 
   function handle(
     run: (

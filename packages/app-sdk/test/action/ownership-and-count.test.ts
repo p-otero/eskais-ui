@@ -56,6 +56,17 @@ describe("an ownership rule in an action's can", () => {
     })
   })
 
+  test("check takes { session, notAllowed } as it takes the deprecated positional session", () => {
+    const row = { kind: ActionTargetKind.row, row: pax } as const
+    const stranger = sessionOf({ id: 2, role: Role.member })
+    const localized = cancel.in(locale)
+    expect(localized.check(row, { session: stranger })).toEqual(localized.check(row, stranger))
+    expect(localized.check(row, { session: sessionOf({ id: 7, role: Role.member }) })).toBe(true)
+    const closed = defineAction<Booking>({ id: "bookings.close", can: () => false, run: () => Promise.resolve() })
+    expect(closed.check(row, { notAllowed: "Not yours." })).toEqual({ allowed: false, reason: "Not yours." })
+    expect(closed.check(row, undefined, "Not yours.")).toEqual({ allowed: false, reason: "Not yours." })
+  })
+
   test("a bulk target is refused when any row isn't the person's", () => {
     const rows = { kind: ActionTargetKind.rows, rows: [pax, { ...pax, id: 2, userId: 2 }] } as const
     expect(cancel.in(locale).check(rows, sessionOf({ id: 7, role: Role.member }))).toMatchObject({ allowed: false })

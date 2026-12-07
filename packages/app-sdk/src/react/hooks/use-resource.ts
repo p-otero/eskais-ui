@@ -214,7 +214,7 @@ export function useResource<T, Id, F>(
         seed: (target, record) =>
           client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record),
         warn: warnInDevelopment,
-        canRead: (target) => target.check(ResourceAction.get, undefined, session) === true,
+        canRead: (target) => target.check(ResourceAction.get, undefined, { session }) === true,
       })
       if (row === undefined) throw new TypeError("No record.")
       return row

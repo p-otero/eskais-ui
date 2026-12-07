@@ -85,7 +85,7 @@ function ResourceImport<T, Id, F>({
   const [summary, setSummary] = useState<ImportSummary | undefined>()
   const [problem, setProblem] = useState<string | undefined>()
   const [controller, setController] = useState<AbortController | undefined>()
-  const refused = reasonOf(resource.check(ResourceAction.import, undefined, session, labels.notAllowed))
+  const refused = reasonOf(resource.check(ResourceAction.import, undefined, { session, notAllowed: labels.notAllowed }))
   const fields = importer.fields(i18n)
 
   const reset = () => {

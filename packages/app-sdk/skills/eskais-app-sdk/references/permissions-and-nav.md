@@ -280,7 +280,7 @@ export const nav = defineNav({
 - `count(resource, filter)` is a live badge through the cache.
 - An item whose `can` refuses doesn't show. A string asks the session's `can`, as `"settings.read"` does above.
 - The manifest has **no router** here, so it also loads on the server. The browser binds it to the `DataLayer`'s router with `useRoutedNav(nav)`.
-- `nav.checkPath(path, session)` says whether a session may open a path. `NavScreen` and `navPage` ask it.
+- `nav.checkPath(path, { session })` says whether a session may open a path. `NavScreen` and `navPage` ask it.
 
 ```tsx
 // admin/shell.tsx
@@ -319,7 +319,7 @@ export function AdminShell({ brand, children }: { brand: ReactNode; children?: R
 | The breadcrumb                | the `nav-breadcrumb` block (`NavBreadcrumb nav={routed}`, it needs only `breadcrumb`), or `nav.trail(pathname)` |
 | The document title            | `useDocumentTitle(routed, pathname)`, or `nav.documentTitle(pathname, locale)`; `defineNav({ title })` words it |
 | The current page and the menu | `useNav(routed)`: `location`, `current`, `trail`, `items` (only those the session may open), `navigate(id)`     |
-| Whether a path may open       | `nav.checkPath(pathname, session)`, or `NavGuard` around a page                                                 |
+| Whether a path may open       | `nav.checkPath(pathname, { session })`, or `NavGuard` around a page                                             |
 | The palette and shortcuts     | the `nav-command` block (`NavCommand nav={routed}`) on its own                                                  |
 
 ```tsx

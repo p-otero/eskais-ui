@@ -252,7 +252,7 @@ function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = [
     const action = actions.find((entry) => entry.id === value.slice(actionPrefix.length))
     if (!action) return false
     const target = { kind: ActionTargetKind.none } as const
-    const allowed = action.in(i18n).check(target, session, labels.notAllowed)
+    const allowed = action.in(i18n).check(target, { session, notAllowed: labels.notAllowed })
     if (isRefusal(allowed)) unavailable(action.id, `isn't available: ${clause(allowed.reason)}`, call)
     if (runsAtOnce(action)) void runActionNow(client, action, target, { labels, session, i18n, errors }).catch(toasted)
     else setPending(action)

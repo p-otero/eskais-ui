@@ -10,6 +10,7 @@ export {
   backendSession,
   SignInCode,
   type BackendSession,
+  type SessionReadOptions,
   type BackendSessionOptions,
   type SignInInput,
 } from "./backend-session.ts"

@@ -110,7 +110,9 @@ function ResourceTableToolbar<T, Id, F>({
   const { labels, session, locale, resource } = useResourceLayer(resourceProp)
   const client = useQueryClient()
   const [exporting, setExporting] = useState(false)
-  const exportAllowed = reasonOf(resource.check(ResourceAction.export, undefined, session, labels.notAllowed))
+  const exportAllowed = reasonOf(
+    resource.check(ResourceAction.export, undefined, { session, notAllowed: labels.notAllowed }),
+  )
   const formats = exportFormats(exporter)
   const runExport = async (format: FileFormat) => {
     setExporting(true)
@@ -235,7 +237,9 @@ function ResourceSelectionBar<T, Id, F>({
   const other = resource.label(2)
   const allOnPage = rows.length > 0 && rows.every((row) => view.selection.has(resource.idKey(resource.idOf(row))))
   const byQuery = snapshot.selection.kind === SelectionKind.query
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, undefined, session, labels.notAllowed))
+  const canRemove = reasonOf(
+    resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }),
+  )
   const target = view.selection.actionTarget(rows)
   const bulk = actions.filter((action) => action.scopes.includes(ActionScope.bulk))
   const shown = count ?? total ?? 0

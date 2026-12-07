@@ -106,7 +106,7 @@ async function withTitles<T, Id, F>(resource: Resource<T, Id, F>, row: T, contex
     signal: signal(),
     session: context.session,
     known: (target, id) => context.client.getQueryData(resourceDetailKey(target, id, sessionScope(context.session))),
-    canRead: (target) => target.check(ResourceAction.get, undefined, context.session) === true,
+    canRead: (target) => target.check(ResourceAction.get, undefined, { session: context.session }) === true,
   })
   const related = Object.fromEntries(
     names.flatMap((name): [string, string | string[]][] => {
@@ -126,7 +126,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
   return {
     gate(action) {
       return isOneOf(agentActions, action)
-        ? reasonOf(resource.check(action, undefined, context.session, context.notAllowed))
+        ? reasonOf(resource.check(action, undefined, { session: context.session, notAllowed: context.notAllowed }))
         : undefined
     },
     async list(args) {
@@ -163,7 +163,10 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
         return { to: resource.paths.tab(id, name) }
       }
       const target = relation.target()
-      const allowed = target.check(ResourceAction.get, undefined, context.session, context.notAllowed)
+      const allowed = target.check(ResourceAction.get, undefined, {
+        session: context.session,
+        notAllowed: context.notAllowed,
+      })
       if (allowed !== true) throw unavailableError("openRelated", allowed.reason)
       const related = valueAt(await fetchRow(resource, id, context), relation.key)
       const first: unknown = Array.isArray(related) ? related[0] : related
@@ -182,7 +185,10 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
       const [id] = idsOf(resource, args) ?? []
       if (id === undefined) throw failedError("update", "it needs an id")
       const current = await fetchRow(resource, id, context)
-      const allowed = resource.check(ResourceAction.update, current, context.session, context.notAllowed)
+      const allowed = resource.check(ResourceAction.update, current, {
+        session: context.session,
+        notAllowed: context.notAllowed,
+      })
       if (allowed !== true) throw unavailableError("update", allowed.reason)
       const values = await checked(resource, FormStage.edit, {
         ...(isRecord(current) ? current : {}),
@@ -242,12 +248,18 @@ function removeHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context):
       if (ids) {
         const rows = await Promise.all(ids.map((id) => fetchRow(resource, id, context)))
         for (const row of rows) {
-          const allowed = resource.check(ResourceAction.remove, row, context.session, context.notAllowed)
+          const allowed = resource.check(ResourceAction.remove, row, {
+            session: context.session,
+            notAllowed: context.notAllowed,
+          })
           if (allowed !== true) throw unavailableError("remove", allowed.reason)
         }
         target = { kind: TargetKind.ids, ids }
       } else if (isRecord(args) && isRecord(args.query)) {
-        const allowed = resource.check(ResourceAction.remove, undefined, context.session, context.notAllowed)
+        const allowed = resource.check(ResourceAction.remove, undefined, {
+          session: context.session,
+          notAllowed: context.notAllowed,
+        })
         if (allowed !== true) throw unavailableError("remove", allowed.reason)
         target = { kind: TargetKind.query, filter: resource.filterOf(args.query), except: [] }
       } else throw failedError("remove", "it needs an id, ids or a query")
@@ -287,7 +299,8 @@ function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }
   )
   const handle = useMemo(() => resourceHandle(resource, context), [resource, context])
   const remove = useMemo(() => removeHandle(resource, context), [resource, context])
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, undefined, session, labels.notAllowed)) === undefined
+  const canRemove =
+    reasonOf(resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed })) === undefined
   return (
     <AgentRoot
       handle={handle}

@@ -142,6 +142,16 @@ describe("defineResource", () => {
       allowed: false,
       reason: "No tienes permiso",
     })
+    expect(customers.check(ResourceAction.update, row, { session })).toEqual({
+      allowed: false,
+      reason: "Solo lectura.",
+    })
+    expect(countries.check(ResourceAction.create, undefined, { notAllowed: "No tienes permiso" })).toEqual({
+      allowed: false,
+      reason: "No tienes permiso",
+    })
+    expect(customers.sourceFor({ session })).toBe(customers.sourceFor(session))
+    expect(customers.sourceFor().key).toEqual(customers.queryKey)
     expect(customers.check(ResourceAction.restore)).toMatchObject({ allowed: false })
   })
 

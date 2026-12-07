@@ -222,7 +222,8 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 6. **No loose semantic literals.** Compare with the constants (`ResourceAction.remove`, `ErrorReason.conflict`, `ActionTargetKind.row`), and declare your own enums as `as const` objects (`OrderStatus.paid`).
 7. **Destructive actions confirm.** Use `confirm: { tone: Tone.destructive, … }` on the action, or `destructive: true` on `useDialogs().confirm`. Both carry `data-agent-confirm`.
 8. **Writes don't retry unless declared.** Use `idempotency: { create: Idempotency.key }` for a create that must not run twice, and `Idempotency.idempotent` for a safe update.
-9. **Check the signature.** UI SDK and App SDK move fast. Before using any export, read its block in `node_modules/@eskais/app-sdk/docs/api.md`, and read the block file you installed (`src/components/ui/resource-page.tsx`) for its props.
+9. **Context goes last, in one object.** A check takes `{ session, notAllowed }` and answers `Allowed` (`resource.check(ResourceAction.update, row, { session })`, `action.check(target, { session })`, `nav.checkPath(path, { session })`); a run takes `{ session, signal }`. A refused act rejects with `AppActionRefusedError`.
+10. **Check the signature.** UI SDK and App SDK move fast. Before using any export, read its block in `node_modules/@eskais/app-sdk/docs/api.md`, and read the block file you installed (`src/components/ui/resource-page.tsx`) for its props.
 
 ## Common mistakes
 

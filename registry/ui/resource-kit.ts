@@ -43,7 +43,7 @@ function relationContext(client: QueryClient, session: Session | undefined) {
       client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record)
     },
     warn: warnInDevelopment,
-    canRead: (target: AnyResource) => target.check(ResourceAction.get, undefined, session) === true,
+    canRead: (target: AnyResource) => target.check(ResourceAction.get, undefined, { session }) === true,
   }
 }
 
@@ -54,8 +54,8 @@ function sourceOf<T, Id, F>(
   reading?: { paths: readonly string[]; client: QueryClient },
 ): PageSource<T, FilterValues<FilterSchema>> {
   const base = reading
-    ? resource.sourceFor(session, { paths: reading.paths, context: relationContext(reading.client, session) })
-    : resource.sourceFor(session)
+    ? resource.sourceFor({ session, paths: reading.paths, context: relationContext(reading.client, session) })
+    : resource.sourceFor({ session })
   const parsed: unknown = JSON.parse(fixedKey)
   const extra: Record<string, unknown> = isRecord(parsed) ? parsed : {}
   return {
@@ -129,7 +129,10 @@ function useRecordLink(resource: AnyResource) {
 
 function useCanRead() {
   const { session } = useDataLayer()
-  return useCallback((target: AnyResource) => target.check(ResourceAction.get, undefined, session) === true, [session])
+  return useCallback(
+    (target: AnyResource) => target.check(ResourceAction.get, undefined, { session }) === true,
+    [session],
+  )
 }
 
 function toneOf(name: string | undefined): Tone {

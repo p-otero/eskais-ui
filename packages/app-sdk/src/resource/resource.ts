@@ -1,9 +1,16 @@
 import { JsonType, NewRows, RelationKind, ResourceAction, ResourceScreen } from "../core/constants.ts"
 import { assumeType } from "../core/assume.ts"
-import type { CallContext, PageSourceLike, Query } from "../core/contracts.ts"
+import {
+  checkContext,
+  isSession,
+  type CallContext,
+  type CheckContext,
+  type PageSourceLike,
+  type Query,
+} from "../core/contracts.ts"
 import { isFunction, isRecord, isString, isText } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
-import { firstRefusal, toAllowed } from "../core/refusal.ts"
+import { firstRefusal, toAllowed, type Allowed } from "../core/refusal.ts"
 import { defined, dependentsOf } from "./resource-relations.ts"
 import {
   includeOf,
@@ -24,6 +31,8 @@ import type {
   ResourceScreens,
   RoutedScreen,
   ScreenComponent,
+  SourceOptions,
+  SourceReading,
 } from "./resource-types.ts"
 import { resourceTexts } from "./resource-texts.ts"
 import { boundResource, registerScoped, resolveScope } from "./scope.ts"
@@ -156,11 +165,24 @@ function createResource<T, Id, F, Key extends string>(
   }
 
   function sourceFor(
+    given?: SourceOptions | Session,
+    legacyReading?: SourceReading,
+  ): PageSourceLike<T, F & { q?: string | undefined }> {
+    const {
+      session,
+      paths,
+      context: readingContext,
+    } = given === undefined || isSession(given) ? { session: given, ...legacyReading } : given
+    const reading = paths === undefined ? undefined : { paths, context: readingContext }
+    return sourceOf(session, reading)
+  }
+
+  function sourceOf(
     session: Session | undefined,
-    reading?: { paths: readonly string[]; context?: Omit<RelationContext, "signal" | "session"> },
+    reading: SourceReading | undefined,
   ): PageSourceLike<T, F & { q?: string | undefined }> {
     if (reading && includeOf(relations, reading.paths).length > 0) {
-      const plain = sourceFor(session)
+      const plain = sourceOf(session, undefined)
       return {
         ...plain,
         key: [...queryKey, "with", includeOf(relations, reading.paths).toSorted().join(","), sessionScope(session)],
@@ -222,7 +244,8 @@ function createResource<T, Id, F, Key extends string>(
   const base = words(resourceTexts(options.key, undefined))
   const checkIn =
     (locale: Locale | undefined): Resource<T, Id, F, Key>["check"] =>
-    (action, row, session, notAllowed = "") => {
+    (action: ResourceAction, row?: T, given?: CheckContext | Session, legacyNotAllowed?: string): Allowed => {
+      const { session, notAllowed = "" } = checkContext(given, legacyNotAllowed)
       if (options.service.capabilities.readOnly === true && writes.has(action))
         return { allowed: false, reason: "this resource is read-only" }
       if (action === ResourceAction.restore && !softDelete)
@@ -333,7 +356,7 @@ function createResource<T, Id, F, Key extends string>(
     versioned: options.concurrency !== undefined || options.service.capabilities.versioned === true,
     idKey,
     parseId,
-    source: sourceFor(undefined),
+    source: sourceOf(undefined, undefined),
     sourceFor,
     listWith,
     columns: base.columns,

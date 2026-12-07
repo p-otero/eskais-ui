@@ -88,7 +88,7 @@ describe("defineImport", () => {
       { name: "Renamed", email: existing.email, countryId: 34, status: CustomerStatus.active },
       { name: "New one", email: "new@test.test", countryId: 34, status: CustomerStatus.active },
     ])
-    const summary = await importer.run(preview.valid, { signal: signal() })
+    const summary = await importer.run(preview.valid)
     expect(summary).toMatchObject({ created: 1, updated: 1 })
     expect(customerService.rows().find((row) => row.id === existing.id)?.name).toBe("Renamed")
     const failing = defineImport(customers, {

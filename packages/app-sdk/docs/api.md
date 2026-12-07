@@ -12,6 +12,20 @@
 
 Each section explains one area with samples, then lists its exports in a reference block. The reference blocks are generated from the type declarations of each entry: every exported function, constant and type appears in one of them with its real signature. `test/api-doc.test.ts` fails when they drift from the code; `node test/api-doc.ts --write` (from `packages/app-sdk`) updates them.
 
+## API conventions
+
+Every `define…` and `create…` result, and every hook, takes its context and refuses the same way:
+
+| Dimension         | Convention                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A check's context | One trailing optional `CheckContext`, `{ session?, notAllowed? }`: `resource.check(ResourceAction.update, row, { session, notAllowed })`, `action.check(target, { session })`, `workflow.steps(row, { session })`, `workflow.checkMove(row, to, { session })`, `nav.checkPath(path, { session })`, `granted.check(op, target, { notAllowed })`. `notAllowed` is the reason a rule's bare `false` refuses with. |
+| A run's context   | One trailing optional `RunOptions`, `{ session?, signal?, errors?, idempotencyKey? }`: `action.execute(target, input, { session })`, `view.views.save(label, { shared, session })`, `importer.run(rows, { signal })`, `account.read({ backend })`, `resource.sourceFor({ session, paths })`. Without a `signal` the call makes its own.                                                                        |
+| Checks            | A method named `check` or `check<Thing>` is synchronous and answers `Allowed`: `true`, or a `Refusal` with its reason.                                                                                                                                                                                                                                                                                         |
+| Refusals          | An act that can't run rejects (or throws) the tagged `AppActionRefusedError` (`unavailableError`, `refusedError`), whose message ends in `[unavailable:<action>]` for `parseActionRefusal`: `useAction().run`, `job.cancel`, the saved views' `update`, `rename` and `setDefault` for an unknown id, a workflow's `move`.                                                                                      |
+| Failures          | A transport or service failure rejects with a `ServiceFailure` whose error has its `reason`; misuse and misconfiguration throw `TypeError` or `Error`.                                                                                                                                                                                                                                                         |
+
+The positional forms these replace (`check(target, session, notAllowed)`, `sourceFor(session, reading)`, `canMove`, `views.save(label, context, extra)`, `read(backend, signal)`) still work and are `@deprecated`: a `Session` always has `can` and a context never does, so the two are told apart at run time. `test/api-conventions.test.ts` reads the built declarations and fails on a member that breaks a convention unless `test/api-conventions.allow.ts` lists it with why, and on an entry there that no longer breaks it.
+
 ## 1. Layers and rules
 
 App SDK sits between your application and Eskais UI. UI SDK solves accessible behaviour once (focus, keyboard, ARIA, agent actions) and Eskais UI styles it; App SDK solves application behaviour once (loading, filtering, saving, confirming, permissions, navigation) and Eskais UI draws it.
@@ -557,6 +571,24 @@ type CallContext = {
   signal: AbortSignal
   session?: Session | undefined
   /** The same on every retry of one submit, for an `Idempotency.key` write: send it as `Idempotency-Key`. */
+  idempotencyKey?: string | undefined
+}
+
+/** What a synchronous check asks with: the last argument of every `check*` method. */
+type CheckContext = {
+  /** The signed-in person's; nothing asks a session without one. */
+  session?: Session | undefined
+  /** The reason a rule's bare `false` refuses with: the catalog's `notAllowed`. Empty by default. */
+  notAllowed?: string | undefined
+}
+
+/** What a run goes with: the last argument of `execute`, `start` and the other acts that call a service. */
+type RunOptions = {
+  session?: Session | undefined
+  signal?: AbortSignal | undefined
+  /** The `DataLayer` passes its own. */
+  errors?: Errors | undefined
+  /** A new one per run by default. */
   idempotencyKey?: string | undefined
 }
 
@@ -2525,7 +2557,7 @@ export function Providers({ payload, children }: { payload: SessionPayload<User,
 }
 ```
 
-Routes ask too: `nav.checkPath(path, session)` asks the screen's use (`list`, `create`, `get`, `update`) or its item's `can`, the `nav-screen` block shows the catalog's `forbiddenPage`, and `navPage` doesn't read the data of a screen the session may not open.
+Routes ask too: `nav.checkPath(path, { session })` asks the screen's use (`list`, `create`, `get`, `update`) or its item's `can`, the `nav-screen` block shows the catalog's `forbiddenPage`, and `navPage` doesn't read the data of a screen the session may not open.
 
 <!-- reference . permissions -->
 
@@ -2604,7 +2636,10 @@ type PermissionTarget = {
 
 type GrantedPermissions<Claims, Operation extends string> = {
   readonly claims: Claims
-  check(operation: Operation, target?: PermissionTarget, notAllowed?: string): Allowed
+  /** @deprecated Pass `{ notAllowed }`. */
+  check(operation: Operation, target: PermissionTarget | undefined, notAllowed: string): Allowed
+  /** The claims are the subject, so the context holds only the refusal text. */
+  check(operation: Operation, target?: PermissionTarget, context?: Pick<CheckContext, "notAllowed">): Allowed
   can(use: string, subject?: PermissionSubject): boolean | Refusal
 }
 
@@ -2733,7 +2768,7 @@ export const account = backendSession<User>()
 export const errors = defineErrors({ reauthenticate: account.reauthenticate })
 ```
 
-- `read(backend?)` answers the user, or `null` on a 401; any other failure rejects. The browser's default backend is `createBackendClient()`, on the page's own origin; on the server pass `createBackend(…)` from `@eskais/app-sdk/next/server`, which forwards the request's cookie.
+- `read({ backend?, signal? })` answers the user, or `null` on a 401; any other failure rejects. The browser's default backend is `createBackendClient()`, on the page's own origin; on the server pass `createBackend(…)` from `@eskais/app-sdk/next/server`, which forwards the request's cookie.
 - `signIn` is an action posting `{ email, password? }` that resolves with the user. A 422 or a Spring 400 keeps its field errors; a 401 or 403 becomes a validation failure with the code `invalid_credentials` (`SignInCode`), so it never asks to sign in again.
 - `signOut` is an action that awaits `endSession(SessionEndReason.logout)`, then sends `DELETE`; a 401 counts as signed out already.
 - `reauthenticate`, given to `defineErrors`, makes a 401 on any call end the session (`expireSession()`, so every tab) and load `signInPath?next=<the page>` (`onExpired` replaces the page load). It resolves `false`, so the call fails.
@@ -2789,6 +2824,12 @@ type BackendSessionOptions<User, Input> = {
   }
 }
 
+/** On the server, `backend` forwards the request's cookie. */
+type SessionReadOptions = {
+  backend?: Backend | undefined
+  signal?: AbortSignal | undefined
+}
+
 type BackendSession<User, Input = SignInInput> = {
   readonly path: string
   readonly signInPath: string
@@ -2796,7 +2837,9 @@ type BackendSession<User, Input = SignInInput> = {
    * The signed-in user, or `null` on a 401. Any other failure rejects. On the server, pass the backend that forwards
    * the request's cookie.
    */
-  read(backend?: Backend, signal?: AbortSignal): Promise<User | null>
+  /** @deprecated Pass `{ backend, signal }`. */
+  read(backend: Backend, signal?: AbortSignal): Promise<User | null>
+  read(options?: SessionReadOptions): Promise<User | null>
   /** Resolves with the user. A 401 or 403 rejects as a validation failure coded `invalid_credentials`, never a session end. */
   readonly signIn: Action<unknown, Input, User>
   /**
@@ -3161,8 +3204,10 @@ type Nav<Route = unknown> = {
   visibleItems(): readonly NavItem[]
   find(id: string): NavItem | undefined
   check(item: NavItem): Allowed
+  /** @deprecated Pass `{ session, notAllowed }`. */
+  checkPath(pathname: string | undefined, session: Session | undefined, notAllowed?: string): Allowed
   /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
-  checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
+  checkPath(pathname?: string, context?: CheckContext): Allowed
   checkNavigate(id: string): Allowed
   /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
   navigate(
@@ -4845,6 +4890,18 @@ type ResourceMatch = {
   parent?: string
 }
 
+/** The relations a source embeds, and what reading them takes besides the signal and the session. */
+type SourceReading = {
+  paths: readonly string[]
+  context?: Omit<RelationContext, "signal" | "session"> | undefined
+}
+
+type SourceOptions = {
+  session?: Session | undefined
+  paths?: readonly string[] | undefined
+  context?: SourceReading["context"]
+}
+
 type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = string> = {
   readonly key: Key
   readonly options: ResourceOptions<T, Id, F, Key>
@@ -4889,14 +4946,18 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
       q?: string | undefined
     }
   >
-  /** With `reading.paths`, each page asks the server to embed their relations and reads the rest in batches. */
+  /** @deprecated Pass `{ session, paths, context }`. */
   sourceFor(
     session: Session | undefined,
-    reading?: {
-      paths: readonly string[]
-      context?: Omit<RelationContext, "signal" | "session">
-    },
+    reading?: SourceReading,
   ): PageSourceLike<
+    T,
+    F & {
+      q?: string | undefined
+    }
+  >
+  /** With `paths`, each page asks the server to embed their relations and reads the rest in batches. */
+  sourceFor(options?: SourceOptions): PageSourceLike<
     T,
     F & {
       q?: string | undefined
@@ -4915,7 +4976,9 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
     q?: string | undefined
   }
   inputOf(value: unknown): Partial<T>
-  check(action: ResourceAction, row?: T, session?: Session, notAllowed?: string): Allowed
+  /** @deprecated Pass `{ session, notAllowed }`. */
+  check(action: ResourceAction, row: T | undefined, session: Session | undefined, notAllowed?: string): Allowed
+  check(action: ResourceAction, row?: T, context?: CheckContext): Allowed
   readonly routes: {
     base: string
     create: string
@@ -5461,7 +5524,7 @@ export const markOrderPaid = defineAction<Order>({
 - `run(target, input, context)` gets an `ActionTarget`: `ActionTargetKind.none`, one `row`, the selected `rows`, or a `query` (every row matching a filter, minus `except`) when the person selected all of them. `context` carries the signal, the session and the submit's `idempotencyKey`.
 - `input` is a Standard Schema for what the action asks (a reason, a date): the blocks draw a form for it and `action.parseInput` checks it.
 - `confirm: true`, or `{ title, description, tone, confirmLabel }`, asks first. `tone: Tone.destructive` makes the action `destructive`: a red button that carries `data-agent-confirm`, so an agent shows a person before pressing it. A `msg(…)` in the confirmation gets `{ count }`, the rows it runs on, as `success` does: `title: msg("tickets.closeTitle")` with `"Close {count, plural, one {# ticket} other {# tickets}}?"`. `action.confirmFor(target)` words it for a target; `action.confirm` is the same without a count.
-- Permissions: the session's permission comes first (`requires` names an operation instead of the action's id), then `capabilities` ([Drafts, flows, capabilities and consent](#11-drafts-flows-capabilities-and-consent)), then `can(row, session)`. `session` is the signed-in person's, so a rule can name a record's owner: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }` (a rule every block asks reads better in `definePermissions`, [5.3](#53-definepermissions)). The first refusal's reason turns the control off and makes an agent's step fail with it. `action.check(target, session)` asks the same from your code.
+- Permissions: the session's permission comes first (`requires` names an operation instead of the action's id), then `capabilities` ([Drafts, flows, capabilities and consent](#11-drafts-flows-capabilities-and-consent)), then `can(row, session)`. `session` is the signed-in person's, so a rule can name a record's owner: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }` (a rule every block asks reads better in `definePermissions`, [5.3](#53-definepermissions)). The first refusal's reason turns the control off and makes an agent's step fail with it. `action.check(target, { session })` asks the same from your code.
 - `optimistic(row, input)` shows the change in every cached copy of the target rows (pages, feeds, the record) while `run` goes, after stopping reloads in flight, and if it fails puts back the copies that still show it (other rows, other changes and newer reads stay) and reloads the resource; the error toast says it was undone. It needs a `resource`.
 - `undo(target, result, context)` offers Undo in the success toast. After `run` or `undo`, the action's resource, the resources showing it through a relation and `invalidates` refresh.
 - `success` and `failure`: a string, a `msg(…)` (which gets `{ count }`), a function of the result and count (or of the error) that returns either, or `false` for no toast. A function that returns a message words the result in the reader's language: `success: (invoice) => msg("invoices.issued", { number: invoice.number })`. `feedback` overrides where the outcome shows ([Errors and retries](#4-errors-and-retries)).
@@ -5635,14 +5698,7 @@ type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run"> &
 
 type AnyAction = Action<any, any, any>
 
-type ActionRunOptions = {
-  session?: Session | undefined
-  signal?: AbortSignal | undefined
-  /** The `DataLayer` passes its own. */
-  errors?: Errors | undefined
-  /** A new one per run by default. */
-  idempotencyKey?: string | undefined
-}
+type ActionRunOptions = RunOptions
 
 type Action<T = unknown, I = void, R = unknown> = {
   readonly id: string
@@ -5662,7 +5718,9 @@ type Action<T = unknown, I = void, R = unknown> = {
   readonly confirm: ActionConfirm | undefined
   /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
   confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
-  check(target: ActionTarget<T>, session?: Session, notAllowed?: string): Allowed
+  /** @deprecated Pass `{ session, notAllowed }`. */
+  check(target: ActionTarget<T>, session: Session | undefined, notAllowed?: string): Allowed
+  check(target: ActionTarget<T>, context?: CheckContext): Allowed
   parseInput(input: unknown): Promise<I>
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
   running(): boolean
@@ -5738,8 +5796,8 @@ type ActionSubmitOptions = {
 
 type ActionState<R> = {
   /**
-   * Refuses first what `can` or the session refuses. A second press while a `block` action runs gets the same
-   * promise.
+   * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
+   * holds the refusal for the UI. A second press while a `block` action runs gets the same promise.
    */
   run(input?: unknown, options?: ActionSubmitOptions): Promise<R | undefined>
   status: ActionStatus
@@ -5972,7 +6030,7 @@ Put `orderWorkflow.all()` in the resource's `actions` (`actions: () => [...order
 - **Input and confirmation.** A transition with `input` asks for it first: `ResourceActionButton` and `ResourceStatus` open a dialog whose fields take their labels from `resources.<key>.fields.<name>`. A destructive `confirm` makes it destructive, so its button, dialog and agent carry `data-agent-confirm`.
 - **`move`.** `orderWorkflow.move` is `<resource>.set<Field>` (`orders.setStatus`): it takes `{ to, ...input }`, finds the allowed transition that reaches `to` and runs it with the rest as its input. It refuses an unknown state (`workflow.unknown`), the same one (`workflow.same`), a final one, a state no transition reaches (`workflow.noPath`) and the transition's own refusal, all with `AppActionRefusedError`. Agents and boards use it.
 - **Free workflows.** Without `transitions`, every state goes to every other one, through one transition per state named by its value (`tasks.done`), except out of `final` states.
-- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, session)` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `canMove(row, to, session)` says whether any transition takes the row there. `in(locale)` words all of it.
+- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, { session })` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `checkMove(row, to, { session })` says whether any transition takes the row there (`canMove(row, to, session)` is its deprecated name). `in(locale)` words all of it.
 - **React.** `useWorkflow(workflow, row)` gives `{ state, label, tone, transitions, run }` in the `DataLayer`'s locale and session; `run(transition, input)` runs one through the cache, refused first with the reason. The `resource-status` block draws it: `<ResourceStatus workflow={orderWorkflow} row={order} />` shows the state as a pill and the transitions as buttons (`transitions={StatusTransitions.menu}` lists them in a menu).
 - **Boards.** A `Board` from `board` moves cards between lists named by the states; `accepts` asks the workflow and `onValueChange` runs `move`, so a drop the workflow refuses never happens:
 
@@ -5984,7 +6042,7 @@ Put `orderWorkflow.all()` in the resource's `actions` (`actions: () => [...order
   <Board
     aria-label="Orders by status"
     value={lists}
-    accepts={(key, to) => orderWorkflow.canMove(rowOf(key), to, session) === true}
+    accepts={(key, to) => orderWorkflow.checkMove(rowOf(key), to, { session }) === true}
     onValueChange={(_lists, move) => void run(orderWorkflow.move, rowOf(move.key), { to: move.to })}
   >
     {orderStatus.list.map((state) => <BoardColumn key={state} value={state} title={orderStatus.label(state)}>{(key) => <OrderCard order={rowOf(key)} />}</BoardColumn>)}
@@ -6082,9 +6140,13 @@ type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
   is(row: T, state: V): boolean
   label(row: T): string
   tone(row: T): ToneName | undefined
+  /** @deprecated Pass `{ session, notAllowed }`. */
+  steps(row: T, session: Session | undefined, notAllowed?: string): readonly WorkflowStep<T>[]
   /** The transitions that leave the row's state, each allowed or with why not. */
-  steps(row: T, session?: Session, notAllowed?: string): readonly WorkflowStep<T>[]
+  steps(row: T, context?: CheckContext): readonly WorkflowStep<T>[]
   /** Whether a transition takes the row to `to`: a board's `accepts`. */
+  checkMove(row: T, to: string, context?: CheckContext): Allowed
+  /** @deprecated Use `checkMove(row, to, { session, notAllowed })`. */
   canMove(row: T, to: string, session?: Session, notAllowed?: string): Allowed
 }
 
@@ -6158,7 +6220,7 @@ export const orderViews = defineView(orders, {
 - A new filter, search, sort, size or scope goes back to page 1 and clears a select-all. `baseFilter` always applies and never shows. `size` defaults to 25.
 - `checkFilter(key)` and `checkPage(page, pageCount)` refuse a filter the resource doesn't declare or a page out of range, with the reason, for agents.
 - Selection: `SelectionMode.multiple` by default (`single`, `none`). `selection.selectAllMatching()` selects every row matching the filter (`SelectionKind.query`, with the rows unticked since in `except`); `selection.actionTarget(rows)` turns it into an action's target.
-- Scopes are tabs over the list (`count: true` shows their count); presets are fixed states shipped with the app. Saved views are the person's: `views.load(context)` reads them and applies the default view when the state is still the initial one; `save`, `update`, `rename`, `setDefault` (only one is the default), `remove`, `apply` and `modified()` manage them, and `checkSaved(id)` refuses a preset or an unknown id. The view stays applied when the state moves away from it; `modified()` tells.
+- Scopes are tabs over the list (`count: true` shows their count); presets are fixed states shipped with the app. Saved views are the person's: `views.load({ session })` reads them and applies the default view when the state is still the initial one; `save`, `update`, `rename`, `setDefault` (only one is the default), `remove`, `apply` and `modified()` manage them, and `checkSaved(id)` refuses a preset or an unknown id. Each takes an optional `RunOptions` last (`save(label, { shared, isDefault, session })`), and `update`, `rename` or `setDefault` with an unknown id rejects with the tagged `AppActionRefusedError`. The view stays applied when the state moves away from it; `modified()` tells.
 - `store` is a `ViewStore`; the default, `localViews()`, keeps them in this browser (`local` views no other device sees). A `ViewStore` over your server shares them (`shared`) between colleagues.
 - With `preferences`, the chosen columns are remembered per resource (`columns:<key>`) when the URL doesn't say.
 - `attach({ router })` loads the stored columns and, with a router, follows the URL; call it from an effect. It returns the detach.
@@ -6279,6 +6341,12 @@ type ViewSnapshot<F> = {
   views: readonly SavedView<F>[]
 }
 
+/** A saved view's run, with whether it's shared and the default. */
+type SaveViewOptions = RunOptions & {
+  shared?: boolean | undefined
+  isDefault?: boolean | undefined
+}
+
 type View<T, F, Id = unknown> = {
   readonly resource: Resource<T, Id, F>
   readonly options: ViewOptions<F>
@@ -6322,21 +6390,24 @@ type View<T, F, Id = unknown> = {
   readonly views: {
     list(): readonly SavedView<F>[]
     /** Applies the default view when the state is still the initial one. */
-    load(context: CallContext): Promise<readonly SavedView<F>[]>
+    load(options?: RunOptions): Promise<readonly SavedView<F>[]>
+    /** @deprecated Pass `{ shared, isDefault, ...run }`. */
+    save(label: string, context: CallContext, extra: Pick<SavedView<F>, "shared" | "isDefault">): Promise<SavedView<F>>
     /** Applies the new view. */
-    save(label: string, context: CallContext, extra?: Pick<SavedView<F>, "shared" | "isDefault">): Promise<SavedView<F>>
+    save(label: string, options?: SaveViewOptions): Promise<SavedView<F>>
     apply(id: string): Allowed
     current(): string | undefined
     /** Another filter, search, sort, scope or columns than the applied view's. */
     modified(): boolean
     /** Refuses a preset or an unknown id. */
     checkSaved(id: string): Allowed
-    update(id: string, context: CallContext): Promise<SavedView<F>>
-    rename(id: string, label: string, context: CallContext): Promise<SavedView<F>>
+    /** An unknown id rejects with the tagged refusal, as `rename`, `setDefault` and `remove` do. */
+    update(id: string, options?: RunOptions): Promise<SavedView<F>>
+    rename(id: string, label: string, options?: RunOptions): Promise<SavedView<F>>
     /** `undefined` clears it; only one view is the default. */
-    setDefault(id: string | undefined, context: CallContext): Promise<void>
+    setDefault(id: string | undefined, options?: RunOptions): Promise<void>
     defaultView(): SavedView<F> | undefined
-    remove(id: string, context: CallContext): Promise<void>
+    remove(id: string, options?: RunOptions): Promise<void>
   }
   /**
    * Loads the stored columns and, with a `router`, keeps the state in the URL. Returns the detach; call it from an
@@ -7929,7 +8000,7 @@ const summary = await customerImport.run(preview.valid, {
 - `readFile(file, { sheet })` reads CSV or `.xlsx` (the sheet by name or position, the first by default) into `{ format, table, sheets, sheet }`. It rejects with a `FileReadError` when the file is damaged or isn't what its name says. `read(text)` parses CSV text.
 - `match(header)` pairs headers with fields by key, label and `match`, ignoring case, accents and punctuation; a header mapped to `undefined` is left out. `fields` limits the importable fields (the create form's by default).
 - `check(records, firstLine?, options?)` validates against the create schema and gives `{ rows, valid, invalid }`, each row with its `line` (the header is line 1) and its `issues`. With `options.context`, relation ids are checked with one `getMany` per relation, and `titles` names what they point at.
-- `run(rows, options)` saves `chunk` rows per batch (100 by default) through `options.run` or the service's `create` (`update` for `ImportMode.upsert`, by `key`), reports progress, and stops between batches once `signal` aborts. It resolves with `{ total, created, updated, failed, cancelled }`.
+- `run(rows, options?)` saves `chunk` rows per batch (100 by default) through `options.run` or the service's `create` (`update` for `ImportMode.upsert`, by `key`), reports progress, and stops between batches once `signal` aborts. It resolves with `{ total, created, updated, failed, cancelled }`.
 - `errorsCsv(invalid, errorColumn, lineColumn)` gives the invalid rows back as a CSV to fix; `invalidRowsText(invalid)` says how many and quotes the first three, for an agent's error.
 
 The CSV parser (`parseCsv`) handles quoted cells, line breaks inside them, a byte order mark, and a comma, semicolon or tab delimiter. The `.xlsx` reader (`readXlsx`, `readImportFile`) reads the zip with `DecompressionStream`, so it runs in Node too, and gives each cell as a CSV's text: shared and inline strings, numbers, booleans, formulas by their value, and dates by their style in the 1900 and 1904 systems, as `2026-03-05` or an ISO instant. ZIP64 and encrypted workbooks reject with a `FileReadError`.
@@ -8050,7 +8121,12 @@ type ImportSummary = {
   cancelled: boolean
 }
 
-type ImportRunOptions = CallContext & {
+/** A call's context with its own signal when none is given. */
+type ImportCallOptions = Omit<CallContext, "signal"> & {
+  signal?: AbortSignal | undefined
+}
+
+type ImportRunOptions = ImportCallOptions & {
   onProgress?: (done: number, total: number) => void
 }
 
@@ -8080,9 +8156,9 @@ type Import<T, Id = unknown, F = unknown> = {
   /** Against the create schema; `firstLine` defaults to 2, under a header. */
   check(records: readonly unknown[], firstLine?: number, options?: ImportCheckOptions): Promise<ImportPreview<T>>
   /** Stops between batches once `signal` aborts; with `server`, commits every row in one call. */
-  run(rows: readonly ImportRow<T>[], options: ImportRunOptions): Promise<ImportSummary>
+  run(rows: readonly ImportRow<T>[], options?: ImportRunOptions): Promise<ImportSummary>
   /** With `server`, its dry run over the valid rows, joined to the preview; without, the preview as it is. */
-  dryRun(preview: ImportPreview<T>, context: CallContext): Promise<ImportDryRun<T>>
+  dryRun(preview: ImportPreview<T>, options?: ImportCallOptions): Promise<ImportDryRun<T>>
   errorsCsv(invalid: readonly ImportRow<T>[], errorColumn: string, lineColumn: string): string
 }
 
@@ -10206,7 +10282,7 @@ Main props:
 - the breadcrumb: `NavBreadcrumb nav={routed}` (the `nav-breadcrumb` item needs only `breadcrumb`), or `nav.trail(pathname)`, each entry with its `label`, `to`, and the `record` or `screen` it stands for;
 - the document title: `useDocumentTitle(routed, pathname)`, or `nav.documentTitle(pathname, locale)`; `defineNav({ title })` words it from the trail;
 - the current page and the menu: `useNav(routed)` gives `location`, `current`, `trail`, `items` (only those the session may open) and `navigate(id)`;
-- whether a path may open: `nav.checkPath(pathname, session)`, or `NavGuard` around a page;
+- whether a path may open: `nav.checkPath(pathname, { session })`, or `NavGuard` around a page;
 - the palette and the shortcuts: `NavCommand nav={routed}` on its own.
 
 ```tsx

@@ -258,3 +258,26 @@ describe("defineWorkflow", () => {
     expect(board.canMove(doing, TaskStatus.done, createSession({ user: null }))).toBe(true)
   })
 })
+
+describe("the workflow's check context", () => {
+  test("steps and checkMove take { session, notAllowed }; the positional forms and canMove still answer the same", () => {
+    const { workflow } = setup()
+    const submitted = order(OrderStatus.submitted)
+    const local = workflow.in(locale)
+    expect(local.steps(submitted, { session: clerk, notAllowed: "Sin permiso" })).toEqual(
+      local.steps(submitted, clerk, "Sin permiso"),
+    )
+    expect(workflow.checkMove(submitted, OrderStatus.received, { session: clerk })).toEqual({
+      allowed: false,
+      reason: "Managers receive orders.",
+    })
+    expect(workflow.checkMove(submitted, OrderStatus.received, { session: manager })).toBe(true)
+    expect(workflow.canMove(submitted, OrderStatus.received, clerk)).toEqual(
+      workflow.checkMove(submitted, OrderStatus.received, { session: clerk }),
+    )
+    expect(local.checkMove(submitted, OrderStatus.draft)).toEqual({
+      allowed: false,
+      reason: "No puede pasar de Enviado a Borrador.",
+    })
+  })
+})

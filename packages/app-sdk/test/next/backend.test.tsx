@@ -41,7 +41,7 @@ function serverSetup() {
   const backend = createBackend({ baseUrl: "http://backend.test", fetch: server.handle })
   const account = backendSession<BenchUser>()
   const getSession = nextSession(async () => {
-    const user = await account.read(backend)
+    const user = await account.read({ backend })
     return user === null ? undefined : createSession({ user })
   })
   return { server, backend, account, getSession }

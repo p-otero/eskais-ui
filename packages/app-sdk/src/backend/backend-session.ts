@@ -1,6 +1,7 @@
 import { defineAction, type Action } from "../action/action.ts"
 import { ErrorReason, ServiceErrorKind, ValueType } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
+import { isFunction, isRecord } from "../core/guards.ts"
 import { ServiceFailure, toServiceError, type ServiceError } from "../core/errors.ts"
 import type { Reauthenticate } from "../errors/define-errors.ts"
 import { msg } from "../i18n/locale.ts"
@@ -49,6 +50,11 @@ export type BackendSessionOptions<User, Input> = {
   crossTab?: { name?: string; channel?: TabChannel }
 }
 
+/** On the server, `backend` forwards the request's cookie. */
+export type SessionReadOptions = { backend?: Backend | undefined; signal?: AbortSignal | undefined }
+
+const isBackend = (value: unknown): value is Backend => isRecord(value) && isFunction(value.get)
+
 export type BackendSession<User, Input = SignInInput> = {
   readonly path: string
   readonly signInPath: string
@@ -56,7 +62,9 @@ export type BackendSession<User, Input = SignInInput> = {
    * The signed-in user, or `null` on a 401. Any other failure rejects. On the server, pass the backend that forwards
    * the request's cookie.
    */
-  read(backend?: Backend, signal?: AbortSignal): Promise<User | null>
+  /** @deprecated Pass `{ backend, signal }`. */
+  read(backend: Backend, signal?: AbortSignal): Promise<User | null>
+  read(options?: SessionReadOptions): Promise<User | null>
   /** Resolves with the user. A 401 or 403 rejects as a validation failure coded `invalid_credentials`, never a session end. */
   readonly signIn: Action<unknown, Input, User>
   /**
@@ -121,7 +129,8 @@ export function backendSession<User, Input = SignInInput>(
     return (options.user ? options.user(body) : body?.user) ?? null
   }
 
-  async function read(backend: Backend = client, signal?: AbortSignal): Promise<User | null> {
+  async function read(given?: SessionReadOptions | Backend, legacySignal?: AbortSignal): Promise<User | null> {
+    const { backend = client, signal = legacySignal } = isBackend(given) ? { backend: given } : (given ?? {})
     if (options.read) return options.read(backend, signal)
     try {
       return await userOf(backend.get<SessionBody<User>>(path, { signal }))

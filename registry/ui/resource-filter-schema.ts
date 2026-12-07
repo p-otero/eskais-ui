@@ -7,6 +7,7 @@ import {
   type DataLabels,
   type Option,
   type ResolvedFilter,
+  type Session,
 } from "@eskais/app-sdk"
 import { resourceOptionsQuery, useDataLayer } from "@eskais/app-sdk/react"
 import { useQueries } from "@tanstack/react-query"
@@ -20,7 +21,7 @@ type LoadedOptions = Readonly<Record<string, readonly Option[]>>
 function filterSchemaOf(
   resource: AnyResource,
   labels: DataLabels,
-  session?: Parameters<AnyResource["sourceFor"]>[0],
+  session?: Session,
   loaded: LoadedOptions = {},
 ): FilterSchema {
   const fields: Record<string, FilterField> = {}
@@ -69,11 +70,7 @@ function useFilterSchema(resource: AnyResource): FilterSchema {
   return useMemo(() => filterSchemaOf(resource, labels, session, loaded), [resource, labels, session, loaded])
 }
 
-function filterField(
-  filter: ResolvedFilter,
-  session?: Parameters<AnyResource["sourceFor"]>[0],
-  loaded: readonly Option[] = [],
-): FilterField {
+function filterField(filter: ResolvedFilter, session?: Session, loaded: readonly Option[] = []): FilterField {
   const { label } = filter
   const all = filter.allLabel === undefined ? {} : { allLabel: filter.allLabel }
   const tokens = filter.tokens ?? []
@@ -97,7 +94,7 @@ function filterField(
       return remoteOption({
         ...all,
         label,
-        source: target.sourceFor(session),
+        source: target.sourceFor({ session }),
         getLabel: (row: unknown) => target.title(row),
       })
     }

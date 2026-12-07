@@ -58,8 +58,8 @@ function ResourceRowActions<T, Id, F>({
   const [removing, setRemoving] = useState(false)
   const title = resource.title(row)
   const id = resource.idOf(row)
-  const canUpdate = reasonOf(resource.check(ResourceAction.update, row, session, labels.notAllowed))
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, row, session, labels.notAllowed))
+  const canUpdate = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
+  const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
   const rowActions = actions
     .filter((action) => action.scopes.includes(ActionScope.row))
     .map((action) => action.in(i18n))
@@ -126,7 +126,7 @@ function ResourceRowActions<T, Id, F>({
               key={action.id}
               {...(runsAtOnce(action) ? { run: runNow(action) } : { value: action.id })}
               shortcut={singleStep(action.options.shortcut)}
-              reason={reasonOf(action.check(target, session, labels.notAllowed))}
+              reason={reasonOf(action.check(target, { session, notAllowed: labels.notAllowed }))}
             >
               {action.label}
               {singleStep(action.options.shortcut) === undefined ? null : <DropdownMenuShortcut />}
