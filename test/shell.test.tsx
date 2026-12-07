@@ -124,6 +124,53 @@ test("the bottom bar holds the first four mobile routes and More opens the rest,
   expect(within(bar).getByRole("link", { name: "Settings" }).getAttribute("aria-current")).toBe("page")
 })
 
+test("shortLabel shows in the bottom bar and More only; the sidebar, drawer and palette show label, and the palette matches both", async () => {
+  const user = userEvent.setup({ delay: null })
+  const short: ShellRoute[] = [
+    { id: "orders", label: "Purchase orders", shortLabel: "Orders", href: "/orders", mobile: true },
+    { id: "home", label: "Home", href: "/home", mobile: true },
+    { id: "a", label: "A", href: "/a", mobile: true },
+    { id: "b", label: "B", href: "/b", mobile: true },
+    { id: "kb", label: "Knowledge base", shortLabel: "Docs", href: "/kb" },
+  ]
+  const shell = (
+    <Shell routes={short} currentHref="/orders" brand={<span>Acme</span>} labels={{ mobileNav: "Bar", more: "More" }}>
+      <h1>Orders</h1>
+    </Shell>
+  )
+  const { unmount } = render(shell)
+  await settle()
+  const sidebar = screen.getByRole("navigation", { name: "Main" })
+  expect(within(sidebar).getByRole("link", { name: "Purchase orders" }).textContent).toBe("Purchase orders")
+  expect(within(sidebar).getByRole("link", { name: "Knowledge base" }).textContent).toBe("Knowledge base")
+  const bar = screen.getByRole("navigation", { name: "Bar" })
+  const orders = within(bar).getByRole("link", { name: "Purchase orders" })
+  expect(orders.querySelector("[data-slot='mobile-nav-label']")?.textContent).toBe("Orders")
+  await user.click(within(bar).getByRole("button", { name: "More" }))
+  await settle()
+  expect(within(bar).getByRole("link", { name: "Docs", description: "Knowledge base" })).toBeTruthy()
+
+  await user.keyboard("{Escape}")
+  await user.keyboard("{Control>}k{/Control}")
+  await settle()
+  const dialog = screen.getByRole("dialog")
+  await user.type(within(dialog).getByRole("combobox"), "docs")
+  expect(
+    within(dialog)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Knowledge base"])
+  unmount()
+
+  mockNarrow(true)
+  render(shell)
+  await settle()
+  await user.click(within(screen.getByRole("banner")).getAllByRole("button")[0]!)
+  await settle()
+  const drawer = screen.getByRole("dialog", { name: "Main" })
+  expect(within(drawer).getByRole("link", { name: "Purchase orders" }).textContent).toBe("Purchase orders")
+})
+
 test("Ctrl+K opens the palette, whose Go to group lists every route and marks the current one", async () => {
   const user = userEvent.setup({ delay: null })
   const onNavigate = vi.fn()

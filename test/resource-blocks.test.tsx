@@ -4,13 +4,13 @@ import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
-import { afterEach, beforeEach, describe, expect, test } from "vitest"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
-import { ResourcePage } from "@/components/ui/resource-page"
+import { NarrowLayout, ResourcePage } from "@/components/ui/resource-page"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
@@ -279,6 +279,60 @@ describe("ResourceDetail and ResourcePage", () => {
     expect(await screen.findByRole("form", { name: `Editar ${row.name}` })).toBeTruthy()
     act(() => office.router.navigate("/customers/new"))
     expect(await screen.findByRole("form", { name: "Nuevo cliente" })).toBeTruthy()
+  })
+})
+
+function narrowScreen() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("47.5rem"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+}
+
+describe("ResourcePage's table", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  test("toolbar passes to the table: false hides the bar, a node takes its place", async () => {
+    const office = backoffice({ count: 3 })
+    const { unmount } = render(
+      <Layer router={office.router} session={office.session}>
+        <ResourcePage resource={office.customers} toolbar={false} />
+      </Layer>,
+    )
+    await screen.findByRole("table", { name: "Clientes" })
+    expect(screen.queryByRole("button", { name: "Exportar CSV" })).toBeNull()
+    unmount()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourcePage resource={office.customers} toolbar={<p>Barra propia</p>} />
+      </Layer>,
+    )
+    await screen.findByRole("table", { name: "Clientes" })
+    expect(screen.getByText("Barra propia")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Exportar CSV" })).toBeNull()
+  })
+
+  test("narrow screens show cards by default, and the table with NarrowLayout.table", async () => {
+    narrowScreen()
+    const office = backoffice({ count: 3 })
+    const { unmount } = render(
+      <Layer router={office.router} session={office.session}>
+        <ResourcePage resource={office.customers} />
+      </Layer>,
+    )
+    expect(await screen.findByRole("heading", { name: "Clientes" })).toBeTruthy()
+    await waitFor(() => expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0))
+    expect(screen.queryByRole("table")).toBeNull()
+    unmount()
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourcePage resource={office.customers} narrow={NarrowLayout.table} />
+      </Layer>,
+    )
+    const table = await screen.findByRole("table", { name: "Clientes" })
+    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(4))
+    expect(table.closest("[data-slot='scroll-area']")).not.toBeNull()
   })
 })
 

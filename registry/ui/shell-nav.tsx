@@ -82,7 +82,13 @@ function followClick(event: MouseEvent<HTMLAnchorElement>, id: string, navigate:
 }
 
 function mobileItem(route: ShellRoute, current: boolean, navigate: NavigateTo | undefined): MobileNavItem {
-  const item = { label: route.label, icon: <RouteIcon route={route} />, badge: route.badge, current }
+  const item = {
+    label: route.label,
+    ...(route.shortLabel === undefined ? {} : { shortLabel: route.shortLabel }),
+    icon: <RouteIcon route={route} />,
+    badge: route.badge,
+    current,
+  }
   if (!navigate) return { ...item, href: route.href }
   // oxlint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label -- MobileNav fills it with the label
   return { ...item, render: <a href={route.href} onClick={(event) => followClick(event, route.id, navigate)} /> }

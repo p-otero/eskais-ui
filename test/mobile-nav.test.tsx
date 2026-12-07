@@ -258,3 +258,32 @@ test("however many lenses are mounted, the page has one", () => {
   expect(lenses()).toBe(1)
   vi.unstubAllGlobals()
 })
+
+test("a short label shows in the slot and in More, and the name keeps the label that contains it", async () => {
+  const user = userEvent.setup({ delay: null })
+  render(
+    <MobileNav
+      label="Primary"
+      always
+      items={[
+        { label: "Purchase orders", shortLabel: "Orders", href: "#orders", icon: <Icon />, badge: 2 },
+        { label: "Home", shortLabel: "Home", href: "#home", icon: <Icon /> },
+      ]}
+      overflow={[
+        { label: "Account settings", shortLabel: "Settings", href: "#settings", icon: <Icon /> },
+        { label: "Knowledge base", shortLabel: "Docs", href: "#docs", icon: <Icon /> },
+      ]}
+    />,
+  )
+  const nav = screen.getByRole("navigation", { name: "Primary" })
+  const orders = within(nav).getByRole("link", { name: /^Purchase orders\W+2$/ })
+  expect(orders.querySelector("[data-slot='mobile-nav-label']")?.textContent).toBe("Orders")
+  const home = within(nav).getByRole("link", { name: "Home" })
+  expect(home.querySelector("[data-slot='mobile-nav-label']")?.getAttribute("aria-hidden")).toBeNull()
+  await user.click(within(nav).getByRole("button", { name: "More" }))
+  const settings = within(nav).getByRole("link", { name: "Account settings" })
+  expect(within(settings).getByText("Settings").getAttribute("aria-hidden")).toBe("true")
+  const docs = within(nav).getByRole("link", { name: "Docs", description: "Knowledge base" })
+  expect(within(docs).getByText("Docs").getAttribute("aria-hidden")).toBeNull()
+  expect(await axeViolations(document.body)).toEqual([])
+})

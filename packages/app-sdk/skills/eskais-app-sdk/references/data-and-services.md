@@ -363,7 +363,7 @@ export const customerApi = springService<Customer, number>("/api/customers", {
 
 - a header with New, Import and Export;
 - scopes as tabs;
-- the table, which becomes a card list on narrow screens;
+- the table, which becomes a card list on narrow screens (`narrow={NarrowLayout.table}` keeps the table, scrolling sideways), with its bar of views, columns and export (`toolbar`: `false` hides it, a node replaces it);
 - search, filters and saved views in the URL;
 - row and bulk actions;
 - create and edit forms.

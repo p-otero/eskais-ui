@@ -112,6 +112,7 @@ function NavShell<Route>({
   const route = (item: NavItem, group: string, id?: string): ShellRoute => ({
     id: id ?? item.id,
     label: resolveText(item.label, i18n),
+    ...(item.shortLabel === undefined ? {} : { shortLabel: resolveText(item.shortLabel, i18n) }),
     href: nav.router.href(item.to),
     group,
     ...(isIcon(item.icon) ? { icon: item.icon } : {}),

@@ -278,6 +278,7 @@ export const nav = defineNav({
 
 - `navItem(resource)` takes its id, label, icon, path, `list` permission and shortcut from the resource.
 - `count(resource, filter)` is a live badge through the cache.
+- `shortLabel` is a shorter name for the bottom bar and its More (`msg("nav.ordersShort")` for "Purchase orders"); the sidebar, breadcrumb and palette keep `label`, and the palette matches both. Keep it inside the label so the link's name is the label.
 - An item whose `can` refuses doesn't show. A string asks the session's `can`, as `"settings.read"` does above.
 - The manifest has **no router** here, so it also loads on the server. The browser binds it to the `DataLayer`'s router with `useRoutedNav(nav)`.
 - `nav.checkPath(path, { session })` says whether a session may open a path. `NavScreen` and `navPage` ask it.

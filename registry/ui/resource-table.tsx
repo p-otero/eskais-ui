@@ -67,7 +67,8 @@ type ResourceTableProps<T, Id, F> = {
   onRowEdit?: (row: T) => void
   /** Each row's actions as buttons in the row, not behind a menu: for a resource with no page per record. */
   inlineActions?: boolean
-  toolbar?: boolean | ReactNode
+  /** The bar of views, columns and export: `true` (default) the bar, `false` none, or a node of your own in its place. */
+  toolbar?: ReactNode
   /** Shows "Export CSV" (`true`, the default), or a menu of `formats`: `{ formats: [FileFormat.csv, FileFormat.xlsx] }`. */
   exporter?: ExporterOption
   pageSize?: number

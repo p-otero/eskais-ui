@@ -1,4 +1,4 @@
-import { dataLabelsEs, defineAction, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { dataLabelsEs, defineAction, defineNav, navItem, type RouterAdapter, type Session } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { createMemoryHistory, createRootRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router"
@@ -50,6 +50,25 @@ describe("NavShell", () => {
     expect(within(sidebar).getByRole("link", { name: "Países" })).toBeTruthy()
     expect(within(sidebar).queryByRole("link", { name: "Ajustes" })).toBeNull()
     await waitFor(() => expect(document.title).toBe("Clientes"))
+  })
+
+  test("an item's shortLabel shows in the bottom bar, and the sidebar keeps its label", async () => {
+    const office = backoffice()
+    const nav = defineNav({
+      router: office.router,
+      session: office.session,
+      items: [navItem(office.customers, { shortLabel: () => "Clien", mobile: true })],
+    })
+    render(
+      <Layer router={office.router} session={office.session}>
+        <NavShell nav={nav} />
+      </Layer>,
+    )
+    const sidebar = screen.getAllByRole("navigation", { name: "Main" })[0]!
+    expect(within(sidebar).getByRole("link", { name: "Clientes" }).textContent).toBe("Clientes")
+    const bar = await screen.findByRole("navigation", { name: "Bottom bar" })
+    const link = within(bar).getByRole("link", { name: "Clientes" })
+    expect(link.querySelector("[data-slot='mobile-nav-label']")?.textContent).toBe("Clien")
   })
 
   test("a collapsible group folds, remembers it, and opens again for its current page", async () => {

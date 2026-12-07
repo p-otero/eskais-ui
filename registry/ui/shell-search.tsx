@@ -84,7 +84,11 @@ function ShellSearch({
                       href={route.href}
                       onFollow={() => follow(route.id)}
                       label={route.label}
-                      keywords={[...(route.keywords ?? []), ...(section.label === undefined ? [] : [section.label])]}
+                      keywords={[
+                        ...(route.keywords ?? []),
+                        ...(route.shortLabel === undefined ? [] : [route.shortLabel]),
+                        ...(section.label === undefined ? [] : [section.label]),
+                      ]}
                       aria-current={current ? "page" : undefined}
                       data-current={current ? "" : undefined}
                       className="group/shell-command"

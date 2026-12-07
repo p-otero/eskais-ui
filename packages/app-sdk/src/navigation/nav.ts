@@ -23,6 +23,8 @@ export type NavBadge = NavCount | { count: () => Promise<number>; refresh?: numb
 export type NavItem = {
   id: string
   label: Text
+  /** A shorter name for the bottom bar and its More, like "Orders" for "Purchase orders"; the palette matches it. */
+  shortLabel?: Text
   to: string
   icon?: unknown
   /** `NavMatch.prefix` by default. */
@@ -251,12 +253,8 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       }
       return undefined
     }
-    return (
-      walk(
-        groups().flatMap((group) => group.items),
-        [],
-      ) ?? [target]
-    )
+    const roots = groups().flatMap((group) => group.items)
+    return walk(roots, []) ?? [target]
   }
 
   function trail(given?: string): TrailEntry[] {

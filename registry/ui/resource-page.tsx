@@ -34,6 +34,10 @@ import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
 
+/** What the page shows below 47.5rem: a card list (`cards`, the default) or the table, scrolling sideways (`table`). */
+const NarrowLayout = { cards: "cards", table: "table" } as const
+type NarrowLayout = (typeof NarrowLayout)[keyof typeof NarrowLayout]
+
 type ResourcePageProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   view?: View<T, F, Id> | ViewOptions<F>
@@ -57,6 +61,13 @@ type ResourcePageProps<T, Id, F> = {
   eyebrow?: ReactNode
   /** The list's refresh policy over the resource's: polling, focus, reconnect, stale time and new rows. */
   refresh?: RefreshPolicy
+  /** The table's bar of views, columns and export: `true` (default) the bar, `false` none, or a node of your own. */
+  toolbar?: ReactNode
+  /**
+   * On narrow screens: `NarrowLayout.cards` (default) a `ResourceList` of cards, or `NarrowLayout.table` the table,
+   * which scrolls sideways inside its own area.
+   */
+  narrow?: NarrowLayout
 }
 
 const narrowQuery = "(width <= 47.5rem)"
@@ -124,6 +135,8 @@ function ResourcePage<T, Id, F>({
   description,
   eyebrow,
   refresh,
+  toolbar = true,
+  narrow: narrowLayout = NarrowLayout.cards,
 }: ResourcePageProps<T, Id, F>) {
   const { labels, session, router, resource } = useResourceLayer(resourceProp)
   const ownActions = actionsOf(resource)
@@ -241,7 +254,7 @@ function ResourcePage<T, Id, F>({
         />
       }
     >
-      {narrow ? (
+      {narrow && narrowLayout === NarrowLayout.cards ? (
         <ResourceList resource={resource} view={view} {...(openRow === undefined ? {} : { onItemOpen: openRow })} />
       ) : (
         <ResourceTable
@@ -249,6 +262,7 @@ function ResourcePage<T, Id, F>({
           view={view}
           actions={actions}
           exporter={exporter}
+          toolbar={toolbar}
           inlineActions={inlineActions}
           {...(refresh ? { refresh } : {})}
           {...(openRow === undefined ? {} : { onRowOpen: openRow })}
@@ -289,5 +303,5 @@ function ResourcePage<T, Id, F>({
   )
 }
 
-export { ResourcePage }
+export { NarrowLayout, ResourcePage }
 export type { ResourcePageProps }

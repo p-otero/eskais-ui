@@ -71,6 +71,30 @@ await withShowcaseDemo(async (page) => {
   await open(page, "#/orders", 390)
   await page.getByRole("listbox").or(page.getByRole("list")).first().waitFor()
   check("a narrow screen lists orders as cards", (await page.getByRole("table", { name: "Pedidos" }).count()) === 0)
+
+  await open(page, "#/orders-table", 390)
+  const narrowTable = page.getByRole("table", { name: "Pedidos" })
+  await narrowTable.getByRole("row").nth(3).waitFor()
+  await page.waitForFunction(() => !document.querySelector("table[data-slot=table] [data-slot=skeleton]"))
+  const fit = await page.evaluate(() => {
+    const element = document.querySelector("table[data-slot=table]")
+    const viewport = element?.closest("[data-slot=scroll-area-viewport]")
+    const before = viewport?.scrollLeft ?? 0
+    viewport?.scrollBy({ left: 200 })
+    return {
+      page: document.documentElement.scrollWidth - window.innerWidth,
+      body: document.body.scrollWidth - window.innerWidth,
+      inside: viewport ? viewport.scrollWidth - viewport.clientWidth : 0,
+      moved: viewport ? viewport.scrollLeft - before : 0,
+      right: viewport ? viewport.getBoundingClientRect().right - window.innerWidth : 0,
+    }
+  })
+  check("NarrowLayout.table keeps the table at 390px", (await narrowTable.count()) === 1)
+  check("the page doesn't scroll sideways", fit.page <= 0 && fit.body <= 0, JSON.stringify(fit))
+  check("the table scrolls sideways inside its own area", fit.inside > 0 && fit.moved > 0, JSON.stringify(fit))
+  check("the table's area ends inside the viewport", fit.right <= 0, JSON.stringify(fit))
+  const narrowViolations = await axe(page)
+  check("axe finds nothing on the narrow table", narrowViolations.length === 0, narrowViolations.join(", "))
 })
 
 if (failures.length > 0) {

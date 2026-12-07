@@ -48,6 +48,8 @@ export type MemoryServiceOptions<T> = {
   introspect?: Introspect
   /** A fixed date by default. */
   now?: Date
+  /** The field with each record's id, `"id"` by default: `"code"` for records keyed by a code. */
+  idField?: string
 }
 
 export type MemoryService<T, Id> = ResourceService<T, Id> & {
@@ -221,8 +223,9 @@ export function memoryService<T, Id = IdOf<T>>(
   // Spec: an id is taken before the row is validated, so creates that overlap never share one.
   let issued = 0
   const jitter = createRng((options.seed ?? 1) + 1)
+  const idField = options.idField ?? "id"
   // Workaround: `Id` is the type of the rows' `id`, which TypeScript can't read back from a generic `T`.
-  const idOf = (row: T): Id => assumeType<Id>(valueAt(row, "id"))
+  const idOf = (row: T): Id => assumeType<Id>(valueAt(row, idField))
   const expand = (row: T) => (options.expand ? options.expand(structuredClone(row)) : structuredClone(row))
 
   async function call(context: CallContext) {
@@ -342,7 +345,7 @@ export function memoryService<T, Id = IdOf<T>>(
         ) + 1
       issued = next
       const draft: Record<string, unknown> = { ...(isRecord(input) ? input : {}) }
-      if (draft.id === undefined) draft.id = numeric ? next : String(next)
+      if (draft[idField] === undefined) draft[idField] = numeric ? next : String(next)
       stamp(draft, true)
       const row = await checked(draft)
       rows = [...rows, row]
@@ -357,7 +360,7 @@ export function memoryService<T, Id = IdOf<T>>(
         ...(isRecord(current) ? current : {}),
         ...(isRecord(patch) ? patch : {}),
       }
-      draft.id = idOf(current)
+      draft[idField] = idOf(current)
       stamp(draft, false)
       const row = await checked(draft)
       rows = rows.map((entry) => (idKey(idOf(entry)) === idKey(id) ? row : entry))

@@ -1436,6 +1436,8 @@ type MemoryServiceOptions<T> = {
   introspect?: Introspect
   /** A fixed date by default. */
   now?: Date
+  /** The field with each record's id, `"id"` by default: `"code"` for records keyed by a code. */
+  idField?: string
 }
 
 type MemoryService<T, Id> = ResourceService<T, Id> & {
@@ -3080,6 +3082,7 @@ export const nav = defineNav({
 
 - `visibleGroups()` and `visibleItems()` keep what the session may see; `check(item)`, `checkPath(pathname)` and `checkNavigate(id)` say why one is refused.
 - `navigate(id)` goes to the page when `checkNavigate` allows it and returns `true`; otherwise it stays and returns the refusal. `pin` and `unpin` return `Allowed` the same way.
+- An item's `shortLabel` is a shorter name for the bottom bar and its More ("Orders" for "Purchase orders"); the sidebar, breadcrumb and palette show `label`, and the palette also matches `shortLabel`.
 - `current()`, `trail()` and `documentTitle()` follow the router's path; favourites, recents and folded groups persist in the nav's preference store.
 - `shortcuts()` is the `defineShortcuts` of the items' shortcuts: `check(id)` and `run(id)` return `Allowed`, and `appShortcuts` reports collisions in development.
 - `defineUrlState(schema)` reads and writes typed values in the search params; `useUrlState(schema)` does it on the `DataLayer`'s router.
@@ -3174,6 +3177,8 @@ type NavBadge =
 type NavItem = {
   id: string
   label: Text
+  /** A shorter name for the bottom bar and its More, like "Orders" for "Purchase orders"; the palette matches it. */
+  shortLabel?: Text
   to: string
   icon?: unknown
   /** `NavMatch.prefix` by default. */
@@ -4325,6 +4330,28 @@ export const orders = defineResource<Order>()({
 - `denied` says what a column shows when the session can't read the target: `RelationDenied.showId` (the default) or `RelationDenied.hide`.
 - An inline `hasMany` saves its rows with the parent: `childChanges(rows, previous, idOf)` splits them into the creates, updates and removes to send.
 - `dependentsOf(resource)` lists the resources that show this one's records through a relation; a write refreshes them too.
+
+A value that is another API's code (a role, a country): make that API a resource and `belongsTo` it; the column shows its label, the form picks it with a combobox, and a page reads the codes it shows with one `getMany`. A code stays text even when it looks like a number (`"007"`).
+
+```tsx
+const roles = defineResource<Role>()({
+  key: "roles",
+  schema: role,
+  service: restService("/api/roles"),
+  id: (row) => row.code,
+  title: (row) => row.name,
+})
+
+export const users = defineResource<User>()({
+  key: "users",
+  schema: user,
+  service: userService,
+  relations: { role: belongsTo(() => roles, { key: "roleCode" }) },
+  columns: [{ key: "name" }, { key: "role" }],
+})
+```
+
+`memoryService(role, { idField: "code" })` keys an in-memory service the same way.
 
 The same definitions work over SQL (foreign keys, joins for `include`), document stores (`embeds` for subdocuments, `snapshot` for denormalised names, `getMany` with `in`) and REST (`?include=` and `?ids=`).
 
@@ -10597,8 +10624,8 @@ Main props:
 <ResourceImport importer={customerImport} onDone={(summary) => announce(summary.created)} />
 ```
 
-- `ResourcePage`: `form` is where create and edit happen (`ResourceFormMode.dialog` by default, `drawer`, `page`, or `false`); `detail` is what opening a row does (the record's page by default, `false` edits it, and with `form={false}` too rows don't open). `inlineActions` puts each row's actions in the row as buttons, for a resource with no page per record. `exporter` is `true` ("Export CSV", the default), `false`, or `{ formats }` for a menu. `importer` adds "Import file" ("Import CSV" when it takes CSV only). `view` takes a `defineView` or its options; `scopes`, `title`, `description`, `eyebrow` and `headerActions` fill the header.
-- `ResourceTable`: `view`, `filter` (fixed, for master–detail), `columns` (keys or `ColumnDef`s), `actions` (`false` for none), `selection`, `onRowOpen` (the record's page by default, `paths.record(row)`; `false` for a resource with no page per record), `onRowEdit`, `inlineActions` (the row's edit, actions and delete as buttons in a group named "Actions for …", not a menu), `toolbar`, `exporter`, `pageSize`, `refresh`, and `labels` over `ServerDataTable`'s. Its page links' `page(page, pageCount)` label can say "Page 2 of 16". A bound resource (`tasks.at(7)`) lists only its parent's rows.
+- `ResourcePage`: `form` is where create and edit happen (`ResourceFormMode.dialog` by default, `drawer`, `page`, or `false`); `detail` is what opening a row does (the record's page by default, `false` edits it, and with `form={false}` too rows don't open). `inlineActions` puts each row's actions in the row as buttons, for a resource with no page per record. `exporter` is `true` ("Export CSV", the default), `false`, or `{ formats }` for a menu. `toolbar` is the table's bar of views, columns and export: `true` (the default), `false` for none, or a node of your own. `narrow` is what narrow screens show: `NarrowLayout.cards` (a `ResourceList`, the default) or `NarrowLayout.table`, the table scrolling sideways inside its own area. `importer` adds "Import file" ("Import CSV" when it takes CSV only). `view` takes a `defineView` or its options; `scopes`, `title`, `description`, `eyebrow` and `headerActions` fill the header.
+- `ResourceTable`: `view`, `filter` (fixed, for master–detail), `columns` (keys or `ColumnDef`s), `actions` (`false` for none), `selection`, `onRowOpen` (the record's page by default, `paths.record(row)`; `false` for a resource with no page per record), `onRowEdit`, `inlineActions` (the row's edit, actions and delete as buttons in a group named "Actions for …", not a menu), `toolbar` (`true` the bar, `false` none, or a node of your own), `exporter`, `pageSize`, `refresh`, and `labels` over `ServerDataTable`'s. Its page links' `page(page, pageCount)` label can say "Page 2 of 16". A bound resource (`tasks.at(7)`) lists only its parent's rows.
 - `ResourceList`: `view`, `filter`, `item(row)` (`{ title, description, meta, status, avatar }`; the columns' `mobile` slots by default), `onItemOpen`, `views`.
 - `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`FormLayout.stack` by default, or `FormLayout.grid`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`.
 - `ResourceCombobox`: `value`/`onValueChange` (an id, or ids with `multiple`), `filter`, `placeholder`, `labels`. `all` offers every row of a small resource in a `Select` (`useResourceOptions`) instead of searching the server. `create` (`true` or `CreateMode.text`) creates from the typed text at once, in the resource's `titleField` unless a function prop builds the values from the text; `CreateMode.form` opens a quick-create form, from a `ResourceForm` or under `ResourceQuickCreate`. Either asks the session's `create` first, and the new record is chosen.
