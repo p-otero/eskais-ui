@@ -15,6 +15,9 @@ export type CallContext = {
   idempotencyKey?: string | undefined
 }
 
+/** A count of the rows the list shows for the same filter and `search`. */
+export type CountContext = CallContext & { search?: string | undefined }
+
 export type SortSpec = { field: string; direction: SortDirection }
 
 export type PagePosition = { page: number } | { cursor: string | null; direction: CursorDirection }
@@ -74,7 +77,7 @@ export interface ResourceService<
 > {
   capabilities: ResourceCapabilities
   list(query: Query<F>, context: CallContext): Promise<Page<T>>
-  count?(filter: F, context: CallContext): Promise<number>
+  count?(filter: F, context: CountContext): Promise<number>
   get(id: Id, context: CallContext): Promise<T>
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   create(input: Create, context: CallContext): Promise<T>

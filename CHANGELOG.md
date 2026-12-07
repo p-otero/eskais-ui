@@ -14,6 +14,18 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 ### Fixed
 
 - App SDK: a session that changes in place and reports it through `subscribe` (`betterAuthStoreSession`, or getters over a provider's store) now reaches the `DataLayer`: what reads the session re-renders, memoized checks run again, and a new user or organization drops the cached reads. Before, the `DataLayer` never subscribed, so the old user's rows and permissions stayed until something else re-rendered it.
+- App SDK session switch: every App SDK query key now carries the session's scope (`sessionScope`): records, counts, a source's pages and totals, as lists, feeds and options already did. When the user or organization changes, the `DataLayer` drops the reads of every other scope once the screen has the new session, instead of resetting them before TanStack had the new `queryFn`: a record or count could be read again with the previous user's token and cached for the next user, and a sign-out sent the revoked token once more, which could open a sign-in prompt. `resourceDetailKey`, `resourceDetailWithKey`, `resourceCountKey`, `resourceSourceKey` and `resourceTableQuery` take the scope as a last argument (the signed-out one by default), `resourceRecordKey(resource, id)` is every scope's copies of one record, and `writeRow` takes `{ scope }`.
+- App SDK `restService`: a capitalised `Authorization` or `Content-Type` from `headers` replaces the built-in one; before, both went out joined (`Basic x, Bearer t`). A custom `fetch` now gets the headers as a `Headers`.
+- App SDK totals count the search: `count` gets it in its context (`CountContext.search`), and a resource's source, `navPage`'s prefetch, `memoryService` and `restService` (as `q`) pass it. Before, searching showed 3 rows over "1,240 rows, 50 pages". `useResourceCount` takes `search`, and a `q` in its filter is the search, not a field.
+- App SDK relations without `getMany`: a related record that was deleted is left out, as `getMany` leaves it, instead of failing the whole table or record.
+- App SDK `useResource` with `paths`: the plain record's read, shared by every caller of the same id, runs on its own signal, so a caller that unmounts no longer fails the others.
+- App SDK `remove` of several ids reloads the list when it fails part way, so the rows it did delete leave the list.
+- App SDK optimistic changes (`update(…, { optimistic })`, actions' `optimistic`) put back only the copies that still show the failed change, so another change or a newer read stays, and then reload the resource, so a list whose first load the change stopped loads instead of staying in its loading state. `CacheSnapshot` holds the changed rows, not the whole cache.
+- App SDK errors: only the `TypeError` fetch rejects with when no answer came counts as a retryable `network` error; any other `TypeError` is a bug, classified `server` and not retried. A call its caller aborts with a reason of its own (`abort("left")`) is an abort, silent, not a server error with a toast.
+- App SDK `useReauthenticate` with an inline handler registers once and runs the latest handler, instead of moving to the end of the list on every render.
+- App SDK `useResourceFeed` polling reads only the first page on each tick, instead of every page loaded.
+- App SDK `navPage` and `resourcePage` with a `client` of their own fetch the screen once per request, not once for the page and again for `generateMetadata`.
+- App SDK `useResourceCount` polls with `refresh: { interval }`, like lists and feeds; `refetchInterval` still works and is deprecated.
 
 ### Changed
 

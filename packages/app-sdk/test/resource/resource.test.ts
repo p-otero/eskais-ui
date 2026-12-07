@@ -172,7 +172,7 @@ describe("defineResource", () => {
     expect(service.versionOf?.(row)).toBe('"v3"')
     expect(service.versionOf?.({ ...row })).toBe('"v3"')
     await service.update(7, { name: "Ocho" }, { signal: signal(), version: '"v3"' })
-    expect(calls.at(-1)?.init?.headers).toMatchObject({ "if-match": '"v3"' })
+    expect(new Headers(calls.at(-1)?.init?.headers).get("if-match")).toBe('"v3"')
     await expect(service.create({ name: "x" }, { signal: signal() })).rejects.toMatchObject({
       kind: ServiceErrorKind.validation,
       fields: [{ path: "email", message: "bad" }],

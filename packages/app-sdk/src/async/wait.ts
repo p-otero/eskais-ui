@@ -1,8 +1,13 @@
 import { ServiceErrorKind, ValueType } from "../core/constants.ts"
-import { ServiceFailure, toServiceError } from "../core/errors.ts"
+import { ServiceFailure, serviceError, toServiceError } from "../core/errors.ts"
 
+/** A timeout signal (`AbortSignal.timeout`) is a `network` timeout; any other reason, the caller's own too, an abort. */
 export function abortedFailure(signal: AbortSignal): ServiceFailure {
-  return new ServiceFailure(toServiceError(signal.reason ?? new DOMException("Aborted", "AbortError")))
+  const reason: unknown = signal.reason ?? new DOMException("Aborted", "AbortError")
+  const error = toServiceError(reason)
+  if (error.kind === ServiceErrorKind.network || error.kind === ServiceErrorKind.aborted)
+    return new ServiceFailure(error)
+  return new ServiceFailure(serviceError(ServiceErrorKind.aborted, "The request was cancelled.", { cause: reason }))
 }
 
 export function isAbortFailure(error: unknown): boolean {

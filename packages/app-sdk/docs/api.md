@@ -119,6 +119,7 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
 ```
 
 - `list`, `get`, `create`, `update` and `remove` are required; `count`, `getMany`, `restore`, `export` and `versionOf` are optional, and the screens adapt to what's there.
+- `count(filter, context)` counts what `list` shows for the same filter and the context's `search` (`CountContext`), so a search's total and pages match its rows.
 - `remove` and `restore` take a `Target`: ids (`TargetKind.ids`) or "everything that matches this filter, except these" (`TargetKind.query`), which a backend with `capabilities.bulkByQuery` runs in one call.
 - `update` and `remove` get the record's `version` in their context when the resource is versioned ([edit conflicts](#8-resources-and-relations)); `versionOf` reads it from a row.
 - `export` answers with a `download` URL or a `job` id ([Files](#13-files-import-export-and-upload)).
@@ -129,7 +130,7 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
 Every failure becomes a `ServiceError`: a `kind` (`ServiceErrorKind`), a `message`, whether it's `retryable`, the field errors (`fields`, which forms place on their fields), the server's record in a conflict (`current`), the HTTP `status`, a `reason` (`ErrorReason`) when the transport says more than the kind, the backend's own `code`, and `retryAt`, an epoch in ms from `Retry-After` or a body's `retryAfter`.
 
 - Throw a `ServiceFailure` (an `Error` carrying `error`) from a service; `toServiceError` reads it back unchanged.
-- `toServiceError(anything)` normalizes the rest: an abort is `aborted`, a timeout or `fetch`'s `TypeError` is `network`, an object with an HTTP `status` goes by `kindOfStatus`, anything else is `server` with the reason `unknown`.
+- `toServiceError(anything)` normalizes the rest: an abort is `aborted` (also one its caller aborted with a reason of its own), a timeout or the `TypeError` `fetch` rejects with when no answer came is `network` (any other `TypeError` is a bug: `server`, not retried), an object with an HTTP `status` goes by `kindOfStatus`, anything else is `server` with the reason `unknown`.
 - `kindOfStatus`: 400 and 422 are `validation`, 401 and 403 `forbidden`, 404 and 410 `notFound`, 409 and 412 `conflict`, the rest `server`.
 - `problemDetailError(response)` reads an RFC 9457 problem (or Spring and JSON:API errors, through `fieldErrorsOf`) into a `ServiceFailure`, with its `Retry-After`. `httpServiceError` does the same from a status and a parsed body.
 - `reasonOf(error)` is the error's `reason`, else the one its status and kind tell (401 `unauthorized`, 429 `rateLimited`). [Errors and retries](#4-errors-and-retries) builds on it.
@@ -558,6 +559,11 @@ type CallContext = {
   idempotencyKey?: string | undefined
 }
 
+/** A count of the rows the list shows for the same filter and `search`. */
+type CountContext = CallContext & {
+  search?: string | undefined
+}
+
 type SortSpec = {
   field: string
   direction: SortDirection
@@ -635,7 +641,7 @@ type ExportResult =
 interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>> {
   capabilities: ResourceCapabilities
   list(query: Query<F>, context: CallContext): Promise<Page<T>>
-  count?(filter: F, context: CallContext): Promise<number>
+  count?(filter: F, context: CountContext): Promise<number>
   get(id: Id, context: CallContext): Promise<T>
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   create(input: Create, context: CallContext): Promise<T>
@@ -1207,13 +1213,13 @@ export const demoOrders = memoryService(orderSchema, { count: 200, latency: [80,
 `restService(base, options)` speaks plain REST: `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` (or `PUT`, `updateMethod`) and `DELETE /x/:id`.
 
 - Pages by number (from 1 by default, `pageBase: 0` for zero-based) or by cursor (`position: PagePositionKind.cursor`); every parameter name can change (`params`).
-- `session.token()` goes as `Authorization: Bearer …` and a keyed write's `idempotencyKey` as `Idempotency-Key`, unless `headers` says otherwise.
+- `session.token()` goes as `Authorization: Bearer …`, a body as `Content-Type: application/json` and a keyed write's `idempotencyKey` as `Idempotency-Key`, unless `headers` says otherwise: a header from `headers` replaces the built-in one whatever its case (`Authorization`, `Content-Type`). A custom `fetch` gets them as a `Headers`.
 - `include` goes as `?include=a,b` (`includeParams` changes or drops it); `filterParams` and `sortStyle` shape the rest of the query, `read` the answer.
 - `query` takes a `defineQueryCodec` for the whole list query: each filter's name and value, the search's name, the sort syntax and aliases, and the page's names and first number (3.7). `paths.list` reads lists from another path than the records and writes (`/api/products/search/filter`, 3.6).
 - `batch` reads `getMany` as `GET /x?ids=1&ids=2`, `size` ids per request; `bulkByQuery` deletes by filter in one call; `restore` posts `{ ids }` to `/x/restore`.
 - `version` sends a record's version back as `If-Match` or a body field (see [Version transport](#36-version-transport)). A version a resource's `concurrency` passes goes as `If-Match` without it, and a 412 to a write that sent one is an `ErrorReason.editConflict`.
 - RFC 9457 problems, Spring validation and JSON:API errors become `ServiceError`s with their fields; `errorFormat` picks a preset for a backend's own shape (see [Error formats](#35-error-formats)) and `mapError` adjusts the result.
-- `paths` gives an operation its own path when it isn't the base: `list`, `count`, `create`, and `get`, `update` and `remove`, each a base the id is appended to or a function of the id. `count` is only there when its path is: a `GET` with the filter's parameters that answers a number, `{ count }`, `{ total }` or `{ totalElements }`.
+- `paths` gives an operation its own path when it isn't the base: `list`, `count`, `create`, and `get`, `update` and `remove`, each a base the id is appended to or a function of the id. `count` is only there when its path is: a `GET` with the filter's parameters and the search that answers a number, `{ count }`, `{ total }` or `{ totalElements }`.
 - A collection under a parent: a `{name}` in the base or a path is filled from the filter (`list`, `count`, a delete or restore by query) or from the body (`create`), and that value leaves the query and the body. `list`, `count` and `create` also take a function of the filter or the body, and `get`, `update` and `remove` a path with `{id}` in it. A path whose value is missing fails as an `ErrorReason.validation` that names it, before any request. With a resource's `scope` ([8.1](#81-defineresource)), the filter always carries the parent's id.
 
 ```ts
@@ -1376,7 +1382,7 @@ type ReadService<T, Id = string, F = Record<string, unknown>> = {
   capabilities: ResourceCapabilities
   list(query: Query<F>, context: CallContext): Promise<Page<T>>
   get(id: Id, context: CallContext): Promise<T>
-  count?(filter: F, context: CallContext): Promise<number>
+  count?(filter: F, context: CountContext): Promise<number>
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
   versionOf?(row: T): Version | undefined
@@ -1421,8 +1427,9 @@ type OperationPaths<Id, F = Record<string, unknown>, Create = unknown> = {
 type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   fetch?: typeof fetch
   /**
-   * `session.token()` is sent as `Authorization: Bearer …` unless set here, and a write's `idempotencyKey` as
-   * `Idempotency-Key`.
+   * Each replaces the built-in header of the same name, whatever its case: `session.token()` is sent as
+   * `Authorization: Bearer …` unless set here, a body as `Content-Type: application/json`, and a write's
+   * `idempotencyKey` as `Idempotency-Key`. `fetch` gets them as a `Headers`.
    */
   headers?: (context: CallContext) => Record<string, string> | Promise<Record<string, string>>
   position?: PagePositionKind
@@ -2045,7 +2052,7 @@ const session = createSession({
 
 - `can(action, subject)` is the one place permissions live. Tables, forms, actions, navigation and agents all ask it. Returning a `Refusal` instead of `false` carries the reason to the tooltip and to an agent's failed step.
 - `createSession` without `can` allows everything.
-- `subscribe` is for a session object that changes in place (getters over a provider's store): the `DataLayer` listens, re-renders what reads the session, and drops cached reads when the user or organization changed. A session rebuilt as a new object on each change needs no `subscribe`. App SDK reads are keyed by `sessionScope(session)` (organization and user), so one user never sees another's cached rows.
+- `subscribe` is for a session object that changes in place (getters over a provider's store): the `DataLayer` listens, re-renders what reads the session, and drops cached reads when the user or organization changed. A session rebuilt as a new object on each change needs no `subscribe`. Every App SDK read (lists, feeds, records, counts, options, a source's pages) is keyed by `sessionScope(session)` (organization and user), so one user never sees another's cached rows. When the scope changes, the `DataLayer` drops every App SDK read of another scope once the screen has the new session, and what still shows a dropped read reads it again with the new one: never with the previous user's token.
 - `token()` is what `restService` and the upload transports send as the bearer token.
 
 Any auth provider fits without an adapter from App SDK. The contract is the interface below; only `user` and `can` are required:
@@ -2674,7 +2681,7 @@ declare function usePermissionSession<Ops extends Operations, Claims, User>(
 ```ts
 /**
  * While mounted, calls that fail with `unauthorized` or `session-expired` wait for `handler`, and run again once it
- * resolves `true`.
+ * resolves `true`. An inline `handler` keeps its place: the latest one runs.
  */
 declare function useReauthenticate(handler: Reauthenticate): void
 ```
@@ -3687,7 +3694,7 @@ export const orders = defineResource<Order>()({
 | `embeds(schema)`                  | a subdocument                  | its fields, as `shipping.city`                                                       |
 
 - `target` is a function, so two resources can point at each other. `hasMany` also takes the target's key as a string when TypeScript can't infer both.
-- A path through a relation (`customer.country.name`) works wherever a column key does. Each page asks the server to embed the relations its visible columns reach (`Query.include`, `includeOf`); what the server doesn't embed is read in batches with `getMany` (`chunkIds` splits them), or one `get` each, through the cache. `resolveRelations` and `resource.listWith` do the same outside the hooks.
+- A path through a relation (`customer.country.name`) works wherever a column key does. Each page asks the server to embed the relations its visible columns reach (`Query.include`, `includeOf`); what the server doesn't embed is read in batches with `getMany` (`chunkIds` splits them), or one `get` each, through the cache. Either way a related record that no longer exists is left out (a `get` that answers `notFound`), and any other failure fails the read. `resolveRelations` and `resource.listWith` do the same outside the hooks.
 - `snapshot` names the fields of the related record a row already carries under the relation's name (a denormalised `customer: { name }`); a path that reaches only those isn't read again.
 - `denied` says what a column shows when the session can't read the target: `RelationDenied.showId` (the default) or `RelationDenied.hide`.
 - An inline `hasMany` saves its rows with the parent: `childChanges(rows, previous, idOf)` splits them into the creates, updates and removes to send.
@@ -5019,7 +5026,7 @@ export const markOrderPaid = defineAction<Order>({
 - `input` is a Standard Schema for what the action asks (a reason, a date): the blocks draw a form for it and `action.parseInput` checks it.
 - `confirm: true`, or `{ title, description, tone, confirmLabel }`, asks first. `tone: Tone.destructive` makes the action `destructive`: a red button that carries `data-agent-confirm`, so an agent shows a person before pressing it. A `msg(…)` in the confirmation gets `{ count }`, the rows it runs on, as `success` does: `title: msg("tickets.closeTitle")` with `"Close {count, plural, one {# ticket} other {# tickets}}?"`. `action.confirmFor(target)` words it for a target; `action.confirm` is the same without a count.
 - Permissions: the session's permission comes first (`requires` names an operation instead of the action's id), then `capabilities` ([Drafts, flows, capabilities and consent](#11-drafts-flows-capabilities-and-consent)), then `can(row, session)`. `session` is the signed-in person's, so a rule can name a record's owner: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }` (a rule every block asks reads better in `definePermissions`, [5.3](#53-definepermissions)). The first refusal's reason turns the control off and makes an agent's step fail with it. `action.check(target, session)` asks the same from your code.
-- `optimistic(row, input)` shows the change in every cached copy of the target rows (pages, feeds, the record) while `run` goes, after stopping reloads in flight, and puts every copy back if it fails; the error toast says it was undone. It needs a `resource`.
+- `optimistic(row, input)` shows the change in every cached copy of the target rows (pages, feeds, the record) while `run` goes, after stopping reloads in flight, and if it fails puts back the copies that still show it (other rows, other changes and newer reads stay) and reloads the resource; the error toast says it was undone. It needs a `resource`.
 - `undo(target, result, context)` offers Undo in the success toast. After `run` or `undo`, the action's resource, the resources showing it through a relation and `invalidates` refresh.
 - `success` and `failure`: a string, a `msg(…)` (which gets `{ count }`), a function of the result and count (or of the error) that returns either, or `false` for no toast. A function that returns a message words the result in the reader's language: `success: (invoice) => msg("invoices.issued", { number: invoice.number })`. `feedback` overrides where the outcome shows ([Errors and retries](#4-errors-and-retries)).
 - `concurrency`: a second run while one is going is refused (`Concurrency.block`, the default), aborts the first (`switch`) or waits (`queue`).
@@ -8560,23 +8567,23 @@ function PendingOrders() {
 
 - `useResourceList(resource, { view, filter, enabled, refresh })` reads the page the view asks for (without one, its own state: page 1, 25 rows, the resource's `defaultSort`), with `rows`, `total` (`TotalKind.exact`, `estimate` or `none`), `state`, `setState`, `isLoading`, `isFetching`, `error` and `refetch`. Its reads are keyed by the session's scope, and it follows the [refresh policy](#82-refresh-policy): under `NewRows.hold` it reports `newRows` and `showNewRows()` puts them in, keeping the rows already shown in place.
 - `useResource(resource, id, { paths })` reads one record (`row`, `version`, `isLoading`, `error`, `refetch`). With `paths`, the related records come with it, one request per relation through the cache.
-- `useResourceCount(resource, filter, { refetchInterval, refetchIntervalInBackground, enabled, read })` reads a count (`count`, `error`, `isFetching`, `refetch`), for tabs and badges, through the service's `count`, else one row of `list` and its `total`. With the service's `count` it shares its cache entry and request with the total of a `ResourceTable` that shows the same filter. Polled with `refetchInterval` it backs a "3 new tickets" notice: a 429 keeps the last count and the next poll waits for its `Retry-After`. A backend's own "new since" endpoint goes in `read: { key, count(filter, context) }`, a count of its own that never becomes the table's total; `NewRows.hold` is for a list that holds back rows it read.
+- `useResourceCount(resource, filter, { search, refresh, refetchIntervalInBackground, enabled, read })` reads a count (`count`, `error`, `isFetching`, `refetch`), for tabs and badges, through the service's `count`, else one row of `list` and its `total`. `search` (or a `q` in `filter`) counts what that search shows. With the service's `count` it shares its cache entry and request with the total of a `ResourceTable` that shows the same filter and search. `refresh` takes the list's policy (`interval`, `onFocus`, `onReconnect`, `staleTime`), and it polls only with an `interval`; `refetchInterval` is its deprecated name. Polled with `refresh.interval` it backs a "3 new tickets" notice: a 429 keeps the last count and the next poll waits for its `Retry-After`. A backend's own "new since" endpoint goes in `read: { key, count(filter, context) }`, a count of its own that never becomes the table's total; `NewRows.hold` is for a list that holds back rows it read.
 - `useResourceOptions(resource, { filter, label, value, sort, max, enabled })` gives every matching row of a small resource as `{ value, label }` options (`options`, `rows`, `truncated`, `isLoading`, `error`, `refetch`), for a native select, a radio group or a filter's choices. It reads all the pages at the service's `maxPageSize`, by page number or cursor, up to `max` (`listAllMax`, 1000), and development builds warn when it stops there. Its rows are cached per filter and session for the resource's `staleTime`; `resourceOptionsQuery(resource, read, layer)` is the same query for several resources at once, and `listAll(resource, context, options)` the read without React.
-- `useResourceMutations(resource)` gives `create`, `update`, `remove` and `restore`. Each goes through the error policy: an expired session signs in again and the write runs once more, and a network error retries only a write the resource declares `idempotency` for. `update(id, patch, { version, base, optimistic })` sends the version and rejects with an `EditConflict` when the server's record is newer ([Edit conflicts](#84-edit-conflicts)); `optimistic: true` merges the patch into every cached copy at once and puts it back on failure. `remove(target, { version })` sends one too. After a write the resource and its dependents refresh, and the change counts as this browser's own, so held lists show it.
-- `writeRow(client, resource, row)` puts a record into the cache (`{ own: false }` leaves held lists holding); `invalidateResource(client, resource)` reloads a resource and the resources that show it through a relation; `refreshOptions(policy)` turns a resolved policy into TanStack Query options.
+- `useResourceMutations(resource)` gives `create`, `update`, `remove` and `restore`. Each goes through the error policy: an expired session signs in again and the write runs once more, and a network error retries only a write the resource declares `idempotency` for. `update(id, patch, { version, base, optimistic })` sends the version and rejects with an `EditConflict` when the server's record is newer ([Edit conflicts](#84-edit-conflicts)); `optimistic: true` merges the patch into every cached copy at once and puts it back on failure, as an action's `optimistic` does. `remove(target, { version })` sends one too. After a write the resource and its dependents refresh, also after a `remove` of several ids that failed part way, and the change counts as this browser's own, so held lists show it.
+- `writeRow(client, resource, row, { scope })` puts a record into every cached copy, and with the session's `scope` caches it in that scope too (`{ own: false }` leaves held lists holding); `invalidateResource(client, resource)` reloads a resource and the resources that show it through a relation; `refreshOptions(policy)` turns a resolved policy into TanStack Query options.
 
 ### 15.3 Feeds
 
-`useResourceFeed(resource, { filter, search, sort, size, enabled, refresh })` reads a resource as an endless list for feeds and narrow screens: by cursor when the service reads by cursor, by page number otherwise, each row once. It returns `rows`, `hasMore`, `loadMore()` (nothing while a page loads or when there's none), `isLoading`, `isFetching`, `isLoadingMore`, `error` and `refetch`. `size` defaults to 25 and `sort` to the resource's `defaultSort`; the session's organization and user are part of its key.
+`useResourceFeed(resource, { filter, search, sort, size, enabled, refresh })` reads a resource as an endless list for feeds and narrow screens: by cursor when the service reads by cursor, by page number otherwise, each row once. It returns `rows`, `hasMore`, `loadMore()` (nothing while a page loads or when there's none), `isLoading`, `isFetching`, `isLoadingMore`, `error` and `refetch`. `size` defaults to 25 and `sort` to the resource's `defaultSort`; the session's organization and user are part of its key. Polled with `refresh.interval`, each tick reads the first page alone and puts it in place, however many pages are loaded; a focus, a reconnect or `refetch()` reads them all.
 
 ### 15.4 Cache keys and optimistic changes
 
 The keys every read is cached under are exported, so a server can prefetch the same queries (`HydrationBoundary`) and a hook of your own can share them:
 
 - `resourcePageKey(resource, query)` is the key `server-data` gives a page, so a `ServerDataTable` over `resource.source` shares it; `sourcePageKey(source, request)` is the key of any `PageSource` page.
-- `resourceDetailKey`, `resourceCountKey`, `resourceSourceKey` and `resourceFeedKey` (which includes the session's scope) key records, counts, filtered sources and feeds.
-- `resourceTableQuery(resource, view, filter, paths)` gives the keys `ResourceTable` reads first, for a server prefetch.
-- `changeCachedRows(client, resource, ids, change)` changes every cached copy of some rows (pages, feeds, records) after stopping reloads in flight, and resolves with what the cache held; `restoreCache(client, snapshot)` puts it back. Actions' `optimistic` and `update(…, { optimistic })` are built on them.
+- `resourceDetailKey`, `resourceCountKey`, `resourceSourceKey` and `resourceFeedKey` key records, counts, filtered sources and feeds. Each takes the session's scope (`sessionScope(useSession())`; the signed-out one when left out), the way the hooks key them; `resourceRecordKey(resource, id)` is the prefix of every scope's copies of one record, to invalidate or update them all.
+- `resourceTableQuery(resource, view, filter, paths, scope)` gives the keys `ResourceTable` reads first, for a server prefetch with the request's session scope.
+- `changeCachedRows(client, resource, ids, change)` changes every cached copy of some rows (pages, feeds, records) after stopping reloads in flight, and resolves with what it changed; `restoreCache(client, snapshot)` puts back the copies that still show the change, leaving other rows, other changes and newer reads as they are, and reloads the resource, so a first load the change stopped runs again. Actions' `optimistic` and `update(…, { optimistic })` are built on them.
 
 <!-- reference /react data-layer -->
 
@@ -8737,7 +8744,7 @@ declare function invalidateResource(
 
 /**
  * By default it's this browser's change, so the next reloads show every row; `{ own: false }` leaves held lists
- * holding.
+ * holding. The cached copies are updated; with the session's `scope`, the record is cached in it too.
  */
 declare function writeRow<T, Id, F>(
   client: QueryClient,
@@ -8745,8 +8752,10 @@ declare function writeRow<T, Id, F>(
   row: T,
   {
     own,
+    scope,
   }?: {
     own?: boolean
+    scope?: SessionScope | undefined
   },
 ): void
 
@@ -8784,13 +8793,26 @@ type ResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>> = {
 declare function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
   resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
 ): ResourceMutations<T, Id, F, Create, Update>
+```
 
+<!-- /reference -->
+
+<!-- reference /react use-resource-count -->
+
+```ts
 type ResourceCountOptions<F = Record<string, unknown>> = {
-  /** Polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last count. */
+  /**
+   * `interval` polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last
+   * count. No polling by default.
+   */
+  refresh?: Omit<RefreshPolicy, "newRows"> | undefined
+  /** @deprecated Use `refresh: { interval }`. */
   refetchInterval?: number | undefined
   /** Polls while the page is hidden too. Default false. */
   refetchIntervalInBackground?: boolean | undefined
   enabled?: boolean | undefined
+  /** Counts what a list searching for it shows; a `q` in `filter` is the search too. */
+  search?: string | undefined
   /**
    * A count of its own, kept apart from the table's total: a "new since" endpoint the list's filter never carries.
    * `key` names it in the cache.
@@ -8798,16 +8820,16 @@ type ResourceCountOptions<F = Record<string, unknown>> = {
   read?:
     | {
         key: string
-        count: (filter: F, context: CallContext) => Promise<number>
+        count: (filter: F, context: CountContext) => Promise<number>
       }
     | undefined
 }
 
 /**
- * How many records match `filter`: the service's `count`, else one row of `list` and its `total`. With the service's
- * `count` it shares the request of a `ResourceTable` showing the same filter, whose total it is. Polled with
- * `refetchInterval`, it backs a "3 new tickets" notice: a rate-limited poll keeps the last count and waits as long as
- * the server says before it asks again; a `read` of its own keeps that count apart from the table's total.
+ * How many records match `filter` and `search`: the service's `count`, else one row of `list` and its `total`. With
+ * the service's `count` it shares the request of a `ResourceTable` showing the same filter, whose total it is. Polled
+ * with `refresh.interval`, it backs a "3 new tickets" notice: a rate-limited poll keeps the last count and waits as
+ * long as the server says before it asks again; a `read` of its own keeps that count apart from the table's total.
  */
 declare function useResourceCount<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -8957,11 +8979,21 @@ declare function resourceFeedKey<F>(
   },
 ): QueryKey
 
+/** Every cached copy of one record, in any session's scope: a prefix to invalidate or update them all. */
+declare function resourceRecordKey(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  id: string,
+): QueryKey
+
+/** `scope` is the session's (`sessionScope`); without it, the signed-out one. */
 declare function resourceDetailKey(
   resource: {
     queryKey: readonly unknown[]
   },
   id: string,
+  scope?: SessionScope,
 ): QueryKey
 
 declare function resourceCountKey(
@@ -8969,15 +9001,17 @@ declare function resourceCountKey(
     queryKey: readonly unknown[]
   },
   filter: unknown,
+  scope?: SessionScope,
 ): QueryKey
 
-/** Its own cache entries, apart from the unfiltered source's. */
+/** Its own cache entries, apart from the unfiltered source's, in the session's `scope`. */
 declare function resourceSourceKey(
   resource: {
     queryKey: readonly unknown[]
   },
   fixed: object,
   include?: readonly string[],
+  scope?: SessionScope,
 ): QueryKey
 
 type ResourceTableQuery<F> = {
@@ -8993,6 +9027,7 @@ declare function resourceTableQuery<T, Id, F>(
   view: View<T, F, Id>,
   filter?: Partial<F>,
   paths?: readonly string[],
+  scope?: SessionScope,
 ): ResourceTableQuery<F>
 ```
 
@@ -9001,11 +9036,16 @@ declare function resourceTableQuery<T, Id, F>(
 <!-- reference /react optimistic -->
 
 ```ts
-type CacheSnapshot = readonly (readonly [QueryKey, unknown])[]
+type CacheSnapshot = {
+  readonly queryKey: readonly unknown[]
+  /** Each copy the change wrote, with the row it replaced. */
+  readonly changes: readonly Change[]
+  idOf(row: unknown): string | undefined
+}
 
 /**
  * Changes every cached copy of the rows with `ids` (pages, feeds, records) after stopping reloads in flight. Resolves
- * with what the cache held, for `restoreCache`.
+ * with what it changed, for `restoreCache`.
  */
 declare function changeCachedRows<T, Id>(
   client: QueryClient,
@@ -9014,7 +9054,11 @@ declare function changeCachedRows<T, Id>(
   change: (row: T) => T,
 ): Promise<CacheSnapshot>
 
-declare function restoreCache(client: QueryClient, snapshot: CacheSnapshot): void
+/**
+ * Puts back the rows a change wrote that still show it, leaving every other row and any newer read as they are, then
+ * reloads the resource: a reload the change stopped runs again.
+ */
+declare function restoreCache(client: QueryClient, snapshot: CacheSnapshot | undefined): void
 ```
 
 <!-- /reference -->

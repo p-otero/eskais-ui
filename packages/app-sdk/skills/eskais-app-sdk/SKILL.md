@@ -254,7 +254,7 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 | A `use-text.ts` of your own over `resolveText(msg(…))`                   | `useText()` from `@eskais/app-sdk/react`: `t("orders.title")`, `t("orders.count", { count })`                                |
 | A labelled `<select>` written by hand                                    | `NativeSelect options placeholder` from the registry inside a `FormField` or `Field`; agents can set it                      |
 | An SLA or countdown text computed with `Math.floor(ms / 60000)`          | `TimeLeft deadline labels smallestUnit="minute"`, or `useNow` with `fmt.duration`                                            |
-| A poll loop reading `Retry-After` by hand                                | `useResourceCount(…, { refetchInterval })`, `refresh: { interval }`, or `politeRead` and `politeInterval`                    |
+| A poll loop reading `Retry-After` by hand                                | `useResourceCount(…, { refresh: { interval } })`, a list's `refresh`, or `politeRead` and `politeInterval`                   |
 | Language tables and `lang === "es" ? … : …` in components                | `defineLocale` catalogs, `LocaleProvider` and `nextLocale`; `useText` and `useFormat`                                        |
 | Order lines written with `useFieldArray` because the labels didn't fit   | `ResourceLines layout={LinesLayout.groups}` ("Line 1", "Add line"), its `labels`, and `control` for a cell                   |
 | An image `fetch(url, { method: "PUT", body: file })`                     | `defineUpload({ transport: { kind: UploadTransportKind.raw, url }, issues })` and `useUpload` or `ResourceUpload labels alt` |

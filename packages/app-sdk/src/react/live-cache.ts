@@ -6,7 +6,7 @@ import type { AnyLive, LiveConnection, LiveEvent } from "../live/live.ts"
 import type { Resource } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
 import { writeRow } from "./hooks/use-resource.ts"
-import { resourceDetailKey } from "./keys.ts"
+import { resourceRecordKey } from "./keys.ts"
 
 /**
  * A row's new values replace it where it shows, and the resource's queries reload as a background refresh would, so
@@ -42,7 +42,7 @@ function open(client: QueryClient, live: AnyLive, layer: LiveLayer): Shared {
   let timer: ReturnType<typeof setTimeout> | undefined
   const flush = () => {
     timer = undefined
-    for (const id of stale) void client.invalidateQueries({ queryKey: resourceDetailKey(live.resource, id) })
+    for (const id of stale) void client.invalidateQueries({ queryKey: resourceRecordKey(live.resource, id) })
     stale.clear()
     void client.invalidateQueries({ queryKey: live.resource.queryKey })
   }

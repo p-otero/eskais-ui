@@ -2,6 +2,7 @@ import {
   ActionScope,
   ActionTargetKind,
   ServiceErrorKind,
+  sessionScope,
   unavailableError,
   type ActionTarget,
   type AnyAction,
@@ -46,7 +47,7 @@ async function resolveActionTarget(raw: unknown, context: ActionTargetContext): 
     const id: unknown = resource.parseId(String(given))
     try {
       return await client.fetchQuery<unknown>({
-        queryKey: resourceDetailKey(resource, resource.idKey(id)),
+        queryKey: resourceDetailKey(resource, resource.idKey(id), sessionScope(layer.session)),
         queryFn: ({ signal }) => resource.service.get(id, { signal, session: layer.session }),
         staleTime: resource.staleTime,
       })

@@ -134,7 +134,7 @@ describe("edit conflicts in useResourceMutations", () => {
     expect(result.current.list.rows.find((row) => row.id === 1)?.name).toBe("Al momento")
     gate.settle(true)
     await act(() => saving)
-    expect(client.getQueryData<Customer>(resourceDetailKey(customers, "1"))?.name).toBe(before)
+    expect(client.getQueryData<Customer>(resourceDetailKey(customers, "1", [null, "ana"]))?.name).toBe(before)
     await waitFor(() => expect(result.current.list.rows.find((row) => row.id === 1)?.name).toBe(before))
   })
 })

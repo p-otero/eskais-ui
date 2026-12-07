@@ -1,15 +1,16 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useEffectEvent } from "react"
 
-import type { Reauthenticate } from "../../errors/define-errors.ts"
+import type { AppError, Reauthenticate } from "../../errors/define-errors.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
 /**
  * While mounted, calls that fail with `unauthorized` or `session-expired` wait for `handler`, and run again once it
- * resolves `true`.
+ * resolves `true`. An inline `handler` keeps its place: the latest one runs.
  */
 export function useReauthenticate(handler: Reauthenticate) {
   const { errors } = useDataLayer()
-  useEffect(() => errors.onReauthenticate(handler), [errors, handler])
+  const latest = useEffectEvent((error: AppError) => handler(error))
+  useEffect(() => errors.onReauthenticate((error) => latest(error)), [errors])
 }

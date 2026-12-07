@@ -83,6 +83,7 @@ describe("navPage", () => {
     expect(query?.queryKey).toEqual([
       "app-sdk",
       "customers",
+      [null, null],
       "page",
       { status: "blocked" },
       [{ field: "name", direction: "asc" }],

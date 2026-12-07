@@ -16,12 +16,20 @@ import {
   toServiceError,
   unavailableError,
   resolveRelations,
+  sessionScope,
   validate,
   valueAt,
   type Resource,
   type Target,
 } from "@eskais/app-sdk"
-import { invalidateResource, resourceDetailKey, useDataLayer, useResourceLayer, writeRow } from "@eskais/app-sdk/react"
+import {
+  invalidateResource,
+  resourceDetailKey,
+  resourceRecordKey,
+  useDataLayer,
+  useResourceLayer,
+  writeRow,
+} from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, type ReactNode } from "react"
@@ -69,7 +77,7 @@ function idsOf<Id>(resource: { parseId(raw: string): Id }, args: unknown): Id[] 
 async function fetchRow<T, Id, F>(resource: Resource<T, Id, F>, id: Id, context: Context): Promise<T> {
   try {
     return await context.client.fetchQuery({
-      queryKey: resourceDetailKey(resource, resource.idKey(id)),
+      queryKey: resourceDetailKey(resource, resource.idKey(id), sessionScope(context.session)),
       queryFn: ({ signal: aborted }) => resource.service.get(id, { signal: aborted, session: context.session }),
       staleTime: resource.staleTime,
     })
@@ -97,7 +105,7 @@ async function withTitles<T, Id, F>(resource: Resource<T, Id, F>, row: T, contex
   const [resolved] = await resolveRelations(resource, [row], names, {
     signal: signal(),
     session: context.session,
-    known: (target, id) => context.client.getQueryData(resourceDetailKey(target, id)),
+    known: (target, id) => context.client.getQueryData(resourceDetailKey(target, id, sessionScope(context.session))),
     canRead: (target) => target.check(ResourceAction.get, undefined, context.session) === true,
   })
   const related = Object.fromEntries(
@@ -183,7 +191,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
       const version = resource.versionOf(current)
       try {
         const row = await resource.service.update(id, resource.inputOf(values), { ...call(), version })
-        writeRow(context.client, resource, row)
+        writeRow(context.client, resource, row, { scope: sessionScope(context.session) })
         void invalidateResource(context.client, resource)
         return row
       } catch (error) {
@@ -245,7 +253,7 @@ function removeHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context):
       } else throw failedError("remove", "it needs an id, ids or a query")
       await resource.service.remove(target, { signal: signal(), session: context.session })
       for (const id of ids ?? [])
-        context.client.removeQueries({ queryKey: resourceDetailKey(resource, resource.idKey(id)) })
+        context.client.removeQueries({ queryKey: resourceRecordKey(resource, resource.idKey(id)) })
       void invalidateResource(context.client, resource)
       return { removed: ids?.length }
     },

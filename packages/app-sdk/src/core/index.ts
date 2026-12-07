@@ -2,6 +2,7 @@ export * from "./constants.ts"
 export {
   isPagePosition,
   type CallContext,
+  type CountContext,
   type ExportResult,
   type Page,
   type PagePosition,

@@ -20,7 +20,11 @@ import {
   resolveRelations,
   restService,
   RowsMode,
+  ServiceErrorKind,
+  ServiceFailure,
+  serviceError,
   springService,
+  TargetKind,
   type ResourceService,
 } from "../../src/index.ts"
 import { signal } from "../fixtures.ts"
@@ -239,6 +243,24 @@ describe("relations", () => {
     expect(result.items.every((row) => row.customer?.name !== undefined)).toBe(true)
     expect(warn).toHaveBeenCalledOnce()
     expect(String(warn.mock.calls[0]?.[0])).toContain("has no getMany")
+  })
+
+  test("without getMany, a related record that was deleted is left out, as getMany leaves it", async () => {
+    const { orders, customerService } = setup({ customers: { getMany: false } })
+    await customerService.service.remove({ kind: TargetKind.ids, ids: [1] }, { signal: signal() })
+    const result = await orders.listWith(page, { signal: signal(), warn: () => {} }, ["customer.name"])
+    const orphans = result.items.filter((row) => row.customerId === 1)
+    expect(orphans.length).toBeGreaterThan(0)
+    expect(orphans.every((row) => row.customer?.name === undefined)).toBe(true)
+    const others = result.items.filter((row) => row.customerId !== 1)
+    expect(others.every((row) => row.customer?.name !== undefined)).toBe(true)
+  })
+
+  test("without getMany, any other failure still fails the read", async () => {
+    const { orders, customerService } = setup({ customers: { getMany: false } })
+    customerService.service.get = () =>
+      Promise.reject(new ServiceFailure(serviceError(ServiceErrorKind.forbidden, "No")))
+    await expect(orders.listWith(page, { signal: signal(), warn: () => {} }, ["customer.name"])).rejects.toThrow("No")
   })
 
   test("a snapshot is shown without a fetch, and fields it lacks are read", async () => {

@@ -147,7 +147,14 @@ describe("useResourceCount", () => {
       .getQueryCache()
       .getAll()
       .map((query) => query.queryKey)
-    expect(keys).toContainEqual(["app-sdk", "customers", "count", { status: CustomerStatus.active }, "new"])
+    expect(keys).toContainEqual([
+      "app-sdk",
+      "customers",
+      "count",
+      { status: CustomerStatus.active },
+      [null, null],
+      "new",
+    ])
   })
 
   test("with the service's count it reads the cache entry a table's total uses", async () => {
@@ -161,7 +168,9 @@ describe("useResourceCount", () => {
     const { wrapper, client } = layer()
     const { result } = renderHook(() => useResourceCount(counting, { status: CustomerStatus.blocked }), { wrapper })
     await waitFor(() => expect(result.current.count).toBe(12))
-    expect(client.getQueryData(["app-sdk", "counted", "total", { status: CustomerStatus.blocked }])).toBe(12)
+    expect(client.getQueryData(["app-sdk", "counted", [null, null], "total", { status: CustomerStatus.blocked }])).toBe(
+      12,
+    )
   })
 })
 

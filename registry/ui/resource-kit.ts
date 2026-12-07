@@ -5,6 +5,7 @@ import {
   resolveText,
   ResourceAction,
   searchKey,
+  sessionScope,
   warnInDevelopment,
   type AnyResource,
   type DataLabels,
@@ -35,10 +36,11 @@ import { Tone, tones } from "@/lib/tone"
 import type { UrlLocation, UrlRouter } from "@/lib/url-router"
 
 function relationContext(client: QueryClient, session: Session | undefined) {
+  const scope = sessionScope(session)
   return {
-    known: (target: AnyResource, id: string) => client.getQueryData(resourceDetailKey(target, id)),
+    known: (target: AnyResource, id: string) => client.getQueryData(resourceDetailKey(target, id, scope)),
     seed: (target: AnyResource, record: unknown) => {
-      client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record))), record)
+      client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record)
     },
     warn: warnInDevelopment,
     canRead: (target: AnyResource) => target.check(ResourceAction.get, undefined, session) === true,
@@ -57,7 +59,12 @@ function sourceOf<T, Id, F>(
   const parsed: unknown = JSON.parse(fixedKey)
   const extra: Record<string, unknown> = isRecord(parsed) ? parsed : {}
   return {
-    key: resourceSourceKey(resource, extra, reading ? includeOf(resource.relations, reading.paths) : []),
+    key: resourceSourceKey(
+      resource,
+      extra,
+      reading ? includeOf(resource.relations, reading.paths) : [],
+      sessionScope(session),
+    ),
     getId: (row) => base.getId(row),
     capabilities: base.capabilities,
     fetchPage: (request, context) =>

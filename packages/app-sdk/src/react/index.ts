@@ -12,6 +12,7 @@ export {
   resourceCountKey,
   resourceDetailKey,
   resourcePageKey,
+  resourceRecordKey,
   resourceSourceKey,
   resourceTableQuery,
   sourcePageKey,
@@ -21,11 +22,9 @@ export {
   invalidateResource,
   refreshOptions,
   useResource,
-  useResourceCount,
   useResourceList,
   useResourceMutations,
   writeRow,
-  type ResourceCountOptions,
   type ResourceListOptions,
   type ResourceListState,
   type ResourceMutations,
@@ -76,6 +75,7 @@ export { useDialogHost, useDialogs, type DialogHost } from "./hooks/use-dialogs.
 export { useHeldSource, useNewRows, type NewRowsState } from "./hooks/use-new-rows.ts"
 export { applyNewRows, heldRead, markOwnChange, newRowsOf } from "./new-rows.ts"
 export { runAction } from "./hooks/use-action.ts"
+export { useResourceCount, type ResourceCountOptions } from "./hooks/use-resource-count.ts"
 export { useResourceFeed, type ResourceFeedOptions, type ResourceFeedState } from "./hooks/use-resource-feed.ts"
 export { resourceFeedKey } from "./keys.ts"
 export { changeCachedRows, restoreCache, type CacheSnapshot } from "./optimistic.ts"

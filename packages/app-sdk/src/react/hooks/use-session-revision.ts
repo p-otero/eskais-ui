@@ -11,7 +11,7 @@ const first = () => 0
 
 // Spec: a new object over the same session, so `claims` and an adapter's own members stay readable through it.
 function viewOf(session: Session): Session {
-  // Object.create is typed `any`; the view inherits every member of the session it wraps.
+  // Workaround: Object.create is typed `any`; the view inherits every member of the session it wraps.
   return assumeType<Session>(Object.create(session))
 }
 

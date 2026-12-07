@@ -55,7 +55,7 @@ async function perform<T, I, R>(
   key: string | undefined,
 ): Promise<Outcome<R>> {
   const resource = action.options.resource
-  let snapshot: CacheSnapshot = []
+  let snapshot: CacheSnapshot | undefined
   try {
     const parsed = await action.parseInput(input)
     const optimistic = action.options.optimistic

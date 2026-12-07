@@ -37,7 +37,7 @@ function formatCount(value: number | undefined, locale: string | undefined) {
 }
 
 function ResourceCountBadge({ badge, locale }: { badge: NavCount; locale: string | undefined }) {
-  const { count } = useResourceCount(badge.resource, badge.filter, { refetchInterval: badge.refresh })
+  const { count } = useResourceCount(badge.resource, badge.filter, { refresh: { interval: badge.refresh ?? false } })
   return formatCount(count, locale)
 }
 

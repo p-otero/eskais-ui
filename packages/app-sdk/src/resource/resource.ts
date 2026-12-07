@@ -29,6 +29,7 @@ import { resourceTexts } from "./resource-texts.ts"
 import { boundResource, registerScoped, resolveScope } from "./scope.ts"
 import { resourceWords } from "./resource-words.ts"
 import { zodIntrospect, type SchemaProperty } from "./schema.ts"
+import { sessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 import { refusalIn, type Locale } from "../i18n/locale.ts"
 
@@ -165,7 +166,7 @@ function createResource<T, Id, F, Key extends string>(
       const plain = sourceFor(session)
       return {
         ...plain,
-        key: [...queryKey, "with", includeOf(relations, reading.paths).toSorted().join(",")],
+        key: [...queryKey, "with", includeOf(relations, reading.paths).toSorted().join(","), sessionScope(session)],
         fetchPage(request, { signal }) {
           const { [searchKey]: search, ...rest } = isRecord(request.filter) ? request.filter : {}
           return listWith(
@@ -188,7 +189,7 @@ function createResource<T, Id, F, Key extends string>(
     }
     const context = (signal: AbortSignal): CallContext => ({ signal, session })
     const source: PageSourceLike<T, F & { q?: string | undefined }> = {
-      key: queryKey,
+      key: session === undefined ? queryKey : [...queryKey, sessionScope(session)],
       getId: (row) => idKey(idOf(row)),
       capabilities: options.service.capabilities,
       fetchPage(request, { signal }) {
@@ -208,8 +209,11 @@ function createResource<T, Id, F, Key extends string>(
       ...(options.service.count
         ? {
             fetchTotal(filter: F & { q?: string | undefined }, { signal }: { signal: AbortSignal }) {
-              const { [searchKey]: _search, ...rest } = isRecord(filter) ? filter : {}
-              return options.service.count!(filterOf(rest), context(signal))
+              const { [searchKey]: search, ...rest } = isRecord(filter) ? filter : {}
+              return options.service.count!(filterOf(rest), {
+                ...context(signal),
+                search: isString(search) && search !== "" ? search : undefined,
+              })
             },
           }
         : {}),

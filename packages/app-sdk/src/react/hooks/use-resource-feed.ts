@@ -1,6 +1,6 @@
 "use client"
 
-import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query"
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query"
 import { useMemo } from "react"
 
 import { CursorDirection, Operation, PagePositionKind } from "../../core/constants.ts"
@@ -11,7 +11,7 @@ import type { RefreshPolicy, Resource } from "../../resource/resource-types.ts"
 import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { resourceFeedKey } from "../keys.ts"
-import { politeRead } from "../polling.ts"
+import { politeInterval, politeRead } from "../polling.ts"
 import { refreshOptions } from "./use-resource.ts"
 
 const feedMeta = { serverData: "feed" }
@@ -55,6 +55,49 @@ function nextPosition<T>(page: Page<T>, pages: readonly Page<T>[], size: number,
 
 const noShownPage = () => undefined
 
+type FeedData<T> = InfiniteData<Page<T>, PagePosition>
+
+/**
+ * Perf: a poll reads the first page alone and puts it in place of the feed's first one; the infinite query's own
+ * refetch would read every page loaded so far on each tick.
+ */
+function useFeedPolling<T>(
+  feedKey: QueryKey,
+  interval: number | false,
+  enabled: boolean,
+  read: (signal: AbortSignal) => Promise<Page<T>>,
+) {
+  const client = useQueryClient()
+  const pollKey = [...feedKey, "poll"]
+  const shown = () => client.getQueryData<FeedData<T>>(feedKey)?.pages[0]
+  useQuery<Page<T>>({
+    queryKey: pollKey,
+    queryFn: (context) => {
+      const first = shown()
+      // Perf: the first run takes the page the feed just read, so the first read waits a whole interval.
+      if (client.getQueryData(pollKey) === undefined && first !== undefined) return first
+      return politeRead(
+        context,
+        async () => {
+          const page = await read(context.signal)
+          client.setQueryData<FeedData<T>>(feedKey, (data) =>
+            data === undefined ? data : { ...data, pages: [page, ...data.pages.slice(1)] },
+          )
+          return page
+        },
+        shown,
+      )
+    },
+    enabled: enabled && interval !== false,
+    refetchInterval: politeInterval(interval),
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  })
+}
+
 /**
  * Reads by cursor when the service does, by page number otherwise, each row once. The session's organization and
  * user are part of its query key.
@@ -75,26 +118,27 @@ export function useResourceFeed<T, Id, F>(
     size,
   }
   const queryKey = resourceFeedKey(resource, sessionScope(session), base)
+  const enabled = options.enabled !== false
+  const readPage = (position: PagePosition, signal: AbortSignal) =>
+    errors.run((call) => resource.service.list({ ...base, position }, call), {
+      operation: Operation.query,
+      signal,
+      session,
+    })
   const result = useInfiniteQuery<Page<T>, Error, InfiniteData<Page<T>, PagePosition>, typeof queryKey, PagePosition>({
     queryKey,
     initialPageParam: firstPosition(cursor),
-    queryFn: (context) =>
-      politeRead(
-        context,
-        () =>
-          errors.run((call) => resource.service.list({ ...base, position: context.pageParam }, call), {
-            operation: Operation.query,
-            signal: context.signal,
-            session,
-          }),
-        noShownPage,
-      ),
+    queryFn: (context) => politeRead(context, () => readPage(context.pageParam, context.signal), noShownPage),
     getNextPageParam: (page, pages) => nextPosition(page, pages, size, cursor),
     retry: false,
-    enabled: options.enabled !== false,
+    enabled,
     ...refreshOptions(policy),
+    refetchInterval: false,
     meta: feedMeta,
   })
+  useFeedPolling(queryKey, policy.interval, enabled && result.isSuccess, (signal) =>
+    readPage(firstPosition(cursor), signal),
+  )
   const pages = result.data?.pages
   const rows = useMemo(() => {
     const seen = new Set<string>()

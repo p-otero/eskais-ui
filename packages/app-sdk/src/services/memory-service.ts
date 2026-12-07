@@ -315,7 +315,9 @@ export function memoryService<T, Id = IdOf<T>>(
     },
     async count(filter, context) {
       await call(context)
-      return live().filter((row) => matchesFilter(expand(row), filter)).length
+      return live()
+        .map(expand)
+        .filter((row) => matchesFilter(row, filter) && matchesSearch(row, context.search)).length
     },
     async get(id, context) {
       await call(context)

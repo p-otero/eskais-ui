@@ -5,6 +5,7 @@ import {
   failedError,
   FormStage,
   ResourceAction,
+  sessionScope,
   toServiceError,
   unavailableError,
   type Resource,
@@ -75,7 +76,7 @@ const noLabels: Readonly<Record<string, string>> = {}
 function useChosenLabels<T, Id, F>(resource: Resource<T, Id, F>, ids: readonly string[]) {
   const { session } = useDataLayer()
   const result = useQuery({
-    queryKey: [...resourceDetailKey(resource, "many"), ids],
+    queryKey: [...resourceDetailKey(resource, "many", sessionScope(session)), ids],
     queryFn: async ({ signal }) => {
       const parsed = ids.map((id) => resource.parseId(id))
       const rows = resource.service.getMany
@@ -110,7 +111,7 @@ function useQuickCreate<T, Id, F>(
 
   const accept = (row: T) => {
     const id = resource.idKey(resource.idOf(row))
-    client.setQueryData(resourceDetailKey(resource, id), row)
+    client.setQueryData(resourceDetailKey(resource, id, sessionScope(session)), row)
     void invalidateResource(client, resource)
     setCreated((known) => ({ ...known, [id]: resource.title(row) }))
     choose(id)

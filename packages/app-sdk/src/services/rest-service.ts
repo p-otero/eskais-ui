@@ -12,6 +12,7 @@ import {
 import {
   isPagePosition,
   type CallContext,
+  type CountContext,
   type Page,
   type Query,
   type ResourceService,
@@ -51,8 +52,9 @@ export type OperationPaths<Id, F = Record<string, unknown>, Create = unknown> = 
 export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   fetch?: typeof fetch
   /**
-   * `session.token()` is sent as `Authorization: Bearer …` unless set here, and a write's `idempotencyKey` as
-   * `Idempotency-Key`.
+   * Each replaces the built-in header of the same name, whatever its case: `session.token()` is sent as
+   * `Authorization: Bearer …` unless set here, a body as `Content-Type: application/json`, and a write's
+   * `idempotencyKey` as `Idempotency-Key`. `fetch` gets them as a `Headers`.
    */
   headers?: (context: CallContext) => Record<string, string> | Promise<Record<string, string>>
   position?: PagePositionKind
@@ -211,6 +213,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   const sendsField = options.version?.send === VersionSend.field
   const versioned = (headers: Record<string, string>, body: unknown) =>
     headers["if-match"] !== undefined || (sendsField && isRecord(body) && body[versionField] !== undefined)
+  const fail = (error: ServiceError) => new ServiceFailure(options.mapError ? options.mapError(error) : error)
 
   async function call(
     method: HttpMethod,
@@ -219,17 +222,15 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     body?: unknown,
     extra: Record<string, string> = {},
   ) {
-    const headers: Record<string, string> = {
-      accept: "application/json",
-      ...(await options.headers?.(context)),
-      ...extra,
-    }
+    // Spec: header names are case-insensitive, so the app's `Authorization` or `Content-Type` replaces the built-in one.
+    const headers = new Headers({ accept: "application/json" })
+    for (const [name, value] of Object.entries({ ...(await options.headers?.(context)), ...extra }))
+      headers.set(name, value)
     const token = await context.session?.token?.()
-    if (token !== undefined && headers.authorization === undefined) headers.authorization = `Bearer ${token}`
-    if (body !== undefined) headers["content-type"] = "application/json"
+    if (token !== undefined && !headers.has("authorization")) headers.set("authorization", `Bearer ${token}`)
+    if (body !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json")
     if (context.idempotencyKey !== undefined && method !== HttpMethod.get)
-      headers["idempotency-key"] = context.idempotencyKey
-    const fail = (error: ServiceError) => new ServiceFailure(options.mapError ? options.mapError(error) : error)
+      headers.set("idempotency-key", context.idempotencyKey)
     let response: Response
     try {
       response = await send(path, {
@@ -406,10 +407,11 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     ...(paths.count === undefined
       ? {}
       : {
-          async count(filter: F, context: CallContext) {
+          async count(filter: F, context: CountContext) {
             const params = new URLSearchParams()
             const root = fromValues(paths.count, filter, filter)
             filterParams(params, filter, root.used)
+            if (context.search !== undefined && context.search !== "") params.set(searchName, context.search)
             return countOf(await json(await call(HttpMethod.get, url("", params, root.path), context)))
           },
         }),

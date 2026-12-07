@@ -7,7 +7,13 @@ import type { AnyResource } from "../../resource/resource.ts"
 import { sessionScope } from "../../session/scope.ts"
 import type { Session } from "../../session/session.ts"
 import { defineView, type ViewOptions } from "../../view/view.ts"
-import { resourceDetailKey, resourceDetailWithKey, resourceTableQuery, shownPaths } from "../../react/keys.ts"
+import {
+  resourceDetailKey,
+  resourceDetailWithKey,
+  resourcePageKey,
+  resourceTableQuery,
+  shownPaths,
+} from "../../react/keys.ts"
 import { includeOf, resolveRelations, type RelationContext } from "../../resource/relations.ts"
 import type { NextScreen } from "../screen.ts"
 
@@ -37,11 +43,13 @@ function allowed(resource: AnyResource, action: ResourceAction, session: Session
 
 function relationsOn(client: QueryClient, options: PrefetchOptions, signal: AbortSignal): RelationContext {
   const { session } = options
+  const scope = sessionScope(session)
   return {
     signal,
     session,
-    known: (target, id) => client.getQueryData(resourceDetailKey(target, id)),
-    seed: (target, record) => client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record))), record),
+    known: (target, id) => client.getQueryData(resourceDetailKey(target, id, scope)),
+    seed: (target, record) =>
+      client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record),
     canRead: (target) => allowed(target, ResourceAction.get, session),
     serviceOf: (target) => options.services?.[target.key] ?? target.service,
   }
@@ -56,7 +64,8 @@ async function prefetchTable(
   const { session } = options
   const view = defineView(resource, { ...options.view, search: options.search })
   const paths = shownPaths(resource, options.except)
-  const table = resourceTableQuery(resource, view, options.fixed ?? {}, paths)
+  const scope = sessionScope(session)
+  const table = resourceTableQuery(resource, view, options.fixed ?? {}, paths, scope)
   const count = service.count
   await Promise.all([
     client.prefetchQuery({
@@ -70,13 +79,14 @@ async function prefetchTable(
     table.total && count
       ? client.prefetchQuery({
           queryKey: table.total,
-          queryFn: ({ signal }) => count.call(service, table.query.filter, { signal, session }),
+          queryFn: ({ signal }) =>
+            count.call(service, table.query.filter, { signal, session, search: table.query.search }),
         })
       : undefined,
   ])
   const page = client.getQueryData(table.page)
   // Spec: `useResourceList` keys its pages by the session too; the same page serves it without a second read.
-  if (page !== undefined) client.setQueryData([...table.page, sessionScope(session)], page)
+  if (page !== undefined) client.setQueryData([...resourcePageKey(resource, table.query), scope], page)
 }
 
 /**
@@ -100,7 +110,7 @@ export async function prefetchScreen(
   if (!allowed(resource, ResourceAction.get, session)) return { notFound: false }
   try {
     const row = await client.fetchQuery({
-      queryKey: resourceDetailKey(resource, resource.idKey(id)),
+      queryKey: resourceDetailKey(resource, resource.idKey(id), sessionScope(session)),
       queryFn: ({ signal }): Promise<unknown> => service.get(id, { signal, session }),
       staleTime: resource.staleTime,
     })
@@ -108,7 +118,7 @@ export async function prefetchScreen(
     const include = includeOf(resource.relations, paths)
     if (include.length > 0 && screen.screen === ResourceScreen.detail)
       await client.prefetchQuery({
-        queryKey: resourceDetailWithKey(resource, resource.idKey(id), include),
+        queryKey: resourceDetailWithKey(resource, resource.idKey(id), include, sessionScope(session)),
         queryFn: async ({ signal }) => {
           const [resolved] = await resolveRelations(resource, [row], paths, relationsOn(client, options, signal))
           return resolved

@@ -7,6 +7,8 @@ import { isEditConflict, type EditConflict } from "../../concurrency/concurrency
 import type { Version } from "../../core/contracts.ts"
 import { unavailableError } from "../../core/refusal.ts"
 import type { Resource } from "../../resource/resource-types.ts"
+import { sessionScope } from "../../session/scope.ts"
+import { useDataLayer } from "../data-layer.tsx"
 import { resourceDetailKey } from "../keys.ts"
 import { useResourceMutations, writeRow } from "./use-resource.ts"
 
@@ -45,6 +47,7 @@ export function useEditConflict<T, Id, F>(
   options: EditConflictOptions<T> = {},
 ): EditConflictState<T> {
   const client = useQueryClient()
+  const { session } = useDataLayer()
   const mutations = useResourceMutations<T, Id, F>(resource)
   const [conflict, setConflict] = useState<EditConflict<T> | undefined>()
   const [pending, setPending] = useState(false)
@@ -81,10 +84,12 @@ export function useEditConflict<T, Id, F>(
   const save = useCallback(
     (change: Partial<T>, version?: Version) => {
       const cached =
-        id === undefined ? undefined : client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(id)))
+        id === undefined
+          ? undefined
+          : client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(id), sessionScope(session)))
       return write(change, version ?? (cached === undefined ? undefined : resource.versionOf(cached)))
     },
-    [client, id, resource, write],
+    [client, id, resource, session, write],
   )
 
   const reload = useCallback(() => {

@@ -202,6 +202,15 @@ function isAbort(error: unknown) {
   )
 }
 
+// Spec: fetch rejects with a TypeError when no answer came, worded by Chrome, Node, Safari, Firefox or whatwg-fetch;
+// any other TypeError is a bug, not the network.
+const fetchFailure =
+  /^(?:failed to fetch|fetch failed|load failed|networkerror when attempting|network request failed)/iu
+
+function isFetchFailure(error: unknown): error is TypeError {
+  return error instanceof TypeError && fetchFailure.test(error.message)
+}
+
 function isTimeout(error: unknown) {
   return (error instanceof DOMException || isRecord(error)) && error.name === "TimeoutError"
 }
@@ -219,7 +228,7 @@ export function toServiceError(error: unknown): ServiceError {
       cause: error,
     })
   if (isAbort(error)) return serviceError(ServiceErrorKind.aborted, "The request was cancelled.", { cause: error })
-  if (error instanceof TypeError) return serviceError(ServiceErrorKind.network, error.message, { cause: error })
+  if (isFetchFailure(error)) return serviceError(ServiceErrorKind.network, error.message, { cause: error })
   if (isRecord(error) || error instanceof Error) {
     const record: Record<string, unknown> = isRecord(error) ? error : {}
     const status = isNumber(record.status) ? record.status : undefined
