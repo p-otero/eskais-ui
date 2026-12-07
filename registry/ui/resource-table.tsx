@@ -22,7 +22,8 @@ import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } 
 
 import { Button } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
-import { ResourceActionAgent, type AnyAction } from "@/components/ui/resource-actions"
+import { actionOf, type ActionEntry } from "@/components/ui/resource-action-entry"
+import { ResourceActionAgent } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import {
@@ -46,7 +47,7 @@ import { pageKey } from "@/components/ui/use-server-data"
 import { type PageResult } from "@/lib/page-source"
 import { cn } from "@/lib/utils"
 
-const noActions: readonly AnyAction[] = []
+const noActions: readonly ActionEntry[] = []
 const noRows: readonly never[] = []
 
 function rowActionsCell<T, Id, F>(props: ResourceRowActionsProps<T, Id, F>) {
@@ -58,7 +59,8 @@ type ResourceTableProps<T, Id, F> = {
   view?: View<T, F, Id>
   filter?: Partial<F>
   columns?: readonly (string | ColumnDef<T>)[]
-  actions?: readonly AnyAction[] | false
+  /** Each an action, or `{ action, fields, form }` to open its input form with those fields. */
+  actions?: readonly ActionEntry[] | false
   selection?: SelectionMode
   /** Opening a row (Enter, a double press): the record's page by default; `false` for a resource with no page per record. */
   onRowOpen?: ((row: T) => void) | false
@@ -296,7 +298,7 @@ function ResourceTable<T, Id, F>({
         pageCount={pageCount}
         sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
       />
-      {rowActions.map((action) => (
+      {rowActions.map(actionOf).map((action) => (
         <ResourceActionAgent
           key={action.id}
           action={action}

@@ -1,9 +1,9 @@
 "use client"
 
 import {
+  checkFields,
   ConflictMode,
   ErrorReason,
-  FieldKind,
   FormStage,
   type EditConflict,
   permitted,
@@ -54,10 +54,10 @@ import { toast } from "@/components/ui/toast"
 import { useResourceChildren } from "@/components/ui/resource-form-children"
 import {
   emptyValue,
-  isBlank,
+  formFieldsSchema,
   passThrough,
   pickFields,
-  withoutBlankObjects,
+  sentValues,
   type Values,
 } from "@/components/ui/resource-form-values"
 import { fieldLabel, save, type ServerWords } from "@/components/ui/resource-form-save"
@@ -221,8 +221,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   const shown = permitted(pickFields(resource.fields(stage), chosen, i18n), session, resource)
   const keys = shown.map((field) => field.key)
   const children = useResourceChildren(shown, id)
-  const objectKeys = shown.filter((field) => field.kind === FieldKind.object).map((field) => field.key)
-  const schema = withoutBlankObjects(formSchemaOf(resource, stage, keys) ?? passThrough, objectKeys)
+  const schema = formFieldsSchema(formSchemaOf(resource, stage, keys) ?? passThrough, shown)
   const words: ServerWords = {
     failed: labels.failed,
     code: (failure) => errors.codeText(failure.code, i18n),
@@ -270,16 +269,14 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
     onSaved?.(saved)
   }
 
-  const submit = async (values: Values) => {
+  const submit = async (values: Values, helpers: { form: { getValues: () => Values } }) => {
+    const checked = checkFields(shown, { ...helpers.form.getValues(), ...values }, i18n)
+    if (Object.keys(checked).length > 0) throw new FormServerError("", checked)
     const unshown = Object.fromEntries(
       Object.entries(isRecord(defaults) ? defaults : {}).filter(([key]) => !keys.includes(key)),
     )
     await children.check(values)
-    const own = Object.fromEntries(
-      Object.entries(values).filter(
-        ([key, value]) => !children.keys.includes(key) && !(objectKeys.includes(key) && isBlank(value)),
-      ),
-    )
+    const own = sentValues(values, shown, children.keys)
     const input = resource.inputOf(stage === FormStage.create ? { ...unshown, ...own } : own)
     const saved = await save(
       id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: readVersion }),

@@ -127,6 +127,8 @@ export type DataLabels = {
   notFound: (one: string) => string
   forbidden: (one: string) => string
   notAllowed: string
+  /** Why an action whose `visible` is false for a record refuses an agent's call on it. */
+  actionNotOffered: string
   forbiddenPage: string
   /** The heading of a path no screen has. */
   notFoundPage: string
@@ -332,6 +334,7 @@ export const dataLabelsEn: DataLabels = {
   notFound: (one) => `This ${one.toLocaleLowerCase()} doesn't exist`,
   forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}`,
   notAllowed: "You don't have permission",
+  actionNotOffered: "This action doesn't apply to this record",
   forbiddenPage: "You don't have access to this page",
   notFoundPage: "Page not found",
   newRows: (value, locale) => `Show ${count(value, locale)} new ${value === 1 ? "row" : "rows"}`,
@@ -613,6 +616,8 @@ function issueTextEs({ code, params }: IssueText): string | undefined {
       return "Usa el formato indicado."
     case "invalid":
       return "Este valor no es válido."
+    case "mismatch":
+      return "Los dos valores no coinciden."
     default:
       return undefined
   }
@@ -642,6 +647,7 @@ export const dataLabelsEs: DataLabels = {
   notFound: (one) => `Este ${one.toLocaleLowerCase()} no existe`,
   forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}`,
   notAllowed: "No tienes permiso",
+  actionNotOffered: "Esta acción no se aplica a este registro",
   forbiddenPage: "No tienes acceso a esta página",
   notFoundPage: "Página no encontrada",
   newRows: (value, locale) => `Mostrar ${count(value, locale)} ${value === 1 ? "fila nueva" : "filas nuevas"}`,

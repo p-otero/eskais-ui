@@ -494,6 +494,7 @@ declare const JsonFormat: {
   readonly dateTime: "date-time"
   readonly time: "time"
   readonly duration: "duration"
+  readonly password: "password"
 }
 type JsonFormat = (typeof JsonFormat)[keyof typeof JsonFormat]
 
@@ -875,6 +876,8 @@ type DataLabels = {
   notFound: (one: string) => string
   forbidden: (one: string) => string
   notAllowed: string
+  /** Why an action whose `visible` is false for a record refuses an agent's call on it. */
+  actionNotOffered: string
   forbiddenPage: string
   /** The heading of a path no screen has. */
   notFoundPage: string
@@ -3971,6 +3974,7 @@ declare const IssueCode: {
   readonly url: "url"
   readonly pattern: "pattern"
   readonly invalid: "invalid"
+  readonly mismatch: "mismatch"
 }
 type IssueCode = (typeof IssueCode)[keyof typeof IssueCode]
 
@@ -4240,6 +4244,7 @@ export const orders = defineResource<Order>()({
 - `concurrency.version` reads a record's version; updates and deletes send it, and a newer record on the server rejects them with an `EditConflict` ([8.4](#84-edit-conflicts)). Without it, the service's `versionOf`.
 - `routes` names the paths (`base`, a `create` or `edit` segment such as `"nuevo"`) and may replace a screen with a component; `detail` adds `tabs`, `sections` and an `aside` to the record page. `shortcuts` gives the keys that go to the list (`"g o"`) and open a new record (`"n"`).
 - `actions` lists the resource's own actions ([Actions](#9-actions)); a function when they refer back to the resource.
+- A field's `transient: true` is only in the form: shown and checked, dropped before the save, and never refused by a create or update schema that lacks it (a strict object included). A field's `validate(value, values)` is a rule over the whole form that runs on submit and when the field loses focus, and puts its message on the field: a string, or `msg(…)` worded in the app's language. `matches("password")` is the ready one for a repeat, with the catalog's `issues.mismatch`: `{ key: "passwordAgain", as: FieldKind.password, transient: true, validate: matches("password") }`. A string property with `format: "password"` (`JsonFormat.password`) is a masked `FieldKind.password` field. A field's `options` may be a function that loads them; the blocks read it once and cache it with the app's queries.
 - A column's `link: true` makes its value a link to the row's own page (`paths.record(row)`), followed on mouse press and named by the value.
 - Filters the blocks draw: `FilterKind.checkbox` is one checkbox (checked filters by `true`, unchecked doesn't filter; a codec's `flagParam({ on: "overdue" })` writes it as a word); `allLabel` names the choice that clears a filter ("All statuses", "Anyone"); `tokens` are fixed choices before its options, for values the query reads as words (Me and Unassigned, written `me` and `none` with a `tokenParam`), and a resource filter with `tokens` offers every row of the target as an option after them.
 - `scope: { parent, key }` lists the resource under a parent record. `resource.at(id)` is the resource bound to that parent, cached per id: its lists filter by `key`, its creates send it, the parent's column, field and filter go, and its paths start at the parent's record (`/projects/7/tasks`, `/projects/7/tasks/12/edit`). `match` reads those nested paths with the parent's id (`parent` on the match), `paths.record(row)` is a row's page under its own parent, and `nav.resources()` serves the scoped resources of the manifest's resources before them, so `NavScreen` and `navPage` open `/projects/7/tasks` bound to project 7. `parentFilter(resource)` is `{ projectId: 7 }` for a bound resource. `parent` is a function when the two modules import each other.
@@ -4713,6 +4718,13 @@ type FieldDef<T> = {
   total?: LinesTotal
   /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
   layout?: LinesLayout
+  /**
+   * Only in the form, never sent: a repeated password. It's checked and shown, and dropped before the save; a schema
+   * that lacks it doesn't refuse it.
+   */
+  transient?: boolean
+  /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
+  validate?: FieldCheck
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -5012,6 +5024,8 @@ type ResolvedField<T> = {
   upload?: Upload<unknown>
   total?: LinesTotal
   layout?: LinesLayout
+  transient?: boolean
+  validate?: FieldCheck
 }
 
 type ResolvedFilter = {
@@ -5663,6 +5677,8 @@ export const markOrderPaid = defineAction<Order>({
 ```
 
 - `id` is stable: the agents' tool name and, past the resource's key, the catalog's `resources.<resource>.actions.<id>` that `label` defaults to.
+- `label`, and a `confirm`'s `title`, `description` and `confirmLabel`, may be a function of the row that returns a string or a message: `label: (row) => (row?.active ? msg("members.deactivate") : msg("members.activate"))`. The row menu, inline buttons and the record page word it for each row; `action.labelFor(row)` reads it and `action.confirmFor(target)` words the confirmation for a target's row. A bulk or global target calls it with `undefined`, so read the row with `?.`. It gets the locale it's worded in as its second argument, `(row, locale) => …`. Strings and messages work as before; a `Text` function still runs, but its first argument is typed as the row now, so write it as `msg("…")` or `(_row, locale) => locale.t("…")`.
+- `visible(row, session)` says whether the action applies to a row at all: where it's false the action isn't shown (menus, inline buttons, `ResourceActionButton`), and an agent's call on that row is refused with the catalog's `actionNotOffered`. `can` is for an action that applies but can't run now: it stays shown, off, with its reason. `action.visibleFor(target, { session })` asks it for a target (one row at least; a global action with `undefined`), and `action.check` refuses a row it isn't shown for.
 - `scope` says where it shows: `ActionScope.row`, `bulk` or `global`. Default `row` with a `resource`, `global` without.
 - `run(target, input, context)` gets an `ActionTarget`: `ActionTargetKind.none`, one `row`, the selected `rows`, or a `query` (every row matching a filter, minus `except`) when the person selected all of them. `context` carries the signal, the session and the submit's `idempotencyKey`.
 - `input` is a Standard Schema for what the action asks (a reason, a date): the blocks draw a form for it and `action.parseInput` checks it.
@@ -5754,6 +5770,31 @@ function MarkPaid({ order }: { order: Order }) {
 <!-- reference . action -->
 
 ```ts
+/**
+ * What an action's input field shows that its schema can't say, keyed by the input's path: a label, a masked input
+ * (`as: FieldKind.password`), options loaded from the server, a field only in the form (`transient`) and a rule over
+ * the form (`validate`).
+ */
+type ActionFieldDef = Pick<
+  FieldDef<Values>,
+  "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "hidden" | "readOnly" | "colSpan"
+> & {
+  description?: Text
+  multiple?: boolean
+  /** Only in the form, never sent: a repeated password. The input schema never sees it. */
+  transient?: boolean
+  /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
+  validate?: FieldCheck
+}
+
+type ActionFields = Readonly<Record<string, ActionFieldDef>>
+
+/**
+ * An action's form fields: its input schema's, with its resource's labels, and its `fields` over them. A declared key
+ * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it.
+ */
+declare function actionFields(action: FieldSource): ResolvedField<Values>[]
+
 type ActionTarget<T> =
   | {
       kind: typeof ActionTargetKind.none
@@ -5780,11 +5821,18 @@ type ActionConfirm = {
   confirmLabel?: string
 }
 
-type ActionConfirmDef = {
-  title?: Text
-  description?: Text
+/**
+ * A string, a message, or a function of the row it's shown for (and the locale it's worded in) that returns one:
+ * `(row) => (row?.active ? msg("…deactivate") : msg("…activate"))`. A target with no row (a bulk or global one) calls
+ * it with `undefined`. A `Text` function, `(t, locale) => t("…")`, still runs as before.
+ */
+type ActionText<T> = string | MessageRef | ((row: T | undefined, locale: Locale) => string | MessageRef)
+
+type ActionConfirmDef<T = unknown> = {
+  title?: ActionText<T>
+  description?: ActionText<T>
   tone?: ToneName
-  confirmLabel?: Text
+  confirmLabel?: ActionText<T>
 }
 
 /**
@@ -5795,20 +5843,31 @@ type ActionMessage<Value extends unknown[]> = string | MessageRef | ((...values:
 
 type ActionOptions<T, I, R> = {
   id: string
-  /** Default `resources.<resource>.actions.<id>` in the locale, with the id past `<resource>.`. */
-  label?: Text
+  /**
+   * Default `resources.<resource>.actions.<id>` in the locale, with the id past `<resource>.`. A function of the row
+   * words it for each row; `labelFor(row)` reads it.
+   */
+  label?: ActionText<T>
   icon?: unknown
   description?: Text
   resource?: AnyResource
   /** `ActionScope.row` by default when there's a `resource`, `ActionScope.global` otherwise. */
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
-  confirm?: boolean | ActionConfirmDef
+  /** Its input's fields as the form shows them, by path, over what the schema says: options, a masked input. */
+  fields?: ActionFields
+  confirm?: boolean | ActionConfirmDef<T>
   /**
    * A refusal's reason may be a message, worded in the `DataLayer`'s locale. `session` is the signed-in person's, so a
    * rule can name the record's owner: `(row, session) => (isRecord(session?.user) && session.user.id === row?.authorId)`.
    */
   can?: (row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
+  /**
+   * Whether it applies to the row at all: where it's false the action isn't shown (menus, buttons), and an agent's call
+   * on that row is refused with the catalog's `actionNotOffered`. `can` instead shows it off, with its reason. A global
+   * action is asked with `undefined`.
+   */
+  visible?: (row: T | undefined, session: Session | undefined) => boolean
   /** Asked of the session instead of the action's id. */
   requires?: RegisteredOperation
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
@@ -5846,7 +5905,10 @@ type ActionRunOptions = RunOptions
 type Action<T = unknown, I = void, R = unknown> = {
   readonly id: string
   readonly options: ActionOptions<T, I, R>
+  /** `labelFor(undefined)`. */
   readonly label: string
+  /** The label for `row`: `label` as a function of the row, else the same for every row. */
+  labelFor(row: T | undefined): string
   readonly description: string | undefined
   /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
@@ -5864,6 +5926,11 @@ type Action<T = unknown, I = void, R = unknown> = {
   /** @deprecated Pass `{ session, notAllowed }`. */
   check(target: ActionTarget<T>, session: Session | undefined, notAllowed?: string): Allowed
   check(target: ActionTarget<T>, context?: CheckContext): Allowed
+  /**
+   * Whether `visible` shows it for the target: for one of its rows at least, with `undefined` for no target, and always
+   * for a query, whose rows aren't read. `check` refuses a row it isn't shown for.
+   */
+  visibleFor(target: ActionTarget<T>, context?: CheckContext): boolean
   parseInput(input: unknown): Promise<I>
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
   running(): boolean
@@ -6055,8 +6122,28 @@ const outcome = await form.submit(values)
 - `fieldErrors` are the server's field errors worded by `formErrorTexts`: `resources.<key>.errors.<field>.<code>` for the action's resource, else `errors.codes.<code>`, with `{field}` (`options.label`), the error's `params` and `options.values`; else the server's own message. `rootError` is everything else, worded by reason.
 - `partial(answer)` turns an answer that isn't done, `{ result }` or `{ error }`, into `{ message, retry? }`; the form stays open, and `retry()` sends the last values again with `retry.input` over them. A bulk result with failures is partial by default ("3 done, 1 failed").
 - `allowed` and `pending` drive the submit button; `reset()` forgets the errors, the sentence and the partial answer; `onSuccess(result, message)` runs once it's done.
+- `fields` is the form's fields: the input schema's, with the action's `fields` over them, in the app's language (`actionFields(action)` reads them without React).
 
-The `resource-action-form` block draws it: `<ActionForm action target defaults />` inline (the sentence shows under it and the defaults come back) and `<ActionFormDialog action target trigger />` in a dialog (it closes and toasts once done, and stays open on errors or a partial answer). `ResourceActionButton` uses `ActionFormDialog` for an action with `input`, so its fields get the server's errors too.
+An action's `fields` declare, by input path, what its form shows that the schema can't say, with a resource field's shape: `label`, `description`, `placeholder`, `as`, `options` (a list, or a function that loads them), `valueLabels` and `values`, `multiple`, `hidden`, `readOnly` and `colSpan`. A string with `format: "password"` is already masked.
+
+```tsx
+import { defineAction, FieldKind, matches } from "@eskais/app-sdk"
+
+const inviteMember = defineAction<unknown, InviteInput>({
+  id: "members.invite",
+  input: z.object({ email: z.email(), role: z.string(), password: z.string().min(8) }),
+  fields: {
+    role: { as: FieldKind.select, options: () => roleService.options() },
+    password: { as: FieldKind.password },
+    passwordAgain: { as: FieldKind.password, transient: true, validate: matches("password") },
+  },
+  run: (_target, input, context) => memberService.invite(input, context),
+})
+```
+
+- A key the schema lacks goes right after the declared key before it. `transient: true` keeps it out of what's sent and out of the schema's check; `validate(value, values)` runs on submit and when the field loses focus, and a failure stops the submit with its message on the field, worded in the app's language. `submit(values)` does the same: it fails with those field errors without running, and drops the transient fields before `run`.
+
+The `resource-action-form` block draws it: `<ActionForm action target defaults />` inline (the sentence shows under it and the defaults come back) and `<ActionFormDialog action target trigger />` in a dialog (it closes and toasts once done, and stays open on errors or a partial answer). `ResourceActionButton` uses `ActionFormDialog` for an action with `input`, so its fields get the server's errors too; its `fields` picks the input fields to show and `form` gives fields of its own, while its children stay the trigger's content. `ResourceRowActions` and `ResourceTable`'s `actions` take an action or `{ action, fields, form }`, so a row action opens its form with those fields.
 
 <!-- reference /react use-action-form -->
 
@@ -6096,6 +6183,8 @@ type ActionFormSubmit<R> =
 type ActionFormState<R> = {
   /** What `can`, the session and the capabilities say for the target. */
   allowed: Allowed
+  /** The input's fields, in the app's language: the schema's with the action's `fields` over them. */
+  fields: ResolvedField<Record<string, unknown>>[]
   pending: boolean
   /** The last failure's field errors, worded by code, by form path. */
   fieldErrors: Record<string, string>
@@ -7332,6 +7421,42 @@ fields: [
 <!-- reference . forms -->
 
 ```ts
+/**
+ * A field's own rule over the whole form: an error message (`msg(…)` is worded in the app's language), or `undefined`
+ * when the value passes. It runs on submit and when the field loses focus.
+ */
+type FieldCheck = (value: unknown, values: Values) => string | MessageRef | undefined
+
+/** What a form needs of a field to check it and send it. */
+type CheckedField = {
+  key: string
+  validate?: FieldCheck | undefined
+  transient?: boolean | undefined
+  /** A method, so a resolved field's `hidden` over its row type fits. */
+  hidden?(values: Values): boolean
+}
+
+/** Equal to the value at `path`: a repeated password. The catalog's `issues.mismatch` by default. */
+declare function matches(path: string, message?: string | MessageRef): FieldCheck
+
+/** One field's check, worded in `locale` (the app's by default). */
+declare function checkField(field: CheckedField, values: unknown, locale?: Locale): string | undefined
+
+/** Every shown field's check that fails, by key. */
+declare function checkFields(fields: readonly CheckedField[], values: unknown, locale?: Locale): Record<string, string>
+
+/** The keys of the fields that are only in the form. */
+declare function transientKeys(fields: readonly CheckedField[]): string[]
+
+/** `values` without the fields that are only in the form: what is sent. */
+declare function withoutTransient(fields: readonly CheckedField[], values: unknown): Record<string, unknown>
+
+/** `schema` checking a form's values without its transient fields, which the schema doesn't know. */
+declare function withoutTransientSchema<Input, Output>(
+  schema: StandardSchema<Input, Output>,
+  fields: readonly CheckedField[],
+): StandardSchema<Input, Output>
+
 /** A server error on one field of one row: `rows[2].sku` is `{ index: 2, field: "sku" }`. */
 type RowFieldError = {
   index: number

@@ -22,6 +22,7 @@
   "notFound": "This {one} doesn't exist",
   "forbidden": "You can't see this {one}",
   "notAllowed": "You don't have permission",
+  "actionNotOffered": "This action doesn't apply to this record",
   "forbiddenPage": "You don't have access to this page",
   "notFoundPage": "Page not found",
   "newRows": "Show {count} new {count, plural, one {row} other {rows}}",
@@ -190,7 +191,8 @@
     "email": "Enter a valid email address.",
     "url": "Enter a valid URL.",
     "pattern": "Use the expected format.",
-    "invalid": "Enter a valid value."
+    "invalid": "Enter a valid value.",
+    "mismatch": "The two values don't match."
   },
   "missingRecord": "No record with the id {id}",
   "addRow": "Add row",

@@ -30,7 +30,8 @@ import {
   type Text,
   type TextRefusal,
 } from "../i18n/locale.ts"
-import { followAppLocale, localeOr, perLocale } from "../i18n/app-locale.ts"
+import { followAppLocale, localeOr, packageText, perLocale } from "../i18n/app-locale.ts"
+import type { ActionFields } from "./action-fields.ts"
 
 export type ActionTarget<T> =
   | { kind: typeof ActionTargetKind.none }
@@ -45,11 +46,18 @@ export type ActionConfirm = {
   confirmLabel?: string
 }
 
-export type ActionConfirmDef = {
-  title?: Text
-  description?: Text
+/**
+ * A string, a message, or a function of the row it's shown for (and the locale it's worded in) that returns one:
+ * `(row) => (row?.active ? msg("…deactivate") : msg("…activate"))`. A target with no row (a bulk or global one) calls
+ * it with `undefined`. A `Text` function, `(t, locale) => t("…")`, still runs as before.
+ */
+export type ActionText<T> = string | MessageRef | ((row: T | undefined, locale: Locale) => string | MessageRef)
+
+export type ActionConfirmDef<T = unknown> = {
+  title?: ActionText<T>
+  description?: ActionText<T>
   tone?: ToneName
-  confirmLabel?: Text
+  confirmLabel?: ActionText<T>
 }
 
 /**
@@ -64,20 +72,31 @@ export type ActionMessage<Value extends unknown[]> =
 
 export type ActionOptions<T, I, R> = {
   id: string
-  /** Default `resources.<resource>.actions.<id>` in the locale, with the id past `<resource>.`. */
-  label?: Text
+  /**
+   * Default `resources.<resource>.actions.<id>` in the locale, with the id past `<resource>.`. A function of the row
+   * words it for each row; `labelFor(row)` reads it.
+   */
+  label?: ActionText<T>
   icon?: unknown
   description?: Text
   resource?: AnyResource
   /** `ActionScope.row` by default when there's a `resource`, `ActionScope.global` otherwise. */
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
-  confirm?: boolean | ActionConfirmDef
+  /** Its input's fields as the form shows them, by path, over what the schema says: options, a masked input. */
+  fields?: ActionFields
+  confirm?: boolean | ActionConfirmDef<T>
   /**
    * A refusal's reason may be a message, worded in the `DataLayer`'s locale. `session` is the signed-in person's, so a
    * rule can name the record's owner: `(row, session) => (isRecord(session?.user) && session.user.id === row?.authorId)`.
    */
   can?: (row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
+  /**
+   * Whether it applies to the row at all: where it's false the action isn't shown (menus, buttons), and an agent's call
+   * on that row is refused with the catalog's `actionNotOffered`. `can` instead shows it off, with its reason. A global
+   * action is asked with `undefined`.
+   */
+  visible?: (row: T | undefined, session: Session | undefined) => boolean
   /** Asked of the session instead of the action's id. */
   requires?: RegisteredOperation
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
@@ -113,7 +132,10 @@ export type ActionRunOptions = RunOptions
 export type Action<T = unknown, I = void, R = unknown> = {
   readonly id: string
   readonly options: ActionOptions<T, I, R>
+  /** `labelFor(undefined)`. */
   readonly label: string
+  /** The label for `row`: `label` as a function of the row, else the same for every row. */
+  labelFor(row: T | undefined): string
   readonly description: string | undefined
   /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
@@ -131,6 +153,11 @@ export type Action<T = unknown, I = void, R = unknown> = {
   /** @deprecated Pass `{ session, notAllowed }`. */
   check(target: ActionTarget<T>, session: Session | undefined, notAllowed?: string): Allowed
   check(target: ActionTarget<T>, context?: CheckContext): Allowed
+  /**
+   * Whether `visible` shows it for the target: for one of its rows at least, with `undefined` for no target, and always
+   * for a query, whose rows aren't read. `check` refuses a row it isn't shown for.
+   */
+  visibleFor(target: ActionTarget<T>, context?: CheckContext): boolean
   parseInput(input: unknown): Promise<I>
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
   running(): boolean
@@ -155,20 +182,38 @@ function shortId(id: string, resource: string | undefined) {
   return resource !== undefined && id.startsWith(`${resource}.`) ? id.slice(resource.length + 1) : id
 }
 
-function textWith(text: Text | undefined, locale: Locale | undefined, values: Readonly<Record<string, unknown>>) {
-  if (!isMessageRef(text)) return resolveText(text, locale)
-  return localeOr(locale).t(text.key, { ...values, ...text.values })
+function worded(made: unknown, locale: Locale | undefined, values: Readonly<Record<string, unknown>>) {
+  if (isMessageRef(made)) return localeOr(locale).t(made.key, { ...values, ...made.values })
+  return isString(made) ? made : undefined
 }
 
-function confirmIn(
-  declared: ActionConfirmDef | undefined,
+function textWith<T>(
+  text: ActionText<T> | undefined,
   locale: Locale | undefined,
   values: Readonly<Record<string, unknown>>,
+  row?: T,
+) {
+  if (!isFunction(text)) return worded(text, locale, values)
+  const words = localeOr(locale)
+  try {
+    return worded(Reflect.apply(text, undefined, [row, words]), locale, values)
+  } catch (error) {
+    // Workaround: a function of the row and a `Text` function look alike; a `Text` function calls its `t`, which a row isn't.
+    if (!(error instanceof TypeError)) throw error
+    return worded(Reflect.apply(text, undefined, [words.t, words]), locale, values)
+  }
+}
+
+function confirmIn<T>(
+  declared: ActionConfirmDef<T> | undefined,
+  locale: Locale | undefined,
+  values: Readonly<Record<string, unknown>>,
+  row?: T,
 ): ActionConfirm | undefined {
   if (!declared) return undefined
-  const title = textWith(declared.title, locale, values)
-  const description = textWith(declared.description, locale, values)
-  const confirmLabel = textWith(declared.confirmLabel, locale, values)
+  const title = textWith(declared.title, locale, values, row)
+  const description = textWith(declared.description, locale, values, row)
+  const confirmLabel = textWith(declared.confirmLabel, locale, values, row)
   return {
     ...(title === undefined ? {} : { title }),
     ...(description === undefined ? {} : { description }),
@@ -190,6 +235,10 @@ function textOf<Value extends unknown[]>(
 }
 
 type Runner<T, I, R> = (target: ActionTarget<T>, input: I, run: ActionRunOptions, signal: AbortSignal) => Promise<R>
+
+function targetRow<T>(target: ActionTarget<T>): T | undefined {
+  return target.kind === ActionTargetKind.row ? target.row : undefined
+}
 
 function targetRows<T>(target: ActionTarget<T>): readonly T[] {
   if (target.kind === ActionTargetKind.row) return [target.row]
@@ -314,26 +363,47 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
   const localized = new WeakMap<object, WeakMap<Locale, Action<T, I, R>>>()
   const sources = new WeakMap<object, Action<T, I, R>>()
 
+  const visibleFor = (target: ActionTarget<T>, context: CheckContext = {}) => {
+    const visible = options.visible
+    if (!visible) return true
+    const { session } = context
+    if (target.kind === ActionTargetKind.query) return true
+    const rows = rowsOf(target)
+    return rows.length === 0 ? visible(undefined, session) : rows.some((row) => visible(row, session))
+  }
+
+  const offered = (target: ActionTarget<T>, session: Session | undefined) => {
+    const visible = options.visible
+    if (!visible) return true
+    const rows = rowsOf(target)
+    if (rows.length > 0) return rows.every((row) => visible(row, session))
+    return target.kind !== ActionTargetKind.none || !scopes.includes(ActionScope.global) || visible(undefined, session)
+  }
+
   function texts(locale: Locale | undefined) {
     const text = (value: Text | undefined) => resolveText(value, locale)
     const confirm = confirmIn(declared, locale, {})
+    const labelFor = (row: T | undefined) =>
+      textWith(options.label, locale, {}, row) ??
+      (resourceKey === undefined
+        ? undefined
+        : lookup(locale, `resources.${resourceKey}.actions.${shortId(options.id, resourceKey)}`)) ??
+      options.id
     return {
-      label:
-        text(options.label) ??
-        (resourceKey === undefined
-          ? undefined
-          : lookup(locale, `resources.${resourceKey}.actions.${shortId(options.id, resourceKey)}`)) ??
-        options.id,
+      label: labelFor(undefined),
+      labelFor,
       description: text(options.description),
       confirm,
       confirmFor: (target: ActionTarget<T>) => {
         const count = countOf(target)
-        return confirmIn(declared, locale, count === undefined ? {} : { count })
+        return confirmIn(declared, locale, count === undefined ? {} : { count }, targetRow(target))
       },
       locale,
       successText: (result: R, count: number) => textOf(options.success, locale, { count }, result, count),
       check(target: ActionTarget<T>, given?: CheckContext | Session, legacyNotAllowed?: string): Allowed {
         const { session, notAllowed = "" } = checkContext(given, legacyNotAllowed)
+        if (!offered(target, session))
+          return { allowed: false, reason: packageText("actionNotOffered", undefined, locale) }
         const rows = rowsOf(target)
         const own =
           rows.length === 0
@@ -372,6 +442,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
       return made
     },
     refreshes,
+    visibleFor,
     scopes,
     destructive: declared?.tone === "destructive",
     parseInput,

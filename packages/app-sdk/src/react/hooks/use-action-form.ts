@@ -1,9 +1,12 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 
 import type { Action, ActionTarget } from "../../action/action.ts"
+import { actionFields } from "../../action/action-fields.ts"
+import { checkFields, withoutTransient } from "../../forms/field-checks.ts"
+import type { ResolvedField } from "../../resource/resource-types.ts"
 import { isBulkResult } from "../../action/bulk.ts"
 import { ActionTargetKind, ErrorReason, ServiceErrorKind } from "../../core/constants.ts"
 import { serviceError } from "../../core/errors.ts"
@@ -42,6 +45,8 @@ export type ActionFormSubmit<R> =
 export type ActionFormState<R> = {
   /** What `can`, the session and the capabilities say for the target. */
   allowed: Allowed
+  /** The input's fields, in the app's language: the schema's with the action's `fields` over them. */
+  fields: ResolvedField<Record<string, unknown>>[]
   pending: boolean
   /** The last failure's field errors, worded by code, by form path. */
   fieldErrors: Record<string, string>
@@ -111,6 +116,7 @@ export function useActionForm<T, I, R>(
   const { partial, label, values, onSuccess } = options
   const fixed = target ?? noTarget
   const resource = action.options.resource?.key
+  const fields = useMemo(() => actionFields(action), [action])
 
   const settle = useCallback(
     (answer: ActionAnswer<R>): ActionFormSubmit<R> | undefined => {
@@ -142,9 +148,20 @@ export function useActionForm<T, I, R>(
         setShown({ ...blank, errors: texts, error })
         return { outcome: FormOutcome.failed, error, ...texts }
       }
+      const checked = checkFields(fields, input, i18n)
+      if (Object.keys(checked).length > 0) {
+        const error = {
+          ...serviceError(ServiceErrorKind.validation, Object.values(checked).join(" ")),
+          reason: ErrorReason.validation,
+        }
+        const texts = { fields: checked, root: undefined }
+        setShown({ ...blank, errors: texts, error })
+        return { outcome: FormOutcome.failed, error, ...texts }
+      }
       setShown(blank)
       setPending(true)
-      const answer = await runAction(client, action, fixed, input, { session, errors }).then(
+      const sent = isRecord(input) ? withoutTransient(fields, input) : input
+      const answer = await runAction(client, action, fixed, sent, { session, errors }).then(
         (result): ActionAnswer<R> => ({ result }),
         (failure: unknown): ActionAnswer<R> => ({ error: errors.classify(failure) }),
       )
@@ -169,6 +186,7 @@ export function useActionForm<T, I, R>(
       allowed,
       client,
       errors,
+      fields,
       fixed,
       i18n,
       label,
@@ -194,6 +212,7 @@ export function useActionForm<T, I, R>(
 
   return {
     allowed,
+    fields,
     pending,
     fieldErrors: shown.errors?.fields ?? {},
     rootError: shown.errors?.root,

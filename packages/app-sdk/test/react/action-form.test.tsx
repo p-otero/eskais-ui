@@ -12,7 +12,9 @@ import {
   defineBulkAction,
   defineErrors,
   defineLocale,
+  FieldKind,
   FormOutcome,
+  matches,
   memoryRouter,
   msg,
   restErrors,
@@ -93,6 +95,41 @@ describe("useActionForm", () => {
     expect(result.current.fieldErrors).toEqual({ password: "Contraseña: al menos 8 caracteres." })
     expect(result.current.rootError).toBeUndefined()
     expect(result.current.message).toBeUndefined()
+  })
+
+  test("a field's own check fails the submit without running, and a transient field is never sent", async () => {
+    const sent: unknown[] = []
+    const invite = defineAction<unknown, Invite, { email: string }>({
+      id: "members.invite",
+      input: inviteInput,
+      fields: {
+        password: { as: FieldKind.password },
+        repeat: { transient: true, validate: matches("password", "Repítela igual.") },
+      },
+      run: (_target, input) => {
+        sent.push(input)
+        return Promise.resolve({ email: input.email })
+      },
+    })
+    const { wrapper } = layer()
+    const { result } = renderHook(() => useActionForm(invite), { wrapper })
+    expect(result.current.fields.map((field) => [field.key, field.kind])).toEqual([
+      ["email", FieldKind.text],
+      ["password", FieldKind.password],
+      ["repeat", FieldKind.text],
+    ])
+    let outcome: Awaited<ReturnType<typeof result.current.submit>> | undefined
+    await act(async () => {
+      outcome = await result.current.submit({ email: "ana@x.es", password: "secreto123", repeat: "otro" })
+    })
+    expect(outcome).toMatchObject({ outcome: FormOutcome.failed, fields: { repeat: "Repítela igual." } })
+    expect(result.current.fieldErrors).toEqual({ repeat: "Repítela igual." })
+    expect(sent).toEqual([])
+    await act(async () => {
+      outcome = await result.current.submit({ email: "ana@x.es", password: "secreto123", repeat: "secreto123" })
+    })
+    expect(outcome).toMatchObject({ outcome: FormOutcome.done })
+    expect(sent).toEqual([{ email: "ana@x.es", password: "secreto123" }])
   })
 
   test("success gives the action's sentence, and reset forgets it", async () => {

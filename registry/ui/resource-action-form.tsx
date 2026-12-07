@@ -1,9 +1,11 @@
 "use client"
 
 import {
+  actionFields,
+  ActionTargetKind,
   FormOutcome,
   isRefusal,
-  schemaFields,
+  withoutTransientSchema,
   type ActionTarget,
   type AnyAction,
   type FieldTextOptions,
@@ -19,7 +21,7 @@ import {
 } from "@eskais/app-sdk/react"
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { createParts } from "@ui-sdk/react/primitive"
-import { useRef, useState, type ReactNode } from "react"
+import { useMemo, useRef, useState, type ReactNode } from "react"
 
 import { actionForm, type ActionFormHandle } from "@/components/ui/resource-action-form-primitive"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -88,15 +90,19 @@ function isStandard(value: unknown): value is StandardSchemaV1 {
   return isRecord(value) && isRecord(value["~standard"])
 }
 
-function useInputFields(action: AnyAction, picked: readonly string[] | undefined) {
-  const { i18n } = useDataLayer()
-  const resource = action.options.resource?.in(i18n)
-  const all = schemaFields(action.options.input)
-  const chosen = picked === undefined ? all : all.filter((field) => picked.includes(field.key))
-  return chosen.map((field): ResolvedField<Values> => ({
-    ...field,
-    label: resource?.fieldLabel(field.key) ?? field.label,
-  }))
+const noTarget: ActionTarget<unknown> = { kind: ActionTargetKind.none }
+
+function rowOf(target: ActionTarget<unknown>) {
+  return target.kind === ActionTargetKind.row ? target.row : undefined
+}
+
+function useInputFields(action: AnyAction, picked: readonly string[] | undefined): ResolvedField<Values>[] {
+  const all = useMemo(() => actionFields(action), [action])
+  return picked === undefined ? all : all.filter((field) => picked.includes(field.key))
+}
+
+function submittedOf(submitted: unknown, form: { getValues: () => Values }): Values {
+  return { ...form.getValues(), ...(isRecord(submitted) ? submitted : {}) }
 }
 
 function failure(outcome: ActionFormSubmit<unknown>) {
@@ -124,6 +130,7 @@ function PartialNotice({ form, retry }: { form: ActionFormState<unknown>; retry:
 
 type AgentProps = {
   action: AnyAction
+  target: ActionTarget<unknown>
   form: ActionFormState<unknown>
   reason: string | undefined
   run: (values: Values) => Promise<ActionFormSubmit<unknown>>
@@ -136,7 +143,7 @@ function sentenceOf(outcome: ActionFormSubmit<unknown>) {
   return undefined
 }
 
-function ActionFormAgent({ action, form, reason, run, retry }: AgentProps) {
+function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProps) {
   const instance = useFormInstance<Values>()
   const settle = (outcome: ActionFormSubmit<unknown>) => {
     if (outcome.outcome !== FormOutcome.failed) return sentenceOf(outcome)
@@ -162,10 +169,12 @@ function ActionFormAgent({ action, form, reason, run, retry }: AgentProps) {
   return (
     <ActionFormRoot
       handle={handle}
-      aria-label={action.label}
+      aria-label={action.labelFor(rowOf(target))}
       data-slot="action-form-agent"
       className="sr-only"
-      {...(action.destructive ? { "data-agent-confirm": action.confirm?.description ?? action.label } : {})}
+      {...(action.destructive
+        ? { "data-agent-confirm": action.confirmFor(target)?.description ?? action.labelFor(rowOf(target)) }
+        : {})}
     />
   )
 }
@@ -177,7 +186,7 @@ function ActionFormAgent({ action, form, reason, run, retry }: AgentProps) {
  */
 function ActionForm({
   action: actionProp,
-  target,
+  target = noTarget,
   defaults = noDefaults,
   fields: picked,
   children,
@@ -200,6 +209,8 @@ function ActionForm({
   const [formKey, setFormKey] = useState(0)
   const input = action.options.input
   const reason = isRefusal(form.allowed) ? form.allowed.reason : undefined
+  const confirm = action.confirmFor(target)
+  const actionLabel = action.labelFor(rowOf(target))
   if (!isStandard(input)) return null
 
   const finish = (outcome: ActionFormSubmit<unknown>) => {
@@ -217,12 +228,12 @@ function ActionForm({
       <Form
         key={formKey}
         messages={labels.issues}
-        schema={input}
+        schema={withoutTransientSchema(input, fields)}
         defaultValues={defaults}
-        label={label ?? action.label}
+        label={label ?? actionLabel}
         className="flex flex-col gap-group"
-        onSubmit={async (submitted) => {
-          const failed = failure(await run(isRecord(submitted) ? submitted : {}))
+        onSubmit={async (submitted, helpers) => {
+          const failed = failure(await run(submittedOf(submitted, helpers.form)))
           if (failed) throw failed
         }}
       >
@@ -236,12 +247,12 @@ function ActionForm({
         )}
         <FormActions
           {...(action.destructive
-            ? { tone: "destructive", confirm: action.confirm?.description ?? action.label }
+            ? { tone: "destructive", confirm: confirm?.description ?? actionLabel }
             : { tone: "default" })}
-          submitLabel={submitLabel ?? action.confirm?.confirmLabel ?? action.label}
+          submitLabel={submitLabel ?? confirm?.confirmLabel ?? actionLabel}
           submitDisabled={reason !== undefined}
         />
-        <ActionFormAgent action={action} form={form} reason={reason} run={run} retry={retry} />
+        <ActionFormAgent action={action} target={target} form={form} reason={reason} run={run} retry={retry} />
       </Form>
       {form.message === undefined ? null : (
         <Alert tone="success" live data-slot="action-form-done">
@@ -258,7 +269,7 @@ function ActionForm({
  */
 function ActionFormDialog({
   action: actionProp,
-  target,
+  target = noTarget,
   defaults = noDefaults,
   fields: picked,
   children,
@@ -292,6 +303,8 @@ function ActionFormDialog({
   const open = openProp ?? ownOpen
   const input = action.options.input
   const reason = isRefusal(form.allowed) ? form.allowed.reason : undefined
+  const confirm = action.confirmFor(target)
+  const actionLabel = action.labelFor(rowOf(target))
   if (!isStandard(input)) return null
 
   const setOpen = (next: boolean) => {
@@ -313,13 +326,12 @@ function ActionFormDialog({
   const run = async (submitted: Values) => finish(await form.submit(submitted), true)
   const retry = async () => finish(await form.retry(), true)
 
-  const confirm = action.confirm
   return (
     <FormDialog
       messages={labels.issues}
-      schema={input}
+      schema={withoutTransientSchema(input, fields)}
       defaultValues={defaults}
-      title={title ?? confirm?.title ?? action.label}
+      title={title ?? confirm?.title ?? actionLabel}
       description={description ?? confirm?.description ?? action.description}
       trigger={trigger}
       triggerVariant={triggerVariant ?? "outline"}
@@ -328,17 +340,17 @@ function ActionFormDialog({
         if (!next && details.reason === "submit" && stayOpen.current) return
         setOpen(next)
       }}
-      submitLabel={submitLabel ?? confirm?.confirmLabel ?? action.label}
+      submitLabel={submitLabel ?? confirm?.confirmLabel ?? actionLabel}
       cancelLabel={labels.cancel}
-      {...(action.destructive ? { tone: "destructive", confirm: confirm?.description ?? action.label } : {})}
-      onSubmit={async (submitted) => {
-        const failed = failure(await submitFromForm(isRecord(submitted) ? submitted : {}))
+      {...(action.destructive ? { tone: "destructive", confirm: confirm?.description ?? actionLabel } : {})}
+      onSubmit={async (submitted, helpers) => {
+        const failed = failure(await submitFromForm(submittedOf(submitted, helpers.form)))
         if (failed) throw failed
       }}
     >
       {children ?? <ResourceFields fields={fields} context={{ row: undefined, values: defaults }} />}
       <PartialNotice form={form} retry={retry} />
-      <ActionFormAgent action={action} form={form} reason={reason} run={run} retry={retry} />
+      <ActionFormAgent action={action} target={target} form={form} reason={reason} run={run} retry={retry} />
     </FormDialog>
   )
 }

@@ -34,6 +34,7 @@ import type { Upload } from "../upload/upload.ts"
 import type { LinesLayout, LinesTotal } from "../forms/lines.ts"
 import type { ResourceFormTexts } from "./resource-form-texts.ts"
 import type { AnyValues } from "../values/values.ts"
+import type { FieldCheck } from "../forms/field-checks.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -124,6 +125,13 @@ export type FieldDef<T> = {
   total?: LinesTotal
   /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
   layout?: LinesLayout
+  /**
+   * Only in the form, never sent: a repeated password. It's checked and shown, and dropped before the save; a schema
+   * that lacks it doesn't refuse it.
+   */
+  transient?: boolean
+  /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
+  validate?: FieldCheck
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -382,6 +390,8 @@ export type ResolvedField<T> = {
   upload?: Upload<unknown>
   total?: LinesTotal
   layout?: LinesLayout
+  transient?: boolean
+  validate?: FieldCheck
 }
 
 export type ResolvedFilter = {

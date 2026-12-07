@@ -157,6 +157,7 @@ function build(locale: Locale, gender: string): DataLabels {
     notFound: (name) => t("notFound", one(name)),
     forbidden: (name) => t("forbidden", one(name)),
     notAllowed: t("notAllowed"),
+    actionNotOffered: t("actionNotOffered"),
     forbiddenPage: t("forbiddenPage"),
     notFoundPage: t("notFoundPage"),
     newRows: (count) => t("newRows", { count }),

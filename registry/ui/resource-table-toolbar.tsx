@@ -33,7 +33,8 @@ import {
   DropdownMenuItemIndicator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ResourceActionButton, type AnyAction } from "@/components/ui/resource-actions"
+import { actionOf, formOf, type ActionEntry } from "@/components/ui/resource-action-entry"
+import { ResourceActionButton } from "@/components/ui/resource-actions"
 import { reasonOf, relationContext } from "@/components/ui/resource-kit"
 import { exportText } from "@/components/ui/resource-cell"
 import { ResourceSavedViews } from "@/components/ui/resource-saved-views"
@@ -219,7 +220,7 @@ type SelectionBarProps<T, Id, F> = {
   snapshot: ViewSnapshot<F>
   rows: readonly T[]
   total: number | undefined
-  actions: readonly AnyAction[]
+  actions: readonly ActionEntry[]
 }
 
 function ResourceSelectionBar<T, Id, F>({
@@ -241,7 +242,7 @@ function ResourceSelectionBar<T, Id, F>({
     resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }),
   )
   const target = view.selection.actionTarget(rows)
-  const bulk = actions.filter((action) => action.scopes.includes(ActionScope.bulk))
+  const bulk = actions.filter((entry) => actionOf(entry).scopes.includes(ActionScope.bulk))
   const shown = count ?? total ?? 0
   return (
     <div
@@ -261,11 +262,12 @@ function ResourceSelectionBar<T, Id, F>({
       <Button variant="ghost" size="sm" onClick={() => view.selection.clear()}>
         {labels.clearSelection}
       </Button>
-      {bulk.map((action) => (
+      {bulk.map((item) => (
         <ResourceActionButton
-          key={action.id}
-          action={action}
+          key={actionOf(item).id}
+          action={actionOf(item)}
           target={target}
+          {...formOf(item)}
           onDone={(result) => {
             if (!isBulkResult(result) || result.failed.length === 0) {
               view.selection.clear()

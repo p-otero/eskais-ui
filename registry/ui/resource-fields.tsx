@@ -1,13 +1,13 @@
 "use client"
 
-import { FieldKind, type DataLabels, type Option, type ResolvedField } from "@eskais/app-sdk"
+import { checkField, FieldKind, type DataLabels, type Option, type ResolvedField } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
-import { isValidElement, type ReactElement, type ReactNode } from "react"
+import { cloneElement, isValidElement, type FocusEvent, type ReactElement, type ReactNode } from "react"
 
 import { Checkbox, CheckboxIndicator } from "@/components/ui/checkbox"
 import { DatePicker } from "@/components/ui/date-picker"
 import { FieldSet } from "@/components/ui/field"
-import { FormField, type FormFieldState } from "@/components/ui/form"
+import { FormField, useFormInstance, type FormFieldState } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
@@ -20,18 +20,43 @@ import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { TokenInput, TokenInputEditor } from "@/components/ui/token-input"
+import { useFieldOptions } from "@/components/ui/use-field-options"
 import { cn } from "@/lib/utils"
-
-const noOptions: readonly Option[] = []
 
 type FieldContext<T> = { row: T | undefined; values: Partial<T>; disabled?: boolean }
 
-function staticOptions<T>(field: ResolvedField<T>) {
-  const options = field.options
-  return options === undefined || typeof options === "function" ? noOptions : options
+const checkType = "check"
+
+type BlurProps = { onBlur?: (event: FocusEvent) => void }
+
+function useBlurCheck<T>(field: ResolvedField<T>) {
+  const form = useFormInstance()
+  const { i18n } = useDataLayer()
+  if (!field.validate) return undefined
+  return () => {
+    const message = checkField(field, form.getValues(), i18n)
+    if (message !== undefined) form.setError(field.key, { type: checkType, message })
+    else if (form.getFieldState(field.key).error?.type === checkType) form.clearErrors(field.key)
+  }
 }
 
-function controlFor<T>(field: ResolvedField<T>, readOnly: boolean, labels: DataLabels): ReactElement {
+function withBlur(control: ReactElement<BlurProps>, onBlur: (() => void) | undefined) {
+  if (!onBlur) return control
+  const own = control.props.onBlur
+  return cloneElement(control, {
+    onBlur: (event: FocusEvent) => {
+      own?.(event)
+      onBlur()
+    },
+  })
+}
+
+function controlFor<T>(
+  field: ResolvedField<T>,
+  readOnly: boolean,
+  labels: DataLabels,
+  options: readonly Option[],
+): ReactElement<BlurProps> {
   const placeholder = field.placeholder
   switch (field.kind) {
     case FieldKind.textarea:
@@ -55,11 +80,11 @@ function controlFor<T>(field: ResolvedField<T>, readOnly: boolean, labels: DataL
     case FieldKind.time:
       return timeControl(readOnly)
     case FieldKind.select:
-      return <Select options={staticOptions(field)} placeholder={placeholder} disabled={readOnly} />
+      return <Select options={options} placeholder={placeholder} disabled={readOnly} />
     case FieldKind.radio:
       return (
         <RadioGroup disabled={readOnly} className="flex flex-wrap gap-items">
-          {staticOptions(field).map((option) => (
+          {options.map((option) => (
             <Label key={option.value} className="pointer-coarse:min-h-(--control-height-touch)">
               <Radio value={option.value}>
                 <RadioIndicator />
@@ -110,6 +135,8 @@ function renderOwn<T>(field: ResolvedField<T>, state: FormFieldState): ReactNode
 function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context: FieldContext<T> }) {
   const canRead = useCanRead()
   const { labels } = useDataLayer()
+  const { options } = useFieldOptions(field.options)
+  const onBlur = useBlurCheck(field)
   if (field.hidden(context.values)) return null
   const unreadable =
     field.relation !== undefined && field.kind === FieldKind.resource && !canRead(field.relation.target())
@@ -157,7 +184,7 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
     )
   return (
     <FormField name={field.key} label={field.label} description={field.description} className={span}>
-      {controlFor(field, readOnly, labels)}
+      {withBlur(controlFor(field, readOnly, labels, options), onBlur)}
     </FormField>
   )
 }

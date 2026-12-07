@@ -221,6 +221,7 @@ export const JsonFormat = {
   dateTime: "date-time",
   time: "time",
   duration: "duration",
+  password: "password",
 } as const
 export type JsonFormat = (typeof JsonFormat)[keyof typeof JsonFormat]
 

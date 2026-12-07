@@ -12360,6 +12360,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/use-field-options.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/use-resource-draft.ts",
           "type": "registry:ui"
         },
@@ -12565,6 +12569,10 @@
         },
         {
           "path": "registry/ui/resource-action-target.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-entry.ts",
           "type": "registry:ui"
         }
       ]

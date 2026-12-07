@@ -3,6 +3,7 @@ import {
   type Action,
   type ActionConfirmDef,
   type ActionMessage,
+  type ActionText,
   type AnyAction,
 } from "../action/action.ts"
 import type { Capability } from "../capability/capability.ts"
@@ -11,13 +12,13 @@ import { ActionScope, ActionTargetKind, Idempotency, ServiceErrorKind } from "..
 import { checkContext, type CallContext, type CheckContext } from "../core/contracts.ts"
 import { extendFollowing, localeOr } from "../i18n/app-locale.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
-import { isRecord, isString } from "../core/guards.ts"
+import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { firstRefusal, isRefusal, refuse, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { WorkflowLabels } from "../core/workflow-labels.ts"
 import { format, ListJoin } from "../i18n/fmt.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import { IssueCode } from "../i18n/messages.ts"
-import { lookup, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
+import { lookup, resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
 import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { AnyResource, Resource, ToneName } from "../resource/resource-types.ts"
 import { isValidationFailure, issuePath, validate, type StandardSchema } from "../resource/schema.ts"
@@ -187,10 +188,15 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
     if (known) return known
     const def: TransitionDef<T, V, unknown> = declared[name]!
     const run = runOf(def)
-    const label: Text =
-      def.label ??
-      ((_t, locale) =>
-        lookup(locale, `resources.${resource.key}.actions.${name}`) ?? wordsOf(locale).to(stateLabel(def.to, locale)))
+    const own = def.label
+    const label: ActionText<T> =
+      own === undefined
+        ? (_row, locale) =>
+            lookup(locale, `resources.${resource.key}.actions.${name}`) ??
+            wordsOf(locale).to(stateLabel(def.to, locale))
+        : isFunction(own)
+          ? (_row, locale) => resolveText(own, locale)
+          : own
     const action = defineAction<T, unknown, unknown>({
       id: `${resource.key}.${name}`,
       label,
