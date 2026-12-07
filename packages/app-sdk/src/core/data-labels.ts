@@ -77,6 +77,8 @@ export type UploadLabels = {
   cancel: (name: string) => string
   retry: (name: string) => string
   remove: (name: string) => string
+  /** Beside a form's submit, held while a file is still being sent. */
+  busy: string
   issues: {
     type: (name: string) => string
     /** `max` is already formatted: "5 MB". */
@@ -125,6 +127,8 @@ export type DataLabels = {
   notFound: (one: string) => string
   forbidden: (one: string) => string
   notAllowed: string
+  /** Why an action whose `visible` is false for a record refuses an agent's call on it. */
+  actionNotOffered: string
   forbiddenPage: string
   /** The heading of a path no screen has. */
   notFoundPage: string
@@ -203,6 +207,8 @@ export type DataLabels = {
   keepEditing: string
   draftFound: (date: Date, locale?: string) => string
   draft: (title: string) => string
+  /** Why a draft can't be restored. */
+  noDraft: string
   restoreDraft: string
   discardDraft: string
   flow: FlowLabels
@@ -247,6 +253,12 @@ export type DataLabels = {
     wrongCredentials: string
   }
   /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
+  /** The language switcher's name, and why a language can't be chosen. */
+  language: {
+    label: string
+    unsupported: (code: string) => string
+    onServer: string
+  }
   settingsScreen: {
     title: string
     saved: string
@@ -288,6 +300,10 @@ export type EditConflictLabels = {
   changedDescription: string
   reload: string
   saveAnyway: string
+  /** Why a save has no record to write. */
+  noRecord: string
+  /** Why Save anyway has nothing to settle. */
+  noConflict: string
 }
 
 const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).format(value)
@@ -318,6 +334,7 @@ export const dataLabelsEn: DataLabels = {
   notFound: (one) => `This ${one.toLocaleLowerCase()} doesn't exist`,
   forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}`,
   notAllowed: "You don't have permission",
+  actionNotOffered: "This action doesn't apply to this record",
   forbiddenPage: "You don't have access to this page",
   notFoundPage: "Page not found",
   newRows: (value, locale) => `Show ${count(value, locale)} new ${value === 1 ? "row" : "rows"}`,
@@ -402,6 +419,7 @@ export const dataLabelsEn: DataLabels = {
   keepEditing: "Keep editing",
   draftFound: (date, locale) => `You have unsaved changes from ${day(date, locale)}.`,
   draft: (title) => `${title} draft`,
+  noDraft: "There's no draft to restore.",
   restoreDraft: "Restore",
   discardDraft: "Discard",
   flow: flowLabelsEn,
@@ -516,6 +534,8 @@ export const dataLabelsEn: DataLabels = {
     changedDescription: "Reload to see the latest version. Your changes here will be lost.",
     reload: "Reload",
     saveAnyway: "Save anyway",
+    noRecord: "There's no record to save.",
+    noConflict: "There's no conflict to settle.",
   },
   reverted: "The change was undone.",
   importFile: "Import file",
@@ -532,6 +552,7 @@ export const dataLabelsEn: DataLabels = {
     cancel: (name) => `Cancel uploading ${name}`,
     retry: (name) => `Retry ${name}`,
     remove: (name) => `Remove ${name}`,
+    busy: "Wait for the files to finish uploading.",
     issues: {
       type: (name) => `${name} isn't a type of file this takes.`,
       size: (name, max) => `${name} is larger than ${max}.`,
@@ -555,6 +576,11 @@ export const dataLabelsEn: DataLabels = {
     passwordRequired: "Enter your password.",
     unknownAccount: "No account with this email.",
     wrongCredentials: "The email or password isn't right.",
+  },
+  language: {
+    label: "Language",
+    unsupported: (code) => `This app has no ${code} translation.`,
+    onServer: "On the server, each request decides its language; switch it in the browser.",
   },
   settingsScreen: {
     title: "Settings",
@@ -590,6 +616,8 @@ function issueTextEs({ code, params }: IssueText): string | undefined {
       return "Usa el formato indicado."
     case "invalid":
       return "Este valor no es válido."
+    case "mismatch":
+      return "Los dos valores no coinciden."
     default:
       return undefined
   }
@@ -619,6 +647,7 @@ export const dataLabelsEs: DataLabels = {
   notFound: (one) => `Este ${one.toLocaleLowerCase()} no existe`,
   forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}`,
   notAllowed: "No tienes permiso",
+  actionNotOffered: "Esta acción no se aplica a este registro",
   forbiddenPage: "No tienes acceso a esta página",
   notFoundPage: "Página no encontrada",
   newRows: (value, locale) => `Mostrar ${count(value, locale)} ${value === 1 ? "fila nueva" : "filas nuevas"}`,
@@ -703,6 +732,7 @@ export const dataLabelsEs: DataLabels = {
   keepEditing: "Seguir editando",
   draftFound: (date, locale) => `Tienes cambios sin guardar del ${day(date, locale)}.`,
   draft: (title) => `Borrador de ${title.toLocaleLowerCase()}`,
+  noDraft: "No hay ningún borrador que restaurar.",
   restoreDraft: "Recuperar",
   discardDraft: "Descartar",
   flow: flowLabelsEs,
@@ -824,6 +854,8 @@ export const dataLabelsEs: DataLabels = {
     changedDescription: "Recarga para ver la última versión. Perderás los cambios que has hecho aquí.",
     reload: "Recargar",
     saveAnyway: "Guardar igualmente",
+    noRecord: "No hay ningún registro que guardar.",
+    noConflict: "No hay ningún conflicto que resolver.",
   },
   reverted: "El cambio se ha deshecho.",
   importFile: "Importar archivo",
@@ -840,6 +872,7 @@ export const dataLabelsEs: DataLabels = {
     cancel: (name) => `Cancelar la subida de ${name}`,
     retry: (name) => `Reintentar ${name}`,
     remove: (name) => `Quitar ${name}`,
+    busy: "Espera a que terminen de subirse los archivos.",
     issues: {
       type: (name) => `${name} no es un tipo de archivo admitido.`,
       size: (name, max) => `${name} ocupa más de ${max}.`,
@@ -863,6 +896,11 @@ export const dataLabelsEs: DataLabels = {
     passwordRequired: "Escribe tu contraseña.",
     unknownAccount: "No hay ninguna cuenta con este correo.",
     wrongCredentials: "El correo o la contraseña no son correctos.",
+  },
+  language: {
+    label: "Idioma",
+    unsupported: (code) => `Esta aplicación no tiene traducción para ${code}.`,
+    onServer: "En el servidor, cada petición decide su idioma; cámbialo en el navegador.",
   },
   settingsScreen: {
     title: "Ajustes",

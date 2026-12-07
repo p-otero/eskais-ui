@@ -84,7 +84,7 @@ export function JobsButton() {
 }
 ```
 
-Put `NavJobs` in `NavShell actions`. It shows progress, Cancel, Download and Dismiss, and a toast when a run ends. `useJob(job)` gives `{ runs, latest, start, cancel, dismiss }` and `useJobs(jobs, { onSettled })` lists every run, for a UI of your own. The label defaults to `jobs.<id>` in the catalog.
+Put `NavJobs` in `NavShell actions`. It shows progress, Cancel, Download and Dismiss, and a toast when a run ends. `useJob(job)` gives `{ runs, latest, start, checkCancel, cancel, dismiss }` (a run's lifecycle is in `status`; `canCancel` and `state` are deprecated) and `useJobs(jobs, { onSettled })` lists every run, for a UI of your own. The label defaults to `jobs.<id>` in the catalog.
 
 ## Live data: `defineLive`
 
@@ -148,6 +148,7 @@ export function LiveBadge() {
 - Every component on the same source shares one subscription, in the browser only. On the server and while hydrating, the status is `LiveStatus.connecting`.
 - A failure, or no `ready()` within `timeout` (20 s), reconnects with backoff, and at once when the browser is back online.
 - It's a separate define rather than a resource option, because a resource is imported on the server too.
+- Outside React, `ordersLive.open({ apply })` returns a `LiveRun` (`getSnapshot`, `subscribe`, `close`). `connect` and `LiveConnection` are its deprecated names.
 
 ## Poll until done: `usePollUntil`
 
@@ -184,7 +185,7 @@ The interval grows by `backoff` (1.5) up to 30 s. Polling pauses while the tab i
 Every poll in App SDK backs off when the server answers 429 and resumes after its `Retry-After`:
 
 - `refresh: { interval }` on a resource or a list (`useResourceList`, `useResourceFeed`, `ResourceTable`): a rate-limited poll keeps the rows on screen with no error, waits until the error's `retryAt`, then polls at `interval` again.
-- `useResourceCount(resource, filter, { refetchInterval })`: the same for a count, which is how a "3 new tickets" notice polls. The last count stays through a 429.
+- `useResourceCount(resource, filter, { refresh: { interval } })`: the same for a count, which is how a "3 new tickets" notice polls. The last count stays through a 429.
 - `pollUntil` and `usePollUntil`: they wait and read again instead of rejecting.
 - `defineErrors().run` (every read and write): a retry waits at least the `Retry-After`; one further than 5 s isn't retried, so the poll asks later instead of holding the request.
 
@@ -203,7 +204,7 @@ const pending = { status: [OrderStatus.pending] }
 
 export function NewOrdersNotice({ shown, onShow }: { shown: number; onShow: () => void }) {
   const t = useText()
-  const waiting = useResourceCount(orders, pending, { refetchInterval: 5_000 })
+  const waiting = useResourceCount(orders, pending, { refresh: { interval: 5_000 } })
   const fresh = (waiting.count ?? shown) - shown
   if (fresh <= 0) return null
   return (

@@ -35,7 +35,7 @@ export function AppSdkWorkflows() {
       <Pre code={statusBlockCode} />
       <P>
         A <Code>Board</Code> from the <Code>board</Code> item moves cards between columns named by the states. Its{" "}
-        <Code>accepts</Code> asks <Code>canMove</Code> and the drop runs <Code>move</Code>; a transition that asks for
+        <Code>accepts</Code> asks <Code>checkMove</Code> and the drop runs <Code>move</Code>; a transition that asks for
         input needs its dialog, so drops suit the ones that don&apos;t.
       </P>
       <Pre code={boardCode} />

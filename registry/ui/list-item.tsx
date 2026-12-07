@@ -200,7 +200,7 @@ function ListItem({
         event.preventDefault()
         return
       }
-      if (gridSelects && grid) grid.api.setValue(id, { reason: "item-press", event: event.nativeEvent })
+      if (gridSelects) grid.api.setValue(id, { reason: "item-press", event: event.nativeEvent })
       if (!href) onSelect?.()
     },
     children: titleText,
@@ -238,7 +238,9 @@ function ListItem({
         render={(props) => <button {...props} tabIndex={-1} />}
         aria-label={checkLabel ?? `Select ${title}`}
         checked={checked.has(id)}
-        onCheckedChange={() => checked.toggle(id)}
+        onCheckedChange={() => {
+          checked.toggle(id)
+        }}
       >
         <CheckboxIndicator />
       </Checkbox>
@@ -347,7 +349,9 @@ function ListItem({
     return (
       <SortableItem
         value={id}
-        render={(part) => <li {...part} className={cn(part.className, rowClassName, "data-grabbed:bg-background")} />}
+        render={(part: { className?: string }) => (
+          <li {...part} className={cn(part.className, rowClassName, "data-grabbed:bg-background")} />
+        )}
         data-item-id={id}
         data-variant={variant}
         data-selected={selected ? "" : undefined}

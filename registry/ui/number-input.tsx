@@ -58,11 +58,9 @@ function misreadByUiSdk(text: string, { locale, format }: NumberInputText): Numb
   return keepsAsTyped(reading, text, locale, format) ? reading : undefined
 }
 
-const valueSetter = () => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-
 function retypeForUiSdk(input: HTMLInputElement, text: string) {
   // Workaround: React's value tracker drops an input event after a plain `value` assignment; the prototype's setter doesn't.
-  valueSetter()?.call(input, text)
+  Reflect.set(HTMLInputElement.prototype, "value", text, input)
   input.dispatchEvent(new Event("input", { bubbles: true }))
 }
 
@@ -79,7 +77,9 @@ function letSeparatorsIn(input: HTMLInputElement, text: NumberInputText) {
     if (isPartialNumber(next.replace(/[.,]/g, ""), text.locale, text.format, options)) event.stopImmediatePropagation()
   }
   input.addEventListener("beforeinput", onBeforeInput, { capture: true })
-  return () => input.removeEventListener("beforeinput", onBeforeInput, { capture: true })
+  return () => {
+    input.removeEventListener("beforeinput", onBeforeInput, { capture: true })
+  }
 }
 
 type NumberInputProps = ComponentProps<typeof NumberInputPrimitive> & {
@@ -205,7 +205,10 @@ function NumberInputControl({
     const input = event.currentTarget
     const reading = text && misreadByUiSdk(input.value, text)
     if (!text || !reading) return
-    if (reading.status === "number") return retypeForUiSdk(input, reading.text)
+    if (reading.status === "number") {
+      retypeForUiSdk(input, reading.text)
+      return
+    }
     event.preventDefault()
     text.flag(input, true)
     announce(text.message, { priority: "assertive" })

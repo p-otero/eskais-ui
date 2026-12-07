@@ -296,10 +296,14 @@ const metaDescriptions: Record<string, string> = {
     "A React sign-in page for a backend that owns the session: email checked here, backend field errors on the field, sign-out.",
   "nav-settings":
     "A React settings screen from an App SDK schema: catalog labels, optimistic saves that roll back, and agents that set values.",
+  "nav-locale":
+    "An App SDK language switcher in React: each language named in itself, a switch without a reload, the choice kept in a cookie.",
   "server-combobox":
     "A React combobox searched on the server as you type: debounced, aborted when replaced, paged as you scroll, single or multiple.",
   chart:
     "Recharts in React with theme tokens: named figures, popover tooltips, legends and the same data as a table for screen readers.",
+  "document-viewer":
+    "A React document viewer for PDF, Word, XLSX, XLS and CSV files: virtualized pages and cells, zoom, find, sheet tabs and download.",
   lightbox:
     "A React lightbox for a set of images: previous and next, arrow keys, a counter, captions, actual size and dark variants.",
   "image-cropper":

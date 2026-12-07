@@ -104,7 +104,9 @@ function ServerTableNavigation({
       <Pagination
         page={page}
         pageCount={pageCount}
-        onPageChange={(next) => onPageChange(next)}
+        onPageChange={(next) => {
+          onPageChange(next)
+        }}
         labels={paginationLabels}
         siblings={narrow ? 0 : 1}
         data-agent-hidden=""
@@ -118,7 +120,9 @@ function ServerTableNavigation({
       <Pagination
         page={page}
         pageCount={pageCount}
-        onPageChange={(next) => onPageChange(next)}
+        onPageChange={(next) => {
+          onPageChange(next)
+        }}
         aria-label={labels.pagination(label)}
         data-agent-hidden=""
         className="w-auto"

@@ -189,14 +189,18 @@ function ConfirmAnswers({
       <div className="flex flex-wrap gap-items narrow:flex-col">
         <Button
           variant={matches === true ? "default" : "outline"}
-          onClick={(event) => onAnswer(true, event.nativeEvent)}
+          onClick={(event) => {
+            onAnswer(true, event.nativeEvent)
+          }}
         >
           <CheckIcon />
           {text.matches}
         </Button>
         <Button
           variant={matches === false ? "destructive" : "outline"}
-          onClick={(event) => onAnswer(false, event.nativeEvent)}
+          onClick={(event) => {
+            onAnswer(false, event.nativeEvent)
+          }}
         >
           <XIcon />
           {text.mismatch}

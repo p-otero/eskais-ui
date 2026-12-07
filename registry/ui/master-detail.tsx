@@ -229,7 +229,10 @@ function MasterDetail({
     if (handle.api.close({ reason })) focus.request("row")
   }
 
-  useShortcut("escape", () => close("escape-key"), {
+  const closeOnEscape = () => {
+    close("escape-key")
+  }
+  useShortcut("escape", closeOnEscape, {
     scope,
     enabled: narrow && selectedId !== null,
     allowInInput: true,
@@ -243,9 +246,17 @@ function MasterDetail({
 
   const state: MasterDetailState = {
     selectedId,
-    open: (id) => open(id),
-    close: () => close("imperative"),
-    itemProps: (id) => ({ id, selected: id === selectedId, onSelect: () => open(id) }),
+    open,
+    close: () => {
+      close("imperative")
+    },
+    itemProps: (id) => ({
+      id,
+      selected: id === selectedId,
+      onSelect: () => {
+        open(id)
+      },
+    }),
   }
 
   const follow = (target: EventTarget) => {
@@ -278,13 +289,26 @@ function MasterDetail({
       labels={labels}
       stacked={narrow}
       collapsed={idleCollapsed}
-      onToggle={idleToggle ? () => setCollapsed(!storedCollapsed) : undefined}
+      onToggle={
+        idleToggle
+          ? () => {
+              setCollapsed(!storedCollapsed)
+            }
+          : undefined
+      }
     >
       {emptyDetail}
     </MasterDetailIdle>
   )
   if (collapsed) {
-    detailContent = <MasterDetailRail label={labels.expand} onExpand={() => setCollapsed(false)} />
+    detailContent = (
+      <MasterDetailRail
+        label={labels.expand}
+        onExpand={() => {
+          setCollapsed(false)
+        }}
+      />
+    )
   } else if (view) {
     detailContent = (
       <>
@@ -294,8 +318,20 @@ function MasterDetail({
           headingLevel={headingLevel}
           labels={labels}
           stacked={narrow}
-          onClose={narrow || closable ? () => close("close-press") : undefined}
-          onCollapse={collapsible ? () => setCollapsed(true) : undefined}
+          onClose={
+            narrow || closable
+              ? () => {
+                  close("close-press")
+                }
+              : undefined
+          }
+          onCollapse={
+            collapsible
+              ? () => {
+                  setCollapsed(true)
+                }
+              : undefined
+          }
         />
         <ScrollArea className="flex min-h-0 flex-1 flex-col">
           <ScrollAreaViewport

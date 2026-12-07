@@ -13,7 +13,9 @@ function useResourceFlowSync<V>(run: FlowRun<V>, resumed: Date | undefined, rest
     const subscription = form.watch((values, { name }) => {
       if (name !== undefined) run.changeFields(values)
     })
-    return () => subscription.unsubscribe()
+    return () => {
+      subscription.unsubscribe()
+    }
   }, [form, run])
   useEffect(() => {
     if (resumed === undefined && restarted === 0) return

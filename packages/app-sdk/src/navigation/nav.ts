@@ -1,4 +1,5 @@
 import { NavMatch, ResourceAction, ResourceScreen } from "../core/constants.ts"
+import { checkContext, type CheckContext } from "../core/contracts.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import { firstRefusal, refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
@@ -22,6 +23,8 @@ export type NavBadge = NavCount | { count: () => Promise<number>; refresh?: numb
 export type NavItem = {
   id: string
   label: Text
+  /** A shorter name for the bottom bar and its More, like "Orders" for "Purchase orders"; the palette matches it. */
+  shortLabel?: Text
   to: string
   icon?: unknown
   /** `NavMatch.prefix` by default. */
@@ -81,10 +84,13 @@ export type Nav<Route = unknown> = {
   visibleItems(): readonly NavItem[]
   find(id: string): NavItem | undefined
   check(item: NavItem): Allowed
+  /** @deprecated Pass `{ session, notAllowed }`. */
+  checkPath(pathname: string | undefined, session: Session | undefined, notAllowed?: string): Allowed
   /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
-  checkPath(pathname?: string, session?: Session, notAllowed?: string): Allowed
+  checkPath(pathname?: string, context?: CheckContext): Allowed
   checkNavigate(id: string): Allowed
-  navigate(id: string, options?: { replace?: boolean }): void
+  /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
+  navigate(id: string, options?: { replace?: boolean }): Allowed
   current(pathname?: string): NavItem | undefined
   trail(pathname?: string): readonly TrailEntry[]
   documentTitle(pathname?: string, locale?: Locale): string | undefined
@@ -177,11 +183,14 @@ function checkWith(item: NavItem, asking: Session | undefined, notAllowed = ""):
   if (can === undefined) return true
   if (isFunction(can)) return toAllowed(can(), notAllowed)
   if (item.resource && can === ResourceAction.list)
-    return item.resource.check(ResourceAction.list, undefined, asking, notAllowed)
+    return item.resource.check(ResourceAction.list, undefined, { session: asking, notAllowed })
   return toAllowed(asking?.can(can), notAllowed)
 }
 
 const goToGroup: Text = (t, locale) => (locale === undefined ? "" : t("goTo"))
+
+const noRouteBuilder =
+  "nav.routes() needs a route builder: defineNav({ routes: tanstackRoutes({ parent: () => rootRoute }) })."
 
 const readIds = (value: unknown) => (Array.isArray(value) ? value.filter(isString) : [])
 
@@ -244,12 +253,8 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       }
       return undefined
     }
-    return (
-      walk(
-        groups().flatMap((group) => group.items),
-        [],
-      ) ?? [target]
-    )
+    const roots = groups().flatMap((group) => group.items)
+    return walk(roots, []) ?? [target]
   }
 
   function trail(given?: string): TrailEntry[] {
@@ -341,20 +346,22 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     visibleItems: () => flatten(visible(groups().flatMap((group) => group.items))),
     find,
     check,
-    checkPath(given, asking = session, notAllowed = "") {
+    checkPath(given?: string, context?: CheckContext | Session, legacyNotAllowed?: string) {
+      const { session: asking = session, notAllowed = "" } = checkContext(context, legacyNotAllowed)
       const path = pathname(given)
       for (const resource of resourcesAndScoped()) {
         const match = resource.match(path)
-        if (match) return resource.check(screenUse(match.screen), undefined, asking, notAllowed)
+        if (match) return resource.check(screenUse(match.screen), undefined, { session: asking, notAllowed })
       }
       const item = current(path)
       return item ? checkWith(item, asking, notAllowed) : true
     },
     checkNavigate,
     navigate(id, navigateOptions) {
+      const allowed = checkNavigate(id)
       const item = find(id)
-      if (!item || checkNavigate(id) !== true) return
-      router.navigate(item.to, navigateOptions)
+      if (allowed === true && item) router.navigate(item.to, navigateOptions)
+      return allowed
     },
     current,
     trail,
@@ -367,18 +374,13 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     },
     resources: resourcesAndScoped,
     routes() {
-      if (!options.routes)
-        throw new Error(
-          "nav.routes() needs a route builder: defineNav({ routes: tanstackRoutes({ parent: () => rootRoute }) }).",
-        )
+      if (!options.routes) throw new Error(noRouteBuilder)
       return options.routes(nav)
     },
     getSnapshot: () => snapshot,
     subscribe(listener) {
       listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
+      return () => void listeners.delete(listener)
     },
     isFavorite: (id) => snapshot.favorites.includes(id),
     pin(id) {

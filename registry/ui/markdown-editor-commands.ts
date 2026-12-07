@@ -130,8 +130,7 @@ function toggleLines(view: EditorView, format: LineFormat) {
 }
 
 function toggleFormat(view: EditorView, format: MarkdownFormat) {
-  if (!FORMATS.includes(format))
-    throw new RangeError(`Unknown format "${String(format)}". Formats: ${FORMATS.join(", ")}.`)
+  if (!FORMATS.includes(format)) throw new RangeError(`Unknown format "${format}". Formats: ${FORMATS.join(", ")}.`)
   if (view.state.readOnly) return false
   if (format === "heading") return setHeading(view, headingLevel(view.state) ? 0 : 2)
   if (format === "link") {
@@ -220,7 +219,7 @@ function insertBlock(
   userEvent = "input",
 ) {
   if (!BLOCK_KINDS.includes(kind)) {
-    throw new RangeError(`Unknown block "${String(kind)}". Blocks: ${BLOCK_KINDS.join(", ")}.`)
+    throw new RangeError(`Unknown block "${kind}". Blocks: ${BLOCK_KINDS.join(", ")}.`)
   }
   const block = BLOCKS[kind]
   const { state } = view

@@ -13,7 +13,9 @@ function useVinylClock(ticking: boolean, advance: (seconds: number) => void) {
       onTick((now - last) / 1000)
       last = now
     }, tickMs)
-    return () => clearInterval(timer)
+    return () => {
+      clearInterval(timer)
+    }
   }, [ticking])
 }
 

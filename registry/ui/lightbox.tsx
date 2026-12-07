@@ -117,7 +117,9 @@ function LightboxView({ items, index, onIndexChange, labels }: ViewProps) {
           size="icon"
           aria-label={labels.actualSize}
           pressed={actual}
-          onPressedChange={(pressed) => setZoom({ id: item.id, actual: pressed })}
+          onPressedChange={(pressed) => {
+            setZoom({ id: item.id, actual: pressed })
+          }}
         >
           <ZoomInIcon />
         </Toggle>

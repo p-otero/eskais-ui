@@ -67,8 +67,9 @@ function Inbox({ items: initialItems, locale: localeProp, timeZone, className }:
   const time = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone })
   const fullTime = new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "short", timeZone })
 
-  const update = (ids: readonly string[], change: (item: InboxItem) => Partial<InboxItem>) =>
+  const update = (ids: readonly string[], change: (item: InboxItem) => Partial<InboxItem>) => {
     setItems((current) => current.map((item) => (ids.includes(item.id) ? { ...item, ...change(item) } : item)))
+  }
 
   const followFocus = (event: FocusEvent<HTMLDivElement>) => {
     if (openId === null || !(event.target instanceof Element)) return
@@ -97,7 +98,13 @@ function Inbox({ items: initialItems, locale: localeProp, timeZone, className }:
             >
               {inboxCopy.markSelectedRead}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setChecked([])}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setChecked([])
+              }}
+            >
               {inboxCopy.clearSelection}
             </Button>
           </div>
@@ -129,7 +136,9 @@ function Inbox({ items: initialItems, locale: localeProp, timeZone, className }:
                     id={item.id}
                     title={item.subject}
                     selected={item.id === openId}
-                    onSelect={() => setOpenId(item.id)}
+                    onSelect={() => {
+                      setOpenId(item.id)
+                    }}
                     leading={
                       <StatusDot tone="info" label={inboxCopy.unread} className={item.read ? "invisible" : undefined} />
                     }
@@ -171,7 +180,9 @@ function Inbox({ items: initialItems, locale: localeProp, timeZone, className }:
                   size="sm"
                   shortcut="u"
                   shortcutDescription={inboxCopy.toggleRead}
-                  onClick={() => update([open.id], (item) => ({ read: !item.read }))}
+                  onClick={() => {
+                    update([open.id], (item) => ({ read: !item.read }))
+                  }}
                 >
                   {open.read ? inboxCopy.markUnread : inboxCopy.markRead}
                 </Button>
@@ -180,7 +191,9 @@ function Inbox({ items: initialItems, locale: localeProp, timeZone, className }:
                   size="sm"
                   shortcut="p"
                   shortcutDescription={inboxCopy.togglePin}
-                  onClick={() => update([open.id], (item) => ({ pinned: !item.pinned }))}
+                  onClick={() => {
+                    update([open.id], (item) => ({ pinned: !item.pinned }))
+                  }}
                 >
                   {open.pinned ? inboxCopy.unpin : inboxCopy.pin}
                 </Button>

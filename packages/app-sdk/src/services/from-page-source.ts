@@ -1,4 +1,4 @@
-import type { CallContext, PageSourceLike, ResourceService, Target, Version } from "../core/contracts.ts"
+import type { CallContext, CountContext, PageSourceLike, ResourceService, Target, Version } from "../core/contracts.ts"
 import { ServiceErrorKind } from "../core/constants.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { searchKey } from "../resource/resource.ts"
@@ -29,8 +29,8 @@ export function fromPageSource<T, Id = string, F = Record<string, unknown>>(
     },
     ...(source.fetchTotal
       ? {
-          count: (filter: F, { signal }: CallContext) =>
-            source.fetchTotal!({ ...filter, [searchKey]: undefined }, { signal }),
+          count: (filter: F, { signal, search }: CountContext) =>
+            source.fetchTotal!({ ...filter, [searchKey]: search }, { signal }),
         }
       : {}),
     get: (id, context) => crud.get(id, context),

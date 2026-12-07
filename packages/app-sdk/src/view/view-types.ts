@@ -1,7 +1,7 @@
 import type { ActionTarget } from "../action/action.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
 import type { SelectionKind, SelectionMode } from "../core/constants.ts"
-import type { CallContext, Query, SortSpec, Target } from "../core/contracts.ts"
+import type { AttachContext, CallContext, Query, RunOptions, SortSpec, Target } from "../core/contracts.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { SavedView, ViewStore } from "./saved-views.ts"
 import type { Allowed } from "../core/refusal.ts"
@@ -62,6 +62,9 @@ export type ViewSnapshot<F> = {
   views: readonly SavedView<F>[]
 }
 
+/** A saved view's run, with whether it's shared and the default. */
+export type SaveViewOptions = RunOptions & { shared?: boolean | undefined; isDefault?: boolean | undefined }
+
 export type View<T, F, Id = unknown> = {
   readonly resource: Resource<T, Id, F>
   readonly options: ViewOptions<F>
@@ -75,18 +78,22 @@ export type View<T, F, Id = unknown> = {
   subscribe(listener: () => void): () => void
   /** A new filter, search, sort, size or scope goes back to page 1 and clears a query selection. */
   setState(patch: Partial<ViewState<F>>): void
-  setFilter(key: string, value: unknown): void
+  /** Sets one filter when `checkFilter` allows its key; otherwise keeps the state and returns the refusal. */
+  setFilter(key: string, value: unknown): Allowed
   clearFilters(): void
   setSearch(text: string): void
   setSort(sort: readonly SortSpec[]): void
-  setPage(page: number): void
+  /** Goes to the page when `checkPage` allows it; otherwise keeps the state and returns the refusal. */
+  setPage(page: number): Allowed
   setSize(size: number): void
-  setScope(id: string | undefined): void
+  /** Switches to a scope when `checkScope` allows it (`undefined` leaves every scope); otherwise returns the refusal. */
+  setScope(id: string | undefined): Allowed
   setColumns(columns: readonly string[] | undefined): void
   filter(): Partial<F>
   query(): Query<Partial<F>>
   checkFilter(key: string): Allowed
   checkPage(page: number, pageCount?: number): Allowed
+  checkScope(id: string | undefined): Allowed
   readonly selection: {
     get(): Selection
     select(ids: readonly string[]): void
@@ -101,22 +108,30 @@ export type View<T, F, Id = unknown> = {
   readonly views: {
     list(): readonly SavedView<F>[]
     /** Applies the default view when the state is still the initial one. */
-    load(context: CallContext): Promise<readonly SavedView<F>[]>
+    load(options?: RunOptions): Promise<readonly SavedView<F>[]>
+    /** @deprecated Pass `{ shared, isDefault, ...run }`. */
+    save(label: string, context: CallContext, extra: Pick<SavedView<F>, "shared" | "isDefault">): Promise<SavedView<F>>
     /** Applies the new view. */
-    save(label: string, context: CallContext, extra?: Pick<SavedView<F>, "shared" | "isDefault">): Promise<SavedView<F>>
+    save(label: string, options?: SaveViewOptions): Promise<SavedView<F>>
     apply(id: string): Allowed
     current(): string | undefined
     /** Another filter, search, sort, scope or columns than the applied view's. */
     modified(): boolean
     /** Refuses a preset or an unknown id. */
     checkSaved(id: string): Allowed
-    update(id: string, context: CallContext): Promise<SavedView<F>>
-    rename(id: string, label: string, context: CallContext): Promise<SavedView<F>>
+    /** An unknown id rejects with the tagged refusal, as `rename`, `setDefault` and `remove` do. */
+    update(id: string, options?: RunOptions): Promise<SavedView<F>>
+    rename(id: string, label: string, options?: RunOptions): Promise<SavedView<F>>
     /** `undefined` clears it; only one view is the default. */
-    setDefault(id: string | undefined, context: CallContext): Promise<void>
+    setDefault(id: string | undefined, options?: RunOptions): Promise<void>
     defaultView(): SavedView<F> | undefined
-    remove(id: string, context: CallContext): Promise<void>
+    remove(id: string, options?: RunOptions): Promise<void>
   }
-  /** Returns the cleanup; call it from an effect. */
+  /**
+   * Loads the stored columns and, with a `router`, keeps the state in the URL. Returns the detach; call it from an
+   * effect.
+   */
+  attach(context?: AttachContext): () => void
+  /** @deprecated Use `attach({ router })`. */
   attach(router: RouterAdapter): () => void
 }

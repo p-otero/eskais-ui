@@ -37,7 +37,7 @@ function formatCount(value: number | undefined, locale: string | undefined) {
 }
 
 function ResourceCountBadge({ badge, locale }: { badge: NavCount; locale: string | undefined }) {
-  const { count } = useResourceCount(badge.resource, badge.filter, { refetchInterval: badge.refresh })
+  const { count } = useResourceCount(badge.resource, badge.filter, { refresh: { interval: badge.refresh ?? false } })
   return formatCount(count, locale)
 }
 
@@ -99,19 +99,20 @@ function NavShell<Route>({
   children,
   ...shell
 }: NavShellProps<Route>) {
-  const { labels: text, locale, i18n } = useDataLayer()
+  const { labels: text, localeCode: locale, i18n } = useDataLayer()
   const state = useNav(nav)
   useDocumentTitle(nav, state.location.pathname, documentTitle)
   const command = useNavCommand(nav, commands)
   const groups: ShellRouteGroup[] = []
   const routes: ShellRoute[] = []
-  const favorites = state.snapshot.favorites.flatMap((id) => {
+  const favorites = state.favorites.flatMap((id) => {
     const item = state.items.find((entry) => entry.id === id)
     return item ? [item] : []
   })
   const route = (item: NavItem, group: string, id?: string): ShellRoute => ({
     id: id ?? item.id,
     label: resolveText(item.label, i18n),
+    ...(item.shortLabel === undefined ? {} : { shortLabel: resolveText(item.shortLabel, i18n) }),
     href: nav.router.href(item.to),
     group,
     ...(isIcon(item.icon) ? { icon: item.icon } : {}),
@@ -133,8 +134,10 @@ function NavShell<Route>({
       ...(group.collapsible === true
         ? {
             collapsible: true,
-            open: !state.snapshot.collapsed.includes(group.group),
-            onOpenChange: (open: boolean) => nav.setCollapsed(group.group, !open),
+            open: !state.collapsed.includes(group.group),
+            onOpenChange: (open: boolean) => {
+              nav.setCollapsed(group.group, !open)
+            },
           }
         : {}),
     })
@@ -143,11 +146,7 @@ function NavShell<Route>({
   const current = state.current?.id
   const handle = useMemo<NavHandle>(
     () => ({
-      navigate(id) {
-        const why = reasonOf(nav.checkNavigate(id))
-        if (why === undefined) nav.navigate(id)
-        return why
-      },
+      navigate: (id) => reasonOf(nav.navigate(id)),
       pin: (id) => reasonOf(nav.pin(id)),
       unpin: (id) => reasonOf(nav.unpin(id)),
       pages: () => nav.visibleGroups().flatMap((group) => pagesOf(group.items, i18n)),
@@ -164,7 +163,7 @@ function NavShell<Route>({
         nav.navigate(entry.id.startsWith(favoritePrefix) ? entry.id.slice(favoritePrefix.length) : entry.id)
       }
       commandGroups={<NavCommandGroups nav={nav} actions={commands} pages={false} />}
-      onCommand={(value) => command.run(value)}
+      onCommand={(value, details) => command.run(value, details)}
       actions={
         <>
           {actions}

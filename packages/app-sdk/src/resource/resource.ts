@@ -1,9 +1,16 @@
 import { JsonType, NewRows, RelationKind, ResourceAction, ResourceScreen } from "../core/constants.ts"
 import { assumeType } from "../core/assume.ts"
-import type { CallContext, PageSourceLike, Query } from "../core/contracts.ts"
+import {
+  checkContext,
+  isSession,
+  type CallContext,
+  type CheckContext,
+  type PageSourceLike,
+  type Query,
+} from "../core/contracts.ts"
 import { isFunction, isRecord, isString, isText } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
-import { firstRefusal, toAllowed } from "../core/refusal.ts"
+import { firstRefusal, toAllowed, type Allowed } from "../core/refusal.ts"
 import { defined, dependentsOf } from "./resource-relations.ts"
 import {
   includeOf,
@@ -24,12 +31,16 @@ import type {
   ResourceScreens,
   RoutedScreen,
   ScreenComponent,
+  SourceOptions,
+  SourceReading,
 } from "./resource-types.ts"
 import { resourceTexts } from "./resource-texts.ts"
 import { boundResource, registerScoped, resolveScope } from "./scope.ts"
 import { resourceWords } from "./resource-words.ts"
 import { zodIntrospect, type SchemaProperty } from "./schema.ts"
+import { sessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
+import { followAppLocale, perLocale } from "../i18n/app-locale.ts"
 import { refusalIn, type Locale } from "../i18n/locale.ts"
 
 export type * from "./resource-types.ts"
@@ -132,12 +143,11 @@ function createResource<T, Id, F, Key extends string>(
   const idKey = (id: Id) => String(id)
   const numericIds = properties().find((property) => property.key === "id")
   const parseId = (raw: string): Id => {
-    const decoded = decodeURIComponent(raw)
-    const asNumber = numericIds?.type === JsonType.number || numericIds?.type === JsonType.integer
-    // Workaround: an id read from a URL is text; the schema says whether the service's `Id` is a number.
-    return assumeType<Id>(
-      asNumber && decoded.trim() !== "" && !Number.isNaN(Number(decoded)) ? Number(decoded) : decoded,
-    )
+    const asNumber =
+      options.id === undefined && (numericIds?.type === JsonType.number || numericIds?.type === JsonType.integer)
+    // Workaround: an id read from a URL is text; the schema says whether the service's `Id` is a number, unless `id`
+    // reads another field.
+    return assumeType<Id>(asNumber && raw.trim() !== "" && !Number.isNaN(Number(raw)) ? Number(raw) : raw)
   }
   const auditKeys = new Set<string>(Object.values(options.audit ?? {}).filter(isString))
   const relations: Relations = options.relations ?? {}
@@ -158,14 +168,27 @@ function createResource<T, Id, F, Key extends string>(
   }
 
   function sourceFor(
+    given?: SourceOptions | Session,
+    legacyReading?: SourceReading,
+  ): PageSourceLike<T, F & { q?: string | undefined }> {
+    const {
+      session,
+      paths,
+      context: readingContext,
+    } = given === undefined || isSession(given) ? { session: given, ...legacyReading } : given
+    const reading = paths === undefined ? undefined : { paths, context: readingContext }
+    return sourceOf(session, reading)
+  }
+
+  function sourceOf(
     session: Session | undefined,
-    reading?: { paths: readonly string[]; context?: Omit<RelationContext, "signal" | "session"> },
+    reading: SourceReading | undefined,
   ): PageSourceLike<T, F & { q?: string | undefined }> {
     if (reading && includeOf(relations, reading.paths).length > 0) {
-      const plain = sourceFor(session)
+      const plain = sourceOf(session, undefined)
       return {
         ...plain,
-        key: [...queryKey, "with", includeOf(relations, reading.paths).toSorted().join(",")],
+        key: [...queryKey, "with", includeOf(relations, reading.paths).toSorted().join(","), sessionScope(session)],
         fetchPage(request, { signal }) {
           const { [searchKey]: search, ...rest } = isRecord(request.filter) ? request.filter : {}
           return listWith(
@@ -188,7 +211,7 @@ function createResource<T, Id, F, Key extends string>(
     }
     const context = (signal: AbortSignal): CallContext => ({ signal, session })
     const source: PageSourceLike<T, F & { q?: string | undefined }> = {
-      key: queryKey,
+      key: session === undefined ? queryKey : [...queryKey, sessionScope(session)],
       getId: (row) => idKey(idOf(row)),
       capabilities: options.service.capabilities,
       fetchPage(request, { signal }) {
@@ -208,8 +231,11 @@ function createResource<T, Id, F, Key extends string>(
       ...(options.service.count
         ? {
             fetchTotal(filter: F & { q?: string | undefined }, { signal }: { signal: AbortSignal }) {
-              const { [searchKey]: _search, ...rest } = isRecord(filter) ? filter : {}
-              return options.service.count!(filterOf(rest), context(signal))
+              const { [searchKey]: search, ...rest } = isRecord(filter) ? filter : {}
+              return options.service.count!(filterOf(rest), {
+                ...context(signal),
+                search: isString(search) && search !== "" ? search : undefined,
+              })
             },
           }
         : {}),
@@ -219,9 +245,11 @@ function createResource<T, Id, F, Key extends string>(
   }
 
   const base = words(resourceTexts(options.key, undefined))
+  const wordsIn = perLocale((locale: Locale) => words(resourceTexts(options.key, locale)))
   const checkIn =
     (locale: Locale | undefined): Resource<T, Id, F, Key>["check"] =>
-    (action, row, session, notAllowed = "") => {
+    (action: ResourceAction, row?: T, given?: CheckContext | Session, legacyNotAllowed?: string): Allowed => {
+      const { session, notAllowed = "" } = checkContext(given, legacyNotAllowed)
       if (options.service.capabilities.readOnly === true && writes.has(action))
         return { allowed: false, reason: "this resource is read-only" }
       if (action === ResourceAction.restore && !softDelete)
@@ -332,7 +360,7 @@ function createResource<T, Id, F, Key extends string>(
     versioned: options.concurrency !== undefined || options.service.capabilities.versioned === true,
     idKey,
     parseId,
-    source: sourceFor(undefined),
+    source: sourceOf(undefined, undefined),
     sourceFor,
     listWith,
     columns: base.columns,
@@ -364,6 +392,7 @@ function createResource<T, Id, F, Key extends string>(
     actions: base.actions,
     audit: options.audit,
   }
+  followAppLocale(resource, ["gender", "createLabel", "detail"], wordsIn)
   if (Object.keys(relations).length > 0) defined.add(resource)
   registerResource(resource)
   registerScoped(resource)

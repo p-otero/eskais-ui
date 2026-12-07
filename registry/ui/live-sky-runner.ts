@@ -122,6 +122,8 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
   let shownKey = ""
   let composedKey = ""
   let recompose = false
+  // Spec: `repaint` may compose and clear `recompose` before it returns.
+  const recomposing = () => recompose
   let unshown: SkyBackground | null = null
   let shownPhotoKey = ""
   let staticPaints = 0
@@ -284,7 +286,7 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
     stop()
     recompose = true
     idle.finish(repaint())
-    if (recompose) {
+    if (recomposing()) {
       setMode("paused")
       return
     }
@@ -323,7 +325,9 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
       if (layers) photos.set(id, layers)
       else photos.delete(id)
     },
-    noteInput: () => idle.noteInput(),
+    noteInput: () => {
+      idle.noteInput()
+    },
     dispose() {
       stop()
       renderer.dispose()
@@ -331,7 +335,9 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
   }
 }
 
-const send = (message: FromRunner, transfer: Transferable[] = []) => self.postMessage(message, { transfer })
+const send = (message: FromRunner, transfer: Transferable[] = []) => {
+  self.postMessage(message, { transfer })
+}
 
 /**
  * Serves a runner from inside a worker: takes the page's canvas and messages, and sends back the runner's events. The
@@ -340,12 +346,22 @@ const send = (message: FromRunner, transfer: Transferable[] = []) => self.postMe
 function serveSkyRunner() {
   let runner: SkyRunner | null = null
   const events: RunnerEvents = {
-    ready: (renderer) => send({ type: "ready", renderer }),
-    frame: (milliseconds) => send({ type: "frame", milliseconds }),
-    painted: (paints, background) => send({ type: "painted", paints, background }),
-    mode: (mode) => send({ type: "mode", mode }),
+    ready: (renderer) => {
+      send({ type: "ready", renderer })
+    },
+    frame: (milliseconds) => {
+      send({ type: "frame", milliseconds })
+    },
+    painted: (paints, background) => {
+      send({ type: "painted", paints, background })
+    },
+    mode: (mode) => {
+      send({ type: "mode", mode })
+    },
     still: (canvas) => {
-      void createImageBitmap(canvas).then((bitmap) => send({ type: "still", bitmap }, [bitmap]))
+      void createImageBitmap(canvas).then((bitmap) => {
+        send({ type: "still", bitmap }, [bitmap])
+      })
     },
   }
   self.addEventListener("message", (event: MessageEvent<ToRunner>) => {

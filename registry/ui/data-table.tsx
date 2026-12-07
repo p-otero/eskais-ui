@@ -145,7 +145,9 @@ function DataTable<Row>({
   const cells = useCellNavigation({
     rows: visible.length,
     cols: columnCount,
-    reveal: (index) => virtual.scrollToIndex(index),
+    reveal: (index) => {
+      virtual.scrollToIndex(index)
+    },
     onOpen: onRowOpen
       ? ({ row }) => {
           if (visible[row] !== undefined) onRowOpen(visible[row])

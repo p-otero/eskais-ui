@@ -111,7 +111,9 @@ function TaskDetailPanel({
                 variant="ghost"
                 size="icon"
                 aria-label={labels.panel.close}
-                onClick={() => onClose("close-press")}
+                onClick={() => {
+                  onClose("close-press")
+                }}
               >
                 <XIcon />
               </Button>

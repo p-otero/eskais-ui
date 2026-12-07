@@ -1,5 +1,5 @@
 import type { DraftPersist, RefusalKind } from "../core/constants.ts"
-import type { CallContext } from "../core/contracts.ts"
+import type { AttachContext, CallContext } from "../core/contracts.ts"
 import type { DataLabels } from "../core/data-labels.ts"
 import type { Refusal } from "../core/refusal.ts"
 import type { Consent } from "../consent/consent.ts"
@@ -96,7 +96,8 @@ export type FlowSnapshot<V> = {
 
 export type FlowProgress<V> = { values: Partial<V>; step: string }
 
-export type FlowStartOptions = {
+export type FlowOpenOptions = {
+  /** Default the app's language. */
   locale?: Locale | undefined
   /** Default the locale's. */
   labels?: DataLabels | undefined
@@ -104,6 +105,9 @@ export type FlowStartOptions = {
   /** Keeps one person's stored progress apart from another's. */
   key?: string | undefined
 }
+
+/** @deprecated Use `FlowOpenOptions`. */
+export type FlowStartOptions = FlowOpenOptions
 
 export type FlowRun<V> = {
   readonly flow: Flow<V>
@@ -124,13 +128,24 @@ export type FlowRun<V> = {
   /** True when a previous visit kept progress. */
   resume(): Promise<boolean>
   restart(): void
+  /**
+   * Asks before leaving a begun flow (the tab, and in-app navigation through `router` with an `ask`) and saves at once
+   * on the flow's `flushOn` events. Returns the detach.
+   */
+  attach(context?: AttachContext): () => void
+  /** Stops a guard that's running and detaches what `attach` hooked into the page. The stored progress stays. */
+  close(): void
+  /** @deprecated Use `attach({ router, ask })`. */
   guard(router: RouterAdapter | undefined, ask?: () => Promise<boolean>): () => void
 }
 
 export type Flow<V> = {
   readonly id: string
   readonly options: FlowOptions<V>
-  start(options?: FlowStartOptions): FlowRun<V>
+  /** A run of the flow, with its own values and stored progress, until `close`. */
+  open(options?: FlowOpenOptions): FlowRun<V>
+  /** @deprecated Use `open`. */
+  start(options?: FlowOpenOptions): FlowRun<V>
   /** A consent's issue carries the `consent.required` code. Other fields pass as they are. */
   stepSchema(step: string): StandardSchema<Record<string, unknown>, Record<string, unknown>>
 }

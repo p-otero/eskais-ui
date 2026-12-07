@@ -39,9 +39,7 @@ function QueuedDialog({ entry, settle }: { entry: DialogEntry; settle: (id: numb
   const prompt = entry.kind === DialogKind.prompt ? entry.request : undefined
   const cancelable = entry.kind !== DialogKind.alert
   const cancel = entry.kind === DialogKind.alert ? undefined : text(entry.request.cancelLabel)
-  const agentConfirm = destructive
-    ? (text(entry.kind === DialogKind.confirm ? entry.request.agentConfirm : undefined) ?? description ?? title)
-    : undefined
+  const agentConfirm = destructive ? (text(entry.request.agentConfirm) ?? description ?? title) : undefined
   const blank = prompt?.required === true && value.trim() === ""
   const accepted = (): DialogAnswer => (entry.kind === DialogKind.confirm ? true : prompt ? value : undefined)
   const close = (given: DialogAnswer) => {
@@ -86,7 +84,9 @@ function QueuedDialog({ entry, settle }: { entry: DialogEntry; settle: (id: numb
                 placeholder={text(prompt.placeholder)}
                 required={prompt.required === true}
                 value={value}
-                onValueChange={(next) => setValue(next)}
+                onValueChange={(next) => {
+                  setValue(next)
+                }}
                 onKeyDown={submitOnEnter}
               />
             </div>

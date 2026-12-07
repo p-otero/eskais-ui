@@ -80,12 +80,12 @@ function canvasOf(width: number, height: number) {
 }
 
 const pngOf = (canvas: HTMLCanvasElement) =>
-  new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("The sky mask couldn't be encoded"))),
-      "image/png",
-    ),
-  )
+  new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob)
+      else reject(new Error("The sky mask couldn't be encoded"))
+    }, "image/png")
+  })
 
 const pagePlace = (signal: AbortSignal | undefined): ReadPlace<HTMLCanvasElement> => ({
   canvas: canvasOf,
@@ -110,14 +110,14 @@ function readInWorker(
   } catch {
     return Promise.resolve(unread)
   }
-  return new Promise((resolve, reject) => {
+  return new Promise<SkyPhotoRead<ImageBitmap> | typeof unread>((resolve, reject) => {
     const end = () => {
       worker.terminate()
       signal?.removeEventListener("abort", aborted)
     }
     const aborted = () => {
       end()
-      reject(signal?.reason)
+      resolve(unread)
     }
     const unavailable = () => {
       end()
@@ -158,6 +158,7 @@ async function analyzeSkyPhoto(
   signal?.throwIfAborted()
   const wants: SkyPhotoWants = { clouds, windows }
   const inWorker = await readInWorker({ photo, skyMask: maskBlob, ...wants }, signal)
+  signal?.throwIfAborted()
   const read =
     inWorker === unread
       ? await readSkyPhoto(photo, maskBlob, wants, pagePlace(signal))

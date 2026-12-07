@@ -1,8 +1,8 @@
 import type { DataLabels } from "../core/data-labels.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
-import { dataLabelsEn } from "../core/data-labels.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
+import { localeOr } from "../i18n/app-locale.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import { issuePath, type StandardIssue, type StandardResult, type StandardSchema } from "../resource/schema.ts"
 
@@ -25,7 +25,12 @@ export type ConsentOptions = {
   field?: string
 }
 
-export type ConsentCheckOptions = { locale?: Locale | undefined; labels?: DataLabels | undefined }
+export type ConsentCheckOptions = {
+  /** Default the app's language. */
+  locale?: Locale | undefined
+  /** Default the locale's. */
+  labels?: DataLabels | undefined
+}
 
 export type Consent = {
   readonly document: string
@@ -34,6 +39,7 @@ export type Consent = {
   readonly href: string
   readonly field: string
   readonly options: ConsentOptions
+  /** In the app's language unless given a `locale`. */
   title(locale?: Locale): string
   /** Accepted now, or at `at`. */
   accept(at?: Date): ConsentRecord
@@ -70,7 +76,7 @@ export function defineConsent(options: ConsentOptions): Consent {
     isAccepted,
     check(value, { locale, labels } = {}) {
       if (!required || isAccepted(value)) return true
-      const words = labels ?? (locale ? dataLabelsOf(locale) : dataLabelsEn)
+      const words = labels ?? dataLabelsOf(localeOr(locale))
       return refuse(words.consent.required(title(locale)))
     },
     schema: {

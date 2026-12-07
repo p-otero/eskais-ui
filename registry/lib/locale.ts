@@ -10,7 +10,9 @@ function subscribe(notify: () => void) {
   if (typeof MutationObserver === "undefined" || typeof document === "undefined") return () => {}
   const observer = new MutationObserver(notify)
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] })
-  return () => observer.disconnect()
+  return () => {
+    observer.disconnect()
+  }
 }
 
 const onServer = () => undefined

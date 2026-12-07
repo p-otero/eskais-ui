@@ -8,10 +8,9 @@ import {
   type Action,
   type BackendSession,
   type SignInErrors,
-  type SignInInput,
 } from "@eskais/app-sdk"
 import { useDataLayer, useErrorText } from "@eskais/app-sdk/react"
-import { useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react"
+import { useId, useRef, useState, type ComponentProps, type SyntheticEvent, type ReactNode } from "react"
 
 import { AuthPage } from "@/components/ui/auth-page"
 import { Button } from "@/components/ui/button"
@@ -33,7 +32,9 @@ function useUnguardedSessionAction<Input, Result>(action: Action<unknown, Input,
   const run = (input: Input) => {
     setPending(true)
     const running = action.execute(noTarget, input, { errors, session })
-    const settle = () => setPending(false)
+    const settle = () => {
+      setPending(false)
+    }
     void running.then(settle, settle)
     return running
   }
@@ -45,7 +46,7 @@ function openPage(href: string) {
 }
 
 type NavSignInProps<User> = {
-  session: BackendSession<User, SignInInput>
+  session: BackendSession<User>
   /** Where signing in goes, when it stays on this origin: what the server's `signInPage(searchParams)` resolved. */
   next?: string
   /** Asks for a password besides the email. */
@@ -97,7 +98,7 @@ function NavSignIn<User>({
     focusFirstInvalid(found.fields)
   }
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
     const values = new FormData(event.currentTarget)
     const address = textOf(values.get(SignInField.email)).trim()
@@ -113,7 +114,12 @@ function NavSignIn<User>({
     setShown(noErrors)
     try {
       const user = await signIn.run({ email: address, ...(password ? { password: secret } : {}) })
-      ;(onSignedIn ?? ((_user: User, to: string) => openPage(to)))(user, safeNextPath(next))
+      ;(
+        onSignedIn ??
+        ((_user: User, to: string) => {
+          openPage(to)
+        })
+      )(user, safeNextPath(next))
     } catch (failure) {
       const error = errors.classify(failure)
       show(signInErrors(error, text, errorText(error)))
@@ -140,7 +146,14 @@ function NavSignIn<User>({
       >
         <Field name={SignInField.email} invalid={emailError === undefined ? undefined : true}>
           <FieldLabel>{text.email}</FieldLabel>
-          <Input ref={emailRef} type="email" autoComplete="email" onValueChange={() => setShown(noErrors)} />
+          <Input
+            ref={emailRef}
+            type="email"
+            autoComplete="email"
+            onValueChange={() => {
+              setShown(noErrors)
+            }}
+          />
           <FieldError>{emailError}</FieldError>
         </Field>
         {password ? (
@@ -150,7 +163,9 @@ function NavSignIn<User>({
               ref={passwordRef}
               sensitive
               autoComplete="current-password"
-              onValueChange={() => setShown(noErrors)}
+              onValueChange={() => {
+                setShown(noErrors)
+              }}
             />
             <FieldError>{passwordError}</FieldError>
           </Field>
@@ -164,7 +179,7 @@ function NavSignIn<User>({
 }
 
 type NavSignOutProps<User> = {
-  session: BackendSession<User, SignInInput>
+  session: BackendSession<User>
   variant?: ButtonProps["variant"]
   size?: Exclude<ButtonProps["size"], "icon">
   className?: string

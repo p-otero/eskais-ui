@@ -1,4 +1,14 @@
 export { fieldErrorsByPath, fieldPathOf, rowErrorsOf, type RowFieldError } from "./field-path.ts"
+export {
+  checkField,
+  checkFields,
+  matches,
+  transientKeys,
+  withoutTransient,
+  withoutTransientSchema,
+  type CheckedField,
+  type FieldCheck,
+} from "./field-checks.ts"
 export { LinesLayout, linesTotal, moveItem, quantityTimes, type LinesTotal } from "./lines.ts"
 export {
   formErrorTexts,

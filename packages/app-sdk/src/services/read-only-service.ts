@@ -1,6 +1,7 @@
 import { ServiceErrorKind, type FileFormat } from "../core/constants.ts"
 import type {
   CallContext,
+  CountContext,
   ExportResult,
   Page,
   Query,
@@ -14,7 +15,7 @@ export type ReadService<T, Id = string, F = Record<string, unknown>> = {
   capabilities: ResourceCapabilities
   list(query: Query<F>, context: CallContext): Promise<Page<T>>
   get(id: Id, context: CallContext): Promise<T>
-  count?(filter: F, context: CallContext): Promise<number>
+  count?(filter: F, context: CountContext): Promise<number>
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
   versionOf?(row: T): Version | undefined

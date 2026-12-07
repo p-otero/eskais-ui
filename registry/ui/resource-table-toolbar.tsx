@@ -33,7 +33,8 @@ import {
   DropdownMenuItemIndicator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ResourceActionButton, type AnyAction } from "@/components/ui/resource-actions"
+import { actionOf, formOf, type ActionEntry } from "@/components/ui/resource-action-entry"
+import { ResourceActionButton } from "@/components/ui/resource-actions"
 import { reasonOf, relationContext } from "@/components/ui/resource-kit"
 import { exportText } from "@/components/ui/resource-cell"
 import { ResourceSavedViews } from "@/components/ui/resource-saved-views"
@@ -45,7 +46,9 @@ function download(name: string, content: Blob) {
   link.href = url
   link.download = name
   link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
+  setTimeout(() => {
+    URL.revokeObjectURL(url)
+  }, 0)
 }
 
 const isoDay = /^\d{4}-\d{2}-\d{2}$/u
@@ -107,10 +110,12 @@ function ResourceTableToolbar<T, Id, F>({
   visible,
   exporter,
 }: ToolbarProps<T, Id, F>) {
-  const { labels, session, locale, resource } = useResourceLayer(resourceProp)
+  const { labels, session, localeCode: locale, resource } = useResourceLayer(resourceProp)
   const client = useQueryClient()
   const [exporting, setExporting] = useState(false)
-  const exportAllowed = reasonOf(resource.check(ResourceAction.export, undefined, session, labels.notAllowed))
+  const exportAllowed = reasonOf(
+    resource.check(ResourceAction.export, undefined, { session, notAllowed: labels.notAllowed }),
+  )
   const formats = exportFormats(exporter)
   const runExport = async (format: FileFormat) => {
     setExporting(true)
@@ -157,13 +162,13 @@ function ResourceTableToolbar<T, Id, F>({
               key={column.key}
               value={column.key}
               checked={visible.includes(column.key)}
-              onCheckedChange={(checked) =>
+              onCheckedChange={(checked) => {
                 view.setColumns(
                   columns
                     .map((entry) => entry.key)
-                    .filter((key) => (key === column.key ? checked === true : visible.includes(key))),
+                    .filter((key) => (key === column.key ? checked : visible.includes(key))),
                 )
-              }
+              }}
             >
               <DropdownMenuItemIndicator />
               {column.label}
@@ -217,7 +222,7 @@ type SelectionBarProps<T, Id, F> = {
   snapshot: ViewSnapshot<F>
   rows: readonly T[]
   total: number | undefined
-  actions: readonly AnyAction[]
+  actions: readonly ActionEntry[]
 }
 
 function ResourceSelectionBar<T, Id, F>({
@@ -228,16 +233,18 @@ function ResourceSelectionBar<T, Id, F>({
   total,
   actions,
 }: SelectionBarProps<T, Id, F>) {
-  const { labels, session, locale, resource } = useResourceLayer(resourceProp)
+  const { labels, session, localeCode: locale, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
   const count = view.selection.count(total)
   if (count === 0) return null
   const other = resource.label(2)
   const allOnPage = rows.length > 0 && rows.every((row) => view.selection.has(resource.idKey(resource.idOf(row))))
   const byQuery = snapshot.selection.kind === SelectionKind.query
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, undefined, session, labels.notAllowed))
+  const canRemove = reasonOf(
+    resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }),
+  )
   const target = view.selection.actionTarget(rows)
-  const bulk = actions.filter((action) => action.scopes.includes(ActionScope.bulk))
+  const bulk = actions.filter((entry) => actionOf(entry).scopes.includes(ActionScope.bulk))
   const shown = count ?? total ?? 0
   return (
     <div
@@ -250,18 +257,31 @@ function ResourceSelectionBar<T, Id, F>({
           : labels.selected(shown, locale)}
       </span>
       {!byQuery && allOnPage && total !== undefined && total > rows.length ? (
-        <Button variant="link" size="sm" onClick={() => view.selection.selectAllMatching()}>
+        <Button
+          variant="link"
+          size="sm"
+          onClick={() => {
+            view.selection.selectAllMatching()
+          }}
+        >
           {labels.selectAllMatching(total, other, locale)}
         </Button>
       ) : null}
-      <Button variant="ghost" size="sm" onClick={() => view.selection.clear()}>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          view.selection.clear()
+        }}
+      >
         {labels.clearSelection}
       </Button>
-      {bulk.map((action) => (
+      {bulk.map((item) => (
         <ResourceActionButton
-          key={action.id}
-          action={action}
+          key={actionOf(item).id}
+          action={actionOf(item)}
           target={target}
+          {...formOf(item)}
           onDone={(result) => {
             if (!isBulkResult(result) || result.failed.length === 0) {
               view.selection.clear()

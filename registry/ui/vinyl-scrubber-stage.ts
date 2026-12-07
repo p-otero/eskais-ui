@@ -114,7 +114,9 @@ function createVinylStage(host: HTMLElement, onRenderer: (webgl: boolean) => voi
     label(title = "", subtitle = "") {
       if (title === labelText?.title && subtitle === labelText.subtitle) return
       labelText = { title, subtitle }
-      const print = () => stage.asset("label", drawLabel(title, subtitle, family))
+      const print = () => {
+        stage.asset("label", drawLabel(title, subtitle, family))
+      }
       print()
       whenFontsLoad(family, () => {
         if (!ended && labelText?.title === title && labelText.subtitle === subtitle) print()

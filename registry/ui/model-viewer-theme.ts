@@ -12,8 +12,11 @@ function changed() {
 function watch(doc: Document) {
   const observer = new MutationObserver(changed)
   observer.observe(doc.documentElement, { attributes: true })
-  if (doc.body) observer.observe(doc.body, { attributes: true, attributeFilter: ["class", "data-theme"] })
-  const scheme = doc.defaultView?.matchMedia?.("(prefers-color-scheme: dark)")
+  const body = doc.querySelector("body")
+  if (body) observer.observe(body, { attributes: true, attributeFilter: ["class", "data-theme"] })
+  const view = doc.defaultView
+  const scheme =
+    view && typeof view.matchMedia === "function" ? view.matchMedia("(prefers-color-scheme: dark)") : undefined
   scheme?.addEventListener("change", changed)
   return () => {
     observer.disconnect()

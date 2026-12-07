@@ -1,16 +1,23 @@
 import { assumeType } from "../core/assume.ts"
-import { ActionTargetKind, SelectionKind, SelectionMode, TargetKind } from "../core/constants.ts"
-import type { CallContext } from "../core/contracts.ts"
+import { ActionTargetKind, Operation, SelectionKind, SelectionMode, TargetKind } from "../core/constants.ts"
+import { callWith, isRouterAdapter, type AttachContext, type RunOptions } from "../core/contracts.ts"
 import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, same } from "./view-url.ts"
 import { viewParams } from "./view-params.ts"
-import { refuse } from "../core/refusal.ts"
+import { refuse, unavailableError, type Allowed } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
-import { joinPath } from "../navigation/router.ts"
-import type { View, ViewOptions, ViewSnapshot, ViewState } from "./view-types.ts"
+import { joinPath, type RouterAdapter } from "../navigation/router.ts"
+import type { SaveViewOptions, View, ViewOptions, ViewSnapshot, ViewState } from "./view-types.ts"
 
 export type * from "./view-types.ts"
+
+function checkPage(page: number, pageCount?: number): Allowed {
+  if (!Number.isInteger(page) || page < 1) return refuse("pages start at 1")
+  if (pageCount !== undefined && page > pageCount)
+    return refuse(pageCount === 1 ? "there is 1 page" : `there are ${String(pageCount)} pages`)
+  return true
+}
 
 export function defineView<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -70,6 +77,14 @@ export function defineView<T, Id, F>(
   }
 
   const filterKeys = () => new Set(resource.filters().map((definition) => definition.key))
+
+  function checkFilter(key: string): Allowed {
+    return filterKeys().has(key) ? true : refuse(`no filter named "${key}"`)
+  }
+
+  function checkScope(id: string | undefined): Allowed {
+    return id === undefined || scopes.some((scope) => scope.id === id) ? true : refuse(`no scope named "${id}"`)
+  }
 
   function scopeFilter(): Partial<F> {
     return scopes.find((scope) => scope.id === snapshot.state.scope)?.filter ?? {}
@@ -171,38 +186,38 @@ export function defineView<T, Id, F>(
     }
   }
 
-  const storeView = async (next: SavedView<F>, context: CallContext) => {
-    const saved = await store.save(next, context)
+  const storeView = async (next: SavedView<F>, run: RunOptions) => {
+    const saved = await callWith(run, Operation.mutation, (context) => store.save(next, context))
     write({ views: snapshot.views.map((view) => (view.id === saved.id ? saved : view)) })
     return saved
   }
 
-  const savedView = (id: string) => {
+  const savedView = (id: string, action: string) => {
     const found = snapshot.views.find((view) => view.id === id)
-    if (!found) throw new Error(`No saved view named "${id}".`)
+    if (!found) throw unavailableError(action, `there is no saved view named "${id}"`)
     return found
   }
 
   const views: View<T, F, Id>["views"] = {
     list: () => snapshot.views,
-    async load(context) {
-      const loaded = await store.list(resource.key, context)
+    async load(run = {}) {
+      const loaded = await callWith(run, Operation.query, (context) => store.list(resource.key, context))
       write({ views: loaded })
       const chosen = loaded.find((view) => view.isDefault === true)
       if (chosen && snapshot.state.view === undefined && !differs(snapshot.state, initial)) views.apply(chosen.id)
       return loaded
     },
-    async save(label, context, extra = {}) {
-      const saved = await store.save(
-        {
-          id: `${resource.key}-${Date.now().toString(36)}${(saves++).toString(36)}`,
-          label,
-          resource: resource.key,
-          state: savedState(),
-          ...extra,
-        },
-        context,
-      )
+    async save(label: string, given: SaveViewOptions = {}, legacyExtra: SaveViewOptions = {}) {
+      const { shared, isDefault, ...run } = { ...given, ...legacyExtra }
+      const next: SavedView<F> = {
+        id: `${resource.key}-${Date.now().toString(36)}${(saves++).toString(36)}`,
+        label,
+        resource: resource.key,
+        state: savedState(),
+        ...(shared === undefined ? {} : { shared }),
+        ...(isDefault === undefined ? {} : { isDefault }),
+      }
+      const saved = await callWith(run, Operation.mutation, (context) => store.save(next, context))
       write({ views: [...snapshot.views.filter((view) => view.id !== saved.id), saved] })
       setState({ view: saved.id })
       return saved
@@ -224,23 +239,23 @@ export function defineView<T, Id, F>(
       if (presets.some((preset) => preset.id === id)) return refuse(`"${id}" is a preset from the code`)
       return refuse(`no view named "${id}"`)
     },
-    async update(id, context) {
-      const saved = await storeView({ ...savedView(id), state: savedState() }, context)
+    async update(id, run = {}) {
+      const saved = await storeView({ ...savedView(id, "update"), state: savedState() }, run)
       setState({ view: saved.id })
       return saved
     },
-    rename: (id, label, context) => storeView({ ...savedView(id), label }, context),
-    async setDefault(id, context) {
-      if (id !== undefined) savedView(id)
+    rename: async (id, label, run = {}) => storeView({ ...savedView(id, "rename"), label }, run),
+    async setDefault(id, run = {}) {
+      if (id !== undefined) savedView(id, "setDefault")
       const changed = snapshot.views.filter((view) => (view.isDefault === true) !== (view.id === id))
       for (const view of changed) {
         // oxlint-disable-next-line no-await-in-loop -- a store may keep one file per resource, so writes go one by one
-        await storeView({ ...view, isDefault: view.id === id }, context)
+        await storeView({ ...view, isDefault: view.id === id }, run)
       }
     },
     defaultView: () => snapshot.views.find((view) => view.isDefault === true),
-    async remove(id, context) {
-      await store.remove(id, context)
+    async remove(id, run = {}) {
+      await callWith(run, Operation.mutation, (context) => store.remove(id, context))
       write({ views: snapshot.views.filter((view) => view.id !== id) })
       if (snapshot.state.view === id) setState({ view: undefined })
     },
@@ -263,16 +278,26 @@ export function defineView<T, Id, F>(
     },
     setState,
     setFilter(key, value) {
-      setState({ filter: { ...snapshot.state.filter, [key]: value } })
+      const allowed = checkFilter(key)
+      if (allowed === true) setState({ filter: { ...snapshot.state.filter, [key]: value } })
+      return allowed
     },
     clearFilters() {
       setState({ filter: {} })
     },
     setSearch: (search) => setState({ search }),
     setSort: (sort) => setState({ sort }),
-    setPage: (page) => setState({ page }),
+    setPage(page) {
+      const allowed = checkPage(page)
+      if (allowed === true) setState({ page })
+      return allowed
+    },
     setSize: (size) => setState({ size }),
-    setScope: (scope) => setState({ scope }),
+    setScope(scope) {
+      const allowed = checkScope(scope)
+      if (allowed === true) setState({ scope })
+      return allowed
+    },
     setColumns(columns) {
       setState({ columns })
       void preferences?.set(`columns:${resource.key}`, columns ?? null)
@@ -282,18 +307,13 @@ export function defineView<T, Id, F>(
       const { search, sort, size, page } = snapshot.state
       return { filter: filter(), search: search === "" ? undefined : search, sort, size, position: { page } }
     },
-    checkFilter(key) {
-      return filterKeys().has(key) ? true : refuse(`no filter named "${key}"`)
-    },
-    checkPage(page, pageCount) {
-      if (!Number.isInteger(page) || page < 1) return refuse("pages start at 1")
-      if (pageCount !== undefined && page > pageCount)
-        return refuse(pageCount === 1 ? "there is 1 page" : `there are ${String(pageCount)} pages`)
-      return true
-    },
+    checkFilter,
+    checkPage,
+    checkScope,
     selection,
     views,
-    attach(router) {
+    attach(given: AttachContext | RouterAdapter = {}) {
+      const router = isRouterAdapter(given) ? given : given.router
       const cleanups: (() => void)[] = []
       if (preferences && snapshot.state.columns === undefined) {
         void Promise.resolve(preferences.get(`columns:${resource.key}`)).then((stored) => {
@@ -301,7 +321,7 @@ export function defineView<T, Id, F>(
             setState({ columns: stored })
         })
       }
-      if (options.url === false) return () => {}
+      if (options.url === false || !router) return () => {}
       const location = () => router.location()
       const readUrl = () => {
         const next = fromParams(new URLSearchParams(location().search))

@@ -41,7 +41,7 @@ function serverSetup() {
   const backend = createBackend({ baseUrl: "http://backend.test", fetch: server.handle })
   const account = backendSession<BenchUser>()
   const getSession = nextSession(async () => {
-    const user = await account.read(backend)
+    const user = await account.read({ backend })
     return user === null ? undefined : createSession({ user })
   })
   return { server, backend, account, getSession }
@@ -156,4 +156,36 @@ describe("backendProxy", () => {
     const gone = await proxy.GET(new Request("http://app.test/api/projects"))
     expect(gone.status).toBe(401)
   })
+
+  test("streams a body larger than a chunk to the backend before it has all arrived, with its length", async () => {
+    const chunk = new Uint8Array(64 * 1024).fill(97)
+    const { promise: rest, resolve: release } = Promise.withResolvers<void>()
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(chunk)
+        await rest
+        controller.enqueue(chunk)
+        controller.close()
+      },
+    })
+    const seen: { duplex?: unknown; length?: string | null; bytes?: number } = {}
+    const send = async (_url: string | URL | Request, init?: RequestInit) => {
+      seen.duplex = init && "duplex" in init ? init.duplex : undefined
+      seen.length = new Headers(init?.headers).get("content-length")
+      expect(init?.body).toBeInstanceOf(ReadableStream)
+      release()
+      seen.bytes = (await new Response(init?.body).arrayBuffer()).byteLength
+      return Response.json({ key: "uploads/a.bin" }, { status: 201 })
+    }
+    const proxy = backendProxy({ baseUrl: "http://backend.test", fetch: send })
+    const init = {
+      method: "PUT",
+      body,
+      duplex: "half",
+      headers: { "content-type": "application/octet-stream", "content-length": String(chunk.length * 2) },
+    }
+    const answer = await proxy.PUT(new Request("http://app.test/api/files/a.bin", init))
+    expect(answer.status).toBe(201)
+    expect(seen).toEqual({ duplex: "half", length: String(chunk.length * 2), bytes: chunk.length * 2 })
+  }, 3000)
 })

@@ -242,7 +242,9 @@ function SecretRow({ secret, text, labels, locale, selection, onReplace, onDelet
             aria-describedby={reason === null ? undefined : reasonId}
             checked={selection.checked}
             disabled={isUnselectable(secret)}
-            onCheckedChange={(next, details) => selection.onCheckedChange(next, details.event)}
+            onCheckedChange={(next, details) => {
+              selection.onCheckedChange(next, details.event)
+            }}
           >
             <CheckboxIndicator />
           </Checkbox>
@@ -298,7 +300,9 @@ function SecretRow({ secret, text, labels, locale, selection, onReplace, onDelet
                 size="sm"
                 variant="outline"
                 aria-label={secret.configured ? labels.replaceSecret(secret.name) : labels.setSecret(secret.name)}
-                onClick={(event) => onReplace(event.nativeEvent)}
+                onClick={(event) => {
+                  onReplace(event.nativeEvent)
+                }}
               >
                 {secret.configured ? text.replace : (text.set ?? text.replace)}
               </Button>
@@ -308,7 +312,9 @@ function SecretRow({ secret, text, labels, locale, selection, onReplace, onDelet
                 size="sm"
                 variant="ghost"
                 aria-label={labels.deleteSecret(secret.name)}
-                onClick={(event) => onDelete(event.nativeEvent)}
+                onClick={(event) => {
+                  onDelete(event.nativeEvent)
+                }}
               >
                 {text.delete}
               </Button>

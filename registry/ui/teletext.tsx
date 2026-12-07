@@ -230,7 +230,13 @@ function Teletext({
   const region = useRef<HTMLDivElement>(null)
   const current = pages[shown]
   const count = subpageCount(current)
-  useTeletextSubpages(region, { count, intervalMs: subpageMs, onTurn: () => handle.api.turnSubpage(1) })
+  useTeletextSubpages(region, {
+    count,
+    intervalMs: subpageMs,
+    onTurn: () => {
+      handle.api.turnSubpage(1)
+    },
+  })
   const rows = current ? rowsOf(current, subpage) : []
   const hasHeading = rows.some((row) => normalRow(row).heading)
   const searching = shown !== tuned

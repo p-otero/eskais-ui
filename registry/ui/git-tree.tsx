@@ -249,7 +249,7 @@ function GitTree({
     onExpandedChange,
     onOpenFile,
   })
-  const state = useInstanceState<typeof handle.state>(handle.instance)
+  const state = useInstanceState(handle)
   const rows = useMemo(() => visibleTreeRows(items, state.expanded), [items, state.expanded])
   const open = useMemo(() => new Set(state.expanded), [state.expanded])
 
@@ -290,7 +290,7 @@ function GitTree({
                 items={items}
                 mode="none"
                 current={current ?? null}
-                expanded={state.expanded as string[]}
+                expanded={state.expanded}
                 onExpandedChange={(next, change) =>
                   handle.api.setExpanded(next, { reason: change.reason, event: change.event })
                 }

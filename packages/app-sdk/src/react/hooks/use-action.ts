@@ -16,7 +16,7 @@ import {
   ServiceErrorKind,
 } from "../../core/constants.ts"
 import { ServiceFailure, serviceError } from "../../core/errors.ts"
-import type { Allowed } from "../../core/refusal.ts"
+import { unavailableError, type Allowed } from "../../core/refusal.ts"
 import type { AppError } from "../../errors/define-errors.ts"
 import { idempotencyKey } from "../../errors/idempotency.ts"
 import type { AnyResource } from "../../resource/resource.ts"
@@ -55,7 +55,7 @@ async function perform<T, I, R>(
   key: string | undefined,
 ): Promise<Outcome<R>> {
   const resource = action.options.resource
-  let snapshot: CacheSnapshot = []
+  let snapshot: CacheSnapshot | undefined
   try {
     const parsed = await action.parseInput(input)
     const optimistic = action.options.optimistic
@@ -107,8 +107,8 @@ export type ActionSubmitOptions = {
 
 export type ActionState<R> = {
   /**
-   * Refuses first what `can` or the session refuses. A second press while a `block` action runs gets the same
-   * promise.
+   * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
+   * holds the refusal for the UI. A second press while a `block` action runs gets the same promise.
    */
   run(input?: unknown, options?: ActionSubmitOptions): Promise<R | undefined>
   status: ActionStatus
@@ -141,7 +141,7 @@ export function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarge
   const inFlight = useRef<Promise<R | undefined> | undefined>(undefined)
   const lastFailed = useRef<{ print: string; key: string } | undefined>(undefined)
   const fixed: ActionTarget<T> = target ?? noTarget
-  const allowed = action.check(fixed, session, labels.notAllowed)
+  const allowed = action.check(fixed, { session, notAllowed: labels.notAllowed })
   const guarded = (action.options.concurrency ?? Concurrency.block) === Concurrency.block
 
   const keyFor = useCallback(
@@ -160,11 +160,11 @@ export function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarge
       if (guarded && inFlight.current) return inFlight.current
       // Workaround: a target passed to `run` is for this action's rows; React hooks can't carry `T` through options.
       const chosen = options.target ? assumeType<ActionTarget<T>>(options.target) : fixed
-      const permitted = action.check(chosen, session, labels.notAllowed)
+      const permitted = action.check(chosen, { session, notAllowed: labels.notAllowed })
       if (permitted !== true) {
         const refusal = { ...serviceError(ServiceErrorKind.forbidden, permitted.reason), reason: ErrorReason.forbidden }
         setState({ status: ActionStatus.error, result: undefined, error: refusal })
-        return Promise.reject(new ServiceFailure(refusal))
+        return Promise.reject(unavailableError(action.id, permitted.reason))
       }
       const { key, print } = keyFor(chosen, input, options.idempotencyKey)
       setState({ status: ActionStatus.pending, result: undefined, error: undefined })

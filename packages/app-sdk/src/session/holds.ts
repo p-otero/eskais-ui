@@ -2,7 +2,9 @@
 export type SessionHolds = {
   /** Calling the returned release twice does nothing. */
   hold(name: string): () => void
-  /** Once each, in the order they were first held. */
+  /** The names held, once each, in the order they were first held. The same array until one changes. */
+  getSnapshot(): readonly string[]
+  /** The same as `getSnapshot`. */
   names(): readonly string[]
   subscribe(listener: () => void): () => void
 }
@@ -27,6 +29,7 @@ export function createSessionHolds(): SessionHolds {
         changed()
       }
     },
+    getSnapshot: () => names,
     names: () => names,
     subscribe(listener) {
       listeners.add(listener)

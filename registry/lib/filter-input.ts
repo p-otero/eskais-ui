@@ -1,13 +1,19 @@
 import type { DateRange, FilterField, FilterSchema, NumberFilter } from "@/lib/filter-schema"
-import { isOneOf, isRecord } from "@/lib/narrow"
+import { isOneOf, isRecord, stringOf } from "@/lib/narrow"
 
 const numberOps = ["eq", "neq", "lt", "lte", "gt", "gte"] as const
 type NumberOp = Exclude<NumberFilter["op"], "between">
 
 const symbols: Record<string, NumberOp> = { "=": "eq", "!=": "neq", "<": "lt", "<=": "lte", ">": "gt", ">=": "gte" }
 
+function shown(input: unknown) {
+  // Workaround: `JSON.stringify` returns undefined for undefined and functions, which its type leaves out.
+  const json = JSON.stringify(input) as string | undefined
+  return json ?? String(input)
+}
+
 function fail(field: FilterField, expected: string, input: unknown): never {
-  throw new RangeError(`${field.label} takes ${expected}; got ${JSON.stringify(input) ?? String(input)}.`)
+  throw new RangeError(`${field.label} takes ${expected}; got ${shown(input)}.`)
 }
 
 function optionValue(field: FilterField & { kind: "options" }, input: unknown) {
@@ -63,8 +69,10 @@ function parseRange(field: FilterField, input: unknown): DateRange {
   let from: unknown
   let to: unknown
   if (typeof input === "string" && input.includes("..")) [from, to] = input.split("..")
-  else if (Array.isArray(input)) [from, to] = input
-  else if (typeof input === "object" && input !== null) ({ from, to } = input as { from?: unknown; to?: unknown })
+  else if (Array.isArray(input)) {
+    const entries: unknown[] = input
+    ;[from, to] = entries
+  } else if (typeof input === "object" && input !== null) ({ from, to } = input as { from?: unknown; to?: unknown })
   else fail(field, 'a range like "2026-01-01..2026-01-31" or { from, to }', input)
   const range: DateRange = {}
   if (from !== undefined && from !== null && from !== "") range.from = parseDate(field, from)
@@ -90,7 +98,7 @@ function parseFilterInput(field: FilterField, input: unknown): unknown {
   if (Array.isArray(input) && input.length === 0) return undefined
   switch (field.kind) {
     case "text":
-      return String(input)
+      return stringOf(input)
     case "options": {
       const values = list(input).map((item) => optionValue(field, item))
       if (field.multiple) return [...new Set(values)]

@@ -14,6 +14,12 @@ type ShellRoute = {
   id: string
   /** Names the route's link in the sidebar, the bottom bar and the palette. */
   label: string
+  /**
+   * A shorter name for tight places: the bottom bar and its More show it, and the palette matches it. The sidebar,
+   * its drawer and the palette show `label`. Keep it inside `label` ("Orders" for "Purchase orders") so the link's
+   * name stays `label`.
+   */
+  shortLabel?: string
   href: string
   /** Any icon component, like a lucide icon. Decorative: the label names the route. */
   icon?: ComponentType<{ className?: string }>

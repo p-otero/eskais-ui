@@ -1,5 +1,6 @@
-import { RelationDenied, RelationKind, RowsMode } from "../core/constants.ts"
+import { RelationDenied, RelationKind, RowsMode, ServiceErrorKind } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
+import { toServiceError } from "../core/errors.ts"
 import { isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
 import { assumeType } from "../core/assume.ts"
@@ -147,6 +148,8 @@ export type RelationContext = CallContext & {
   warn?: (message: string) => void
   /** A refused resource is never fetched. */
   canRead?: (resource: AnyResource) => boolean
+  /** A refused record is left out, as if it were missing. */
+  canReadRow?: (resource: AnyResource, record: unknown) => boolean
   /** On a server, the service that answers there rather than its HTTP client. */
   serviceOf?: (resource: AnyResource) => AnyResource["service"]
 }
@@ -191,9 +194,16 @@ async function fetchAll(target: AnyResource, ids: readonly string[], context: Re
     context.warn?.(
       `"${target.key}" has no getMany, so ${String(missing.length)} records were read one by one; add getMany to read them in one request.`,
     )
-    records = await Promise.all(parsed.map((id): Promise<unknown> => service.get(id, call)))
+    // Spec: as with `getMany`, a related record that no longer exists is left out; any other failure fails the read.
+    const settled = await Promise.allSettled(parsed.map((id): Promise<unknown> => service.get(id, call)))
+    records = settled.flatMap((result) => {
+      if (result.status === "fulfilled") return [result.value]
+      if (toServiceError(result.reason).kind === ServiceErrorKind.notFound) return []
+      throw result.reason
+    })
   }
   for (const record of records) {
+    if (context.canReadRow?.(target, record) === false) continue
     const id = target.idKey(target.idOf(record))
     found.set(id, record)
     context.seed?.(target, record)

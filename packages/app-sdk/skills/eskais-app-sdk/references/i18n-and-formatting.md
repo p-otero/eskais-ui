@@ -1,6 +1,6 @@
 # Languages and formatting
 
-No screen carries text in a given language. Every visible string comes from a catalog, and the `DataLayer` takes it as `locale` (and throws without one). The package ships `@eskais/app-sdk/locales/en.json` and `es.json`, ICU MessageFormat catalogs of every generic text (buttons, empty states, errors, schema issues). Your catalog goes over it, key by key.
+The language is the app's: define its languages once with `defineLocales`, give them to the `LocaleProvider` or the `DataLayer`, and never pass a locale to a method or a hook. Every visible string comes from a catalog. The package ships `@eskais/app-sdk/locales/en.json` and `es.json`, ICU MessageFormat catalogs of every generic text (buttons, empty states, errors, schema issues). Your catalog goes over it, key by key.
 
 ## Your catalog
 
@@ -76,7 +76,7 @@ export const enMessages = {
 // admin/locale.ts
 import en from "@eskais/app-sdk/locales/en.json"
 import es from "@eskais/app-sdk/locales/es.json"
-import { defineLocale } from "@eskais/app-sdk"
+import { defineLocale, defineLocales } from "@eskais/app-sdk"
 
 import { enMessages } from "./messages"
 
@@ -87,7 +87,11 @@ export const spanish = defineLocale("es", {
   messages: { resources: { customers: { one: "Cliente", other: "Clientes", gender: "m" } } },
   timeZone: "Europe/Madrid",
 })
+
+export const appLocales = defineLocales({ locales: [locale, spanish], default: "en", persist: { cookie: "locale" } })
 ```
+
+- `defineLocales` is the app's language from here on: every definition (a resource's name, an action's label, a refusal), every method (`errors.text(error)`, `job.label()`) and every block speaks the current one and follows a switch. On the server it's the request's.
 
 - Every message is checked when the locale is made: an invalid ICU message throws a `SyntaxError` that says where.
 - A key no catalog has shows as the key itself, so a missing text is visible, not blank.
@@ -96,7 +100,7 @@ export const spanish = defineLocale("es", {
 
 ## Texts in definitions
 
-A `Text` is a string, `msg("key", values)`, or `(t, locale) => string`. It is worded at render in the `DataLayer`'s language. Write `msg()`, never a literal sentence:
+A `Text` is a string, `msg("key", values)`, or `(t, locale) => string`. It is worded when it shows, in the app's language. Write `msg()`, never a literal sentence:
 
 ```ts
 // admin/remind.ts
@@ -117,7 +121,7 @@ export const remindOrder = defineAction<Order>({
 })
 ```
 
-`resolveText(text, locale)` and `refusalIn(answer, locale)` word a `Text` or a refusal yourself. For your own components' words, use `useText()` from `@eskais/app-sdk/react`; don't write a hook of your own. It reads the nearest `DataLayer` or `LocaleProvider`, so it works on signed-out pages too, and the other references use it:
+`resolveText(text)` and `refusalIn(answer)` word a `Text` or a refusal yourself, in the app's language. For your own components' words, use `useText()` from `@eskais/app-sdk/react`; don't write a hook of your own. It reads the nearest `DataLayer` or `LocaleProvider`, so it works on signed-out pages too, and the other references use it:
 
 ```tsx
 // admin/order-heading.tsx
@@ -177,16 +181,16 @@ export function IntlProviders({ children }: { children: ReactNode }) {
 
 `locale` is required for next-intl. Without it, `Intl` formats in the process's language and the server and browser disagree.
 
-## Without a `DataLayer`: `LocaleProvider`
+## The app's language: `defineLocales`
 
-An app that uses App SDK only for its words, or a page with no session (signed out, a public page), doesn't need a `DataLayer`, a data client or TanStack Query. `LocaleProvider` gives `useFormat`, `useText` and `msg()` the language on its own; a `DataLayer` inside it without a `locale` takes the provider's.
-
-Resolve the language on the server, once per request: after sign-in the profile's, before it the cookie a choice left, then `Accept-Language`.
+`defineLocales` in `admin/locale.ts` above is the whole setup. Give it to the provider where the app renders, and resolve the request's language on the server with it, once per request: after sign-in the profile's, before it the cookie a choice left, then `Accept-Language`.
 
 ```ts
-// i18n/locale.ts
+// i18n/request-locale.ts
 import { isRecord } from "@eskais/app-sdk"
 import { nextLocale } from "@eskais/app-sdk/next/server"
+
+import { appLocales } from "../admin/locale"
 
 async function profileLocale(cookie: string | null) {
   if (cookie === null) return undefined
@@ -198,43 +202,29 @@ async function profileLocale(cookie: string | null) {
 }
 
 export const requestLocale = nextLocale({
-  supported: ["en", "es"],
-  fallback: "en",
-  cookie: "locale",
+  locales: appLocales,
   profile: ({ headers }) => profileLocale(headers.get("cookie")),
 })
 ```
 
-Pass the code to the client, which builds the `Locale`s (a `Locale` holds functions, so it can't cross from a server component):
+Awaiting `requestLocale()` in the layout also makes it the language of every text the request's server components word. Pass the code to the client (a `Locale` holds functions, so it can't cross from a server component):
 
 ```tsx
 // app/locale-provider.tsx
 "use client"
 
-import { defineLocale } from "@eskais/app-sdk"
-import { LocaleProvider, useFormat, useLocale, useText } from "@eskais/app-sdk/react"
+import { LocaleProvider, useFormat, useText } from "@eskais/app-sdk/react"
 import { useRouter } from "next/navigation"
 import type { ReactNode } from "react"
 
-import { Button } from "@/components/ui/button"
+import { NavLocale } from "@/components/ui/nav-locale"
 
-const locales = {
-  en: defineLocale("en", { messages: { bookings: { title: "Bookings", at: "Booked for {when}." } } }),
-  es: defineLocale("es", { messages: { bookings: { title: "Reservas", at: "Reservado para el {when}." } } }),
-}
+import { appLocales } from "../admin/locale"
 
 export function AppLocale({ locale, children }: { locale: string; children: ReactNode }) {
   const router = useRouter()
   return (
-    <LocaleProvider
-      locale={locale}
-      locales={locales}
-      timeZone="Europe/Madrid"
-      onLocaleChange={(code) => {
-        document.cookie = `locale=${code}; path=/; max-age=31536000; samesite=lax`
-        router.refresh()
-      }}
-    >
+    <LocaleProvider locale={locale} locales={appLocales} onLocaleChange={() => router.refresh()}>
       {children}
     </LocaleProvider>
   )
@@ -243,22 +233,23 @@ export function AppLocale({ locale, children }: { locale: string; children: Reac
 export function BookingTitle({ startsAt }: { startsAt: string }) {
   const t = useText()
   const fmt = useFormat()
-  const { code, setLocale } = useLocale()
   return (
     <header>
       <h1>{t("bookings.title")}</h1>
       <p>{t("bookings.at", { when: fmt.dateTime(startsAt) })}</p>
-      <Button variant="outline" onClick={() => setLocale(code === "en" ? "es" : "en")}>
-        {code === "en" ? "Español" : "English"}
-      </Button>
+      <NavLocale />
     </header>
   )
 }
 ```
 
-- The layout renders `<AppLocale locale={await requestLocale()}>` and `<html lang>` with the same code, so the server's text matches the browser's on hydration.
-- `setLocale` is refused for a code `locales` doesn't have; `onLocaleChange` saves the choice (a cookie before sign-in, the profile after).
-- `pickLocale` and `negotiateLocale` are the same rules without Next.js.
+- The layout renders `<AppLocale locale={await requestLocale()}>` and `<html lang>` with the same code, so the server's text matches the browser's on hydration. A `DataLayer` inside takes the provider's language; one with no provider above takes `locales={appLocales}` itself.
+- `NavLocale` (the `nav-locale` block) lists the languages by their own names and switches the app without a reload; `useLocales()` gives `{ current, available, set }` for a switcher of your own. `set` saves the choice in the cookie, calls `onChange` and `onLocaleChange` (save it to the profile there), and is refused with why for a code the app doesn't ship.
+- A page with no session (signed out, public) takes `LocaleProvider` alone: `useFormat`, `useText` and `msg()` need no `DataLayer`, data client or TanStack Query.
+- In a route handler or a server action, `withLocale(appLocales.fromRequest(request), () => …)` from `@eskais/app-sdk/next/server` words everything inside in the request's language, kept per call.
+- In a client component, words that render come through hooks (`useText`, `useLocalized`, `useLabels`, `useErrorText`, `useFormat`): they read the provider, which is what the server render of a client component knows.
+- To word one text in another language, pass the locale: `errors.text(error, english)`, `action.in(english).label`. That's an override for one call (an English log line), never how the app's language arrives.
+- `pickLocale`, `negotiateLocale` and `appLocales.fromRequest(headers)` are the same rules without Next.js.
 
 ## Time zone
 
@@ -321,16 +312,12 @@ A message with tags keeps the link inside each language's sentence, instead of c
 // admin/terms-note.tsx
 "use client"
 
-import { msg, resolveText } from "@eskais/app-sdk"
-import { RichText, useDataLayer } from "@eskais/app-sdk/react"
+import { RichText, useText } from "@eskais/app-sdk/react"
 
 export function TermsNote() {
-  const { i18n } = useDataLayer()
+  const t = useText()
   return (
-    <RichText
-      text={resolveText(msg("legal.readTerms"), i18n)}
-      tags={{ link: <a href="/legal/terms" className="text-link underline" /> }}
-    />
+    <RichText text={t("legal.readTerms")} tags={{ link: <a href="/legal/terms" className="text-link underline" /> }} />
   )
 }
 ```

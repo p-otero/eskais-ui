@@ -152,7 +152,9 @@ function AgentTaskBoardColumns({
         tone={tones?.[column.status]}
         count={column.tasks.length}
         collapsed={column.collapsed}
-        onCollapsedChange={(collapsed) => onCollapsedChange(column.status, collapsed)}
+        onCollapsedChange={(collapsed) => {
+          onCollapsedChange(column.status, collapsed)
+        }}
         empty={<p className="text-sm text-muted-foreground">{labels.empty.column}</p>}
         labels={labels.components.boardColumn}
       >

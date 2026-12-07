@@ -1,7 +1,7 @@
 import { messagesJson, nextIntl, plainLocale, shippedJson, strictLocale } from "../app-sdk-samples"
 import { formatExamples, localeExamples } from "./examples/i18n"
 import { Gallery } from "./gallery"
-import { localeProviderCode, requestLocaleCode } from "./i18n-samples"
+import { appLocalesCode, localeProviderCode, requestLocaleCode } from "./i18n-samples"
 import { formatCode } from "./session-samples"
 import { Code, DocTable, H2, P, Pre } from "../../docs/prose"
 
@@ -55,16 +55,17 @@ export function AppSdkI18n() {
       <Pre code={strictLocale} />
       <Gallery id="i18n-examples" title="Locale examples" examples={localeExamples} />
 
-      <H2 id="locale-provider">Words without a DataLayer</H2>
+      <H2 id="locale-provider">The app&apos;s language</H2>
       <P>
-        An app that uses App SDK only for its words, or a page with no session, needs no data client.{" "}
-        <Code>LocaleProvider</Code> gives <Code>useFormat</Code>, <Code>useText</Code> and <Code>msg()</Code> a language
-        on its own, and a <Code>DataLayer</Code> inside it takes the same one. <Code>useText</Code> reads either, so
-        it&apos;s the one hook for the app&apos;s own words on every page. <Code>nextLocale</Code> resolves it on the
-        server once per request: the profile&apos;s after sign-in, the cookie a choice left before it, then{" "}
-        <Code>Accept-Language</Code>. The server and the browser render with the same code, so the text matches on
-        hydration, and <Code>setLocale</Code> switches it without a reload.
+        The language is the app&apos;s. <Code>defineLocales</Code> names the languages it ships once, and the{" "}
+        <Code>LocaleProvider</Code> or the <Code>DataLayer</Code> takes them as <Code>locales</Code>: every definition,
+        method and block then speaks the current one, and app code never passes a locale. <Code>nextLocale</Code>{" "}
+        resolves it on the server once per request: the profile&apos;s after sign-in, the cookie a choice left before
+        it, then <Code>Accept-Language</Code>. The server and the browser render with the same code, so the text matches
+        on hydration, and <Code>NavLocale</Code> or <Code>useLocales().set</Code> switches it without a reload. A page
+        with no session takes the <Code>LocaleProvider</Code> alone; <Code>useText</Code> reads either.
       </P>
+      <Pre code={appLocalesCode} />
       <Pre code={requestLocaleCode} />
       <Pre code={localeProviderCode} />
 

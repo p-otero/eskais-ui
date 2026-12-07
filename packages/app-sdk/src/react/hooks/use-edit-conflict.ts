@@ -7,6 +7,8 @@ import { isEditConflict, type EditConflict } from "../../concurrency/concurrency
 import type { Version } from "../../core/contracts.ts"
 import { unavailableError } from "../../core/refusal.ts"
 import type { Resource } from "../../resource/resource-types.ts"
+import { sessionScope } from "../../session/scope.ts"
+import { useDataLayer } from "../data-layer.tsx"
 import { resourceDetailKey } from "../keys.ts"
 import { useResourceMutations, writeRow } from "./use-resource.ts"
 
@@ -25,14 +27,14 @@ export type EditConflictState<T> = {
    * Updates the record with the version it was read at (the cached one by default). A newer version on the server is
    * held as `conflict` and resolves `undefined`; any other failure rejects.
    */
-  save(change: Partial<T>, version?: Version): Promise<T | undefined>
+  save: (change: Partial<T>, version?: Version) => Promise<T | undefined>
   /** Holds the conflict a write made elsewhere rejected with; `false` for any other error. */
-  hold(error: unknown): boolean
+  hold: (error: unknown) => boolean
   /** Drops the edit and shows the server's record in every cached copy and in `onReload`. */
-  reload(): void
+  reload: () => void
   /** Sends the edit again over the newer version. Rejects, saying why, without a conflict. */
-  saveAnyway(): Promise<T | undefined>
-  dismiss(): void
+  saveAnyway: () => Promise<T | undefined>
+  dismiss: () => void
 }
 
 /**
@@ -45,6 +47,7 @@ export function useEditConflict<T, Id, F>(
   options: EditConflictOptions<T> = {},
 ): EditConflictState<T> {
   const client = useQueryClient()
+  const { session, labels } = useDataLayer()
   const mutations = useResourceMutations<T, Id, F>(resource)
   const [conflict, setConflict] = useState<EditConflict<T> | undefined>()
   const [pending, setPending] = useState(false)
@@ -58,7 +61,7 @@ export function useEditConflict<T, Id, F>(
 
   const write = useCallback(
     async (change: Partial<T>, version: Version | undefined) => {
-      if (id === undefined) throw unavailableError("save", "there is no record to save")
+      if (id === undefined) throw unavailableError("save", labels.editConflict.noRecord)
       setPending(true)
       const saved = await mutations.update(id, change, { version }).then(
         (row): T | undefined => row,
@@ -75,16 +78,18 @@ export function useEditConflict<T, Id, F>(
       }
       return saved
     },
-    [hold, id, mutations, onSaved],
+    [hold, id, labels, mutations, onSaved],
   )
 
   const save = useCallback(
     (change: Partial<T>, version?: Version) => {
       const cached =
-        id === undefined ? undefined : client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(id)))
+        id === undefined
+          ? undefined
+          : client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(id), sessionScope(session)))
       return write(change, version ?? (cached === undefined ? undefined : resource.versionOf(cached)))
     },
-    [client, id, resource, write],
+    [client, id, resource, session, write],
   )
 
   const reload = useCallback(() => {
@@ -95,9 +100,9 @@ export function useEditConflict<T, Id, F>(
   }, [client, conflict, onReload, resource])
 
   const saveAnyway = useCallback(() => {
-    if (!conflict) return Promise.reject(unavailableError("saveAnyway", "there is no conflict to settle"))
+    if (!conflict) return Promise.reject(unavailableError("saveAnyway", labels.editConflict.noConflict))
     return write(conflict.mine, resource.versionOf(conflict.current))
-  }, [conflict, resource, write])
+  }, [conflict, labels, resource, write])
 
   const dismiss = useCallback(() => setConflict(undefined), [])
 

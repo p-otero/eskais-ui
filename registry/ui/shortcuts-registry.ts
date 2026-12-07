@@ -79,9 +79,15 @@ function retainPrefix(prefix: string) {
     existing.count += 1
   } else {
     const offs = variantsOf(prefix).map((keys) =>
-      registerShortcut(keys, () => startPending(prefix), {
-        when: () => pending === null && !isTypingTarget(document.activeElement),
-      }),
+      registerShortcut(
+        keys,
+        () => {
+          startPending(prefix)
+        },
+        {
+          when: () => pending === null && !isTypingTarget(document.activeElement),
+        },
+      ),
     )
     const off = () => {
       for (const unregister of offs) unregister()

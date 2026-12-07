@@ -54,7 +54,7 @@ type FormFieldState = {
   value: unknown
   onChange: (value: unknown) => void
   onBlur: () => void
-  ref: ControllerRenderProps<FieldValues>["ref"]
+  ref: ControllerRenderProps["ref"]
   invalid: boolean
   /** The error's text, translated. */
   error?: string
@@ -115,7 +115,7 @@ function adapterFor(child: ReactElement, bind: FormFieldProps["bind"]) {
 
 function chain(own: unknown, bound: (...args: unknown[]) => void) {
   return (...args: unknown[]) => {
-    if (typeof own === "function") own(...args)
+    if (typeof own === "function") Reflect.apply(own, undefined, args)
     bound(...args)
   }
 }
@@ -215,9 +215,9 @@ function FormField<Values extends FieldValues = FieldValues>({
           name: child.props.name ?? name,
           required: child.props.required ?? (required || undefined),
           [adapter.value]: adapter.toControl ? adapter.toControl(field.value) : field.value,
-          [adapter.change]: chain(child.props[adapter.change], (value) =>
-            field.onChange(adapter.fromControl ? adapter.fromControl(value) : value),
-          ),
+          [adapter.change]: chain(child.props[adapter.change], (value) => {
+            field.onChange(adapter.fromControl ? adapter.fromControl(value) : value)
+          }),
           ...(adapter.blur ? { onBlur: chain(child.props.onBlur, field.onBlur) } : {}),
         })
   }

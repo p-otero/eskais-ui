@@ -14,7 +14,15 @@ import type {
   ResourceAction,
   ResourceScreen,
 } from "../core/constants.ts"
-import type { Page, PageSourceLike, Query, ResourceService, SortSpec, Version } from "../core/contracts.ts"
+import type {
+  CheckContext,
+  Page,
+  PageSourceLike,
+  Query,
+  ResourceService,
+  SortSpec,
+  Version,
+} from "../core/contracts.ts"
 import type { Allowed, Refusal } from "../core/refusal.ts"
 import type { Introspect, SchemaProperty, StandardSchema } from "./schema.ts"
 import type { Locale, Text, TextRefusal } from "../i18n/locale.ts"
@@ -26,6 +34,7 @@ import type { Upload } from "../upload/upload.ts"
 import type { LinesLayout, LinesTotal } from "../forms/lines.ts"
 import type { ResourceFormTexts } from "./resource-form-texts.ts"
 import type { AnyValues } from "../values/values.ts"
+import type { FieldCheck } from "../forms/field-checks.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -116,6 +125,13 @@ export type FieldDef<T> = {
   total?: LinesTotal
   /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
   layout?: LinesLayout
+  /**
+   * Only in the form, never sent: a repeated password. It's checked and shown, and dropped before the save; a schema
+   * that lacks it doesn't refuse it.
+   */
+  transient?: boolean
+  /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
+  validate?: FieldCheck
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -374,6 +390,8 @@ export type ResolvedField<T> = {
   upload?: Upload<unknown>
   total?: LinesTotal
   layout?: LinesLayout
+  transient?: boolean
+  validate?: FieldCheck
 }
 
 export type ResolvedFilter = {
@@ -390,12 +408,24 @@ export type ResolvedFilter = {
 /** `parent` is the parent record's id, as written in the path, for a resource with a `scope`. */
 export type ResourceMatch = { screen: ResourceScreen; id?: string; tab?: string; parent?: string }
 
+/** The relations a source embeds, and what reading them takes besides the signal and the session. */
+export type SourceReading = {
+  paths: readonly string[]
+  context?: Omit<RelationContext, "signal" | "session"> | undefined
+}
+
+export type SourceOptions = {
+  session?: Session | undefined
+  paths?: readonly string[] | undefined
+  context?: SourceReading["context"]
+}
+
 export type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = string> = {
   readonly key: Key
   readonly options: ResourceOptions<T, Id, F, Key>
   /** `undefined` for the definition itself. */
   readonly locale: Locale | undefined
-  /** Cached per locale. */
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
   in(locale: Locale | undefined): Resource<T, Id, F, Key>
   readonly gender: string | undefined
   readonly service: ResourceService<T, Id, F>
@@ -426,13 +456,13 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   versionOf(row: T): Version | undefined
   readonly versioned: boolean
   idKey(id: Id): string
+  /** Takes the id as text, already decoded (`match`, a route param, `idKey`): `50%off` stays `50%off`. */
   parseId(raw: string): Id
   readonly source: PageSourceLike<T, F & { q?: string | undefined }>
-  /** With `reading.paths`, each page asks the server to embed their relations and reads the rest in batches. */
-  sourceFor(
-    session: Session | undefined,
-    reading?: { paths: readonly string[]; context?: Omit<RelationContext, "signal" | "session"> },
-  ): PageSourceLike<T, F & { q?: string | undefined }>
+  /** @deprecated Pass `{ session, paths, context }`. */
+  sourceFor(session: Session | undefined, reading?: SourceReading): PageSourceLike<T, F & { q?: string | undefined }>
+  /** With `paths`, each page asks the server to embed their relations and reads the rest in batches. */
+  sourceFor(options?: SourceOptions): PageSourceLike<T, F & { q?: string | undefined }>
   /** Relations the server didn't embed are read in batches. */
   listWith(query: Query<F>, context: RelationContext, paths?: readonly string[]): Promise<Page<T>>
   columns(): ResolvedColumn<T>[]
@@ -444,7 +474,9 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   /** A record keeps its keys for the service to check; anything else is no filter. `q` stays, as the search text. */
   filterOf(value: unknown): F & { q?: string | undefined }
   inputOf(value: unknown): Partial<T>
-  check(action: ResourceAction, row?: T, session?: Session, notAllowed?: string): Allowed
+  /** @deprecated Pass `{ session, notAllowed }`. */
+  check(action: ResourceAction, row: T | undefined, session: Session | undefined, notAllowed?: string): Allowed
+  check(action: ResourceAction, row?: T, context?: CheckContext): Allowed
   readonly routes: { base: string; create: string; edit: string }
   readonly screens: ResourceScreens<Id>
   readonly detail: ResolvedDetail<T>

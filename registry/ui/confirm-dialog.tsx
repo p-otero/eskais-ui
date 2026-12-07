@@ -76,26 +76,32 @@ function defaultRenderError(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-function ConfirmDialog({
-  title,
-  description,
-  children,
-  calloutTone,
-  controls,
-  confirmLabel,
-  labels,
-  cancelLabel,
-  onConfirm,
-  tone = "default",
-  agentConfirm,
-  trigger,
-  triggerVariant,
-  triggerDisabled = false,
-  triggerPending,
-  renderError = defaultRenderError,
-  className,
-  ...root
-}: ConfirmDialogProps) {
+// Workaround: `typescript/no-deprecated` flags reading a deprecated prop the component still honours; this type
+// reads it without the tag.
+type ConfirmDialogInput = Omit<ConfirmDialogProps, "cancelLabel"> & { cancelLabel?: ReactNode }
+
+function ConfirmDialog(dialogProps: ConfirmDialogProps) {
+  const input: ConfirmDialogInput = dialogProps
+  const {
+    title,
+    description,
+    children,
+    calloutTone,
+    controls,
+    confirmLabel,
+    labels,
+    cancelLabel,
+    onConfirm,
+    tone = "default",
+    agentConfirm,
+    trigger,
+    triggerVariant,
+    triggerDisabled = false,
+    triggerPending,
+    renderError = defaultRenderError,
+    className,
+    ...root
+  } = input
   const destructive = tone === "destructive"
   const variant = triggerVariant ?? (destructive ? "destructive" : "outline")
   const blocked = trigger !== undefined && (triggerDisabled || triggerPending === true)
@@ -168,7 +174,7 @@ function ConfirmDialog({
               action={onConfirm}
               data-tone={tone}
               data-agent-confirm={agentConfirm}
-              render={(props, state) => (
+              render={(props: { className?: string }, state) => (
                 <div className="flex shrink-0 flex-col gap-items">
                   <p role="alert" className="text-sm text-destructive empty:hidden">
                     {state.error === undefined || state.error === null ? null : renderError(state.error)}

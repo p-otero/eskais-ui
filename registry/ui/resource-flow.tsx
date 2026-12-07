@@ -60,7 +60,7 @@ type ContentProps<V> = {
 }
 
 function ResourceFlowContent<V>({ flow, move, onMove, run, snapshot, label, steps, headingLevel }: ContentProps<V>) {
-  const { labels, locale } = useDataLayer()
+  const { labels, localeCode: locale } = useDataLayer()
   const form = useFormInstance()
   const heading = useRef<HTMLHeadingElement>(null)
   const [restarted, setRestarted] = useState(0)

@@ -44,7 +44,9 @@ function FilterBar({
         <FilterBarButton
           variant="ghost"
           render={(part) => <button {...part} data-slot="filter-bar-reset" />}
-          onClick={(event) => onReset(event.nativeEvent)}
+          onClick={(event) => {
+            onReset(event.nativeEvent)
+          }}
         >
           {resetLabel}
         </FilterBarButton>

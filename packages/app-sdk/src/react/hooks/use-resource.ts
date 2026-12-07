@@ -25,13 +25,7 @@ import { warnInDevelopment } from "../../navigation/shortcuts.ts"
 import { sessionScope, type SessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import {
-  resourceCountKey,
-  resourceDetailKey,
-  resourceDetailWithKey,
-  resourcePageKey,
-  resourceSourceKey,
-} from "../keys.ts"
+import { resourceDetailKey, resourceDetailWithKey, resourcePageKey, resourceRecordKey } from "../keys.ts"
 import { heldRead, markOwnChange } from "../new-rows.ts"
 import { changeCachedRows, restoreCache } from "../optimistic.ts"
 import { politeInterval, politeRead } from "../polling.ts"
@@ -195,11 +189,13 @@ export function useResource<T, Id, F>(
   const client = useQueryClient()
   const { onFocus, onReconnect } = resource.refresh
   const key = id === undefined ? "" : resource.idKey(id)
+  const scope = sessionScope(session)
   const include = includeOf(resource.relations, options.paths ?? [])
-  const readPlain = (signal: AbortSignal) =>
+  // Spec: the plain record's read is shared by every caller of this id, so it runs on its own query's signal.
+  const readPlain = () =>
     client.fetchQuery<T>({
-      queryKey: resourceDetailKey(resource, key),
-      queryFn: () => {
+      queryKey: resourceDetailKey(resource, key, scope),
+      queryFn: ({ signal }) => {
         if (id === undefined) return Promise.reject(new TypeError("No id."))
         return read(layer, signal, (context) => resource.service.get(id, context))
       },
@@ -207,18 +203,18 @@ export function useResource<T, Id, F>(
       staleTime: resource.staleTime,
     })
   const result = useQuery<T>({
-    queryKey: resourceDetailWithKey(resource, key, include),
+    queryKey: resourceDetailWithKey(resource, key, include, scope),
     queryFn: async ({ signal }) => {
       if (id === undefined) return Promise.reject(new TypeError("No id."))
       if (include.length === 0) return read(layer, signal, (context) => resource.service.get(id, context))
-      const [row] = await resolveRelations(resource, [await readPlain(signal)], options.paths ?? [], {
+      const [row] = await resolveRelations(resource, [await readPlain()], options.paths ?? [], {
         signal,
         session,
-        known: (target, related) => client.getQueryData(resourceDetailKey(target, related)),
+        known: (target, related) => client.getQueryData(resourceDetailKey(target, related, scope)),
         seed: (target, record) =>
-          client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record))), record),
+          client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record),
         warn: warnInDevelopment,
-        canRead: (target) => target.check(ResourceAction.get, undefined, session) === true,
+        canRead: (target) => target.check(ResourceAction.get, undefined, { session }) === true,
       })
       if (row === undefined) throw new TypeError("No record.")
       return row
@@ -254,19 +250,21 @@ export function invalidateResource(client: QueryClient, resource: { key?: string
 
 /**
  * By default it's this browser's change, so the next reloads show every row; `{ own: false }` leaves held lists
- * holding.
+ * holding. The cached copies are updated; with the session's `scope`, the record is cached in it too.
  */
 export function writeRow<T, Id, F>(
   client: QueryClient,
   resource: Resource<T, Id, F>,
   row: T,
-  { own = true }: { own?: boolean } = {},
+  { own = true, scope }: { own?: boolean; scope?: SessionScope | undefined } = {},
 ) {
   const id = resource.idKey(resource.idOf(row))
   if (own) markOwnChange(client, resource.key)
   const merged = (old: unknown) => (isRecord(old) && isRecord(row) ? { ...old, ...row } : row)
-  client.setQueryData(resourceDetailKey(resource, id), row)
-  client.setQueriesData<unknown>({ queryKey: [...resourceDetailKey(resource, id), "with"] }, merged)
+  if (scope !== undefined) client.setQueryData(resourceDetailKey(resource, id, scope), row)
+  const plain = resourceDetailKey(resource, id).length
+  for (const [queryKey, old] of client.getQueriesData<unknown>({ queryKey: resourceRecordKey(resource, id) }))
+    if (old !== undefined) client.setQueryData(queryKey, queryKey.length === plain ? row : merged(old))
   client.setQueriesData<unknown>({ queryKey: resource.queryKey }, (data: unknown) => {
     if (!isRecord(data) || !Array.isArray(data.items)) return data
     const items: readonly unknown[] = data.items
@@ -330,6 +328,7 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
   const { session, errors } = useDataLayer()
   const client = useQueryClient()
   return useMemo(() => {
+    const scope = sessionScope(session)
     const conflictOf = async (raw: unknown, versioned: boolean, id: Id, base: T | undefined, mine: Partial<T>) => {
       const error = errors.classify(raw)
       if (!isEditConflictError(error, versioned)) return raw
@@ -360,15 +359,15 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
       async update(id, given, options = {}) {
         const patch = resource.inputOf(given)
         const key = resource.idKey(id)
-        const base = options.base ?? client.getQueryData<T>(resourceDetailKey(resource, key))
+        const base = options.base ?? client.getQueryData<T>(resourceDetailKey(resource, key, scope))
         const { optimistic = false } = options
         const show = optimistic === true ? (row: T): T => Object.assign({}, row, patch) : optimistic
-        const snapshot = show === false ? [] : await changeCachedRows(client, resource, [key], show)
+        const snapshot = show === false ? undefined : await changeCachedRows(client, resource, [key], show)
         try {
           const row = await write(ResourceAction.update, options, (context) =>
             resource.service.update(id, patch, { ...context, version: options.version }),
           )
-          writeRow(client, resource, row)
+          writeRow(client, resource, row, { scope })
           void invalidateResource(client, resource)
           return row
         } catch (error) {
@@ -384,10 +383,12 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
         } catch (error) {
           const [only] = target.kind === TargetKind.ids ? target.ids : []
           if (only === undefined) throw error
-          const base = client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(only)))
+          const base = client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(only), scope))
           throw await conflictOf(error, options.version !== undefined, only, base, {})
+        } finally {
+          // Spec: a delete of several ids that fails may still have removed some of them.
+          void invalidateResource(client, resource)
         }
-        void invalidateResource(client, resource)
       },
       async restore(target, options = {}) {
         const restore = resource.service.restore
@@ -398,62 +399,4 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
       },
     }
   }, [client, resource, session, errors])
-}
-
-export type ResourceCountOptions<F = Record<string, unknown>> = {
-  /** Polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last count. */
-  refetchInterval?: number | undefined
-  /** Polls while the page is hidden too. Default false. */
-  refetchIntervalInBackground?: boolean | undefined
-  enabled?: boolean | undefined
-  /**
-   * A count of its own, kept apart from the table's total: a "new since" endpoint the list's filter never carries.
-   * `key` names it in the cache.
-   */
-  read?: { key: string; count: (filter: F, context: CallContext) => Promise<number> } | undefined
-}
-
-/**
- * How many records match `filter`: the service's `count`, else one row of `list` and its `total`. With the service's
- * `count` it shares the request of a `ResourceTable` showing the same filter, whose total it is. Polled with
- * `refetchInterval`, it backs a "3 new tickets" notice: a rate-limited poll keeps the last count and waits as long as
- * the server says before it asks again; a `read` of its own keeps that count apart from the table's total.
- */
-export function useResourceCount<T, Id, F>(
-  resource: Resource<T, Id, F>,
-  filter: Partial<F>,
-  options: ResourceCountOptions<F> = {},
-): { count: number | undefined; error: ServiceError | undefined; isFetching: boolean; refetch(): void } {
-  const layer = useDataLayer()
-  const own = options.read
-  const queryKey = own
-    ? [...resourceCountKey(resource, resource.filterOf(filter)), own.key]
-    : resource.service.count
-      ? [...resourceSourceKey(resource, parentFilter(resource)), "total", filter]
-      : resourceCountKey(resource, resource.filterOf(filter))
-  const result = useQuery<number>({
-    queryKey,
-    queryFn: (context) =>
-      politeRead(context, () =>
-        read(layer, context.signal, async (call) => {
-          const full = resource.filterOf(filter)
-          if (own) return own.count(full, call)
-          if (resource.service.count) return resource.service.count(full, call)
-          const page = await resource.service.list({ filter: full, sort: [], size: 1, position: { page: 1 } }, call)
-          return page.total ?? page.items.length
-        }),
-      ),
-    retry: false,
-    staleTime: resource.staleTime,
-    enabled: options.enabled !== false,
-    refetchIntervalInBackground: options.refetchIntervalInBackground === true,
-    ...(options.refetchInterval === undefined ? {} : { refetchInterval: politeInterval(options.refetchInterval) }),
-  })
-  const { refetch } = result
-  return {
-    count: result.data,
-    error: toError(result.error),
-    isFetching: result.isFetching,
-    refetch: () => void refetch(),
-  }
 }

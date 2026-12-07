@@ -173,7 +173,9 @@ const LiveSkyHeading = memo(function LiveSkyHeading({
           variant="outline"
           size="sm"
           pressed={calibrationOpen}
-          onPressedChange={(open) => onCalibrating({ src: calibratable, open })}
+          onPressedChange={(open) => {
+            onCalibrating({ src: calibratable, open })
+          }}
         >
           {labels.calibrate}
         </Toggle>
@@ -240,7 +242,9 @@ function LiveSky({
 
   const geolocation = useLiveSkyGeolocation({
     autoLocate: location === "geolocate" && !picked && !simulate,
-    onLocated: (found) => choose({ ...found, name: labels.here }),
+    onLocated: (found) => {
+      choose({ ...found, name: labels.here })
+    },
   })
 
   function choose(next: SkyLocation) {

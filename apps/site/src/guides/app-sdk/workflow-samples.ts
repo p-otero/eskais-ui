@@ -77,7 +77,7 @@ export const boardCode = `import { Board, BoardColumn } from "@/components/ui/bo
 <Board
   aria-label={t("ordersByStatus")}
   value={lists}
-  accepts={(key, to) => orderWorkflow.canMove(rowOf(key), to, session) === true}
+  accepts={(key, to) => orderWorkflow.checkMove(rowOf(key), to, { session }) === true}
   onValueChange={(_lists, move) => void runAction(client, orderWorkflow.move, rowTarget(move.key), { to: move.to }, layer)}
 >
   {orderStatus.list.map((state) => (

@@ -20,6 +20,7 @@ import { deviceApprovalItems, deviceApprovalMarkers } from "@/components/ui/devi
 import { deviceApproval, deviceApprovalApprove } from "@/components/ui/device-approval-primitive"
 import { deviceCodePrompt } from "@/components/ui/device-code-prompt-primitive"
 import { dialogWindow } from "@/components/ui/dialog-window-primitive"
+import { documentViewer } from "@/components/ui/document-viewer-primitive"
 import { formRoot } from "@/components/ui/form-primitive"
 import { gitTree, type GitTreeLookup } from "@/components/ui/git-tree-primitive"
 import { inlineEdit } from "@/components/ui/inline-edit-primitive"
@@ -350,6 +351,34 @@ test("lightbox: stepping past the last image or a refused step fails the step", 
   await failsWith("Screens", "next", "next isn't available on the last item.")
   await failsWith("Screens", "previous", "previous was refused by the app.")
   expect(view.state.index).toBe(2)
+})
+
+test("document-viewer: a step the document doesn't offer or the app refuses fails with why", async () => {
+  const onZoomChange = vi.fn(refuseAgent)
+  const sheet = mounted(
+    mount(
+      documentViewer,
+      { status: "ready", kind: "csv", downloadable: false, onZoomChange },
+      `<root aria-label="Sales"></root>`,
+    ),
+  )
+  await failsWith("Sales", "nextPage", "nextPage isn't available for a CSV file, which has no pages.")
+  await failsWith("Sales", "selectSheet", "selectSheet isn't available: a CSV file has one sheet.", [1])
+  await failsWith("Sales", "download", "download isn't offered here.")
+  await failsWith("Sales", "nextMatch", "nextMatch isn't available with nothing searched.")
+  await failsWith("Sales", "setZoom", "setZoom was refused by the app.", ["150%"])
+  expect(sheet.state.zoom).toBe("fit-width")
+  sheet.unmount()
+
+  const loading = mounted(mount(documentViewer, { kind: "pdf" }, `<root aria-label="Report"></root>`))
+  await failsWith("Report", "goToPage", "goToPage isn't available while the document loads.", [2])
+  loading.unmount()
+
+  const pdf = mounted(mount(documentViewer, { status: "ready", kind: "pdf" }, `<root aria-label="Report"></root>`))
+  pdf.api.report({ pageCount: 3 })
+  await failsWith("Report", "previousPage", "previousPage isn't available on the first page.")
+  await failsWith("Report", "selectSheet", "selectSheet isn't available for a PDF, which has no sheets.", [0])
+  expect(pdf.state.page).toBe(1)
 })
 
 test("link: a refused follow fails the step", async () => {

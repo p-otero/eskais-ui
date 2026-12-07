@@ -114,9 +114,9 @@ const inlineEdit = definePrimitive({
       attrs: (state) => ({ type: "button", "aria-disabled": state.disabled ? "true" : undefined }),
       on: {
         keydown: (event, { api }) => {
-          if (api.edit.keydown(event as KeyboardEvent, EDITED)) event.preventDefault()
+          if (api.edit.keydown(event, EDITED)) event.preventDefault()
         },
-        dblclick: (event, { api }) => api.edit.dblclick(event as MouseEvent, EDITED),
+        dblclick: (event, { api }) => api.edit.dblclick(event, EDITED),
       },
       bind: (el, part) => {
         if (part.api.takeReturnFocus()) el.focus()
@@ -133,7 +133,9 @@ const inlineEdit = definePrimitive({
       present: (state) => state.editing !== null,
       attrs: (state) => ({ disabled: state.disabled ? "" : undefined }),
       on: {
-        keydown: (event, { api }) => api.inputKeydown(event as KeyboardEvent),
+        keydown: (event, { api }) => {
+          api.inputKeydown(event)
+        },
         focusout: (event, { api, store }) => {
           if (store.get().blur === "cancel") api.cancel()
           else api.edit.end("focus-out", event)

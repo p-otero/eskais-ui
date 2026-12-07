@@ -1,4 +1,5 @@
 import { isFunction, isRecord } from "../core/guards.ts"
+import { extendFollowing } from "../i18n/app-locale.ts"
 import type { AnyResource, ResolvedScope, Resource, ResourceScope } from "./resource-types.ts"
 
 const scopedByKey = new Map<string, AnyResource>()
@@ -39,8 +40,7 @@ export function boundResource<T, Id, F, Key extends string>(
   const notParent = (key: string) => key !== scope.key
   const detail = (id: Id) => `${prefix}/${encodeURIComponent(from.idKey(id))}`
   const parentKey = parent.idKey(parentId)
-  return {
-    ...from,
+  return extendFollowing(from, {
     parent: { resource: parent, key: scope.key, id: parentId },
     filterOf: (value) => from.filterOf({ ...(isRecord(value) ? value : {}), ...own }),
     columns: () => from.columns().filter((column) => notParent(column.key) && column.relation?.key !== scope.key),
@@ -60,5 +60,5 @@ export function boundResource<T, Id, F, Key extends string>(
     },
     in: (locale) => from.in(locale).at(parentId),
     at: (other) => from.at(other),
-  }
+  })
 }

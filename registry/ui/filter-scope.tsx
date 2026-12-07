@@ -55,7 +55,9 @@ function FilterScope<S extends FilterSchema>({
       // Workaround: TypeScript can't relate `parseFilterInput`'s value to the field through the key.
       else controller.setFilterValue(key, assumeType<FilterValues<S>[typeof key]>(value))
     },
-    clear: () => controller.resetFilters(),
+    clear: () => {
+      controller.resetFilters()
+    },
   })
   return usePart(
     handle,

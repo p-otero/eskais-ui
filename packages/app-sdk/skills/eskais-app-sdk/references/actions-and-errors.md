@@ -106,6 +106,9 @@ export const cancelOrders = defineBulkAction<Order>({
 - `input` is a Standard Schema. The blocks draw a form for it, and agents pass it as `input`.
 - `confirm: { tone: Tone.destructive }` makes it a red button that carries `data-agent-confirm`. A `msg(…)` in its `title`, `description` or `confirmLabel` gets `{ count }`, the number of rows it runs on: "Close {count, plural, one {# ticket} other {# tickets}}?" (`action.confirmFor(target)` words it from your own code).
 - `can(row, session)` runs after the session's permission (`requires: Op.approve` names an operation, otherwise the action's id is asked) and after `capabilities`. The first refusal's reason turns the control off and fails an agent's step.
+- **A label that depends on the row.** `label`, and a `confirm`'s `title`, `description` and `confirmLabel`, may be a function of the row: `label: (row) => (row?.active ? msg("members.deactivate") : msg("members.activate"))`. Menus, inline buttons and the record page word it per row (`action.labelFor(row)`); a bulk or global target passes `undefined`, so read it with `?.`.
+- **An action that doesn't apply to a row** takes `visible: (row, session) => boolean`: where it's false it isn't shown at all, and an agent's call on that row is refused with the catalog's `actionNotOffered`. Keep `can` for an action that applies but can't run now: it stays shown, off, with its reason. `action.visibleFor(target, { session })` asks it from your code.
+- `fields` declares what its input form shows that the schema can't (options, a masked input, a transient repeat): see `references/forms-flows-drafts.md`.
 - `optimistic` changes every cached copy at once and puts it back on failure. `undo` adds Undo to the success toast.
 - `defineBulkAction` runs `each` row by row. The table then shows "3 done, 2 failed" with the reasons and "Retry failed", and keeps the failed rows selected.
 - **A backend with one bulk endpoint** (`POST /api/tickets/bulk-close` with the ids, answering `{ closed }`) is a `defineAction` with `scope: [ActionScope.bulk]`: `run` reads the ids from the `rows` target and posts them once, and `success: (result) => msg("tickets.closed", { count: result.closed })` words the toast. Don't draw a dialog of your own for the count: the confirmation's `msg(…)` gets it.
@@ -210,7 +213,7 @@ export function OrderStatusPanel({ order }: { order: Order }) {
 
 - The actions are `orders.approve`, `orders.ship` and `orders.cancel`, labelled `resources.orders.actions.<name>` (else "Move to <state>"). Each is allowed only from its `from` states and never out of a `final` one, then the session's `requires` (the action's id without it), `when(row, session)` and `capabilities` decide, and every refusal has a reason: "Mark as shipped needs Paid, and this is Pending."
 - Without `run`, a transition writes `{ [field]: to }` with the row's version, idempotently and optimistically. `input` opens a dialog first (fields labelled `resources.<key>.fields.<name>`), and a destructive `confirm` makes the button, the dialog and the agent carry `data-agent-confirm`.
-- `orderWorkflow.move` (`orders.setStatus`) takes `{ to, ...input }` and runs whichever allowed transition reaches `to`. Agents and boards use it; `canMove(row, to, session)` answers a board's `accepts`.
+- `orderWorkflow.move` (`orders.setStatus`) takes `{ to, ...input }` and runs whichever allowed transition reaches `to`. Agents and boards use it; `checkMove(row, to, { session })` answers a board's `accepts`.
 - Without `transitions` the workflow is free: any state goes to any other, as in a task board.
 - `useWorkflow(workflow, row)` gives `{ state, label, tone, transitions, run }` for a screen of your own; `ResourceStatus` is the block (`transitions={StatusTransitions.menu}`, or `buttons` and `none`).
 - To list the transitions on the resource itself (`actions: () => orderWorkflow.all()`), declare the workflow in the resource's module, after it: the two refer to each other.
@@ -295,8 +298,8 @@ A backend's own error codes go in the catalog, never in a hand-written map:
 }
 ```
 
-- `errors.text(error, locale)` takes the code's message (`codes` in `defineErrors`, then `errors.codes.<code>`) before the reason's.
-- `errors.fieldTexts(error, locale, label)` gives each field error's message by its form path, `{field}` being the label; `ResourceForm` does this for you.
+- `errors.text(error)` (in the app's language) takes the code's message (`codes` in `defineErrors`, then `errors.codes.<code>`) before the reason's.
+- `errors.fieldTexts(error, undefined, label)` gives each field error's message by its form path, `{field}` being the label; `ResourceForm` does this for you.
 - A service's `errorFormat` (`ErrorFormat.rest`, `ErrorFormat.spring`) reads the backend's bodies so the codes and fields arrive; see "A real backend" in data-and-services.md.
 
 ### Field errors with values
@@ -411,5 +414,7 @@ An action an agent calls that can't run throws an `AppActionRefusedError` with t
 
 - runs an action through the group named by its id: `run({ target: { id } | { ids } | "selection", input })`;
 - asks a person first when the action carries `data-agent-confirm`.
+
+The row menu, the status menu and the ⌘K palette run actions too. In the menus a refused one is off with its reason, which an agent's press on it fails with, and an agent's press on one that runs waits for the run and fails with why it didn't; in the palette an agent's `run` of a refused one fails with the reason. In the core, `nav.navigate`, `view.setFilter`, `setPage` and `setScope` return the refusal (an `Allowed`) and change nothing.
 
 Keep reasons in the catalog and they reach people and agents alike.

@@ -3,6 +3,7 @@
 import { ColumnKind, FieldKind, valueAt, type AnyResource, type DataLabels, type ResolvedColumn } from "@eskais/app-sdk"
 import { isValidElement, type ReactNode } from "react"
 
+import { stringOf } from "@/lib/narrow"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Link } from "@/components/ui/link"
@@ -170,7 +171,13 @@ function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions):
   const to = column.link === true ? options.record?.(row) : undefined
   if (!to) return content
   return (
-    <Link href={to.href} data-slot="resource-record-link" onNavigate={() => to.follow()}>
+    <Link
+      href={to.href}
+      data-slot="resource-record-link"
+      onNavigate={() => {
+        to.follow()
+      }}
+    >
       {content}
     </Link>
   )
@@ -195,9 +202,9 @@ function cellContent<T>(column: ResolvedColumn<T>, row: T, options: CellOptions)
   const label = column.options?.find((option) => option.value === value)?.label ?? textOf(value, options.locale)
   switch (column.kind) {
     case ColumnKind.status:
-      return <StatusPill tone={toneOf(column.tones?.[String(value)])}>{label}</StatusPill>
+      return <StatusPill tone={toneOf(column.tones?.[stringOf(value)])}>{label}</StatusPill>
     case ColumnKind.badge:
-      return <Badge tone={column.tones ? toneOf(column.tones[String(value)]) : undefined}>{label}</Badge>
+      return <Badge tone={column.tones ? toneOf(column.tones[stringOf(value)]) : undefined}>{label}</Badge>
     case ColumnKind.boolean:
       return value === true ? options.labels.yes : options.labels.no
     case ColumnKind.currency:

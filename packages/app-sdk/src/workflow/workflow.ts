@@ -3,21 +3,22 @@ import {
   type Action,
   type ActionConfirmDef,
   type ActionMessage,
+  type ActionText,
   type AnyAction,
 } from "../action/action.ts"
 import type { Capability } from "../capability/capability.ts"
 import { assumeType } from "../core/assume.ts"
 import { ActionScope, ActionTargetKind, Idempotency, ServiceErrorKind } from "../core/constants.ts"
-import type { CallContext } from "../core/contracts.ts"
-import { dataLabelsEn } from "../core/data-labels.ts"
+import { checkContext, type CallContext, type CheckContext } from "../core/contracts.ts"
+import { extendFollowing, localeOr } from "../i18n/app-locale.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
-import { isRecord, isString } from "../core/guards.ts"
+import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { firstRefusal, isRefusal, refuse, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { WorkflowLabels } from "../core/workflow-labels.ts"
 import { format, ListJoin } from "../i18n/fmt.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import { IssueCode } from "../i18n/messages.ts"
-import { lookup, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
+import { lookup, resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
 import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { AnyResource, Resource, ToneName } from "../resource/resource-types.ts"
 import { isValidationFailure, issuePath, validate, type StandardSchema } from "../resource/schema.ts"
@@ -92,9 +93,9 @@ export type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
   readonly field: string
   readonly states: Values<V>
   readonly final: readonly V[]
-  /** `undefined` for the definition itself. */
+  /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
-  /** Cached per locale. */
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
   in(locale: Locale | undefined): Workflow<T, V, Inputs>
   /** One `defineAction` per transition, `<resource>.<transition>`. */
   readonly actions: { readonly [Name in keyof Inputs]: Action<T, Inputs[Name], unknown> }
@@ -106,16 +107,19 @@ export type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
   is(row: T, state: V): boolean
   label(row: T): string
   tone(row: T): ToneName | undefined
+  /** @deprecated Pass `{ session, notAllowed }`. */
+  steps(row: T, session: Session | undefined, notAllowed?: string): readonly WorkflowStep<T>[]
   /** The transitions that leave the row's state, each allowed or with why not. */
-  steps(row: T, session?: Session, notAllowed?: string): readonly WorkflowStep<T>[]
+  steps(row: T, context?: CheckContext): readonly WorkflowStep<T>[]
   /** Whether a transition takes the row to `to`: a board's `accepts`. */
+  checkMove(row: T, to: string, context?: CheckContext): Allowed
+  /** @deprecated Use `checkMove(row, to, { session, notAllowed })`. */
   canMove(row: T, to: string, session?: Session, notAllowed?: string): Allowed
 }
 
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
-const wordsOf = (locale: Locale | undefined): WorkflowLabels =>
-  locale ? dataLabelsOf(locale).workflow : dataLabelsEn.workflow
+const wordsOf = (locale: Locale | undefined): WorkflowLabels => dataLabelsOf(localeOr(locale)).workflow
 
 function freeTransitions<T, V extends string>(list: readonly V[]): Transitions<T, V, TransitionInputs> {
   return Object.fromEntries(list.map((to) => [to, { from: list.filter((state) => state !== to), to }]))
@@ -168,7 +172,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
         const words = wordsOf(locale)
         const current = stateLabel(state, locale)
         if (final.some((ending) => ending === state)) return words.final(current)
-        const from = format(locale?.code ?? "en").list(
+        const from = format(localeOr(locale).code).list(
           def.from.map((entry) => stateLabel(entry, locale)),
           ListJoin.or,
         )
@@ -184,10 +188,15 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
     if (known) return known
     const def: TransitionDef<T, V, unknown> = declared[name]!
     const run = runOf(def)
-    const label: Text =
-      def.label ??
-      ((_t, locale) =>
-        lookup(locale, `resources.${resource.key}.actions.${name}`) ?? wordsOf(locale).to(stateLabel(def.to, locale)))
+    const own = def.label
+    const label: ActionText<T> =
+      own === undefined
+        ? (_row, locale) =>
+            lookup(locale, `resources.${resource.key}.actions.${name}`) ??
+            wordsOf(locale).to(stateLabel(def.to, locale))
+        : isFunction(own)
+          ? (_row, locale) => resolveText(own, locale)
+          : own
     const action = defineAction<T, unknown, unknown>({
       id: `${resource.key}.${name}`,
       label,
@@ -240,11 +249,11 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
     return undefined
   }
 
-  function canMove(row: T, to: string, session?: Session, notAllowed = "", locale?: Locale): Allowed {
+  function checkMove(row: T, to: string, context: CheckContext, locale: Locale | undefined): Allowed {
     const refused = moveRefusal(row, to, locale)
     if (refused) return refused
     const answers = reaching(row, to).map((name) =>
-      transitionAction(name).in(locale).check({ kind: ActionTargetKind.row, row }, session, notAllowed),
+      transitionAction(name).in(locale).check({ kind: ActionTargetKind.row, row }, context),
     )
     return answers.find((answer) => answer === true) ?? firstRefusal(...answers)
   }
@@ -284,10 +293,12 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
           target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
         const results = await Promise.all(
           rows.map(async (row) => {
-            const allowed = canMove(row, input.to, context.session, "", locale)
+            const allowed = checkMove(row, input.to, { session: context.session }, locale)
             if (isRefusal(allowed)) throw unavailableError(moveId, allowed.reason)
             const name = reaching(row, input.to).find(
-              (entry) => transitionAction(entry).check({ kind: ActionTargetKind.row, row }, context.session) === true,
+              (entry) =>
+                transitionAction(entry).check({ kind: ActionTargetKind.row, row }, { session: context.session }) ===
+                true,
             )!
             const def: TransitionDef<T, V, unknown> = declared[name]!
             return runOf(def)(row, await parsed(def.input, inputRest(input)), context)
@@ -297,7 +308,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
       },
       optimistic: (row, input) => (states.is(input.to) ? { ...row, [field]: input.to } : row),
     })
-    const localizedMove: Action<T, MoveInput, unknown> = { ...action.in(locale), in: moveFor }
+    const localizedMove = extendFollowing(action.in(locale), { in: moveFor })
     if (locale) moves.set(locale, localizedMove)
     else unworded = localizedMove
     return localizedMove
@@ -307,7 +318,8 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
 
   function make(locale: Locale | undefined): Workflow<T, V, Inputs> {
     const local = states.in(locale)
-    const steps = (row: T, session?: Session, notAllowed = ""): WorkflowStep<T>[] => {
+    const steps = (row: T, given?: CheckContext | Session, legacyNotAllowed?: string): WorkflowStep<T>[] => {
+      const context = checkContext(given, legacyNotAllowed)
       const state = stateOf(row)
       if (final.some((ending) => ending === state)) return []
       return names
@@ -315,7 +327,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
         .map((name) => {
           const def = declared[name]!
           const action = transitionAction(name).in(locale)
-          const allowed = action.check({ kind: ActionTargetKind.row, row }, session, notAllowed)
+          const allowed = action.check({ kind: ActionTargetKind.row, row }, context)
           return {
             id: name,
             action,
@@ -355,7 +367,8 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
       label: (row) => local.label(stateOf(row) ?? ""),
       tone: (row) => local.tone(stateOf(row) ?? ""),
       steps,
-      canMove: (row, to, session, notAllowed) => canMove(row, to, session, notAllowed, locale),
+      checkMove: (row, to, context = {}) => checkMove(row, to, context, locale),
+      canMove: (row, to, session, notAllowed) => checkMove(row, to, checkContext(session, notAllowed), locale),
     }
   }
 

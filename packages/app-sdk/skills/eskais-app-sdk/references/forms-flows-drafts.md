@@ -164,7 +164,56 @@ A 422 `{ errors: [{ field: "amount", code: "exceeds_refundable", params: { max: 
 - A refused action shows the reason and keeps the submit off. Agents `submit(values)` and `retry()` through its group, and a failure tells them each field's error.
 - `ActionFormDialog` (`trigger`) is the same in a dialog that closes and toasts once done. `ResourceActionButton` opens it for an action with `input`, so the button needs no form of yours either.
 
-For your own markup, `useActionForm(action, target, { partial, values })` gives `submit(values)` (it never rejects: `FormOutcome.done`, `partial` or `failed`), `fieldErrors`, `rootError`, `message`, `partial`, `retry()` and `reset()`.
+### Fields the schema can't say: options, passwords, a repeat
+
+Declare them on the action, by input path, with a resource field's shape (`label`, `description`, `placeholder`, `as`, `options`, `valueLabels`, `values`, `hidden`, `readOnly`). Every form of the action takes them: `ActionForm`, `ActionFormDialog`, the button, a row's menu.
+
+```tsx
+// admin/invite-member.tsx
+"use client"
+
+import { defineAction, FieldKind, JsonFormat, matches, type Option } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { ActionForm } from "@/components/ui/resource-action-form"
+
+const inviteInput = z.object({
+  email: z.email(),
+  role: z.string(),
+  password: z.string().min(8).meta({ format: JsonFormat.password }),
+})
+
+async function fetchRoles(): Promise<readonly Option[]> {
+  const response = await fetch("/api/roles")
+  const roles: unknown = await response.json()
+  return Array.isArray(roles) ? roles.map((role) => ({ value: String(role), label: String(role) })) : []
+}
+
+export const inviteMember = defineAction<unknown, z.infer<typeof inviteInput>>({
+  id: "members.invite",
+  input: inviteInput,
+  fields: {
+    role: { as: FieldKind.select, options: fetchRoles },
+    passwordAgain: { as: FieldKind.password, transient: true, validate: matches("password") },
+  },
+  run: async (_target, input, { signal }) => {
+    await fetch("/api/members", { method: "POST", body: JSON.stringify(input), signal })
+  },
+})
+
+export function InviteMember() {
+  return <ActionForm action={inviteMember} defaults={{ email: "", role: "", password: "", passwordAgain: "" }} />
+}
+```
+
+- `format: "password"` in the schema (`JsonFormat.password`) is already a masked field; `as: FieldKind.password` masks one the schema can't mark.
+- `options` as a function loads once and is cached with the app's queries.
+- `transient: true` is a field only in the form: shown and checked, never sent, and the input schema never sees it. A key the schema lacks goes right after the declared key before it.
+- `validate(value, values)` runs on submit and when the field loses focus, and its message lands on the field: a string, or `msg(…)` in the app's language. `matches("password")` says the catalog's `issues.mismatch`; `matches("password", msg("members.repeatPassword"))` words it your way.
+- A resource field takes the same `transient` and `validate`: `fields: [{ key: "email" }, { key: "emailAgain", transient: true, validate: matches("email") }]` in `defineResource`, and `ResourceForm` checks it and leaves it out of the save.
+- A row action opens its form with those fields. To pick fields or bring your own for one table, pass `{ action, fields, form }` in `ResourceTable`'s or `ResourceRowActions`' `actions`, or `fields` and `form` to `ResourceActionButton` (its children stay the button's content).
+
+For your own markup, `useActionForm(action, target, { partial, values })` gives `fields` (the schema's with the action's over them), `submit(values)` (it never rejects: `FormOutcome.done`, `partial` or `failed`), `fieldErrors`, `rootError`, `message`, `partial`, `retry()` and `reset()`.
 
 For a form that isn't about a resource and runs no action (a filter panel, a local calculator), use Eskais UI's `Form` and `FormField` (see the forms reference of the `eskais-ui` skill). A password change or a contact message is an action: use `ActionForm`.
 
@@ -340,7 +389,7 @@ export function NewCustomerScreen({ userId }: { userId: string }) {
 - `forget` lists fields that are never stored (a password, an id number). `progressKey` keeps two people's progress apart on one browser.
 - Step labels come from `flows.<flow>.steps.<step>` in the catalog, and descriptions from `flows.<flow>.descriptions.<step>`.
 - Agents get `next`, `back`, `goTo` and `complete`, which fail with the reason.
-- `useFlow(flow, { key })` gives the same run to a wizard UI of your own.
+- `useFlow(flow, { key })` gives the same run to a wizard UI of your own. Outside React, `flow.open({ key })` makes the run, `run.attach({ router, ask })` guards leaving from an effect and `run.close()` ends it. (`flow.start` and `run.guard` are the deprecated names.)
 
 ## Unsaved changes: drafts
 
@@ -368,7 +417,7 @@ import { Textarea } from "@/components/ui/textarea"
 export function NoteEditor({ orderId }: { orderId: number }) {
   const t = useText()
   const [text, setText] = useState("")
-  const { draft, snapshot } = useDraft<{ text: string }>({
+  const { draft, status } = useDraft<{ text: string }>({
     key: `order-note:${String(orderId)}`,
     persist: DraftPersist.local,
     guard: true,
@@ -377,7 +426,7 @@ export function NoteEditor({ orderId }: { orderId: number }) {
   return (
     <Textarea
       aria-label={t("orders.note")}
-      aria-busy={snapshot.status === DraftStatus.saving}
+      aria-busy={status === DraftStatus.saving}
       value={text}
       onChange={(event) => {
         setText(event.target.value)
@@ -389,7 +438,7 @@ export function NoteEditor({ orderId }: { orderId: number }) {
 }
 ```
 
-`draft.load()` reads a stored draft, `restore()` hands it over once, and `discard()` forgets it.
+`useDraft` returns the snapshot (`dirty`, `stored`, `status`, `error`) beside `draft`. `draft.load()` reads a stored draft, `restore()` hands it over once, and `discard()` forgets it. Outside React, `draft.attach({ router, session, ask })` guards and listens for `flushOn` from an effect and returns the detach; it replaces the deprecated `guard` and `watch`.
 
 ## Gated by state: `defineCapability`
 

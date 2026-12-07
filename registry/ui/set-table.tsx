@@ -363,8 +363,8 @@ function SetTable({
                       names={names}
                       text={text}
                       items={items}
-                      onRemove={api.remove}
-                      onRepeat={api.repeat}
+                      onRemove={(target, event) => api.remove(target, event)}
+                      onRepeat={(target, event) => api.repeat(target, event)}
                     />
                   ) : null}
                 </Fragment>

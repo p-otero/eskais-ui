@@ -102,17 +102,16 @@ function useServerTotal<T, F, TError = DefaultServerError>(
   options: ReadOptions = {},
 ): ServerTotalState<TError> {
   const client = useDataClient()
-  const fetchTotal = source.fetchTotal
   const query = useQuery<number, TError>(
     {
       queryKey: totalKey(source, filter),
       queryFn: (context) =>
         pausedRead(client, context, () =>
-          fetchTotal
-            ? fetchTotal.call(source, filter, { signal: context.signal })
+          source.fetchTotal
+            ? source.fetchTotal(filter, { signal: context.signal })
             : Promise.reject(new TypeError("This source has no `fetchTotal`.")),
         ),
-      enabled: fetchTotal !== undefined && options.enabled !== false,
+      enabled: source.fetchTotal !== undefined && options.enabled !== false,
       meta: totalMeta,
       ...readOptionsOf(options),
       placeholderData: keepPreviousData,
@@ -213,7 +212,7 @@ function useServerInfinite<T, F, TError = DefaultServerError>(
             { signal: context.signal },
           ),
         ),
-      initialPageParam: (cursorMode ? null : 1) as PageParam,
+      initialPageParam: cursorMode ? null : 1,
       getNextPageParam: (last: PageResult<T>, all: PageResult<T>[]): PageParam | undefined => {
         if (cursorMode) return last.nextCursor ?? undefined
         const total = last.total ?? last.totalEstimate
@@ -389,7 +388,7 @@ function useSourceMutation<T, Variables = void, Result = unknown, Data = Result,
         const optimistic = options.optimistic
         if (!optimistic) return undefined
         await client.cancelQueries({ queryKey: key })
-        const snapshot = client.getQueriesData<unknown>({ queryKey: key })
+        const snapshot = client.getQueriesData({ queryKey: key })
         updateItems<T>(client, key, (items) => optimistic(items, variables))
         return { snapshot }
       },
@@ -435,7 +434,7 @@ function usePageController<T, F>(
   const [controller] = useState(() => createPageController(source, options))
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
   useEffect(() => controller.connect(), [controller])
-  useEffect(() => () => controller.dispose(), [controller])
+  useEffect(() => controller.dispose, [controller])
   return { state, controller }
 }
 

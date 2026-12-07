@@ -66,7 +66,12 @@ function InvitationNewLink({
       )}
       <div className="flex flex-wrap items-center gap-items">
         {shown ? (
-          <Button size="sm" onClick={(event) => onCopy(event.nativeEvent)}>
+          <Button
+            size="sm"
+            onClick={(event) => {
+              onCopy(event.nativeEvent)
+            }}
+          >
             {copied ? <CheckIcon /> : <CopyIcon />}
             <ButtonLabel alternatives={[copied ? text.copy : text.copied]}>
               {copied ? text.copied : text.copy}
@@ -84,7 +89,9 @@ function InvitationNewLink({
               size="sm"
               variant="outline"
               aria-label={labels.revokeNewLink}
-              onClick={(event) => onRevoke(event.nativeEvent)}
+              onClick={(event) => {
+                onRevoke(event.nativeEvent)
+              }}
             >
               {text.revoke}
             </Button>

@@ -31,7 +31,7 @@ type ShellSearchProps = {
   navigate: NavigateTo
   labels: ShellSearchLabels
   commandGroups?: ReactNode
-  onCommand?: (value: string) => unknown
+  onCommand?: (value: string, details: { event?: Event | undefined }) => unknown
   /** The search text, to control it. Without it, every open starts from `defaultQuery`. */
   query?: string
   /** The search text each open starts from, when `query` doesn't control it. Empty by default. */
@@ -57,9 +57,9 @@ function ShellSearch({
   maximizable,
   dialogLabels,
 }: ShellSearchProps) {
-  const run = async (value: string) => {
-    await onCommand?.(value)
-    controller.close()
+  const run = (value: string, details: { event?: Event | undefined }) => {
+    const ran = onCommand?.(value, details)
+    return Promise.resolve(ran).then(() => controller.close())
   }
   const follow = (id: string) => {
     controller.close()
@@ -82,9 +82,15 @@ function ShellSearch({
                       key={route.id}
                       value={`${goToPrefix}${route.id}`}
                       href={route.href}
-                      onFollow={() => follow(route.id)}
+                      onFollow={() => {
+                        follow(route.id)
+                      }}
                       label={route.label}
-                      keywords={[...(route.keywords ?? []), ...(section.label === undefined ? [] : [section.label])]}
+                      keywords={[
+                        ...(route.keywords ?? []),
+                        ...(route.shortLabel === undefined ? [] : [route.shortLabel]),
+                        ...(section.label === undefined ? [] : [section.label]),
+                      ]}
                       aria-current={current ? "page" : undefined}
                       data-current={current ? "" : undefined}
                       className="group/shell-command"

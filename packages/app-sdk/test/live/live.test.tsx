@@ -66,10 +66,19 @@ afterEach(() => {
 })
 
 describe("defineLive", () => {
+  test("the deprecated connect opens a run as open does", () => {
+    vi.useFakeTimers()
+    const { live, subscribe } = fixture()
+    const run = live.connect({ apply: () => {} })
+    expect(subscribe).toHaveBeenCalledTimes(1)
+    run.close()
+    expect(run.getSnapshot().status).toBe(LiveStatus.closed)
+  })
+
   test("is live once the source is ready, surfaces a failure, and subscribes again after its backoff", () => {
     vi.useFakeTimers()
     const { live, subscribe, sinks, closed } = fixture()
-    const connection = live.connect({ apply: () => {} })
+    const connection = live.open({ apply: () => {} })
     expect(connection.getSnapshot().status).toBe(LiveStatus.connecting)
     sinks[0]?.ready()
     expect(connection.getSnapshot().status).toBe(LiveStatus.live)
@@ -87,7 +96,7 @@ describe("defineLive", () => {
   test("a source that never connects fails with a timeout instead of staying connecting", () => {
     vi.useFakeTimers()
     const { live } = fixture()
-    const connection = live.connect({ apply: () => {} })
+    const connection = live.open({ apply: () => {} })
     vi.advanceTimersByTime(5000)
     expect(connection.getSnapshot()).toMatchObject({ status: LiveStatus.error, error: { reason: ErrorReason.timeout } })
     connection.close()
@@ -96,7 +105,7 @@ describe("defineLive", () => {
   test("coming back online subscribes again at once", () => {
     vi.useFakeTimers()
     const { live, subscribe, sinks } = fixture()
-    const connection = live.connect({ apply: () => {} })
+    const connection = live.open({ apply: () => {} })
     sinks[0]?.fail(new TypeError("Failed to fetch"))
     window.dispatchEvent(new Event("online"))
     expect(subscribe).toHaveBeenCalledTimes(2)
@@ -111,7 +120,7 @@ describe("defineLive", () => {
         throw new TypeError("No EventSource")
       },
     })
-    const connection = live.connect({ apply: () => {} })
+    const connection = live.open({ apply: () => {} })
     expect(connection.getSnapshot().status).toBe(LiveStatus.error)
     connection.close()
   })

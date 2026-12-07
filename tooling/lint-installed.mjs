@@ -15,6 +15,7 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 
 const presetPath = "registry/rules/eskais-ui.oxlintrc.json"
+const strictPresetPath = "registry/rules/eskais-ui-strict.oxlintrc.json"
 const installedDirectory = {
   "registry:ui": "src/components/ui",
   "registry:lib": "src/lib",
@@ -37,6 +38,7 @@ function installLikeShadcn() {
   }
   symlinkSync(resolve("node_modules"), join(consumer, "node_modules"), "junction")
   copyFileSync(presetPath, join(consumer, "eskais-ui.oxlintrc.json"))
+  copyFileSync(strictPresetPath, join(consumer, "eskais-ui-strict.oxlintrc.json"))
   for (const file of readdirSync("registry/rules").filter((name) => name.endsWith(".js"))) {
     copyFileSync(`registry/rules/${file}`, join(consumer, file))
   }
@@ -56,12 +58,53 @@ function installLikeShadcn() {
     join(consumer, ".oxlintrc.json"),
     JSON.stringify({ extends: ["./eskais-ui.oxlintrc.json"], options: { reportUnusedDisableDirectives: "error" } }),
   )
+  writeFileSync(
+    join(consumer, "strict.oxlintrc.json"),
+    JSON.stringify({
+      extends: ["./eskais-ui.oxlintrc.json", "./eskais-ui-strict.oxlintrc.json"],
+      options: { reportUnusedDisableDirectives: "error" },
+    }),
+  )
+  writeFileSync(join(consumer, "tsconfig.json"), JSON.stringify(strictTsconfig()))
 }
 
-function lintInstalled() {
+// Spec: the strict preset's checks depend on the compiler options; it expects strict and noUncheckedIndexedAccess.
+// App SDK resolves to its source, as its published declarations would.
+function strictTsconfig() {
+  const sdk = resolve("packages/app-sdk").replaceAll("\\", "/")
+  return {
+    compilerOptions: {
+      target: "ES2024",
+      lib: ["ES2024", "DOM", "DOM.Iterable"],
+      module: "ESNext",
+      moduleResolution: "Bundler",
+      jsx: "react-jsx",
+      strict: true,
+      noUncheckedIndexedAccess: true,
+      skipLibCheck: true,
+      noEmit: true,
+      allowImportingTsExtensions: true,
+      types: [],
+      paths: {
+        "@/lib/*": ["./src/lib/*"],
+        "@/hooks/*": ["./src/hooks/*"],
+        "@/components/ui/*": ["./src/components/ui/*"],
+        "@/components/*": ["./src/components/*"],
+        "@eskais/app-sdk": [`${sdk}/src/index.ts`],
+        "@eskais/app-sdk/react": [`${sdk}/src/react/index.ts`],
+        "@eskais/app-sdk/next": [`${sdk}/src/next/index.ts`],
+        "@eskais/app-sdk/next/server": [`${sdk}/src/next/server/index.ts`],
+        "@eskais/app-sdk/locales/*": [`${sdk}/locales/*`],
+      },
+    },
+    include: ["src"],
+  }
+}
+
+function lintInstalled(args = []) {
   const { stdout, stderr } = spawnSync(
     process.execPath,
-    [resolve("node_modules/oxlint/bin/oxlint"), "--format", "default", "src"],
+    [resolve("node_modules/oxlint/bin/oxlint"), ...args, "--format", "default", "src"],
     { cwd: consumer, encoding: "utf8" },
   )
   const output = stdout + stderr
@@ -79,13 +122,19 @@ function lintInstalled() {
 
 try {
   installLikeShadcn()
-  const { output, problems } = lintInstalled()
-  if (problems.length) {
-    console.error(output)
-    console.error(`The installed registry files fail the consumer preset (${presetPath}): ${problems.join(", ")}.`)
-    process.exitCode = 1
-  } else {
-    console.log(`The ${shippedFiles.length} installed registry files pass the consumer preset.`)
+  const runs = [
+    { preset: presetPath, args: [] },
+    { preset: `${presetPath} with ${strictPresetPath}`, args: ["--type-aware", "-c", "strict.oxlintrc.json"] },
+  ]
+  for (const { preset, args } of runs) {
+    const { output, problems } = lintInstalled(args)
+    if (problems.length) {
+      console.error(output)
+      console.error(`The installed registry files fail the consumer preset (${preset}): ${problems.join(", ")}.`)
+      process.exitCode = 1
+    } else {
+      console.log(`The ${shippedFiles.length} installed registry files pass the consumer preset (${preset}).`)
+    }
   }
 } finally {
   if (existsSync(join(consumer, "node_modules"))) unlinkSync(join(consumer, "node_modules"))

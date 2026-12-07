@@ -21,7 +21,9 @@ function subscribeToNarrow(notify: () => void) {
   if (typeof matchMedia !== "function") return () => {}
   const list = matchMedia(narrowQuery)
   list.addEventListener("change", notify)
-  return () => list.removeEventListener("change", notify)
+  return () => {
+    list.removeEventListener("change", notify)
+  }
 }
 
 const readNarrow = () => typeof matchMedia === "function" && matchMedia(narrowQuery).matches

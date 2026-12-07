@@ -51,3 +51,11 @@ export {
 } from "./messages.ts"
 export { plainText, richParts, type RichPart } from "./rich-text.ts"
 export { negotiateLocale, pickLocale, type PickLocaleOptions } from "./negotiate.ts"
+export { appLocale, type LocaleResolver } from "./app-locale.ts"
+export {
+  defineLocales,
+  type AppLocales,
+  type LocalePersist,
+  type LocaleRequest,
+  type LocalesOptions,
+} from "./define-locales.ts"

@@ -13,7 +13,7 @@ function useTocItems(container: RefObject<HTMLElement | null>, selector = "h2[id
     const read = () => {
       const next = [...element.querySelectorAll<HTMLElement>(selector)].map((heading) => ({
         id: heading.id,
-        label: heading.textContent ?? "",
+        label: heading.textContent,
         level: heading.tagName === "H3" ? (3 as const) : (2 as const),
       }))
       setItems((previous) =>
@@ -25,7 +25,9 @@ function useTocItems(container: RefObject<HTMLElement | null>, selector = "h2[id
     read()
     const observer = new MutationObserver(read)
     observer.observe(element, { childList: true, subtree: true })
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [container, selector])
   return items
 }
@@ -51,7 +53,9 @@ function useActiveId(ids: string, rootMargin: string) {
       { rootMargin },
     )
     for (const element of elements) observer.observe(element)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [ids, rootMargin])
   return active
 }

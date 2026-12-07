@@ -31,7 +31,9 @@ function subscribeTo(query: string) {
     if (typeof matchMedia !== "function") return () => {}
     const list = matchMedia(query)
     list.addEventListener("change", notify)
-    return () => list.removeEventListener("change", notify)
+    return () => {
+      list.removeEventListener("change", notify)
+    }
   }
 }
 
@@ -140,10 +142,12 @@ function SidebarTrigger({
         aria-haspopup="dialog"
         aria-expanded={drawerOpen}
         className={cn("rtl:[&_svg]:-scale-x-100", className)}
-        onClick={() => setSidebarDrawerOpen(controller, true)}
+        onClick={() => {
+          setSidebarDrawerOpen(controller, true)
+        }}
         {...props}
       >
-        <PanelIcon />
+        <PanelLeftIcon />
       </Button>
     )
   }
@@ -167,15 +171,7 @@ function SidebarTrigger({
 }
 
 /** @deprecated Import `PanelLeftIcon` from `lucide-react`. */
-const PanelIcon = PanelLeftIcon
+export const PanelIcon = PanelLeftIcon
 
-export {
-  defaultNarrowQuery,
-  PanelIcon,
-  setSidebarDrawerOpen,
-  SidebarTrigger,
-  sidebarLabels,
-  useNarrow,
-  useSidebarDrawerOpen,
-}
+export { defaultNarrowQuery, setSidebarDrawerOpen, SidebarTrigger, sidebarLabels, useNarrow, useSidebarDrawerOpen }
 export type { SidebarLabels, SidebarTriggerProps }

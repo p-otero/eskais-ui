@@ -5,7 +5,7 @@ import { isBoolean, isRecord, isString } from "../core/guards.ts"
 import { includeOf } from "../resource/relations.ts"
 import { searchKey, type Resource } from "../resource/resource.ts"
 import { parentFilter } from "../resource/scope.ts"
-import type { SessionScope } from "../session/scope.ts"
+import { sessionScope, type SessionScope } from "../session/scope.ts"
 import type { View } from "../view/view.ts"
 
 /** The key `server-data` gives a page, so a `ServerDataTable` over `resource.source` shares the cached page. */
@@ -32,31 +32,58 @@ export function resourceFeedKey<F>(
   return [...resource.queryKey, "feed", scope, filter, query.sort, query.size]
 }
 
-export function resourceDetailKey(resource: { queryKey: readonly unknown[] }, id: string): QueryKey {
+const signedOut = sessionScope(undefined)
+
+/** Every cached copy of one record, in any session's scope: a prefix to invalidate or update them all. */
+export function resourceRecordKey(resource: { queryKey: readonly unknown[] }, id: string): QueryKey {
   return [...resource.queryKey, "detail", id]
+}
+
+/** `scope` is the session's (`sessionScope`); without it, the signed-out one. */
+export function resourceDetailKey(
+  resource: { queryKey: readonly unknown[] },
+  id: string,
+  scope: SessionScope = signedOut,
+): QueryKey {
+  return [...resourceRecordKey(resource, id), scope]
 }
 
 export function resourceDetailWithKey(
   resource: { queryKey: readonly unknown[] },
   id: string,
   include: readonly string[],
+  scope: SessionScope = signedOut,
 ): QueryKey {
-  return include.length === 0 ? resourceDetailKey(resource, id) : [...resourceDetailKey(resource, id), "with", include]
+  const plain = resourceDetailKey(resource, id, scope)
+  return include.length === 0 ? plain : [...plain, "with", include]
 }
 
-export function resourceCountKey(resource: { queryKey: readonly unknown[] }, filter: unknown): QueryKey {
-  return [...resource.queryKey, "count", filter]
+export function resourceCountKey(
+  resource: { queryKey: readonly unknown[] },
+  filter: unknown,
+  scope: SessionScope = signedOut,
+): QueryKey {
+  return [...resource.queryKey, "count", filter, scope]
 }
 
-/** Its own cache entries, apart from the unfiltered source's. */
+/** Its own cache entries, apart from the unfiltered source's, in the session's `scope`. */
 export function resourceSourceKey(
   resource: { queryKey: readonly unknown[] },
   fixed: object,
   include: readonly string[] = [],
+  scope: SessionScope = signedOut,
 ): QueryKey {
   const key = JSON.stringify(fixed)
   const base = Object.keys(fixed).length > 0 && key !== "{}" ? [...resource.queryKey, "fixed", key] : resource.queryKey
-  return include.length === 0 ? base : [...base, "with", include.toSorted().join(",")]
+  return include.length === 0 ? [...base, scope] : [...base, "with", include.toSorted().join(","), scope]
+}
+
+/** Whether a query key belongs to the session `scope`: it holds that scope as one of its parts. */
+export function inSessionScope(key: readonly unknown[], scope: SessionScope): boolean {
+  return key.some(
+    (part) =>
+      Array.isArray(part) && part.length === scope.length && part.every((value, index) => value === scope[index]),
+  )
 }
 
 export function shownPaths(
@@ -89,14 +116,15 @@ export function resourceTableQuery<T, Id, F>(
   view: View<T, F, Id>,
   filter: Partial<F> = {},
   paths: readonly string[] = [],
+  scope: SessionScope = signedOut,
 ): ResourceTableQuery<F> {
   const include = includeOf(resource.relations, paths)
   const state = view.getState()
-  const scope = view.scopes.find((entry) => entry.id === state.scope)?.filter
-  const fixed = { ...parentFilter(resource), ...view.options.baseFilter, ...scope, ...filter }
+  const viewScope = view.scopes.find((entry) => entry.id === state.scope)?.filter
+  const fixed = { ...parentFilter(resource), ...view.options.baseFilter, ...viewScope, ...filter }
   const values = Object.fromEntries(Object.entries(state.filter).filter(([, value]) => isFilterValue(value)))
   const shown = state.search === "" ? values : { ...values, [searchKey]: state.search }
-  const source = resourceSourceKey(resource, fixed, include)
+  const source = resourceSourceKey(resource, fixed, include, scope)
   const position = { page: state.page }
   return {
     page: [...source, "page", shown, state.sort, position, state.size],

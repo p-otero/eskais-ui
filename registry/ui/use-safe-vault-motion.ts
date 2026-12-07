@@ -62,8 +62,9 @@ function createVaultMotion(initial: SafeVaultStatus) {
     }
   }
 
-  const unlock = (now: number) =>
+  const unlock = (now: number) => {
     move(reducedMotion() ? resting("unlocked", now) : motionTowards("unlocking", poseAt(motion, now), now), now)
+  }
 
   const unlockOnceShown = () => {
     pendingTimer = setTimeout(() => {
@@ -74,7 +75,7 @@ function createVaultMotion(initial: SafeVaultStatus) {
   }
 
   return {
-    subscribe(listener: () => void) {
+    subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
@@ -95,10 +96,16 @@ function createVaultMotion(initial: SafeVaultStatus) {
         onRelocked()
       } else if (next === "denied") move(reduce ? resting("locked", now) : motionTowards("denied", current, now), now)
       clearTimeout(denialTimer)
-      if (next === "denied") denialTimer = setTimeout(() => onDenialPlayed(), reduce ? 0 : denyMs)
+      if (next === "denied")
+        denialTimer = setTimeout(
+          () => {
+            onDenialPlayed()
+          },
+          reduce ? 0 : denyMs,
+        )
       publish()
     },
-    setRenderer(next: SafeVaultRenderer) {
+    setRenderer: (next: SafeVaultRenderer) => {
       if (next === renderer) return
       renderer = next
       clearTimeout(pendingTimer)
@@ -133,8 +140,17 @@ function useSafeVaultMotion(status: SafeVaultStatus, handlers: { denialPlayed: (
   const relocked = useEffectEvent(handlers.relocked)
 
   useLayoutEffect(() => {
-    store.handle({ denialPlayed: () => denialPlayed(), relocked: () => relocked() })
-    return () => store.dispose()
+    store.handle({
+      denialPlayed: () => {
+        denialPlayed()
+      },
+      relocked: () => {
+        relocked()
+      },
+    })
+    return () => {
+      store.dispose()
+    }
   }, [store])
 
   useLayoutEffect(() => {

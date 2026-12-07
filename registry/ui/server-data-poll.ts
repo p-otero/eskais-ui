@@ -101,7 +101,9 @@ function schedule(client: QueryClient, queryHash: string, poll: Poll) {
       () => {
         poll.retryAt = undefined
       },
-      (error: unknown) => keepRowsWhenRateLimited(query, poll, error),
+      (error: unknown) => {
+        keepRowsWhenRateLimited(query, poll, error)
+      },
     )
   }, delayMs)
 }
@@ -175,7 +177,9 @@ function requestPoll(client: QueryClient, queryHash: string, request: PollReques
   const poll = pollOf(poller, queryHash)
   poll.requests.add(request)
   schedule(client, queryHash, poll)
-  return () => withdraw(client, poller, queryHash, poll, request)
+  return () => {
+    withdraw(client, poller, queryHash, poll, request)
+  }
 }
 
 /** Whether the query's read in flight is a poll's, which nobody asked for and nothing should announce. */

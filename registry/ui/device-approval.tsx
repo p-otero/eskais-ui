@@ -250,7 +250,9 @@ function DeviceApproval(props: DeviceApprovalProps) {
   })
   const { api } = handle
   const expiry = expiresAt instanceof Date ? expiresAt.getTime() : expiresAt
-  useExpiry(expiry, () => api.expire())
+  useExpiry(expiry, () => {
+    api.expire()
+  })
 
   const pairing = (() => {
     if (code === undefined) return null

@@ -8,9 +8,13 @@ export type XhrRequest = {
   headers?: Readonly<Record<string, string>>
   signal: AbortSignal
   onProgress: (loaded: number, total: number | undefined) => void
+  /** Sends cookies to another origin. */
+  withCredentials?: boolean
+  /** Statuses outside 200–299 that resolve instead of rejecting, like GCS's `308 Resume Incomplete`. */
+  accept?: readonly number[]
 }
 
-export type XhrResponse = { status: number; body: unknown }
+export type XhrResponse = { status: number; headers: Headers; body: unknown }
 
 function parsed(text: string): unknown {
   if (text === "") return undefined
@@ -19,6 +23,15 @@ function parsed(text: string): unknown {
   } catch {
     return text
   }
+}
+
+function headersOf(raw: string) {
+  const headers = new Headers()
+  for (const line of raw.split(/\r?\n/u)) {
+    const colon = line.indexOf(":")
+    if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim())
+  }
+  return headers
 }
 
 // Spec: fetch doesn't report upload progress; XMLHttpRequest does.
@@ -31,6 +44,7 @@ export function sendWithProgress(request: XhrRequest): Promise<XhrResponse> {
     const xhr = new XMLHttpRequest()
     const abort = () => xhr.abort()
     xhr.open(request.method, request.url)
+    if (request.withCredentials === true) xhr.withCredentials = true
     for (const [name, value] of Object.entries(request.headers ?? {})) xhr.setRequestHeader(name, value)
     xhr.upload.addEventListener("progress", (event) =>
       request.onProgress(event.loaded, event.lengthComputable ? event.total : undefined),
@@ -38,7 +52,8 @@ export function sendWithProgress(request: XhrRequest): Promise<XhrResponse> {
     xhr.addEventListener("load", () => {
       request.signal.removeEventListener("abort", abort)
       const body = parsed(xhr.responseText)
-      if (xhr.status >= 200 && xhr.status < 300) resolve({ status: xhr.status, body })
+      const ok = (xhr.status >= 200 && xhr.status < 300) || request.accept?.includes(xhr.status) === true
+      if (ok) resolve({ status: xhr.status, headers: headersOf(xhr.getAllResponseHeaders()), body })
       else reject(new ServiceFailure(httpServiceError(xhr.status, body, xhr.statusText)))
     })
     xhr.addEventListener("error", () => {

@@ -4,8 +4,17 @@ import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
-import { defineLocale, msg } from "../../src/index.ts"
-import { DataLayer, LocaleProvider, useFormat, useLabels, useLocale, useText } from "../../src/react/index.ts"
+import { appLocale, defineLocale, defineLocales, msg } from "../../src/index.ts"
+import {
+  DataLayer,
+  LocaleProvider,
+  useDataLayer,
+  useFormat,
+  useLabels,
+  useLocale,
+  useLocales,
+  useText,
+} from "../../src/react/index.ts"
 
 afterEach(cleanup)
 
@@ -38,6 +47,29 @@ function Switch() {
     <button type="button" onClick={() => setLocale(code === "en" ? "es" : "en")}>
       {code}
     </button>
+  )
+}
+
+function Picker() {
+  const { current, available, set } = useLocales()
+  return (
+    <div>
+      {available.map((locale) => (
+        <button key={locale.code} type="button" onClick={() => set(locale.code)}>
+          {locale.code}
+        </button>
+      ))}
+      <span>current {current.code}</span>
+    </div>
+  )
+}
+
+function Code() {
+  const { i18n, localeCode, labels } = useDataLayer()
+  return (
+    <span>
+      {i18n.code} {localeCode} {labels.save}
+    </span>
   )
 }
 
@@ -102,7 +134,7 @@ describe("LocaleProvider", () => {
       </LocaleProvider>,
     )
     await user.click(screen.getByRole("button", { name: "fr" }))
-    expect(refused).toEqual({ allowed: false, reason: "there's no catalog for fr" })
+    expect(refused).toEqual({ allowed: false, reason: "This app has no fr translation." })
   })
 
   test("a DataLayer without a locale takes the provider's, and a code alone formats but shows keys", () => {
@@ -123,6 +155,45 @@ describe("LocaleProvider", () => {
       </LocaleProvider>,
     )
     expect(screen.getByText(/^bookings\.title · bookings\.count · /u)).toBeTruthy()
+  })
+
+  test("with defineLocales: the server's code hydrates, useLocales switches, and the app's language follows", async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    const appLocales = defineLocales({ locales: [en, es], default: "en", detect: false })
+    const tree = (
+      <LocaleProvider locale="es" locales={appLocales} onLocaleChange={changed}>
+        <Calendar />
+        <Picker />
+      </LocaleProvider>
+    )
+    const container = document.createElement("div")
+    container.innerHTML = renderToString(tree)
+    document.body.append(container)
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    await act(async () => {
+      hydrateRoot(container, tree)
+      await Promise.resolve()
+    })
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+    expect(container.textContent).toMatch(/^Reservas/u)
+    expect(appLocale.get()).toBe(es)
+    await user.click(screen.getByRole("button", { name: "en" }))
+    expect(container.textContent).toMatch(/^Bookings/u)
+    expect(screen.getByText("current en")).toBeTruthy()
+    expect(changed).toHaveBeenCalledWith("en")
+    expect(appLocale.get()).toBe(en)
+    container.remove()
+  })
+
+  test("the DataLayer's language is always a Locale, with its code beside it", () => {
+    render(
+      <DataLayer locale="fr">
+        <Code />
+      </DataLayer>,
+    )
+    expect(screen.getByText("fr fr Save")).toBeTruthy()
   })
 
   test("without a provider the hooks say what they need", () => {

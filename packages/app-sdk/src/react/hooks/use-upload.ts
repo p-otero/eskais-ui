@@ -17,16 +17,17 @@ export type UseUploadOptions<Ref> = {
   target?: unknown
 }
 
-export type UploadState<Ref> = UploadSnapshot<Ref> & Omit<UploadQueue<Ref>, "getSnapshot" | "subscribe" | "configure">
+export type UploadState<Ref> = UploadSnapshot<Ref> &
+  Omit<UploadQueue<Ref>, "getSnapshot" | "subscribe" | "configure" | "close">
 
 /**
  * Failures go through the `DataLayer`'s `errors` policy; unmounting cancels what's still being sent. With the upload's
  * `resource`, each reference (the record the server answered with) is written into that resource's cache.
  */
 export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Ref> = {}): UploadState<Ref> {
-  const { errors, session, i18n, labels, locale } = useDataLayer()
+  const { errors, session, i18n, labels } = useDataLayer()
   const client = useQueryClient()
-  const [queue] = useState(() => upload.queue())
+  const [queue] = useState(() => upload.open())
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
   const existing = useEffectEvent(() => options.existing ?? 0)
   const onDone = useEffectEvent((item: UploadItem<Ref>) => {
@@ -40,16 +41,15 @@ export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Re
     queue.configure({
       errors,
       ...(session ? { session } : {}),
-      ...(i18n ? { locale: i18n } : {}),
+      locale: i18n,
       labels,
-      ...(locale === undefined ? {} : { code: locale }),
       existing,
       ...(target === undefined ? {} : { target }),
       onDone,
     })
-  }, [queue, errors, session, i18n, labels, locale, target])
+  }, [queue, errors, session, i18n, labels, target])
 
-  useEffect(() => () => queue.clear(), [queue])
+  useEffect(() => () => queue.close(), [queue])
 
   return {
     ...snapshot,

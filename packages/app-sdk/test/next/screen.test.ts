@@ -68,6 +68,7 @@ describe("prefetchScreen", () => {
     expect(table.page).toEqual([
       "app-sdk",
       "customers",
+      [null, null],
       "page",
       { status: "blocked" },
       customers.defaultSort,

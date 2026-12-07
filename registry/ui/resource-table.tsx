@@ -22,7 +22,8 @@ import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } 
 
 import { Button } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
-import { ResourceActionAgent, type AnyAction } from "@/components/ui/resource-actions"
+import { actionOf, type ActionEntry } from "@/components/ui/resource-action-entry"
+import { ResourceActionAgent } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import {
@@ -46,7 +47,7 @@ import { pageKey } from "@/components/ui/use-server-data"
 import { type PageResult } from "@/lib/page-source"
 import { cn } from "@/lib/utils"
 
-const noActions: readonly AnyAction[] = []
+const noActions: readonly ActionEntry[] = []
 const noRows: readonly never[] = []
 
 function rowActionsCell<T, Id, F>(props: ResourceRowActionsProps<T, Id, F>) {
@@ -58,14 +59,16 @@ type ResourceTableProps<T, Id, F> = {
   view?: View<T, F, Id>
   filter?: Partial<F>
   columns?: readonly (string | ColumnDef<T>)[]
-  actions?: readonly AnyAction[] | false
+  /** Each an action, or `{ action, fields, form }` to open its input form with those fields. */
+  actions?: readonly ActionEntry[] | false
   selection?: SelectionMode
   /** Opening a row (Enter, a double press): the record's page by default; `false` for a resource with no page per record. */
   onRowOpen?: ((row: T) => void) | false
   onRowEdit?: (row: T) => void
   /** Each row's actions as buttons in the row, not behind a menu: for a resource with no page per record. */
   inlineActions?: boolean
-  toolbar?: boolean | ReactNode
+  /** The bar of views, columns and export: `true` (default) the bar, `false` none, or a node of your own in its place. */
+  toolbar?: ReactNode
   /** Shows "Export CSV" (`true`, the default), or a menu of `formats`: `{ formats: [FileFormat.csv, FileFormat.xlsx] }`. */
   exporter?: ExporterOption
   pageSize?: number
@@ -145,8 +148,9 @@ function ResourceTable<T, Id, F>({
   refresh,
   className,
 }: ResourceTableProps<T, Id, F>) {
-  const { labels, locale, session, router, resource, i18n } = useResourceLayer(resourceProp)
-  const { view, snapshot } = useView(resource, viewProp, pageSize === undefined ? undefined : { size: pageSize })
+  const { labels, localeCode: locale, session, router, resource, i18n } = useResourceLayer(resourceProp)
+  const { view } = useView(resource, viewProp, pageSize === undefined ? undefined : { size: pageSize })
+  const snapshot = view.getSnapshot()
   const other = resource.label(2)
   const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
   const fixed = useMemo(
@@ -182,12 +186,22 @@ function ResourceTable<T, Id, F>({
   const openRow =
     onRowOpen === false
       ? undefined
-      : (onRowOpen ?? (router ? (row: T) => router.navigate(resource.paths.record(row)) : undefined))
+      : (onRowOpen ??
+        (router
+          ? (row: T) => {
+              router.navigate(resource.paths.record(row))
+            }
+          : undefined))
   const editRow =
     onRowEdit ??
-    (router ? (row: T) => router.navigate(recordOwner(resource, row).paths.edit(resource.idOf(row))) : undefined)
+    (router
+      ? (row: T) => {
+          router.navigate(recordOwner(resource, row).paths.edit(resource.idOf(row)))
+        }
+      : undefined)
   const mode = selectionProp ?? view.selectionMode
-  const removable = resource.check(ResourceAction.remove, undefined, session, labels.notAllowed) === true
+  const removable =
+    resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }) === true
   const selectable = mode !== SelectionMode.none && (removable || rowActions.length > 0)
 
   const tableColumns: DataTableColumn<T>[] = all
@@ -295,7 +309,7 @@ function ResourceTable<T, Id, F>({
         pageCount={pageCount}
         sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
       />
-      {rowActions.map((action) => (
+      {rowActions.map(actionOf).map((action) => (
         <ResourceActionAgent
           key={action.id}
           action={action}

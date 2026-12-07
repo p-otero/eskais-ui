@@ -184,7 +184,9 @@ function SafeVault({
               variant="secondary"
               size="icon"
               aria-label={labels.lock}
-              onClick={(event) => onStatusChange("locked", { reason: "lock", event: event.nativeEvent })}
+              onClick={(event) => {
+                onStatusChange("locked", { reason: "lock", event: event.nativeEvent })
+              }}
             >
               <LockIcon />
             </Button>

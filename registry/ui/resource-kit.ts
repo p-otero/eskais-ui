@@ -5,6 +5,7 @@ import {
   resolveText,
   ResourceAction,
   searchKey,
+  sessionScope,
   warnInDevelopment,
   type AnyResource,
   type DataLabels,
@@ -35,13 +36,14 @@ import { Tone, tones } from "@/lib/tone"
 import type { UrlLocation, UrlRouter } from "@/lib/url-router"
 
 function relationContext(client: QueryClient, session: Session | undefined) {
+  const scope = sessionScope(session)
   return {
-    known: (target: AnyResource, id: string) => client.getQueryData(resourceDetailKey(target, id)),
+    known: (target: AnyResource, id: string) => client.getQueryData(resourceDetailKey(target, id, scope)),
     seed: (target: AnyResource, record: unknown) => {
-      client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record))), record)
+      client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record)
     },
     warn: warnInDevelopment,
-    canRead: (target: AnyResource) => target.check(ResourceAction.get, undefined, session) === true,
+    canRead: (target: AnyResource) => target.check(ResourceAction.get, undefined, { session }) === true,
   }
 }
 
@@ -52,12 +54,17 @@ function sourceOf<T, Id, F>(
   reading?: { paths: readonly string[]; client: QueryClient },
 ): PageSource<T, FilterValues<FilterSchema>> {
   const base = reading
-    ? resource.sourceFor(session, { paths: reading.paths, context: relationContext(reading.client, session) })
-    : resource.sourceFor(session)
+    ? resource.sourceFor({ session, paths: reading.paths, context: relationContext(reading.client, session) })
+    : resource.sourceFor({ session })
   const parsed: unknown = JSON.parse(fixedKey)
   const extra: Record<string, unknown> = isRecord(parsed) ? parsed : {}
   return {
-    key: resourceSourceKey(resource, extra, reading ? includeOf(resource.relations, reading.paths) : []),
+    key: resourceSourceKey(
+      resource,
+      extra,
+      reading ? includeOf(resource.relations, reading.paths) : [],
+      sessionScope(session),
+    ),
     getId: (row) => base.getId(row),
     capabilities: base.capabilities,
     fetchPage: (request, context) =>
@@ -94,7 +101,15 @@ function useResourceSource<T, Id, F>(
 function useRelationLink(): RelationLinkMaker | undefined {
   const { router } = useDataLayer()
   return useMemo(
-    () => (router ? (path: string) => ({ href: router.href(path), follow: () => router.navigate(path) }) : undefined),
+    () =>
+      router
+        ? (path: string) => ({
+            href: router.href(path),
+            follow: () => {
+              router.navigate(path)
+            },
+          })
+        : undefined,
     [router],
   )
 }
@@ -113,7 +128,12 @@ function useRecordLink(resource: AnyResource) {
       router
         ? (row: unknown) => {
             const path = resource.paths.record(row)
-            return { href: router.href(path), follow: () => router.navigate(path) }
+            return {
+              href: router.href(path),
+              follow: () => {
+                router.navigate(path)
+              },
+            }
           }
         : undefined,
     [router, resource],
@@ -122,7 +142,10 @@ function useRecordLink(resource: AnyResource) {
 
 function useCanRead() {
   const { session } = useDataLayer()
-  return useCallback((target: AnyResource) => target.check(ResourceAction.get, undefined, session) === true, [session])
+  return useCallback(
+    (target: AnyResource) => target.check(ResourceAction.get, undefined, { session }) === true,
+    [session],
+  )
 }
 
 function toneOf(name: string | undefined): Tone {
@@ -141,7 +164,9 @@ function toUrlRouter(router: RouterAdapter): UrlRouter {
   }
   return {
     read,
-    navigate: (to, options) => router.navigate(pathOf(to), options),
+    navigate: (to, options) => {
+      router.navigate(pathOf(to), options)
+    },
     href: (to) => router.href(pathOf(to)),
     subscribe: (listener) => router.subscribe(listener),
   }
@@ -298,7 +323,7 @@ function viewPageController<T, Id, F>(
         view.setSearch(typeof value === "string" ? value : "")
         return
       }
-      view.setFilter(String(key), value)
+      view.setFilter(key, value)
     },
     resetFilters() {
       searchText = undefined
@@ -314,7 +339,9 @@ function viewPageController<T, Id, F>(
       }
     },
     flushSearch: commitSearch,
-    setSort: (sort: readonly SortSpec[]) => view.setSort(sort),
+    setSort: (sort: readonly SortSpec[]) => {
+      view.setSort(sort)
+    },
     toggleSort(field, options) {
       const current = view.getState().sort
       const existing = current.find((spec) => spec.field === field)
@@ -322,7 +349,9 @@ function viewPageController<T, Id, F>(
       const spec = { field, direction }
       view.setSort(options?.additive === true ? [...current.filter((entry) => entry.field !== field), spec] : [spec])
     },
-    setPageSize: (size) => view.setSize(size),
+    setPageSize: (size) => {
+      view.setSize(size)
+    },
     setPage: (page) => view.setPage(page),
     next: () => view.setPage(view.getState().page + 1),
     previous: () => view.setPage(Math.max(1, view.getState().page - 1)),

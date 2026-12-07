@@ -5,7 +5,8 @@ import { cache, type ReactNode } from "react"
 import { signInHref } from "../../backend/next-path.ts"
 import { ResourceScreen } from "../../core/constants.ts"
 import { isFunction, isString } from "../../core/guards.ts"
-import { dataLabelsEn, type DataLabels } from "../../core/data-labels.ts"
+import type { DataLabels } from "../../core/data-labels.ts"
+import { localeOr } from "../../i18n/app-locale.ts"
 import { dataLabelsOf } from "../../i18n/labels.ts"
 import type { Locale } from "../../i18n/locale.ts"
 import { screenUse, type Nav } from "../../navigation/nav.ts"
@@ -85,24 +86,38 @@ type Resolved = NextScreen | { home: string | undefined } | undefined
 
 function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPageOptions): NextPage {
   const clientOf = options.client ?? requestClient
+  // Perf: `Page` and `generateMetadata` share one load per request, so the screen is fetched once whatever the client.
+  const requestLoads = cache(() => new Map<string, ReturnType<typeof loadScreen>>())
   const localeOf = () => (isFunction(options.locale) ? options.locale() : options.locale)
   const base = (options.base ?? "").replace(/\/+$/u, "")
 
   async function load(props: NextPageProps) {
-    const screen = resolve(await props.params)
+    const params = await props.params
+    const search = searchOf(await props.searchParams)
+    const key = JSON.stringify([params, search])
+    const loads = requestLoads()
+    const known = loads.get(key)
+    if (known) return known
+    const loading = loadScreen(params, search)
+    loads.set(key, loading)
+    return loading
+  }
+
+  async function loadScreen(params: RouteParams, search: string) {
+    const screen = resolve(params)
     if (screen && "home" in screen && screen.home !== undefined) redirect(`${base}${screen.home}`)
     if (!screen || "home" in screen) notFound()
     const session = await options.session?.()
     if (options.signIn !== undefined && !isSignedIn(session))
-      redirect(signInHref(options.signIn, `${base}${screen.pathname}${searchOf(await props.searchParams)}`))
+      redirect(signInHref(options.signIn, `${base}${screen.pathname}${search}`))
     const client = clientOf()
     // Security: a screen the session may not open renders without its data; the browser's route guard says why.
-    if (screen.resource.check(screenUse(screen.screen), undefined, session) !== true)
+    if (screen.resource.check(screenUse(screen.screen), undefined, { session }) !== true)
       return { screen, client, row: undefined }
     const result = await prefetchScreen(client, screen, {
       session,
       services: options.services,
-      search: searchOf(await props.searchParams),
+      search,
       view: options.view?.(screen.resource),
     })
     if (result.notFound) notFound()
@@ -115,9 +130,9 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
       return <ScreenHydration state={dehydrate(client)}>{options.render(screen)}</ScreenHydration>
     },
     async generateMetadata(props) {
-      const [{ screen, row }, locale] = await Promise.all([load(props), localeOf()])
-      const gender = locale ? screen.resource.in(locale).gender : undefined
-      const labels = locale && !options.labels ? dataLabelsOf(locale, gender) : (options.labels ?? dataLabelsEn)
+      const [{ screen, row }, given] = await Promise.all([load(props), localeOf()])
+      const locale = localeOr(given)
+      const labels = options.labels ?? dataLabelsOf(locale, screen.resource.in(locale).gender)
       return { title: options.title?.(screen, row) ?? defaultTitle(screen, row, labels, locale) }
     },
   }

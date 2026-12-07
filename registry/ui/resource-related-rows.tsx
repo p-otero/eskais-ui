@@ -22,7 +22,7 @@ function ResourceRelatedRows({ resource: resourceProp, foreignKey, parentId }: R
   const columns = permitted(resource.columns(), session, resource).filter(
     (column) => column.key !== foreignKey && column.relation?.key !== foreignKey,
   )
-  const canCreate = resource.check(ResourceAction.create, undefined, session) === true
+  const canCreate = resource.check(ResourceAction.create, undefined, { session }) === true
   return (
     <div data-slot="resource-related-rows" className="flex flex-col gap-items">
       {canCreate ? (

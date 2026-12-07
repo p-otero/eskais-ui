@@ -77,7 +77,7 @@ function useServerQuery<T, TError = DefaultServerError, TSelected = T>(
   const client = useDataClient()
   const enabled = options.enabled !== false
   const { placeholder, keepPrevious, seeds, select } = options
-  const query = useQuery<T, TError, TSelected, readonly unknown[]>(
+  const query = useQuery<T, TError, TSelected>(
     {
       queryKey: key,
       queryFn: (context) =>
@@ -137,9 +137,9 @@ type ServerResource<P, T> = ServerResourceDefinition<P, T> & {
 }
 
 /** @deprecated Use `ServerResourceDefinition`. */
-type ResourceDefinition<P, T> = ServerResourceDefinition<P, T>
+export type ResourceDefinition<P, T> = ServerResourceDefinition<P, T>
 /** @deprecated Use `ServerResource`. */
-type Resource<P, T> = ServerResource<P, T>
+export type Resource<P, T> = ServerResource<P, T>
 
 /**
  * A query declared once, for every screen that reads it: its key, its fetch, its options and the queries its answer
@@ -151,7 +151,7 @@ function defineServerResource<P, T>(definition: ServerResourceDefinition<P, T>):
 }
 
 /** @deprecated Use `defineServerResource`: App SDK's `defineResource` is another thing. */
-const defineResource = defineServerResource
+export const defineResource = defineServerResource
 
 const definedKeys = [
   "staleTime",
@@ -169,7 +169,7 @@ function definedOptions(resource: DefinedOptions, options: DefinedOptions): Defi
     const value = options[name] ?? resource[name]
     if (value !== undefined) merged[name] = value
   }
-  return merged as DefinedOptions
+  return merged
 }
 
 /**
@@ -189,13 +189,5 @@ function useServerResource<P, T, TError = DefaultServerError, TSelected = T>(
   })
 }
 
-export { defineResource, defineServerResource, resourceMeta, useServerQuery, useServerResource }
-export type {
-  Resource,
-  ResourceDefinition,
-  ResourceSeed,
-  ServerQueryOptions,
-  ServerQueryState,
-  ServerResource,
-  ServerResourceDefinition,
-}
+export { defineServerResource, resourceMeta, useServerQuery, useServerResource }
+export type { ResourceSeed, ServerQueryOptions, ServerQueryState, ServerResource, ServerResourceDefinition }

@@ -131,6 +131,41 @@ describe("restService path templates", () => {
     expect(calls[0]!.url.pathname).toBe("/api/projects/7/tasks")
     expect(calls[0]!.url.searchParams.get("status")).toBe("done")
   })
+
+  test("batch reads and restores by ids go to their own paths when the base has a {name}", async () => {
+    const { send, calls } = fakeFetch(() => [])
+    const service = restService<Task, number>("/api/projects/{projectId}/tasks", {
+      fetch: send,
+      batch: true,
+      restore: true,
+      paths: { get: "/api/tasks", getMany: "/api/tasks", restore: "/api/tasks/restore" },
+    })
+    await service.getMany!([1, 2], context())
+    expect(calls[0]!.url.pathname).toBe("/api/tasks")
+    expect(calls[0]!.url.searchParams.getAll("ids")).toEqual(["1", "2"])
+    await service.restore!({ kind: TargetKind.ids, ids: [1] }, context())
+    expect(calls[1]).toMatchObject({ method: "POST", body: { ids: [1] } })
+    expect(calls[1]!.url.pathname).toBe("/api/tasks/restore")
+    const plain = restService<Task, number>("/api/tasks", { fetch: send, restore: true })
+    await plain.restore!({ kind: TargetKind.ids, ids: [1] }, context())
+    expect(calls[2]!.url.pathname).toBe("/api/tasks/restore")
+  })
+
+  test("a dot segment as an id or a path value fails as a validation error, without a request", async () => {
+    const { send, calls } = fakeFetch()
+    const service = restService<Task, string>("/api/projects/{projectId}/tasks", {
+      fetch: send,
+      paths: { get: "/api/tasks", update: "/api/tasks/{id}" },
+    })
+    expect((await failure(service.get("..", context()))).kind).toBe(ServiceErrorKind.validation)
+    expect((await failure(service.update(".", {}, context()))).kind).toBe(ServiceErrorKind.validation)
+    const listed = await failure(service.list({ filter: { projectId: ".." }, ...page }, context()))
+    expect(listed.kind).toBe(ServiceErrorKind.validation)
+    expect(listed.message).toContain("projectId")
+    expect(calls).toHaveLength(0)
+    await service.get("...", context())
+    expect(calls[0]!.url.pathname).toBe("/api/tasks/...")
+  })
 })
 
 describe("a resource with a scope", () => {

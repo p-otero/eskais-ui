@@ -29,7 +29,11 @@ import { bindTabStop } from "@/components/ui/scroll-area-tab-stop"
 
 const scrollEndDelay = 150
 const axes = ["x", "y"] as const
-const preventDefault = (event: Event) => event.preventDefault()
+const preventDefault = (event: Event) => {
+  event.preventDefault()
+}
+
+const emptyMetrics = (): Metrics => ({ position: 0, client: 0, scroll: 0 })
 
 function createScrollView(store: ScrollAreaStore) {
   let root: HTMLElement | undefined
@@ -39,10 +43,7 @@ function createScrollView(store: ScrollAreaStore) {
   const track = { x: 0, y: 0 }
   const thickness = { x: 0, y: 0 }
   let rtl = false
-  const metrics: Record<Axis, Metrics> = {
-    x: { position: 0, client: 0, scroll: 0 },
-    y: { position: 0, client: 0, scroll: 0 },
-  }
+  const metrics: Record<Axis, Metrics> = { x: emptyMetrics(), y: emptyMetrics() }
   const previous = { x: Number.NaN, y: Number.NaN }
   const { write, clear } = createStyleWriter()
   let stuckTo = Number.NaN
@@ -67,7 +68,7 @@ function createScrollView(store: ScrollAreaStore) {
   }
 
   function setFlag<K extends keyof ScrollAreaModel>(key: K, value: ScrollAreaModel[K]) {
-    if (store.get()[key] !== value) store.set({ [key]: value } as Partial<ScrollAreaModel>)
+    if (store.get()[key] !== value) store.set({ [key]: value })
   }
 
   // Perf: reads every metric, then writes what changed, in the scroll event itself. Writing in an animation frame,
@@ -101,7 +102,7 @@ function createScrollView(store: ScrollAreaStore) {
       if (!ownScroll) {
         lastScroll[axis] = performance.now()
         set(name.scrolling, true)
-        scrollEnds[axis] ||= host().setTimeout(() => endScroll(axis), scrollEndDelay)
+        scrollEnds[axis] ||= host().setTimeout(endScroll, scrollEndDelay, axis)
       }
       if (axis === "y" && state.stickToEnd) {
         const atEnd = edges.after < edgeTolerance
@@ -133,7 +134,7 @@ function createScrollView(store: ScrollAreaStore) {
   function endScroll(axis: Axis) {
     const elapsed = performance.now() - lastScroll[axis]
     if (elapsed < scrollEndDelay) {
-      scrollEnds[axis] = host().setTimeout(() => endScroll(axis), scrollEndDelay - elapsed)
+      scrollEnds[axis] = host().setTimeout(endScroll, scrollEndDelay - elapsed, axis)
       return
     }
     scrollEnds[axis] = 0
@@ -200,9 +201,11 @@ function createScrollView(store: ScrollAreaStore) {
       if (!viewport) return
       measure()
       const gap = maxScroll(metrics.y) - metrics.y.position
-      if (gap < edgeTolerance) return update()
-      scrollTo("y", metrics.y.position + Math.max(1, gap * 0.2))
-      easing = host().requestAnimationFrame(step)
+      if (gap < edgeTolerance) update()
+      else {
+        scrollTo("y", metrics.y.position + Math.max(1, gap * 0.2))
+        easing = host().requestAnimationFrame(step)
+      }
     }
     easing = host().requestAnimationFrame(step)
   }
@@ -215,8 +218,8 @@ function createScrollView(store: ScrollAreaStore) {
     const smooth = behavior === "smooth" && !prefersReducedMotion()
     stopEasing()
     if (edge === "end" && axis === "y" && store.get().stickToEnd) setFlag("sticking", true)
-    if (edge === "end" && axis === "y" && smooth) return easeToEnd()
-    scrollTo(axis, edge === "start" ? 0 : maxScroll(metrics[axis]), smooth ? "smooth" : "instant")
+    if (edge === "end" && axis === "y" && smooth) easeToEnd()
+    else scrollTo(axis, edge === "start" ? 0 : maxScroll(metrics[axis]), smooth ? "smooth" : "instant")
   }
 
   // Spec: scroll doesn't bubble; in capture, the viewport also hears the scrolls of scrollers inside it.
@@ -377,7 +380,8 @@ function createScrollView(store: ScrollAreaStore) {
     queueMicrotask(countScrollbars)
     const resize = new ResizeObserver(([entry]) => {
       if (!entry) return
-      const box = entry.borderBoxSize?.[0]
+      // Workaround: Safari before 15.4 has no `borderBoxSize`, which the DOM types always give.
+      const box = (entry.borderBoxSize as readonly ResizeObserverSize[] | undefined)?.[0]
       track[axis] = axis === "y" ? entry.contentRect.height : entry.contentRect.width
       thickness[axis] = (axis === "y" ? box?.inlineSize : box?.blockSize) ?? 0
       update(true)
@@ -386,7 +390,9 @@ function createScrollView(store: ScrollAreaStore) {
     const unlisten = listen(el, {
       wheel: input.forwardWheel,
       mousedown: preventDefault,
-      pointerdown: (event) => input.pressTrack(event, el, axis),
+      pointerdown: (event) => {
+        input.pressTrack(event, el, axis)
+      },
     })
     return () => {
       resize.disconnect()
@@ -402,14 +408,13 @@ function createScrollView(store: ScrollAreaStore) {
     isAt(edge) {
       if (!viewport?.isConnected) return undefined
       measure()
-      const axis = mainAxis({
-        overflowX: overflows(metrics.x),
-        overflowY: overflows(metrics.y),
-      })
+      const axis = mainAxis({ overflowX: overflows(metrics.x), overflowY: overflows(metrics.y) })
       const edges = edgesOf(metrics[axis])
       return edge === "start" ? edges.atStart : edges.atEnd
     },
-    focusViewport: () => viewport && focusViewport(viewport),
+    focusViewport: () => {
+      if (viewport) focusViewport(viewport)
+    },
     refresh() {
       if (viewport?.isConnected) update(true)
       refreshVisibility()

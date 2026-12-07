@@ -188,7 +188,9 @@ function TitleEditor({
         aria-invalid={error === null ? undefined : true}
         defaultValue={item.title}
         onKeyDown={keys}
-        onBlur={(event) => finish(true, event.currentTarget.value)}
+        onBlur={(event) => {
+          finish(true, event.currentTarget.value)
+        }}
         className="h-control-sm"
       />
       {error === null ? null : (
@@ -240,12 +242,18 @@ function ConversationList({
 
   const rename = (id: string, title: string) => {
     setEditing((current) => (current?.id === id ? { id, error: null } : current))
-    return new Promise<unknown>((resolve) => resolve(onRename(id, title))).then(
+    return new Promise<unknown>((resolve) => {
+      resolve(onRename(id, title))
+    }).then(
       () => {
         setEditing((current) => (current?.id === id ? null : current))
-        requestAnimationFrame(() => focusRow(id, "menu"))
+        requestAnimationFrame(() => {
+          focusRow(id, "menu")
+        })
       },
-      (error: unknown) => setEditing({ id, error }),
+      (error: unknown) => {
+        setEditing({ id, error })
+      },
     )
   }
 
@@ -283,7 +291,13 @@ function ConversationList({
                 id={item.id}
                 title={item.title}
                 href={item.href}
-                onSelect={item.href === undefined && onSelect ? () => onSelect(item.id) : undefined}
+                onSelect={
+                  item.href === undefined && onSelect
+                    ? () => {
+                        onSelect(item.id)
+                      }
+                    : undefined
+                }
                 selected={item.id === currentId}
                 emphasis={item.unread ? "strong" : undefined}
                 className="flex-nowrap items-center pointer-coarse:min-h-(--control-height-touch)"
@@ -296,7 +310,9 @@ function ConversationList({
                       onSave={(title) => void rename(item.id, title)}
                       onCancel={() => {
                         setEditing(null)
-                        requestAnimationFrame(() => focusRow(item.id, "menu"))
+                        requestAnimationFrame(() => {
+                          focusRow(item.id, "menu")
+                        })
                       }}
                     />
                   ) : undefined
@@ -332,11 +348,20 @@ function ConversationList({
                         )
                       }
                     >
-                      <DropdownMenuItem onSelect={() => setEditing({ id: item.id, error: null })}>
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          setEditing({ id: item.id, error: null })
+                        }}
+                      >
                         <PencilIcon />
                         {text.rename}
                       </DropdownMenuItem>
-                      <DropdownMenuItem data-destructive="" onSelect={() => askDelete(item.id)}>
+                      <DropdownMenuItem
+                        data-destructive=""
+                        onSelect={() => {
+                          askDelete(item.id)
+                        }}
+                      >
                         <TrashIcon />
                         {text.delete}
                       </DropdownMenuItem>

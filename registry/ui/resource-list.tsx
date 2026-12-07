@@ -45,8 +45,9 @@ function ResourceList<T, Id, F>({
   views = true,
   className,
 }: ResourceListProps<T, Id, F>) {
-  const { labels, locale, session, router, resource } = useResourceLayer(resourceProp)
-  const { view, snapshot } = useView(resource, viewProp)
+  const { labels, localeCode: locale, session, router, resource } = useResourceLayer(resourceProp)
+  const { view } = useView(resource, viewProp)
+  const snapshot = view.getSnapshot()
   const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
   const fixed = useMemo(
     () => ({ ...parentFilter(resource), ...view.options.baseFilter, ...scopeFilter, ...filter }),
@@ -66,7 +67,12 @@ function ResourceList<T, Id, F>({
   const open =
     onItemOpen === false
       ? undefined
-      : (onItemOpen ?? (router ? (row: T) => router.navigate(resource.paths.record(row)) : undefined))
+      : (onItemOpen ??
+        (router
+          ? (row: T) => {
+              router.navigate(resource.paths.record(row))
+            }
+          : undefined))
   const slot = (row: T, name: MobileSlot) => {
     const column = columns.find((entry) => entry.mobile === name)
     return column ? renderCell(column, row, { labels, locale, now, canRead }) : undefined
@@ -106,7 +112,13 @@ function ResourceList<T, Id, F>({
               meta={shown.meta}
               status={shown.status}
               leading={shown.avatar}
-              {...(open ? { onSelect: () => open(row) } : {})}
+              {...(open
+                ? {
+                    onSelect: () => {
+                      open(row)
+                    },
+                  }
+                : {})}
             />
           )
         }}

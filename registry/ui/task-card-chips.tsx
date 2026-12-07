@@ -140,7 +140,13 @@ function TaskCardChips({
           tone: taskStatusTones[dependency.status],
         }))}
         max={1}
-        onSelect={pressable ? (id) => (canSelect?.(id) ?? true) && onSelectTask(id) : undefined}
+        onSelect={
+          pressable
+            ? (id) => {
+                if (canSelect?.(id) ?? true) onSelectTask(id)
+              }
+            : undefined
+        }
         className="relative z-10 min-w-0"
       />
       {needsDecision(task) && (

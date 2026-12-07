@@ -1,8 +1,12 @@
 import { describe, expect, test } from "vitest"
 
 import {
+  defineErrors,
+  Feedback,
   httpServiceError,
+  Operation,
   problemDetailError,
+  ErrorReason,
   ServiceErrorKind,
   ServiceFailure,
   toServiceError,
@@ -20,6 +24,38 @@ describe("toServiceError", () => {
     })
     expect(toServiceError(new DOMException("stop", "AbortError"))).toMatchObject({ kind: ServiceErrorKind.aborted })
     expect(toServiceError("boom")).toMatchObject({ kind: ServiceErrorKind.server, message: "boom" })
+  })
+
+  test("only fetch's own TypeError is a network failure; any other is a bug, not retried", async () => {
+    for (const message of ["fetch failed", "Load failed", "NetworkError when attempting to fetch resource."])
+      expect(toServiceError(new TypeError(message))).toMatchObject({ kind: ServiceErrorKind.network })
+    const bug = new TypeError("Cannot read properties of undefined (reading 'y')")
+    expect(toServiceError(bug)).toMatchObject({ kind: ServiceErrorKind.server, reason: ErrorReason.unknown })
+    let calls = 0
+    const call = () => {
+      calls += 1
+      return Promise.reject(bug)
+    }
+    await defineErrors({ retry: { delay: () => 0 } })
+      .run(call, { operation: Operation.query })
+      .catch(() => undefined)
+    expect(calls).toBe(1)
+  })
+
+  test("a call its caller aborts with a reason of its own is an abort, and a timeout signal a timeout", async () => {
+    const errors = defineErrors()
+    const left = new AbortController()
+    left.abort("left")
+    const failure = await errors
+      .run(() => Promise.resolve(1), { operation: Operation.query, signal: left.signal })
+      .catch((error: unknown) => error)
+    expect(toServiceError(failure).kind).toBe(ServiceErrorKind.aborted)
+    expect(errors.feedback(errors.classify(failure))).toBe(Feedback.silent)
+    const timedOut = AbortSignal.abort(new DOMException("late", "TimeoutError"))
+    const late = await errors
+      .run(() => Promise.resolve(1), { operation: Operation.query, signal: timedOut })
+      .catch((error: unknown) => error)
+    expect(toServiceError(late).kind).toBe(ServiceErrorKind.network)
   })
 
   test("reads field errors from Spring, RFC 9457 and JSON:API bodies", () => {

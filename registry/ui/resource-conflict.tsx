@@ -33,7 +33,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { resourceConflict, type ResourceConflictHandle } from "@/components/ui/resource-conflict-primitive"
-import { isOneOf, isRecord } from "@/lib/narrow"
+import { isOneOf, isRecord, stringOf } from "@/lib/narrow"
 
 const { Root: ConflictRoot } = createParts(resourceConflict, { root: "div" })
 
@@ -61,7 +61,7 @@ function shown<T>(value: unknown, field: ResolvedField<T> | undefined, labels: L
   const options: readonly Option[] = given === undefined || typeof given === "function" ? [] : given
   if (Array.isArray(value)) return value.map((entry: unknown) => shown(entry, field, labels)).join(", ")
   if (isRecord(value)) return JSON.stringify(value)
-  const text = String(value)
+  const text = stringOf(value)
   return options.find((option) => option.value === text)?.label ?? text
 }
 
@@ -211,7 +211,9 @@ function ResourceConflictDialog<T, Id, F>({
               field={field}
               resolved={resolvedFields.find((entry) => entry.key === field.key)}
               choice={chosen[field.key] ?? ConflictChoice.mine}
-              onChoose={(side) => setPicked((previous) => ({ ...previous, [field.key]: side }))}
+              onChoose={(side) => {
+                setPicked((previous) => ({ ...previous, [field.key]: side }))
+              }}
               disabled={saving}
               labels={labels}
             />

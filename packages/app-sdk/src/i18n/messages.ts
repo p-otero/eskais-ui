@@ -17,6 +17,7 @@ export const IssueCode = {
   url: "url",
   pattern: "pattern",
   invalid: "invalid",
+  mismatch: "mismatch",
 } as const
 export type IssueCode = (typeof IssueCode)[keyof typeof IssueCode]
 

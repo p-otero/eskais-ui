@@ -128,6 +128,7 @@ const categories = [
       "dependency-chips",
       "set-table",
       "attachments",
+      "document-viewer",
       "image-cropper",
       "image-scan",
       "quantity",
@@ -177,6 +178,7 @@ const categories = [
       "nav-idle-timeout",
       "nav-sign-in",
       "nav-settings",
+      "nav-locale",
     ],
   },
   {

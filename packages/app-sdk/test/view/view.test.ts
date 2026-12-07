@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 
 import {
   ActionTargetKind,
+  AppActionRefusedError,
   defineView,
   localViews,
   memoryPreferences,
@@ -34,7 +35,7 @@ describe("defineView", () => {
   test("follows and writes the URL through the router, keeping other params", () => {
     const router = memoryRouter("/customers?tab=x&status=blocked&page=2&sort=email.desc")
     const view = defineView(backoffice().customers)
-    const detach = view.attach(router)
+    const detach = view.attach({ router })
     expect(view.getState()).toMatchObject({
       filter: { status: CustomerStatus.blocked },
       page: 2,
@@ -57,8 +58,8 @@ describe("defineView", () => {
     const router = memoryRouter("/")
     const first = defineView(backoffice().customers, { urlPrefix: "a." })
     const second = defineView(backoffice().customers, { urlPrefix: "b." })
-    first.attach(router)
-    second.attach(router)
+    first.attach({ router })
+    second.attach({ router })
     first.setPage(2)
     second.setSearch("x")
     expect(router.location().search).toBe("?a.page=2&b.q=x")
@@ -177,14 +178,66 @@ describe("defineView", () => {
     expect(view.checkPage(2, 4)).toBe(true)
   })
 
+  test("setFilter, setPage and setScope run their own check and return the refusal, keeping the state", () => {
+    const view = defineView(backoffice().customers, {
+      scopes: [{ id: "active", label: "Activos", filter: { status: CustomerStatus.active } }],
+    })
+    expect(view.setPage(2)).toBe(true)
+    expect(view.setPage(0)).toEqual({ allowed: false, reason: "pages start at 1" })
+    expect(view.setFilter("x", 1)).toEqual({ allowed: false, reason: 'no filter named "x"' })
+    expect(view.setScope("gone")).toEqual({ allowed: false, reason: 'no scope named "gone"' })
+    expect(view.checkScope(undefined)).toBe(true)
+    expect(view.getState()).toMatchObject({ page: 2, filter: {}, scope: "active" })
+    expect(view.setFilter("status", CustomerStatus.blocked)).toBe(true)
+    expect(view.setScope(undefined)).toBe(true)
+    expect(view.getState()).toMatchObject({ page: 1, filter: { status: CustomerStatus.blocked }, scope: undefined })
+  })
+
   test("remembers the visible columns in its preferences", async () => {
     const preferences = memoryPreferences({ "columns:customers": ["email"] })
     const view = defineView(backoffice().customers, { preferences, url: false })
-    view.attach(memoryRouter())
+    view.attach({ router: memoryRouter() })
     await Promise.resolve()
     await Promise.resolve()
     expect(view.getState().columns).toEqual(["email"])
     view.setColumns(["name"])
     expect(preferences.get("columns:customers")).toEqual(["name"])
+  })
+})
+
+test("attach still takes a router alone, and without a router keeps the URL as it is", () => {
+  const router = memoryRouter("/customers?status=blocked")
+  const view = defineView(backoffice().customers)
+  const detach = view.attach(router)
+  expect(view.getState().filter).toEqual({ status: CustomerStatus.blocked })
+  detach()
+  const other = defineView(backoffice().customers)
+  other.attach()()
+  expect(other.getState().filter).toEqual({})
+})
+
+describe("saved views' run options", () => {
+  test("take an optional bag, save takes shared and isDefault in it, and an unknown id is the tagged refusal", async () => {
+    const store = localViews(memoryPreferences())
+    const view = defineView(backoffice().customers, { store })
+    const saved = await view.views.save("Mine", { isDefault: true })
+    expect(saved).toMatchObject({ label: "Mine", isDefault: true })
+    const legacy = await view.views.save("Shared", context(), { shared: true })
+    expect(legacy).toMatchObject({ label: "Shared", shared: true })
+    expect(await view.views.load()).toHaveLength(2)
+    await view.views.rename(saved.id, "Renamed")
+    await view.views.setDefault(legacy.id)
+    expect(view.views.defaultView()?.id).toBe(legacy.id)
+    for (const call of [
+      () => view.views.update("nope"),
+      () => view.views.rename("nope", "x"),
+      () => view.views.setDefault("nope"),
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- each call is checked on its own
+      await expect(call()).rejects.toBeInstanceOf(AppActionRefusedError)
+    }
+    await expect(view.views.update("nope")).rejects.toThrow('there is no saved view named "nope". [unavailable:update]')
+    await view.views.remove(saved.id)
+    expect(view.views.list().map((entry) => entry.id)).toEqual([legacy.id])
   })
 })

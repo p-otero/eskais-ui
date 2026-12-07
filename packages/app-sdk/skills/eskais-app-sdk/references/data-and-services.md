@@ -251,7 +251,7 @@ export const tickets = defineResource<Ticket>()({
 ```
 
 - The filter's values are `AssigneeToken.me` and `AssigneeToken.none`. A backend that takes other tokens gets them through `ticketAssignee.param` in its `defineQueryCodec` (`tokens: { none: "unassigned" }`); one that stores ids reads the filter through `ticketAssignee.filterFor(filter, context.session)` in its route handler's service.
-- In a form or a select, `fieldOptions(agents, locale)` starts with "Unassigned" as `""`, and `value(raw)` turns `""` back into `null`.
+- In a form or a select, `fieldOptions(agents)` starts with "Unassigned" as `""`, and `value(raw)` turns `""` back into `null`.
 - `assignToMe` writes `session.user.id` (or `me(session)`), and refuses "It's already assigned to you." and, without a user, "Only a signed-in user can take it."
 - `resource` is a function so the resource's own columns and filters can use the helper.
 
@@ -363,7 +363,7 @@ export const customerApi = springService<Customer, number>("/api/customers", {
 
 - a header with New, Import and Export;
 - scopes as tabs;
-- the table, which becomes a card list on narrow screens;
+- the table, which becomes a card list on narrow screens (`narrow={NarrowLayout.table}` keeps the table, scrolling sideways), with its bar of views, columns and export (`toolbar`: `false` hides it, a node replaces it);
 - search, filters and saved views in the URL;
 - row and bulk actions;
 - create and edit forms.
@@ -603,15 +603,15 @@ export function ShipSwitch({ order }: { order: Order }) {
 }
 ```
 
-| Hook                                                      | Gives                                                                                       |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `useResourceList(resource, { view, filter, refresh })`    | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`    |
-| `useResource(resource, id, { paths })`                    | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it          |
-| `useResourceCount(resource, filter, { refetchInterval })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count          |
-| `useResourceOptions(resource, { filter, label, value })`  | every row of a small resource as `{ value, label }` options, cached; `truncated` past `max` |
-| `useResourceFeed(resource, { filter, sort, size })`       | an endless list: `rows`, `hasMore`, `loadMore()`                                            |
-| `useResourceMutations(resource)`                          | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                 |
-| `useView(resource, view?, options)`                       | `{ view, snapshot }`, attached to the router                                                |
+| Hook                                                            | Gives                                                                                       |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `useResourceList(resource, { view, filter, refresh })`          | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`    |
+| `useResource(resource, id, { paths })`                          | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it          |
+| `useResourceCount(resource, filter, { refresh: { interval } })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count          |
+| `useResourceOptions(resource, { filter, label, value })`        | every row of a small resource as `{ value, label }` options, cached; `truncated` past `max` |
+| `useResourceFeed(resource, { filter, sort, size })`             | an endless list: `rows`, `hasMore`, `loadMore()`                                            |
+| `useResourceMutations(resource)`                                | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                 |
+| `useView(resource, view?, options)`                             | the snapshot (`state`, `selection`, `views`) and `view`, attached to the router             |
 
 Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.
 
@@ -739,6 +739,8 @@ export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
 ```
 
 - `{projectId}` comes from the list's filter or the create's body, and leaves the query and the body. A function of the filter (`list: (filter) => …`) works too.
+- `batch` and `restore` by ids have no filter to fill `{projectId}` from: give them `paths.getMany` and `paths.restore`.
+- Serve it from `app/api/projects/[projectId]/tasks/[[...id]]/route.ts` with `resourceHandler(tasks)`: the id comes from `[[...id]]`, and `projectId` scopes every read and goes into every create.
 - `tasks.at(7)` is the resource bound to project 7: it lists only that project's tasks, sends `projectId: 7` on create, drops the project column, field and filter, and its paths are `/projects/7/tasks`, `/projects/7/tasks/new` and `/projects/7/tasks/12`.
 - `NavScreen` and `navPage` serve those nested paths once `projects` is in the manifest; the scoped resource needs no nav item. Link to a task from elsewhere with `tasks.paths.record(row)`, which nests it under its own project.
 - Without a nested collection, a `hasMany` tab on the parent's page still works: its table is fixed to the parent and its form starts with the parent's id.

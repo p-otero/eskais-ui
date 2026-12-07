@@ -47,9 +47,13 @@ const DataTableRow = assumeType<GenericDataTableRow>(
   }),
 )
 
-function assignRef(ref: unknown, node: HTMLElement | null) {
-  if (typeof ref === "function") return Reflect.apply(ref, undefined, [node])
+function assignRef(ref: unknown, node: HTMLElement | null): unknown {
+  if (typeof ref === "function") {
+    const cleanup: unknown = Reflect.apply(ref, undefined, [node])
+    return cleanup
+  }
   if (ref && typeof ref === "object") Reflect.set(ref, "current", node)
+  return undefined
 }
 
 function DataTableRowElement<Row>({
@@ -72,7 +76,7 @@ function DataTableRowElement<Row>({
       const unmeasure = measure?.(node)
       return () => {
         if (typeof unmeasure === "function") unmeasure()
-        if (typeof cleanup === "function") cleanup()
+        if (typeof cleanup === "function") Reflect.apply(cleanup, undefined, [])
         else assignRef(ref, null)
       }
     },

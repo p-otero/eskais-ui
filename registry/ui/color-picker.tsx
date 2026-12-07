@@ -132,8 +132,9 @@ function useReleaseHandlers(
   fractions: (event: PointerEvent<HTMLDivElement>, rect: DOMRect) => Fractions,
 ): ReleaseHandlers {
   const recordEnding = use(EndingContext)
-  const release = (event: PointerEvent<HTMLDivElement>) =>
+  const release = (event: PointerEvent<HTMLDivElement>) => {
     recordEnding({ release: fractions(event, event.currentTarget.getBoundingClientRect()) })
+  }
   return {
     onPointerUpCapture: (event) => {
       release(event)

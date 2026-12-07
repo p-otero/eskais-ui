@@ -12,6 +12,7 @@ import {
 import {
   isPagePosition,
   type CallContext,
+  type CountContext,
   type Page,
   type Query,
   type ResourceService,
@@ -24,7 +25,8 @@ import { errorParserOf, readHttpFailure, type ErrorFormat, type ErrorParser } fr
 import { isBoolean, isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
-import { fillPath, hasPlaceholders, type FilledPath } from "./path-template.ts"
+import { fillPath, hasPlaceholders, pathSegment, type FilledPath } from "./path-template.ts"
+import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encoding.ts"
 
 export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
 export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
@@ -46,13 +48,18 @@ export type OperationPaths<Id, F = Record<string, unknown>, Create = unknown> = 
   get?: string | ((id: Id) => string)
   update?: string | ((id: Id) => string)
   remove?: string | ((id: Id) => string)
+  /** Where `batch` reads `?ids=`: a base with a `{name}` has no filter to fill it from, so it needs its own path. */
+  getMany?: string
+  /** The whole path `restore` posts to (`/x/restore` by default); a restore by ids fills no `{name}`. */
+  restore?: string
 }
 
 export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   fetch?: typeof fetch
   /**
-   * `session.token()` is sent as `Authorization: Bearer …` unless set here, and a write's `idempotencyKey` as
-   * `Idempotency-Key`.
+   * Each replaces the built-in header of the same name, whatever its case: `session.token()` is sent as
+   * `Authorization: Bearer …` unless set here, a body as `Content-Type: application/json`, and a write's
+   * `idempotencyKey` as `Idempotency-Key`. `fetch` gets them as a `Headers`.
    */
   headers?: (context: CallContext) => Record<string, string> | Promise<Record<string, string>>
   position?: PagePositionKind
@@ -81,6 +88,13 @@ export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   read?: (raw: unknown, response: Response) => Page<T>
   /** Default `PATCH`. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
+  /**
+   * `BodyEncoding.json` by default, which refuses a body holding a file with a validation error on its field rather
+   * than send it as `{}`. `BodyEncoding.multipart` sends creates and updates as `multipart/form-data`.
+   */
+  body?: BodyEncoding
+  /** The JSON part's name with `BodyEncoding.multipart`: `data` by default. */
+  dataPart?: string
   /**
    * Sent back on updates and deletes as `If-Match`, or as `field` in the body (`ifMatchVersion`, `bodyVersion`). A
    * version a resource's `concurrency` passes goes as `If-Match` without it. A 412, or a 409 carrying the record, to
@@ -189,7 +203,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     const filled = hasPlaceholders(root) ? fillPath(root, {}).path : root
     return `${filled.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
   }
-  const itemPath = (id: Id) => `/${encodeURIComponent(String(id))}`
+  const itemPath = (id: Id) => `/${pathSegment(id)}`
   const itemUrl = (id: Id, path: string | ((id: Id) => string) | undefined) => {
     if (isFunction(path)) return path(id)
     const root = path ?? base
@@ -211,6 +225,18 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   const sendsField = options.version?.send === VersionSend.field
   const versioned = (headers: Record<string, string>, body: unknown) =>
     headers["if-match"] !== undefined || (sendsField && isRecord(body) && body[versionField] !== undefined)
+  const fail = (error: ServiceError) => new ServiceFailure(options.mapError ? options.mapError(error) : error)
+
+  function encode(body: unknown, record: boolean): string | FormData {
+    if (record && options.body === BodyEncoding.multipart) {
+      const form = multipartOf(body, options.dataPart ?? "data")
+      if (form instanceof FormData) return form
+      throw fail(fileRefusal(form))
+    }
+    const files = filePaths(body, "")
+    if (files.length > 0) throw fail(fileRefusal(files))
+    return JSON.stringify(body)
+  }
 
   async function call(
     method: HttpMethod,
@@ -218,25 +244,27 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     context: CallContext,
     body?: unknown,
     extra: Record<string, string> = {},
+    record = false,
   ) {
-    const headers: Record<string, string> = {
-      accept: "application/json",
-      ...(await options.headers?.(context)),
-      ...extra,
-    }
+    const payload = body === undefined ? undefined : encode(body, record)
+    // Spec: header names are case-insensitive, so the app's `Authorization` or `Content-Type` replaces the built-in one.
+    const headers = new Headers({ accept: "application/json" })
+    for (const [name, value] of Object.entries({ ...(await options.headers?.(context)), ...extra }))
+      headers.set(name, value)
     const token = await context.session?.token?.()
-    if (token !== undefined && headers.authorization === undefined) headers.authorization = `Bearer ${token}`
-    if (body !== undefined) headers["content-type"] = "application/json"
+    if (token !== undefined && !headers.has("authorization")) headers.set("authorization", `Bearer ${token}`)
+    // Spec: fetch writes a form's own `Content-Type`, with its boundary.
+    if (payload instanceof FormData) headers.delete("content-type")
+    else if (payload !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json")
     if (context.idempotencyKey !== undefined && method !== HttpMethod.get)
-      headers["idempotency-key"] = context.idempotencyKey
-    const fail = (error: ServiceError) => new ServiceFailure(options.mapError ? options.mapError(error) : error)
+      headers.set("idempotency-key", context.idempotencyKey)
     let response: Response
     try {
       response = await send(path, {
         method,
         headers,
         signal: context.signal,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(payload === undefined ? {} : { body: payload }),
       })
     } catch (error) {
       throw fail(toServiceError(error))
@@ -359,7 +387,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
             const params = new URLSearchParams()
             const name = isRecord(options.batch) ? (options.batch.param ?? "ids") : "ids"
             for (const id of ids) params.append(name, String(id))
-            const raw = await json(await call(HttpMethod.get, url("", params), context))
+            const raw = await json(await call(HttpMethod.get, url("", params, paths.getMany), context))
             const page = options.read ? undefined : defaultRead<T>(raw)
             // Workaround: the server answers with the rows as JSON; nothing here can check them against `T`.
             return page ? page.items : assumeType<T[]>(Array.isArray(raw) ? raw : [])
@@ -367,7 +395,9 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
         }),
     async create(input, context) {
       const root = fromValues(paths.create, input, input)
-      return readRow(await call(HttpMethod.post, url("", undefined, root.path), context, without(input, root.used)))
+      return readRow(
+        await call(HttpMethod.post, url("", undefined, root.path), context, without(input, root.used), {}, true),
+      )
     },
     async update(id, patch, context) {
       const version = context.version
@@ -378,7 +408,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
         else headers["if-match"] = ifMatchValue(version, options.version)
       }
       return readRow(
-        await call(options.updateMethod ?? HttpMethod.patch, itemUrl(id, paths.update), context, body, headers),
+        await call(options.updateMethod ?? HttpMethod.patch, itemUrl(id, paths.update), context, body, headers, true),
       )
     },
     async remove(target, context) {
@@ -397,19 +427,22 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       await call(HttpMethod.delete, url("", targetParams(target, root.used), root.path), context)
     },
     async restore(target, context) {
-      if (target.kind === TargetKind.ids) await call(HttpMethod.post, url("/restore"), context, { ids: target.ids })
+      const suffix = paths.restore === undefined ? "/restore" : ""
+      if (target.kind === TargetKind.ids)
+        await call(HttpMethod.post, url(suffix, undefined, paths.restore), context, { ids: target.ids })
       else {
-        const root = fromValues(base, target.filter, target.filter)
-        await call(HttpMethod.post, url("/restore", targetParams(target, root.used), root.path), context)
+        const root = fromValues(paths.restore, target.filter, target.filter)
+        await call(HttpMethod.post, url(suffix, targetParams(target, root.used), root.path), context)
       }
     },
     ...(paths.count === undefined
       ? {}
       : {
-          async count(filter: F, context: CallContext) {
+          async count(filter: F, context: CountContext) {
             const params = new URLSearchParams()
             const root = fromValues(paths.count, filter, filter)
             filterParams(params, filter, root.used)
+            if (context.search !== undefined && context.search !== "") params.set(searchName, context.search)
             return countOf(await json(await call(HttpMethod.get, url("", params, root.path), context)))
           },
         }),

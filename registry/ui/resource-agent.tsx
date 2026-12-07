@@ -16,12 +16,20 @@ import {
   toServiceError,
   unavailableError,
   resolveRelations,
+  sessionScope,
   validate,
   valueAt,
   type Resource,
   type Target,
 } from "@eskais/app-sdk"
-import { invalidateResource, resourceDetailKey, useDataLayer, useResourceLayer, writeRow } from "@eskais/app-sdk/react"
+import {
+  invalidateResource,
+  resourceDetailKey,
+  resourceRecordKey,
+  useDataLayer,
+  useResourceLayer,
+  writeRow,
+} from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, type ReactNode } from "react"
@@ -34,7 +42,7 @@ import {
 } from "@/components/ui/resource-primitive"
 import { exportText } from "@/components/ui/resource-cell"
 import { reasonOf } from "@/components/ui/resource-kit"
-import { isOneOf, isRecord } from "@/lib/narrow"
+import { isOneOf, isRecord, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const { Root: AgentRoot } = createParts(resourceAgent, { root: "div" })
@@ -61,15 +69,15 @@ const signal = () => new AbortController().signal
 
 function idsOf<Id>(resource: { parseId(raw: string): Id }, args: unknown): Id[] | undefined {
   if (!isRecord(args)) return undefined
-  if (args.id !== undefined) return [resource.parseId(String(args.id))]
+  if (args.id !== undefined) return [resource.parseId(stringOf(args.id))]
   if (Array.isArray(args.ids)) return args.ids.map((id: unknown) => resource.parseId(String(id)))
   return undefined
 }
 
 async function fetchRow<T, Id, F>(resource: Resource<T, Id, F>, id: Id, context: Context): Promise<T> {
   try {
-    return await context.client.fetchQuery({
-      queryKey: resourceDetailKey(resource, resource.idKey(id)),
+    return await context.client.query({
+      queryKey: resourceDetailKey(resource, resource.idKey(id), sessionScope(context.session)),
       queryFn: ({ signal: aborted }) => resource.service.get(id, { signal: aborted, session: context.session }),
       staleTime: resource.staleTime,
     })
@@ -97,8 +105,8 @@ async function withTitles<T, Id, F>(resource: Resource<T, Id, F>, row: T, contex
   const [resolved] = await resolveRelations(resource, [row], names, {
     signal: signal(),
     session: context.session,
-    known: (target, id) => context.client.getQueryData(resourceDetailKey(target, id)),
-    canRead: (target) => target.check(ResourceAction.get, undefined, context.session) === true,
+    known: (target, id) => context.client.getQueryData(resourceDetailKey(target, id, sessionScope(context.session))),
+    canRead: (target) => target.check(ResourceAction.get, undefined, { session: context.session }) === true,
   })
   const related = Object.fromEntries(
     names.flatMap((name): [string, string | string[]][] => {
@@ -118,7 +126,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
   return {
     gate(action) {
       return isOneOf(agentActions, action)
-        ? reasonOf(resource.check(action, undefined, context.session, context.notAllowed))
+        ? reasonOf(resource.check(action, undefined, { session: context.session, notAllowed: context.notAllowed }))
         : undefined
     },
     async list(args) {
@@ -155,12 +163,15 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
         return { to: resource.paths.tab(id, name) }
       }
       const target = relation.target()
-      const allowed = target.check(ResourceAction.get, undefined, context.session, context.notAllowed)
+      const allowed = target.check(ResourceAction.get, undefined, {
+        session: context.session,
+        notAllowed: context.notAllowed,
+      })
       if (allowed !== true) throw unavailableError("openRelated", allowed.reason)
       const related = valueAt(await fetchRow(resource, id, context), relation.key)
       const first: unknown = Array.isArray(related) ? related[0] : related
       if (first === undefined || first === null) throw unavailableError("openRelated", `the record has no ${name}`)
-      const to = target.paths.detail(target.parseId(String(first)))
+      const to = target.paths.detail(target.parseId(stringOf(first)))
       context.router.navigate(to)
       return { to }
     },
@@ -174,7 +185,10 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
       const [id] = idsOf(resource, args) ?? []
       if (id === undefined) throw failedError("update", "it needs an id")
       const current = await fetchRow(resource, id, context)
-      const allowed = resource.check(ResourceAction.update, current, context.session, context.notAllowed)
+      const allowed = resource.check(ResourceAction.update, current, {
+        session: context.session,
+        notAllowed: context.notAllowed,
+      })
       if (allowed !== true) throw unavailableError("update", allowed.reason)
       const values = await checked(resource, FormStage.edit, {
         ...(isRecord(current) ? current : {}),
@@ -183,7 +197,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
       const version = resource.versionOf(current)
       try {
         const row = await resource.service.update(id, resource.inputOf(values), { ...call(), version })
-        writeRow(context.client, resource, row)
+        writeRow(context.client, resource, row, { scope: sessionScope(context.session) })
         void invalidateResource(context.client, resource)
         return row
       } catch (error) {
@@ -234,18 +248,24 @@ function removeHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context):
       if (ids) {
         const rows = await Promise.all(ids.map((id) => fetchRow(resource, id, context)))
         for (const row of rows) {
-          const allowed = resource.check(ResourceAction.remove, row, context.session, context.notAllowed)
+          const allowed = resource.check(ResourceAction.remove, row, {
+            session: context.session,
+            notAllowed: context.notAllowed,
+          })
           if (allowed !== true) throw unavailableError("remove", allowed.reason)
         }
         target = { kind: TargetKind.ids, ids }
       } else if (isRecord(args) && isRecord(args.query)) {
-        const allowed = resource.check(ResourceAction.remove, undefined, context.session, context.notAllowed)
+        const allowed = resource.check(ResourceAction.remove, undefined, {
+          session: context.session,
+          notAllowed: context.notAllowed,
+        })
         if (allowed !== true) throw unavailableError("remove", allowed.reason)
         target = { kind: TargetKind.query, filter: resource.filterOf(args.query), except: [] }
       } else throw failedError("remove", "it needs an id, ids or a query")
       await resource.service.remove(target, { signal: signal(), session: context.session })
       for (const id of ids ?? [])
-        context.client.removeQueries({ queryKey: resourceDetailKey(resource, resource.idKey(id)) })
+        context.client.removeQueries({ queryKey: resourceRecordKey(resource, resource.idKey(id)) })
       void invalidateResource(context.client, resource)
       return { removed: ids?.length }
     },
@@ -264,7 +284,7 @@ type ResourceAgentProps<T, Id, F> = {
  * person's approval (`data-agent-confirm`).
  */
 function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }: ResourceAgentProps<T, Id, F>) {
-  const { session, labels, locale, router, resource } = useResourceLayer(resourceProp)
+  const { session, labels, localeCode: locale, router, resource } = useResourceLayer(resourceProp)
   const client = useQueryClient()
   const other = resource.label(2)
   const context = useMemo<Context>(
@@ -279,7 +299,8 @@ function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }
   )
   const handle = useMemo(() => resourceHandle(resource, context), [resource, context])
   const remove = useMemo(() => removeHandle(resource, context), [resource, context])
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, undefined, session, labels.notAllowed)) === undefined
+  const canRemove =
+    reasonOf(resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed })) === undefined
   return (
     <AgentRoot
       handle={handle}

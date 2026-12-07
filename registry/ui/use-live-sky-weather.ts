@@ -18,7 +18,9 @@ function useLiveSkyWeather(stage: RefObject<HTMLElement | null>, settings: FeedS
   useEffect(() => {
     const element = stage.current
     let inView = typeof IntersectionObserver !== "function"
-    const update = () => feed.setVisible(inView && document.visibilityState !== "hidden")
+    const update = () => {
+      feed.setVisible(inView && document.visibilityState !== "hidden")
+    }
     const observer =
       element && typeof IntersectionObserver === "function"
         ? new IntersectionObserver((entries) => {
@@ -36,7 +38,12 @@ function useLiveSkyWeather(stage: RefObject<HTMLElement | null>, settings: FeedS
     }
   }, [feed, stage])
 
-  useEffect(() => () => feed.dispose(), [feed])
+  useEffect(
+    () => () => {
+      feed.dispose()
+    },
+    [feed],
+  )
 
   return { snapshot, refresh: feed.refresh }
 }

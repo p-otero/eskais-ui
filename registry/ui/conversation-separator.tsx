@@ -42,7 +42,7 @@ const line = <span aria-hidden="true" className="h-px min-w-group flex-1 bg-bord
  */
 function ConversationSeparator({ kind, state, children, action, className }: ConversationSeparatorProps) {
   const text = useRef<HTMLSpanElement>(null)
-  useAnnounceChange(kind === "connection" ? (state ?? "") : "", () => text.current?.textContent ?? undefined, {
+  useAnnounceChange(kind === "connection" ? state : "", () => text.current?.textContent, {
     onMount: kind === "connection" && state !== "reconnected",
   })
   const look = state === undefined ? undefined : connectionLook[state]

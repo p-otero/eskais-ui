@@ -22,8 +22,8 @@ function compile(gl: GL, type: number, source: string) {
 }
 
 function link(gl: GL, vertex: string, fragment: string): Program {
+  if (gl.isContextLost()) throw new Error("WebGL couldn't create a program.")
   const program = gl.createProgram()
-  if (!program) throw new Error("WebGL couldn't create a program.")
   gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, vertex))
   gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, fragment))
   gl.linkProgram(program)

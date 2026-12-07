@@ -52,7 +52,7 @@ type ResourceSavedViewsProps<T, Id, F> = {
 function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProps<T, Id, F>) {
   const { labels, session } = useDataLayer()
   const [dialog, setDialog] = useState<{ kind: ViewDialog; view: SavedView<F> } | null>(null)
-  const context = () => ({ signal: new AbortController().signal, session })
+  const context = () => ({ session })
   const currentId = snapshot.state.view
   const saved = currentId === undefined ? undefined : snapshot.views.find((entry) => entry.id === currentId)
   const modified = view.views.modified()
@@ -92,7 +92,11 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
       </FormDialog>
       {saved ? (
         <>
-          <DropdownMenu onAction={(value) => select(String(value))}>
+          <DropdownMenu
+            onAction={(value) => {
+              select(value)
+            }}
+          >
             <DropdownMenuTrigger variant="ghost" size="icon" aria-label={labels.viewOptions(saved.label)}>
               <MoreHorizontalIcon />
             </DropdownMenuTrigger>

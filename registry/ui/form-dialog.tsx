@@ -79,6 +79,10 @@ type FormDialogOpenChangeDetails = {
   dialogReason?: DialogOpenChangeReason
 }
 
+function throwAsIs(error: unknown): never {
+  throw error
+}
+
 function toReason(open: boolean, reason: DialogOpenChangeReason): FormDialogOpenChangeReason {
   if (open) return reason === "imperative" ? "imperative" : "trigger"
   if (reason === "escape-key") return "escape"
@@ -91,7 +95,7 @@ type FormDialogProps<Schema extends StandardSchemaV1> = Omit<
   FormProps<Schema>,
   "onPendingChange" | "onDirtyChange" | "className" | "children"
 > &
-  Pick<FormActionsProps, "tone" | "confirm" | "secondaryAction"> &
+  Pick<FormActionsProps, "tone" | "confirm" | "secondaryAction" | "submitDisabled" | "submitDisabledReason"> &
   DialogFrameProps & {
     open?: boolean
     defaultOpen?: boolean
@@ -144,6 +148,8 @@ function FormDialog<Schema extends StandardSchemaV1>({
   rootErrorTitle,
   tone,
   confirm,
+  submitDisabled,
+  submitDisabledReason,
   onSubmit,
   className,
   children,
@@ -193,18 +199,18 @@ function FormDialog<Schema extends StandardSchemaV1>({
 
   const startReview = async (values: Output, instance: UseFormReturn<Input>) => {
     if (!reviewStep?.prepare) return values
-    let wrote = false
+    let writes = 0
     const stop = instance.subscribe({
       formState: { values: true },
       callback: () => {
-        wrote = true
+        writes += 1
       },
     })
     // Workaround: React Compiler 1.0 can't compile try/finally.
     const prepared: ReviewPrepareResult<Output> | void = await Promise.resolve(
       reviewStep.prepare(values, { form: instance }),
     ).finally(stop)
-    if (prepared && prepared.error !== undefined) throw prepared.error
+    if (prepared && prepared.error !== undefined) throwAsIs(prepared.error)
     if (prepared?.values !== undefined) {
       // Workaround: react-hook-form types setValue by the form's paths, which TypeScript can't relate to the schema output's keys.
       const setValueByFieldName = assumeType<(name: string, value: unknown, options: { shouldDirty: boolean }) => void>(
@@ -215,9 +221,10 @@ function FormDialog<Schema extends StandardSchemaV1>({
           setValueByFieldName(name, value, { shouldDirty: true })
       return prepared.values
     }
-    if (!wrote) return values
+    if (writes === 0) return values
     const result = await form.schema["~standard"].validate(instance.getValues())
-    if (result.issues) throw { issues: result.issues }
+    if (result.issues)
+      throw Object.assign(new Error("The values don't match the form's schema."), { issues: result.issues })
     // Workaround: a generic Schema's validate is typed by its constraint, StandardSchemaV1<unknown>, not by its output.
     return assumeType<Output>(result.value)
   }
@@ -261,12 +268,23 @@ function FormDialog<Schema extends StandardSchemaV1>({
       {...(tone === "destructive" ? { tone, confirm: confirm! } : { confirm })}
       submitLabel={reviewing ? reviewStep!.confirmLabel : submitLabel}
       pendingLabel={pendingLabel}
+      submitDisabled={submitDisabled}
+      submitDisabledReason={submitDisabledReason}
       cancel={cancelLabel}
-      onCancel={() => requestClose({ reason: "cancel" })}
+      onCancel={() => {
+        requestClose({ reason: "cancel" })
+      }}
       secondaryAction={
         reviewing ? (
           editable ? (
-            <Button type="button" variant="ghost" disabled={pending} onClick={() => setReview(null)}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                setReview(null)
+              }}
+            >
               {reviewStep!.editLabel}
             </Button>
           ) : null
@@ -339,7 +357,9 @@ function FormDialog<Schema extends StandardSchemaV1>({
             title={confirmDiscard}
             confirmLabel={discardLabel}
             labels={{ cancel: keepEditingLabel }}
-            onConfirm={() => setOpen(false, askedBy.current)}
+            onConfirm={() => {
+              setOpen(false, askedBy.current)
+            }}
           />
         )}
       </DialogContent>

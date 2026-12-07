@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/model-viewer-math"
 import {
   isMesh,
+  isTexture,
   isMorphMesh,
   signatureOf,
   targetNamesOf,
@@ -86,7 +87,7 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
   const clipNames = model.animations.map((clip) => clip.name)
   const mixer = new AnimationMixer(model.scene)
   const actions = new Map<string, AnimationAction>()
-  for (const clip of model.animations) actions.set(clip.name, mixer.clipAction(clip as AnimationClip))
+  for (const clip of model.animations) actions.set(clip.name, mixer.clipAction(clip))
 
   const originals = new Map(surfaces.map((mesh) => [mesh, mesh.material]))
   let gradient: DataTexture | undefined
@@ -137,10 +138,10 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
   // Perf: reused every frame, so the render loop allocates nothing.
   const result = { moving: false, justSettled: false, camera: { yaw: 0, pitch: 0, zoom: 1 } }
   const framed = { center: new Vector3(), distance: 0 }
-  const stepping = { dt: 0, jump: false, moved: false }
+  const stepping = { dt: 0, jump: false, moves: 0 }
   const step = (from: number, to: number, epsilon: number) => {
     if (stepping.jump || Math.abs(from - to) < epsilon) return to
-    stepping.moved = true
+    stepping.moves += 1
     return damp(from, to, cameraRatePerSecond, stepping.dt)
   }
   const center = new Vector3()
@@ -298,7 +299,7 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
         camera.ready = true
         settled = false
       }
-      stepping.moved = false
+      const movesBefore = stepping.moves
       camera.yaw = step(camera.yaw, state.yaw, angleEpsilon)
       camera.pitch = step(camera.pitch, state.pitch, angleEpsilon)
       camera.zoom = step(camera.zoom, state.zoom, relativeEpsilon)
@@ -308,7 +309,7 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
         step(center.y, goalCenter.y, camera.distance * relativeEpsilon),
         step(center.z, goalCenter.z, camera.distance * relativeEpsilon),
       )
-      const cameraMoving = stepping.moved
+      const cameraMoving = stepping.moves !== movesBefore
       if (cameraMoving) moving = true
       const distance = camera.distance / camera.zoom
       const yaw = (camera.yaw * Math.PI) / 180
@@ -387,8 +388,8 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
         if (!isMesh(object)) return
         object.geometry.dispose()
         for (const item of [object.material].flat()) {
-          for (const value of Object.values(item))
-            if (value && typeof value === "object" && "isTexture" in value) value.dispose()
+          const values: unknown[] = Object.values(item)
+          for (const value of values) if (isTexture(value)) value.dispose()
           item.dispose()
         }
       })

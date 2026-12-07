@@ -22,6 +22,7 @@
   "notFound": "This {one} doesn't exist",
   "forbidden": "You can't see this {one}",
   "notAllowed": "You don't have permission",
+  "actionNotOffered": "This action doesn't apply to this record",
   "forbiddenPage": "You don't have access to this page",
   "notFoundPage": "Page not found",
   "newRows": "Show {count} new {count, plural, one {row} other {rows}}",
@@ -94,6 +95,7 @@
   "keepEditing": "Keep editing",
   "draftFound": "You have unsaved changes from {date, date, medium}, {date, time, short}.",
   "draft": "{Title} draft",
+  "noDraft": "There's no draft to restore.",
   "restoreDraft": "Restore",
   "discardDraft": "Discard",
   "flow": {
@@ -189,7 +191,8 @@
     "email": "Enter a valid email address.",
     "url": "Enter a valid URL.",
     "pattern": "Use the expected format.",
-    "invalid": "Enter a valid value."
+    "invalid": "Enter a valid value.",
+    "mismatch": "The two values don't match."
   },
   "missingRecord": "No record with the id {id}",
   "addRow": "Add row",
@@ -226,7 +229,9 @@
     "changed": "This {one} was changed by someone else.",
     "changedDescription": "Reload to see the latest version. Your changes here will be lost.",
     "reload": "Reload",
-    "saveAnyway": "Save anyway"
+    "saveAnyway": "Save anyway",
+    "noRecord": "There's no record to save.",
+    "noConflict": "There's no conflict to settle."
   },
   "reverted": "The change was undone.",
   "work": {
@@ -265,6 +270,7 @@
     "cancel": "Cancel uploading {name}",
     "retry": "Retry {name}",
     "remove": "Remove {name}",
+    "busy": "Wait for the files to finish uploading.",
     "issues": {
       "type": "{name} isn't a type of file this takes.",
       "size": "{name} is larger than {max}.",
@@ -315,6 +321,11 @@
     "passwordRequired": "Enter your password.",
     "unknownAccount": "No account with this email.",
     "wrongCredentials": "The email or password isn't right."
+  },
+  "language": {
+    "label": "Language",
+    "unsupported": "This app has no {code} translation.",
+    "onServer": "On the server, each request decides its language; switch it in the browser."
   },
   "settingsScreen": {
     "title": "Settings",

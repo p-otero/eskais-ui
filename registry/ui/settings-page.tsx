@@ -153,7 +153,9 @@ function SettingsPage({
     }
     onSectionChange?.(id, { reason })
   }
-  const write = useUrlSection(url, (id) => jump(id, "url"))
+  const write = useUrlSection(url, (id) => {
+    jump(id, "url")
+  })
   const choose = (id: string, focus = true) => {
     jump(id, "nav", focus)
     write(id)
@@ -186,7 +188,9 @@ function SettingsPage({
                 <ButtonPrimitive
                   key={section.id}
                   aria-current={section.id === current ? "location" : undefined}
-                  onClick={() => choose(section.id)}
+                  onClick={() => {
+                    choose(section.id)
+                  }}
                   className={cn(navEntryClassName, "cursor-pointer text-start")}
                 >
                   {section.label}
@@ -197,7 +201,9 @@ function SettingsPage({
                   variant="plain"
                   href={hrefOf(section.id)}
                   current={section.id === current ? "location" : undefined}
-                  onFollow={() => choose(section.id)}
+                  onFollow={() => {
+                    choose(section.id)
+                  }}
                   onMouseDown={(event) => {
                     if (isPlainClick(event.nativeEvent)) event.preventDefault()
                   }}

@@ -51,6 +51,51 @@ export function FirebaseProviders({
 - Reads are keyed by the session's organization and user. When either changes, the `DataLayer` drops every cached read before the next paint, so one user never sees another's rows.
 - `useReauthenticate(handler)` registers a re-login or MFA dialog. Calls failing with `unauthorized` or `session-expired` wait for it and run again once it resolves `true`.
 
+## Any auth provider: the `Session` contract
+
+App SDK ships adapters for Better Auth and CASL, and a backend that owns its cookie has `backendSession`. Any other provider (Clerk, Auth0, Supabase, Firebase, Keycloak, your own JWT) needs no adapter from App SDK: a `Session` is a small read-only object, and the bridge is a function of yours, about ten lines.
+
+| Member         | Required | What App SDK does with it                                                                                                                            |
+| -------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`         | yes      | `null` when nobody is signed in. Its `id` (else `uid`, `sub`, `userId` or `email`) keys every cached read.                                           |
+| `can`          | yes      | `can(action, subject)` answers `true`, `false` or a refusal with the reason. Synchronous; never throw. `createSession` allows everything without it. |
+| `organization` | no       | The active tenant. It keys the cache with the user, so switching organization drops what the other one read.                                         |
+| `token`        | no       | `() => Promise<string \| undefined>`, sent as `Authorization: Bearer …` by `restService` and the upload transports.                                  |
+| `subscribe`    | no       | `(listener) => unsubscribe`, for a session object whose `user`, `organization` or answers change in place.                                           |
+
+Two ways to keep it current, pick one:
+
+- **A new object per change** (the usual one): build the session in a `useMemo` over the provider's user, as below. The `DataLayer` sees the new object.
+- **One live object**: getters that read the provider's latest state, plus `subscribe`. The `DataLayer` listens and re-renders, and drops cached reads when the user or organization changed.
+
+```ts
+// admin/auth-bridge.ts
+import { createSession, ResourceAction, type Session } from "@eskais/app-sdk"
+
+/** What your provider's client already gives you, whatever it calls it. */
+export type ProviderUser = { id: string; name: string; orgId?: string | undefined; roles: readonly string[] }
+
+const readOnly = { allowed: false, reason: "Your role can only read." } as const
+
+export function sessionOf(
+  user: ProviderUser | null,
+  accessToken: () => Promise<string | undefined>,
+): Session<ProviderUser> {
+  if (user === null) return createSession<ProviderUser>({ user: null, can: () => false })
+  return createSession({
+    user,
+    ...(user.orgId === undefined ? {} : { organization: user.orgId }),
+    token: accessToken,
+    can: (action) =>
+      user.roles.includes("admin") || action === ResourceAction.list || action === ResourceAction.get || readOnly,
+  })
+}
+```
+
+- With `definePermissions`, return `permissions.session({ user, claims, organization, token })` instead: the claims (roles, ids) come from the provider's token or user, and the rules stay in one place (`references/permissions-and-nav.md`).
+- On the server (Next.js), build the same session inside `nextSession` or `nextPermissionSession` from the request's cookie or header (`references/nextjs.md`).
+- Signing in, signing out and refreshing the token stay with the provider. Before its sign-out, call `endSession` (below).
+
 ## A backend that owns the session: `backendSession`
 
 Many backends keep the session themselves: `POST /api/session { email }` sets an httpOnly cookie, `GET /api/session` answers the user or 401, `DELETE /api/session` ends it. The app proxies `/api/*` on its own origin, so the cookie is first-party. `backendSession` is that contract, with no code of yours. The server and the browser both import it:
@@ -72,12 +117,12 @@ export const account = backendSession<User>({
 })
 ```
 
-| Member           | Does                                                                                                                                                                                                                          |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read(backend?)` | `GET`: the user, `null` on a 401; any other failure rejects (a backend that is down isn't a sign-out). The server passes the backend that forwards the request's cookie (`createBackend` from `@eskais/app-sdk/next/server`). |
-| `signIn`         | An action: `POST` of `{ email, password? }`, resolves with the user. A 422 or Spring 400 keeps its field errors; a 401 or 403 becomes a validation failure coded `invalid_credentials`, never a session end.                  |
-| `signOut`        | An action: `endSession("logout")` first (drafts flush, leases go back), then `DELETE`; a 401 counts as signed out.                                                                                                            |
-| `reauthenticate` | For `defineErrors({ reauthenticate })`: a 401 or `session-expired` on any call runs `endSession("expired")` and loads `signInPath?next=<the page>`.                                                                           |
+| Member              | Does                                                                                                                                                                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read({ backend })` | `GET`: the user, `null` on a 401; any other failure rejects (a backend that is down isn't a sign-out). The server passes the backend that forwards the request's cookie (`createBackend` from `@eskais/app-sdk/next/server`). |
+| `signIn`            | An action: `POST` of `{ email, password? }`, resolves with the user. A 422 or Spring 400 keeps its field errors; a 401 or 403 becomes a validation failure coded `invalid_credentials`, never a session end.                  |
+| `signOut`           | An action: `endSession("logout")` first (drafts flush, leases go back), then `DELETE`; a 401 counts as signed out.                                                                                                            |
+| `reauthenticate`    | For `defineErrors({ reauthenticate })`: a 401 or `session-expired` on any call runs `endSession("expired")` and loads `signInPath?next=<the page>`.                                                                           |
 
 - Options: `path` (`/api/session`), `signInPath` (`/sign-in`), `backend` (the browser's: `createBackendClient()`, same origin), `user` (parse the body; `body.user` by default), and `read`, `signIn`, `signOut` to replace a request when the backend's shape differs.
 - `signInErrors(error, labels.session, otherwise)` words a failure: `required`, `unknown_email` and `invalid_credentials` from the catalog's `session`, other field errors as the backend wrote them.
@@ -105,6 +150,37 @@ export async function signOut() {
   await authClient.signOut()
 }
 ```
+
+## When the session ends elsewhere: other tabs and revoked sessions
+
+Two cases leave a tab signed in after the session is gone. App SDK covers both:
+
+- **Another tab signed out or expired.** `shareSessionEnd({ onOtherTab })` listens while attached (`useSharedSessionEnd(options)` while a component is mounted). When another tab announces the end, this tab runs its own `onSessionEnd` work (drafts save, leases go back), then `onOtherTab(reason)`, where you sign it out or open the sign-in page. A tab announces with `announceSessionEnd(reason)` once it has signed out. The idle timeout shares its own ending already.
+- **The backend revoked the session without a failed call** (a push, a websocket or SSE message, an admin's "sign out everywhere"). Call `expireSession()`: it runs every `onSessionEnd` work here, then tells the other tabs. Then sign out or go to the sign-in page. A 401 on a call takes the `reauthenticate` path instead (see `references/actions-and-errors.md`).
+
+```tsx
+// admin/session-sync.tsx
+"use client"
+
+import { expireSession, SessionEndReason } from "@eskais/app-sdk"
+import { useSharedSessionEnd } from "@eskais/app-sdk/react"
+
+import { signOut } from "./sign-out"
+
+const toSignIn = () => window.location.assign("/sign-in")
+
+export async function onSessionRevoked() {
+  await expireSession()
+  toSignIn()
+}
+
+export function SessionSync() {
+  useSharedSessionEnd({ onOtherTab: (reason) => (reason === SessionEndReason.expired ? toSignIn() : void signOut()) })
+  return null
+}
+```
+
+With `backendSession`, all of it is built in: `signOut` announces after the `DELETE`, `reauthenticate` and `account.expire()` (for a revoked session) end the session in every tab, and `useSharedSessionEnd(account)` makes this tab follow the others to the sign-in page (`signInPath`, with `?next=` after an expiry). Mount it once, in the client providers.
 
 ## Idle timeout
 
@@ -144,7 +220,7 @@ export function UploadHold({ busy }: { busy: boolean }) {
 - Activity in one tab counts for all of them (`crossTab`, on by default), and running out ends every tab.
 - `useIdleHold(name, active)` keeps the session while something must finish, such as an upload or a long form submit.
 - Ending runs `endSession(SessionEndReason.idle)` first, so drafts are saved.
-- `useIdleTimeout(options)` gives `{ phase, secondsLeft, stay, end }` for a warning UI of your own. `IdlePhase.active` holds on the server and while hydrating.
+- `useIdleTimeout(options)` gives `{ status, secondsLeft, stay, end }` for a warning UI of your own. `IdleStatus.active` holds on the server and while hydrating. Outside React, `timeout.attach({ target })` listens for activity and returns the detach.
 
 ## Settings: `defineSettings`
 

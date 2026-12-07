@@ -72,7 +72,7 @@ function ResourceImport<T, Id, F>({
   maximizable,
   dialogLabels,
 }: ResourceImportProps<T, Id, F>) {
-  const { labels, session, locale, i18n, resource } = useResourceLayer(importer.resource)
+  const { labels, session, localeCode: locale, i18n, resource } = useResourceLayer(importer.resource)
   const client = useQueryClient()
   const other = resource.label(2)
   const [open, setOpen] = useState(false)
@@ -85,7 +85,7 @@ function ResourceImport<T, Id, F>({
   const [summary, setSummary] = useState<ImportSummary | undefined>()
   const [problem, setProblem] = useState<string | undefined>()
   const [controller, setController] = useState<AbortController | undefined>()
-  const refused = reasonOf(resource.check(ResourceAction.import, undefined, session, labels.notAllowed))
+  const refused = reasonOf(resource.check(ResourceAction.import, undefined, { session, notAllowed: labels.notAllowed }))
   const fields = importer.fields(i18n)
 
   const reset = () => {
@@ -145,7 +145,9 @@ function ResourceImport<T, Id, F>({
     const result = await importer.run(preview.valid, {
       signal: stop.signal,
       session,
-      onProgress: (done, total) => setProgress({ done, total }),
+      onProgress: (done, total) => {
+        setProgress({ done, total })
+      },
     })
     setController(undefined)
     setSummary(result)
@@ -161,6 +163,12 @@ function ResourceImport<T, Id, F>({
     context: { ...relationContext(client, session), signal: new AbortController().signal, session },
   }
 
+  const backToMap = () => {
+    setStage(ImportStage.map)
+  }
+  const failedInPreview = (error: unknown) => {
+    failed(error, ImportStage.preview)
+  }
   const failed = (error: unknown, back?: ImportStage) => {
     toast.error(labels.failed, { description: error instanceof Error ? error.message : undefined })
     if (back) setStage(back)
@@ -269,12 +277,12 @@ function ResourceImport<T, Id, F>({
                       size="sm"
                       options={fieldOptions}
                       value={mapping[column] ?? skip}
-                      onValueChange={(key) =>
+                      onValueChange={(key) => {
                         setMapping((current) => ({
                           ...current,
                           [column]: key === skip || key === null ? undefined : key,
                         }))
-                      }
+                      }}
                       triggerProps={{ className: "w-48" }}
                     />
                   </li>
@@ -359,25 +367,26 @@ function ResourceImport<T, Id, F>({
             ) : null}
             {stage === ImportStage.preview && preview ? (
               <>
-                <Button variant="ghost" onClick={() => setStage(ImportStage.map)}>
+                <Button variant="ghost" onClick={backToMap}>
                   {labels.back}
                 </Button>
                 {preview.invalid.length > 0 ? (
                   <Button
                     variant="outline"
-                    onClick={() =>
+                    onClick={() => {
                       downloadCsv(
                         `${resource.key}-errors.csv`,
                         importer.errorsCsv(preview.invalid, labels.errorColumn, labels.line),
                       )
-                    }
+                    }}
                   >
                     {labels.downloadErrors}
                   </Button>
                 ) : null}
                 <Button
                   disabled={preview.valid.length === 0}
-                  onClick={() => void run().catch((error: unknown) => failed(error, ImportStage.preview))}
+                  data-agent-confirm={labels.importRows(preview.valid.length, locale)}
+                  onClick={() => void run().catch(failedInPreview)}
                 >
                   {labels.importRows(preview.valid.length, locale)}
                 </Button>

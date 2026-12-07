@@ -1,4 +1,4 @@
-import { assumeType } from "@/lib/narrow"
+import { assumeType, stringOf } from "@/lib/narrow"
 
 type SortDirection = "asc" | "desc"
 
@@ -166,7 +166,7 @@ function appendParams(target: URLSearchParams, init: ParamsInit | undefined) {
   for (const [name, value] of entries) {
     for (const item of Array.isArray(value) ? (value as unknown[]) : [value]) {
       if (item === undefined || item === null) continue
-      target.append(name, String(item))
+      target.append(name, stringOf(item))
     }
   }
   return target
@@ -179,7 +179,10 @@ type SortStyle = "comma" | "dot" | "sign" | ((sort: readonly SortSpec[], params:
  * `"sign"` writes `sort=name,-id` (JSON:API).
  */
 function writeSort(params: URLSearchParams, sort: readonly SortSpec[], style: SortStyle = "comma", name = "sort") {
-  if (typeof style === "function") return style(sort, params)
+  if (typeof style === "function") {
+    style(sort, params)
+    return
+  }
   if (sort.length === 0) return
   if (style === "comma") for (const spec of sort) params.append(name, `${spec.field},${spec.direction}`)
   else if (style === "dot") params.set(name, sort.map((spec) => `${spec.field}.${spec.direction}`).join(","))

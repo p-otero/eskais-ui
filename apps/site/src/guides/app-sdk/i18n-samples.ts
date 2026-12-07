@@ -1,22 +1,36 @@
+export const appLocalesCode = `import en from "@eskais/app-sdk/locales/en.json"
+import es from "@eskais/app-sdk/locales/es.json"
+import { defineLocale, defineLocales } from "@eskais/app-sdk"
+
+// The app's languages, once: every definition, method and block speaks the current one.
+export const appLocales = defineLocales({
+  locales: [defineLocale("en", { base: en, messages: enMessages }), defineLocale("es", { base: es, messages: esMessages })],
+  default: "en",
+  persist: { cookie: "locale" },
+})
+
+errors.text(error) // in the current language, on the server the request's
+cancelOrder.in(english).label // an override for one call, never how the language arrives`
+
 export const requestLocaleCode = `import { nextLocale } from "@eskais/app-sdk/next/server"
 
-// After sign-in the profile's language; before, the cookie a choice left, then Accept-Language.
+// After sign-in the profile's language; before, the locales' cookie, then Accept-Language.
 export const requestLocale = nextLocale({
-  supported: ["en", "es"],
-  fallback: "en",
-  cookie: "locale",
+  locales: appLocales,
   profile: async () => (await getSession())?.user.locale,
 })`
 
 export const localeProviderCode = `"use client"
 
 import { LocaleProvider, useFormat, useText } from "@eskais/app-sdk/react"
+import { NavLocale } from "@/components/ui/nav-locale"
 
-// No DataLayer, no data client: the words and formats alone, seeded with the code the server resolved.
+// Seeded with the code the server resolved; a DataLayer inside takes the same language.
 export function SignedOut({ locale, at }: { locale: string; at: string }) {
   return (
-    <LocaleProvider locale={locale} locales={{ en, es }} onLocaleChange={saveChoice}>
+    <LocaleProvider locale={locale} locales={appLocales} onLocaleChange={saveChoice}>
       <SignedOutAt at={at} />
+      <NavLocale />
     </LocaleProvider>
   )
 }

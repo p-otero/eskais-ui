@@ -12,6 +12,7 @@ export {
   resourceCountKey,
   resourceDetailKey,
   resourcePageKey,
+  resourceRecordKey,
   resourceSourceKey,
   resourceTableQuery,
   sourcePageKey,
@@ -21,11 +22,9 @@ export {
   invalidateResource,
   refreshOptions,
   useResource,
-  useResourceCount,
   useResourceList,
   useResourceMutations,
   writeRow,
-  type ResourceCountOptions,
   type ResourceListOptions,
   type ResourceListState,
   type ResourceMutations,
@@ -63,18 +62,20 @@ export {
   type BulkActionState,
   type BulkSelection,
 } from "./hooks/use-bulk-action.ts"
-export { useView } from "./hooks/use-view.ts"
+export { useView, type ViewHookState } from "./hooks/use-view.ts"
 export { useDocumentTitle, useNav, useRoutedNav, type NavState } from "./hooks/use-nav.ts"
-export { leaveConfirm, useDraft } from "./hooks/use-draft.ts"
+export { leaveConfirm, useDraft, type DraftState } from "./hooks/use-draft.ts"
 export { useFlow, type FlowState, type UseFlowOptions } from "./hooks/use-flow.ts"
 export { useCapability } from "./hooks/use-capability.ts"
 export { RichText, type RichTextProps } from "./rich-text.tsx"
 export { useBetterAuthSession, type BetterAuthSessionState } from "./hooks/use-better-auth.ts"
 export { usePermission, usePermissionSession } from "./hooks/use-permissions.ts"
+export { useSharedSessionEnd } from "./hooks/use-shared-session-end.ts"
 export { useDialogHost, useDialogs, type DialogHost } from "./hooks/use-dialogs.ts"
 export { useHeldSource, useNewRows, type NewRowsState } from "./hooks/use-new-rows.ts"
 export { applyNewRows, heldRead, markOwnChange, newRowsOf } from "./new-rows.ts"
 export { runAction } from "./hooks/use-action.ts"
+export { useResourceCount, type ResourceCountOptions } from "./hooks/use-resource-count.ts"
 export { useResourceFeed, type ResourceFeedOptions, type ResourceFeedState } from "./hooks/use-resource-feed.ts"
 export { resourceFeedKey } from "./keys.ts"
 export { changeCachedRows, restoreCache, type CacheSnapshot } from "./optimistic.ts"
@@ -91,5 +92,13 @@ export { SettingsValuesContext, useSettings, type SettingsState } from "./hooks/
 export { SettingsHydration, type SettingsHydrationProps } from "./settings-hydration.tsx"
 export { useUrlState, type SetUrlState, type UseUrlStateOptions } from "./hooks/use-url-state.ts"
 export { useFormat } from "./hooks/use-format.ts"
-export { LocaleProvider, useLocale, useText, type LocaleProviderProps, type LocaleState } from "./locale.tsx"
+export {
+  LocaleProvider,
+  useLocale,
+  useLocales,
+  useText,
+  type LocaleProviderProps,
+  type LocalesState,
+  type LocaleState,
+} from "./locale.tsx"
 export { useValues, useWorkflow, type WorkflowState } from "./hooks/use-workflow.ts"

@@ -16,16 +16,19 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { ResourceActionMenuItem } from "@/components/ui/resource-action-menu-item"
+import { actionOf, formOf, type ActionEntry } from "@/components/ui/resource-action-entry"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
 import { reasonOf } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
 
-const noActions: readonly AnyAction[] = []
+const noActions: readonly ActionEntry[] = []
 
 type ResourceRowActionsProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   row: T
-  actions?: readonly AnyAction[]
+  /** Each an action, or `{ action, fields, form }` to open its input form with those fields. */
+  actions?: readonly ActionEntry[]
   onOpen?: (row: T) => void
   onEdit?: (row: T) => void
   /** Buttons in the row, in a group named "Actions for <title>", instead of a menu. */
@@ -53,27 +56,23 @@ function ResourceRowActions<T, Id, F>({
   const { labels, session, i18n, errors, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
   const client = useQueryClient()
-  const [running, setRunning] = useState<AnyAction | null>(null)
+  const [running, setRunning] = useState<{ action: AnyAction; entry: ActionEntry } | null>(null)
   const [removing, setRemoving] = useState(false)
   const title = resource.title(row)
   const id = resource.idOf(row)
-  const canUpdate = reasonOf(resource.check(ResourceAction.update, row, session, labels.notAllowed))
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, row, session, labels.notAllowed))
-  const rowActions = actions
-    .filter((action) => action.scopes.includes(ActionScope.row))
-    .map((action) => action.in(i18n))
+  const canUpdate = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
+  const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
   const target = { kind: ActionTargetKind.row, row } as const
+  const rowActions = actions
+    .map((entry) => ({ entry, action: actionOf(entry).in(i18n) }))
+    .filter(({ action }) => action.scopes.includes(ActionScope.row) && action.visibleFor(target, { session }))
   const select = (value: string) => {
     if (value === openValue) onOpen?.(row)
     else if (value === editValue) onEdit?.(row)
     else if (value === removeValue) setRemoving(true)
-    else {
-      const action = rowActions.find((entry) => entry.id === value)
-      if (action && runsAtOnce(action))
-        void runActionNow(client, action, target, { labels, session, i18n, errors }).catch(() => undefined)
-      else setRunning(action ?? null)
-    }
+    else setRunning(rowActions.find(({ action }) => action.id === value) ?? null)
   }
+  const runNow = (action: AnyAction) => () => runActionNow(client, action, target, { labels, session, i18n, errors })
   const confirmRemove = (
     <ConfirmDialog
       tone="destructive"
@@ -98,15 +97,27 @@ function ResourceRowActions<T, Id, F>({
         className="m-0 flex min-w-0 flex-wrap items-center justify-end gap-inline border-0 p-0"
       >
         {onEdit && canUpdate === undefined ? (
-          <Button variant="outline" size="sm" onClick={() => onEdit(row)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              onEdit(row)
+            }}
+          >
             {labels.edit}
           </Button>
         ) : null}
-        {rowActions.map((action) => (
-          <ResourceActionButton key={action.id} action={action} target={target} />
+        {rowActions.map(({ action, entry }) => (
+          <ResourceActionButton key={action.id} action={action} target={target} {...formOf(entry)} />
         ))}
         {canRemove === undefined ? (
-          <Button variant="outline" size="sm" onClick={() => setRemoving(true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setRemoving(true)
+            }}
+          >
             {labels.remove}
           </Button>
         ) : null}
@@ -115,7 +126,11 @@ function ResourceRowActions<T, Id, F>({
     )
   return (
     <>
-      <DropdownMenu onAction={(value) => select(String(value))}>
+      <DropdownMenu
+        onAction={(value) => {
+          select(value)
+        }}
+      >
         <DropdownMenuTrigger variant="ghost" size="icon" aria-label={labels.rowActions(title)}>
           <MoreHorizontalIcon />
         </DropdownMenuTrigger>
@@ -124,16 +139,16 @@ function ResourceRowActions<T, Id, F>({
           {onEdit && canUpdate === undefined ? (
             <DropdownMenuItem value={editValue}>{labels.edit}</DropdownMenuItem>
           ) : null}
-          {rowActions.map((action) => (
-            <DropdownMenuItem
+          {rowActions.map(({ action }) => (
+            <ResourceActionMenuItem
               key={action.id}
-              value={action.id}
+              {...(runsAtOnce(action) ? { run: runNow(action) } : { value: action.id })}
               shortcut={singleStep(action.options.shortcut)}
-              disabled={reasonOf(action.check(target, session, labels.notAllowed)) !== undefined}
+              reason={reasonOf(action.check(target, { session, notAllowed: labels.notAllowed }))}
             >
-              {action.label}
+              {action.labelFor(row)}
               {singleStep(action.options.shortcut) === undefined ? null : <DropdownMenuShortcut />}
-            </DropdownMenuItem>
+            </ResourceActionMenuItem>
           ))}
           {canRemove === undefined ? (
             <>
@@ -147,14 +162,17 @@ function ResourceRowActions<T, Id, F>({
       </DropdownMenu>
       {running ? (
         <ResourceActionButton
-          action={running}
+          action={running.action}
           target={target}
+          {...formOf(running.entry)}
           hideTrigger
           open
           onOpenChange={(open) => {
             if (!open) setRunning(null)
           }}
-          onDone={() => setRunning(null)}
+          onDone={() => {
+            setRunning(null)
+          }}
         />
       ) : null}
       {confirmRemove}

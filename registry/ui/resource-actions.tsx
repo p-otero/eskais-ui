@@ -32,6 +32,7 @@ import { useMemo, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { targetRow } from "@/components/ui/resource-action-entry"
 import { ActionFormDialog } from "@/components/ui/resource-action-form"
 import { resourceAction, type ResourceActionHandle } from "@/components/ui/resource-primitive"
 import { reasonOf } from "@/components/ui/resource-kit"
@@ -52,7 +53,12 @@ type ActionDialogProps = {
   action: AnyAction
   /** The row or rows it runs on; none (a global action) by default. */
   target?: ActionTarget<unknown>
+  /** The trigger's content; the action's label for the target by default. */
   children?: ReactNode
+  /** For an action with `input`: the input fields its form shows, by key. All of them by default. */
+  fields?: readonly string[]
+  /** For an action with `input`: fields of its own instead of the input's, as `FormField`s. */
+  form?: ReactNode
   variant?: "default" | "secondary" | "outline" | "ghost" | "destructive"
   size?: "default" | "sm"
   open?: boolean
@@ -123,9 +129,9 @@ function reportBulk(toasting: Toasting, result: BulkResult<unknown>, input: unkn
       target: failedTarget(result),
       ...(key === undefined ? {} : { idempotencyKey: key }),
     }).then(toasting.onDone, () => undefined)
-  toast.warning(layer.labels.bulkResult(result.succeeded.length, result.failed.length, layer.i18n?.code), {
+  toast.warning(layer.labels.bulkResult(result.succeeded.length, result.failed.length, layer.i18n.code), {
     description: reasons.join("\n"),
-    action: { label: layer.labels.retryFailed(result.failed.length, layer.i18n?.code), onAction: retry },
+    action: { label: layer.labels.retryFailed(result.failed.length, layer.i18n.code), onAction: retry },
   })
 }
 
@@ -182,7 +188,7 @@ function runActionNow(client: QueryClient, given: AnyAction, target: ActionTarge
   const action = given.in(layer.i18n)
   const run = async (_input?: unknown, options: { target?: ActionTarget<unknown>; idempotencyKey?: string } = {}) => {
     const chosen = options.target ?? target
-    const allowed = action.check(chosen, layer.session, layer.labels.notAllowed)
+    const allowed = action.check(chosen, { session: layer.session, notAllowed: layer.labels.notAllowed })
     if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
     const { session, errors } = layer
     return runAction<unknown, unknown, unknown>(client, action, chosen, undefined, { ...options, session, errors })
@@ -203,7 +209,7 @@ function useRunAction(
   const toasting = (inDialog: boolean): Toasting => ({
     action,
     target,
-    run: state.run,
+    run: (input, options) => state.run(input, options),
     layer,
     client,
     inDialog,
@@ -211,7 +217,9 @@ function useRunAction(
     ...(onDone ? { onDone } : {}),
   })
   const run = (input?: unknown) => runWithToast(toasting(false), input)
-  const announce = (result: unknown) => announceSuccess(toasting(true), result)
+  const announce = (result: unknown) => {
+    announceSuccess(toasting(true), result)
+  }
   const runInDialog = async (input?: unknown) => {
     try {
       return await runWithToast(toasting(true), input)
@@ -239,15 +247,19 @@ function ResourceActionButton({
   onOpenChange,
   onDone,
   hideTrigger = false,
+  fields,
+  form,
 }: ActionDialogProps) {
   const layer = useDataLayer()
-  const { labels } = layer
+  const { labels, session } = layer
   const action = useLocalized(actionProp)
   const [failure, setFailure] = useState<AppError | undefined>()
   const state = useRunAction(action, target, setFailure, onDone)
   const reason = reasonOf(state.allowed)
   const finish = (result: unknown) => onDone?.(result)
-  const content = children ?? action.label
+  const visible = action.visibleFor(target, { session })
+  const label = action.labelFor(targetRow(target))
+  const content = children ?? label
   const input = action.options.input
   const confirm = action.confirmFor(target)
   const shortcut = action.options.shortcut
@@ -258,17 +270,23 @@ function ResourceActionButton({
     setOwnOpen(next)
     onOpenChange?.(next)
   }
-  const keyed = shortcut !== undefined && !hideTrigger && reason === undefined
-  useAppShortcut(shortcut, () => setDialogOpen(true), {
-    id: action.id,
-    tracker: appShortcuts,
-    description: action.label,
-    enabled: keyed && opens,
-  })
+  const keyed = shortcut !== undefined && !hideTrigger && reason === undefined && visible
+  useAppShortcut(
+    shortcut,
+    () => {
+      setDialogOpen(true)
+    },
+    {
+      id: action.id,
+      tracker: appShortcuts,
+      description: label,
+      enabled: keyed && opens,
+    },
+  )
   useShortcutOwner(shortcut, {
     id: action.id,
     tracker: appShortcuts,
-    description: action.label,
+    description: label,
     enabled: keyed && !opens,
   })
   const trigger = hideTrigger ? undefined : shortcut === undefined ? (
@@ -279,6 +297,7 @@ function ResourceActionButton({
       <ShortcutHint keys={shortcut} className="ms-auto" />
     </>
   )
+  if (!visible) return null
   if (reason !== undefined && !hideTrigger)
     return (
       <Button
@@ -299,29 +318,32 @@ function ResourceActionButton({
         trigger={trigger}
         triggerVariant={variant ?? "outline"}
         open={dialogOpen}
-        onOpenChange={(next) => setDialogOpen(next)}
+        onOpenChange={setDialogOpen}
         onSuccess={state.announce}
         onDone={finish}
-      />
+        {...(fields === undefined ? {} : { fields })}
+      >
+        {form}
+      </ActionFormDialog>
     )
   if (confirm) {
-    const sentence = confirm.description ?? action.label
+    const sentence = confirm.description ?? label
     const tone = action.destructive
       ? ({ tone: "destructive", agentConfirm: sentence } as const)
       : ({ tone: "default" } as const)
     return (
       <ConfirmDialog
         {...tone}
-        title={confirm.title ?? action.label}
+        title={confirm.title ?? label}
         description={confirm.description}
-        confirmLabel={confirm.confirmLabel ?? action.label}
+        confirmLabel={confirm.confirmLabel ?? label}
         labels={{ cancel: labels.cancel }}
         trigger={trigger}
         triggerVariant={variant}
         triggerDisabled={reason !== undefined}
         triggerPending={state.pending}
         open={dialogOpen}
-        onOpenChange={(next) => setDialogOpen(next)}
+        onOpenChange={setDialogOpen}
         onConfirm={async () => finish(await state.runInDialog())}
         renderError={(error) => errorTextOf(layer, layer.errors.classify(error))}
       />
@@ -384,10 +406,10 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
     return {
       gate: (raw) =>
         actionTargetProblem(raw, targeting) ??
-        reasonOf(action.check({ kind: ActionTargetKind.none }, session, labels.notAllowed)),
+        reasonOf(action.check({ kind: ActionTargetKind.none }, { session, notAllowed: labels.notAllowed })),
       async run(raw, input) {
         const target = await resolveActionTarget(raw, targeting)
-        const allowed = action.check(target, session, labels.notAllowed)
+        const allowed = action.check(target, { session, notAllowed: labels.notAllowed })
         if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
         try {
           const result: unknown = await state.run(input, { target })

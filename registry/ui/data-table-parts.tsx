@@ -114,7 +114,9 @@ function DataTableHeaderCell<Row>({
           render={(part) => <button {...part} data-slot="data-table-sort" />}
           data-align={column.align}
           className="-mx-(--item-padding-x) gap-inline px-(--item-padding-x) text-foreground data-[align=end]:flex-row-reverse [&_svg]:size-3.5"
-          onClick={(event) => onSort(event.nativeEvent)}
+          onClick={(event) => {
+            onSort(event.nativeEvent)
+          }}
         >
           {column.header}
           <SortIcon direction={primary ?? secondary?.direction} />
@@ -155,7 +157,9 @@ function DataTableCheckbox({
       aria-label={label}
       checked={checked}
       disabled={disabled}
-      onCheckedChange={(next, details) => onChange(next === true, details.event)}
+      onCheckedChange={(next, details) => {
+        onChange(next === true, details.event)
+      }}
     >
       <CheckboxIndicator />
     </Checkbox>
@@ -176,7 +180,9 @@ function DataTablePagination({
       <Pagination
         page={page}
         pageCount={pageCount}
-        onPageChange={(next, details) => onPageChange(next, { reason: details.reason, event: details.event })}
+        onPageChange={(next, details) => {
+          onPageChange(next, { reason: details.reason, event: details.event })
+        }}
         labels={{ previous: labels.previousPage, next: labels.nextPage }}
         className="w-auto"
       />

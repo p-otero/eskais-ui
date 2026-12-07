@@ -79,7 +79,12 @@ function bindTabStop(el: HTMLElement, wanted: () => boolean) {
     attributes: true,
     attributeFilter: ["tabindex", "disabled", "href", "contenteditable", "inert"],
   })
-  return { check, stop: () => observer.disconnect() }
+  return {
+    check,
+    stop: () => {
+      observer.disconnect()
+    },
+  }
 }
 
 export { bindTabStop }

@@ -68,7 +68,7 @@ export const jobExamples: readonly Example[] = [
     title: "bulk-email.tsx",
     lead: "Emailing a customer segment from a button, with the run's progress beside it.",
     code: `const job = useJob(sendCampaign)
-<Button onClick={() => void job.start({ segmentId })} disabled={job.latest?.state === JobState.running}>
+<Button onClick={() => void job.start({ segmentId })} disabled={job.latest?.status === JobState.running}>
   {t("send")}
 </Button>
 {job.latest?.progress ? <Progress value={job.latest.progress.done} max={job.latest.progress.total} /> : null}`,

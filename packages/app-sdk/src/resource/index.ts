@@ -61,6 +61,8 @@ export {
   type ResourceShortcuts,
   type RoutedScreen,
   type ScreenComponent,
+  type SourceOptions,
+  type SourceReading,
   type ToneName,
 } from "./resource.ts"
 export {

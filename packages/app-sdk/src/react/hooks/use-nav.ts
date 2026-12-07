@@ -2,17 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react"
 
+import type { Allowed } from "../../core/refusal.ts"
 import type { Nav, NavItem, NavSnapshot, TrailEntry } from "../../navigation/nav.ts"
 import type { RouterLocation } from "../../navigation/router.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
-export type NavState = {
+export type NavState = NavSnapshot & {
   location: RouterLocation
   current: NavItem | undefined
   trail: readonly TrailEntry[]
   items: readonly NavItem[]
+  /** @deprecated Read the fields beside it. */
   snapshot: NavSnapshot
-  navigate(id: string): void
+  /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
+  navigate(id: string): Allowed
 }
 
 export function useNav<Route>(nav: Nav<Route>): NavState {
@@ -21,6 +24,7 @@ export function useNav<Route>(nav: Nav<Route>): NavState {
   useEffect(() => nav.attach(), [nav])
   const navigate = useCallback((id: string) => nav.navigate(id), [nav])
   return {
+    ...snapshot,
     location,
     current: nav.current(location.pathname),
     trail: nav.trail(location.pathname),

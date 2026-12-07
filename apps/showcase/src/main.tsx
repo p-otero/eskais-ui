@@ -72,6 +72,16 @@ const pages: Record<string, Page> = {
     }),
   "list-bench": () => import("./checks/list-bench").then((module) => module.ListBench),
   "log-bench": () => import("./checks/log-bench").then((module) => module.LogBench),
+  "document-viewer": () =>
+    import("./sections/document-viewer").then(({ DocumentViewerSection }) => {
+      return function DocumentViewerPage() {
+        return (
+          <main className="p-inset-surface">
+            <DocumentViewerSection />
+          </main>
+        )
+      }
+    }),
   "log-viewer": () =>
     import("./sections/log-viewer").then(({ LogViewerDemo }) => {
       return function LogViewerPage() {

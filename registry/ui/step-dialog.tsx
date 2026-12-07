@@ -205,7 +205,9 @@ function StepDialog<Schema extends StandardSchemaV1, Result = unknown>({
   }
 
   const actions: StepDialogResultActions = {
-    close: () => setOpen(false, { reason: "done" }),
+    close: () => {
+      setOpen(false, { reason: "done" })
+    },
     restart: () => {
       setShown(null)
       setRun((count) => count + 1)

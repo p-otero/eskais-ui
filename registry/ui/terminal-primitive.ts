@@ -38,7 +38,7 @@ const terminal = definePrimitive({
       /** The rows in view, as text. */
       readScreen: () => loaded("readScreen")?.readScreen() ?? "",
       /** The last `lines` rows of the scrollback and the screen (all of them by default), as text. */
-      readBuffer: (lines?: number) =>
+      readBuffer: (lines?: unknown) =>
         loaded("readBuffer")?.readBuffer(lines === undefined ? undefined : Number(lines)) ?? "",
       /** Clears the screen and the scrollback. The process keeps running. */
       clear(event?: Event) {
@@ -60,15 +60,19 @@ const terminal = definePrimitive({
         return true
       },
       /** Selects the next match of `query` in the output and scrolls to it. */
-      search(query: string, event?: Event) {
+      search(query: unknown, event?: Event) {
         const controller = loaded("search", event)
         if (!controller) return false
         const text = String(query)
         if (text === "") return unavailable("search", "needs text to look for", { event })
         return controller.findNext(text) || unavailable("search", `found no match for "${text}"`, { event })
       },
-      setStatus: (status: TerminalStatus) => context.store.set({ status }),
-      setTitle: (title: string) => context.store.set({ title }),
+      setStatus: (status: TerminalStatus) => {
+        context.store.set({ status })
+      },
+      setTitle: (title: string) => {
+        context.store.set({ title })
+      },
     }
   },
   slots: (slot) => ({
@@ -115,9 +119,9 @@ const terminalInput = definePrimitive({
     }
     return {
       /** Sends `text` to the process as if typed, control characters included (`\r` is Enter, `\u0003` Ctrl+C). */
-      sendInput: (text: string, event?: Event) => send("sendInput", String(text), event),
+      sendInput: (text: unknown, event?: Event) => send("sendInput", String(text), event),
       /** Types `command` and presses Enter. */
-      run: (command: string, event?: Event) => send("run", `${String(command)}\r`, event),
+      run: (command: unknown, event?: Event) => send("run", `${String(command)}\r`, event),
       /** What a person typed or pasted, from xterm.js. */
       typed(data: string) {
         if (context.store.get().readOnly) return false
@@ -136,7 +140,9 @@ const terminalInput = definePrimitive({
       // Spec: xterm.js types into a textarea, which matches :focus-visible on any focus, a click included; the ring
       // shows only when focus came from the keyboard.
       bind: (el, part) => {
-        const focusIn = () => part.store.set({ keyboardFocus: isFocusFromKeyboard() })
+        const focusIn = () => {
+          part.store.set({ keyboardFocus: isFocusFromKeyboard() })
+        }
         const focusOut = (event: FocusEvent) => {
           if (!(event.relatedTarget instanceof Node && el.contains(event.relatedTarget))) {
             part.store.set({ keyboardFocus: false })

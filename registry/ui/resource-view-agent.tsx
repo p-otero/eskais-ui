@@ -12,7 +12,7 @@ import {
   type ResourceViewHandle,
   type ResourceViewRemoveHandle,
 } from "@/components/ui/resource-primitive"
-import { isStringArray } from "@/lib/narrow"
+import { isStringArray, stringOf } from "@/lib/narrow"
 
 const { Root: ViewRoot } = createParts(resourceView, { root: "span" })
 const { Root: ViewRemoveRoot } = createParts(resourceViewRemove, { root: "span" })
@@ -59,26 +59,20 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
       },
       applyView: (id) => reasonOf(view.views.apply(String(id))),
       async saveView(label) {
-        const saved = await view.views.save(String(label), { signal: new AbortController().signal, session })
+        const saved = await view.views.save(String(label), { session })
         return { id: saved.id, label: saved.label }
       },
       checkSaved: (id) => reasonOf(view.views.checkSaved(String(id))),
       async updateView(id) {
-        const saved = await view.views.update(String(id), { signal: new AbortController().signal, session })
+        const saved = await view.views.update(String(id), { session })
         return { id: saved.id, label: saved.label }
       },
       async renameView(id, label) {
-        const saved = await view.views.rename(String(id), String(label).trim(), {
-          signal: new AbortController().signal,
-          session,
-        })
+        const saved = await view.views.rename(String(id), String(label).trim(), { session })
         return { id: saved.id, label: saved.label }
       },
       async setDefaultView(id) {
-        await view.views.setDefault(id === undefined || id === null ? undefined : String(id), {
-          signal: new AbortController().signal,
-          session,
-        })
+        await view.views.setDefault(id === undefined || id === null ? undefined : stringOf(id), { session })
         return true
       },
       select(ids) {
@@ -100,7 +94,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
     () => ({
       gate: (id) => reasonOf(view.views.checkSaved(String(id))),
       async removeView(id) {
-        await view.views.remove(String(id), { signal: new AbortController().signal, session })
+        await view.views.remove(String(id), { session })
         return true
       },
     }),

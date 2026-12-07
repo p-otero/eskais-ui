@@ -192,9 +192,7 @@ function useFocusReturn(
   }
   const guarded = () => {
     if (!mayReturnFocus(contentRef.current)) return focusWhereItIs()
-    return finalFocus === undefined
-      ? openerOrUiSdkFallback()
-      : resolveFocusTarget(finalFocus as Exclude<FinalFocus, "none">)
+    return finalFocus === undefined ? openerOrUiSdkFallback() : resolveFocusTarget(finalFocus)
   }
   function wrap<State>(children: ReactNode | ((state: State) => ReactNode)) {
     return typeof children === "function"
@@ -244,7 +242,7 @@ function DialogContent({
   labels,
   ...props
 }: DialogContentProps) {
-  const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(finalFocus, ref as Ref<HTMLElement> | undefined)
+  const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(finalFocus, ref)
   const { controls, attributes } = useDialogWindow({
     closeButton,
     maximizable: maximizable ?? size !== "full",

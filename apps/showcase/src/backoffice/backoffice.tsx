@@ -15,6 +15,7 @@ import { NavShell } from "@/components/ui/nav-shell"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import { ResourceImport } from "@/components/ui/resource-import"
+import { NarrowLayout, ResourcePage } from "@/components/ui/resource-page"
 import { tanstackRoutes } from "@/components/ui/resource-routes"
 import { createDataClient } from "@/components/ui/server-data"
 import { ToastStack } from "@/components/ui/toast"
@@ -72,9 +73,21 @@ function Home() {
   )
 }
 
+function OrdersTable() {
+  return <ResourcePage resource={orders} narrow={NarrowLayout.table} />
+}
+
 const rootRoute = createRootRoute({ component: Root })
 const home = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Home })
-const router = createRouter({ routeTree: rootRoute.addChildren([home, ...nav.routes()]), history: createHashHistory() })
+const ordersTable = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/orders-table",
+  component: OrdersTable,
+})
+const router = createRouter({
+  routeTree: rootRoute.addChildren([home, ordersTable, ...nav.routes()]),
+  history: createHashHistory(),
+})
 
 export function BackofficeDemo() {
   return <RouterProvider router={router} />

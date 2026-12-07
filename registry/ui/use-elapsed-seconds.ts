@@ -31,7 +31,9 @@ function subscribeSeconds(startedAt: number | undefined, running: boolean) {
       )
     }
     schedule()
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+    }
   }
 }
 

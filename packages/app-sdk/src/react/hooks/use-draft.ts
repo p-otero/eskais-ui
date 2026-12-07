@@ -20,14 +20,17 @@ export function leaveConfirm(dialogs: Dialogs, labels: DataLabels): () => Promis
       .catch(() => globalThis.confirm(labels.unsavedChanges))
 }
 
+export type DraftState<V> = DraftSnapshot & {
+  draft: Draft<V> | undefined
+  /** @deprecated Read the fields beside it. */
+  snapshot: DraftSnapshot
+}
+
 /**
  * Loads what a previous visit stored, guards the tab (and, with `guard`, in-app navigation through the `DataLayer`'s
  * router) and saves at once on each `flushOn` event.
  */
-export function useDraft<V>(options: DraftOptions | undefined): {
-  draft: Draft<V> | undefined
-  snapshot: DraftSnapshot
-} {
+export function useDraft<V>(options: DraftOptions | undefined): DraftState<V> {
   const { router, session, dialogs, labels } = useDataLayer()
   const [own] = useState(() => (options ? { draft: defineDraft<V>(options), options } : undefined))
   const draft = own?.draft
@@ -45,9 +48,8 @@ export function useDraft<V>(options: DraftOptions | undefined): {
     void draft.load()
     return undefined
   }, [draft])
-  useEffect(() => draft?.guard(router, ask), [draft, router, ask])
-  useEffect(() => draft?.watch({ router, session }), [draft, router, session])
-  return { draft, snapshot }
+  useEffect(() => draft?.attach({ router, session, ask }), [draft, router, session, ask])
+  return { ...snapshot, draft, snapshot }
 }
 
 const idle: DraftSnapshot = { dirty: false, stored: undefined, status: DraftStatus.idle, error: undefined }

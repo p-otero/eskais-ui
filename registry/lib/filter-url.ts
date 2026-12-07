@@ -205,22 +205,22 @@ function createUrlCodec<S extends FilterSchema>(
   const owned = new Set([...reserved, ...fields.map(([key]) => fieldParam(key))])
 
   const writeField = (params: URLSearchParams, key: string, field: FilterField, value: unknown) => {
-    const encode = custom[key]?.encode
-    if (!encode) {
+    const param = custom[key]
+    if (!param?.encode) {
       const text = encodeField(field, value)
       if (text !== undefined) params.set(fieldParam(key), text)
       return
     }
     if (!isActiveValue(value)) return
-    const written = encode(value)
+    const written = param.encode(value)
     for (const text of typeof written === "string" ? [written] : (written ?? [])) params.append(fieldParam(key), text)
   }
 
   const readField = (params: URLSearchParams, key: string, field: FilterField): unknown => {
     const values = params.getAll(fieldParam(key))
     if (values.length === 0) return undefined
-    const decode = custom[key]?.decode
-    return decode ? decode(values) : decodeField(field, values[0] ?? "")
+    const param = custom[key]
+    return param?.decode ? param.decode(values) : decodeField(field, values[0] ?? "")
   }
 
   const encode = (state: PageUrlState<FilterValues<S>>) => {

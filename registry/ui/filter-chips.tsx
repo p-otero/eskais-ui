@@ -162,9 +162,10 @@ function FilterChips<S extends FilterSchema>({
   )
   const available = offered.filter((key) => !shown.includes(key))
 
-  const apply = (key: string, value: unknown) =>
+  const apply = (key: string, value: unknown) => {
     // Workaround: the controller's filter type is invariant, so it can't widen to a record of what each field's editor produced.
     assumeType<PageController<Record<string, unknown>>>(controller).setFilterValue(key, value)
+  }
 
   // Spec: a removed chip sends focus to Add filter on the next frame, unless an editor opens first: taking focus from
   // it would close it.
@@ -205,7 +206,13 @@ function FilterChips<S extends FilterSchema>({
         const summary = summarizeFilter(field, values[key], labels, valueLabels, locale)
         return (
           <span key={key} data-slot="filter-chip" className="inline-flex items-center">
-            <Popover open={open} onOpenChange={(next) => (next ? startEditing(key, values[key]) : close(key))}>
+            <Popover
+              open={open}
+              onOpenChange={(next) => {
+                if (next) startEditing(key, values[key])
+                else close(key)
+              }}
+            >
               <FilterBarButton
                 render={<PopoverTrigger />}
                 size="sm"
@@ -225,8 +232,12 @@ function FilterChips<S extends FilterSchema>({
                     setEditing({ key, draft: next })
                     if (appliesAtOnce(field)) apply(key, next)
                   }}
-                  onSubmit={() => close(key)}
-                  onValueLabels={(found) => setValueLabels((previous) => ({ ...previous, ...found }))}
+                  onSubmit={() => {
+                    close(key)
+                  }}
+                  onValueLabels={(found) => {
+                    setValueLabels((previous) => ({ ...previous, ...found }))
+                  }}
                 />
               </PopoverContent>
             </Popover>
@@ -249,7 +260,7 @@ function FilterChips<S extends FilterSchema>({
       {available.length > 0 && (
         <DropdownMenu
           onAction={(value) => {
-            const key = String(value)
+            const key = value
             setOrderAddedHere([...shown, key])
             startEditing(key, undefined)
           }}

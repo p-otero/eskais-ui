@@ -1,6 +1,6 @@
 "use client"
 
-import { IdlePhase, type IdleTimeout, type IdleTimeoutOptions } from "@eskais/app-sdk"
+import { IdleStatus, type IdleTimeout, type IdleTimeoutOptions } from "@eskais/app-sdk"
 import { useDataLayer, useIdleTimeout } from "@eskais/app-sdk/react"
 import {
   AlertDialog,
@@ -41,7 +41,7 @@ function NavIdleTimeout({ className, ...given }: NavIdleTimeoutProps) {
   const text = labels.session
   return (
     <AlertDialog
-      open={idle.phase === IdlePhase.warning}
+      open={idle.status === IdleStatus.warning}
       onOpenChange={(open, details) => {
         if (open) return
         if (details.returnValue === signOutValue) void idle.end()

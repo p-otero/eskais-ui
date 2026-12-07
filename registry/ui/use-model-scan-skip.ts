@@ -6,7 +6,9 @@ function useModelScanSkip({ onHandOff, onDone }: { onHandOff: () => void; onDone
     onHandOff()
     onDone()
   })
-  useEffect(() => skip(), [])
+  useEffect(() => {
+    skip()
+  }, [])
 }
 
 export { useModelScanSkip }

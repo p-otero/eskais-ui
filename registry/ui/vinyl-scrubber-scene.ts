@@ -66,11 +66,23 @@ const shadowRedrawRadians = 0.004
 
 function materials() {
   const leatherBump = repeating(
-    canvasTexture(512, (c, s) => noise(c, s, 128, 90, true, 7), false),
+    canvasTexture(
+      512,
+      (c, s) => {
+        noise(c, s, 128, 90, true, 7)
+      },
+      false,
+    ),
     3,
   )
   const leatherRough = repeating(
-    canvasTexture(256, (c, s) => noise(c, s, 200, 50, false, 11), false),
+    canvasTexture(
+      256,
+      (c, s) => {
+        noise(c, s, 200, 50, false, 11)
+      },
+      false,
+    ),
     4,
   )
   const grilleAlpha = repeating(canvasTexture(256, grilleHoles, false), 3)

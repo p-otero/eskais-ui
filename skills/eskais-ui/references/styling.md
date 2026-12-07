@@ -34,7 +34,7 @@ Tailwind drops a class it can't generate without a warning, so a token on the wr
 
 There is no `p-` shorthand for the item and chip insets: write both axes, `px-inset-item py-inset-item`. For a side, a margin or a negative bleed, use the variable: `ps-(--item-padding-x)`, `-mx-(--item-padding-x)`, `-my-(--chip-padding-y)`.
 
-Two checks catch the rest. With `@eskais/lint-rules`, `eskais/theme-utilities` flags any theme token on a root it has no utility for (any variant, `!` or `-` form) and `--fix` writes both axes of a shorthand, and `shadcn/no-unknown-classes` compiles every class in `className`, `cn()` and `cva()` with your Tailwind. `bun .agents/tools/eskais-mockup/cli.ts classes` (the `eskais-mockup-cli` item) does the same over every source file and lists each class that generates no CSS with its `file:line`; run it before you hand over a screen.
+Two checks catch the rest. With `@eskais/lint-rules`, `eskais/theme-utilities` flags any theme token on a root it has no utility for (any variant, `!` or `-` form) and `--fix` writes both axes of a shorthand, and `shadcn/no-unknown-classes` compiles every class in `className`, `cn()` and `cva()` with your Tailwind. The mockup CLI's `classes` command (`npx eskais-mockup classes` with `@eskais/mockup`; the `eskais-mockup` skill covers each package manager) does the same over every source file and lists each class that generates no CSS with its `file:line`; run it before you hand over a screen.
 
 ## Tone
 

@@ -186,8 +186,12 @@ function ToolApproval(props: ToolApprovalProps) {
   })
   const { api } = handle
   const expiry = expiresAt instanceof Date ? expiresAt.getTime() : expiresAt
-  useExpiry(expiry, () => api.expire())
-  useToolApprovalGuard(actions, () => api.shifted())
+  useExpiry(expiry, () => {
+    api.expire()
+  })
+  useToolApprovalGuard(actions, () => {
+    api.shifted()
+  })
 
   const decide = (decision: "approve" | "reject", event?: Event) => {
     const result = decision === "approve" ? api.approve(event) : api.reject(event)
@@ -273,7 +277,13 @@ function ToolApproval(props: ToolApprovalProps) {
                 data-slot="tool-approval-changed"
                 tone="warning"
                 action={
-                  <Button variant="outline" size="sm" onClick={(event) => reviewAgain(event.nativeEvent)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={(event) => {
+                      reviewAgain(event.nativeEvent)
+                    }}
+                  >
                     {text.reviewAgain}
                   </Button>
                 }

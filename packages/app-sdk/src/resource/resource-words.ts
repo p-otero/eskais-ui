@@ -1,6 +1,7 @@
 import { ColumnKind, FieldKind, FilterKind, FormStage, JsonType, RelationKind, RowsMode } from "../core/constants.ts"
 import { isFunction, isString } from "../core/guards.ts"
 import { isAction } from "../action/action.ts"
+import { localeOr } from "../i18n/app-locale.ts"
 import { resolveText } from "../i18n/locale.ts"
 import { columnKindOf, fieldKindOf, isGroup, optionsOfEnum, propertyAt } from "./resource-schema.ts"
 import { inheritedColumn, relationTools, valueLabelsIn } from "./resource-relations.ts"
@@ -68,7 +69,7 @@ export function resourceWords<T, Id, F, Key extends string>({
     const declaredLabel = options.label
     const gender = isFunction(declaredLabel) ? texts.own("gender") : (declaredLabel?.gender ?? texts.own("gender"))
     const label = (count = 1) => {
-      if (isFunction(declaredLabel)) return declaredLabel(count, texts.locale?.t ?? ((key) => key))
+      if (isFunction(declaredLabel)) return declaredLabel(count, localeOr(texts.locale).t)
       const own = count === 1 ? texts.text(declaredLabel?.one) : texts.text(declaredLabel?.other)
       return own ?? texts.own(count === 1 ? "one" : "other") ?? options.key
     }
@@ -209,6 +210,8 @@ export function resourceWords<T, Id, F, Key extends string>({
         ...(field.render ? { render: field.render } : {}),
         ...(field.total ? { total: field.total } : {}),
         ...(field.layout ? { layout: field.layout } : {}),
+        ...(field.transient === true ? { transient: true } : {}),
+        ...(field.validate ? { validate: field.validate } : {}),
         ...(property?.minimum === undefined ? {} : { min: property.minimum }),
         ...(property?.maximum === undefined ? {} : { max: property.maximum }),
         ...(property?.type === undefined ? {} : { valueType: property.type }),

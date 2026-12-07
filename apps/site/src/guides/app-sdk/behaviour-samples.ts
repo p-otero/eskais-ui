@@ -14,7 +14,7 @@ export const errors = defineErrors({
 
 // Anywhere: classify by reason, never by message text
 const error = errors.classify(thrown) // { reason: "session-expired", code, fields, … }
-errors.text(error, locale) // the catalog's errors.session-expired, or the code's own message`
+errors.text(error) // the catalog's errors.session-expired, or the code's own message`
 
 export const reauth = `import { useReauthenticate } from "@eskais/app-sdk/react"
 

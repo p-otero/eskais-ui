@@ -224,7 +224,12 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
         setSelectedId(id)
         props.onSelectTask?.(id)
       }}
-      onOpenThread={onOpenThread && ((thread) => onOpenThread(thread))}
+      onOpenThread={
+        onOpenThread &&
+        ((thread) => {
+          onOpenThread(thread)
+        })
+      }
       onOpenLink={
         onOpenLink &&
         ((link, details) => {

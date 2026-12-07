@@ -33,7 +33,9 @@ const numberedEvery = (numbers: number) => (numbers > 60 ? 10 : 5)
 
 /** A black dial face with `numbers` white ticks, numbered like the drawn dial, anticlockwise from the top. */
 function dialFace(numbers: number) {
-  return (context: Context2D, size: number) => engrave(context, size, numbers)
+  return (context: Context2D, size: number) => {
+    engrave(context, size, numbers)
+  }
 }
 
 /** The side of the dial's texture for a face this wide in device pixels: a little finer, so it stays crisp. */

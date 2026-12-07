@@ -13,7 +13,9 @@ function useComposerDraft(read: () => string | undefined, reported: () => string
   })
 
   useEffect(() => {
-    const onHide = () => flush()
+    const onHide = () => {
+      flush()
+    }
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flush()
     }
@@ -25,7 +27,12 @@ function useComposerDraft(read: () => string | undefined, reported: () => string
     }
   }, [])
 
-  useLayoutEffect(() => () => flush(), [])
+  useLayoutEffect(
+    () => () => {
+      flush()
+    },
+    [],
+  )
 }
 
 export { useComposerDraft }

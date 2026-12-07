@@ -43,10 +43,14 @@ function useTextDiff(oldText: string, newText: string, options: TextDiffInput = 
       workerThreshold,
       signal,
     }).then(
-      (diff) => setResult({ oldText, newText, key, diff }),
+      (diff) => {
+        setResult({ oldText, newText, key, diff })
+      },
       () => {},
     )
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+    }
   }, [
     inWorker,
     oldText,

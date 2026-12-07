@@ -1,6 +1,6 @@
 "use client"
 
-import { ActionTargetKind, appShortcuts, type Nav, type NavItem, type ShortcutDef } from "@eskais/app-sdk"
+import { ActionTargetKind, appShortcuts, isRefusal, type Nav, type NavItem, type ShortcutDef } from "@eskais/app-sdk"
 import { useDataLayer, useLocalized, useNav } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState, type ComponentType, type ReactNode } from "react"
@@ -27,6 +27,7 @@ import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "
 import { useResolveText } from "@/components/ui/resource-kit"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 import { useAppShortcut } from "@/components/ui/use-app-shortcut"
+import { unavailable, type ActionCall } from "@/lib/action-refusal"
 
 const pagePrefix = "nav:page:"
 const favoritePrefix = "nav:favorite:"
@@ -48,6 +49,8 @@ function ItemIcon({ item }: { item: NavItem }) {
 }
 
 const noActions: readonly AnyAction[] = []
+
+const toasted = () => undefined
 
 function PaletteEntry({ prefix, item }: { prefix: string; item: NavItem }) {
   const badge = item.badge
@@ -109,11 +112,11 @@ function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: Nav
   const text = useResolveText()
   const state = useNav(nav)
   const byId = new Map(state.items.map((item) => [item.id, item]))
-  const favorites = state.snapshot.favorites.flatMap((id) => {
+  const favorites = state.favorites.flatMap((id) => {
     const item = byId.get(id)
     return item ? [item] : []
   })
-  const recents = state.snapshot.recents.flatMap((id) => {
+  const recents = state.recents.flatMap((id) => {
     const item = byId.get(id)
     return item && id !== state.current?.id ? [item] : []
   })
@@ -186,9 +189,20 @@ function ManifestShortcut<Route>({ nav, entry }: { nav: Nav<Route>; entry: Short
   return null
 }
 
-function ActionShortcut({ action: given, run }: { action: AnyAction; run: (value: string) => boolean }) {
+/**
+ * Runs a palette entry. `call` is the press behind it (`{ event }` from the palette, `{ reason: "shortcut" }`);
+ * without one (an agent's `run` on the palette, app code), a page or action that isn't allowed throws with why, and a
+ * person's press gets the refusal in a toast.
+ */
+type RunCommand = (value: string, call?: ActionCall) => boolean
+
+const shortcutCall = { reason: "shortcut" } as const
+
+const clause = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
+
+function ActionShortcut({ action: given, run }: { action: AnyAction; run: RunCommand }) {
   const action = useLocalized(given)
-  useAppShortcut(action.options.shortcut, () => run(`${actionPrefix}${action.id}`), {
+  useAppShortcut(action.options.shortcut, () => run(`${actionPrefix}${action.id}`, shortcutCall), {
     id: action.id,
     tracker: appShortcuts,
     description: action.label,
@@ -207,7 +221,7 @@ function NavShortcuts<Route>({
 }: {
   nav: Nav<Route>
   actions?: readonly AnyAction[]
-  run: (value: string) => boolean
+  run: RunCommand
 }) {
   useNav(nav)
   return (
@@ -226,11 +240,11 @@ function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = [
   const { labels, session, i18n, errors } = useDataLayer()
   const client = useQueryClient()
   const [pending, setPending] = useState<AnyAction | null>(null)
-  const run = (value: string) => {
+  const run: RunCommand = (value, call) => {
     for (const prefix of [pagePrefix, favoritePrefix, recentPrefix]) {
       if (value.startsWith(prefix)) {
-        nav.navigate(value.slice(prefix.length))
-        return true
+        const allowed = nav.navigate(value.slice(prefix.length))
+        return isRefusal(allowed) ? unavailable("navigate", `isn't available: ${clause(allowed.reason)}`, call) : true
       }
     }
     if (value.startsWith(shortcutPrefix)) return nav.shortcuts().run(value.slice(shortcutPrefix.length)) === true
@@ -238,8 +252,9 @@ function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = [
     const action = actions.find((entry) => entry.id === value.slice(actionPrefix.length))
     if (!action) return false
     const target = { kind: ActionTargetKind.none } as const
-    if (runsAtOnce(action))
-      void runActionNow(client, action, target, { labels, session, i18n, errors }).catch(() => undefined)
+    const allowed = action.in(i18n).check(target, { session, notAllowed: labels.notAllowed })
+    if (isRefusal(allowed)) unavailable(action.id, `isn't available: ${clause(allowed.reason)}`, call)
+    if (runsAtOnce(action)) void runActionNow(client, action, target, { labels, session, i18n, errors }).catch(toasted)
     else setPending(action)
     return true
   }
@@ -253,7 +268,9 @@ function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = [
         onOpenChange={(open) => {
           if (!open) setPending(null)
         }}
-        onDone={() => setPending(null)}
+        onDone={() => {
+          setPending(null)
+        }}
       />
     )
   return { run, dialogs }
@@ -293,9 +310,9 @@ function NavCommand<Route>({
         </CommandDialogTrigger>
         <CommandDialogContent title={title ?? labels.goTo} {...frameProps({ closeButton, maximizable, dialogLabels })}>
           <Command
-            onAction={(value) => {
+            onAction={(value, details) => {
+              command.run(value, details)
               controller.close()
-              command.run(String(value))
             }}
           >
             <CommandInput aria-label={labels.search(labels.pages)} placeholder={placeholder} />
@@ -313,4 +330,4 @@ function NavCommand<Route>({
 }
 
 export { NavCommand, NavCommandGroups, NavShortcuts, useNavCommand }
-export type { NavCommandGroupsProps, NavCommandProps }
+export type { NavCommandGroupsProps, NavCommandProps, RunCommand }

@@ -198,13 +198,27 @@ function RelatedActions({
         </Link>
       ) : null}
       {open && "onSelect" in open ? (
-        <Button variant="ghost" size="sm" aria-label={label(open.label, item)} onClick={() => open.onSelect(item.id)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={label(open.label, item)}
+          onClick={() => {
+            open.onSelect(item.id)
+          }}
+        >
           <ExternalLinkIcon />
           {open.label}
         </Button>
       ) : null}
       {keep ? (
-        <Button variant="ghost" size="sm" aria-label={label(keep.label, item)} onClick={() => keep.onKeep(item.id)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={label(keep.label, item)}
+          onClick={() => {
+            keep.onKeep(item.id)
+          }}
+        >
           {keep.label}
         </Button>
       ) : null}

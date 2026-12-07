@@ -78,10 +78,10 @@ function preload(resource: AnyResource, client: QueryClient | undefined) {
   return {
     loader: ({ params }: { params: Record<string, string> }) => {
       const id: unknown = resource.parseId(params.id ?? "")
-      return client.ensureQueryData<unknown>({
+      return client.query<unknown>({
         queryKey: resourceDetailKey(resource, resource.idKey(id)),
         queryFn: ({ signal }) => resource.service.get(id, { signal }),
-        staleTime: resource.staleTime,
+        staleTime: "static",
       })
     },
   }

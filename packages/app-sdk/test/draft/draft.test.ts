@@ -1,12 +1,12 @@
 import { describe, expect, test, vi } from "vitest"
 
-import { defineDraft, DraftPersist, isStoredDraft, memoryPreferences, memoryRouter } from "../../src/index.ts"
+import { defineDraft, DraftPersist, FlushOn, isStoredDraft, memoryPreferences, memoryRouter } from "../../src/index.ts"
 
 describe("defineDraft", () => {
   test("stores a draft, offers it back, and refuses restore without one", async () => {
     const store = memoryPreferences()
     const draft = defineDraft<{ name: string }>({ key: "customers:new", persist: store })
-    expect(draft.restore()).toEqual({ allowed: false, reason: "there is no draft" })
+    expect(draft.restore()).toEqual({ allowed: false, reason: "There's no draft to restore." })
     await draft.save({ name: "Acme" })
     const loaded = await draft.load()
     expect(loaded?.values).toEqual({ name: "Acme" })
@@ -31,4 +31,15 @@ describe("defineDraft", () => {
     expect(ask).toHaveBeenCalledTimes(1)
     release()
   })
+})
+
+test("the deprecated watch still flushes on its events", async () => {
+  const store = memoryPreferences()
+  const target = new EventTarget()
+  const draft = defineDraft<{ note: string }>({ key: "watched", persist: store, flushOn: [FlushOn.pagehide] })
+  const stop = draft.watch({ target })
+  draft.change({ note: "hidden" })
+  target.dispatchEvent(new Event("pagehide"))
+  await vi.waitFor(async () => expect(await draft.load()).toMatchObject({ values: { note: "hidden" } }))
+  stop()
 })

@@ -1,13 +1,13 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import { useFormState } from "react-hook-form"
 import { CircleExclamationPointIcon } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { errorText, useFormContext, type ErrorLike } from "@/components/ui/form-context"
-import { useFormFlag } from "@/components/ui/use-form-sync"
+import { useFormFlag, useFormReason } from "@/components/ui/use-form-sync"
 import { cn } from "@/lib/utils"
 
 type FormRootErrorProps = {
@@ -72,6 +72,11 @@ type FormActionsProps = FormActionsTone & {
   disabled?: boolean
   /** Disables only submit, for example until a required upload finishes; the form doesn't submit. */
   submitDisabled?: boolean
+  /**
+   * Why submit is off, in the page's language: shown beside it while `submitDisabled`, and the reason an agent's
+   * submit is refused with.
+   */
+  submitDisabledReason?: string
   /** Shows the pending look for work the app runs itself (the form's own submit needs nothing); the form doesn't submit. */
   pending?: boolean
   className?: string
@@ -87,15 +92,19 @@ function FormActions({
   confirm,
   disabled = false,
   submitDisabled = false,
+  submitDisabledReason,
   pending: forcedPending = false,
   className,
 }: FormActionsProps) {
   const context = useFormContext("FormActions")
+  const reasonId = useId()
   const destructive = tone === "destructive"
-  const { setConfirm, setBlocked } = context
+  const { setConfirm, setBlocked, setBlockedReason } = context
   useFormFlag(setConfirm, destructive)
   const blocked = disabled || submitDisabled || forcedPending
   useFormFlag(setBlocked, blocked)
+  const reason = submitDisabled && submitDisabledReason !== "" ? submitDisabledReason : undefined
+  useFormReason(setBlockedReason, reason)
   const pending = context.pending || forcedPending
 
   return (
@@ -106,6 +115,11 @@ function FormActions({
         className,
       )}
     >
+      {reason === undefined ? null : (
+        <p id={reasonId} data-slot="form-actions-reason" className="text-caption text-muted-foreground">
+          {reason}
+        </p>
+      )}
       {secondaryAction}
       {cancel === undefined ? null : (
         <Button type="button" variant="outline" disabled={pending || disabled} onClick={onCancel}>
@@ -118,6 +132,7 @@ function FormActions({
         loading={pending}
         disabled={(disabled || submitDisabled) && !pending}
         pendingAnnouncement={pendingLabel}
+        aria-describedby={reason === undefined ? undefined : reasonId}
         data-agent-confirm={confirm}
       >
         {submitLabel}

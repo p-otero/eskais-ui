@@ -8,7 +8,7 @@ import type { Allowed } from "../../core/refusal.ts"
 import { sessionHolds, type SessionHolds } from "../../session/holds.ts"
 import {
   createIdleTimeout,
-  IdlePhase,
+  IdleStatus,
   type IdleSnapshot,
   type IdleTimeout,
   type IdleTimeoutOptions,
@@ -40,7 +40,12 @@ function withoutOnIdle({ onIdle: _onIdle, ...options }: IdleTimeoutOptions): Idl
   return options
 }
 
-const serverSnapshot: IdleSnapshot = { phase: IdlePhase.active, deadline: undefined, holds: [] }
+const serverSnapshot: IdleSnapshot = {
+  status: IdleStatus.active,
+  phase: IdleStatus.active,
+  deadline: undefined,
+  holds: [],
+}
 
 /** Ticks once a second, on the shared clock, only while the warning shows. A `createIdleTimeout` is used as given. */
 export function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTimeoutState {
@@ -49,7 +54,7 @@ export function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTim
   const snapshot = useSyncExternalStore(timeout.subscribe, timeout.getSnapshot, () => serverSnapshot)
   useEffect(() => timeout.attach(), [timeout])
   useEffect(() => (onIdle ? timeout.onIdle(onIdle) : undefined), [timeout, onIdle])
-  const secondsLeft = useSecondsLeft(snapshot.phase === IdlePhase.warning ? snapshot.deadline : undefined)
+  const secondsLeft = useSecondsLeft(snapshot.status === IdleStatus.warning ? snapshot.deadline : undefined)
   return {
     ...snapshot,
     secondsLeft,

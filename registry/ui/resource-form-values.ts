@@ -5,6 +5,7 @@ import {
   type Locale,
   type ResolvedField,
   type StandardSchema,
+  withoutTransientSchema,
 } from "@eskais/app-sdk"
 
 import { isRecord } from "@/lib/narrow"
@@ -33,6 +34,13 @@ function emptyValue<T>(field: ResolvedField<T>): unknown {
   }
 }
 
+const never = () => false
+
+function transientField<T>(key: string): ResolvedField<T> {
+  const field = { key, label: key, kind: FieldKind.text, required: false, multiple: false, colSpan: 1 } as const
+  return { ...field, readOnly: never, hidden: never, transient: true }
+}
+
 function pickFields<T>(
   all: readonly ResolvedField<T>[],
   chosen: readonly (string | FieldDef<T>)[] | undefined,
@@ -42,15 +50,18 @@ function pickFields<T>(
   return chosen.flatMap((entry) => {
     const key = typeof entry === "string" ? entry : entry.key
     const base = all.find((field) => field.key === key)
-    if (!base) return []
-    if (typeof entry === "string") return [base]
+    if (typeof entry === "string") return base ? [base] : []
+    const own = base ?? (entry.transient === true ? transientField<T>(key) : undefined)
+    if (!own) return []
     return [
       {
-        ...base,
+        ...own,
         ...(entry.label === undefined ? {} : { label: resolveText(entry.label, i18n) }),
         ...(entry.description === undefined ? {} : { description: resolveText(entry.description, i18n) }),
         ...(entry.placeholder === undefined ? {} : { placeholder: resolveText(entry.placeholder, i18n) }),
         ...(entry.as === undefined ? {} : { kind: entry.as }),
+        ...(entry.transient === undefined ? {} : { transient: entry.transient }),
+        ...(entry.validate === undefined ? {} : { validate: entry.validate }),
       },
     ]
   })
@@ -81,5 +92,27 @@ function withoutBlankObjects(
   }
 }
 
-export { emptyValue, isBlank, passThrough, pickFields, withoutBlankObjects }
+const objectKeysOf = <T>(fields: readonly ResolvedField<T>[]) =>
+  fields.filter((field) => field.kind === FieldKind.object).map((field) => field.key)
+
+/** The schema a form checks: blank objects and the fields only in the form left out. */
+function formFieldsSchema<T>(
+  schema: StandardSchema<Values, Values>,
+  fields: readonly ResolvedField<T>[],
+): StandardSchema<Values, Values> {
+  return withoutTransientSchema(withoutBlankObjects(schema, objectKeysOf(fields)), fields)
+}
+
+/** What a save sends of a form's values: not `skipped` (saved apart), a transient field or a blank object. */
+function sentValues<T>(values: Values, fields: readonly ResolvedField<T>[], skipped: readonly string[]): Values {
+  const objects = objectKeysOf(fields)
+  const transient = new Set(fields.filter((field) => field.transient === true).map((field) => field.key))
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      ([key, value]) => !skipped.includes(key) && !transient.has(key) && !(objects.includes(key) && isBlank(value)),
+    ),
+  )
+}
+
+export { emptyValue, formFieldsSchema, isBlank, passThrough, pickFields, sentValues, withoutBlankObjects }
 export type { Values }

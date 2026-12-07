@@ -1,13 +1,14 @@
-import { dataLabelsEs, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { dataLabelsEs, defineAction, defineNav, navItem, type RouterAdapter, type Session } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { createMemoryHistory, createRootRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
-import { afterEach, describe, expect, test } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
+import { NavCommand } from "@/components/ui/nav-command"
 import { NavShell } from "@/components/ui/nav-shell"
 import { ResourceList } from "@/components/ui/resource-list"
 import { resourceRoutes } from "@/components/ui/resource-routes"
@@ -51,6 +52,25 @@ describe("NavShell", () => {
     await waitFor(() => expect(document.title).toBe("Clientes"))
   })
 
+  test("an item's shortLabel shows in the bottom bar, and the sidebar keeps its label", async () => {
+    const office = backoffice()
+    const nav = defineNav({
+      router: office.router,
+      session: office.session,
+      items: [navItem(office.customers, { shortLabel: () => "Clien", mobile: true })],
+    })
+    render(
+      <Layer router={office.router} session={office.session}>
+        <NavShell nav={nav} />
+      </Layer>,
+    )
+    const sidebar = screen.getAllByRole("navigation", { name: "Main" })[0]!
+    expect(within(sidebar).getByRole("link", { name: "Clientes" }).textContent).toBe("Clientes")
+    const bar = await screen.findByRole("navigation", { name: "Bottom bar" })
+    const link = within(bar).getByRole("link", { name: "Clientes" })
+    expect(link.querySelector("[data-slot='mobile-nav-label']")?.textContent).toBe("Clien")
+  })
+
   test("a collapsible group folds, remembers it, and opens again for its current page", async () => {
     const office = backoffice()
     render(
@@ -87,6 +107,35 @@ describe("NavShell", () => {
     expect(forbidden.error?.message).toContain("Solo administración")
     expect((await agent.act({ steps: [{ ref: pages, action: "pin", args: ["countries"] }] })).ok).toBe(true)
     expect(office.nav.getSnapshot().favorites).toEqual(["countries"])
+  })
+})
+
+describe("NavCommand", () => {
+  test("an agent's run of an action the session can't run fails with why; a person's press runs nothing", async () => {
+    const office = backoffice()
+    const ran = vi.fn(() => Promise.resolve())
+    const reindex = defineAction({
+      id: "customers.reindex",
+      label: "Reindexar",
+      can: () => ({ allowed: false, reason: "Solo administración." }),
+      run: ran,
+    })
+    render(
+      <Layer router={office.router} session={office.session}>
+        <NavCommand nav={office.nav} actions={[reindex]} trigger="Buscar" />
+      </Layer>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }))
+    const palette = await screen.findByRole("dialog")
+    const refused = await agent.act({
+      steps: [{ ref: refOf("command"), action: "run", args: ["nav:action:customers.reindex"] }],
+    })
+    expect(refused.ok).toBe(false)
+    expect(parseActionRefusal(refused.error)).toMatchObject({ action: "customers.reindex", kind: "unavailable" })
+    expect(refused.error?.message).toContain("customers.reindex isn't available: Solo administración.")
+    fireEvent.click(within(palette).getByRole("option", { name: "Reindexar" }))
+    await act(() => Promise.resolve())
+    expect(ran).not.toHaveBeenCalled()
   })
 })
 

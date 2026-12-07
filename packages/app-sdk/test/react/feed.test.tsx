@@ -17,7 +17,7 @@ import {
   type ResourceService,
   type Session,
 } from "../../src/index.ts"
-import { DataLayer, useResourceFeed, useResourceList } from "../../src/react/index.ts"
+import { DataLayer, useResourceFeed, useResourceList, useSession } from "../../src/react/index.ts"
 
 const note = z.object({ id: z.string(), owner: z.string(), text: z.string() })
 type Note = z.infer<typeof note>
@@ -130,6 +130,37 @@ describe("useResourceFeed", () => {
       return viewer !== owner
     })
     expect(leaks).toEqual([])
+  })
+
+  test("a session that reports its own change switches user without a new object", async () => {
+    const notes = defineResource<Note>()({ key: "live-notes", schema: note, service: notesService() })
+    const { wrapperFor } = layer()
+    let user = { id: "ana" }
+    const listeners = new Set<() => void>()
+    const live: Session & { claims: { role: string } } = {
+      get user() {
+        return user
+      },
+      can: () => true,
+      claims: { role: "admin" },
+      subscribe(listener) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    }
+    const wrapper = wrapperFor(live)
+    const { result } = renderHook(() => ({ list: useResourceList(notes), session: useSession() }), { wrapper })
+    await waitFor(() => expect(result.current.list.rows.every((row) => row.owner === "ana")).toBe(true))
+    expect(result.current.session).toBe(live)
+
+    act(() => {
+      user = { id: "luis" }
+      for (const listener of listeners) listener()
+    })
+    expect(userOf(result.current.session)).toBe("luis")
+    expect(result.current.session).toMatchObject({ claims: { role: "admin" } })
+    await waitFor(() => expect(result.current.list.rows.every((row) => row.owner === "luis")).toBe(true))
+    expect(result.current.list.rows.length).toBeGreaterThan(0)
   })
 
   test("the session's scope reads its organization and user", () => {

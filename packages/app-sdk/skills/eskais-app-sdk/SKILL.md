@@ -58,6 +58,8 @@ Every level is an exit. You can use `ResourcePage`, single blocks (`ResourceTabl
 
 ## Install
 
+Commands are written for npm; use the package manager the project's lockfile names. Translate `npx <package>@<version>` to `pnpm dlx` or `bunx --bun`, `npx <command>` of an installed package to `pnpm exec` or `bunx`, and `npm install` to `pnpm add` or `bun add`.
+
 ### First: keep the pins exact
 
 Before the first `shadcn add`, tell the package manager to save exact versions. `shadcn add` installs each item's npm dependencies at the exact version it was built with, and without this npm saves them as `^` ranges, also over an exact pin the project already had (`"@ui-sdk/core": "0.1.0-beta.12"` becomes `"^0.1.0-beta.12"`); pnpm and bun save a versionless dependency (`lucide-react`) as a range.
@@ -78,11 +80,11 @@ Each command is safe at any point, including in an app that already has screens 
 | Step                                            | Command (npm; `pnpm dlx`, `bunx --bun`, `yarn dlx` the same) | Files it adds |
 | ----------------------------------------------- | ------------------------------------------------------------ | ------------- |
 | Sign-in against a backend that owns the session | `npx shadcn@latest add @eskais/nav-sign-in`                  | 34            |
-| The app shell (sidebar, ⌘K, dialogs)            | `npx shadcn@latest add @eskais/nav-shell`                    | 168           |
-| The first list with its forms and record page   | `npx shadcn@latest add @eskais/resource-page`                | 212           |
-| A form on its own                               | `npx shadcn@latest add @eskais/resource-form`                | 136           |
+| The app shell (sidebar, ⌘K, dialogs)            | `npx shadcn@latest add @eskais/nav-shell`                    | 179           |
+| The first list with its forms and record page   | `npx shadcn@latest add @eskais/resource-page`                | 219           |
+| A form on its own                               | `npx shadcn@latest add @eskais/resource-form`                | 144           |
 
-Then `npm install zod` (or any Standard Schema library). The three first together add 241 files, since they share most of them.
+Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library. The three first together add 246 files, since they share most of them.
 
 **That size is expected; keep the files.** Every count includes the 10 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
 
@@ -150,43 +152,46 @@ export function App() {
 
 ## Decide
 
-| Need                                                                | Define or hook                                                        | Block that renders it                                  | Read                                  |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------- |
-| A list with search, filters, sort, paging, saved views              | `defineResource`, `defineView`                                        | `ResourcePage`, `ResourceTable`, `ResourceList`        | `references/data-and-services.md`     |
-| Create or edit a record                                             | `defineResource` fields                                               | `ResourceForm` (inline, dialog, drawer, page)          | `references/data-and-services.md`     |
-| An order with its lines, nested create bodies                       | `embeds`, a field's `total`, `restService<T, Id, F, Input>`           | `ResourceLines` (inside `ResourceForm`)                | `references/forms-flows-drafts.md`    |
-| A record's page with tabs and related lists                         | `relations`, `detail`                                                 | `ResourceDetail`                                       | `references/data-and-services.md`     |
-| Pick a related record                                               | `belongsTo`, `manyToMany`                                             | `ResourceCombobox`                                     | `references/data-and-services.md`     |
-| A REST, Spring or custom backend                                    | `restService`, `springService`, `readOnlyService`, `ResourceService`  |                                                        | "A real backend" below                |
-| A URL or backend query with its own names, sort syntax or page base | `defineQueryCodec`, `flagParam`, `QueryPreset`                        |                                                        | `references/data-and-services.md`     |
-| Your own list or widget over a resource                             | `useResourceList`, `useResource`, `useResourceMutations`              |                                                        | `references/data-and-services.md`     |
-| A button that does something to records                             | `defineAction`, `useAction`                                           | `ResourceActionButton`, `rowActions`, `bulkActions`    | `references/actions-and-errors.md`    |
-| A status with rules: approve, ship, cancel with a reason            | `defineWorkflow`, `useWorkflow`                                       | `ResourceStatus`, every action place                   | `references/actions-and-errors.md`    |
-| An enum's labels, tones and options (statuses, kinds)               | `defineValues`, `useValues`                                           | columns, filters, fields, `ValueBadge`                 | `references/data-and-services.md`     |
-| Assigned to a user: Me / Unassigned filters, "Assign to me"         | `assignee`                                                            | a column, a filter and an action                       | `references/data-and-services.md`     |
-| Many rows at once, with per-row failures                            | `defineBulkAction`, `useBulkAction`                                   | `ResourceTable` selection bar                          | `references/actions-and-errors.md`    |
-| How errors read, show and retry                                     | `defineErrors`, `useErrorText`                                        | toasts, inline errors                                  | `references/actions-and-errors.md`    |
-| Edit conflicts                                                      | `concurrency`, `isEditConflict`                                       | `ResourceConflictDialog` (inside `ResourceForm`)       | `references/actions-and-errors.md`    |
-| Roles and per-record rules                                          | `definePermissions`, `usePermission`, `betterAuthSession`             | every block turns controls off with the reason         | `references/permissions-and-nav.md`   |
-| Sidebar, breadcrumb, ⌘K, shortcuts                                  | `defineNav`, `navItem`, `count`, `defineShortcuts`                    | `NavShell`, `NavBreadcrumb`, `NavCommand`, `NavScreen` | `references/permissions-and-nav.md`   |
-| Typed filters or tabs in the URL                                    | `defineUrlState`, `useUrlState`                                       |                                                        | `references/permissions-and-nav.md`   |
-| A multi-step form or wizard                                         | `defineFlow`, `useFlow`                                               | `ResourceFlow`                                         | `references/forms-flows-drafts.md`    |
-| Keep unsaved changes, warn before leaving                           | `defineDraft`, `useDraft`                                             | `ResourceForm draft`                                   | `references/forms-flows-drafts.md`    |
-| A feature gated by a record's state                                 | `defineCapability`, `useCapability`                                   | actions turn off with the reason                       | `references/forms-flows-drafts.md`    |
-| Accept terms, versioned                                             | `defineConsent`, `withConsents`                                       | `ConsentField`                                         | `references/forms-flows-drafts.md`    |
-| Import CSV or Excel                                                 | `defineImport`                                                        | `ResourceImport`, `ResourcePage importer`              | `references/files.md`                 |
-| Export CSV or Excel                                                 | `exportCsv`, `exportXlsx`                                             | `ResourcePage exporter`                                | `references/files.md`                 |
-| Upload files with progress                                          | `defineUpload`, `useUpload`                                           | `ResourceUpload`, a field's `upload`                   | `references/files.md`                 |
-| A long server job (export, recompute)                               | `defineJob`, `useJob`, `useJobs`                                      | `NavJobs`                                              | `references/async-and-live.md`        |
-| Pushed changes (SSE, WebSocket, Firestore)                          | `defineLive`, `useLive`                                               | lists and records follow                               | `references/async-and-live.md`        |
-| Poll until done, a server lock, a countdown                         | `usePollUntil`, `useLease`, `useNow`, `useCooldown`                   |                                                        | `references/async-and-live.md`        |
-| Who is signed in, sign out, idle timeout                            | `createSession`, `endSession`, `useIdleTimeout`                       | `NavIdleTimeout`                                       | `references/session-and-app-state.md` |
-| Sign-in when the backend owns the session (a cookie)                | `backendSession`, `createBackend`, `nextSessionGuard`                 | `NavSignIn`, `NavSignOut`                              | `references/nextjs.md`, the recipe    |
-| User or app settings                                                | `defineSettings`, `useSettings`                                       | `NavSettings`                                          | `references/session-and-app-state.md` |
-| Confirm, alert or prompt from code                                  | `useDialogs`                                                          | `NavDialogs` (inside `NavShell`)                       | `references/session-and-app-state.md` |
-| Texts, languages, dates and money                                   | `defineLocale`, `msg`, `useFormat`, `fromNextIntl`                    |                                                        | `references/i18n-and-formatting.md`   |
-| Words and formats without a `DataLayer`                             | `LocaleProvider`, `useText`, `nextLocale`                             |                                                        | `references/i18n-and-formatting.md`   |
-| Next.js pages, handlers, server sessions                            | `navPage`, `resourcePage`, `resourceHandler`, `nextPermissionSession` |                                                        | `references/nextjs.md`                |
+| Need                                                                | Define or hook                                                          | Block that renders it                                  | Read                                  |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------- |
+| A list with search, filters, sort, paging, saved views              | `defineResource`, `defineView`                                          | `ResourcePage`, `ResourceTable`, `ResourceList`        | `references/data-and-services.md`     |
+| Create or edit a record                                             | `defineResource` fields                                                 | `ResourceForm` (inline, dialog, drawer, page)          | `references/data-and-services.md`     |
+| An order with its lines, nested create bodies                       | `embeds`, a field's `total`, `restService<T, Id, F, Input>`             | `ResourceLines` (inside `ResourceForm`)                | `references/forms-flows-drafts.md`    |
+| A record's page with tabs and related lists                         | `relations`, `detail`                                                   | `ResourceDetail`                                       | `references/data-and-services.md`     |
+| Pick a related record                                               | `belongsTo`, `manyToMany`                                               | `ResourceCombobox`                                     | `references/data-and-services.md`     |
+| A REST, Spring or custom backend                                    | `restService`, `springService`, `readOnlyService`, `ResourceService`    |                                                        | "A real backend" below                |
+| A URL or backend query with its own names, sort syntax or page base | `defineQueryCodec`, `flagParam`, `QueryPreset`                          |                                                        | `references/data-and-services.md`     |
+| Your own list or widget over a resource                             | `useResourceList`, `useResource`, `useResourceMutations`                |                                                        | `references/data-and-services.md`     |
+| A button that does something to records                             | `defineAction`, `useAction`                                             | `ResourceActionButton`, `rowActions`, `bulkActions`    | `references/actions-and-errors.md`    |
+| A status with rules: approve, ship, cancel with a reason            | `defineWorkflow`, `useWorkflow`                                         | `ResourceStatus`, every action place                   | `references/actions-and-errors.md`    |
+| An enum's labels, tones and options (statuses, kinds)               | `defineValues`, `useValues`                                             | columns, filters, fields, `ValueBadge`                 | `references/data-and-services.md`     |
+| Assigned to a user: Me / Unassigned filters, "Assign to me"         | `assignee`                                                              | a column, a filter and an action                       | `references/data-and-services.md`     |
+| Many rows at once, with per-row failures                            | `defineBulkAction`, `useBulkAction`                                     | `ResourceTable` selection bar                          | `references/actions-and-errors.md`    |
+| How errors read, show and retry                                     | `defineErrors`, `useErrorText`                                          | toasts, inline errors                                  | `references/actions-and-errors.md`    |
+| Edit conflicts                                                      | `concurrency`, `isEditConflict`                                         | `ResourceConflictDialog` (inside `ResourceForm`)       | `references/actions-and-errors.md`    |
+| Roles and per-record rules                                          | `definePermissions`, `usePermission`, `betterAuthSession`               | every block turns controls off with the reason         | `references/permissions-and-nav.md`   |
+| Sidebar, breadcrumb, ⌘K, shortcuts                                  | `defineNav`, `navItem`, `count`, `defineShortcuts`                      | `NavShell`, `NavBreadcrumb`, `NavCommand`, `NavScreen` | `references/permissions-and-nav.md`   |
+| Breadcrumb, document title or menu in a shell of your own           | `useNav`, `useDocumentTitle`, `nav.trail`                               | `NavBreadcrumb`, `NavCommand`                          | `references/permissions-and-nav.md`   |
+| Typed filters or tabs in the URL                                    | `defineUrlState`, `useUrlState`                                         |                                                        | `references/permissions-and-nav.md`   |
+| A multi-step form or wizard                                         | `defineFlow`, `useFlow`                                                 | `ResourceFlow`                                         | `references/forms-flows-drafts.md`    |
+| Keep unsaved changes, warn before leaving                           | `defineDraft`, `useDraft`                                               | `ResourceForm draft`                                   | `references/forms-flows-drafts.md`    |
+| A feature gated by a record's state                                 | `defineCapability`, `useCapability`                                     | actions turn off with the reason                       | `references/forms-flows-drafts.md`    |
+| Accept terms, versioned                                             | `defineConsent`, `withConsents`                                         | `ConsentField`                                         | `references/forms-flows-drafts.md`    |
+| Import CSV or Excel                                                 | `defineImport`                                                          | `ResourceImport`, `ResourcePage importer`              | `references/files.md`                 |
+| Export CSV or Excel                                                 | `exportCsv`, `exportXlsx`                                               | `ResourcePage exporter`                                | `references/files.md`                 |
+| Upload files with progress                                          | `defineUpload`, `useUpload`                                             | `ResourceUpload`, a field's `upload`                   | `references/files.md`                 |
+| A long server job (export, recompute)                               | `defineJob`, `useJob`, `useJobs`                                        | `NavJobs`                                              | `references/async-and-live.md`        |
+| Pushed changes (SSE, WebSocket, Firestore)                          | `defineLive`, `useLive`                                                 | lists and records follow                               | `references/async-and-live.md`        |
+| Poll until done, a server lock, a countdown                         | `usePollUntil`, `useLease`, `useNow`, `useCooldown`                     |                                                        | `references/async-and-live.md`        |
+| Who is signed in, sign out, idle timeout                            | `createSession`, `endSession`, `useIdleTimeout`                         | `NavIdleTimeout`                                       | `references/session-and-app-state.md` |
+| Your own auth provider (Clerk, Auth0, Supabase, a JWT)              | the `Session` contract, `createSession`, `permissions.session`          |                                                        | `references/session-and-app-state.md` |
+| Sign out in every tab, a session the backend revoked                | `shareSessionEnd`, `useSharedSessionEnd`, `expireSession`               |                                                        | `references/session-and-app-state.md` |
+| Sign-in when the backend owns the session (a cookie)                | `backendSession`, `createBackend`, `nextSessionGuard`                   | `NavSignIn`, `NavSignOut`                              | `references/nextjs.md`, the recipe    |
+| User or app settings                                                | `defineSettings`, `useSettings`                                         | `NavSettings`                                          | `references/session-and-app-state.md` |
+| Confirm, alert or prompt from code                                  | `useDialogs`                                                            | `NavDialogs` (inside `NavShell`)                       | `references/session-and-app-state.md` |
+| Texts, languages, dates and money                                   | `defineLocale`, `msg`, `useFormat`, `fromNextIntl`                      |                                                        | `references/i18n-and-formatting.md`   |
+| The app's languages, a switcher, words without a `DataLayer`        | `defineLocales`, `LocaleProvider`, `useText`, `nextLocale`, `NavLocale` |                                                        | `references/i18n-and-formatting.md`   |
+| Next.js pages, handlers, server sessions                            | `navPage`, `resourcePage`, `resourceHandler`, `nextPermissionSession`   |                                                        | `references/nextjs.md`                |
 
 ## A real backend
 
@@ -211,13 +216,14 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
    - import, upload, wizards and conflict dialogs;
    - the shell, breadcrumb, palette, jobs, the idle warning and settings.
      Customise them through the definition (`columns`, `fields`, `detail`, `routes`), the block's props, or by editing the copied file. Search first: `npx shadcn@latest search @eskais -q "resource"`.
-3. **Every user-visible string goes through the catalog.** Resource names, fields and enum values live under `resources.<key>` in your `defineLocale` messages. Everything else (labels, confirmations, toasts, refusal reasons, nav groups) is `msg("key")`. Never hardcode a sentence in a definition. `DataLayer` throws without a `locale` (or a `LocaleProvider` above it).
+3. **Every user-visible string goes through the catalog.** Resource names, fields and enum values live under `resources.<key>` in your `defineLocale` messages. Everything else (labels, confirmations, toasts, refusal reasons, nav groups) is `msg("key")`. Never hardcode a sentence in a definition. The language is the app's: `defineLocales` once, `locales={appLocales}` on the `LocaleProvider` or `DataLayer`, and no method or hook ever takes a locale from app code.
 4. **Actions refuse with reasons.** `can` returns `true` or `{ allowed: false, reason: msg("…") }`, never a bare `false`. The reason shows in the disabled button's tooltip and fails an agent's step. Don't hide a control to forbid it; let the block turn it off.
 5. **Permissions are deny by default.** With `definePermissions`, a use no rule grants is refused. Map every `ResourceAction` you use in `uses`. A custom action needs `requires: Op.x`, or its id granted. Check on the server too: `resourceHandler` asks the resource's `can` with the request's session.
 6. **No loose semantic literals.** Compare with the constants (`ResourceAction.remove`, `ErrorReason.conflict`, `ActionTargetKind.row`), and declare your own enums as `as const` objects (`OrderStatus.paid`).
 7. **Destructive actions confirm.** Use `confirm: { tone: Tone.destructive, … }` on the action, or `destructive: true` on `useDialogs().confirm`. Both carry `data-agent-confirm`.
 8. **Writes don't retry unless declared.** Use `idempotency: { create: Idempotency.key }` for a create that must not run twice, and `Idempotency.idempotent` for a safe update.
-9. **Check the signature.** UI SDK and App SDK move fast. Before using any export, read its block in `node_modules/@eskais/app-sdk/docs/api.md`, and read the block file you installed (`src/components/ui/resource-page.tsx`) for its props.
+9. **Context goes last, in one object.** A check takes `{ session, notAllowed }` and answers `Allowed` (`resource.check(ResourceAction.update, row, { session })`, `action.check(target, { session })`, `nav.checkPath(path, { session })`); a run takes `{ session, signal }`. A refused act rejects with `AppActionRefusedError`.
+10. **Check the signature.** UI SDK and App SDK move fast. Before using any export, read its block in `node_modules/@eskais/app-sdk/docs/api.md`, and read the block file you installed (`src/components/ui/resource-page.tsx`) for its props.
 
 ## Common mistakes
 
@@ -249,8 +255,8 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 | A `use-text.ts` of your own over `resolveText(msg(…))`                   | `useText()` from `@eskais/app-sdk/react`: `t("orders.title")`, `t("orders.count", { count })`                                |
 | A labelled `<select>` written by hand                                    | `NativeSelect options placeholder` from the registry inside a `FormField` or `Field`; agents can set it                      |
 | An SLA or countdown text computed with `Math.floor(ms / 60000)`          | `TimeLeft deadline labels smallestUnit="minute"`, or `useNow` with `fmt.duration`                                            |
-| A poll loop reading `Retry-After` by hand                                | `useResourceCount(…, { refetchInterval })`, `refresh: { interval }`, or `politeRead` and `politeInterval`                    |
-| Language tables and `lang === "es" ? … : …` in components                | `defineLocale` catalogs, `LocaleProvider` and `nextLocale`; `useText` and `useFormat`                                        |
+| A poll loop reading `Retry-After` by hand                                | `useResourceCount(…, { refresh: { interval } })`, a list's `refresh`, or `politeRead` and `politeInterval`                   |
+| Language tables and `lang === "es" ? … : …` in components                | `defineLocale` catalogs in `defineLocales`, `LocaleProvider` and `nextLocale`; `useText` and `useFormat`                     |
 | Order lines written with `useFieldArray` because the labels didn't fit   | `ResourceLines layout={LinesLayout.groups}` ("Line 1", "Add line"), its `labels`, and `control` for a cell                   |
 | An image `fetch(url, { method: "PUT", body: file })`                     | `defineUpload({ transport: { kind: UploadTransportKind.raw, url }, issues })` and `useUpload` or `ResourceUpload labels alt` |
 | A dry run posted by hand because the browser check dropped update rows   | `defineImport(resource, { server, localCheck: false })`; the server's per-row `actions` reach each row                       |
@@ -269,5 +275,5 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 | `references/files.md`                 | import, export and upload                                                                                                              |
 | `references/async-and-live.md`        | jobs, live data, polling, leases and the shared clock                                                                                  |
 | `references/session-and-app-state.md` | backend-owned sessions, signing out, the idle timeout, settings, stores, dialogs                                                       |
-| `references/i18n-and-formatting.md`   | catalogs, `msg`, next-intl and i18next, `LocaleProvider`, time zones, `useFormat`                                                      |
+| `references/i18n-and-formatting.md`   | catalogs, `defineLocales` and the app's language, `msg`, next-intl and i18next, `LocaleProvider`, time zones, `useFormat`              |
 | `references/nextjs.md`                | App Router: the shared definitions, handlers, the catch-all page, providers, and an external backend with a cookie session, end to end |

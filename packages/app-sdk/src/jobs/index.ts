@@ -7,5 +7,6 @@ export {
   type JobProgress,
   type JobRun,
   type JobRunOptions,
+  type JobSnapshot,
   type JobStatus,
 } from "./job.ts"

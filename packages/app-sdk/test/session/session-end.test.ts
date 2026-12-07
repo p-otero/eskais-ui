@@ -25,7 +25,7 @@ function lockServer() {
 test("ending the session saves a draft and gives back a lease before the sign-out", async () => {
   const store = memoryPreferences()
   const draft = defineDraft<{ note: string }>({ key: "orders:7", persist: store, flushOn: [FlushOn.sessionEnd] })
-  const stopWatching = draft.watch({})
+  const stopWatching = draft.attach()
   draft.change({ note: "Call the customer" })
 
   const server = lockServer()
@@ -53,7 +53,7 @@ test("ending the session saves a draft and gives back a lease before the sign-ou
 test("the idle timeout ends the session the same way, before its onIdle", async () => {
   const store = memoryPreferences()
   const draft = defineDraft<{ note: string }>({ key: "orders:8", persist: store, flushOn: [FlushOn.sessionEnd] })
-  const stopWatching = draft.watch({})
+  const stopWatching = draft.attach()
   draft.change({ note: "Half typed" })
   const server = lockServer()
   server.finishEnd()

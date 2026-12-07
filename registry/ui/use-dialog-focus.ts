@@ -98,7 +98,9 @@ function useKeepPageStill(contentRef: RefObject<HTMLElement | null>) {
       y = window.scrollY
     }
     window.addEventListener("scroll", restore)
-    return () => window.removeEventListener("scroll", restore)
+    return () => {
+      window.removeEventListener("scroll", restore)
+    }
   }, [contentRef])
 }
 

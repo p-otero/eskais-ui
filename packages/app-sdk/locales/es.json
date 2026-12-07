@@ -22,6 +22,7 @@
   "notFound": "{gender, select, f {Esta {one} no existe} other {Este {one} no existe}}",
   "forbidden": "{gender, select, f {No tienes permiso para ver esta {one}} other {No tienes permiso para ver este {one}}}",
   "notAllowed": "No tienes permiso",
+  "actionNotOffered": "Esta acción no se aplica a este registro",
   "forbiddenPage": "No tienes acceso a esta página",
   "notFoundPage": "Página no encontrada",
   "newRows": "Mostrar {count} {count, plural, one {fila nueva} other {filas nuevas}}",
@@ -94,6 +95,7 @@
   "keepEditing": "Seguir editando",
   "draftFound": "Tienes cambios sin guardar del {date, date, medium}, {date, time, short}.",
   "draft": "Borrador de {title}",
+  "noDraft": "No hay ningún borrador que restaurar.",
   "restoreDraft": "Recuperar",
   "discardDraft": "Descartar",
   "flow": {
@@ -189,7 +191,8 @@
     "email": "Introduce un correo electrónico válido.",
     "url": "Introduce una URL válida.",
     "pattern": "Usa el formato indicado.",
-    "invalid": "Este valor no es válido."
+    "invalid": "Este valor no es válido.",
+    "mismatch": "Los dos valores no coinciden."
   },
   "missingRecord": "No hay ningún registro con el id {id}",
   "addRow": "Añadir fila",
@@ -226,7 +229,9 @@
     "changed": "{gender, select, f {Otra persona ha cambiado esta {one}.} other {Otra persona ha cambiado este {one}.}}",
     "changedDescription": "Recarga para ver la última versión. Perderás los cambios que has hecho aquí.",
     "reload": "Recargar",
-    "saveAnyway": "Guardar igualmente"
+    "saveAnyway": "Guardar igualmente",
+    "noRecord": "No hay ningún registro que guardar.",
+    "noConflict": "No hay ningún conflicto que resolver."
   },
   "reverted": "El cambio se ha deshecho.",
   "work": {
@@ -265,6 +270,7 @@
     "cancel": "Cancelar la subida de {name}",
     "retry": "Reintentar {name}",
     "remove": "Quitar {name}",
+    "busy": "Espera a que terminen de subirse los archivos.",
     "issues": {
       "type": "{name} no es un tipo de archivo admitido.",
       "size": "{name} ocupa más de {max}.",
@@ -315,6 +321,11 @@
     "passwordRequired": "Escribe tu contraseña.",
     "unknownAccount": "No hay ninguna cuenta con este correo.",
     "wrongCredentials": "El correo o la contraseña no son correctos."
+  },
+  "language": {
+    "label": "Idioma",
+    "unsupported": "Esta aplicación no tiene traducción para {code}.",
+    "onServer": "En el servidor, cada petición decide su idioma; cámbialo en el navegador."
   },
   "settingsScreen": {
     "title": "Ajustes",

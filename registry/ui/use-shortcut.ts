@@ -59,7 +59,9 @@ function useShortcut(
     }
     return addShortcut({
       keys,
-      handler: (event) => latest.current.handler(event),
+      handler: (event) => {
+        latest.current.handler(event)
+      },
       scope: resolvedScope,
       layer: hasLayer ? currentLayer : undefined,
       description,

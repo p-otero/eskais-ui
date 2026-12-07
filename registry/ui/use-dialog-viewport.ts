@@ -78,7 +78,9 @@ function useVisualViewportBox(
       return undefined
     }
     update()
-    const frame = requestAnimationFrame(() => update())
+    const frame = requestAnimationFrame(() => {
+      update()
+    })
     viewport.addEventListener("resize", update)
     viewport.addEventListener("scroll", update)
     window.addEventListener("resize", update)

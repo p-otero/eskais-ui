@@ -52,7 +52,9 @@ const createVinylRunner: RunnerFactory<DeckState> = (canvas, size, events) =>
   )
 
 /** Serves the turntable's runner to the page from its worker. */
-const serveVinylRunner = () => serveStageRunner(createVinylRunner)
+const serveVinylRunner = () => {
+  serveStageRunner(createVinylRunner)
+}
 
 export { createVinylRunner, serveVinylRunner }
 export type { DeckState }

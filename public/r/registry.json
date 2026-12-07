@@ -8368,7 +8368,7 @@
       "type": "registry:ui",
       "title": "Mobile Nav",
       "description": "A bottom tab bar for narrow screens: a named navigation of up to five links with the icon above the label, aria-current on the current page, an optional badge, and More, which opens the rest above the bar. Fixed to the bottom above the safe area, 56px targets, hidden above narrow: unless `always`. Glass gives it a translucent chrome fill. Floating, it is an inset pill of liquid glass in any theme, with a sliding selected indicator and an optional round action.",
-      "docs": "Pair it with a `Sidebar`: the sidebar on wide screens, this bar on narrow ones. `<Sidebar className=\"narrow:hidden\" …/><PageLayout as=\"main\" className=\"narrow:mb-(--mobile-nav-offset)\">…</PageLayout><MobileNav label=\"Main\" items={[{ label: \"Home\", href: \"/\", icon: <HomeIcon />, current: true }, …]} overflow={[…]} />`. The page keeps `--mobile-nav-offset` (the bar's `--mobile-nav-height`, 3.5rem, plus the bottom safe area) clear so nothing hides under it; add `viewport-fit=cover` to the viewport meta for the safe area to apply. Past five items, or with `overflow`, the fifth slot is More (`moreLabel`, English by default, and `moreIcon`). `renderLink` or `render` per item takes your router's link. `variant=\"floating\"` makes it an inset pill above the home indicator: a sliding indicator marks the current slot (it jumps under reduced motion), five routes keep their place beside More (four with an `action`), and `action={{ label: \"Search\", icon, onClick }}` (or `href`) adds a round button or link after it. Its `material` is `\"liquid\"` by default, glass in any theme (`data-material=\"liquid\"` scopes the liquid tokens of `theme-liquid` to it, and it mounts the page's `LiquidLens`), or `\"surface\"`, the theme's own floating surface. The page's `--mobile-nav-offset` is then the space above the pill, the pill and the space below it: the nav is exactly that tall, and what is beside the pill can be pressed. Short labels read best with five routes and an action on a 320px screen. It never uses viewport units. A `MobileActionBar` finds it and sits above it.",
+      "docs": "Pair it with a `Sidebar`: the sidebar on wide screens, this bar on narrow ones. `<Sidebar className=\"narrow:hidden\" …/><PageLayout as=\"main\" className=\"narrow:mb-(--mobile-nav-offset)\">…</PageLayout><MobileNav label=\"Main\" items={[{ label: \"Home\", href: \"/\", icon: <HomeIcon />, current: true }, …]} overflow={[…]} />`. The page keeps `--mobile-nav-offset` (the bar's `--mobile-nav-height`, 3.5rem, plus the bottom safe area) clear so nothing hides under it; add `viewport-fit=cover` to the viewport meta for the safe area to apply. Past five items, or with `overflow`, the fifth slot is More (`moreLabel`, English by default, and `moreIcon`). `renderLink` or `render` per item takes your router's link. `variant=\"floating\"` makes it an inset pill above the home indicator: a sliding indicator marks the current slot (it jumps under reduced motion), five routes keep their place beside More (four with an `action`), and `action={{ label: \"Search\", icon, onClick }}` (or `href`) adds a round button or link after it. Its `material` is `\"liquid\"` by default, glass in any theme (`data-material=\"liquid\"` scopes the liquid tokens of `theme-liquid` to it, and it mounts the page's `LiquidLens`), or `\"surface\"`, the theme's own floating surface. The page's `--mobile-nav-offset` is then the space above the pill, the pill and the space below it: the nav is exactly that tall, and what is beside the pill can be pressed. Short labels read best with five routes and an action on a 320px screen: an item's `shortLabel` shows in the slot and in More while `label` stays the link's name (when it contains the short text; otherwise the short text is the name and `label` its description). It never uses viewport units. A `MobileActionBar` finds it and sits above it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -9180,6 +9180,10 @@
         {
           "path": "registry/ui/filter-field-labels.ts",
           "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/filter-field-number-box.tsx",
+          "type": "registry:ui"
         }
       ]
     },
@@ -9293,6 +9297,143 @@
       ]
     },
     {
+      "name": "sheet-reader",
+      "type": "registry:lib",
+      "title": "Sheet reader",
+      "description": "Reads CSV, XLSX and legacy XLS files into rows of display strings, with no dependencies: CSV with the delimiter detected, quoted cells and a byte order mark, XLSX from its zip and XML, XLS from its compound file and BIFF8 records; dates come out as ISO text.",
+      "docs": "`readSheetBook(bytes, \"csv\" | \"xlsx\" | \"xls\", { delimiter })` resolves to `{ sheets, grid(index) }`, where a grid is `{ rows, columns }` of strings: numbers as written, dates as `YYYY-MM-DD` (with the time when it has one), booleans as `TRUE`/`FALSE`, formulas as their last result. XLSX and XLS load their reader with a dynamic import, so CSV alone stays small. XLSX needs `DecompressionStream` (every current browser and Node 18+). It refuses encrypted, ZIP64 and pre-97 files with a `SheetReadError` that says why. Read only: no styles, merges or formulas.",
+      "files": [
+        {
+          "path": "registry/lib/sheet-types.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-csv.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-zip.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-xml.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-dates.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-xlsx.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-xls.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-reader.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "name": "document-viewer",
+      "type": "registry:ui",
+      "title": "Document Viewer",
+      "description": "Shows a PDF, Word document, spreadsheet or CSV file from a URL, a Blob or bytes, with one toolbar: page n of N or sheet tabs, zoom and fit width, find, download and full screen. Each format's renderer loads on demand; PDF pages and spreadsheet cells are virtualized. Agents page, zoom, switch sheets, search and download.",
+      "docs": "`<DocumentViewer source={url | file | bytes} />`, in a box with a height (it fills it). The format comes from the file's bytes, then its name and media type; `format` forces one. A URL is fetched with `fetch(url, { signal })`, or with your own `fetch` for an authenticated source: `fetch={(url, init) => fetch(url, { ...init, headers: { Authorization } })}`; the name comes from `name`, the response's `Content-Disposition`, a File's name or the URL. PDF renders with pdf.js (canvas plus a text layer for selection and find), only the pages near the view; DOCX with docx-preview inside a shadow root, with scripts, frames, event attributes and remote images, styles and links that aren't http(s), mailto or in-page dropped, and links opening in a new tab; XLSX, XLS and CSV with `sheet-reader` into a read-only grid that renders only the rows and columns in view, with the sheets as tabs below it. `.doc`, `.ppt` and anything else show an unsupported state with a download; nothing is converted. Each renderer is its own chunk, loaded when a file of its format opens (`preloadDocumentViewer(\"pdf\")` starts it early), so a page that shows only CSV never downloads pdf.js.\n\npdf.js runs in a worker. By default the viewer creates it with `new Worker(new URL(\"pdfjs-dist/build/pdf.worker.min.mjs\", import.meta.url), { type: \"module\" })`, which Vite, webpack 5 and Turbopack (Next.js) emit as a file of its own. Elsewhere, or to serve it yourself, pass `pdf={{ worker }}`: a URL (Vite: `import worker from \"pdfjs-dist/build/pdf.worker.min.mjs?url\"`; Next.js: copy it to `public/` and pass `\"/pdf.worker.min.mjs\"`), a `Worker` or a function that makes one. `pdf.cMapUrl`, `standardFontDataUrl` and `wasmUrl` point at pdfjs-dist's `cmaps/`, `standard_fonts/` and `wasm/` folders, served as they are, for PDFs with non-embedded CJK or standard fonts and JPEG 2000 images. pdf.js runs with `isEvalSupported: false`.\n\nControl `page`, `zoom` (a scale or `\"fit-width\"`), `sheet` and `query` with their `on…Change(value, details)`, or set the defaults; `onDownload(name, details)` can `details.cancel()`. `download`, `fullscreen` and `toolbar` (all true) hide those parts; `actions` adds content at the toolbar's end. `onLoad(document)` and `onError(error)` report the load; the error state retries. Labels are English and overridable through `labels`. Agents see the viewer by its `label` (the file name by default) with `page`, `max` (the last page), `zoom`, `sheet` and `query`, and call `nextPage`, `previousPage`, `goToPage(n)`, `setZoom(\"150%\" | 1.5 | \"fit-width\")`, `selectSheet(name | index)`, `search(text)`, `nextMatch`, `previousMatch` and `download`; each fails with why when the file doesn't offer it (no pages in a spreadsheet, one sheet in a CSV, still loading).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "docx-preview@0.3.7",
+        "pdfjs-dist@5.4.624",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/narrow",
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/button",
+        "@eskais/toggle",
+        "@eskais/tooltip",
+        "@eskais/input",
+        "@eskais/dropdown-menu",
+        "@eskais/tabs",
+        "@eskais/empty",
+        "@eskais/skeleton",
+        "@eskais/scroll-area",
+        "@eskais/action-refusal",
+        "@eskais/sheet-reader"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/document-viewer-labels.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-source.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-renderer.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-highlights.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-document-viewer-source.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-states.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-toolbar.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-document-viewer-pdf.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-document-viewer-pdf-highlights.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-pdf.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-document-viewer-docx.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-docx.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-document-viewer-sheet.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-sheet.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "image-cropper",
       "type": "registry:ui",
       "title": "Image Cropper",
@@ -9390,6 +9531,10 @@
         },
         {
           "path": "registry/ui/model-viewer-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/model-viewer-webgl.ts",
           "type": "registry:ui"
         },
         {
@@ -9822,17 +9967,23 @@
       "type": "registry:file",
       "title": "Lint Rules (optional)",
       "description": "Optional oxlint config for Eskais UI consumers: the React, React Compiler and spacing-token presets of @p-otero/oxlint-rules, the @shadcn/lint design-system rules with no-unknown-classes (a class your Tailwind generates no CSS for), eskais/theme-utilities (a theme token on a root it has no utility for, like p-inset-item), eskais/icon-button-needs-label (an icon-only Button or Toggle takes size=\"icon\" and an aria-label, so it shows a tooltip), eskais/no-ignored-props (a prop a component ignores under another prop's value, like PageLayout's width with variant=\"workspace\"), and as warnings eskais/action-label (an action button named in more than three words), eskais/action-order (the primary action away from the end of a footer or action row), eskais/scroll-area (a bare overflow-auto or overflow-scroll class: scroll in a ScrollArea), eskais/no-inline-icons (a hand-drawn <svg>) and the layout-stability rules eskais/no-layout-transition (a width, height, inset or margin transition), eskais/viewport-units (100vh, 100vw, h-screen), eskais/no-hover-font-weight, eskais/skeleton-line-height (a text-line Skeleton shorter than its line), eskais/image-size (an image without its size) and eskais/no-mount-gate (if (!mounted) return null), and eskais/floating-elevation (shadow-floating or surface-floating on a card, panel or page section). Extend it from your .oxlintrc.json.",
-      "docs": "Extend it: `{ \"extends\": [\"./eskais-ui.oxlintrc.json\"] }` in `.oxlintrc.json`, then run `npx oxlint` (or your lint script, if it runs oxlint with that config) before you finish a change. Rules you set in your own config win, so each option below goes there.\n\n- `shadcn/no-unknown-classes` (error) compiles every class it finds with your project's Tailwind and stylesheet: Tailwind ignores an unknown class without a warning, so a typo or a token that doesn't exist styles nothing. For classes outside className, `cn()` and `cva()` (a plain string, an `.html` or `.vue` file), run `bun .agents/tools/eskais-mockup/cli.ts classes` from `@eskais/eskais-mockup-cli`.\n- `eskais/theme-utilities` (error) knows every utility the Eskais theme defines, so it flags a theme token on a root that has none, in any variant, negative or important form: `p-inset-item` (the item and chip insets exist only as `px-inset-item py-inset-item` and `px-inset-chip py-inset-chip`, there is no `p-` shorthand), `rounded-inline`, `z-items`. `--fix` writes both axes for a shorthand. Options: `allow` (classes you define yourself), `functions` (merge functions besides `cn`, `cva`, `clsx`, `cnState`…).\n- `eskais/action-label` (warn): a Button, ConfirmButton or FormActions label written in the code has at most `maxWords` words (3): a verb first, like \"Save\", \"Discard\", \"Delete project\"; the explanation goes in the description or a tooltip. Translations and variables are skipped. Options: `maxWords`, `allow` (labels you keep, like \"Back to sign in\"), `components` (`{ \"SettingsDangerAction\": [\"trigger\"] }`: the props or `children` to read; adds to the defaults).\n- `eskais/action-order` (warn): in a `DialogFooter`, `DrawerFooter`, `CardFooter` (and shadcn's alert dialog and sheet footers) or a `flex … justify-end` row of buttons, the one primary action (the `type=\"submit\"` button, or else the one with the default or destructive variant) comes last, at the row's logical end: bottom right in a left-to-right page, bottom left in right-to-left. `FormActions` and `DialogFooter` already lay them out that way. Options: `primary: \"start\"` for a project that puts it first, `footers` (your own footer components, replacing the list), `actions` (button components, `Button` and `ConfirmButton` by default), `primaryComponents` (components of yours that are always the primary, like a submit button).\n- `eskais/no-ignored-props` (error): a prop a component documents as having no effect under another prop's value, which it drops without an error: `PageLayout variant=\"workspace\"` with `width` (workspace has no padding or cap), `Section surface=\"none\"` with `padding`, `SidebarBrand menu` with `href` or `link`, `ServerDataTable toolbar` with `filterUi`, `Badge tone` with `variant`, `UsageTable columns` with `usage`, `VoiceInput elapsed` with `startedAt` and either without `variant=\"bar\"`, a selectable `List` (`value`, `defaultValue`, `onValueChange`) with `sortable`, `SidebarGroup collapsible` without `label` and `open`, `defaultOpen` or `onOpenChange` without `collapsible`, `DataTable total` or `pageCount` without `manual`, `Select aria-label`, `size` or `triggerProps` without `options` and `clearable` with `multiple`, `CommandItem onFollow` or `fast` without `href`. It checks components imported from those files, counts a condition only when its value is written (a literal, `PageLayoutVariant.workspace`, JSX), and skips an element whose spread could set it. Option: `cases`, your own `{ component, when: { prop, value } | { prop, present: true } | { prop, absent: true }, ignored, message }`.\n- `eskais/icon-button-needs-label` (error), `eskais/scroll-area` and `eskais/no-inline-icons` (warn): see Button, ScrollArea and the icon rules in the skill.\n- `eskais/no-layout-transition`, `eskais/viewport-units`, `eskais/no-hover-font-weight`, `eskais/skeleton-line-height`, `eskais/image-size` and `eskais/no-mount-gate` (warn): layout stability; see the perf skill.\n- `eskais/floating-elevation` (warn): `shadow-floating`, `surface-floating`, `bg-floating` and `backdrop-floating` are for what floats above the page (popovers, menus, list popups, toasts, dialogs and drawers, tooltips, `Floating` bars, command palettes); cards, panels, stat tiles and page sections take `shadow-surface`. It reports them beside `bg-card`, `rounded-surface`, a `Card` or a card, panel, tile, stat or section `data-slot`, and on any element that isn't placed over the page (`fixed`, `absolute`, `sticky`, a `z-popover`, `z-toast`, `z-overlay` or `z-sticky` layer, `pointer-events-auto`), named like a floating part (`PopoverContent`, `…Menu`, `…Tooltip`, `…Dialog`…) or in a file named like one (`popover`, `menu`, `tooltip`, `toast`, `dialog`…). A drag state (`data-moving:shadow-floating`) is fine. Options: `components` (your own floating components) and `files` (regular expressions on the file name).\n\nSet a preference once in your `.oxlintrc.json`: `\"eskais/action-order\": [\"warn\", { \"primary\": \"start\" }]`, `\"eskais/action-label\": [\"error\", { \"maxWords\": 2 }]`.",
+      "docs": "Extend it: `{ \"extends\": [\"./eskais-ui.oxlintrc.json\"] }` in `.oxlintrc.json`, then run `npx oxlint` (or your lint script, if it runs oxlint with that config) before you finish a change. Rules you set in your own config win, so each option below goes there.\n\n- `shadcn/no-unknown-classes` (error) compiles every class it finds with your project's Tailwind and stylesheet: Tailwind ignores an unknown class without a warning, so a typo or a token that doesn't exist styles nothing. For classes outside className, `cn()` and `cva()` (a plain string, an `.html` or `.vue` file), run `bun .agents/tools/eskais-mockup/cli.ts classes` from `@eskais/eskais-mockup-cli`.\n- `eskais/theme-utilities` (error) knows every utility the Eskais theme defines, so it flags a theme token on a root that has none, in any variant, negative or important form: `p-inset-item` (the item and chip insets exist only as `px-inset-item py-inset-item` and `px-inset-chip py-inset-chip`, there is no `p-` shorthand), `rounded-inline`, `z-items`. `--fix` writes both axes for a shorthand. Options: `allow` (classes you define yourself), `functions` (merge functions besides `cn`, `cva`, `clsx`, `cnState`…).\n- `eskais/action-label` (warn): a Button, ConfirmButton or FormActions label written in the code has at most `maxWords` words (3): a verb first, like \"Save\", \"Discard\", \"Delete project\"; the explanation goes in the description or a tooltip. Translations and variables are skipped. Options: `maxWords`, `allow` (labels you keep, like \"Back to sign in\"), `components` (`{ \"SettingsDangerAction\": [\"trigger\"] }`: the props or `children` to read; adds to the defaults).\n- `eskais/action-order` (warn): in a `DialogFooter`, `DrawerFooter`, `CardFooter` (and shadcn's alert dialog and sheet footers) or a `flex … justify-end` row of buttons, the one primary action (the `type=\"submit\"` button, or else the one with the default or destructive variant) comes last, at the row's logical end: bottom right in a left-to-right page, bottom left in right-to-left. `FormActions` and `DialogFooter` already lay them out that way. Options: `primary: \"start\"` for a project that puts it first, `footers` (your own footer components, replacing the list), `actions` (button components, `Button` and `ConfirmButton` by default), `primaryComponents` (components of yours that are always the primary, like a submit button).\n- `eskais/no-ignored-props` (error): a prop a component documents as having no effect under another prop's value, which it drops without an error: `PageLayout variant=\"workspace\"` with `width` (workspace has no padding or cap), `Section surface=\"none\"` with `padding`, `SidebarBrand menu` with `href` or `link`, `ServerDataTable toolbar` with `filterUi`, `Badge tone` with `variant`, `UsageTable columns` with `usage`, `VoiceInput elapsed` with `startedAt` and either without `variant=\"bar\"`, a selectable `List` (`value`, `defaultValue`, `onValueChange`) with `sortable`, `SidebarGroup collapsible` without `label` and `open`, `defaultOpen` or `onOpenChange` without `collapsible`, `DataTable total` or `pageCount` without `manual`, `Select aria-label`, `size` or `triggerProps` without `options` and `clearable` with `multiple`, `CommandItem onFollow` or `fast` without `href`. It checks components imported from those files, counts a condition only when its value is written (a literal, `PageLayoutVariant.workspace`, JSX), and skips an element whose spread could set it. Option: `cases`, your own `{ component, when: { prop, value } | { prop, present: true } | { prop, absent: true }, ignored, message }`.\n- `eskais/icon-button-needs-label` (error), `eskais/scroll-area` and `eskais/no-inline-icons` (warn): see Button, ScrollArea and the icon rules in the skill.\n- `eskais/no-layout-transition`, `eskais/viewport-units`, `eskais/no-hover-font-weight`, `eskais/skeleton-line-height`, `eskais/image-size` and `eskais/no-mount-gate` (warn): layout stability; see the perf skill.\n- `eskais/floating-elevation` (warn): `shadow-floating`, `surface-floating`, `bg-floating` and `backdrop-floating` are for what floats above the page (popovers, menus, list popups, toasts, dialogs and drawers, tooltips, `Floating` bars, command palettes); cards, panels, stat tiles and page sections take `shadow-surface`. It reports them beside `bg-card`, `rounded-surface`, a `Card` or a card, panel, tile, stat or section `data-slot`, and on any element that isn't placed over the page (`fixed`, `absolute`, `sticky`, a `z-popover`, `z-toast`, `z-overlay` or `z-sticky` layer, `pointer-events-auto`), named like a floating part (`PopoverContent`, `…Menu`, `…Tooltip`, `…Dialog`…) or in a file named like one (`popover`, `menu`, `tooltip`, `toast`, `dialog`…). A drag state (`data-moving:shadow-floating`) is fine. Options: `components` (your own floating components) and `files` (regular expressions on the file name).\n\nSet a preference once in your `.oxlintrc.json`: `\"eskais/action-order\": [\"warn\", { \"primary\": \"start\" }]`, `\"eskais/action-label\": [\"error\", { \"maxWords\": 2 }]`.\n\nFor a strict type-aware pass, the type-checked rules of typescript-eslint's `strict-type-checked` that oxlint runs (`no-unnecessary-condition`, `no-unsafe-*`, `no-floating-promises`, `no-deprecated`, `unbound-method`, `no-confusing-void-expression`…, as errors), extend `./eskais-ui-strict.oxlintrc.json` as well and run `npx oxlint --type-aware` (it needs `oxlint-tsgolint`). Eskais UI's files pass it under `strict` and `noUncheckedIndexedAccess`; without `noUncheckedIndexedAccess`, `no-unnecessary-condition` reports the guards on an index those files keep.",
       "devDependencies": [
         "oxlint@1.93.0",
         "@shadcn/lint@0.2.5",
-        "@p-otero/oxlint-rules@github:p-otero/oxlint-rules#835a22baa11bdd98e5e2d5818de71dc84e66849d"
+        "@p-otero/oxlint-rules@github:p-otero/oxlint-rules#835a22baa11bdd98e5e2d5818de71dc84e66849d",
+        "oxlint-tsgolint@7.0.2005"
       ],
       "files": [
         {
           "path": "registry/rules/eskais-ui.oxlintrc.json",
           "type": "registry:file",
           "target": "~/eskais-ui.oxlintrc.json"
+        },
+        {
+          "path": "registry/rules/eskais-ui-strict.oxlintrc.json",
+          "type": "registry:file",
+          "target": "~/eskais-ui-strict.oxlintrc.json"
         },
         {
           "path": "registry/rules/eskais-oxlint-plugin.js",
@@ -10535,7 +10686,7 @@
           "type": "registry:ui"
         }
       ],
-      "docs": "`<Shell routes={routes} groups={[{ id: \"main\", label: \"Workspace\" }, { id: \"legacy\", label: \"Legacy\", tone: \"muted\" }]} currentHref={pathname} onNavigate={(href) => router.push(href)} brand={<SidebarBrand icon={<Logo />} title=\"Acme\" subtitle=\"Enterprise\" />} sidebarFooter={<AccountMenu placement=\"sidebar\" … />} storageKey=\"app-sidebar\">{page}</Shell>`, with `routes` of `{ id, label, href, icon?, group?, mobile?, placements?, keywords?, badge? }` (extend the type with your own fields: `onNavigate` gets your route back). `currentHref` is an href or a matcher `(href) => pathname.startsWith(href)` (the longest match wins); it sets `aria-current=\"page\"` and the primary fill in the sidebar, the bottom bar and the palette. Without `onNavigate` routes are plain links that fast links follow on press, and `#/route` hrefs work with a hash router. Routes flagged `mobile: true` (up to four) fill the bottom bar on narrow screens and More opens the rest; `mobile: { order: 1 }` orders the bar apart from the sidebar (by `order`, then list position; `true` is order 0); `placements` (`\"sidebar\"`, `\"mobile\"`, `\"more\"`, `\"palette\"`, all by default) limits where a route shows, and decides over `mobile`: without `\"mobile\"` it stays out of the bar, and listing it puts the route in the bar; the bar is sticky at the end of the shell, so the page always ends above it. Translate every string with `labels` (`skipToContent`, `sidebar`, `mobileNav`, `goTo`, `more`, `openSearch`, `search`, `empty`…). Add palette commands with `commandGroups` (CommandGroups) and run them with `onCommand`. `searchFooter` goes at the bottom of the palette, for key hints in your language. The palette has a close button (X) and no maximize button: `searchCloseButton={false}` removes the X, `searchMaximizable` adds maximize, and `searchDialogLabels` names them; a `DialogLabelsProvider` around the app names them too. The palette's Go to commands are links to the routes' hrefs (Ctrl/Cmd+click opens a new tab); following one closes the palette and goes through `onNavigate`. Each open of the palette starts with an empty search and one Escape closes it; `searchQuery`/`onSearchQueryChange` control the search and `defaultSearchQuery` starts each open. `sidebarShortcut=\"mod+b\"` (opt-in) toggles the sidebar, or opens its drawer on narrow screens. `useShellSidebar()` inside the Shell returns its `useSidebarState()` result (`collapsed`, `setCollapsed`, `controller`); to hold it outside, call `useSidebarState({ storageKey })` yourself and pass it as `sidebar`. `sidebarHeader` and `sidebarFooter` go above and below the sidebar's routes. In the rail the header hides, and the footer keeps only what carries `data-sidebar-rail` (the `AccountMenu placement=\"sidebar\"` avatar does): a plan card or links built for the full width hide there. `sidebarDensity=\"compact\"` makes only the sidebar compact; `<main>` keeps the page's density. `sidebarGroupGap` and `sidebarGroupHeaderHeight` pass the Sidebar's `groupGap` and `groupHeaderHeight`. `main=\"fill\"` (or a route's `main: \"fill\"` while it is current) gives `<main>` the height left under the topbar and above the bottom bar, so a `DocumentWorkspace` or any `h-full` page fills it and scrolls inside; no wrapper sized with `--shell-column-height`. A taller page scrolls in a `ScrollArea`. Put pages in `PageLayout` (not `as=\"main\"`: the shell owns `<main id=\"main\">`). Inside a pane, let the pane scroll in a `ScrollArea` (its scrollbar takes `className=\"z-sticky\"` to stay above the topbar and `data-agent-hidden=\"\"`), set `--shell-height` in `style` to the pane's height and pass `as=\"div\"` if the page already has its `<main>`. The sidebar spans the shell's height at the inline start with the brand on top (its icon in the rail) and the topbar sits over the main column only; the topbar shows the brand on narrow screens and while a `collapse=\"hide\"` sidebar is collapsed. `sidebarPlacement=\"below-topbar\"` keeps the layout from before 0.2.24: the topbar across the width with the brand after the trigger, the sidebar sticking under it. A route group with `collapsible` folds under its label (`open`/`onOpenChange` keep the state), and a route's `shortcut` shows beside it in the palette."
+      "docs": "`<Shell routes={routes} groups={[{ id: \"main\", label: \"Workspace\" }, { id: \"legacy\", label: \"Legacy\", tone: \"muted\" }]} currentHref={pathname} onNavigate={(href) => router.push(href)} brand={<SidebarBrand icon={<Logo />} title=\"Acme\" subtitle=\"Enterprise\" />} sidebarFooter={<AccountMenu placement=\"sidebar\" … />} storageKey=\"app-sidebar\">{page}</Shell>`, with `routes` of `{ id, label, shortLabel?, href, icon?, group?, mobile?, placements?, keywords?, badge? }` (extend the type with your own fields: `onNavigate` gets your route back). `currentHref` is an href or a matcher `(href) => pathname.startsWith(href)` (the longest match wins); it sets `aria-current=\"page\"` and the primary fill in the sidebar, the bottom bar and the palette. Without `onNavigate` routes are plain links that fast links follow on press, and `#/route` hrefs work with a hash router. A route's `shortLabel` (\"Orders\" for \"Purchase orders\") shows in the bottom bar and More while the link keeps `label` as its name; the sidebar, drawer and palette show `label`, and the palette also matches `shortLabel`. Routes flagged `mobile: true` (up to four) fill the bottom bar on narrow screens and More opens the rest; `mobile: { order: 1 }` orders the bar apart from the sidebar (by `order`, then list position; `true` is order 0); `placements` (`\"sidebar\"`, `\"mobile\"`, `\"more\"`, `\"palette\"`, all by default) limits where a route shows, and decides over `mobile`: without `\"mobile\"` it stays out of the bar, and listing it puts the route in the bar; the bar is sticky at the end of the shell, so the page always ends above it. Translate every string with `labels` (`skipToContent`, `sidebar`, `mobileNav`, `goTo`, `more`, `openSearch`, `search`, `empty`…). Add palette commands with `commandGroups` (CommandGroups) and run them with `onCommand`. `searchFooter` goes at the bottom of the palette, for key hints in your language. The palette has a close button (X) and no maximize button: `searchCloseButton={false}` removes the X, `searchMaximizable` adds maximize, and `searchDialogLabels` names them; a `DialogLabelsProvider` around the app names them too. The palette's Go to commands are links to the routes' hrefs (Ctrl/Cmd+click opens a new tab); following one closes the palette and goes through `onNavigate`. Each open of the palette starts with an empty search and one Escape closes it; `searchQuery`/`onSearchQueryChange` control the search and `defaultSearchQuery` starts each open. `sidebarShortcut=\"mod+b\"` (opt-in) toggles the sidebar, or opens its drawer on narrow screens. `useShellSidebar()` inside the Shell returns its `useSidebarState()` result (`collapsed`, `setCollapsed`, `controller`); to hold it outside, call `useSidebarState({ storageKey })` yourself and pass it as `sidebar`. `sidebarHeader` and `sidebarFooter` go above and below the sidebar's routes. In the rail the header hides, and the footer keeps only what carries `data-sidebar-rail` (the `AccountMenu placement=\"sidebar\"` avatar does): a plan card or links built for the full width hide there. `sidebarDensity=\"compact\"` makes only the sidebar compact; `<main>` keeps the page's density. `sidebarGroupGap` and `sidebarGroupHeaderHeight` pass the Sidebar's `groupGap` and `groupHeaderHeight`. `main=\"fill\"` (or a route's `main: \"fill\"` while it is current) gives `<main>` the height left under the topbar and above the bottom bar, so a `DocumentWorkspace` or any `h-full` page fills it and scrolls inside; no wrapper sized with `--shell-column-height`. A taller page scrolls in a `ScrollArea`. Put pages in `PageLayout` (not `as=\"main\"`: the shell owns `<main id=\"main\">`). Inside a pane, let the pane scroll in a `ScrollArea` (its scrollbar takes `className=\"z-sticky\"` to stay above the topbar and `data-agent-hidden=\"\"`), set `--shell-height` in `style` to the pane's height and pass `as=\"div\"` if the page already has its `<main>`. The sidebar spans the shell's height at the inline start with the brand on top (its icon in the rail) and the topbar sits over the main column only; the topbar shows the brand on narrow screens and while a `collapse=\"hide\"` sidebar is collapsed. `sidebarPlacement=\"below-topbar\"` keeps the layout from before 0.2.24: the topbar across the width with the brand after the trigger, the sidebar sticking under it. A route group with `collapsible` folds under its label (`open`/`onOpenChange` keep the state), and a route's `shortcut` shows beside it in the palette."
     },
     {
       "name": "landing-page",
@@ -12035,7 +12186,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12101,7 +12252,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12126,7 +12277,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "react-hook-form@7.91.0",
         "lucide-react"
       ],
@@ -12163,7 +12314,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12223,7 +12374,15 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/use-field-options.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/use-resource-draft.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-form-draft.tsx",
           "type": "registry:ui"
         },
         {
@@ -12241,7 +12400,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12267,7 +12426,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12305,7 +12464,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0"
+        "@eskais/app-sdk@0.6.0"
       ],
       "registryDependencies": [
         "@eskais/form",
@@ -12329,7 +12488,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0"
+        "@eskais/app-sdk@0.6.0"
       ],
       "registryDependencies": [
         "@eskais/narrow",
@@ -12366,7 +12525,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@standard-schema/spec@1.1.0"
       ],
       "registryDependencies": [
@@ -12398,11 +12557,11 @@
       "type": "registry:ui",
       "title": "Resource Actions",
       "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or an ActionFormDialog for its input (the server's field errors on its fields), off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
-      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
+      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. `ResourceActionMenuItem reason run` (in `resource-action-menu-item.tsx`) is an action's menu item: off with its reason, which an agent's press on it fails with, and `run` keeps the menu open until the run settles, so an agent's press fails with why it didn't run. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0"
       ],
@@ -12412,6 +12571,7 @@
         "@eskais/resource-action-form",
         "@eskais/button",
         "@eskais/confirm-dialog",
+        "@eskais/dropdown-menu",
         "@eskais/toast",
         "@eskais/narrow",
         "@eskais/eskais-app-sdk-skill"
@@ -12422,7 +12582,15 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-action-menu-item.tsx",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-action-target.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-entry.ts",
           "type": "registry:ui"
         }
       ]
@@ -12435,7 +12603,7 @@
       "docs": "`<ResourceStatus workflow={orderWorkflow} row={order} />` draws the state and one `ResourceActionButton` per transition leaving it (`transitions=\"menu\"` lists them in one menu, `\"none\"` shows the pill alone). A transition with `input` opens a dialog for it, one with a destructive `confirm` needs a person's approval for agents, and one the session refuses is off with the reason. Put the workflow's `all()` in the resource's `actions` so agents also get `move({ to })`. `<ValueBadge values={ticketStatus} value={row.status} />` shows any `defineValues` value with its label and tone.",
       "dependencies": [
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12463,7 +12631,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12519,7 +12687,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12545,7 +12713,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12592,7 +12760,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12630,11 +12798,11 @@
       "type": "registry:ui",
       "title": "Resource Upload",
       "description": "A file field that sends each file as it's chosen, through an App SDK defineUpload: the drop zone and picker, each file's progress with Cancel, Retry and Remove, the stored files, and why a file was left out, in the DataLayer's language. The value is the stored reference, never the bytes. Agents cancel, retry and remove files through a group of their own.",
-      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`). A raw-bytes endpoint that answers with the record (`PUT /api/products/7/image`): `transport: { kind: UploadTransportKind.raw, url: (file, id) => productImagePath(id), read: (body) => product.parse(body) }` with `resource: () => products`, then `<ResourceUpload upload={productImage} target={7} value={row} … />` writes the answer into the products' cache. `labels={{ browse, drop, remove }}` gives the field its own words (\"Remove image\"), `alt={() => product.name}` a stored image's text alternative, and the upload's `issues: { [UploadIssueCode.type]: msg(\"products.imageType\") }` its own refusal sentences.",
+      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`). A raw-bytes endpoint that answers with the record (`PUT /api/products/7/image`): `transport: { kind: UploadTransportKind.raw, url: (file, id) => productImagePath(id), read: (body) => product.parse(body) }` with `resource: () => products`, then `<ResourceUpload upload={productImage} target={7} value={row} … />` writes the answer into the products' cache. `labels={{ browse, drop, remove }}` gives the field its own words (\"Remove image\"), `alt={() => product.name}` a stored image's text alternative, and the upload's `issues: { [UploadIssueCode.type]: msg(\"products.imageType\") }` its own refusal sentences. `onBusyChange` says when files are waiting or being sent: `ResourceForm` holds Save until they finish, and gives each field the record's `id` as its `target`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -12654,6 +12822,10 @@
         {
           "path": "registry/ui/resource-upload.tsx",
           "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-upload-busy.ts",
+          "type": "registry:ui"
         }
       ]
     },
@@ -12662,11 +12834,11 @@
       "type": "registry:block",
       "title": "Resource Page",
       "description": "An App SDK resource's whole screen: a header with New, scopes as tabs with counts, the ResourceTable (ResourceList on narrow screens), and create, edit and the record's page as a dialog, a drawer or pages of their own; with a router in the DataLayer it resolves /x/new, /x/:id and /x/:id/edit itself.",
-      "docs": "`<ResourcePage resource={customers} />`. `form={ResourceFormMode.drawer}` or `ResourceFormMode.page`, `detail={false}` to edit on open, `baseFilter`, `scopes={[{ id, label, filter, count: true }]}`, `rowActions`, `bulkActions`, `headerActions`, `exporter={false}` (or `{ formats: [FileFormat.csv, FileFormat.xlsx] }`), `title`, `description`, `eyebrow`. Dialog and drawer modes keep the URL; page mode goes to `/customers/new` and `/customers/7/edit`. `importer={defineImport(customers)}` adds Import (CSV and .xlsx) to the header. A resource's `shortcuts.create` (`\"n\"`) presses New.",
+      "docs": "`<ResourcePage resource={customers} />`. `form={ResourceFormMode.drawer}` or `ResourceFormMode.page`, `detail={false}` to edit on open, `baseFilter`, `scopes={[{ id, label, filter, count: true }]}`, `rowActions`, `bulkActions`, `headerActions`, `exporter={false}` (or `{ formats: [FileFormat.csv, FileFormat.xlsx] }`), `title`, `description`, `eyebrow`. Dialog and drawer modes keep the URL; page mode goes to `/customers/new` and `/customers/7/edit`. `importer={defineImport(customers)}` adds Import (CSV and .xlsx) to the header. A resource's `shortcuts.create` (`\"n\"`) presses New. `toolbar` passes to the table: `false` hides views, columns and export, a node replaces them. On narrow screens the page shows a card list; `narrow={NarrowLayout.table}` keeps the table, which scrolls sideways inside its own area.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12699,7 +12871,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1",
         "@tanstack/react-router@1.170.46"
       ],
@@ -12728,7 +12900,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12752,7 +12924,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0"
+        "@eskais/app-sdk@0.6.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -12777,7 +12949,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -12811,7 +12983,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0"
+        "@eskais/app-sdk@0.6.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -12835,7 +13007,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0"
+        "@eskais/app-sdk@0.6.0"
       ],
       "registryDependencies": [
         "@eskais/auth-page",
@@ -12861,7 +13033,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0"
+        "@eskais/app-sdk@0.6.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -12887,6 +13059,34 @@
       ]
     },
     {
+      "name": "nav-locale",
+      "type": "registry:ui",
+      "title": "Nav Locale",
+      "description": "The app's language switcher: an App SDK defineLocales app's languages in a select, each named in itself (English, Español), that switches every text without a reload and keeps the choice in a cookie or a preferences store. Agents switch it by code or name and get why for a language the app doesn't ship.",
+      "docs": "`const appLocales = defineLocales({ locales: [en, es], default: \"en\", persist: { cookie: \"locale\" } })` from `@eskais/app-sdk`, then `<LocaleProvider locale={await requestLocale()} locales={appLocales}>` (or `<DataLayer locales={appLocales}>`) above `<NavLocale />`, in `NavShell`'s `actions` or anywhere else. Its name is the catalog's `language.label` (`label` overrides it). Agents use its group: `set(\"es\")` or `set(\"Español\")`; a language the app doesn't ship fails with why (`set isn't available: This app has no fr translation.`).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.6.0"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/action-refusal",
+        "@eskais/select",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-locale-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-locale.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "nav-shell",
       "type": "registry:block",
       "title": "Nav Shell",
@@ -12895,7 +13095,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12926,7 +13126,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12949,7 +13149,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.5.0",
+        "@eskais/app-sdk@0.6.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [

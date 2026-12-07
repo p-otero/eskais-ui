@@ -1,6 +1,7 @@
 export { localViews, type SavedView, type ViewStore } from "./saved-views.ts"
 export {
   defineView,
+  type SaveViewOptions,
   type Selection,
   type View,
   type ViewOptions,

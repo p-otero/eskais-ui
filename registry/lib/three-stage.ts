@@ -68,7 +68,9 @@ function workerLink<State>(
   }
   let shown = false
   let disposed = false
-  const send = (message: ToRunner<State>, transfer: Transferable[] = []) => worker.postMessage(message, transfer)
+  const send = (message: ToRunner<State>, transfer: Transferable[] = []) => {
+    worker.postMessage(message, transfer)
+  }
   worker.addEventListener("message", (event: MessageEvent<FromRunner>) => {
     if (event.data.type === "shown") {
       shown = true
@@ -76,12 +78,19 @@ function workerLink<State>(
     } else if (event.data.type === "lost") events.lost()
     else events.failed()
   })
-  worker.addEventListener("error", () => (shown ? events.lost() : events.failed()))
+  worker.addEventListener("error", () => {
+    if (shown) events.lost()
+    else events.failed()
+  })
   const offscreen = canvas.transferControlToOffscreen()
   send({ type: "start", canvas: offscreen, size }, [offscreen])
   return {
-    setSize: (next) => send({ type: "size", size: next }),
-    setState: (state) => send({ type: "state", state }),
+    setSize: (next) => {
+      send({ type: "size", size: next })
+    },
+    setState: (state) => {
+      send({ type: "state", state })
+    },
     setAsset: (name, picture) => {
       void createImageBitmap(picture).then((asset) => {
         if (disposed) asset.close()
@@ -171,7 +180,9 @@ function whenNear(host: HTMLElement, near: () => void): () => void {
     { rootMargin: nearViewport },
   )
   observer.observe(host)
-  return () => observer.disconnect()
+  return () => {
+    observer.disconnect()
+  }
 }
 
 /**

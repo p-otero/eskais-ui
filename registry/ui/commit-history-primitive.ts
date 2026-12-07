@@ -127,7 +127,9 @@ const commitHistory = definePrimitive({
   api: (context) => {
     const change = createChange(context)
     let timer: ReturnType<typeof setTimeout> | undefined
-    context.onDestroy(() => clearTimeout(timer))
+    context.onDestroy(() => {
+      clearTimeout(timer)
+    })
 
     const find = (ref: unknown) => {
       const entry = typeof ref === "string" ? context.options().lookup?.find(ref) : undefined
@@ -231,7 +233,9 @@ const commitHistory = definePrimitive({
         if (copied) {
           clearTimeout(timer)
           context.store.set({ copied: id })
-          timer = setTimeout(() => context.store.set({ copied: null }), COPIED_FOR)
+          timer = setTimeout(() => {
+            context.store.set({ copied: null })
+          }, COPIED_FOR)
           dispatch(context, "onCopyHash", hash, { reason: "copy", event, id })
         }
         return hash
@@ -240,7 +244,7 @@ const commitHistory = definePrimitive({
         const { branches = [], onBranchChange } = context.options()
         if (!onBranchChange) throw new Error("This history shows one branch.")
         if (typeof name !== "string" || !branches.includes(name)) {
-          throw new RangeError(`No branch "${String(name)}". Branches: ${branches.join(", ")}.`)
+          throw new RangeError(`No branch "${name}". Branches: ${branches.join(", ")}.`)
         }
         return settled(change("branch", name, reasonOf(options)), "selectBranch", reasonOf(options))
       },
@@ -249,7 +253,7 @@ const commitHistory = definePrimitive({
         const branches = context.options().lookup?.branches?.() ?? []
         if (name !== null && !branches.some((branch) => branch.name === name)) {
           const names = branches.map((branch) => branch.name).join(", ") || "none"
-          throw new RangeError(`No branch "${String(name)}" in the overview. Branches: ${names}.`)
+          throw new RangeError(`No branch "${name}" in the overview. Branches: ${names}.`)
         }
         return settled(change("focusedBranch", name, reasonOf(options)), "focusBranch", reasonOf(options))
       },

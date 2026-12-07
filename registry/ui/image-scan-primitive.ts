@@ -213,7 +213,9 @@ const imageScan = definePrimitive({
         }
         read()
         image.addEventListener("load", read)
-        return () => image.removeEventListener("load", read)
+        return () => {
+          image.removeEventListener("load", read)
+        }
       },
     }),
     layer: slot({
@@ -256,10 +258,18 @@ const imageScan = definePrimitive({
         }
       },
       on: {
-        pointerenter: (_event, { api, key }) => api.highlight(key),
-        pointerleave: (_event, { api }) => api.highlight(null),
-        focus: (_event, { api, key }) => api.highlight(key),
-        blur: (_event, { api }) => api.highlight(null),
+        pointerenter: (_event, { api, key }) => {
+          api.highlight(key)
+        },
+        pointerleave: (_event, { api }) => {
+          api.highlight(null)
+        },
+        focus: (_event, { api, key }) => {
+          api.highlight(key)
+        },
+        blur: (_event, { api }) => {
+          api.highlight(null)
+        },
       },
     }),
     legend: slot({
@@ -274,8 +284,12 @@ const imageScan = definePrimitive({
         "data-tone": part.props.tone,
       }),
       on: {
-        pointerenter: (_event, { api, key }) => api.highlight(key),
-        pointerleave: (_event, { api }) => api.highlight(null),
+        pointerenter: (_event, { api, key }) => {
+          api.highlight(key)
+        },
+        pointerleave: (_event, { api }) => {
+          api.highlight(null)
+        },
         click: (event, { api, key }) => api.toggleRegion(key, event),
       },
     }),

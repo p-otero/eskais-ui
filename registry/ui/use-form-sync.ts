@@ -2,7 +2,7 @@
 
 import type { PasswordInputController } from "@ui-sdk/react/password-input"
 import { useEffect, useEffectEvent, type RefObject } from "react"
-import type { FieldValues, UseFormReturn } from "react-hook-form"
+import type { UseFormReturn } from "react-hook-form"
 
 /** Calls `onChange` with `value` once mounted and whenever it changes, never because `onChange` itself changed. */
 function useReportChange<Value>(value: Value, onChange: ((value: Value) => void) | undefined) {
@@ -33,7 +33,20 @@ function useFormFlag(set: (value: boolean) => void, value: boolean) {
   const apply = useEffectEvent(set)
   useEffect(() => {
     apply(value)
-    return () => apply(false)
+    return () => {
+      apply(false)
+    }
+  }, [value])
+}
+
+/** Holds a form-wide reason at `value` while the caller is mounted, and clears it after. */
+function useFormReason(set: (value: string | undefined) => void, value: string | undefined) {
+  const apply = useEffectEvent(set)
+  useEffect(() => {
+    apply(value)
+    return () => {
+      apply(undefined)
+    }
   }, [value])
 }
 
@@ -52,7 +65,7 @@ function useFieldRegistration(fields: Map<string, string | undefined>, name: str
  * empties the control and the form's value for it.
  */
 function useSensitiveField(
-  form: UseFormReturn<FieldValues>,
+  form: UseFormReturn,
   secrets: Map<string, PasswordInputController>,
   name: string,
   controller: PasswordInputController | undefined,
@@ -73,6 +86,7 @@ export {
   useSensitiveField,
   useFocusRequest,
   useFormFlag,
+  useFormReason,
   useReportChange,
   useRestoreFocusAfterPending,
 }

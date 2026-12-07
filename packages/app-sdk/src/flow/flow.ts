@@ -1,10 +1,11 @@
 import { assumeType } from "../core/assume.ts"
 import { RefusalKind } from "../core/constants.ts"
-import { dataLabelsEn, type DataLabels } from "../core/data-labels.ts"
+import type { DataLabels } from "../core/data-labels.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { refusedError, toAllowed, unavailableError } from "../core/refusal.ts"
 import { defineDraft } from "../draft/draft.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
+import { localeOr } from "../i18n/app-locale.ts"
 import { lookup, refusalIn, resolveText } from "../i18n/locale.ts"
 import { fieldsSchema } from "../resource/form-schema.ts"
 import { valueAt } from "../services/memory-query.ts"
@@ -20,8 +21,8 @@ import {
   type FlowProgress,
   type FlowRefusal,
   type FlowRun,
+  type FlowOpenOptions,
   type FlowSnapshot,
-  type FlowStartOptions,
   type FlowStepOptions,
 } from "./flow-types.ts"
 
@@ -41,7 +42,8 @@ export function defineFlow<V>(options: FlowOptions<V>): Flow<V> {
   const flow: Flow<V> = {
     id: options.id,
     options,
-    start: (given) => startFlow(flow, given),
+    open: (given) => openFlow(flow, given),
+    start: (given) => openFlow(flow, given),
     stepSchema: (step) => stepSchemaOf(options, step),
   }
   return flow
@@ -53,10 +55,11 @@ function stepSchemaOf<V>(options: FlowOptions<V>, id: string) {
   return withConsents(base, step?.consents ?? [])
 }
 
-function startFlow<V>(flow: Flow<V>, given: FlowStartOptions = {}): FlowRun<V> {
+function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
   const { options } = flow
-  const { locale, session } = given
-  const labels: DataLabels = given.labels ?? (locale ? dataLabelsOf(locale) : dataLabelsEn)
+  const { session } = given
+  const locale = localeOr(given.locale)
+  const labels: DataLabels = given.labels ?? dataLabelsOf(locale)
   const initial: Partial<V> = options.initial ?? {}
   const draft = defineDraft<FlowProgress<V>>({
     key: given.key === undefined ? `flow:${options.id}` : `flow:${options.id}:${given.key}`,
@@ -66,6 +69,7 @@ function startFlow<V>(flow: Flow<V>, given: FlowStartOptions = {}): FlowRun<V> {
     guard: options.guard ?? true,
   })
   const listeners = new Set<() => void>()
+  const attached = new Set<() => void>()
   let values: Partial<V> = initial
   let step = options.steps[0]?.id ?? ""
   let status: FlowStatus = FlowStatus.editing
@@ -346,6 +350,19 @@ function startFlow<V>(flow: Flow<V>, given: FlowStartOptions = {}): FlowRun<V> {
       resumed = undefined
       draft.discard()
       publish()
+    },
+    attach(context) {
+      const detach = draft.attach(context)
+      attached.add(detach)
+      return () => {
+        if (attached.delete(detach)) detach()
+      }
+    },
+    close() {
+      checking?.abort()
+      checking = undefined
+      for (const detach of attached) detach()
+      attached.clear()
     },
     guard: (router, ask) => draft.guard(router, ask),
   }

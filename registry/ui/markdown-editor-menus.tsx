@@ -92,7 +92,9 @@ function markdownSlashCommands(labels: Partial<SlashLabels> = {}): SlashCommand[
   ]
 }
 
-const runNow = (run: () => void) => run()
+const runNow = (run: () => void) => {
+  run()
+}
 
 // Workaround: the visible entries' type also allows groups, separators and plain strings, which these triggers never return.
 const isDataItem = (entry: TriggerMenuData<unknown>[number]): entry is TriggerMenuDataItem<unknown> =>
@@ -156,13 +158,17 @@ function MarkdownEditorMenus({
       editor={adapter}
       controller={controller}
       triggers={triggers}
-      onOpenChange={(open) => onOpenChange(open)}
+      onOpenChange={(open) => {
+        onOpenChange(open)
+      }}
       onSelect={(value, details) => {
         if (details.trigger !== "/" || !view) return
         const command = slashCommands.find((entry) => entry.value === value)
         if (!command) return
         details.preventDefault()
-        runCommand(() => command.run(view, { from: details.match.start, to: details.match.end }))
+        runCommand(() => {
+          command.run(view, { from: details.match.start, to: details.match.end })
+        })
       }}
     >
       <TriggerMenuContent

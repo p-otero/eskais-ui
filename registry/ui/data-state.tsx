@@ -8,7 +8,7 @@ import { LoadingState } from "@/components/ui/loading-state"
 import { Spinner } from "@/components/ui/spinner"
 import { useLastSuccess } from "@/components/ui/use-last-success"
 import { cn } from "@/lib/utils"
-import { assumeType } from "@/lib/narrow"
+import { assumeType, stringOf } from "@/lib/narrow"
 
 type DataStatus = "pending" | "error" | "success"
 
@@ -67,7 +67,7 @@ function defaultIsEmpty(data: unknown) {
 
 function messageOf(error: unknown) {
   if (error instanceof Error) return error.message
-  return error === undefined || error === null ? undefined : String(error)
+  return error === undefined || error === null ? undefined : stringOf(error)
 }
 
 function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
@@ -92,7 +92,7 @@ function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
   } = props
   const labels: Partial<DataStateLabels> & typeof defaultLabels = {
     ...defaultLabels,
-    ...(props.labels as Partial<DataStateLabels> | undefined),
+    ...props.labels,
   }
   const lastSuccess = useLastSuccess(status, data)
 

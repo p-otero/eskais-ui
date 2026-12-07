@@ -19,7 +19,9 @@ function useSafeVaultStage(
 ) {
   const stage = useRef<SafeVaultStage | null>(null)
   const { motion, numbers, onRenderer } = input
-  const rendered = useEffectEvent((renderer: SafeVaultRenderer) => onRenderer(renderer))
+  const rendered = useEffectEvent((renderer: SafeVaultRenderer) => {
+    onRenderer(renderer)
+  })
 
   useLayoutEffect(() => {
     const element = host.current
@@ -31,7 +33,9 @@ function useSafeVaultStage(
     }
     const created = createSafeVaultStage(element, {
       layer: contents,
-      onRenderer: (webgl) => rendered(webgl ? "3d" : "drawn"),
+      onRenderer: (webgl) => {
+        rendered(webgl ? "3d" : "drawn")
+      },
     })
     stage.current = created
     return () => {

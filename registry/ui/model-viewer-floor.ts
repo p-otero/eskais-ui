@@ -85,7 +85,7 @@ function createFloor(): ModelViewerFloor {
     },
     dispose() {
       mesh.geometry.dispose()
-      ;(mesh.material as ShaderMaterial).dispose()
+      mesh.material.dispose()
     },
   }
 }

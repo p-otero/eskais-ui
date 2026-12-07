@@ -171,7 +171,9 @@ function TerminalBody({
       },
       onLink: onLinkOpen,
     },
-    onStatus: (status: TerminalStatus) => root.api.setStatus(status),
+    onStatus: (status: TerminalStatus) => {
+      root.api.setStatus(status)
+    },
   })
   useTerminalTransport(transport, controller)
 

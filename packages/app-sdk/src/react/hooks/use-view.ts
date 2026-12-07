@@ -6,11 +6,17 @@ import type { Resource } from "../../resource/resource.ts"
 import { defineView, type View, type ViewOptions, type ViewSnapshot } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
+export type ViewHookState<T, F, Id = unknown> = ViewSnapshot<F> & {
+  view: View<T, F, Id>
+  /** @deprecated Read the fields beside it. */
+  snapshot: ViewSnapshot<F>
+}
+
 export function useView<T, Id, F>(
   resource: Resource<T, Id, F>,
   given?: View<T, F, Id>,
   options?: ViewOptions<NoInfer<F>>,
-): { view: View<T, F, Id>; snapshot: ViewSnapshot<F> } {
+): ViewHookState<T, F, Id> {
   const { router, preferences, session } = useDataLayer()
   const [own] = useState(
     () =>
@@ -23,7 +29,7 @@ export function useView<T, Id, F>(
   )
   const view = given ?? own
   const snapshot = useSyncExternalStore(view.subscribe, view.getSnapshot, view.getSnapshot)
-  useEffect(() => (router ? view.attach(router) : undefined), [router, view])
+  useEffect(() => view.attach({ router }), [router, view])
   useEffect(() => {
     const controller = new AbortController()
     // Spec: saved views load after hydration, so a server render and the first client render agree; a store that
@@ -31,5 +37,5 @@ export function useView<T, Id, F>(
     view.views.load({ signal: controller.signal, session }).catch(() => undefined)
     return () => controller.abort()
   }, [view, session])
-  return { view, snapshot }
+  return { ...snapshot, view, snapshot }
 }

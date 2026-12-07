@@ -144,7 +144,7 @@ function toJson(node: FilterNode, dates: DateFormat | undefined): JsonFilterNode
   const isDate = node.type === "date"
   const value = Array.isArray(node.value)
     ? valuesOf(node).map((item) => jsonScalar(item, dates, isDate))
-    : jsonScalar(node.value as FilterScalar, dates, isDate)
+    : jsonScalar(node.value, dates, isDate)
   return isDate ? { field: node.field, op: node.op, value, type: "date" } : { field: node.field, op: node.op, value }
 }
 

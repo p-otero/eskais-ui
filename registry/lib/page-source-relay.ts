@@ -5,7 +5,7 @@ import {
   type PageSource,
   type SourceContext,
 } from "@/lib/page-source"
-import { assumeType } from "@/lib/narrow"
+import { assumeType, isRecord } from "@/lib/narrow"
 
 /** A GraphQL connection as the Relay spec defines it. */
 type RelayConnection<T> = {
@@ -48,7 +48,8 @@ function relaySource<T, F = unknown, Raw = RelayConnection<T>>(
       const raw = await options.request({ variables, request, signal: context.signal })
       // Workaround: without `connection` the body is the connection: its `pageInfo` is checked below, its nodes typed by `T`.
       const connection = options.connection ? options.connection(raw) : assumeType<RelayConnection<T>>(raw)
-      if (typeof connection !== "object" || connection === null || typeof connection.pageInfo !== "object")
+      const read: unknown = connection
+      if (!isRecord(read) || !isRecord(read.pageInfo))
         throw new TypeError("relaySource expected a connection with `pageInfo`; pass `connection` to find it.")
       const items = connection.edges
         ? connection.edges.flatMap((edge) => (edge ? [edge.node] : []))

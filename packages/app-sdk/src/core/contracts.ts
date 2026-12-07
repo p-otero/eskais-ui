@@ -1,4 +1,5 @@
 import type {
+  Operation,
   CursorDirection,
   FileFormat,
   PagePositionKind,
@@ -6,7 +7,10 @@ import type {
   TargetKind,
   TotalKind,
 } from "./constants.ts"
+import type { RouterAdapter } from "../navigation/router.ts"
+import type { Errors } from "../errors/define-errors.ts"
 import type { Session } from "../session/session.ts"
+import { isFunction, isRecord } from "./guards.ts"
 
 export type CallContext = {
   signal: AbortSignal
@@ -14,6 +18,51 @@ export type CallContext = {
   /** The same on every retry of one submit, for an `Idempotency.key` write: send it as `Idempotency-Key`. */
   idempotencyKey?: string | undefined
 }
+
+/** What a synchronous check asks with: the last argument of every `check*` method. */
+export type CheckContext = {
+  /** The signed-in person's; nothing asks a session without one. */
+  session?: Session | undefined
+  /** The reason a rule's bare `false` refuses with: the catalog's `notAllowed`. Empty by default. */
+  notAllowed?: string | undefined
+}
+
+/** What a run goes with: the last argument of `execute`, `start` and the other acts that call a service. */
+export type RunOptions = {
+  session?: Session | undefined
+  signal?: AbortSignal | undefined
+  /** The `DataLayer` passes its own. */
+  errors?: Errors | undefined
+  /** A new one per run by default. */
+  idempotencyKey?: string | undefined
+}
+
+/** A `Session` always has `can`; a `CheckContext` never does. */
+export function isSession(value: unknown): value is Session {
+  return isRecord(value) && isFunction(value.can)
+}
+
+/** Reads a check's last arguments in the bag form or the deprecated positional `(session?, notAllowed?)`. */
+export function checkContext(given: CheckContext | Session | undefined, notAllowed?: string): CheckContext {
+  if (given === undefined || isSession(given))
+    return { session: given, ...(notAllowed === undefined ? {} : { notAllowed }) }
+  return given
+}
+
+/** Runs `call` with the run's signal (its own when none is given) and session, through `errors` when given. */
+export function callWith<R>(
+  run: RunOptions,
+  operation: Operation,
+  call: (context: CallContext) => Promise<R>,
+): Promise<R> {
+  const signal = run.signal ?? new AbortController().signal
+  const { session, idempotencyKey } = run
+  if (run.errors) return run.errors.run(call, { operation, signal, session, idempotencyKey })
+  return call({ signal, session, ...(idempotencyKey === undefined ? {} : { idempotencyKey }) })
+}
+
+/** A count of the rows the list shows for the same filter and `search`. */
+export type CountContext = CallContext & { search?: string | undefined }
 
 export type SortSpec = { field: string; direction: SortDirection }
 
@@ -74,7 +123,7 @@ export interface ResourceService<
 > {
   capabilities: ResourceCapabilities
   list(query: Query<F>, context: CallContext): Promise<Page<T>>
-  count?(filter: F, context: CallContext): Promise<number>
+  count?(filter: F, context: CountContext): Promise<number>
   get(id: Id, context: CallContext): Promise<T>
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   create(input: Create, context: CallContext): Promise<T>
@@ -101,3 +150,23 @@ export type PageSourceLike<T, F> = {
 export function isPagePosition(position: PagePosition): position is { page: number } {
   return "page" in position
 }
+
+export type ListenerTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">
+
+/** What a browser side effect hooks into, for `attach`. Call it from an effect; it returns the detach. */
+export type AttachContext = {
+  router?: RouterAdapter | undefined
+  session?: Session | undefined
+  /** Where it listens for browser events. Default the page's window. */
+  target?: ListenerTarget | undefined
+  /** Resolves true to leave unsaved changes. */
+  ask?: (() => Promise<boolean>) | undefined
+}
+
+/** Tells a router passed alone, as before `attach` took an `AttachContext`, from a context. */
+export const isRouterAdapter = (value: object): value is RouterAdapter =>
+  "navigate" in value && isFunction(value.navigate)
+
+/** Tells an event target passed alone, as before `attach` took an `AttachContext`, from a context. */
+export const isListenerTarget = (value: object): value is ListenerTarget =>
+  "addEventListener" in value && isFunction(value.addEventListener)

@@ -204,6 +204,21 @@ describe("definePermissions", () => {
       refuse("No"),
     )
     expect(nav.checkPath("/settings", admin)).toBe(true)
+
+    const asClerk = { session: clerkSession, notAllowed: "No permitido" }
+    expect(orders.check(ResourceAction.remove, theirs, asClerk)).toEqual(refuse("orders.ownOnly"))
+    expect(approve.check({ kind: ActionTargetKind.row, row: own }, asClerk)).toEqual(refuse("No permitido"))
+    expect(plain.check({ kind: ActionTargetKind.none }, { session: managerSession })).toEqual(refuse(""))
+    expect(nav.checkPath("/settings", asClerk)).toEqual(refuse("No permitido"))
+    expect(nav.checkPath("/settings", { notAllowed: "No" })).toEqual(refuse("No"))
+    expect(nav.checkPath("/settings", { session: admin })).toBe(true)
+  })
+
+  test("granted permissions take the refusal text as { notAllowed }, and still as a string", () => {
+    const granted = permissions.for(manager)
+    expect(granted.check(Op.read, { resource: "settings" }, { notAllowed: "No" })).toEqual(refuse("No"))
+    expect(granted.check(Op.read, { resource: "settings" }, "No")).toEqual(refuse("No"))
+    expect(granted.check(Op.read, { resource: "settings" })).toEqual(refuse(""))
   })
 
   test("a server's session goes to the browser as JSON and answers the same there", () => {

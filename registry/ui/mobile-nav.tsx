@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, type ComponentProps, type ReactElement, type ReactNode } from "react"
+import { memo, useId, type ComponentProps, type ReactElement, type ReactNode } from "react"
 import { EllipsisIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -20,6 +20,12 @@ import { cn, cssVars } from "@/lib/utils"
 
 type MobileNavItem = {
   label: string
+  /**
+   * A shorter text for the slot and More, like "Orders" for "Purchase orders". The link's name keeps `label` when
+   * it contains the short text (so the visible words stay in the name); otherwise the name is the short text and
+   * `label` describes the link.
+   */
+  shortLabel?: string
   href?: string
   /** Shown above the label; decorative, so the label names the link. */
   icon: ReactNode
@@ -118,6 +124,51 @@ function Badge({ children }: { children: ReactNode }) {
   )
 }
 
+function contains(label: string, short: string) {
+  return label.toLocaleLowerCase().includes(short.toLocaleLowerCase())
+}
+
+/**
+ * Spec: WCAG 2.5.3, the name contains the visible text. A short text inside the label shows while the name stays the
+ * label; one that isn't is the name, and the label describes the link.
+ */
+function useItemText(item: MobileNavItem, className: string, slot?: string) {
+  const id = useId()
+  const short = item.shortLabel
+  if (short === undefined || short === item.label)
+    return {
+      text: (
+        <span data-slot={slot} className={className}>
+          {item.label}
+        </span>
+      ),
+    }
+  if (contains(item.label, short))
+    return {
+      text: (
+        <>
+          <span data-slot={slot} aria-hidden="true" className={className}>
+            {short}
+          </span>
+          <span className="sr-only">{item.label}</span>
+        </>
+      ),
+    }
+  return {
+    text: (
+      <>
+        <span data-slot={slot} className={className}>
+          {short}
+        </span>
+        <span id={id} hidden>
+          {item.label}
+        </span>
+      </>
+    ),
+    describedBy: id,
+  }
+}
+
 // Perf: a route change re-renders only the slots whose item changed.
 const Slot = memo(function Slot({
   item,
@@ -128,25 +179,54 @@ const Slot = memo(function Slot({
   renderLink: MobileNavProps["renderLink"]
   floating: boolean
 }) {
+  const { text, describedBy } = useItemText(item, labelClassName, "mobile-nav-label")
   return (
     <NavigationMenuItem className="flex min-w-0 flex-1">
       <NavigationMenuLink
         {...target(item, renderLink)}
         current={item.current}
+        aria-describedby={describedBy}
         data-slot="mobile-nav-link"
         className={cn(slotClassName, "flex-1", floating && floatingSlotClassName)}
       >
         <span className={floating ? floatingIconClassName : iconClassName}>
           <NavigationMenuLinkIcon className={floating ? "text-current" : undefined}>{item.icon}</NavigationMenuLinkIcon>
         </span>
-        <span data-slot="mobile-nav-label" className={labelClassName}>
-          {item.label}
-        </span>
+        {text}
         {item.badge !== undefined && <Badge>{item.badge}</Badge>}
       </NavigationMenuLink>
     </NavigationMenuItem>
   )
 })
+
+function MoreLink({
+  item,
+  renderLink,
+  floating,
+}: {
+  item: MobileNavItem
+  renderLink: MobileNavProps["renderLink"]
+  floating: boolean
+}) {
+  const { text, describedBy } = useItemText(item, "flex-1")
+  return (
+    <NavigationMenuLink
+      {...target(item, renderLink)}
+      current={item.current}
+      aria-describedby={describedBy}
+      className="pointer-coarse:min-h-(--control-height-touch) data-current:nav-current"
+    >
+      <NavigationMenuLinkIcon className={floating ? "text-current" : undefined}>{item.icon}</NavigationMenuLinkIcon>
+      {text}
+      {item.badge !== undefined && (
+        <span className={cn("text-caption", !floating && "text-muted-foreground")}>
+          <span className="sr-only">, </span>
+          {item.badge}
+        </span>
+      )}
+    </NavigationMenuLink>
+  )
+}
 
 function GlassSurface() {
   return (
@@ -244,22 +324,7 @@ function MobileNav({
             <ul className="m-0 flex w-56 list-none flex-col gap-px p-0">
               {more.map((item) => (
                 <li key={item.label}>
-                  <NavigationMenuLink
-                    {...target(item, renderLink)}
-                    current={item.current}
-                    className="pointer-coarse:min-h-(--control-height-touch) data-current:nav-current"
-                  >
-                    <NavigationMenuLinkIcon className={floating ? "text-current" : undefined}>
-                      {item.icon}
-                    </NavigationMenuLinkIcon>
-                    <span className="flex-1">{item.label}</span>
-                    {item.badge !== undefined && (
-                      <span className={cn("text-caption", !floating && "text-muted-foreground")}>
-                        <span className="sr-only">, </span>
-                        {item.badge}
-                      </span>
-                    )}
-                  </NavigationMenuLink>
+                  <MoreLink item={item} renderLink={renderLink} floating={floating} />
                 </li>
               ))}
             </ul>

@@ -180,9 +180,21 @@ function ImageScan({
     selectedRegion,
     defaultSelectedRegion,
     onSelectedRegionChange,
-    onCancel: onCancel && ((_value, details) => onCancel(details)),
-    onRetry: onRetry && ((_value, details) => onRetry(details)),
-    onScan: onScan && ((_value, details) => onScan(details)),
+    onCancel:
+      onCancel &&
+      ((_value, details) => {
+        onCancel(details)
+      }),
+    onRetry:
+      onRetry &&
+      ((_value, details) => {
+        onRetry(details)
+      }),
+    onScan:
+      onScan &&
+      ((_value, details) => {
+        onScan(details)
+      }),
     ratio: width && height ? width / height : undefined,
     aspectRatio,
     fit,

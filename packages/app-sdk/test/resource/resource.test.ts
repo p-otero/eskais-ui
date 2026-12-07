@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest"
+import { z } from "zod"
 
 import {
   ColumnKind,
@@ -87,6 +88,22 @@ describe("defineResource", () => {
     expect(customers.parseId("7")).toBe(7)
   })
 
+  test("an id is decoded once, by match: parseId keeps a % as it is", () => {
+    const tagged = defineResource<{ id: string; name: string }>()({
+      key: "tags",
+      service: memoryService<{ id: string; name: string }, string>(
+        customer.pick({ name: true }).extend({ id: z.string() }),
+        {
+          rows: [],
+        },
+      ),
+    })
+    for (const id of ["50%off", "a%20b", "%252E%252E"]) {
+      const found = tagged.match(tagged.paths.detail(id))
+      expect(tagged.parseId(found?.id ?? "")).toBe(id)
+    }
+  })
+
   test("custom route segments", () => {
     const clientes = defineResource<Customer>()({
       key: "customers",
@@ -125,6 +142,16 @@ describe("defineResource", () => {
       allowed: false,
       reason: "No tienes permiso",
     })
+    expect(customers.check(ResourceAction.update, row, { session })).toEqual({
+      allowed: false,
+      reason: "Solo lectura.",
+    })
+    expect(countries.check(ResourceAction.create, undefined, { notAllowed: "No tienes permiso" })).toEqual({
+      allowed: false,
+      reason: "No tienes permiso",
+    })
+    expect(customers.sourceFor({ session })).toBe(customers.sourceFor(session))
+    expect(customers.sourceFor().key).toEqual(customers.queryKey)
     expect(customers.check(ResourceAction.restore)).toMatchObject({ allowed: false })
   })
 
@@ -172,7 +199,7 @@ describe("defineResource", () => {
     expect(service.versionOf?.(row)).toBe('"v3"')
     expect(service.versionOf?.({ ...row })).toBe('"v3"')
     await service.update(7, { name: "Ocho" }, { signal: signal(), version: '"v3"' })
-    expect(calls.at(-1)?.init?.headers).toMatchObject({ "if-match": '"v3"' })
+    expect(new Headers(calls.at(-1)?.init?.headers).get("if-match")).toBe('"v3"')
     await expect(service.create({ name: "x" }, { signal: signal() })).rejects.toMatchObject({
       kind: ServiceErrorKind.validation,
       fields: [{ path: "email", message: "bad" }],

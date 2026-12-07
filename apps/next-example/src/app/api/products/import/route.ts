@@ -7,7 +7,7 @@ import { getSession } from "../../../../admin/session"
 
 export async function POST(request: Request) {
   const session = await getSession()
-  const allowed = products.check(ResourceAction.import, undefined, session, "Not allowed.")
+  const allowed = products.check(ResourceAction.import, undefined, { session, notAllowed: "Not allowed." })
   if (allowed !== true) return Response.json({ message: allowed.reason }, { status: 403 })
   const body: unknown = await request.json()
   const rows: unknown = isRecord(body) ? body.rows : undefined

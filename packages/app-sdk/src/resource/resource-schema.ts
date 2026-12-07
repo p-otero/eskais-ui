@@ -24,6 +24,7 @@ const formatKinds = new Map<string, FieldKind>([
   [JsonFormat.dateTime, FieldKind.datetime],
   [JsonFormat.time, FieldKind.time],
   [JsonFormat.duration, FieldKind.duration],
+  [JsonFormat.password, FieldKind.password],
 ])
 
 export function fieldKindOf(property: SchemaProperty | undefined): FieldKind {

@@ -19,13 +19,12 @@ export type UseFlowOptions = {
  */
 export function useFlow<V>(flow: Flow<V>, options: UseFlowOptions = {}): FlowState<V> {
   const { router, session, dialogs, labels, i18n } = useDataLayer()
-  const [run] = useState(() => flow.start({ locale: i18n, labels, session, key: options.key }))
+  const [run] = useState(() => flow.open({ locale: i18n, labels, session, key: options.key }))
   const snapshot = useSyncExternalStore(run.subscribe, run.getSnapshot, run.getSnapshot)
   const ask = useMemo(() => leaveConfirm(dialogs, labels), [dialogs, labels])
   useEffect(() => {
     void run.resume()
   }, [run])
-  useEffect(() => run.guard(router, ask), [run, router, ask])
-  useEffect(() => run.draft.watch({ router, session }), [run, router, session])
+  useEffect(() => run.attach({ router, session, ask }), [run, router, session, ask])
   return { ...snapshot, run }
 }

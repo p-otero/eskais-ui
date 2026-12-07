@@ -110,12 +110,12 @@ function SelectSeparator({ className, ...props }: ComponentProps<typeof SelectSe
   return <SelectSeparatorPrimitive className={cnState(listSeparatorClassName, className)} {...props} />
 }
 
-type SelectValueChangeDetails = Parameters<NonNullable<SelectPrimitiveProps<string, false>["onValueChange"]>>[1]
+type SelectValueChangeDetails = Parameters<NonNullable<SelectPrimitiveProps["onValueChange"]>>[1]
 
 type WithoutItems<Props> = Props extends unknown ? Omit<Props, "items"> : never
 
 // Workaround: UI SDK's `SelectProps<T, false>` still admits `multiple: true`; this is its single-value variant only.
-type SingleSelectProps<T> = SelectPrimitiveProps<T, false> & { multiple?: false }
+type SingleSelectProps<T> = SelectPrimitiveProps<T> & { multiple?: false }
 
 type SelectOption<T = string> = { value: T; label: string; disabled?: boolean; description?: ReactNode }
 type SelectOptionGroup<T = string> = { label: string; options: readonly SelectOption<T>[] }
@@ -142,12 +142,6 @@ type DataAttributes = { [attribute: `data-${string}`]: string | number | boolean
 
 const noneValue = "\u0000eskais-select-none"
 
-function noneOf<T>(): T {
-  // Workaround: a sentinel the list holds in T's place for the "none" choice; it is never reported, since onValueChange maps it to
-  // null, so a T that isn't a string never meets it.
-  return assumeType<T>(noneValue)
-}
-
 const isGroup = <T,>(option: SelectOption<T> | SelectOptionGroup<T>): option is SelectOptionGroup<T> =>
   "options" in option
 
@@ -161,7 +155,10 @@ function toListData<T>(options: SelectOptions<T>, clearable?: string): ListData<
         }
       : { value: option.value, label: option.label, disabled: option.disabled },
   )
-  return clearable === undefined ? items : [{ value: noneOf<T>(), label: clearable }, ...items]
+  if (clearable === undefined) return items
+  // Workaround: a sentinel the list holds in T's place for the "none" choice; it is never reported, since onValueChange
+  // maps it to null, so a T that isn't a string never meets it.
+  return [{ value: assumeType<T>(noneValue), label: clearable }, ...items]
 }
 
 function OptionItem<T>({ option }: { option: SelectOption<T> }) {
@@ -184,7 +181,7 @@ function OptionList<T>({ options, clearable }: { options: SelectOptions<T>; clea
   return (
     <SelectContent>
       {clearable === undefined ? null : (
-        <SelectItem<T> value={noneOf<T>()} className="text-muted-foreground">
+        <SelectItem value={noneValue} className="text-muted-foreground">
           {clearable}
         </SelectItem>
       )}
@@ -242,22 +239,21 @@ function Select<T = string, Multiple extends boolean | undefined = false>(props:
     items,
     value: controlled ? one.value : own,
     onValueChange: (next: T | null, details: SelectValueChangeDetails) => {
-      const value = next === noneOf<T>() ? null : next
+      const value = Object.is(next, noneValue) ? null : next
       one.onValueChange?.(value, details)
       if (!details.canceled && !controlled) setOwn(value)
     },
   }
-  return <SelectPrimitive<T, false> {...clearing}>{rendered}</SelectPrimitive>
+  return <SelectPrimitive<T> {...clearing}>{rendered}</SelectPrimitive>
 }
 
 floatingLabelControls.add(Select)
 
 /** @deprecated Import `ChevronDownIcon` from `lucide-react`. */
-const ChevronIcon = ChevronDownIcon
+export const ChevronIcon = ChevronDownIcon
 
 export {
   CheckIcon,
-  ChevronIcon,
   Select,
   SelectContent,
   SelectGroup,

@@ -2,7 +2,7 @@
 
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { createParts } from "@ui-sdk/react/primitive"
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useMemo, useRef, useState, type SyntheticEvent, type ReactNode } from "react"
 import type { PasswordInputController } from "@ui-sdk/react/password-input"
 import { useForm, type DefaultValues, type FieldValues, type Path, type UseFormReturn } from "react-hook-form"
 
@@ -79,11 +79,11 @@ function focusTarget(form: HTMLFormElement, root: HTMLElement | null) {
   return root
 }
 
-function setFormError(form: UseFormReturn<FieldValues>, name: string, error: FormErrorInput) {
+function setFormError(form: UseFormReturn, name: string, error: FormErrorInput) {
   form.setError(name === "root" ? "root.server" : name, toFieldError(error))
 }
 
-function applyFormError(form: UseFormReturn<FieldValues>, fields: Map<string, unknown>, error: unknown) {
+function applyFormError(form: UseFormReturn, fields: Map<string, unknown>, error: unknown) {
   const parsed = toFormErrors(error)
   if (!parsed) {
     setFormError(form, "root", error instanceof Error ? error.message : String(error))
@@ -130,6 +130,7 @@ function Form<Schema extends StandardSchemaV1>({
   const form = useForm<Values>({ resolver, defaultValues, shouldFocusError: false })
   const [pending, setPending] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [blockedReason, setBlockedReason] = useState<string>()
   const [focusRequest, setFocusRequest] = useState(0)
   const element = useRef<HTMLFormElement>(null)
   const rootElement = useRef<HTMLElement | null>(null)
@@ -148,11 +149,13 @@ function Form<Schema extends StandardSchemaV1>({
     if (element.current) focusTarget(element.current, rootElement.current)?.focus()
   })
 
-  // Workaround: react-hook-form's instance is invariant in its values, and the context takes UseFormReturn<FieldValues>.
-  const untyped = assumeType<UseFormReturn<FieldValues>>(form)
-  const setError: FormSubmitHelpers<Values>["setError"] = (name, error) => setFormError(untyped, name, error)
+  // Workaround: react-hook-form's instance is invariant in its values, and the context takes UseFormReturn.
+  const untyped = assumeType<UseFormReturn>(form)
+  const setError: FormSubmitHelpers<Values>["setError"] = (name, error) => {
+    setFormError(untyped, name, error)
+  }
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
     event.stopPropagation()
     if (running.current || blocked.current) return
@@ -181,12 +184,14 @@ function Form<Schema extends StandardSchemaV1>({
         await settle(
           async () => {
             try {
-              await onSubmit(values as StandardSchemaV1.InferOutput<Schema>, { setError, form })
+              await onSubmit(values, { setError, form })
             } catch (error) {
               fail(error)
             }
           },
-          () => setPending(false),
+          () => {
+            setPending(false)
+          },
         )
       },
       (errors) => {
@@ -227,11 +232,16 @@ function Form<Schema extends StandardSchemaV1>({
       setBlocked: (next) => {
         blocked.current = next
       },
+      setBlockedReason,
       setInterceptor: (next) => {
         interceptor.current = next
       },
-      applyError: (error) => applyFormError(untyped, fields, error),
-      requestFocus: () => setFocusRequest((count) => count + 1),
+      applyError: (error) => {
+        applyFormError(untyped, fields, error)
+      },
+      requestFocus: () => {
+        setFocusRequest((count) => count + 1)
+      },
     }),
     [untyped, messages, labelPlacement, requiredLabel, requires, pending, disabled, fields, secrets],
   )
@@ -244,6 +254,7 @@ function Form<Schema extends StandardSchemaV1>({
         noValidate
         named={Boolean(label || labelledBy)}
         confirm={confirm}
+        blocked={blockedReason}
         onResetRequest={() => {
           form.reset()
           clearSecrets(secrets)
@@ -252,8 +263,10 @@ function Form<Schema extends StandardSchemaV1>({
         aria-labelledby={labelledBy}
         aria-busy={pending || undefined}
         data-pending={pending ? "" : undefined}
-        onSubmit={handleSubmit}
-        onReset={(event: FormEvent<HTMLFormElement>) => {
+        onSubmit={(event) => {
+          void handleSubmit(event)
+        }}
+        onReset={(event: SyntheticEvent<HTMLFormElement>) => {
           event.preventDefault()
           form.reset()
           clearSecrets(secrets)

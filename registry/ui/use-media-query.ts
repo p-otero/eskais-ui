@@ -10,7 +10,9 @@ function subscribeTo(query: string) {
     if (typeof matchMedia !== "function") return () => {}
     const list = matchMedia(query)
     list.addEventListener("change", notify)
-    return () => list.removeEventListener("change", notify)
+    return () => {
+      list.removeEventListener("change", notify)
+    }
   }
 }
 

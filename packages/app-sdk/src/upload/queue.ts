@@ -61,6 +61,8 @@ export type UploadQueue<Ref> = {
   /** Cancels it first when it's being sent. */
   remove(id: string): Allowed
   clear(): void
+  /** Ends the queue: cancels what's being sent and empties it, as an unmounted field does. */
+  close(): void
   /** Resolves once nothing is waiting or being sent. */
   idle(): Promise<UploadSnapshot<Ref>>
   configure(options: UploadQueueOptions<Ref>): void
@@ -190,6 +192,13 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     }
   }
 
+  function clear() {
+    for (const entry of entries) entry.controller?.abort()
+    entries = []
+    rejected = []
+    publish()
+  }
+
   return {
     getSnapshot: () => snapshot,
     subscribe(listener) {
@@ -254,12 +263,8 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       pump()
       return true
     },
-    clear() {
-      for (const entry of entries) entry.controller?.abort()
-      entries = []
-      rejected = []
-      publish()
-    },
+    clear,
+    close: clear,
     idle() {
       if (!snapshot.busy) return Promise.resolve(snapshot)
       return new Promise((resolve) => waiting.add(resolve))
