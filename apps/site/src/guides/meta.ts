@@ -36,6 +36,7 @@ const guides: GuideMeta[] = [
       "elapsed-seconds",
       "announce-change",
       "sidebar-rail",
+      "sheet-reader",
     ],
   },
   {

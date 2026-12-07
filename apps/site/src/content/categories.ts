@@ -128,6 +128,7 @@ const categories = [
       "dependency-chips",
       "set-table",
       "attachments",
+      "document-viewer",
       "image-cropper",
       "image-scan",
       "quantity",

@@ -55,6 +55,7 @@ const guideItems = [
   "elapsed-seconds",
   "announce-change",
   "sidebar-rail",
+  "sheet-reader",
 ]
 
 const adapterItems = items.filter((item) => item.meta?.adapterOf !== undefined)

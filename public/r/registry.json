@@ -9293,6 +9293,143 @@
       ]
     },
     {
+      "name": "sheet-reader",
+      "type": "registry:lib",
+      "title": "Sheet reader",
+      "description": "Reads CSV, XLSX and legacy XLS files into rows of display strings, with no dependencies: CSV with the delimiter detected, quoted cells and a byte order mark, XLSX from its zip and XML, XLS from its compound file and BIFF8 records; dates come out as ISO text.",
+      "docs": "`readSheetBook(bytes, \"csv\" | \"xlsx\" | \"xls\", { delimiter })` resolves to `{ sheets, grid(index) }`, where a grid is `{ rows, columns }` of strings: numbers as written, dates as `YYYY-MM-DD` (with the time when it has one), booleans as `TRUE`/`FALSE`, formulas as their last result. XLSX and XLS load their reader with a dynamic import, so CSV alone stays small. XLSX needs `DecompressionStream` (every current browser and Node 18+). It refuses encrypted, ZIP64 and pre-97 files with a `SheetReadError` that says why. Read only: no styles, merges or formulas.",
+      "files": [
+        {
+          "path": "registry/lib/sheet-types.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-csv.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-zip.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-xml.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-dates.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-xlsx.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-xls.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/lib/sheet-reader.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "name": "document-viewer",
+      "type": "registry:ui",
+      "title": "Document Viewer",
+      "description": "Shows a PDF, Word document, spreadsheet or CSV file from a URL, a Blob or bytes, with one toolbar: page n of N or sheet tabs, zoom and fit width, find, download and full screen. Each format's renderer loads on demand; PDF pages and spreadsheet cells are virtualized. Agents page, zoom, switch sheets, search and download.",
+      "docs": "`<DocumentViewer source={url | file | bytes} />`, in a box with a height (it fills it). The format comes from the file's bytes, then its name and media type; `format` forces one. A URL is fetched with `fetch(url, { signal })`, or with your own `fetch` for an authenticated source: `fetch={(url, init) => fetch(url, { ...init, headers: { Authorization } })}`; the name comes from `name`, the response's `Content-Disposition`, a File's name or the URL. PDF renders with pdf.js (canvas plus a text layer for selection and find), only the pages near the view; DOCX with docx-preview inside a shadow root, with scripts, frames, event attributes and remote images, styles and links that aren't http(s), mailto or in-page dropped, and links opening in a new tab; XLSX, XLS and CSV with `sheet-reader` into a read-only grid that renders only the rows and columns in view, with the sheets as tabs below it. `.doc`, `.ppt` and anything else show an unsupported state with a download; nothing is converted. Each renderer is its own chunk, loaded when a file of its format opens (`preloadDocumentViewer(\"pdf\")` starts it early), so a page that shows only CSV never downloads pdf.js.\n\npdf.js runs in a worker. By default the viewer creates it with `new Worker(new URL(\"pdfjs-dist/build/pdf.worker.min.mjs\", import.meta.url), { type: \"module\" })`, which Vite, webpack 5 and Turbopack (Next.js) emit as a file of its own. Elsewhere, or to serve it yourself, pass `pdf={{ worker }}`: a URL (Vite: `import worker from \"pdfjs-dist/build/pdf.worker.min.mjs?url\"`; Next.js: copy it to `public/` and pass `\"/pdf.worker.min.mjs\"`), a `Worker` or a function that makes one. `pdf.cMapUrl`, `standardFontDataUrl` and `wasmUrl` point at pdfjs-dist's `cmaps/`, `standard_fonts/` and `wasm/` folders, served as they are, for PDFs with non-embedded CJK or standard fonts and JPEG 2000 images. pdf.js runs with `isEvalSupported: false`.\n\nControl `page`, `zoom` (a scale or `\"fit-width\"`), `sheet` and `query` with their `on…Change(value, details)`, or set the defaults; `onDownload(name, details)` can `details.cancel()`. `download`, `fullscreen` and `toolbar` (all true) hide those parts; `actions` adds content at the toolbar's end. `onLoad(document)` and `onError(error)` report the load; the error state retries. Labels are English and overridable through `labels`. Agents see the viewer by its `label` (the file name by default) with `page`, `max` (the last page), `zoom`, `sheet` and `query`, and call `nextPage`, `previousPage`, `goToPage(n)`, `setZoom(\"150%\" | 1.5 | \"fit-width\")`, `selectSheet(name | index)`, `search(text)`, `nextMatch`, `previousMatch` and `download`; each fails with why when the file doesn't offer it (no pages in a spreadsheet, one sheet in a CSV, still loading).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "docx-preview@0.3.7",
+        "pdfjs-dist@5.4.624",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/narrow",
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/button",
+        "@eskais/toggle",
+        "@eskais/tooltip",
+        "@eskais/input",
+        "@eskais/dropdown-menu",
+        "@eskais/tabs",
+        "@eskais/empty",
+        "@eskais/skeleton",
+        "@eskais/scroll-area",
+        "@eskais/action-refusal",
+        "@eskais/sheet-reader"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/document-viewer-labels.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-source.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-renderer.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-highlights.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-document-viewer-source.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-states.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-toolbar.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-document-viewer-pdf.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-document-viewer-pdf-highlights.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-pdf.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-document-viewer-docx.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-docx.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-document-viewer-sheet.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/document-viewer-sheet.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "image-cropper",
       "type": "registry:ui",
       "title": "Image Cropper",

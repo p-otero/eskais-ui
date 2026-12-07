@@ -696,6 +696,18 @@ const itemNotes: Record<string, ItemNotes> = {
     agent: "Agents search and highlight commands by name (setQuery, setValue); UI SDK offers no action that runs one.",
     related: ["combobox", "dropdown-menu", "kbd"],
   },
+  "document-viewer": {
+    usage:
+      "Give it a box with a height and a source (a URL, a File or bytes). PDF needs pdf.js's worker: the default works with Vite, webpack 5 and Next.js; otherwise pass pdf={{ worker }}.",
+    a11y: [
+      "A named group with a toolbar: page field, zoom menu, find with a live match count, download and full screen, each with a name and a tooltip.",
+      "PDF pages are named groups with a selectable text layer; a spreadsheet is a table with row and column headers and aria-rowcount, so only the rows in view are in the DOM.",
+      "Loading is a status, a failure an alert with Try again, and an unsupported file says so with a download.",
+    ],
+    agent:
+      "Agents see the viewer with page, max (the last page), zoom, sheet and query, and call nextPage, previousPage, goToPage, setZoom, selectSheet, search, nextMatch, previousMatch and download; each fails with why when the file doesn't offer it.",
+    related: ["attachments", "lightbox", "data-table"],
+  },
   lightbox: {
     a11y: [
       "Arrow keys move between images with a counter; focus returns to what opened it.",

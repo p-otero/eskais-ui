@@ -243,6 +243,7 @@
     "diff-patch": 2.2,
     "diff-view": 107.4,
     "docs-layout": 38.1,
+    "document-viewer": 113.8,
     "document-workspace": 140.3,
     "drawer": 77.9,
     "dropdown-menu": 64.8,
@@ -380,6 +381,7 @@
     "server-list": 118.4,
     "set-table": 72.6,
     "settings-page": 104.9,
+    "sheet-reader": 7.1,
     "shell": 136.3,
     "shortcuts": 16,
     "shortcuts-dialog": 75.4,
@@ -435,6 +437,7 @@
     "voice-input": 63.9
   },
   "lazyBundles": {
+    "document-viewer": 237.1,
     "model-scan": 374.4,
     "model-viewer": 366.7,
     "safe-vault": 159,
