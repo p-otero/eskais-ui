@@ -25,7 +25,7 @@ import { errorParserOf, readHttpFailure, type ErrorFormat, type ErrorParser } fr
 import { isBoolean, isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
-import { fillPath, hasPlaceholders, type FilledPath } from "./path-template.ts"
+import { fillPath, hasPlaceholders, pathSegment, type FilledPath } from "./path-template.ts"
 
 export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
 export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
@@ -47,6 +47,10 @@ export type OperationPaths<Id, F = Record<string, unknown>, Create = unknown> = 
   get?: string | ((id: Id) => string)
   update?: string | ((id: Id) => string)
   remove?: string | ((id: Id) => string)
+  /** Where `batch` reads `?ids=`: a base with a `{name}` has no filter to fill it from, so it needs its own path. */
+  getMany?: string
+  /** The whole path `restore` posts to (`/x/restore` by default); a restore by ids fills no `{name}`. */
+  restore?: string
 }
 
 export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
@@ -191,7 +195,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     const filled = hasPlaceholders(root) ? fillPath(root, {}).path : root
     return `${filled.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
   }
-  const itemPath = (id: Id) => `/${encodeURIComponent(String(id))}`
+  const itemPath = (id: Id) => `/${pathSegment(id)}`
   const itemUrl = (id: Id, path: string | ((id: Id) => string) | undefined) => {
     if (isFunction(path)) return path(id)
     const root = path ?? base
@@ -360,7 +364,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
             const params = new URLSearchParams()
             const name = isRecord(options.batch) ? (options.batch.param ?? "ids") : "ids"
             for (const id of ids) params.append(name, String(id))
-            const raw = await json(await call(HttpMethod.get, url("", params), context))
+            const raw = await json(await call(HttpMethod.get, url("", params, paths.getMany), context))
             const page = options.read ? undefined : defaultRead<T>(raw)
             // Workaround: the server answers with the rows as JSON; nothing here can check them against `T`.
             return page ? page.items : assumeType<T[]>(Array.isArray(raw) ? raw : [])
@@ -398,10 +402,12 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       await call(HttpMethod.delete, url("", targetParams(target, root.used), root.path), context)
     },
     async restore(target, context) {
-      if (target.kind === TargetKind.ids) await call(HttpMethod.post, url("/restore"), context, { ids: target.ids })
+      const suffix = paths.restore === undefined ? "/restore" : ""
+      if (target.kind === TargetKind.ids)
+        await call(HttpMethod.post, url(suffix, undefined, paths.restore), context, { ids: target.ids })
       else {
-        const root = fromValues(base, target.filter, target.filter)
-        await call(HttpMethod.post, url("/restore", targetParams(target, root.used), root.path), context)
+        const root = fromValues(paths.restore, target.filter, target.filter)
+        await call(HttpMethod.post, url(suffix, targetParams(target, root.used), root.path), context)
       }
     },
     ...(paths.count === undefined

@@ -739,6 +739,8 @@ export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
 ```
 
 - `{projectId}` comes from the list's filter or the create's body, and leaves the query and the body. A function of the filter (`list: (filter) => …`) works too.
+- `batch` and `restore` by ids have no filter to fill `{projectId}` from: give them `paths.getMany` and `paths.restore`.
+- Serve it from `app/api/projects/[projectId]/tasks/[[...id]]/route.ts` with `resourceHandler(tasks)`: the id comes from `[[...id]]`, and `projectId` scopes every read and goes into every create.
 - `tasks.at(7)` is the resource bound to project 7: it lists only that project's tasks, sends `projectId: 7` on create, drops the project column, field and filter, and its paths are `/projects/7/tasks`, `/projects/7/tasks/new` and `/projects/7/tasks/12`.
 - `NavScreen` and `navPage` serve those nested paths once `projects` is in the manifest; the scoped resource needs no nav item. Link to a task from elsewhere with `tasks.paths.record(row)`, which nests it under its own project.
 - Without a nested collection, a `hasMany` tab on the parent's page still works: its table is fixed to the parent and its form starts with the parent's id.

@@ -35,11 +35,15 @@ export type PrefetchResult = {
   row?: unknown
   /** The service answered `ServiceErrorKind.notFound`. */
   notFound: boolean
+  /** The resource's `can` refuses the record to the session (the service did, or the row rule): nothing of it was kept. */
+  forbidden?: true
 }
 
-function allowed(resource: AnyResource, action: ResourceAction, session: Session | undefined) {
-  return resource.check(action, undefined, session) === true
+function allowed(resource: AnyResource, action: ResourceAction, session: Session | undefined, row?: unknown) {
+  return resource.check(action, row, session) === true
 }
+
+const nothing = { notFound: false } as const satisfies PrefetchResult
 
 function relationsOn(client: QueryClient, options: PrefetchOptions, signal: AbortSignal): RelationContext {
   const { session } = options
@@ -51,6 +55,7 @@ function relationsOn(client: QueryClient, options: PrefetchOptions, signal: Abor
     seed: (target, record) =>
       client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record),
     canRead: (target) => allowed(target, ResourceAction.get, session),
+    canReadRow: (target, record) => allowed(target, ResourceAction.get, session, record),
     serviceOf: (target) => options.services?.[target.key] ?? target.service,
   }
 }
@@ -72,7 +77,8 @@ async function prefetchTable(
       queryKey: table.page,
       queryFn: async ({ signal }) => {
         const page: Page<unknown> = await service.list(table.query, { signal, session })
-        const items = await resolveRelations(resource, page.items, paths, relationsOn(client, options, signal))
+        const shown = page.items.filter((row) => allowed(resource, ResourceAction.get, session, row))
+        const items = await resolveRelations(resource, shown, paths, relationsOn(client, options, signal))
         return { ...page, items }
       },
     }),
@@ -101,19 +107,25 @@ export async function prefetchScreen(
   const { resource, id } = screen
   const service: AnyService = options.service ?? options.services?.[resource.key] ?? resource.service
   const { session } = options
-  if (screen.screen === ResourceScreen.create) return { notFound: false }
+  if (screen.screen === ResourceScreen.create) return nothing
   if (screen.screen === ResourceScreen.list) {
-    if (!allowed(resource, ResourceAction.list, session)) return { notFound: false }
+    if (!allowed(resource, ResourceAction.list, session)) return nothing
     await prefetchTable(client, resource, service, { ...options, search: options.search ?? "" })
-    return { notFound: false }
+    return nothing
   }
-  if (!allowed(resource, ResourceAction.get, session)) return { notFound: false }
+  if (!allowed(resource, ResourceAction.get, session)) return nothing
+  const detailKey = resourceDetailKey(resource, resource.idKey(id), sessionScope(session))
   try {
     const row = await client.fetchQuery({
-      queryKey: resourceDetailKey(resource, resource.idKey(id), sessionScope(session)),
+      queryKey: detailKey,
       queryFn: ({ signal }): Promise<unknown> => service.get(id, { signal, session }),
       staleTime: resource.staleTime,
     })
+    // Security: a row rule refuses this record as `resourceHandler` would; it leaves neither the HTML nor the title.
+    if (!allowed(resource, ResourceAction.get, session, row)) {
+      client.removeQueries({ queryKey: detailKey, exact: true })
+      return { notFound: false, forbidden: true }
+    }
     const paths = shownPaths(resource)
     const include = includeOf(resource.relations, paths)
     if (include.length > 0 && screen.screen === ResourceScreen.detail)
@@ -136,9 +148,10 @@ export async function prefetchScreen(
           except: tab.foreignKey,
         })
     }
-    return { row, notFound: false }
+    return { ...nothing, row }
   } catch (error) {
-    if (toServiceError(error).kind === ServiceErrorKind.notFound) return { notFound: true }
-    return { notFound: false }
+    const kind = toServiceError(error).kind
+    if (kind === ServiceErrorKind.notFound) return { notFound: true }
+    return kind === ServiceErrorKind.forbidden ? { notFound: false, forbidden: true } : nothing
   }
 }

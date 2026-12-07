@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest"
+import { z } from "zod"
 
 import {
   ColumnKind,
@@ -85,6 +86,22 @@ describe("defineResource", () => {
     expect(customers.match("/customers/7/edit")).toEqual({ screen: ResourceScreen.edit, id: "7" })
     expect(customers.match("/orders/7")).toBeUndefined()
     expect(customers.parseId("7")).toBe(7)
+  })
+
+  test("an id is decoded once, by match: parseId keeps a % as it is", () => {
+    const tagged = defineResource<{ id: string; name: string }>()({
+      key: "tags",
+      service: memoryService<{ id: string; name: string }, string>(
+        customer.pick({ name: true }).extend({ id: z.string() }),
+        {
+          rows: [],
+        },
+      ),
+    })
+    for (const id of ["50%off", "a%20b", "%252E%252E"]) {
+      const found = tagged.match(tagged.paths.detail(id))
+      expect(tagged.parseId(found?.id ?? "")).toBe(id)
+    }
   })
 
   test("custom route segments", () => {

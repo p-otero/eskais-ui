@@ -7,14 +7,16 @@ import {
   TargetKind,
 } from "../../core/constants.ts"
 import type { QueryCodec } from "../../codec/query-codec.ts"
-import type { Query, SortSpec } from "../../core/contracts.ts"
+import type { Page, Query, SortSpec } from "../../core/contracts.ts"
 import { ServiceFailure, isServiceError, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
-import { isOneOf, isString, valuesOf } from "../../core/guards.ts"
+import { isOneOf, isRecord, valuesOf } from "../../core/guards.ts"
 import { ErrorFormat } from "../../errors/formats.ts"
 import { searchKey, type AnyResource } from "../../resource/resource.ts"
+import { valueAt } from "../../services/memory-query.ts"
 import type { Session } from "../../session/session.ts"
 import type { RouteParams } from "../screen.ts"
 import { restErrorResponse, springErrorResponse } from "./error-responses.ts"
+import { etagOf, filterableKeys, inRoute, matchesVersion, routeOf } from "./handler-route.ts"
 import type { AnyService } from "./prefetch.ts"
 import { isSignedIn } from "./session-guard.ts"
 
@@ -42,6 +44,13 @@ export type ResourceHandlerOptions = {
   errorFormat?: ErrorFormat
   /** The grammar the browser's service writes its list query in (`restService`'s `query`). */
   query?: QueryCodec<unknown>
+  /**
+   * The route param that holds the id: `id` for `[[...id]]`, the default, which also takes a catch-all of another
+   * name. The other params are the scope: `[projectId]` filters every read and is written into every create.
+   */
+  idParam?: string
+  /** Keys a list may filter on besides the resource's filters, columns, fields, relation keys and scope. */
+  filterable?: readonly string[]
 }
 
 const statusOf = {
@@ -185,17 +194,11 @@ async function bodyOf(request: Request): Promise<unknown> {
 
 const ctx = (request: Request, session: Session | undefined) => ({ signal: request.signal, session })
 
-function idParam(params: RouteParams): string | undefined | null {
-  const raw = Object.values(params).find((value) => value !== undefined)
-  const segments = raw === undefined ? [] : isString(raw) ? [raw] : raw
-  if (segments.length > 1) return null
-  return segments[0]
-}
-
 /**
- * Serves a service the way `restService` calls it (`If-Match` is the version). Each request asks the resource's `can`
- * with the session first; every error goes back as a problem. With the resource's `concurrency`, an `If-Match` older
- * than the record's version fails with a 412 that carries the record.
+ * Serves a service the way `restService` calls it (`If-Match` and `ETag` carry the version). `can` is asked with the
+ * session, then with each row: a list drops refused rows (its total still counts them), a create checks the new row,
+ * an update the record before and after a body that can't move its id or scope. Lists filter only on the keys the
+ * resource shows or declares. With `concurrency`, a stale `If-Match` fails with a 412 that carries the record.
  */
 export function resourceHandler(resource: AnyResource, options: ResourceHandlerOptions = {}): ResourceHandler {
   const service: AnyService = options.service ?? resource.service
@@ -212,10 +215,20 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
     if (allowed !== true) fail(ServiceErrorKind.forbidden, allowed.reason === "" ? "Not allowed." : allowed.reason)
   }
 
-  function handle(run: (request: Request, id: string | undefined, session: Session | undefined) => Promise<Response>) {
+  const readable = (row: unknown, session: Session | undefined) =>
+    resource.check(ResourceAction.get, row, session) === true
+
+  function handle(
+    run: (
+      request: Request,
+      id: string | undefined,
+      session: Session | undefined,
+      fixed: Readonly<Record<string, unknown>>,
+    ) => Promise<Response>,
+  ) {
     return async (request: Request, context: NextRouteContext) => {
       try {
-        const id = idParam(await context.params)
+        const { id, fixed } = routeOf(resource, await context.params, options.idParam)
         if (id === null) fail(ServiceErrorKind.notFound, "No such path.")
         const session = await options.session?.()
         if (options.requireSignIn === true && !isSignedIn(session))
@@ -225,23 +238,36 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
               reason: ErrorReason.unauthorized,
             }),
           )
-        return await run(request, id, session)
+        return await run(request, id, session, fixed)
       } catch (error) {
         return errorResponse(safeError(error), request)
       }
     }
   }
 
-  async function existing(id: string, request: Request, session: Session | undefined): Promise<unknown> {
-    return service.get(resource.parseId(id), ctx(request, session))
+  async function existing(
+    id: string,
+    request: Request,
+    session: Session | undefined,
+    fixed: Readonly<Record<string, unknown>>,
+  ): Promise<unknown> {
+    const row: unknown = await service.get(resource.parseId(id), ctx(request, session))
+    if (!inRoute(row, fixed)) fail(ServiceErrorKind.notFound, "No such record.")
+    return row
   }
 
   const checksVersion = resource.options.concurrency !== undefined
+  const versionOf = (row: unknown) => (checksVersion ? resource.versionOf(row) : service.versionOf?.(row))
+
+  function withVersion(row: unknown, init: ResponseInit = {}) {
+    const version = isRecord(row) ? versionOf(row) : undefined
+    return Response.json(row, version === undefined ? init : { ...init, headers: { etag: etagOf(version) } })
+  }
 
   function demandVersion(current: unknown, version: string | null) {
     if (!checksVersion || version === null) return
     const now = resource.versionOf(current)
-    if (now === undefined || String(now) === version) return
+    if (now === undefined || matchesVersion(version, now)) return
     throw new ServiceFailure(
       serviceError(ServiceErrorKind.conflict, "The record changed since it was read.", {
         status: 412,
@@ -251,23 +277,42 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
     )
   }
 
-  const sentVersion = (version: string | null) => (version === null || checksVersion ? {} : { version })
+  function sentVersion(current: unknown, sent: string | null) {
+    const stored = service.versionOf?.(current)
+    if (checksVersion) return service.capabilities.versioned === true && stored !== undefined ? { version: stored } : {}
+    if (sent === null) return {}
+    return { version: stored !== undefined && matchesVersion(sent, stored) ? stored : sent }
+  }
 
-  const update = handle(async (request, id, session) => {
+  function demandSameKeys(current: unknown, patch: unknown, fixed: Readonly<Record<string, unknown>>) {
+    const merged = { ...(isRecord(current) ? current : {}), ...(isRecord(patch) ? patch : {}) }
+    if (resource.idKey(resource.idOf(merged)) !== resource.idKey(resource.idOf(current)))
+      fail(ServiceErrorKind.validation, "The id can't change.")
+    const keys = [...Object.keys(fixed), ...(resource.scope ? [resource.scope.key] : [])]
+    const moved = keys.find((key) => String(valueAt(merged, key)) !== String(valueAt(current, key)))
+    if (moved !== undefined) fail(ServiceErrorKind.validation, `"${moved}" can't change.`)
+    return merged
+  }
+
+  const update = handle(async (request, id, session, fixed) => {
     if (id === undefined) fail(ServiceErrorKind.notFound, "Updates need an id.")
-    const current = await existing(id, request, session)
+    const current = await existing(id, request, session, fixed)
     demand(ResourceAction.update, current, session)
     const version = request.headers.get("if-match")
     demandVersion(current, version)
-    const row: unknown = await service.update(resource.parseId(id), await bodyOf(request), {
+    const patch = await bodyOf(request)
+    demand(ResourceAction.update, demandSameKeys(current, patch, fixed), session)
+    const row: unknown = await service.update(resource.parseId(id), patch, {
       ...ctx(request, session),
-      ...sentVersion(version),
+      ...sentVersion(current, version),
     })
-    return Response.json(row)
+    return withVersion(row)
   })
 
+  const filterable = (fixed: Readonly<Record<string, unknown>>) => filterableKeys(resource, fixed, options.filterable)
+
   return {
-    GET: handle(async (request, id, session) => {
+    GET: handle(async (request, id, session, fixed) => {
       if (id === undefined) {
         demand(ResourceAction.list, undefined, session)
         const params = new URL(request.url).searchParams
@@ -275,36 +320,48 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
         if (ids.length > 0) {
           const parsed: unknown[] = ids.slice(0, maxPageSize).map((raw): unknown => resource.parseId(raw))
           const getMany = service.getMany
-          const rows: unknown[] = getMany
+          const found: unknown[] = getMany
             ? await getMany.call(service, parsed, ctx(request, session))
             : await Promise.all(parsed.map((one): Promise<unknown> => service.get(one, ctx(request, session))))
+          const rows = found.filter((row) => inRoute(row, fixed))
           for (const row of rows) demand(ResourceAction.get, row, session)
           return Response.json(rows)
         }
         const query = queryOfSearch(resource, params, maxPageSize, options.query)
-        return Response.json(await service.list(query, ctx(request, session)))
+        const filter = isRecord(query.filter) ? query.filter : {}
+        const allowed = filterable(fixed)
+        const refused = Object.keys(filter).find((key) => !allowed.has(key))
+        if (refused !== undefined) fail(ServiceErrorKind.validation, `"${refused}" isn't a filter of this resource.`)
+        const page: Page<unknown> = await service.list(
+          { ...query, filter: { ...filter, ...fixed } },
+          ctx(request, session),
+        )
+        // Security: a row rule in `can` hides rows the list query returned; the service's total still counts them.
+        return Response.json({ ...page, items: page.items.filter((row) => readable(row, session)) })
       }
-      const row = await existing(id, request, session)
+      const row = await existing(id, request, session, fixed)
       demand(ResourceAction.get, row, session)
-      return Response.json(row)
+      return withVersion(row)
     }),
-    POST: handle(async (request, id, session) => {
+    POST: handle(async (request, id, session, fixed) => {
       if (id !== undefined) fail(ServiceErrorKind.notFound, "Create posts to the collection.")
-      demand(ResourceAction.create, undefined, session)
-      const row: unknown = await service.create(await bodyOf(request), ctx(request, session))
-      return Response.json(row, { status: 201 })
+      const input = await bodyOf(request)
+      const body = Object.keys(fixed).length === 0 ? input : { ...(isRecord(input) ? input : {}), ...fixed }
+      demand(ResourceAction.create, body, session)
+      const row: unknown = await service.create(body, ctx(request, session))
+      return withVersion(row, { status: 201 })
     }),
     PATCH: update,
     PUT: update,
-    DELETE: handle(async (request, id, session) => {
+    DELETE: handle(async (request, id, session, fixed) => {
       if (id === undefined) fail(ServiceErrorKind.validation, "This route removes by id only.")
-      const current = await existing(id, request, session)
+      const current = await existing(id, request, session, fixed)
       demand(ResourceAction.remove, current, session)
       const version = request.headers.get("if-match")
       demandVersion(current, version)
       await service.remove(
         { kind: TargetKind.ids, ids: [resource.parseId(id)] },
-        { ...ctx(request, session), ...sentVersion(version) },
+        { ...ctx(request, session), ...sentVersion(current, version) },
       )
       return new Response(null, { status: 204 })
     }),

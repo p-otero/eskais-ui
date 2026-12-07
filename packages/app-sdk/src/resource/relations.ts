@@ -148,6 +148,8 @@ export type RelationContext = CallContext & {
   warn?: (message: string) => void
   /** A refused resource is never fetched. */
   canRead?: (resource: AnyResource) => boolean
+  /** A refused record is left out, as if it were missing. */
+  canReadRow?: (resource: AnyResource, record: unknown) => boolean
   /** On a server, the service that answers there rather than its HTTP client. */
   serviceOf?: (resource: AnyResource) => AnyResource["service"]
 }
@@ -201,6 +203,7 @@ async function fetchAll(target: AnyResource, ids: readonly string[], context: Re
     })
   }
   for (const record of records) {
+    if (context.canReadRow?.(target, record) === false) continue
     const id = target.idKey(target.idOf(record))
     found.set(id, record)
     context.seed?.(target, record)

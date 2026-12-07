@@ -3,11 +3,21 @@ import { isValidElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, test, vi } from "vitest"
 
-import { createSession, dataLabelsEs, defineNav, navItem, ResourceScreen } from "../../src/index.ts"
+import {
+  createSession,
+  dataLabelsEs,
+  defineNav,
+  defineResource,
+  isRecord,
+  navItem,
+  ResourceAction,
+  ResourceScreen,
+  valueAt,
+} from "../../src/index.ts"
 import { navPage, nextSession, resourcePage } from "../../src/next/server/index.ts"
 import { ScreenHydration, type NextScreen } from "../../src/next/index.ts"
 import { resourceDetailKey } from "../../src/react/keys.ts"
-import { backoffice } from "../fixtures.ts"
+import { backoffice, customer, type Customer } from "../fixtures.ts"
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -90,6 +100,36 @@ describe("navPage", () => {
       { page: 2 },
       25,
     ])
+  })
+})
+
+function guarded() {
+  const { customerService } = backoffice()
+  const hidden = defineResource<Customer>()({
+    key: "customers",
+    label: { one: "Cliente", other: "Clientes" },
+    schema: customer,
+    service: customerService,
+    title: (row) => row.name,
+    can: (action, row) => row?.id !== 3 || action === ResourceAction.list,
+  })
+  const page = resourcePage(hidden, { render: () => null, client: () => new QueryClient() })
+  return { hidden, page }
+}
+
+describe("a row rule in can", () => {
+  test("keeps a refused record out of the HTML and the title, as resourceHandler answers 403", async () => {
+    const { hidden, page } = guarded()
+    const record = { params: Promise.resolve({ slug: ["3"] }), searchParams: Promise.resolve({}) }
+    expect(stateOf(await page.Page(record)).queries).toEqual([])
+    expect(await page.generateMetadata(record)).toEqual({ title: hidden.label(1) })
+    const listed = stateOf(await page.Page({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }))
+    const ids = listed.queries.flatMap((query) => {
+      const data = query.state.data
+      return isRecord(data) && Array.isArray(data.items) ? data.items.map((row) => valueAt(row, "id")) : []
+    })
+    expect(ids.length).toBeGreaterThan(0)
+    expect(ids).not.toContain(3)
   })
 })
 

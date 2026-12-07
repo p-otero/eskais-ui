@@ -97,12 +97,14 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(customers, {
 
 One file per resource. It serves the routes the way `restService("/api/customers", { batch: true })` calls them:
 
-- every request asks the resource's `can` with the request's session first;
+- every request asks the resource's `can` with the request's session first, then with each row: a list leaves out refused rows (its total still counts them), a create is checked against the new row, an update against the record before and after the body;
+- the id is the `[[...id]]` param; any other route param (`[projectId]`) scopes reads and goes into creates, and an update can't change the id or the scope;
+- a list filters only on the resource's filters, columns, fields, relation keys and scope (`filterable` adds keys);
 - `?ids=` answers with `getMany`;
-- with `concurrency`, a stale `If-Match` gets a 412 carrying the record;
+- a record carries its version as an `ETag`, for `ifMatchVersion()`; with `concurrency`, a stale `If-Match` gets a 412 carrying the record;
 - every error goes back as an RFC 9457 problem that `restService` reads into the same `ServiceError`, and an unexpected one never leaks its message.
 
-Validating the body stays the backend service's job.
+Validating the body's values stays the backend service's job.
 
 ## Server: the catch-all page and the layout
 

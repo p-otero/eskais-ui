@@ -133,12 +133,9 @@ function createResource<T, Id, F, Key extends string>(
   const idKey = (id: Id) => String(id)
   const numericIds = properties().find((property) => property.key === "id")
   const parseId = (raw: string): Id => {
-    const decoded = decodeURIComponent(raw)
     const asNumber = numericIds?.type === JsonType.number || numericIds?.type === JsonType.integer
     // Workaround: an id read from a URL is text; the schema says whether the service's `Id` is a number.
-    return assumeType<Id>(
-      asNumber && decoded.trim() !== "" && !Number.isNaN(Number(decoded)) ? Number(decoded) : decoded,
-    )
+    return assumeType<Id>(asNumber && raw.trim() !== "" && !Number.isNaN(Number(raw)) ? Number(raw) : raw)
   }
   const auditKeys = new Set<string>(Object.values(options.audit ?? {}).filter(isString))
   const relations: Relations = options.relations ?? {}

@@ -1220,11 +1220,12 @@ export const demoOrders = memoryService(orderSchema, { count: 200, latency: [80,
 - `version` sends a record's version back as `If-Match` or a body field (see [Version transport](#36-version-transport)). A version a resource's `concurrency` passes goes as `If-Match` without it, and a 412 to a write that sent one is an `ErrorReason.editConflict`.
 - RFC 9457 problems, Spring validation and JSON:API errors become `ServiceError`s with their fields; `errorFormat` picks a preset for a backend's own shape (see [Error formats](#35-error-formats)) and `mapError` adjusts the result.
 - `paths` gives an operation its own path when it isn't the base: `list`, `count`, `create`, and `get`, `update` and `remove`, each a base the id is appended to or a function of the id. `count` is only there when its path is: a `GET` with the filter's parameters and the search that answers a number, `{ count }`, `{ total }` or `{ totalElements }`.
-- A collection under a parent: a `{name}` in the base or a path is filled from the filter (`list`, `count`, a delete or restore by query) or from the body (`create`), and that value leaves the query and the body. `list`, `count` and `create` also take a function of the filter or the body, and `get`, `update` and `remove` a path with `{id}` in it. A path whose value is missing fails as an `ErrorReason.validation` that names it, before any request. With a resource's `scope` ([8.1](#81-defineresource)), the filter always carries the parent's id.
+- A collection under a parent: a `{name}` in the base or a path is filled from the filter (`list`, `count`, a delete or restore by query) or from the body (`create`), and that value leaves the query and the body. `list`, `count` and `create` also take a function of the filter or the body, and `get`, `update` and `remove` a path with `{id}` in it. A path whose value is missing fails as an `ErrorReason.validation` that names it, before any request, and so does a value or an id that is `.` or `..`, which would climb out of the collection. A batch read and a restore by ids have no filter to fill a `{name}` from: give them `paths.getMany` and `paths.restore`. With a resource's `scope` ([8.1](#81-defineresource)), the filter always carries the parent's id.
 
 ```ts
 export const taskService = restService<Task, number, TaskFilter, TaskInput>("/api/projects/{projectId}/tasks", {
-  paths: { get: "/api/tasks", update: "/api/tasks", remove: "/api/tasks" },
+  batch: true,
+  paths: { get: "/api/tasks", update: "/api/tasks", remove: "/api/tasks", getMany: "/api/tasks" },
 })
 // list({ filter: { projectId: 7, status: "todo" } }) → GET /api/projects/7/tasks?status=todo
 // create({ projectId: 7, title: "Copy" })           → POST /api/projects/7/tasks { "title": "Copy" }
@@ -1422,6 +1423,10 @@ type OperationPaths<Id, F = Record<string, unknown>, Create = unknown> = {
   get?: string | ((id: Id) => string)
   update?: string | ((id: Id) => string)
   remove?: string | ((id: Id) => string)
+  /** Where `batch` reads `?ids=`: a base with a `{name}` has no filter to fill it from, so it needs its own path. */
+  getMany?: string
+  /** The whole path `restore` posts to (`/x/restore` by default); a restore by ids fills no `{name}`. */
+  restore?: string
 }
 
 type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
@@ -3952,6 +3957,8 @@ type RelationContext = CallContext & {
   warn?: (message: string) => void
   /** A refused resource is never fetched. */
   canRead?: (resource: AnyResource) => boolean
+  /** A refused record is left out, as if it were missing. */
+  canReadRow?: (resource: AnyResource, record: unknown) => boolean
   /** On a server, the service that answers there rather than its HTTP client. */
   serviceOf?: (resource: AnyResource) => AnyResource["service"]
 }
@@ -4446,6 +4453,7 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
   versionOf(row: T): Version | undefined
   readonly versioned: boolean
   idKey(id: Id): string
+  /** Takes the id as text, already decoded (`match`, a route param, `idKey`): `50%off` stays `50%off`. */
   parseId(raw: string): Id
   readonly source: PageSourceLike<
     T,
@@ -9131,7 +9139,7 @@ The segments come from each resource's `routes`. A resource with a `scope` adds 
 Each page, a server component:
 
 1. Resolves the screen and reads the request's session (`session`, read once per request).
-2. Prefetches the screen with `prefetchScreen` into a `QueryClient` per request, under the keys the blocks read: the list's first page in the view state the URL says (its relations read with one `getMany` each), or the record with the relations its page shows and the first page of the `hasMany` tab in the path. A screen the session may not open fetches nothing.
+2. Prefetches the screen with `prefetchScreen` into a `QueryClient` per request, under the keys the blocks read: the list's first page in the view state the URL says (its relations read with one `getMany` each), or the record with the relations its page shows and the first page of the `hasMany` tab in the path. A screen the session may not open fetches nothing. A record, list row or related record that the resource's `can` refuses with the row stays out of the cache, as `resourceHandler` refuses it: the page renders without it (`forbidden` on `prefetchScreen`'s result) and the title doesn't name it.
 3. Hands the cache down with `ScreenHydration`, a `HydrationBoundary` that also fills, during render, the queries a layout above created with no data yet (a breadcrumb asking for the record's title), so the server render shows the record instead of a spinner.
 4. Renders `render(screen)`, whose blocks start with the data already cached.
 
@@ -9154,10 +9162,13 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
 })
 ```
 
-- Each request asks the resource's `can` with the request's session first.
+- Each request asks the resource's `can` with the request's session first, then with the rows: a record it refuses answers 403, a list leaves out the rows it refuses (its `total` is still the service's, so a rule that hides many rows belongs in the service's query too), a create is checked against the row it sends and an update against the record before and after the body.
+- The id is the `id` param (`[[...id]]`, or a catch-all of another name; `idParam` names another). Every other route param is the scope: `app/api/projects/[projectId]/tasks/[[...id]]` lists only project 7's tasks at `/api/projects/7/tasks`, answers 404 for a task of another project, and writes `projectId` into every create. The resource's `scope.key` is parsed as its parent's id, any other param stays text.
+- An update can't change the id, a route param or the scope's key: it fails as a validation error.
 - `GET` with ids (`?ids=1&ids=2`) answers with `getMany`, at most `maxPageSize` ids (the service's, or 100); a list reads its query with `queryOfSearch`, filters by their declared kind. With `query`, the browser service's codec (3.7), it reads that grammar instead; `queryOfSearch(resource, params, maxPageSize, codec)` does the same.
-- With the resource's `concurrency`, an `If-Match` older than the record's version fails with a 412 that carries the record.
-- Every error goes back as an RFC 9457 problem (`problemResponse`): field errors, a conflict's `current` row, a permission's reason. `restService` reads it back into the same `ServiceError`. An unexpected error answers "Something went wrong.", never its internal message. Validating the body stays the backend service's job.
+- A list filters only on what the resource shows or declares: its filters, columns, form fields, relation keys, scope and route params, and the keys in `filterable`. Any other key fails as a validation error, so a hidden field can't be guessed by filtering on it.
+- A record goes back with its version as an `ETag` (the resource's `concurrency`, or the service's `versionOf`), which `ifMatchVersion()` sends back as `If-Match`. With the resource's `concurrency`, an `If-Match` older than the record's version fails with a 412 that carries the record; otherwise the `If-Match` goes on to the service. Either way a versioned service's write is conditional on the version the handler read, so a write in between fails instead of being lost.
+- Every error goes back as an RFC 9457 problem (`problemResponse`): field errors, a conflict's `current` row, a permission's reason. `restService` reads it back into the same `ServiceError`. An unexpected error answers "Something went wrong.", never its internal message. Validating the body's values stays the backend service's job.
 - `errorFormat: ErrorFormat.rest` or `ErrorFormat.spring` answers in that preset instead (`restErrorResponse`, `springErrorResponse`), for a service that reads it with the same `errorFormat`: a stale `If-Match` is then a 409 `version_conflict` with the record, or a Spring 412 without it.
 
 ### 16.4 Sessions and settings on the server
@@ -9350,6 +9361,13 @@ type ResourceHandlerOptions = {
   errorFormat?: ErrorFormat
   /** The grammar the browser's service writes its list query in (`restService`'s `query`). */
   query?: QueryCodec<unknown>
+  /**
+   * The route param that holds the id: `id` for `[[...id]]`, the default, which also takes a catch-all of another
+   * name. The other params are the scope: `[projectId]` filters every read and is written into every create.
+   */
+  idParam?: string
+  /** Keys a list may filter on besides the resource's filters, columns, fields, relation keys and scope. */
+  filterable?: readonly string[]
 }
 
 /**
@@ -9370,9 +9388,10 @@ declare function queryOfSearch(
 ): Query<unknown>
 
 /**
- * Serves a service the way `restService` calls it (`If-Match` is the version). Each request asks the resource's `can`
- * with the session first; every error goes back as a problem. With the resource's `concurrency`, an `If-Match` older
- * than the record's version fails with a 412 that carries the record.
+ * Serves a service the way `restService` calls it (`If-Match` and `ETag` carry the version). `can` is asked with the
+ * session, then with each row: a list drops refused rows (its total still counts them), a create checks the new row,
+ * an update the record before and after a body that can't move its id or scope. Lists filter only on the keys the
+ * resource shows or declares. With `concurrency`, a stale `If-Match` fails with a 412 that carries the record.
  */
 declare function resourceHandler(resource: AnyResource, options?: ResourceHandlerOptions): ResourceHandler
 
@@ -9459,6 +9478,8 @@ type PrefetchResult = {
   row?: unknown
   /** The service answered `ServiceErrorKind.notFound`. */
   notFound: boolean
+  /** The resource's `can` refuses the record to the session (the service did, or the row rule): nothing of it was kept. */
+  forbidden?: true
 }
 
 /**

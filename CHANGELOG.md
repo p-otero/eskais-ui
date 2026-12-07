@@ -26,6 +26,13 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK `useResourceFeed` polling reads only the first page on each tick, instead of every page loaded.
 - App SDK `navPage` and `resourcePage` with a `client` of their own fetch the screen once per request, not once for the page and again for `generateMetadata`.
 - App SDK `useResourceCount` polls with `refresh: { interval }`, like lists and feeds; `refetchInterval` still works and is deprecated.
+- App SDK: `resource.parseId` no longer decodes the id a second time. A record whose id holds a `%` (`50%off`) crashed its page and route handler with `URIError`, and `a%20b` read the record `a b`; `match` and route params already decode once.
+- App SDK: `resourceHandler` reads the id from the `id` catch-all (or `idParam`) instead of the first route param, so under `app/api/projects/[projectId]/tasks/[[...id]]` `PATCH /api/projects/7/tasks/12` no longer updates task 7. The other params scope the route: lists filter by them, a record of another parent answers 404 and creates get them in their body.
+- App SDK: `navPage`, `resourcePage` and `prefetchScreen` check the resource's `can` with the record they read, as `resourceHandler` does: a record it refuses no longer reaches the page's HTML or `<title>` (`forbidden` on the prefetch's result), and refused list rows and related records stay out of the cache.
+- App SDK: `resourceHandler` checks rows on every route. A list leaves out the rows `can` refuses (its total is still the service's), filters only on the keys the resource shows or declares (a hidden field fails as a validation error; `filterable` adds keys), a create is checked against the new row, and an update against the record after the body, which can't change the id or the scope's key.
+- App SDK: `restService` and its path templates refuse `.` and `..` as an id or a `{name}` value with a validation error, before any request: `GET /api/orders/..` reached `/api/`.
+- App SDK: `restService` with a `{name}` in its base can batch read and restore by ids, through the new `paths.getMany` and `paths.restore`; both always failed asking for the missing value.
+- App SDK: `resourceHandler` sends a record's version as its `ETag`, so `ifMatchVersion()` works against it as the docs say, and makes a versioned service's write conditional on the version it checked, so a write between the check and the update fails instead of being lost.
 
 ### Changed
 

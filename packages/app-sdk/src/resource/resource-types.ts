@@ -426,6 +426,7 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   versionOf(row: T): Version | undefined
   readonly versioned: boolean
   idKey(id: Id): string
+  /** Takes the id as text, already decoded (`match`, a route param, `idKey`): `50%off` stays `50%off`. */
   parseId(raw: string): Id
   readonly source: PageSourceLike<T, F & { q?: string | undefined }>
   /** With `reading.paths`, each page asks the server to embed their relations and reads the rest in batches. */
