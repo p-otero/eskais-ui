@@ -158,8 +158,10 @@ function Sidebar({
   const [ownDrawerOpen, setOwnDrawerOpen] = useState(false)
   const sharedDrawerOpen = useSidebarDrawerOpen(controller, narrowQuery)
   const drawerOpen = controller ? sharedDrawerOpen : ownDrawerOpen
-  const setDrawerOpen = (open: boolean) =>
-    controller ? setSidebarDrawerOpen(controller, open) : setOwnDrawerOpen(open)
+  const setDrawerOpen = (open: boolean) => {
+    if (controller) setSidebarDrawerOpen(controller, open)
+    else setOwnDrawerOpen(open)
+  }
   const collapsed = collapsible && !narrow && (collapsedProp ?? ownCollapsed)
   const rail = collapsed && collapse === "rail"
   const scale = sidebarScale(density, groupGap, groupHeaderHeight)

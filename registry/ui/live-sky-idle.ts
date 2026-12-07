@@ -6,7 +6,7 @@ type IdleJob = Generator<void, void, void>
 function inputPending() {
   const scheduling: unknown = "scheduling" in navigator ? navigator.scheduling : undefined
   if (!isRecord(scheduling) || typeof scheduling.isInputPending !== "function") return false
-  return scheduling.isInputPending() === true
+  return Reflect.apply(scheduling.isInputPending, scheduling, []) === true
 }
 
 /**

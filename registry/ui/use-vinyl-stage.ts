@@ -26,7 +26,9 @@ function useVinylStage(
 ) {
   const stage = useRef<VinylStage | null>(null)
 
-  const rendered = useEffectEvent((renderer: VinylRenderer) => onRenderer(renderer))
+  const rendered = useEffectEvent((renderer: VinylRenderer) => {
+    onRenderer(renderer)
+  })
 
   useLayoutEffect(() => {
     const element = host.current
@@ -35,7 +37,9 @@ function useVinylStage(
       rendered("drawn")
       return
     }
-    const created = createVinylStage(element, (webgl) => rendered(webgl ? "3d" : "drawn"))
+    const created = createVinylStage(element, (webgl) => {
+      rendered(webgl ? "3d" : "drawn")
+    })
     stage.current = created
     return () => {
       created.dispose()

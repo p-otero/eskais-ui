@@ -65,14 +65,16 @@ function createWikilinkOpener(controller: TriggerMenuController) {
     if (view.state.readOnly) return
     view.focus()
     const closed = openProvisionally(view, () => controller.open({ trigger: "[[" }))
-    void closed.then(() => settleProvisional(view, "[[", WIKILINK_QUERY))
+    void closed.then(() => {
+      settleProvisional(view, "[[", WIKILINK_QUERY)
+    })
   }
   return {
     request(view: EditorView) {
       if (running) queued = view
       else open(view)
     },
-    runSlashCommand(run: () => void) {
+    runSlashCommand: (run: () => void) => {
       running = true
       try {
         run()
@@ -81,7 +83,10 @@ function createWikilinkOpener(controller: TriggerMenuController) {
       }
       const view = queued
       queued = null
-      if (view) queueMicrotask(() => open(view))
+      if (view)
+        queueMicrotask(() => {
+          open(view)
+        })
     },
   }
 }

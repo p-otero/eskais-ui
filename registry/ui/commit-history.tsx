@@ -242,7 +242,7 @@ function CommitHistory({
         }
       : undefined,
   })
-  const state = useInstanceState<typeof handle.state>(handle.instance)
+  const state = useInstanceState(handle)
   const activeIndex =
     model && state.focusedBranch ? model.active.findIndex((info) => info.name === state.focusedBranch) : -1
   const trail = useCommitTrail(graph, state.expanded, {
@@ -374,15 +374,14 @@ function CommitHistory({
                   mode={selectable ? "single" : "none"}
                   value={selectable ? state.selected : undefined}
                   onValueChange={(next, change) => {
-                    if (typeof next === "string" || next === null)
-                      handle.api.select(next, {
-                        reason: change.reason,
-                        event: change.event,
-                      })
+                    handle.api.select(next, {
+                      reason: change.reason,
+                      event: change.event,
+                    })
                   }}
                   expandOnPress={false}
                   controller={tree}
-                  expanded={state.expanded as string[]}
+                  expanded={state.expanded}
                   onExpandedChange={(next, change) =>
                     handle.api.setExpanded(next, {
                       // Workaround: Tree also reports "find-in-page", which CommitHistoryChangeReason doesn't name; it passes through.

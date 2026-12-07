@@ -125,7 +125,9 @@ function useModelRig(
       rigs.clear()
     }
   }, [])
-  const finishSwap = () => setShown((current) => (current?.leaving ? { rig: current.rig, leaving: null } : current))
+  const finishSwap = () => {
+    setShown((current) => (current?.leaving ? { rig: current.rig, leaving: null } : current))
+  }
   return { rig: shown?.rig ?? null, leaving: shown?.leaving ?? null, finishSwap }
 }
 
@@ -176,7 +178,13 @@ function useModelFrame(options: ModelFrameOptions) {
   const invalidate = useThree((state) => state.invalidate)
   const frameloop = useThree((state) => state.frameloop)
 
-  useEffect(() => handle.subscribe(() => invalidate()), [handle, invalidate])
+  useEffect(
+    () =>
+      handle.subscribe(() => {
+        invalidate()
+      }),
+    [handle, invalidate],
+  )
   useEffect(() => {
     if (frameloop !== "never") invalidate()
   }, [frameloop, invalidate])

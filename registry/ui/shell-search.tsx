@@ -82,7 +82,9 @@ function ShellSearch({
                       key={route.id}
                       value={`${goToPrefix}${route.id}`}
                       href={route.href}
-                      onFollow={() => follow(route.id)}
+                      onFollow={() => {
+                        follow(route.id)
+                      }}
                       label={route.label}
                       keywords={[
                         ...(route.keywords ?? []),

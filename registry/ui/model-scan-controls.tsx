@@ -148,7 +148,14 @@ function WorkingBar({
         </span>
       </Progress>
       {cancel ? (
-        <Button variant="ghost" size="sm" data-model-scan-primary="" onClick={(event) => cancel(event.nativeEvent)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          data-model-scan-primary=""
+          onClick={(event) => {
+            cancel(event.nativeEvent)
+          }}
+        >
           <XIcon />
           {labels.cancel}
         </Button>
@@ -212,7 +219,9 @@ function ModelToolbar({
         <ControlTooltip label={labels.download}>
           <ToolbarButton
             aria-label={labels.download}
-            onClick={(event) => download(event.nativeEvent)}
+            onClick={(event) => {
+              download(event.nativeEvent)
+            }}
             className={buttonVariants({ size: "icon" })}
           >
             <DownloadIcon />
@@ -223,7 +232,9 @@ function ModelToolbar({
         <ControlTooltip label={labels.startOver}>
           <ToolbarButton
             aria-label={labels.startOver}
-            onClick={(event) => startOver(event.nativeEvent)}
+            onClick={(event) => {
+              startOver(event.nativeEvent)
+            }}
             className={buttonVariants({ variant: "ghost", size: "icon" })}
           >
             <RotateCcwIcon />
@@ -262,12 +273,24 @@ function ErrorCard({
       {retry || startOver || actions ? (
         <div className="flex flex-wrap justify-end gap-items">
           {startOver ? (
-            <Button variant="ghost" size="sm" onClick={(event) => startOver(event.nativeEvent)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(event) => {
+                startOver(event.nativeEvent)
+              }}
+            >
               {labels.startOver}
             </Button>
           ) : null}
           {retry ? (
-            <Button size="sm" data-model-scan-primary="" onClick={(event) => retry(event.nativeEvent)}>
+            <Button
+              size="sm"
+              data-model-scan-primary=""
+              onClick={(event) => {
+                retry(event.nativeEvent)
+              }}
+            >
               <RotateCcwIcon />
               {labels.retry}
             </Button>
@@ -307,7 +330,9 @@ function ModelScanControls(props: ModelScanControlsProps) {
             <Button
               size={overlay ? "lg" : "default"}
               data-model-scan-primary=""
-              onClick={(event) => start(event.nativeEvent)}
+              onClick={(event) => {
+                start(event.nativeEvent)
+              }}
               // oxlint-disable-next-line eskais/floating-elevation -- over the 3D stage, in its absolutely placed overlay bar
               className={overlay ? "rounded-full shadow-floating ring-2 ring-floating-border" : undefined}
             >

@@ -45,7 +45,7 @@ const notify = () => {
 
 function createLens() {
   const lens = {
-    subscribe(listener: () => void) {
+    subscribe: (listener: () => void) => {
       lenses.push(lens)
       listeners.add(listener)
       notify()

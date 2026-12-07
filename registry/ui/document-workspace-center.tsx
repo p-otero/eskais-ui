@@ -51,7 +51,9 @@ function WorkspaceHeader({
           aria-label={labels.explorerToggle}
           aria-expanded={explorer.shown}
           aria-controls={ids.explorer}
-          onClick={() => explorer.setOpen(!explorer.shown)}
+          onClick={() => {
+            explorer.setOpen(!explorer.shown)
+          }}
           className={toggleClassName}
         >
           <PanelLeftIcon className="rtl:-scale-x-100" />
@@ -66,7 +68,9 @@ function WorkspaceHeader({
       <SegmentedControl<DocumentWorkspaceMode>
         aria-label={labels.mode}
         value={context.mode}
-        onValueChange={(next) => next && context.setMode(next)}
+        onValueChange={(next) => {
+          if (next) context.setMode(next)
+        }}
         className="ms-auto shrink-0"
       >
         <SegmentedControlIndicator />
@@ -98,7 +102,9 @@ function WorkspaceHeader({
           aria-label={labels.asideToggle}
           aria-expanded={aside.shown}
           aria-controls={ids.aside}
-          onClick={() => aside.setOpen(!aside.shown)}
+          onClick={() => {
+            aside.setOpen(!aside.shown)
+          }}
           className={toggleClassName}
         >
           <PanelRightIcon className="rtl:-scale-x-100" />

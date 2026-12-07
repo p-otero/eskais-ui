@@ -39,6 +39,10 @@ const PARENT_ANSWERS_WITHIN_MS = 100
 
 const none: readonly never[] = []
 
+const preventDefault = (event: Event) => {
+  event.preventDefault()
+}
+
 const unknownSet = (action: string, ref: unknown, call: Call) =>
   unavailable(action, `has no set ${JSON.stringify(ref)}`, call)
 
@@ -108,12 +112,8 @@ const setTable = definePrimitive({
       context.store.set({ missing: { id: set.id, columns: missing.map((column) => column.id) } })
       const first = missing[0]
       if (event && first) inputOf({ id: set.id, column: first.id })?.focus()
-      announce(
-        text()?.missing(
-          nameOf(set.id),
-          missing.map((column) => column.label),
-        ) ?? "",
-      )
+      const labels = missing.map((column) => column.label)
+      announce(text()?.missing(nameOf(set.id), labels) ?? "")
     }
 
     const unreadableBut = (cell: SetTableCell) => withoutCell(context.store.get().unreadable, cell)
@@ -190,9 +190,7 @@ const setTable = definePrimitive({
         const call: Call = { event }
         const target = findSet(set)
         if (!target) return unknownSet("complete", set, call)
-        if (typeof done !== "boolean") {
-          return unavailable("complete", "takes true for done and false to undo it", call)
-        }
+        if (typeof done !== "boolean") return unavailable("complete", "takes true for done and false to undo it", call)
         if (context.store.get().draft?.id === target.id) keptUnreadable()
         const sets = drafted()
         const row = sets.find((candidate) => candidate.id === target.id) ?? target
@@ -359,7 +357,9 @@ const setTable = definePrimitive({
     }),
     offer: slot<{ value: string }>({
       props: { value: "string" },
-      bind: (el, { api, props }) => api.claimFocus("offer", props.value, el),
+      bind: (el, { api, props }) => {
+        api.claimFocus("offer", props.value, el)
+      },
     }),
     cell: slot<{ value: string; set: string; column: string }>({
       props: { value: "string", set: "string", column: "string" },
@@ -388,7 +388,7 @@ const setTable = definePrimitive({
           if (isElementOf(el, "HTMLInputElement")) api.type(props.set, props.column, el.value)
         },
         keydown: (event, { api }) => {
-          const keyboard = event as KeyboardEvent
+          const keyboard = event
           if (keyboard.isComposing) return
           if (keyboard.key === "Enter") {
             keyboard.preventDefault()
@@ -408,7 +408,7 @@ const setTable = definePrimitive({
       focus: "native",
       press: { none: "bindRepeat steps on a press, a hold and a click" },
       attrs: () => ({ type: "button" }),
-      on: { mousedown: (event) => event.preventDefault() },
+      on: { mousedown: preventDefault },
       bind: (el, { api, props }) =>
         bindRepeat(el, {
           onStep: () => api.step(props.value === "increase" ? 1 : -1),

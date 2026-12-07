@@ -66,7 +66,7 @@ const lightbox = definePrimitive({
       }),
       on: {
         keydown: (event, { api }) => {
-          const keyboard = event as KeyboardEvent
+          const keyboard = event
           if (keyboard.defaultPrevented || keyboard.altKey || keyboard.ctrlKey || keyboard.metaKey) return
           if (keyboard.key !== "ArrowLeft" && keyboard.key !== "ArrowRight") return
           const target = keyboard.currentTarget

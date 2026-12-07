@@ -12,7 +12,7 @@ import {
   type ResourceViewHandle,
   type ResourceViewRemoveHandle,
 } from "@/components/ui/resource-primitive"
-import { isStringArray } from "@/lib/narrow"
+import { isStringArray, stringOf } from "@/lib/narrow"
 
 const { Root: ViewRoot } = createParts(resourceView, { root: "span" })
 const { Root: ViewRemoveRoot } = createParts(resourceViewRemove, { root: "span" })
@@ -72,7 +72,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
         return { id: saved.id, label: saved.label }
       },
       async setDefaultView(id) {
-        await view.views.setDefault(id === undefined || id === null ? undefined : String(id), { session })
+        await view.views.setDefault(id === undefined || id === null ? undefined : stringOf(id), { session })
         return true
       },
       select(ids) {

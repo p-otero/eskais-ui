@@ -46,7 +46,7 @@ async function resolveActionTarget(raw: unknown, context: ActionTargetContext): 
     if (!resource) throw unavailableError(action.id, "it has no resource to find the row in")
     const id: unknown = resource.parseId(String(given))
     try {
-      return await client.fetchQuery<unknown>({
+      return await client.query<unknown>({
         queryKey: resourceDetailKey(resource, resource.idKey(id), sessionScope(layer.session)),
         queryFn: ({ signal }) => resource.service.get(id, { signal, session: layer.session }),
         staleTime: resource.staleTime,

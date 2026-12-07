@@ -104,7 +104,7 @@ const secretList = definePrimitive({
       const shown = context.store.get().selectedIds
       const details = { reason: call.reason ?? "imperative", event: call.event }
       const changed = change("selectedIds", next, details)
-      if (changed !== false) {
+      if (changed) {
         awaitingRender = { shown, next }
         if (context.options().selectedIds === undefined) context.store.set({ selected: namesOf(secrets(), next) })
       }

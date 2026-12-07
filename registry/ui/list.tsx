@@ -2,8 +2,8 @@
 
 import type { ChangeDetails } from "@ui-sdk/core"
 import { createListboxController, Listbox, type ListboxValueChangeReason } from "@ui-sdk/react/listbox"
-import { usePart, usePrimitive, type PartProps, type RenderProp } from "@ui-sdk/react/primitive"
-import { memo, useCallback, useMemo, useRef, useState, type FocusEvent, type ReactElement, type ReactNode } from "react"
+import { usePart, usePrimitive, type PartProps } from "@ui-sdk/react/primitive"
+import { memo, useCallback, useMemo, useRef, useState, type FocusEvent, type ReactNode, type Ref } from "react"
 
 import {
   containerClassNames,
@@ -96,7 +96,8 @@ type ItemFunctions = {
   renderItem?: (item: unknown, index: number) => ReactNode
 }
 
-type PartRenderProps = Parameters<Exclude<RenderProp, ReactElement>>[0]
+// Workaround: UI SDK types a render function's props as `Record<string, any>`; this names what it reads.
+type PartRenderProps = { ref?: Ref<HTMLDivElement> }
 
 type ListRowProps<Item> = {
   item: Item
@@ -146,7 +147,7 @@ function List<Item = unknown>({
   const selectable = value !== undefined || defaultValue !== undefined || onValueChange !== undefined
   const handles = useRef(new Map<string, ItemHandle>())
   const [registered, setRegistered] = useState<ListEntry[]>([])
-  const [listbox] = useState(() => createListboxController<string>())
+  const [listbox] = useState(() => createListboxController())
 
   const childRows = useMemo(
     () => (items === undefined && variant === "row" ? childRowsOf(children) : undefined),
@@ -212,10 +213,11 @@ function List<Item = unknown>({
       onCheckedIdsChange && checkedIds
         ? {
             has: (id: string) => checkedSet.has(id),
-            toggle: (id: string) =>
+            toggle: (id: string) => {
               onCheckedIdsChange(
                 checkedSet.has(id) ? checkedIds.filter((checkedId) => checkedId !== id) : [...checkedIds, id],
-              ),
+              )
+            },
           }
         : undefined,
     [checkedIds, checkedSet, onCheckedIdsChange],
@@ -229,7 +231,11 @@ function List<Item = unknown>({
     defaultValue,
     onValueChange,
     entries,
-    onToggle: checked ? (id) => checked.toggle(id) : undefined,
+    onToggle: checked
+      ? (id) => {
+          checked.toggle(id)
+        }
+      : undefined,
     reveal: (id) => {
       const index = indexOf.get(id)
       if (index !== undefined) virtual.scrollToIndex(index)
@@ -240,7 +246,11 @@ function List<Item = unknown>({
 
   const navigation = useRowNavigation({
     ids,
-    onToggle: checked ? (id) => checked.toggle(id) : undefined,
+    onToggle: checked
+      ? (id) => {
+          checked.toggle(id)
+        }
+      : undefined,
     reveal: (id) => {
       const index = indexOf.get(id)
       if (index !== undefined) virtual.scrollToIndex(index)
@@ -269,7 +279,7 @@ function List<Item = unknown>({
   )
 
   let rows: ReactNode = children
-  if (sorting && data && renderItem && ids) {
+  if (sorting && ids) {
     rows = (
       <ListSortableRows
         label={label}
@@ -344,7 +354,7 @@ function List<Item = unknown>({
           className: cn(rootProps.className, "outline-none"),
           children: listChildren,
           render: ({ ref, ...part }: PartRenderProps) => (
-            <Listbox<string>
+            <Listbox
               {...part}
               ref={ref}
               render={(listboxProps) => <div {...listboxProps} data-slot="list" />}
@@ -355,7 +365,9 @@ function List<Item = unknown>({
               onHighlight={(_value, details) => {
                 if (virtual.enabled && details.index >= 0) virtual.scrollToIndex(details.index)
               }}
-              onKeyDownCapture={(event) => listboxKeyDown(event, (id) => listbox.setValue(id))}
+              onKeyDownCapture={(event) => {
+                listboxKeyDown(event, (id) => listbox.setValue(id))
+              }}
             />
           ),
         }

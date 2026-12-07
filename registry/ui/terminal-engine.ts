@@ -93,11 +93,21 @@ function createTerminalEngine(
   const searchAddon = new SearchAddon()
   xterm.loadAddon(fitAddon)
   xterm.loadAddon(searchAddon)
-  xterm.loadAddon(new WebLinksAddon((event, uri) => events.onLink(uri, event)))
+  xterm.loadAddon(
+    new WebLinksAddon((event, uri) => {
+      events.onLink(uri, event)
+    }),
+  )
   const subscriptions = [
-    xterm.onData((data) => events.onData(data)),
-    xterm.onResize((size) => events.onResize({ cols: size.cols, rows: size.rows })),
-    xterm.onTitleChange((title) => events.onTitleChange(title)),
+    xterm.onData((data) => {
+      events.onData(data)
+    }),
+    xterm.onResize((size) => {
+      events.onResize({ cols: size.cols, rows: size.rows })
+    }),
+    xterm.onTitleChange((title) => {
+      events.onTitleChange(title)
+    }),
   ]
   let escaped = false
   // Spec: Tab belongs to the shell (completion), so Escape then Tab leaves the terminal, as WCAG 2.1.2 asks of a
@@ -139,12 +149,20 @@ function createTerminalEngine(
   }
 
   return {
-    write: (data) => xterm.write(data),
-    clear: () => xterm.clear(),
-    focus: () => xterm.focus(),
+    write: (data) => {
+      xterm.write(data)
+    },
+    clear: () => {
+      xterm.clear()
+    },
+    focus: () => {
+      xterm.focus()
+    },
     fit,
     size,
-    scrollToBottom: () => xterm.scrollToBottom(),
+    scrollToBottom: () => {
+      xterm.scrollToBottom()
+    },
     readScreen() {
       const buffer = xterm.buffer.active
       return bufferText(buffer, buffer.viewportY, buffer.viewportY + xterm.rows)
@@ -193,9 +211,10 @@ function createTerminalEngine(
  */
 async function openTerminalEngine(host: HTMLElement, settings: TerminalEngineSettings, events: TerminalEngineEvents) {
   const font = readTerminalFont(host)
-  await host.ownerDocument.fonts
-    ?.load(`${String(settings.fontSize ?? font.fontSize)}px ${font.fontFamily}`)
-    .catch(() => undefined)
+  const { fonts } = host.ownerDocument
+  // Workaround: jsdom has no `document.fonts`, which the DOM types always give.
+  if (typeof fonts === "object")
+    await fonts.load(`${String(settings.fontSize ?? font.fontSize)}px ${font.fontFamily}`).catch(() => undefined)
   return createTerminalEngine(host, settings, events)
 }
 

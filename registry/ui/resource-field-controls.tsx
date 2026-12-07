@@ -70,14 +70,15 @@ function useResourceFormUploads(target: unknown, reason: string) {
   const uploads = useMemo<ResourceFormUploads>(
     () => ({
       target,
-      onBusyChange: (key, busy) =>
+      onBusyChange: (key, busy) => {
         setUploading((current) => {
           if (current.has(key) === busy) return current
           const next = new Set(current)
           if (busy) next.add(key)
           else next.delete(key)
           return next
-        }),
+        })
+      },
     }),
     [target],
   )
@@ -90,7 +91,9 @@ function DateTimeControl<T>({ field, state, readOnly }: ControlProps<T>) {
   return (
     <DateTimePicker
       value={localOf(state.value)}
-      onValueChange={(next) => state.onChange(instantOf(next))}
+      onValueChange={(next) => {
+        state.onChange(instantOf(next))
+      }}
       labels={dateLabels(labels)}
       disabled={readOnly || state.disabled}
       name={field.key}
@@ -104,9 +107,9 @@ function DurationControl<T>({ field, state, readOnly }: ControlProps<T>) {
   return (
     <DurationInput
       value={secondsOf(state.value)}
-      onValueChange={(seconds) =>
+      onValueChange={(seconds) => {
         state.onChange(seconds === null ? undefined : asText ? isoDurationOf(seconds) : seconds)
-      }
+      }}
       disabled={readOnly || state.disabled}
       onBlur={state.onBlur}
       text={{ invalid: labels.invalidDuration }}
@@ -119,7 +122,9 @@ function ColorControl<T>({ state, readOnly }: ControlProps<T>) {
   return (
     <ColorPicker
       value={typeof state.value === "string" && state.value !== "" ? state.value : undefined}
-      onValueChange={(next) => state.onChange(next)}
+      onValueChange={(next) => {
+        state.onChange(next)
+      }}
       disabled={readOnly || state.disabled}
       labels={{ value: labels.controls.colorValue }}
     />
@@ -127,7 +132,7 @@ function ColorControl<T>({ state, readOnly }: ControlProps<T>) {
 }
 
 function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
-  const { labels, locale } = useDataLayer()
+  const { labels, localeCode: locale } = useDataLayer()
   const uploads = use(ResourceFormUploadsContext)
   const image = field.kind === FieldKind.image
   if (field.upload)
@@ -135,7 +140,9 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
       <ResourceUpload
         upload={field.upload}
         value={state.value}
-        onValueChange={(next) => state.onChange(next)}
+        onValueChange={(next) => {
+          state.onChange(next)
+        }}
         label={field.label}
         disabled={readOnly || state.disabled}
         multiple={field.multiple}
@@ -160,7 +167,9 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
         accept={image ? ["image/*"] : undefined}
         disabled={readOnly || state.disabled}
         value={files}
-        onValueChange={(next) => state.onChange(field.multiple ? next : (next[0] ?? undefined))}
+        onValueChange={(next) => {
+          state.onChange(field.multiple ? next : (next[0] ?? undefined))
+        }}
         locale={locale}
         labels={{
           list: labels.controls.files.list,

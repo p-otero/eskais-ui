@@ -43,8 +43,7 @@ function formatQuantity(quantity: Quantity, options: FormatQuantityOptions = {})
 
   if (!known) return { text: UNKNOWN_TEXT, srText: labels.unknown, title, quality }
 
-  const format = options.format ?? new Intl.NumberFormat(options.locale).format
-  const number = format(value)
+  const number = options.format ? options.format(value) : new Intl.NumberFormat(options.locale).format(value)
   if (quality === "estimated") return { text: `~${number}`, srText: `${number} (${labels.estimated})`, title, quality }
   return { text: number, srText: number, title, quality }
 }

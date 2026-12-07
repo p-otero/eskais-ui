@@ -89,7 +89,7 @@ const voiceInput = definePrimitive({
         const root = context.element("root")
         const focused = root?.contains(root.ownerDocument.activeElement) === true
         if (!request("cancel", "idle", reason, event)) return false
-        if (focused) root?.querySelector<HTMLElement>("[data-voice-input-toggle]")?.focus()
+        if (focused) root.querySelector<HTMLElement>("[data-voice-input-toggle]")?.focus()
         return true
       },
       /** What the Dictate toggle does: start, finish while listening, or give up waiting for the microphone. */
@@ -122,7 +122,7 @@ const voiceInput = definePrimitive({
       }),
       on: {
         keydown: (event, { api, store }) => {
-          const keyboard = event as KeyboardEvent
+          const keyboard = event
           const { state } = store.get()
           if (keyboard.key !== "Escape" || (state !== "listening" && state !== "requesting")) return
           keyboard.preventDefault()

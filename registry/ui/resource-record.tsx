@@ -49,7 +49,7 @@ function ResourceRecord<T, Id, F>({
   fields,
   className,
 }: ResourceRecordProps<T, Id, F>) {
-  const { labels, locale, session, resource } = useResourceLayer(resourceProp)
+  const { labels, localeCode: locale, session, resource } = useResourceLayer(resourceProp)
   const now = useNow()
   const link = useRelationLink()
   const canRead = useCanRead()

@@ -4176,7 +4176,7 @@ type LocalesState = {
   /** The app's languages, each worded by itself in a switcher (`Intl.DisplayNames`). */
   available: readonly Locale[]
   /** Refused with why for a language the app doesn't ship. */
-  set(code: string): Allowed
+  set: (code: string) => Allowed
 }
 
 /** The app's language and the others it ships, for a language switcher. */
@@ -4424,14 +4424,14 @@ type EditConflictState<T> = {
    * Updates the record with the version it was read at (the cached one by default). A newer version on the server is
    * held as `conflict` and resolves `undefined`; any other failure rejects.
    */
-  save(change: Partial<T>, version?: Version): Promise<T | undefined>
+  save: (change: Partial<T>, version?: Version) => Promise<T | undefined>
   /** Holds the conflict a write made elsewhere rejected with; `false` for any other error. */
-  hold(error: unknown): boolean
+  hold: (error: unknown) => boolean
   /** Drops the edit and shows the server's record in every cached copy and in `onReload`. */
-  reload(): void
+  reload: () => void
   /** Sends the edit again over the newer version. Rejects, saying why, without a conflict. */
-  saveAnyway(): Promise<T | undefined>
-  dismiss(): void
+  saveAnyway: () => Promise<T | undefined>
+  dismiss: () => void
 }
 
 /**
@@ -6842,7 +6842,7 @@ type NewRowsState = {
   /** Rows a reload found that the list holds back. */
   count: number
   /** Shows them, in the order the reload read. Selection and scroll stay. */
-  apply(): void
+  apply: () => void
 }
 
 /** The rows held back for a page query (`sourcePageKey` or `resourcePageKey`). */
@@ -9472,7 +9472,7 @@ declare function useDialogs(): Dialogs
 type DialogHost = {
   /** The dialog to draw, when this host is the one that draws (the first attached under the `DataLayer`). */
   current: DialogEntry | undefined
-  settle(id: number, answer: DialogAnswer): void
+  settle: (id: number, answer: DialogAnswer) => void
 }
 
 /** Attaches while mounted; only the first host attached under the `DataLayer` draws. */

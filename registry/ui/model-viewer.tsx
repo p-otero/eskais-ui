@@ -20,7 +20,6 @@ import {
   type ModelViewerControlsState,
   type ModelViewerHandle,
   type ModelViewerOptions,
-  type ModelViewerState,
 } from "@/components/ui/model-viewer-primitive"
 import type { ModelViewerMaterial } from "@/components/ui/model-viewer-rig"
 import { NativeSelect } from "@/components/ui/native-select"
@@ -216,7 +215,7 @@ function ModelViewer({
   })
   const handle: ModelViewerHandle = useMemo(
     () => ({
-      get: () => viewer.instance.get() as ModelViewerState,
+      get: () => viewer.instance.get(),
       subscribe: (listener) => viewer.instance.subscribe(listener),
       api: viewer.api,
     }),

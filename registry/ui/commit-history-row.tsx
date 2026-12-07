@@ -191,7 +191,9 @@ function CommitDetails({ commit, context, id }: { commit: Commit; context: Commi
           aria-label={copied ? labels.copied : labels.copyHash}
           data-agent-hidden=""
           className="size-6 text-muted-foreground [&_svg]:size-3.5"
-          onClick={(event) => context.copyHash(commit.id, event.nativeEvent)}
+          onClick={(event) => {
+            context.copyHash(commit.id, event.nativeEvent)
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") event.stopPropagation()
           }}
@@ -226,7 +228,12 @@ function useMountedWhileClosing(open: boolean) {
     setWasOpen(open)
     setClosing(!open)
   }
-  return { mounted: open || closing, done: () => setClosing(false) }
+  return {
+    mounted: open || closing,
+    done: () => {
+      setClosing(false)
+    },
+  }
 }
 
 function useJustFinished(status: Commit["status"]) {

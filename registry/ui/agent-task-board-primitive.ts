@@ -10,7 +10,7 @@ import {
 import { settled } from "@/lib/action-refusal"
 import { NO_STAGE, filterOptions, type TaskFilters } from "@/lib/agent-task-board-model"
 import type { AttemptView, TaskLink, TaskView, ThreadRef } from "@/lib/agent-task-types"
-import { isOneOf, isStringArray } from "@/lib/narrow"
+import { isOneOf, isRecord, isStringArray } from "@/lib/narrow"
 
 type BoardView = "board" | "table" | "backlog"
 type BoardMode = "snapshot" | "live"
@@ -59,9 +59,12 @@ const VIEWS: readonly BoardView[] = ["board", "table", "backlog"]
 const FILTER_KEYS = ["project", "profile", "model", "query", "stage"] as const satisfies readonly (keyof TaskFilters)[]
 const CHOICE_KEYS = { project: "projects", profile: "profiles", model: "models" } as const
 
-function reasonOf<Reason extends string>(options: unknown): { reason: Reason | "imperative"; event?: Event } {
-  if (typeof options !== "object" || options === null) return { reason: "imperative" }
-  const { reason = "imperative", event } = options as ChangeOptions<Reason>
+function reasonOf<Reason extends string>(
+  options: ChangeOptions<Reason> | undefined,
+): { reason: Reason | "imperative"; event?: Event } {
+  // Spec: an agent's options arrive unchecked.
+  if (!isRecord(options)) return { reason: "imperative" }
+  const { reason = "imperative", event } = options
   return { reason, event: event instanceof Event ? event : undefined }
 }
 
@@ -153,7 +156,7 @@ const agentTaskBoard = definePrimitive({
     controller: "value",
   },
   state: (options: AgentTaskBoardOptions) => ({
-    view: options.view ?? options.defaultView ?? ("board" as BoardView),
+    view: options.view ?? options.defaultView ?? "board",
     filters: options.filters ?? options.defaultFilters ?? {},
     selectedTaskId:
       options.selectedTaskId !== undefined ? options.selectedTaskId : (options.defaultSelectedTaskId ?? null),
@@ -170,13 +173,13 @@ const agentTaskBoard = definePrimitive({
     return {
       setView(view: unknown, options?: ChangeOptions<ViewChangeReason>) {
         if (!isOneOf(VIEWS, view)) throw new TypeError(`setView takes one of: ${VIEWS.join(", ")}.`)
-        const call = reasonOf<ViewChangeReason>(options)
+        const call = reasonOf(options)
         return settled(change("view", view, call), "setView", call)
       },
       filter(partial: unknown, options?: ChangeOptions<FiltersChangeReason>) {
         const { stageIds, noStageLabel } = context.options()
         const next = checkFilters(partial, context.store.get().filters, tasks(), stageIds, noStageLabel)
-        const call = reasonOf<FiltersChangeReason>(options)
+        const call = reasonOf(options)
         return settled(change("filters", next, call), "filter", call)
       },
       selectTask(id: unknown, options?: ChangeOptions<SelectReason>) {
@@ -184,7 +187,7 @@ const agentTaskBoard = definePrimitive({
         if (selected === undefined) {
           throw new RangeError(`No task "${String(id)}". Pass a task id from the board, or null to close it.`)
         }
-        const call = reasonOf<SelectReason>(options)
+        const call = reasonOf(options)
         return settled(change("selectedTaskId", selected, call), "selectTask", call)
       },
       openThread(attemptId: unknown, options?: ChangeOptions<OpenThreadReason>) {

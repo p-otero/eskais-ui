@@ -139,7 +139,9 @@ function useDocxPages(
     if (typeof ResizeObserver !== "function") return
     const observer = new ResizeObserver(measure)
     observer.observe(view.wrapper)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [view, scroller, scale])
   useEffect(() => {
     if (view) api.report({ pageCount: view.sections.length, sheets: [] })
@@ -172,7 +174,7 @@ function useDocxPages(
     }
   }, [scroller])
   return {
-    scrollToPage(page: number) {
+    scrollToPage: (page: number) => {
       const top = tops[page - 1]
       if (scroller && top !== undefined) scroller.scrollTo({ top: Math.max(0, top - PADDING) })
     },
@@ -229,7 +231,12 @@ function useDocxSearch(
       current ? [current] : [],
     )
   }, [owner, ranges, match])
-  useEffect(() => () => paintMatches(owner, [], []), [owner])
+  useEffect(
+    () => () => {
+      paintMatches(owner, [], [])
+    },
+    [owner],
+  )
   const show = useEffectEvent(() => {
     if (jump.to === "page") {
       scrollToPage(jump.page)

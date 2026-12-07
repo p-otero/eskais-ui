@@ -151,16 +151,22 @@ function StepFormContent({
       const valid = names.length === 0 || (await form.trigger(names))
       const problem = valid ? await step.validate?.(form.getValues()) : undefined
       forgetSecrets(context.form, context.secrets)
-      if (!valid) return context.requestFocus()
+      if (!valid) {
+        context.requestFocus()
+        return
+      }
       if (problem !== undefined && problem !== null) {
         context.applyError(problem)
-        return context.requestFocus()
+        context.requestFocus()
+        return
       }
       go(index + 1, "next")
     }
     setValidating(true)
     // Workaround: a promise's finally, not a try/finally block: React Compiler 1.0 can't compile a component with one.
-    return validate().finally(() => setValidating(false))
+    return validate().finally(() => {
+      setValidating(false)
+    })
   }
 
   useSubmitInterceptor(context.setInterceptor, {
@@ -169,8 +175,12 @@ function StepFormContent({
       await next()
       return false
     },
-    onInvalid: (errors) => go(stepOf(errorPaths(errors)), "error"),
-    onError: (error) => go(stepOf(Object.keys(toFormErrors(error)?.fieldErrors ?? {})), "error"),
+    onInvalid: (errors) => {
+      go(stepOf(errorPaths(errors)), "error")
+    },
+    onError: (error) => {
+      go(stepOf(Object.keys(toFormErrors(error)?.fieldErrors ?? {})), "error")
+    },
   })
 
   return (
@@ -208,7 +218,9 @@ function StepFormContent({
               type="button"
               variant="ghost"
               disabled={context.pending || validating}
-              onClick={() => go(index - 1, "back")}
+              onClick={() => {
+                go(index - 1, "back")
+              }}
             >
               {labels?.back ?? "Back"}
             </Button>
@@ -255,7 +267,7 @@ function StepFormFrame<Schema extends StandardSchemaV1>({
   return (
     <Form {...form} className={cn("min-w-0", className)}>
       <StepFormContent
-        steps={steps as readonly FormStep[]}
+        steps={steps}
         index={index}
         move={move}
         go={go}

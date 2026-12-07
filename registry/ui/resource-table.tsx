@@ -148,8 +148,9 @@ function ResourceTable<T, Id, F>({
   refresh,
   className,
 }: ResourceTableProps<T, Id, F>) {
-  const { labels, locale, session, router, resource, i18n } = useResourceLayer(resourceProp)
-  const { view, snapshot } = useView(resource, viewProp, pageSize === undefined ? undefined : { size: pageSize })
+  const { labels, localeCode: locale, session, router, resource, i18n } = useResourceLayer(resourceProp)
+  const { view } = useView(resource, viewProp, pageSize === undefined ? undefined : { size: pageSize })
+  const snapshot = view.getSnapshot()
   const other = resource.label(2)
   const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
   const fixed = useMemo(
@@ -185,10 +186,19 @@ function ResourceTable<T, Id, F>({
   const openRow =
     onRowOpen === false
       ? undefined
-      : (onRowOpen ?? (router ? (row: T) => router.navigate(resource.paths.record(row)) : undefined))
+      : (onRowOpen ??
+        (router
+          ? (row: T) => {
+              router.navigate(resource.paths.record(row))
+            }
+          : undefined))
   const editRow =
     onRowEdit ??
-    (router ? (row: T) => router.navigate(recordOwner(resource, row).paths.edit(resource.idOf(row))) : undefined)
+    (router
+      ? (row: T) => {
+          router.navigate(recordOwner(resource, row).paths.edit(resource.idOf(row)))
+        }
+      : undefined)
   const mode = selectionProp ?? view.selectionMode
   const removable =
     resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }) === true

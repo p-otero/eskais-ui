@@ -109,7 +109,12 @@ function ShortcutsDialog({
   const groups = groupByScope([...extra, ...(snapshot ?? [])], labels.global)
 
   return (
-    <Dialog open={open} onOpenChange={(next) => setOpen(next)}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+      }}
+    >
       {children}
       <DialogBackdrop />
       <DialogContent

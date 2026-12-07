@@ -22,6 +22,14 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string")
 }
 
+/**
+ * The text `String` writes for a value of any type, for one read from outside (an agent's argument, a cell, a caught
+ * error) whose type can't say it has its own `toString`.
+ */
+function stringOf(value: unknown): string {
+  return String(value)
+}
+
 type ElementTypes = {
   Element: Element
   HTMLElement: HTMLElement
@@ -74,5 +82,5 @@ function assumeType<T>(value: unknown): T {
   return unchecked
 }
 
-export { assumeType, isElementOf, isOneOf, isRecord, isStringArray, keysOf, recordOf }
+export { assumeType, isElementOf, isOneOf, isRecord, isStringArray, keysOf, recordOf, stringOf }
 export type { ElementTypes }

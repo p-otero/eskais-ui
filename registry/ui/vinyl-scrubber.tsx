@@ -261,7 +261,9 @@ function VinylScrubber({
     const change = details(reason, event)
     onPlayingChange?.(next, change)
     if (change.canceled) return false
-    playMedia(media?.current, next, () => setOwnPlaying(false))
+    playMedia(media?.current, next, () => {
+      setOwnPlaying(false)
+    })
     setOwnPlaying(next)
     return true
   }
@@ -305,7 +307,10 @@ function VinylScrubber({
     if (ended?.pointer !== event.pointerId) return
     scratch.current = null
     setScratching(false)
-    if (ended.resume) playMedia(media?.current, true, () => setOwnPlaying(false))
+    if (ended.resume)
+      playMedia(media?.current, true, () => {
+        setOwnPlaying(false)
+      })
   }
 
   const state = { disabled, playing, time, duration }

@@ -115,9 +115,9 @@ function SheetGridView({ grid, sheets, label, labels, matches, api, state }: Gri
     return rows
   }, [matches])
   const currentMatch = matches[match]
-  useSheetReports(api, sheets, matches, scale, { count: state.jump, to: state.jumpTo, match: state.match }, (found) =>
-    scrollToCell(found.row, found.column),
-  )
+  useSheetReports(api, sheets, matches, scale, { count: state.jump, to: state.jumpTo, match: state.match }, (found) => {
+    scrollToCell(found.row, found.column)
+  })
   const rowHeaderWidth = Math.round((String(grid.rows.length).length * 8 + 24) * scale)
   const style: CSSProperties = {
     ...cssVars({

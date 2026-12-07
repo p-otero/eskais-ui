@@ -7,8 +7,12 @@ function useNetworkStatus(onChange: (online: boolean) => void) {
   const report = useEffectEvent(onChange)
 
   useEffect(() => {
-    const online = () => report(true)
-    const offline = () => report(false)
+    const online = () => {
+      report(true)
+    }
+    const offline = () => {
+      report(false)
+    }
     if (!navigator.onLine) report(false)
     window.addEventListener("online", online)
     window.addEventListener("offline", offline)

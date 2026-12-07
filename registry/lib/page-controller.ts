@@ -63,8 +63,8 @@ type PageControllerState<F> = {
 }
 
 type PageController<F> = {
-  getState(): PageControllerState<F>
-  subscribe(listener: () => void): () => void
+  getState: () => PageControllerState<F>
+  subscribe: (listener: () => void) => () => void
   readonly pageSizes: readonly number[]
   setFilter(next: F | ((previous: F) => F)): void
   setFilterValue<Key extends keyof F>(key: Key, value: F[Key] | undefined): void
@@ -82,9 +82,9 @@ type PageController<F> = {
   /** "Showing 21–40 of 312" for the live region, numbers in `locale`; `undefined` before the first result. */
   statusText(result: PageResult<unknown> | undefined, counted?: number, locale?: string): string | undefined
   /** Starts following the URL. Returns the cleanup; call it from an effect. */
-  connect(): () => void
+  connect: () => () => void
   /** Drops a pending search commit. */
-  dispose(): void
+  dispose: () => void
 }
 
 function same(a: unknown, b: unknown) {
@@ -211,13 +211,18 @@ function createPageController<T, F>(
         return next
       })
     },
-    resetFilters: () => setFilter(initialFilter),
+    resetFilters: () => {
+      setFilter(initialFilter)
+    },
     setSearch(text, { immediate = false } = {}) {
       if (searchKey === undefined) throw new TypeError("setSearch needs the `search` option.")
       clearTimeout(timer)
       set({ searchText: text }, { url: false })
       if (immediate || debounce <= 0) commitSearch(text)
-      else timer = setTimeout(() => commitSearch(text), debounce)
+      else
+        timer = setTimeout(() => {
+          commitSearch(text)
+        }, debounce)
     },
     flushSearch() {
       clearTimeout(timer)
@@ -234,7 +239,8 @@ function createPageController<T, F>(
         const sort = current
           ? state.sort.map((spec) => (spec.field === field ? { field, direction: flipped } : spec))
           : [...state.sort, { field, direction: direction ?? "asc" }]
-        return controller.setSort(sort)
+        controller.setSort(sort)
+        return
       }
       const only = state.sort.length === 1 && current
       controller.setSort([{ field, direction: direction ?? (only ? flipped : "asc") }])
@@ -250,15 +256,24 @@ function createPageController<T, F>(
       else if (whole === 1) set(firstPage)
     },
     next(result) {
-      if (!cursorMode) return set({ page: state.page + 1 })
+      if (!cursorMode) {
+        set({ page: state.page + 1 })
+        return
+      }
       const cursor = result?.nextCursor ?? null
       if (cursor === null) return
       set({ cursor, direction: "forward", cursorIndex: state.cursorIndex + 1 })
     },
     previous(result) {
-      if (!cursorMode) return set({ page: Math.max(1, state.page - 1) })
+      if (!cursorMode) {
+        set({ page: Math.max(1, state.page - 1) })
+        return
+      }
       const cursor = result?.prevCursor ?? null
-      if (state.cursorIndex <= 1 || cursor === null) return set(firstPage)
+      if (state.cursorIndex <= 1 || cursor === null) {
+        set(firstPage)
+        return
+      }
       set({ cursor, direction: "backward", cursorIndex: state.cursorIndex - 1 })
     },
     navigation: (result, counted) => resolveNavigation(capabilities, options.navigation, totalOf(result, counted)),

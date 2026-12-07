@@ -146,13 +146,16 @@ function createPages(file: PdfFile, initialScale: number) {
   })
   return {
     virtualizer,
-    setScale(next: number) {
+    // Workaround: UI SDK's virtualizer types its closures as methods; these pass them on as functions.
+    subscribe: (listener: () => void) => virtualizer.subscribe(listener),
+    items: () => virtualizer.items(),
+    setScale: (next: number) => {
       scale = next
       virtualizer.reset()
       virtualizer.refresh()
     },
     // Perf: pdf.js gives every page's size, so pages are placed from it and never measured in the DOM.
-    resized() {
+    resized: () => {
       virtualizer.reset()
       virtualizer.refresh()
     },
@@ -173,7 +176,7 @@ function usePdfPages(file: PdfFile, api: DocumentViewerApi, zoom: number | "fit-
   useLayoutEffect(() => {
     pages.setScale(scale)
   }, [pages, scale])
-  const items = useSyncExternalStore(virtual.subscribe, virtual.items, virtual.items)
+  const items = useSyncExternalStore(pages.subscribe, pages.items, pages.items)
   const reportPage = useEffectEvent((element: HTMLElement) => {
     const probe = element.scrollTop + element.clientHeight * 0.3
     const shown = virtual.items()
@@ -215,10 +218,20 @@ function usePdfPages(file: PdfFile, api: DocumentViewerApi, zoom: number | "fit-
     totalHeight: virtual.size(),
     totalWidth: widest * scale + PAGE_PADDING * 2,
     resized: pages.resized,
-    scrollToPage(page: number) {
+    scrollToPage: (page: number) => {
       virtual.scrollToIndex(page - 1, { align: "start" })
     },
     scroller,
+  }
+}
+
+function abortable() {
+  const controller = new AbortController()
+  return {
+    aborted: () => controller.signal.aborted,
+    abort: () => {
+      controller.abort()
+    },
   }
 }
 
@@ -238,11 +251,11 @@ function usePdfCanvas({ file, number, scale, canvas, textLayer, onSize, onText }
   const texted = useEffectEvent(onText)
   useEffect(() => {
     if (!canvas || !textLayer) return
-    let cancelled = false
+    const { aborted, abort } = abortable()
     let cancelRender: (() => void) | undefined
     let layer: TextLayer | undefined
     void pageOf(file, number).then(async (page) => {
-      if (cancelled) return
+      if (aborted()) return
       const natural = page.getViewport({ scale: 1 })
       const size = { width: natural.width, height: natural.height }
       const known = file.sizes.get(number)
@@ -262,21 +275,23 @@ function usePdfCanvas({ file, number, scale, canvas, textLayer, onSize, onText }
         viewport,
         transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
       })
-      cancelRender = () => task.cancel()
+      cancelRender = () => {
+        task.cancel()
+      }
       const content = await page.getTextContent()
-      if (cancelled) return
+      if (aborted()) return
       // Perf: pdf.js measures every text run on a canvas in the document; laid out in the page, each measure would
       // first restyle the page for the run before it. Laid out apart, the runs join the page in one append.
       const detached = textLayer.ownerDocument.createElement("div")
       layer = new TextLayer({ textContentSource: content, container: detached, viewport })
       await layer.render()
-      if (cancelled) return
+      if (aborted()) return
       textLayer.replaceChildren(...detached.childNodes)
       texted(layer)
       await task.promise.catch(() => {})
     })
     return () => {
-      cancelled = true
+      abort()
       cancelRender?.()
       layer?.cancel()
       texted(undefined)
@@ -287,17 +302,19 @@ function usePdfCanvas({ file, number, scale, canvas, textLayer, onSize, onText }
 /** Every match of `query` in the document, page by page, case-insensitively; reads each page's text once. */
 function usePdfSearch(file: PdfFile, query: string, api: DocumentViewerApi) {
   const [found, setFound] = useState<{ query: string; matches: PdfMatch[] }>({ query: "", matches: [] })
-  const report = useEffectEvent((count: number) => api.reportMatches(count))
+  const report = useEffectEvent((count: number) => {
+    api.reportMatches(count)
+  })
   const needle = query.trim().toLocaleLowerCase()
   useEffect(() => {
     if (needle === "") {
       report(0)
       return
     }
-    let cancelled = false
+    const { aborted, abort } = abortable()
     const numbers = Array.from({ length: file.document.numPages }, (_, index) => index + 1)
     void Promise.all(numbers.map((number) => textOf(file, number))).then((texts) => {
-      if (cancelled) return
+      if (aborted()) return
       const matches: PdfMatch[] = []
       texts.forEach((page, index) => {
         const haystack = page.text.toLocaleLowerCase()
@@ -308,9 +325,7 @@ function usePdfSearch(file: PdfFile, query: string, api: DocumentViewerApi) {
       setFound({ query, matches })
       report(matches.length)
     })
-    return () => {
-      cancelled = true
-    }
+    return abort
   }, [file, query, needle])
   return needle !== "" && found.query === query ? found.matches : []
 }

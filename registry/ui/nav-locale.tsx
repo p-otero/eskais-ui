@@ -65,7 +65,7 @@ function NavLocale({ label, size = "sm", className }: NavLocaleProps) {
 
   return (
     <LocaleRoot handle={handle} aria-label={name} data-slot="nav-locale" className={cn("flex", className)}>
-      <Select<string>
+      <Select
         items={languages}
         value={current.code}
         onValueChange={(value, details) => {
@@ -77,12 +77,7 @@ function NavLocale({ label, size = "sm", className }: NavLocaleProps) {
         </SelectTrigger>
         <SelectContent>
           {languages.map((language) => (
-            <SelectItem<string>
-              key={language.value}
-              value={language.value}
-              label={language.label}
-              lang={language.value}
-            >
+            <SelectItem key={language.value} value={language.value} label={language.label} lang={language.value}>
               {language.label}
               <SelectItemIndicator />
             </SelectItem>

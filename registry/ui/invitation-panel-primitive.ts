@@ -187,7 +187,9 @@ const invitationPanel = definePrimitive({
           () => {
             clearTimeout(copiedTimer)
             context.store.set({ copied: true })
-            copiedTimer = setTimeout(() => context.store.set({ copied: false }), COPIED_FOR)
+            copiedTimer = setTimeout(() => {
+              context.store.set({ copied: false })
+            }, COPIED_FOR)
             const { copiedAnnouncement } = context.options()
             if (copiedAnnouncement) announce(copiedAnnouncement)
             return "copied" as const

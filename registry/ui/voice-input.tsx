@@ -135,7 +135,9 @@ function VoiceToggle({
       aria-label={labels.toggle}
       tooltip={toggleDescription(state, labels)}
       pressed={state === "requesting" || state === "listening"}
-      onPressedChange={(_pressed, details) => onToggle(details.event, details.source)}
+      onPressedChange={(_pressed, details) => {
+        onToggle(details.event, details.source)
+      }}
       disabled={disabled || state === "processing"}
       focusableWhenDisabled
       aria-busy={state === "processing" || undefined}

@@ -26,7 +26,7 @@ type SubmitInterceptor = {
 }
 
 type FormContextValue = {
-  form: UseFormReturn<FieldValues>
+  form: UseFormReturn
   messages?: FormMessages
   labelPlacement?: FieldLabelPlacement
   pending: boolean
@@ -55,12 +55,12 @@ const FormContext = createContext<FormContextValue | null>(null)
 const quietly = { shouldDirty: false, shouldValidate: false, shouldTouch: false }
 
 /** Copies each sensitive field's value into the form's values, for validation and the submit that follows. */
-function loadSecrets(form: UseFormReturn<FieldValues>, secrets: Map<string, PasswordInputController>) {
+function loadSecrets(form: UseFormReturn, secrets: Map<string, PasswordInputController>) {
   for (const [name, controller] of secrets) form.setValue(name, controller.getValue(), quietly)
 }
 
 /** Empties the sensitive fields in the form's values; their controls keep what's typed. */
-function forgetSecrets(form: UseFormReturn<FieldValues>, secrets: Map<string, PasswordInputController>) {
+function forgetSecrets(form: UseFormReturn, secrets: Map<string, PasswordInputController>) {
   for (const name of secrets.keys()) form.setValue(name, "", quietly)
 }
 
@@ -133,7 +133,7 @@ function errorAt(errors: Record<string, unknown>, path: string) {
 }
 
 /** `standardSchemaResolver`, plus each issue's code and params on its error, so messages translate from codes. */
-function issueResolver(schema: StandardSchemaV1): Resolver<FieldValues> {
+function issueResolver(schema: StandardSchemaV1): Resolver<FieldValues, unknown> {
   let issues: readonly StandardSchemaV1.Issue[] = []
   const capture = (result: StandardSchemaV1.Result<unknown>) => {
     issues = result.issues ?? []

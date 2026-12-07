@@ -34,7 +34,7 @@ function useJobLabels(jobs: readonly AnyJob[]) {
 }
 
 function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob | undefined }) {
-  const { labels, locale } = useDataLayer()
+  const { labels, localeCode: locale } = useDataLayer()
   const errorText = useErrorText()
   const { work } = labels
   const total = run.progress?.total

@@ -47,7 +47,12 @@ function ListSortableRows({
       value={ids}
       onValueChange={(next, details) => onReorder?.(next, details)}
       selected={checkedIds}
-      onSelectedChange={onCheckedIdsChange && ((next) => onCheckedIdsChange(next))}
+      onSelectedChange={
+        onCheckedIdsChange &&
+        ((next) => {
+          onCheckedIdsChange(next)
+        })
+      }
       itemLabel={(id) => {
         const index = indexOf.get(id)
         return index === undefined ? undefined : textAt(index)

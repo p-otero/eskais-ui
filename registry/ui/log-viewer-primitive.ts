@@ -1,5 +1,6 @@
 import { createChange, definePrimitive, dispatch, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
+import { stringOf } from "@/lib/narrow"
 import { settled, unavailable } from "@/lib/action-refusal"
 import { createLogIndex, type LogIndexChange } from "@/components/ui/log-viewer-index"
 import { createLogScroller } from "@/components/ui/log-viewer-scroller"
@@ -69,7 +70,7 @@ function reasonOf(options: unknown): { reason: LogViewerChangeReason; event?: Ev
 function sourceList(sources: unknown): string[] | undefined {
   if (sources === undefined || sources === null || sources === "") return undefined
   if (typeof sources === "string") return [sources]
-  if (Array.isArray(sources) && sources.every((source) => typeof source === "string")) return sources as string[]
+  if (Array.isArray(sources) && sources.every((source) => typeof source === "string")) return sources
   throw new TypeError(`filter takes a source or a list of sources, not ${JSON.stringify(sources)}.`)
 }
 
@@ -315,6 +316,10 @@ const logViewer = definePrimitive({
 
     return {
       virtual,
+      /** Calls `listener` when the rows in view change. */
+      subscribeRows: (listener: () => void) => virtual.subscribe(listener),
+      /** The rows in view. */
+      rows: () => virtual.items(),
       /** Every source the filter offers, as one array that changes only when a source joins. */
       sources: () => state.get().sources,
       /** Calls `listener` on every state change; read `sources()` to see whether they changed. */
@@ -352,7 +357,7 @@ const logViewer = definePrimitive({
       /** Shows only the lines that contain this text, in any case; an empty one shows every line. */
       search(needle?: unknown, options?: ChangeOptions<LogViewerChangeReason>) {
         const call = reasonOf(options)
-        const next = needle === undefined || needle === null ? "" : String(needle)
+        const next = needle === undefined || needle === null ? "" : stringOf(needle)
         if (next === state.get().query) return true
         return settled(change("query", next, call), "search", call)
       },
@@ -376,7 +381,9 @@ const logViewer = definePrimitive({
           () => {
             clearTimeout(copiedTimer)
             state.set({ copied: true })
-            copiedTimer = setTimeout(() => state.set({ copied: false }), COPIED_FOR)
+            copiedTimer = setTimeout(() => {
+              state.set({ copied: false })
+            }, COPIED_FOR)
             dispatch(context, "onCopy", copied, { reason: "copy", event })
             return true
           },

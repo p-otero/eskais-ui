@@ -108,8 +108,12 @@ function webSocketTransport(
   }
 
   return {
-    send: (data) => post({ type: terminalMessageTypes.input, data }),
-    resize: (size) => post({ type: terminalMessageTypes.resize, cols: size.cols, rows: size.rows }),
+    send: (data) => {
+      post({ type: terminalMessageTypes.input, data })
+    },
+    resize: (size) => {
+      post({ type: terminalMessageTypes.resize, cols: size.cols, rows: size.rows })
+    },
     subscribe(write) {
       writers.add(write)
       if (writers.size === 1) {

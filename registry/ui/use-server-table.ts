@@ -10,8 +10,12 @@ function useDelayedFlag(active: boolean, episode: string, delay = 400) {
   const [ready, setReady] = useState<string | null>(null)
   useEffect(() => {
     if (!active) return undefined
-    const timer = setTimeout(() => setReady(episode), delay)
-    return () => clearTimeout(timer)
+    const timer = setTimeout(() => {
+      setReady(episode)
+    }, delay)
+    return () => {
+      clearTimeout(timer)
+    }
   }, [active, episode, delay])
   return active && ready === episode
 }
@@ -31,7 +35,9 @@ function useReachEnd(onReach: () => unknown, enabled: boolean) {
         if (entries.some((entry) => entry.isIntersecting)) void onReach()
       }, reach)
       observer.observe(node)
-      return () => observer.disconnect()
+      return () => {
+        observer.disconnect()
+      }
     },
     [onReach, enabled],
   )

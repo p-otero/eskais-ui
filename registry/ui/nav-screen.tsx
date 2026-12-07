@@ -2,7 +2,7 @@
 
 import { ResourceFormMode, ResourceScreen, isRefusal, type Nav } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
-import { Fragment, useSyncExternalStore, type ReactNode } from "react"
+import { Fragment, useCallback, useSyncExternalStore, type ReactNode } from "react"
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { isScreen } from "@/components/ui/resource-kit"
@@ -76,8 +76,9 @@ function NavNotFound({ headingLevel = 1, className }: NavNotFoundProps) {
 
 function useRouterPath<Route>(nav: Nav<Route>) {
   const router = useDataLayer().router ?? nav.router
+  const subscribe = useCallback((listener: () => void) => router.subscribe(listener), [router])
   return useSyncExternalStore(
-    router.subscribe,
+    subscribe,
     () => router.location().pathname,
     () => router.location().pathname,
   )

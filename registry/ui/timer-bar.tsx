@@ -91,7 +91,9 @@ function TimerBar({
   const seconds = paused ? Math.ceil(timer.remainingMs / 1000) : secondsLeft
   const known = hydrated || paused
 
-  useTimerFinish(endsAt, hydrated && endsAt !== undefined && secondsLeft === 0, id, (late) => api.finish(late))
+  useTimerFinish(endsAt, hydrated && endsAt !== undefined && secondsLeft === 0, id, (late) => {
+    api.finish(late)
+  })
   useTimerAnnouncements(hydrated ? endsAt : undefined, seconds, text)
 
   const fraction = known && durationMs > 0 ? Math.min(1, (seconds * 1000) / durationMs) : 1

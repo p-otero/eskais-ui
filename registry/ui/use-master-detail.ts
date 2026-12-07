@@ -52,7 +52,9 @@ function useNarrowerThan(element: HTMLElement | null, rem: number) {
     if (typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(measure)
     observer.observe(element)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [element, rem])
   return narrow
 }
@@ -130,7 +132,9 @@ function useDetailFocus({ selectedId, stacked, list, detail, getRowElement }: De
       request: (target) => {
         pending.current = target
       },
-      heading: () => focusHeading(panes.current.detail),
+      heading: () => {
+        focusHeading(panes.current.detail)
+      },
     }),
     [],
   )
@@ -182,7 +186,10 @@ function useStoredFlag(key: string | undefined, initial: boolean) {
     () => undefined,
   )
   const value = key === undefined ? own : (stored ?? initial)
-  const set = (next: boolean) => (key === undefined ? setOwn(next) : writeFlag(key, next))
+  const set = (next: boolean) => {
+    if (key === undefined) setOwn(next)
+    else writeFlag(key, next)
+  }
   return [value, set] as const
 }
 

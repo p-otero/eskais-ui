@@ -54,7 +54,7 @@ function DrawerBody({ className, ...props }: ComponentProps<"div">) {
   return (
     <ScrollArea className="flex min-h-0 flex-1 flex-col">
       <ScrollAreaViewport
-        render={(viewport) => (
+        render={(viewport: { className?: string }) => (
           <div
             {...mergeProps(viewport, props)}
             className={cn(viewport.className, "flex h-auto min-h-0 flex-1 flex-col overscroll-contain", className)}

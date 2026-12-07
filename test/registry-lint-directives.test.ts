@@ -98,3 +98,13 @@ test("every rule a shipped file suppresses comes from a plugin the consumer pres
   })
   expect(missing).toEqual([])
 })
+
+test("the shipped strict preset runs the type-aware rules registry code passes, with the same exceptions", () => {
+  const repo = readConfig("tooling/oxlint-type-aware.json")
+  const shipped = readConfig("registry/rules/eskais-ui-strict.oxlintrc.json")
+  expect(shipped.rules).toEqual(repo.rules)
+  const forShippedFiles = (repo.overrides ?? []).filter((override) => !override.files[0]?.includes("registry/rules/"))
+  expect(shipped.overrides?.map((override) => override.rules)).toEqual(
+    forShippedFiles.map((override) => override.rules),
+  )
+})

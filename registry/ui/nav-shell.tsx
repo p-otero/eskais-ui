@@ -99,13 +99,13 @@ function NavShell<Route>({
   children,
   ...shell
 }: NavShellProps<Route>) {
-  const { labels: text, locale, i18n } = useDataLayer()
+  const { labels: text, localeCode: locale, i18n } = useDataLayer()
   const state = useNav(nav)
   useDocumentTitle(nav, state.location.pathname, documentTitle)
   const command = useNavCommand(nav, commands)
   const groups: ShellRouteGroup[] = []
   const routes: ShellRoute[] = []
-  const favorites = state.snapshot.favorites.flatMap((id) => {
+  const favorites = state.favorites.flatMap((id) => {
     const item = state.items.find((entry) => entry.id === id)
     return item ? [item] : []
   })
@@ -134,8 +134,10 @@ function NavShell<Route>({
       ...(group.collapsible === true
         ? {
             collapsible: true,
-            open: !state.snapshot.collapsed.includes(group.group),
-            onOpenChange: (open: boolean) => nav.setCollapsed(group.group, !open),
+            open: !state.collapsed.includes(group.group),
+            onOpenChange: (open: boolean) => {
+              nav.setCollapsed(group.group, !open)
+            },
           }
         : {}),
     })

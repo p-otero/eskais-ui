@@ -6,7 +6,7 @@ import type { MouseEvent, ReactNode } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
-import { isRecord } from "@/lib/narrow"
+import { isRecord, stringOf } from "@/lib/narrow"
 
 type RelationLink = (path: string) => { href: string; follow: () => void }
 
@@ -68,7 +68,7 @@ function RelatedName({ target }: { target: AnyResource }) {
  * A relation's cell: the related record's title, a link to its page with a preview on hover (`belongsTo`), or its
  * records' titles (`manyToMany`). Before they're read, or when the session can't read them, the ids.
  */
-function renderRelation<T>(relation: ResolvedRelation, row: T, options: RelationCellOptions): ReactNode {
+function renderRelation(relation: ResolvedRelation, row: unknown, options: RelationCellOptions): ReactNode {
   const target = relation.target()
   const shown = valueAt(row, relation.name)
   const ids = valueAt(row, relation.key)
@@ -93,7 +93,7 @@ function renderRelation<T>(relation: ResolvedRelation, row: T, options: Relation
   }
   if (ids === undefined || ids === null || ids === "")
     return <span className="text-muted-foreground">{options.labels.notSet}</span>
-  return String(ids)
+  return stringOf(ids)
 }
 
 export { renderRelation }

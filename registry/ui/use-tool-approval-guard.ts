@@ -42,7 +42,9 @@ function useToolApprovalGuard(actions: HTMLElement | null, onShift: () => void) 
       if (before && (Math.abs(before.top - box.top) > MOVED_PX || Math.abs(before.left - box.left) > MOVED_PX)) shift()
     }
 
-    const resize = new ResizeObserver(() => moved())
+    const resize = new ResizeObserver(() => {
+      moved()
+    })
     for (const element of [actions, ...ancestorsOf(actions)]) resize.observe(element)
 
     let shown = false
@@ -93,7 +95,9 @@ function useToolApprovalGuard(actions: HTMLElement | null, onShift: () => void) 
     doc.addEventListener("close", onClose, true)
     doc.addEventListener("focusin", onFocusIn)
     doc.addEventListener("visibilitychange", onVisible)
-    const onFront = () => shift()
+    const onFront = () => {
+      shift()
+    }
     view.addEventListener("focus", onFront)
     view.addEventListener("pageshow", onFront)
     return () => {

@@ -32,10 +32,18 @@ function useTerminalEngine({ controller, settings, events, onStatus }: UseTermin
   const [engine, setEngine] = useState<Awaited<ReturnType<TerminalModule["openTerminalEngine"]>>>()
   const status = useEffectEvent(onStatus)
   const initial = useEffectEvent(() => settings)
-  const onData = useEffectEvent((data: string) => events.onData(data))
-  const onResize = useEffectEvent((size: TerminalSize) => events.onResize(size))
-  const onTitleChange = useEffectEvent((title: string) => events.onTitleChange(title))
-  const onLink = useEffectEvent((uri: string, event: MouseEvent) => events.onLink(uri, event))
+  const onData = useEffectEvent((data: string) => {
+    events.onData(data)
+  })
+  const onResize = useEffectEvent((size: TerminalSize) => {
+    events.onResize(size)
+  })
+  const onTitleChange = useEffectEvent((title: string) => {
+    events.onTitleChange(title)
+  })
+  const onLink = useEffectEvent((uri: string, event: MouseEvent) => {
+    events.onLink(uri, event)
+  })
 
   useEffect(() => {
     const host = hostRef.current
@@ -47,10 +55,18 @@ function useTerminalEngine({ controller, settings, events, onStatus }: UseTermin
     loadTerminalEngine()
       .then((module) =>
         module.openTerminalEngine(host, initial(), {
-          onData: (data) => onData(data),
-          onResize: (size) => onResize(size),
-          onTitleChange: (title) => onTitleChange(title),
-          onLink: (uri, event) => onLink(uri, event),
+          onData: (data) => {
+            onData(data)
+          },
+          onResize: (size) => {
+            onResize(size)
+          },
+          onTitleChange: (title) => {
+            onTitleChange(title)
+          },
+          onLink: (uri, event) => {
+            onLink(uri, event)
+          },
         }),
       )
       .then(
@@ -107,7 +123,9 @@ function useTerminalEngine({ controller, settings, events, onStatus }: UseTermin
 function useTerminalTransport(transport: TerminalTransport | undefined, controller: TerminalController) {
   useEffect(() => {
     if (!transport) return
-    const unsubscribe = transport.subscribe((data: TerminalOutput) => controller.write(data))
+    const unsubscribe = transport.subscribe((data: TerminalOutput) => {
+      controller.write(data)
+    })
     const size = controller.size()
     if (size) transport.resize?.(size)
     return unsubscribe

@@ -17,7 +17,9 @@ function subscribeReducedMotion(notify: () => void) {
   if (typeof matchMedia !== "function") return () => {}
   const list = matchMedia(reducedMotionQuery)
   list.addEventListener("change", notify)
-  return () => list.removeEventListener("change", notify)
+  return () => {
+    list.removeEventListener("change", notify)
+  }
 }
 
 const prefersReducedMotion = () => typeof matchMedia === "function" && matchMedia(reducedMotionQuery).matches

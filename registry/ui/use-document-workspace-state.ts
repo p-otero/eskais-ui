@@ -96,9 +96,17 @@ function useDocumentWorkspaceState(
     editorRef,
     documentRef,
     documentFocusTarget,
-    revealHeading: (index) => revealHeading(documentRef.current, index),
-    focusDocument: () => focusWhenReady(() => (mode === "edit" ? textBoxIn(documentRef.current) : documentRef.current)),
-    refocusDocument: () => watchLostFocus(documentRef.current, () => context.focusDocument()),
+    revealHeading: (index) => {
+      revealHeading(documentRef.current, index)
+    },
+    focusDocument: () => {
+      focusWhenReady(() => (mode === "edit" ? textBoxIn(documentRef.current) : documentRef.current))
+    },
+    refocusDocument: () => {
+      watchLostFocus(documentRef.current, () => {
+        context.focusDocument()
+      })
+    },
     quickOpen,
     setExplorerOpen,
     closeExplorer,

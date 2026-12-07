@@ -69,13 +69,18 @@ function softboxStudio(softboxes: readonly Softbox[]) {
   return room
 }
 
+// Perf: three's own flags, rather than `instanceof`, which types a generic class's parameters as `any`.
+const isMesh = (object: Object3D): object is Mesh => "isMesh" in object && object.isMesh === true
+const isTexture = (value: unknown): value is Texture =>
+  typeof value === "object" && value !== null && "isTexture" in value && value.isTexture === true
+
 function texturesOf(root: Object3D) {
   const textures = new Set<Texture>()
   root.traverse((object) => {
-    if (!(object instanceof Mesh)) return
-    const mesh: Mesh = object
-    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-      for (const value of Object.values(material)) if (value instanceof Texture) textures.add(value)
+    if (!isMesh(object)) return
+    for (const material of [object.material].flat()) {
+      const values: unknown[] = Object.values(material)
+      for (const value of values) if (isTexture(value)) textures.add(value)
     }
   })
   return textures
@@ -87,10 +92,9 @@ function disposeAll(root: Object3D) {
   const geometries = new Set<BufferGeometry>()
   for (const texture of texturesOf(root)) texture.dispose()
   root.traverse((object) => {
-    if (!(object instanceof Mesh)) return
-    const mesh: Mesh = object
-    geometries.add(mesh.geometry)
-    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) used.add(material)
+    if (!isMesh(object)) return
+    geometries.add(object.geometry)
+    for (const material of [object.material].flat()) used.add(material)
   })
   for (const geometry of geometries) geometry.dispose()
   for (const material of used) material.dispose()
@@ -141,7 +145,10 @@ function lightWithStudio(
 
 const nextFrame = () =>
   new Promise<void>((resolve) => {
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => resolve())
+    if (typeof requestAnimationFrame === "function")
+      requestAnimationFrame(() => {
+        resolve()
+      })
     else setTimeout(resolve, 16)
   })
 
@@ -154,7 +161,10 @@ const frameForThePage = () => (typeof document === "undefined" ? Promise.resolve
 async function prepareScene(renderer: WebGLRenderer, scene: Scene, camera: Camera) {
   await renderer.compileAsync(scene, camera)
   await [...texturesOf(scene)].reduce(
-    (uploaded, texture) => uploaded.then(frameForThePage).then(() => renderer.initTexture(texture)),
+    (uploaded, texture) =>
+      uploaded.then(frameForThePage).then(() => {
+        renderer.initTexture(texture)
+      }),
     Promise.resolve(),
   )
   await frameForThePage()

@@ -45,7 +45,11 @@ function DocumentUnsupported({
       </EmptyHeader>
       {onDownload && (
         <EmptyContent>
-          <Button onClick={(event) => onDownload(event.nativeEvent)}>
+          <Button
+            onClick={(event) => {
+              onDownload(event.nativeEvent)
+            }}
+          >
             <DownloadIcon />
             {labels.download}
           </Button>

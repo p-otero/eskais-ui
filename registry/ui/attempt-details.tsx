@@ -57,7 +57,12 @@ function AttemptThread({
       }
       aria-label={label(thread.title ?? thread.id)}
       title={thread.id}
-      onClick={onOpenThread && (() => onOpenThread(thread))}
+      onClick={
+        onOpenThread &&
+        (() => {
+          onOpenThread(thread)
+        })
+      }
       className={inline ? "h-auto max-w-full p-0 whitespace-normal" : "h-control-sm self-start"}
     >
       {inline ? (

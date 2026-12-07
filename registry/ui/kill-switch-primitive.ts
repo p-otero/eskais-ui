@@ -56,7 +56,9 @@ const killSwitch = definePrimitive({
     const send = (automatic: boolean) => {
       if (inFlight) return inFlight
       context.store.set(automatic ? { retrying: true } : { order: "sending", error: null })
-      const run = new Promise<unknown>((resolve) => resolve(context.options().onStop()))
+      const run = new Promise<unknown>((resolve) => {
+        resolve(context.options().onStop())
+      })
       inFlight = run.then(
         () => {
           inFlight = null

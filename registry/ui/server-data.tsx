@@ -88,7 +88,10 @@ function retryRule(retry: number | false | RetryRule): RetryRule {
  * Mutations never retry: a write that failed may still have reached the server.
  * Pass it to your own `QueryClientProvider`, or let `DataProvider` make one.
  */
-function createDataClient(options: DataClientOptions = {}): QueryClient {
+function createDataClient(clientOptions: DataClientOptions = {}): QueryClient {
+  // Workaround: `typescript/no-deprecated` flags reading `retries`, which is deprecated and still honoured; this
+  // type reads it without the tag.
+  const options: Omit<DataClientOptions, "retries"> & { retries?: number } = clientOptions
   const { retries = 2, staleTime = 30_000, refetchOnWindowFocus = false, retryDelay, networkMode } = options
   const { refetchOnReconnect, refetchOnMount } = options
   const mode = networkMode === undefined ? {} : { networkMode }

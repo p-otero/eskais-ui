@@ -92,7 +92,11 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
       </FormDialog>
       {saved ? (
         <>
-          <DropdownMenu onAction={(value) => select(String(value))}>
+          <DropdownMenu
+            onAction={(value) => {
+              select(value)
+            }}
+          >
             <DropdownMenuTrigger variant="ghost" size="icon" aria-label={labels.viewOptions(saved.label)}>
               <MoreHorizontalIcon />
             </DropdownMenuTrigger>

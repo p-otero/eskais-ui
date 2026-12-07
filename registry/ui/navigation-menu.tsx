@@ -113,7 +113,11 @@ function NavigationMenuLink({
 }: NavigationMenuLinkProps) {
   const ref = useFastLink<HTMLAnchorElement>({
     enabled: fast && !props.render && (onNavigate !== undefined || !props.onClick),
-    onFollow: onNavigate ? (href, { event }) => onNavigate(href, event) : undefined,
+    onFollow: onNavigate
+      ? (href, { event }) => {
+          onNavigate(href, event)
+        }
+      : undefined,
   })
   const intent = useLinkIntent(props.href, onIntent)
   const route = onNavigate && {

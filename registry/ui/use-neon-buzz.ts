@@ -19,7 +19,7 @@ function useNeonBuzz(sign: RefObject<HTMLElement | null>, active: boolean) {
     const letters = () => root.querySelectorAll<HTMLElement>('[data-letter="lit"]')
 
     const buzz = () => {
-      const lit = [...letters()].filter((letter) => letter.textContent?.trim())
+      const lit = [...letters()].filter((letter) => letter.textContent.trim())
       const letter = lit[Math.floor(Math.random() * lit.length)]
       if (letter) {
         letter.dataset.buzz = ""

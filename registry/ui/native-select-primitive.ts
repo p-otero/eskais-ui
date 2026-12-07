@@ -1,7 +1,7 @@
 import { createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
-import { isElementOf } from "@/lib/narrow"
+import { isElementOf, stringOf } from "@/lib/narrow"
 
 type NativeSelectChangeReason = "input-change" | "imperative"
 
@@ -29,7 +29,7 @@ const nativeSelect = definePrimitive({
     return {
       // Security: the agent bridge passes arguments unchecked; an unknown value is refused with the real ones by `closed`.
       setValue(value: unknown, event?: Event) {
-        const next = value === "" || value === null || value === undefined ? null : String(value)
+        const next = value === "" || value === null || value === undefined ? null : stringOf(value)
         const call = { reason: event ? "input-change" : "imperative", event } as const
         return settled(change("value", next, call), "setValue", call)
       },

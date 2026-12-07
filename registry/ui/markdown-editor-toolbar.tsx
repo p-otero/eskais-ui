@@ -87,7 +87,9 @@ function fitCount(toolbar: HTMLElement) {
   return count
 }
 
-const keepSelection = (event: { preventDefault: () => void }) => event.preventDefault()
+const keepSelection = (event: { preventDefault: () => void }) => {
+  event.preventDefault()
+}
 
 type MarkdownEditorToolbarProps = {
   labels: MarkdownEditorLabels
@@ -108,7 +110,9 @@ function MarkdownEditorToolbar({
   const [visible, setVisible] = useState(ITEMS.length)
   const [level, setLevel] = useState(0)
 
-  useResizeObserver(ref, (toolbar) => setVisible(fitCount(toolbar)))
+  useResizeObserver(ref, (toolbar) => {
+    setVisible(fitCount(toolbar))
+  })
 
   const shown = ITEMS.slice(0, visible)
   const overflow = ITEMS.slice(visible)
@@ -120,8 +124,12 @@ function MarkdownEditorToolbar({
       className="flex min-w-0 flex-nowrap items-center gap-inline overflow-hidden border-b px-inset-item py-inline"
     >
       <DropdownMenu
-        onOpenChange={(open) => open && setLevel(headingLevel())}
-        onValueChange={(value) => onHeading(Number(value))}
+        onOpenChange={(open) => {
+          if (open) setLevel(headingLevel())
+        }}
+        onValueChange={(value) => {
+          onHeading(Number(value))
+        }}
       >
         <ControlTooltip label={labels.blockType}>
           <ToolbarButton
@@ -154,7 +162,9 @@ function MarkdownEditorToolbar({
           <ToolbarButton
             aria-label={labels[format]}
             onMouseDown={keepSelection}
-            onClick={() => onFormat(format)}
+            onClick={() => {
+              onFormat(format)
+            }}
             className={buttonClassName}
           >
             {glyph}

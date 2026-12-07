@@ -46,7 +46,9 @@ function download(name: string, content: Blob) {
   link.href = url
   link.download = name
   link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
+  setTimeout(() => {
+    URL.revokeObjectURL(url)
+  }, 0)
 }
 
 const isoDay = /^\d{4}-\d{2}-\d{2}$/u
@@ -108,7 +110,7 @@ function ResourceTableToolbar<T, Id, F>({
   visible,
   exporter,
 }: ToolbarProps<T, Id, F>) {
-  const { labels, session, locale, resource } = useResourceLayer(resourceProp)
+  const { labels, session, localeCode: locale, resource } = useResourceLayer(resourceProp)
   const client = useQueryClient()
   const [exporting, setExporting] = useState(false)
   const exportAllowed = reasonOf(
@@ -160,13 +162,13 @@ function ResourceTableToolbar<T, Id, F>({
               key={column.key}
               value={column.key}
               checked={visible.includes(column.key)}
-              onCheckedChange={(checked) =>
+              onCheckedChange={(checked) => {
                 view.setColumns(
                   columns
                     .map((entry) => entry.key)
-                    .filter((key) => (key === column.key ? checked === true : visible.includes(key))),
+                    .filter((key) => (key === column.key ? checked : visible.includes(key))),
                 )
-              }
+              }}
             >
               <DropdownMenuItemIndicator />
               {column.label}
@@ -231,7 +233,7 @@ function ResourceSelectionBar<T, Id, F>({
   total,
   actions,
 }: SelectionBarProps<T, Id, F>) {
-  const { labels, session, locale, resource } = useResourceLayer(resourceProp)
+  const { labels, session, localeCode: locale, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
   const count = view.selection.count(total)
   if (count === 0) return null
@@ -255,11 +257,23 @@ function ResourceSelectionBar<T, Id, F>({
           : labels.selected(shown, locale)}
       </span>
       {!byQuery && allOnPage && total !== undefined && total > rows.length ? (
-        <Button variant="link" size="sm" onClick={() => view.selection.selectAllMatching()}>
+        <Button
+          variant="link"
+          size="sm"
+          onClick={() => {
+            view.selection.selectAllMatching()
+          }}
+        >
           {labels.selectAllMatching(total, other, locale)}
         </Button>
       ) : null}
-      <Button variant="ghost" size="sm" onClick={() => view.selection.clear()}>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          view.selection.clear()
+        }}
+      >
         {labels.clearSelection}
       </Button>
       {bulk.map((item) => (

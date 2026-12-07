@@ -53,7 +53,9 @@ const deviceCodePrompt = definePrimitive({
   sync: (options) => ({ verificationUri: visibleUri(options) }),
   api: (context) => {
     let copiedTimer: ReturnType<typeof setTimeout> | undefined
-    context.onDestroy(() => clearTimeout(copiedTimer))
+    context.onDestroy(() => {
+      clearTimeout(copiedTimer)
+    })
     const hiddenFromThisCall = (event: Event | undefined) => context.options().agentHidden === true && !event
 
     const refusal = (action: string, event: Event | undefined) => {
@@ -88,7 +90,9 @@ const deviceCodePrompt = definePrimitive({
           () => {
             clearTimeout(copiedTimer)
             context.store.set({ linkCopied: true })
-            copiedTimer = setTimeout(() => context.store.set({ linkCopied: false }), COPIED_FOR_MS)
+            copiedTimer = setTimeout(() => {
+              context.store.set({ linkCopied: false })
+            }, COPIED_FOR_MS)
             const { linkCopiedAnnouncement, onCopyLink } = context.options()
             if (linkCopiedAnnouncement) announce(linkCopiedAnnouncement)
             onCopyLink?.(uri)

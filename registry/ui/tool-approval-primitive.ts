@@ -106,7 +106,9 @@ const toolApproval = definePrimitive({
       const target = { ...options.target }
       context.store.set({ pending: decision, error: null })
       const current = () => context.store.get().key === key
-      return new Promise<unknown>((resolve) => resolve(run(target))).then(
+      return new Promise<unknown>((resolve) => {
+        resolve(run(target))
+      }).then(
         () => {
           if (current()) context.store.set({ pending: null, sent: decision })
           return true

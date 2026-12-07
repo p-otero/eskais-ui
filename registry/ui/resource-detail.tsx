@@ -15,7 +15,7 @@ import {
   type Resource,
 } from "@eskais/app-sdk"
 import { useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import { isValidElement, useState, useSyncExternalStore, type ReactNode } from "react"
+import { isValidElement, useCallback, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -35,7 +35,7 @@ import { toast } from "@/components/ui/toast"
 import { useNow } from "@/components/ui/use-now"
 
 const noTabs: readonly never[] = []
-const noSubscribe = () => () => {}
+const noUnsubscribe = () => {}
 
 function relatedTab<T>(
   id: string,
@@ -99,7 +99,7 @@ function ResourceDetail<T, Id, F>({
   headingLevel = 1,
   className,
 }: ResourceDetailProps<T, Id, F>) {
-  const { labels, locale, session, router, i18n, resource } = useResourceLayer(resourceProp)
+  const { labels, localeCode: locale, session, router, i18n, resource } = useResourceLayer(resourceProp)
   const columns = permitted(resource.columns(), session, resource)
   const status = columns.find((column) => column.kind === ColumnKind.status)
   const groups: readonly DetailSection[] = sections ?? [
@@ -112,8 +112,9 @@ function ResourceDetail<T, Id, F>({
   const now = useNow()
   const link = useRelationLink()
   const canRead = useCanRead()
+  const subscribe = useCallback((listener: () => void) => router?.subscribe(listener) ?? noUnsubscribe, [router])
   const pathname = useSyncExternalStore(
-    router ? router.subscribe : noSubscribe,
+    subscribe,
     () => router?.location().pathname ?? "",
     () => router?.location().pathname ?? "",
   )
@@ -162,7 +163,13 @@ function ResourceDetail<T, Id, F>({
   }
   const title = resource.title(row)
   const aside = resource.detail.aside
-  const edit = onEdit ?? (router ? () => router.navigate(resource.paths.edit(id)) : undefined)
+  const edit =
+    onEdit ??
+    (router
+      ? () => {
+          router.navigate(resource.paths.edit(id))
+        }
+      : undefined)
   const canEdit = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
   const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
   const target = { kind: ActionTargetKind.row, row } as const
@@ -190,7 +197,13 @@ function ResourceDetail<T, Id, F>({
           <div className="flex flex-wrap items-center gap-items">
             {status ? cell(status) : null}
             {edit && canEdit === undefined ? (
-              <Button variant="outline" size="sm" onClick={() => edit(row)}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  edit(row)
+                }}
+              >
                 {labels.edit}
               </Button>
             ) : null}
@@ -244,7 +257,12 @@ function ResourceDetail<T, Id, F>({
         locale={locale}
       />
       {allTabs.length > 0 ? (
-        <Tabs value={currentTab} onValueChange={(tab) => chooseTab(String(tab))}>
+        <Tabs
+          value={currentTab}
+          onValueChange={(tab) => {
+            chooseTab(String(tab))
+          }}
+        >
           <TabsList>
             {allTabs.map((tab) => (
               <TabsTab key={tab.id} value={tab.id}>

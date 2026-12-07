@@ -76,7 +76,7 @@ function ResourceUpload<Ref>({
   className,
 }: ResourceUploadProps<Ref>) {
   const multiple = multipleProp ?? upload.multiple
-  const { labels, locale } = useDataLayer()
+  const { labels, localeCode: locale } = useDataLayer()
   const text = labels.upload
   const stored = storedOf<Ref>(value, multiple)
   const committed = useRef<{ from: unknown; next: Ref[] } | undefined>(undefined)

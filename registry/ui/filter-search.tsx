@@ -49,9 +49,9 @@ function FilterSearch<S extends FilterSchema>({ label, placeholder, className, .
         aria-label={name}
         placeholder={placeholder ?? searchPlaceholder}
         value={state.searchText}
-        onValueChange={(value, details) =>
+        onValueChange={(value, details) => {
           controller.setSearch(value, { immediate: (details as { source?: string } | undefined)?.source === "agent" })
-        }
+        }}
         onKeyDown={onKeyDown}
         className="[&::-webkit-search-cancel-button]:hidden"
       />

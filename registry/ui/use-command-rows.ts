@@ -54,7 +54,7 @@ function rowsOf<Item extends CommandDataItem>(items: CommandData) {
   for (const [position, entry] of items.entries()) {
     if (typeof entry === "object" && "type" in entry && entry.type === "separator") {
       rows.push({ type: "separator", key: `separator:${String(position)}` })
-    } else if (typeof entry === "object" && "type" in entry && entry.type === "group") {
+    } else if (typeof entry === "object" && "type" in entry) {
       const key = `group:${String(position)}`
       rows.push({ type: "group", key, label: entry.label, first: rows.length === 0 })
       for (const item of entry.items) add(item, key)
@@ -118,8 +118,10 @@ function useCommandRows<Item extends CommandDataItem>(
   // command that mounts in the same commit registers as a composed one, and the arrow keys never highlight it. The
   // rows mount in the next commit instead, still before paint.
   const [ready, setReady] = useState(false)
-  // oxlint-disable-next-line react/set-state-in-effect -- one render after mount, the workaround above for UI SDK 0.1.0-beta.5
-  useLayoutEffect(() => setReady(true), [])
+  useLayoutEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- one render after mount, the workaround above for UI SDK 0.1.0-beta.5
+    setReady(true)
+  }, [])
 
   return { rows, anchor, virtual, ready }
 }

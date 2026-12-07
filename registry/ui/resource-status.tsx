@@ -50,12 +50,18 @@ function StatusMenu<T>({ steps, row }: StepsProps<T>) {
   const client = useQueryClient()
   const [running, setRunning] = useState<WorkflowStep<T> | null>(null)
   const target = { kind: ActionTargetKind.row, row } as const
-  const select = (value: string) => setRunning(steps.find((entry) => entry.id === value) ?? null)
+  const select = (value: string) => {
+    setRunning(steps.find((entry) => entry.id === value) ?? null)
+  }
   const runNow = (step: WorkflowStep<T>) => () =>
     runActionNow(client, step.action, target, { labels, session, i18n, errors })
   return (
     <>
-      <DropdownMenu onAction={(value) => select(String(value))}>
+      <DropdownMenu
+        onAction={(value) => {
+          select(value)
+        }}
+      >
         <DropdownMenuTrigger size="sm" data-slot="resource-status-menu">
           {labels.workflow.change}
           <ChevronDownIcon />
@@ -82,7 +88,9 @@ function StatusMenu<T>({ steps, row }: StepsProps<T>) {
           onOpenChange={(open) => {
             if (!open) setRunning(null)
           }}
-          onDone={() => setRunning(null)}
+          onDone={() => {
+            setRunning(null)
+          }}
         />
       ) : null}
     </>

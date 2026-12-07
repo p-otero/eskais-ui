@@ -31,7 +31,7 @@ export type NewRowsState = {
   /** Rows a reload found that the list holds back. */
   count: number
   /** Shows them, in the order the reload read. Selection and scroll stay. */
-  apply(): void
+  apply: () => void
 }
 
 /** The rows held back for a page query (`sourcePageKey` or `resourcePageKey`). */

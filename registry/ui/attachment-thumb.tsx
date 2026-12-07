@@ -116,7 +116,9 @@ function AttachmentThumb({
         render={buttonWithOwnSlot}
         aria-label={openLabel(attachment.name)}
         title={attachment.name}
-        onClick={(event) => onOpen(attachment, event)}
+        onClick={(event) => {
+          onOpen(attachment, event)
+        }}
         className={cn(box, "touch-target cursor-pointer transition-colors hover:border-ring", focusRing)}
       >
         {image}
@@ -159,7 +161,12 @@ function AttachmentThumb({
         target="_blank"
         rel="noreferrer"
         title={attachment.name}
-        onClick={onOpen && ((event) => onOpen(attachment, event))}
+        onClick={
+          onOpen &&
+          ((event) => {
+            onOpen(attachment, event)
+          })
+        }
         className={pressable}
       >
         {content}
@@ -172,7 +179,9 @@ function AttachmentThumb({
         {...shared}
         render={buttonWithOwnSlot}
         title={attachment.name}
-        onClick={(event) => onOpen(attachment, event)}
+        onClick={(event) => {
+          onOpen(attachment, event)
+        }}
         className={pressable}
       >
         {content}

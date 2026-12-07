@@ -1,5 +1,6 @@
 import { definePrimitive } from "@ui-sdk/core"
 
+import { stringOf } from "@/lib/narrow"
 import type { MarkdownFormat } from "@/components/ui/markdown-editor-commands"
 
 type MarkdownEditorActions = {
@@ -29,15 +30,16 @@ const markdownEditor = definePrimitive({
   options: { editor: "value", readOnly: "boolean" },
   state: stateOf,
   sync: stateOf,
+  // Spec: an agent's arguments arrive unchecked, so the methods it calls take `unknown` and convert it.
   api: (context) => ({
     getMarkdown: () => handleOf(context.options, false).getMarkdown(),
-    insertText: (text: string) => handleOf(context.options, true).insertText(String(text)),
-    replaceSelection: (text: string) => handleOf(context.options, true).replaceSelection(String(text)),
-    insertWikilink: (slug: string, label?: string) =>
-      handleOf(context.options, true).insertWikilink(String(slug), label === undefined ? undefined : String(label)),
+    insertText: (text: unknown) => handleOf(context.options, true).insertText(String(text)),
+    replaceSelection: (text: unknown) => handleOf(context.options, true).replaceSelection(String(text)),
+    insertWikilink: (slug: unknown, label?: unknown) =>
+      handleOf(context.options, true).insertWikilink(String(slug), label === undefined ? undefined : stringOf(label)),
     toggleFormat: (format: MarkdownFormat) => handleOf(context.options, true).toggleFormat(format),
-    setHeading: (level: number) => handleOf(context.options, true).setHeading(Number(level)),
-    toggleTask: (line: number) => handleOf(context.options, true).toggleTask(Number(line)),
+    setHeading: (level: unknown) => handleOf(context.options, true).setHeading(Number(level)),
+    toggleTask: (line: unknown) => handleOf(context.options, true).toggleTask(Number(line)),
   }),
   slots: (slot) => ({
     root: slot({
@@ -71,7 +73,7 @@ const markdownDocument = definePrimitive({
   state: documentStateOf,
   sync: documentStateOf,
   api: (context) => ({
-    setMarkdown: (markdown: string) => handleOf(context.options, true).setMarkdown(String(markdown)),
+    setMarkdown: (markdown: unknown) => handleOf(context.options, true).setMarkdown(String(markdown)),
   }),
   slots: (slot) => ({
     root: slot({

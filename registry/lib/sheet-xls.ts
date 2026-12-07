@@ -324,7 +324,7 @@ function readXlsBook(bytes: Uint8Array): SheetBook {
     const list = records(stream, offset)
     if (list[0]?.type !== RecordType.bof || view.getUint16(list[0].start + 2, true) !== WORKSHEET)
       return { rows: [], columns: 0 }
-    const rows: string[][] = []
+    const rows: ((string | undefined)[] | undefined)[] = []
     let columns = 0
     let pendingString: { row: number; column: number } | undefined
     const put = (row: number, column: number, text: string) => {

@@ -86,7 +86,7 @@ const MAX_SKIPPED_FRAMES = 3
 function frames() {
   let skip = 0
   return {
-    schedule(notify: () => void) {
+    schedule: (notify: () => void) => {
       if (typeof requestAnimationFrame !== "function") {
         setTimeout(notify, 16 * (skip + 1))
         return
@@ -145,7 +145,9 @@ function createLogStore(options: LogStoreOptions = {}): LogStore {
     }
     const started = performance.now()
     for (const listener of listeners) listener()
-    const recordTimeIncludingReactRender = () => pace.took(performance.now() - started)
+    const recordTimeIncludingReactRender = () => {
+      pace.took(performance.now() - started)
+    }
     queueMicrotask(recordTimeIncludingReactRender)
   }
 

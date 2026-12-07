@@ -24,7 +24,7 @@ import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { resourceLines, type ResourceLinesHandle } from "@/components/ui/resource-lines-primitive"
 import { Select } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { isRecord } from "@/lib/narrow"
+import { isRecord, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const { Root: LinesRoot } = createParts(resourceLines, { root: "div" })
@@ -100,7 +100,7 @@ function lineSummary(columns: readonly Column[], line: unknown) {
   return columns
     .flatMap((column) => {
       const value = line[column.key]
-      return value === undefined || value === null || value === "" ? [] : [`${column.label}: ${String(value)}`]
+      return value === undefined || value === null || value === "" ? [] : [`${column.label}: ${stringOf(value)}`]
     })
     .join(", ")
 }
@@ -123,7 +123,9 @@ function LineButtons({ index, count, readOnly, text, onMove, onRemove }: LineBut
         data-move={MoveDirection.up}
         aria-label={text.moveUp(index + 1)}
         disabled={readOnly || index === 0}
-        onClick={() => onMove(index, MoveDirection.up)}
+        onClick={() => {
+          onMove(index, MoveDirection.up)
+        }}
       >
         <ArrowUpIcon />
       </Button>
@@ -133,7 +135,9 @@ function LineButtons({ index, count, readOnly, text, onMove, onRemove }: LineBut
         data-move={MoveDirection.down}
         aria-label={text.moveDown(index + 1)}
         disabled={readOnly || index === count - 1}
-        onClick={() => onMove(index, MoveDirection.down)}
+        onClick={() => {
+          onMove(index, MoveDirection.down)
+        }}
       >
         <ArrowDownIcon />
       </Button>
@@ -142,7 +146,9 @@ function LineButtons({ index, count, readOnly, text, onMove, onRemove }: LineBut
         size="icon"
         aria-label={text.remove(index + 1)}
         disabled={readOnly}
-        onClick={() => onRemove(index)}
+        onClick={() => {
+          onRemove(index)
+        }}
       >
         <Trash2Icon />
       </Button>
@@ -205,18 +211,24 @@ function ResourceLines({
 
   const move = (index: number, direction: MoveDirection, focus: boolean) => {
     const to = direction === MoveDirection.up ? index - 1 : index + 1
-    flushSync(() => lines.move(index, to))
+    flushSync(() => {
+      lines.move(index, to)
+    })
     setAnnouncement(text.moved(index + 1, to + 1))
     if (focus) focusMove(to, direction)
   }
 
   const append = (given: Line | undefined, focus: boolean) => {
-    flushSync(() => lines.append({ ...emptyLine(columns), ...newLine?.(), ...given }))
+    flushSync(() => {
+      lines.append({ ...emptyLine(columns), ...newLine?.(), ...given })
+    })
     if (focus) lineElement(count)?.querySelector<HTMLElement>(focusable)?.focus()
   }
 
   const remove = (index: number, focus: boolean) => {
-    flushSync(() => lines.remove(index))
+    flushSync(() => {
+      lines.remove(index)
+    })
     if (focus) addButton.current?.focus()
   }
 
@@ -278,8 +290,12 @@ function ResourceLines({
       count={count}
       readOnly={readOnly}
       text={text}
-      onMove={(at, direction) => move(at, direction, true)}
-      onRemove={(at) => remove(at, true)}
+      onMove={(at, direction) => {
+        move(at, direction, true)
+      }}
+      onRemove={(at) => {
+        remove(at, true)
+      }}
     />
   )
 
@@ -379,7 +395,15 @@ function ResourceLines({
         </p>
       )}
       <div>
-        <Button ref={addButton} variant="outline" size="sm" disabled={readOnly} onClick={() => append(undefined, true)}>
+        <Button
+          ref={addButton}
+          variant="outline"
+          size="sm"
+          disabled={readOnly}
+          onClick={() => {
+            append(undefined, true)
+          }}
+        >
           <PlusIcon />
           {text.add}
         </Button>

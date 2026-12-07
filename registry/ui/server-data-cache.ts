@@ -72,7 +72,7 @@ function mapItems<T>(kind: unknown, data: unknown, update: (items: T[]) => T[]):
 }
 
 function updateItems<T>(client: QueryClient, key: readonly unknown[], update: (items: T[]) => T[]) {
-  for (const [queryKey, data] of client.getQueriesData<unknown>({ queryKey: key })) {
+  for (const [queryKey, data] of client.getQueriesData({ queryKey: key })) {
     const next = mapItems(queryKey[key.length], data, update)
     if (next !== undefined) client.setQueryData(queryKey, next)
   }
@@ -158,7 +158,7 @@ function latestRead(client: QueryClient, query: Query): Promise<void> {
     const settled = (removed: boolean) => {
       if (removed) resolve()
       else if (query.state.fetchStatus !== "idle") return false
-      else if (query.state.errorUpdateCount > errors) reject(query.state.error)
+      else if (query.state.errorUpdateCount > errors && query.state.error) reject(query.state.error)
       else resolve()
       return true
     }
@@ -222,17 +222,21 @@ function pausedRead<T>(
     if (query !== undefined) pausedReads.set(query, (pausedReads.get(query) ?? 1) - 1)
     return true
   }
-  return new Promise<void>((resolve, reject) => {
+  const ended = new Promise<boolean>((resolve) => {
     const abort = () => {
-      if (stop()) reject(signal.reason)
+      if (stop()) resolve(false)
     }
     if (signal.aborted) abort()
     else signal.addEventListener("abort", abort, { once: true })
     void hold.ended.then(() => {
       signal.removeEventListener("abort", abort)
-      if (stop()) resolve()
+      if (stop()) resolve(true)
     })
-  }).then(() => pausedRead(client, context, read))
+  })
+  return ended.then((holdEnded) => {
+    if (!holdEnded) signal.throwIfAborted()
+    return pausedRead(client, context, read)
+  })
 }
 
 function keysOf(queries: Iterable<Query>): QueryKey[] {

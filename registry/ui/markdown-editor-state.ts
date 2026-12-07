@@ -85,11 +85,11 @@ const protectFrontmatter = EditorState.changeFilter.of((transaction) => {
   const end = frontmatterEnd(startState)
   if (end < 0) return true
   const guard = Math.min(end + 1, startState.doc.length)
-  let breaksFence = false
+  let atStart = 0
   transaction.changes.iterChangedRanges((from, to) => {
-    if (from === 0 && to === 0) breaksFence = true
+    if (from === 0 && to === 0) atStart += 1
   })
-  return breaksFence ? false : [0, guard]
+  return atStart > 0 ? false : [0, guard]
 })
 
 const startsWithLineBreak = (text: Text) => text.lines > 1 && text.line(1).length === 0

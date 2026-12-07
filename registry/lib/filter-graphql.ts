@@ -62,7 +62,7 @@ function hasuraLeaf(leaf: FilterLeaf, options: GraphqlWhereOptions): GraphqlWher
   const value =
     leaf.op === "in" || leaf.op === "nin"
       ? valuesOf(leaf).map((item) => scalar(leaf, item, options))
-      : scalar(leaf, leaf.value as FilterScalar, options)
+      : scalar(leaf, leaf.value, options)
   return nest(leaf.field, { [hasuraOps[leaf.op]]: value })
 }
 
@@ -71,7 +71,7 @@ function prismaLeaf(leaf: FilterLeaf, options: GraphqlWhereOptions): GraphqlWher
   const value =
     leaf.op === "in" || leaf.op === "nin"
       ? valuesOf(leaf).map((item) => scalar(leaf, item, options))
-      : scalar(leaf, leaf.value as FilterScalar, options)
+      : scalar(leaf, leaf.value, options)
   const text = leaf.op === "contains" || leaf.op === "startsWith" || leaf.op === "endsWith"
   const condition: GraphqlWhere = { [prismaOps[leaf.op]]: value }
   if (text && options.caseInsensitive !== false) condition.mode = "insensitive"

@@ -89,8 +89,11 @@ function notifyTheme() {
 function watchTheme(doc: Document) {
   const observer = new MutationObserver(notifyTheme)
   observer.observe(doc.documentElement, { attributes: true })
-  if (doc.body) observer.observe(doc.body, { attributes: true, attributeFilter: ["class", "data-theme", "style"] })
-  const scheme = doc.defaultView?.matchMedia?.("(prefers-color-scheme: dark)")
+  const body = doc.querySelector("body")
+  if (body) observer.observe(body, { attributes: true, attributeFilter: ["class", "data-theme", "style"] })
+  const view = doc.defaultView
+  const scheme =
+    view && typeof view.matchMedia === "function" ? view.matchMedia("(prefers-color-scheme: dark)") : undefined
   scheme?.addEventListener("change", notifyTheme)
   return () => {
     observer.disconnect()

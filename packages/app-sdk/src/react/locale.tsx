@@ -110,7 +110,7 @@ export type LocalesState = {
   /** The app's languages, each worded by itself in a switcher (`Intl.DisplayNames`). */
   available: readonly Locale[]
   /** Refused with why for a language the app doesn't ship. */
-  set(code: string): Allowed
+  set: (code: string) => Allowed
 }
 
 /** The app's language and the others it ships, for a language switcher. */

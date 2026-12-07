@@ -44,7 +44,13 @@ function liveRole(tone: AlertTone, live?: boolean, announce?: boolean) {
   return tone === "warning" || tone === "destructive" ? "alert" : "status"
 }
 
-function Alert({ className, tone, action, live, announce, render, children, ...props }: AlertProps) {
+// Workaround: `typescript/no-deprecated` flags reading a deprecated prop the component still honours; this type
+// reads it without the tag.
+type AlertInput = Omit<AlertProps, "announce"> & { announce?: boolean }
+
+function Alert(alertProps: AlertProps) {
+  const input: AlertInput = alertProps
+  const { className, tone, action, live, announce, render, children, ...props } = input
   const resolvedTone = tone ?? "info"
   return renderElement(
     "div",

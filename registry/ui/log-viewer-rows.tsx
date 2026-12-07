@@ -388,9 +388,14 @@ const LogRows = memo(function LogRows({
   highlight,
   currentError,
 }: LogRowsProps) {
-  const items = useSyncExternalStore(api.virtual.subscribe, api.virtual.items, () => noItems)
+  const items = useSyncExternalStore(api.subscribeRows, api.rows, () => noItems)
   const measure = wrap ? api.measure : undefined
-  const bindRows = useCallback((el: HTMLDivElement | null) => api.bindRows(el), [api])
+  const bindRows = useCallback(
+    (el: HTMLDivElement | null) => {
+      api.bindRows(el)
+    },
+    [api],
+  )
   return (
     <div ref={bindRows} data-slot="log-viewer-rows" className="relative min-w-full">
       {consecutiveRuns(items).map((run, runIndex) => (

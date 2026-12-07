@@ -70,7 +70,9 @@ function useTvPowerOff({ phosphor }: TvPowerOffOptions = {}): TvPowerOffControls
   return {
     playing,
     powerOff,
-    reset: () => setPlaying(false),
+    reset: () => {
+      setPlaying(false)
+    },
     overlay: <TvPowerOff playing={playing} phosphor={phosphor} />,
   }
 }

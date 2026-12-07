@@ -76,7 +76,9 @@ function PageField({ api, state, labels }: Pick<DocumentViewerToolbarProps, "api
         min={1}
         max={Math.max(1, state.pageCount)}
         step={1}
-        onValueChange={(value) => setDraft(value)}
+        onValueChange={(value) => {
+          setDraft(value)
+        }}
         onValueCommit={(value, details) => {
           setDraft(null)
           if (value !== null && value !== state.page) api.goToPage(value, { reason: "input", event: details.event })
@@ -219,7 +221,9 @@ function SearchControls({ api, state, labels }: Pick<DocumentViewerToolbarProps,
                 const next = event.currentTarget.value
                 setDraft(next)
                 clearTimeout(timer.current)
-                timer.current = setTimeout(() => run(next), SEARCH_DELAY_MS)
+                timer.current = setTimeout(() => {
+                  run(next)
+                }, SEARCH_DELAY_MS)
               }}
               onKeyDown={onKeyDown}
               className="[&::-webkit-search-cancel-button]:hidden"

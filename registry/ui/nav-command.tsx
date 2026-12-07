@@ -112,11 +112,11 @@ function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: Nav
   const text = useResolveText()
   const state = useNav(nav)
   const byId = new Map(state.items.map((item) => [item.id, item]))
-  const favorites = state.snapshot.favorites.flatMap((id) => {
+  const favorites = state.favorites.flatMap((id) => {
     const item = byId.get(id)
     return item ? [item] : []
   })
-  const recents = state.snapshot.recents.flatMap((id) => {
+  const recents = state.recents.flatMap((id) => {
     const item = byId.get(id)
     return item && id !== state.current?.id ? [item] : []
   })
@@ -268,7 +268,9 @@ function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = [
         onOpenChange={(open) => {
           if (!open) setPending(null)
         }}
-        onDone={() => setPending(null)}
+        onDone={() => {
+          setPending(null)
+        }}
       />
     )
   return { run, dialogs }
@@ -309,7 +311,7 @@ function NavCommand<Route>({
         <CommandDialogContent title={title ?? labels.goTo} {...frameProps({ closeButton, maximizable, dialogLabels })}>
           <Command
             onAction={(value, details) => {
-              command.run(String(value), details)
+              command.run(value, details)
               controller.close()
             }}
           >

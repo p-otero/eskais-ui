@@ -88,7 +88,7 @@ function parseFrontmatterProperties(raw: string): FrontmatterProperty[] {
     if (!line.trim() || /^\s*#/.test(line)) continue
     const item = /^\s*-\s+(.*)$/.exec(line) ?? (/^\s*-$/.test(line) ? ["", ""] : null)
     if (item && current && list) {
-      list.push(unquote(item[1] ?? ""))
+      list.push(unquote(item.at(1) ?? ""))
       continue
     }
     const entry = /^([^\s#:-][^:]*?|"[^"]*"|'[^']*'):(?:[ \t]+(.*))?$/.exec(line)

@@ -86,7 +86,9 @@ function AgentTaskBoardTable({ tasks, selectedTaskId, display }: AgentTaskBoardT
                   <Button
                     aria-label={text.sortBy(label)}
                     className={headerButtonClassName}
-                    onClick={() => column.sort && toggle(column.sort)}
+                    onClick={() => {
+                      if (column.sort) toggle(column.sort)
+                    }}
                   >
                     {label}
                     <SortIcon direction={sorted} />

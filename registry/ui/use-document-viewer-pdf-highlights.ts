@@ -77,7 +77,12 @@ function usePdfHighlights({ file, matches, match, jump, scroller, scrollToPage }
       cancelled = true
     }
   }, [file, layers, matches, current, owner, pending, scroller])
-  useEffect(() => () => paintMatches(owner, [], []), [owner])
+  useEffect(
+    () => () => {
+      paintMatches(owner, [], [])
+    },
+    [owner],
+  )
 
   const show = useEffectEvent(() => {
     if (jump.to === "page") {

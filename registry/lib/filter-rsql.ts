@@ -46,7 +46,7 @@ function leafText(leaf: FilterLeaf, options: RsqlOptions, negated: boolean): str
     if (values.length === 0) throw new FilterSerializeError(`"${leaf.op}" on "${field}" needs at least one value.`)
     return `${field}${comparison[leaf.op]}(${values.map((value) => argument(value, leaf, options)).join(",")})`
   }
-  return `${field}${comparison[leaf.op]}${argument(leaf.value as FilterScalar, leaf, options)}`
+  return `${field}${comparison[leaf.op]}${argument(leaf.value, leaf, options)}`
 }
 
 function nodeText(node: FilterNode, options: RsqlOptions): string {

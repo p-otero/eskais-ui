@@ -8,6 +8,7 @@ import {
   type RovingFocusMoveContext,
 } from "@ui-sdk/core"
 
+import { stringOf } from "@/lib/narrow"
 import { settled } from "@/lib/action-refusal"
 import { rowsPerPage } from "@/components/ui/row-navigation-primitive"
 
@@ -155,13 +156,13 @@ const listGrid = definePrimitive({
       }
       if (id !== null && (typeof id !== "string" || !entries().some((entry) => entry.value === id))) {
         throw new RangeError(
-          `No row "${String(id)}". Rows: ${entries()
+          `No row "${stringOf(id)}". Rows: ${entries()
             .map((entry) => entry.value)
             .join(", ")}.`,
         )
       }
       if (context.store.get().value === id) return true
-      return settled(change("value", id as string | null, details), "setValue", details)
+      return settled(change("value", id, details), "setValue", details)
     }
 
     return {
@@ -188,7 +189,9 @@ const listGrid = definePrimitive({
           onToggle(id, event)
         }
       },
-      focus: (id: string, col = 0) => roving.focus(cellKey(id, col)),
+      focus: (id: string, col = 0) => {
+        roving.focus(cellKey(id, col))
+      },
       items: () => entries(),
     }
   },

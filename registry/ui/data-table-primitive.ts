@@ -2,7 +2,7 @@ import { createChange, createController, definePrimitive, type ChangeDetails, ty
 
 import { settled } from "@/lib/action-refusal"
 import { toggleIds, type DataTableSort, type SortDirection } from "@/lib/data-table-model"
-import { isStringArray } from "@/lib/narrow"
+import { isRecord, isStringArray, stringOf } from "@/lib/narrow"
 
 type DataTableSortChangeReason = "item-press" | "imperative"
 type DataTableSelectionChangeReason = "press" | "select-all" | "imperative"
@@ -51,9 +51,12 @@ interface DataTableController {
   setPage: (page: number, options?: ChangeOptions<DataTablePageChangeReason>) => boolean | undefined
 }
 
-function reasonOf<Reason extends string>(options: unknown): { reason: Reason | "imperative"; event?: Event } {
-  if (typeof options !== "object" || options === null) return { reason: "imperative" }
-  const { reason = "imperative", event } = options as ChangeOptions<Reason>
+function reasonOf<Reason extends string>(
+  options: ChangeOptions<Reason> | undefined,
+): { reason: Reason | "imperative"; event?: Event } {
+  // Spec: an agent's options arrive unchecked.
+  if (!isRecord(options)) return { reason: "imperative" }
+  const { reason = "imperative", event } = options
   return { reason, event: event instanceof Event ? event : undefined }
 }
 
@@ -97,7 +100,7 @@ const dataTable = definePrimitive({
     const select = (next: string[], action: string, options?: ChangeOptions<DataTableSelectionChangeReason>) => {
       const shown = context.store.get().selection
       const changed = change("selection", next, reasonOf(options))
-      if (changed !== false) selectionAwaitingRender = { shown, next }
+      if (changed) selectionAwaitingRender = { shown, next }
       return settled(changed, action, reasonOf(options))
     }
     return {
@@ -105,7 +108,7 @@ const dataTable = definePrimitive({
         if (columnId === null) return settled(change("sort", null, reasonOf(options)), "sortBy", reasonOf(options))
         const sortable = context.options().sortableColumns ?? []
         if (typeof columnId !== "string" || !sortable.includes(columnId)) {
-          throw new RangeError(`Can't sort by "${String(columnId)}". Sortable columns: ${sortable.join(", ")}.`)
+          throw new RangeError(`Can't sort by "${stringOf(columnId)}". Sortable columns: ${sortable.join(", ")}.`)
         }
         const current = context.store.get().sort
         const next: SortDirection =

@@ -39,7 +39,13 @@ function materials() {
   const peel = repeating(canvasTexture(sized("peel"), orangePeel(7), false), 0.09)
   const peelBox = repeating(canvasTexture(sized("peel"), orangePeel(9), false), 4)
   const peelRough = repeating(
-    canvasTexture(sized("peelRoughness"), (c, s) => noise(c, s, 150, 40, false, 3), false),
+    canvasTexture(
+      sized("peelRoughness"),
+      (c, s) => {
+        noise(c, s, 150, 40, false, 3)
+      },
+      false,
+    ),
     0.07,
   )
   const knurled = repeating(canvasTexture(sized("knurl"), knurl, false), 3, 1)

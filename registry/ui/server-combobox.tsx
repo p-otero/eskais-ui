@@ -171,7 +171,9 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     status: options.status,
     disabled,
     itemToLabel: labelOf,
-    onQueryChange: (query: string) => options.setQuery(query),
+    onQueryChange: (query: string) => {
+      options.setQuery(query)
+    },
     onLoadMore: options.loadMore,
   }
 
@@ -256,7 +258,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     )
   }
   return (
-    <Combobox<string>
+    <Combobox
       {...root}
       value={props.value}
       defaultValue={props.defaultValue}

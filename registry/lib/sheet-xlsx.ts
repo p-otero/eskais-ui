@@ -78,14 +78,14 @@ function cellText(attributes: string, body: string, cells: Cells): string {
 // Perf: a sheet of 100,000 rows is one string of tens of megabytes, so rows and cells are matched in one pass each,
 // with the few attributes a cell needs read by small patterns, not parsed into objects.
 function sheetGrid(xml: string, cells: Cells): SheetGrid {
-  const rows: string[][] = []
+  const rows: (string[] | undefined)[] = []
   let columns = 0
   let next = 0
   for (const row of xml.matchAll(rowPattern)) {
     const number = rowNumber.exec(row[1] ?? "")?.[1]
     const index = number === undefined ? next : Number(number) - 1
     next = index + 1
-    const line: string[] = []
+    const line: (string | undefined)[] = []
     let column = 0
     for (const cell of (row[2] ?? "").matchAll(cellPattern)) {
       const attributes = cell[1] ?? ""

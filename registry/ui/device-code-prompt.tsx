@@ -136,7 +136,9 @@ function DeviceCodePrompt(props: DeviceCodePromptProps) {
   })
   const { api } = handle
   const expiry = expiresAt instanceof Date ? expiresAt.getTime() : expiresAt
-  useExpiry(expiry, () => api.expire())
+  useExpiry(expiry, () => {
+    api.expire()
+  })
   const hidden = agentHidden ? "" : undefined
 
   return usePart(

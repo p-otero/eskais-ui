@@ -82,7 +82,10 @@ const LABEL_TEXT = 60
 const defaultActionLabel = (action: string, memory: Memory) =>
   `${action}: ${memory.text.length > LABEL_TEXT ? `${memory.text.slice(0, LABEL_TEXT)}…` : memory.text}`
 
-const settle = (run: () => unknown) => new Promise<unknown>((resolve) => resolve(run()))
+const settle = (run: () => unknown) =>
+  new Promise<unknown>((resolve) => {
+    resolve(run())
+  })
 
 const cardAttributes = (memory: Memory): Record<`data-${string}`, string> => ({
   "data-slot": "memory-card",
@@ -111,11 +114,10 @@ function focusNextCardWhenLeaving(node: HTMLElement | null) {
     const neighbour =
       cards.slice(index + 1).find((card) => card.isConnected) ??
       cards.slice(0, index).findLast((card) => card.isConnected)
-    if (neighbour) return neighbour.focus()
-    const container = node.parentElement?.closest<HTMLElement>("ul, ol, section, [role=region], main")
-    if (!container) return undefined
-    if (!container.hasAttribute("tabindex")) container.tabIndex = -1
-    return container.focus()
+    const target = neighbour ?? node.parentElement?.closest<HTMLElement>("ul, ol, section, [role=region], main")
+    if (!target) return undefined
+    if (!neighbour && !target.hasAttribute("tabindex")) target.tabIndex = -1
+    target.focus()
   }
 }
 
@@ -239,7 +241,9 @@ function MemoryCard(props: MemoryCardProps) {
           run(
             "reject",
             () => onReject(memory.id),
-            () => announce(rejectText.rejected),
+            () => {
+              announce(rejectText.rejected)
+            },
           )
         }
       >
@@ -305,8 +309,9 @@ function MemoryCard(props: MemoryCardProps) {
         focusableWhenDisabled
         loading={busy === "pause" || busy === "resume"}
         onClick={() => {
-          if (memory.paused) return props.onResume && run("resume", () => props.onResume?.(memory.id))
-          return props.onPause && run("pause", () => props.onPause?.(memory.id))
+          const { onResume, onPause } = props
+          if (memory.paused) return onResume && run("resume", () => onResume(memory.id))
+          return onPause && run("pause", () => onPause(memory.id))
         }}
       >
         {memory.paused ? <PlayIcon /> : <PauseIcon />}

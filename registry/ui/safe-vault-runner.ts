@@ -17,7 +17,9 @@ const createSafeVaultRunner: RunnerFactory<VaultState> = (canvas, size, events) 
         prepare: scene.prepare,
         setSize: scene.setSize,
         animating: (state) => state.moving && !motionDone(state.motion, epochNow()),
-        render: (state) => scene.render(state, epochNow()),
+        render: (state) => {
+          scene.render(state, epochNow())
+        },
         dispose: scene.dispose,
       }
     },
@@ -31,6 +33,8 @@ const createSafeVaultRunner: RunnerFactory<VaultState> = (canvas, size, events) 
   )
 
 /** Serves the safe's runner to the page from its worker. */
-const serveSafeVaultRunner = () => serveStageRunner(createSafeVaultRunner)
+const serveSafeVaultRunner = () => {
+  serveStageRunner(createSafeVaultRunner)
+}
 
 export { createSafeVaultRunner, serveSafeVaultRunner }

@@ -182,8 +182,20 @@ function TabsScroll({ labels: labelOverrides, children }: TabsScrollProps) {
       className="group/tabs-scroll relative flex max-w-full min-w-0 has-data-[orientation=vertical]:contents"
     >
       {children(ref)}
-      <ScrollButton side="left" label={labels.left} onScroll={() => scroll(-1)} />
-      <ScrollButton side="right" label={labels.right} onScroll={() => scroll(1)} />
+      <ScrollButton
+        side="left"
+        label={labels.left}
+        onScroll={() => {
+          scroll(-1)
+        }}
+      />
+      <ScrollButton
+        side="right"
+        label={labels.right}
+        onScroll={() => {
+          scroll(1)
+        }}
+      />
     </div>
   )
 }

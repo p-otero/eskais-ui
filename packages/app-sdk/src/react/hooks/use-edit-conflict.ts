@@ -27,14 +27,14 @@ export type EditConflictState<T> = {
    * Updates the record with the version it was read at (the cached one by default). A newer version on the server is
    * held as `conflict` and resolves `undefined`; any other failure rejects.
    */
-  save(change: Partial<T>, version?: Version): Promise<T | undefined>
+  save: (change: Partial<T>, version?: Version) => Promise<T | undefined>
   /** Holds the conflict a write made elsewhere rejected with; `false` for any other error. */
-  hold(error: unknown): boolean
+  hold: (error: unknown) => boolean
   /** Drops the edit and shows the server's record in every cached copy and in `onReload`. */
-  reload(): void
+  reload: () => void
   /** Sends the edit again over the newer version. Rejects, saying why, without a conflict. */
-  saveAnyway(): Promise<T | undefined>
-  dismiss(): void
+  saveAnyway: () => Promise<T | undefined>
+  dismiss: () => void
 }
 
 /**

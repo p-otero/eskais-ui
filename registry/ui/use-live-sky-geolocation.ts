@@ -51,7 +51,7 @@ function createGeolocation() {
     get: () => access,
     set,
     supported,
-    subscribe(listener: () => void) {
+    subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },

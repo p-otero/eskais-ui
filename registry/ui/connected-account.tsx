@@ -209,7 +209,13 @@ function ConnectedAccount(props: ConnectedAccountProps) {
 
   const { status: liveStatus, pending } = handle.state
   const controls = useMemo<ConnectedAccountControls>(
-    () => ({ status: liveStatus, pending, cancel: (event) => settle(api.cancel(nativeEventOf(event))) }),
+    () => ({
+      status: liveStatus,
+      pending,
+      cancel: (event) => {
+        settle(api.cancel(nativeEventOf(event)))
+      },
+    }),
     [liveStatus, pending, api],
   )
 
@@ -235,7 +241,9 @@ function ConnectedAccount(props: ConnectedAccountProps) {
                 className="narrow:w-full"
                 loading={state.pending === "connect"}
                 disabled={busy}
-                onClick={(event) => settle(api.connect(event.nativeEvent))}
+                onClick={(event) => {
+                  settle(api.connect(event.nativeEvent))
+                }}
               >
                 <LinkIcon />
                 {text.connect}
@@ -258,7 +266,9 @@ function ConnectedAccount(props: ConnectedAccountProps) {
                 className="narrow:w-full"
                 loading={state.pending === "reconnect"}
                 disabled={busy}
-                onClick={(event) => settle(api.reconnect(event.nativeEvent))}
+                onClick={(event) => {
+                  settle(api.reconnect(event.nativeEvent))
+                }}
               >
                 <RefreshCwIcon />
                 {text.reconnect}
@@ -333,7 +343,9 @@ function ConnectedAccount(props: ConnectedAccountProps) {
                       className="narrow:w-full"
                       loading={state.pending === "cancel"}
                       disabled={busy}
-                      onClick={(event) => controls.cancel(event)}
+                      onClick={(event) => {
+                        controls.cancel(event)
+                      }}
                     >
                       {text.cancel}
                     </Button>

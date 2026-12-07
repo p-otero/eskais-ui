@@ -84,7 +84,9 @@ function saveFile(document: LoadedDocument) {
   link.rel = "noopener"
   link.click()
   // Workaround: Safari and Firefox read the object URL after `click()` returns, so it's revoked later.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  setTimeout(() => {
+    URL.revokeObjectURL(url)
+  }, 60_000)
 }
 
 function RendererFor({
@@ -152,7 +154,9 @@ function DocumentViewer(props: DocumentViewerProps) {
       key={sourceKey(props.source)}
       {...props}
       reloads={reloads}
-      onReload={() => setReloads((count) => count + 1)}
+      onReload={() => {
+        setReloads((count) => count + 1)
+      }}
     />
   )
 }
@@ -197,7 +201,11 @@ function DocumentViewerFrame({
     status: loaded.status,
     kind: document?.kind,
     downloadable: download,
-    save: document ? () => saveFile(document) : undefined,
+    save: document
+      ? () => {
+          saveFile(document)
+        }
+      : undefined,
     fileName: document?.name,
     page,
     defaultPage,

@@ -1,7 +1,7 @@
 "use client"
 
 import { isComposing } from "@ui-sdk/core"
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
+import { useId, useRef, useState, type SyntheticEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ArrowUpIcon, SquareIcon } from "lucide-react"
 
 import { MobileActionBar } from "@/components/ui/action-bar"
@@ -85,7 +85,10 @@ function onTouchKeyboard(view: Window) {
   return viewport.height * viewport.scale < screenHeight * TOUCH_KEYBOARD_SHARE
 }
 
-const settle = (run: () => unknown) => new Promise<unknown>((resolve) => resolve(run()))
+const settle = (run: () => unknown) =>
+  new Promise<unknown>((resolve) => {
+    resolve(run())
+  })
 
 /** Under a `Conversation`, sending jumps the log to the newest message. */
 function ConversationComposer({
@@ -159,7 +162,9 @@ function ConversationComposer({
     setStopPending(true)
     setFailure(null)
     settle(onStop).then(
-      () => setStopPending(false),
+      () => {
+        setStopPending(false)
+      },
       (error: unknown) => {
         setStopPending(false)
         setFailure({ error, action: "stop" })
@@ -167,7 +172,7 @@ function ConversationComposer({
     )
   }
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
     void send()
   }

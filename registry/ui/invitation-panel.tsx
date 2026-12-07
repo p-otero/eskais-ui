@@ -297,7 +297,9 @@ function InvitationPanel<Schema extends StandardSchemaV1>(props: InvitationPanel
                   if (state.link) api.revoke(state.link.id, event)
                 }}
                 onDismiss={() => api.dismiss()}
-                onExpire={() => api.expire()}
+                onExpire={() => {
+                  api.expire()
+                }}
                 locale={locale}
               />
             )}

@@ -151,15 +151,17 @@ function createLogScroller(options: LogScrollerOptions) {
         if (scroller === el) scroller = undefined
       }
     },
-    bindRows(el: HTMLElement | null) {
+    bindRows: (el: HTMLElement | null) => {
       rows = el ?? undefined
       written = -1
       writeSize()
     },
-    measureRow(el: HTMLElement | null) {
+    measureRow: (el: HTMLElement | null) => {
       if (!el || typeof ResizeObserver !== "function") return undefined
       const observer = new ResizeObserver(([entry]) => {
-        const height = entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height
+        // Workaround: Safari before 15.4 has no `borderBoxSize`, which the DOM types always give.
+        const sizes = entry?.borderBoxSize
+        const height = sizes?.[0]?.blockSize ?? el.getBoundingClientRect().height
         if (!height || Math.abs(height - rowHeight) < 0.01) return
         rowHeight = height
         virtual.reset()
@@ -168,7 +170,9 @@ function createLogScroller(options: LogScrollerOptions) {
         if (options.following()) toEnd()
       })
       observer.observe(el)
-      return () => observer.disconnect()
+      return () => {
+        observer.disconnect()
+      }
     },
   }
 }

@@ -69,14 +69,14 @@ function characterOf(codePoint: string) {
 /** A copy handler that puts back the characters a `VisibleText` drew as codes. */
 function copyExactText(event: ClipboardEvent<HTMLElement>) {
   const selection = event.currentTarget.ownerDocument.getSelection()
-  if (!selection || selection.rangeCount === 0 || selection.isCollapsed || !event.clipboardData) return
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return
   const range = selection.getRangeAt(0)
   const fragment = range.cloneContents()
   if (!fragment.querySelector(HIDDEN)) return
   for (const marker of fragment.querySelectorAll<HTMLElement>(HIDDEN)) {
     marker.replaceWith(characterOf(marker.dataset.codePoint ?? ""))
   }
-  event.clipboardData.setData("text/plain", fragment.textContent ?? "")
+  event.clipboardData.setData("text/plain", fragment.textContent)
   event.preventDefault()
 }
 

@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/resource-primitive"
 import { exportText } from "@/components/ui/resource-cell"
 import { reasonOf } from "@/components/ui/resource-kit"
-import { isOneOf, isRecord } from "@/lib/narrow"
+import { isOneOf, isRecord, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const { Root: AgentRoot } = createParts(resourceAgent, { root: "div" })
@@ -69,14 +69,14 @@ const signal = () => new AbortController().signal
 
 function idsOf<Id>(resource: { parseId(raw: string): Id }, args: unknown): Id[] | undefined {
   if (!isRecord(args)) return undefined
-  if (args.id !== undefined) return [resource.parseId(String(args.id))]
+  if (args.id !== undefined) return [resource.parseId(stringOf(args.id))]
   if (Array.isArray(args.ids)) return args.ids.map((id: unknown) => resource.parseId(String(id)))
   return undefined
 }
 
 async function fetchRow<T, Id, F>(resource: Resource<T, Id, F>, id: Id, context: Context): Promise<T> {
   try {
-    return await context.client.fetchQuery({
+    return await context.client.query({
       queryKey: resourceDetailKey(resource, resource.idKey(id), sessionScope(context.session)),
       queryFn: ({ signal: aborted }) => resource.service.get(id, { signal: aborted, session: context.session }),
       staleTime: resource.staleTime,
@@ -171,7 +171,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
       const related = valueAt(await fetchRow(resource, id, context), relation.key)
       const first: unknown = Array.isArray(related) ? related[0] : related
       if (first === undefined || first === null) throw unavailableError("openRelated", `the record has no ${name}`)
-      const to = target.paths.detail(target.parseId(String(first)))
+      const to = target.paths.detail(target.parseId(stringOf(first)))
       context.router.navigate(to)
       return { to }
     },
@@ -284,7 +284,7 @@ type ResourceAgentProps<T, Id, F> = {
  * person's approval (`data-agent-confirm`).
  */
 function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }: ResourceAgentProps<T, Id, F>) {
-  const { session, labels, locale, router, resource } = useResourceLayer(resourceProp)
+  const { session, labels, localeCode: locale, router, resource } = useResourceLayer(resourceProp)
   const client = useQueryClient()
   const other = resource.label(2)
   const context = useMemo<Context>(

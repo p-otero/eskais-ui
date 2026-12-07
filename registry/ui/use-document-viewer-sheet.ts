@@ -65,7 +65,12 @@ function createSheetVirtual(initial: SheetSizes) {
   return {
     rows,
     columns,
-    update(next: SheetSizes) {
+    // Workaround: UI SDK's virtualizer types its closures as methods; these pass them on as functions.
+    subscribeRows: (listener: () => void) => rows.subscribe(listener),
+    visibleRows: () => rows.items(),
+    subscribeColumns: (listener: () => void) => columns.subscribe(listener),
+    visibleColumns: () => columns.items(),
+    update: (next: SheetSizes) => {
       sizes = next
       rows.reset()
       columns.reset()
@@ -86,8 +91,8 @@ function useSheetVirtual(grid: SheetGrid, scale: number) {
   useLayoutEffect(() => {
     virtual.update({ grid, rowHeight, widths })
   }, [virtual, grid, rowHeight, widths])
-  const visibleRows = useSyncExternalStore(virtual.rows.subscribe, virtual.rows.items, virtual.rows.items)
-  const visibleColumns = useSyncExternalStore(virtual.columns.subscribe, virtual.columns.items, virtual.columns.items)
+  const visibleRows = useSyncExternalStore(virtual.subscribeRows, virtual.visibleRows, virtual.visibleRows)
+  const visibleColumns = useSyncExternalStore(virtual.subscribeColumns, virtual.visibleColumns, virtual.visibleColumns)
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
   useEffect(() => {
     if (!scroller) return
@@ -107,7 +112,7 @@ function useSheetVirtual(grid: SheetGrid, scale: number) {
     totalWidth: widths.reduce((sum, width) => sum + width, 0),
     totalHeight: grid.rows.length * rowHeight,
     connect: setScroller,
-    scrollToCell(row: number, column: number) {
+    scrollToCell: (row: number, column: number) => {
       virtual.rows.scrollToIndex(row, { align: "center" })
       virtual.columns.scrollToIndex(column, { align: "auto" })
     },

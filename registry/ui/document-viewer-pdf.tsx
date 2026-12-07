@@ -47,7 +47,9 @@ const PdfPage = memo(function PdfPage({ file, number, count, top, scale, labels,
     canvas,
     textLayer,
     onSize,
-    onText: (layer) => onText(number, layer),
+    onText: (layer) => {
+      onText(number, layer)
+    },
   })
   const size = file.sizes.get(number) ?? file.first
   return (

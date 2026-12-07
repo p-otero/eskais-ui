@@ -269,11 +269,31 @@ function ModelScan({
   const scan = usePrimitive(modelScan, {
     stage,
     progress,
-    onStart: onStart && ((_value, details) => onStart(details)),
-    onCancel: onCancel && ((_value, details) => onCancel(details)),
-    onRetry: onRetry && ((_value, details) => onRetry(details)),
-    onStartOver: onStartOver && ((_value, details) => onStartOver(details)),
-    onDownload: onDownload && ((_value, details) => onDownload(details)),
+    onStart:
+      onStart &&
+      ((_value, details) => {
+        onStart(details)
+      }),
+    onCancel:
+      onCancel &&
+      ((_value, details) => {
+        onCancel(details)
+      }),
+    onRetry:
+      onRetry &&
+      ((_value, details) => {
+        onRetry(details)
+      }),
+    onStartOver:
+      onStartOver &&
+      ((_value, details) => {
+        onStartOver(details)
+      }),
+    onDownload:
+      onDownload &&
+      ((_value, details) => {
+        onDownload(details)
+      }),
     ratio,
     introDone,
     announcements,
@@ -290,7 +310,9 @@ function ModelScan({
         width={width}
         height={height}
         draggable={false}
-        onLoad={(event) => measure(event.currentTarget)}
+        onLoad={(event) => {
+          measure(event.currentTarget)
+        }}
         className={cn(imageClassName, fit === "cover" ? "object-cover" : "object-contain")}
       />
       <div data-fit={fit} className={layerClassName}>
@@ -380,8 +402,12 @@ function ModelScan({
                 fit={fit}
                 mask={person.mask}
                 person={person.from}
-                onHandOff={() => setHandedOff(true)}
-                onDone={() => setIntroDone(true)}
+                onHandOff={() => {
+                  setHandedOff(true)
+                }}
+                onDone={() => {
+                  setIntroDone(true)
+                }}
               />
             ) : null
           }

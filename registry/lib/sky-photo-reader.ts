@@ -148,7 +148,9 @@ type FromReader =
   | { type: typeof readerAnswer.failed; message: string }
   | { type: typeof readerAnswer.unsupported }
 
-const answer = (message: FromReader, transfer: Transferable[] = []) => self.postMessage(message, { transfer })
+const answer = (message: FromReader, transfer: Transferable[] = []) => {
+  self.postMessage(message, { transfer })
+}
 
 const workerPlace: ReadPlace<OffscreenCanvas> = {
   canvas: (width, height) => {
@@ -187,8 +189,9 @@ function serveSkyPhotoReader() {
           sky,
         ])
       },
-      (error: unknown) =>
-        answer({ type: readerAnswer.failed, message: error instanceof Error ? error.message : String(error) }),
+      (error: unknown) => {
+        answer({ type: readerAnswer.failed, message: error instanceof Error ? error.message : String(error) })
+      },
     )
   })
 }

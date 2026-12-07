@@ -12,7 +12,7 @@ import {
   createDrawerController,
 } from "@ui-sdk/react/drawer"
 import { renderElement, type PartProps } from "@ui-sdk/react/primitive"
-import type { ComponentProps, Ref } from "react"
+import type { ComponentProps } from "react"
 
 import { buttonVariants, type ButtonLookProps } from "@/components/ui/button"
 import { ControlTooltip } from "@/components/ui/tooltip"
@@ -64,7 +64,7 @@ function DrawerContent({
     attach,
     finalFocus: returnFocus,
     wrap,
-  } = useFocusReturn(finalFocus, ref as Ref<HTMLElement> | undefined, {
+  } = useFocusReturn(finalFocus, ref, {
     viewportParentClassName: drawerViewportClassName,
   })
   return (

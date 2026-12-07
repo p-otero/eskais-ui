@@ -73,7 +73,13 @@ function ImageScanStatusBar({
             <ProgressTrack />
           </Progress>
           {cancel ? (
-            <Button variant="outline" size="sm" onClick={(event) => cancel(event.nativeEvent)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(event) => {
+                cancel(event.nativeEvent)
+              }}
+            >
               <XIcon />
               {labels.cancel}
             </Button>
@@ -92,7 +98,13 @@ function ImageScanStatusBar({
           <span className="min-w-0">{error ?? labels.error}</span>
         </p>
         {retry ? (
-          <Button variant="outline" size="sm" onClick={(event) => retry(event.nativeEvent)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={(event) => {
+              retry(event.nativeEvent)
+            }}
+          >
             <RotateCcwIcon />
             {labels.retry}
           </Button>
@@ -107,7 +119,12 @@ function ImageScanStatusBar({
     <div className="flex flex-wrap items-center gap-items">
       {summary ? <p className="min-w-0 flex-1 text-body-sm text-muted-foreground">{summary}</p> : null}
       {status === "uploaded" && scan ? (
-        <Button size="sm" onClick={(event) => scan(event.nativeEvent)}>
+        <Button
+          size="sm"
+          onClick={(event) => {
+            scan(event.nativeEvent)
+          }}
+        >
           <ScanSearchIcon />
           {labels.scan}
         </Button>

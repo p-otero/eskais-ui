@@ -81,7 +81,9 @@ function subscribeNarrow(notify: () => void) {
   if (typeof matchMedia !== "function") return () => {}
   const list = matchMedia(narrowQuery)
   list.addEventListener("change", notify)
-  return () => list.removeEventListener("change", notify)
+  return () => {
+    list.removeEventListener("change", notify)
+  }
 }
 
 function isNarrow() {
@@ -101,7 +103,7 @@ function ScopeTab<T, Id, F>({
   view: View<T, F, Id>
   scope: NonNullable<ViewOptions<F>["scopes"]>[number]
 }) {
-  const { locale } = useDataLayer()
+  const { localeCode: locale } = useDataLayer()
   const text = useResolveText()
   const count = useResourceCount(resource, { ...view.options.baseFilter, ...scope.filter }, {}).count
   return (
@@ -152,7 +154,8 @@ function ResourcePage<T, Id, F>({
           ...(baseFilter ? { baseFilter } : {}),
         }),
   )
-  const { view, snapshot } = useView(resource, own)
+  const { view } = useView(resource, own)
+  const snapshot = view.getSnapshot()
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false)
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<T | null>(null)
@@ -205,14 +208,22 @@ function ResourcePage<T, Id, F>({
     form === false || !canCreate ? null : pageForms || !router ? (
       <Button
         shortcut={resource.shortcuts.create}
-        onClick={() => (router ? router.navigate(resource.paths.create()) : setCreating(true))}
+        onClick={() => {
+          if (router) router.navigate(resource.paths.create())
+          else setCreating(true)
+        }}
       >
         <PlusIcon />
         {resource.createLabel ?? labels.create(resource.label(1))}
         <ShortcutOwner keys={resource.shortcuts.create} id={`${resource.key}.create`} />
       </Button>
     ) : (
-      <Button shortcut={resource.shortcuts.create} onClick={() => setCreating(true)}>
+      <Button
+        shortcut={resource.shortcuts.create}
+        onClick={() => {
+          setCreating(true)
+        }}
+      >
         <PlusIcon />
         {resource.createLabel ?? labels.create(resource.label(1))}
         <ShortcutOwner keys={resource.shortcuts.create} id={`${resource.key}.create`} />
@@ -223,7 +234,9 @@ function ResourcePage<T, Id, F>({
       ? undefined
       : pageForms
         ? (row: T) => router?.navigate(resource.paths.edit(resource.idOf(row)))
-        : (row: T) => setEditing(row)
+        : (row: T) => {
+            setEditing(row)
+          }
   const openRow = detail === false ? (editRow ?? false) : undefined
   const overlay = form === ResourceFormMode.drawer ? ResourceFormMode.drawer : ResourceFormMode.dialog
   const tabs =
@@ -276,7 +289,9 @@ function ResourcePage<T, Id, F>({
             mode={overlay}
             open={creating}
             onOpenChange={setCreating}
-            onSaved={() => setCreating(false)}
+            onSaved={() => {
+              setCreating(false)
+            }}
           />
           {editing === null ? null : (
             <ResourceForm
@@ -287,7 +302,9 @@ function ResourcePage<T, Id, F>({
               onOpenChange={(open) => {
                 if (!open) setEditing(null)
               }}
-              onSaved={() => setEditing(null)}
+              onSaved={() => {
+                setEditing(null)
+              }}
             />
           )}
         </>

@@ -162,7 +162,7 @@ function CommandList({ className, ...props }: ComponentProps<typeof CommandListP
   return (
     <ScrollArea className="flex min-h-0 flex-col">
       <ScrollAreaViewport
-        render={(viewport) => (
+        render={(viewport: { className?: string }) => (
           <CommandListPrimitive
             {...mergeProps(viewport, props)}
             className={cnState(
@@ -268,7 +268,7 @@ function CommandLinkItem({
   const fastRef = useFastLink<HTMLAnchorElement>({
     enabled: fast !== false && !native,
     anchorRole: "option",
-    onFollow: onFollow && ((authored, { event }) => onFollow(authored, { event })),
+    onFollow,
   })
   const select = (event: Event) => {
     const result = onSelect?.(event)

@@ -101,7 +101,15 @@ function useResourceSource<T, Id, F>(
 function useRelationLink(): RelationLinkMaker | undefined {
   const { router } = useDataLayer()
   return useMemo(
-    () => (router ? (path: string) => ({ href: router.href(path), follow: () => router.navigate(path) }) : undefined),
+    () =>
+      router
+        ? (path: string) => ({
+            href: router.href(path),
+            follow: () => {
+              router.navigate(path)
+            },
+          })
+        : undefined,
     [router],
   )
 }
@@ -120,7 +128,12 @@ function useRecordLink(resource: AnyResource) {
       router
         ? (row: unknown) => {
             const path = resource.paths.record(row)
-            return { href: router.href(path), follow: () => router.navigate(path) }
+            return {
+              href: router.href(path),
+              follow: () => {
+                router.navigate(path)
+              },
+            }
           }
         : undefined,
     [router, resource],
@@ -151,7 +164,9 @@ function toUrlRouter(router: RouterAdapter): UrlRouter {
   }
   return {
     read,
-    navigate: (to, options) => router.navigate(pathOf(to), options),
+    navigate: (to, options) => {
+      router.navigate(pathOf(to), options)
+    },
     href: (to) => router.href(pathOf(to)),
     subscribe: (listener) => router.subscribe(listener),
   }
@@ -308,7 +323,7 @@ function viewPageController<T, Id, F>(
         view.setSearch(typeof value === "string" ? value : "")
         return
       }
-      view.setFilter(String(key), value)
+      view.setFilter(key, value)
     },
     resetFilters() {
       searchText = undefined
@@ -324,7 +339,9 @@ function viewPageController<T, Id, F>(
       }
     },
     flushSearch: commitSearch,
-    setSort: (sort: readonly SortSpec[]) => view.setSort(sort),
+    setSort: (sort: readonly SortSpec[]) => {
+      view.setSort(sort)
+    },
     toggleSort(field, options) {
       const current = view.getState().sort
       const existing = current.find((spec) => spec.field === field)
@@ -332,7 +349,9 @@ function viewPageController<T, Id, F>(
       const spec = { field, direction }
       view.setSort(options?.additive === true ? [...current.filter((entry) => entry.field !== field), spec] : [spec])
     },
-    setPageSize: (size) => view.setSize(size),
+    setPageSize: (size) => {
+      view.setSize(size)
+    },
     setPage: (page) => view.setPage(page),
     next: () => view.setPage(view.getState().page + 1),
     previous: () => view.setPage(Math.max(1, view.getState().page - 1)),

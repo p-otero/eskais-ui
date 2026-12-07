@@ -126,7 +126,12 @@ function TaskCardComponent({
           <PullRequestLink
             link={pullRequest}
             label={text.openPullRequest(pullRequest.label)}
-            onOpenLink={onOpenLink && ((link) => onOpenLink(link, task))}
+            onOpenLink={
+              onOpenLink &&
+              ((link) => {
+                onOpenLink(link, task)
+              })
+            }
             className="relative z-10 ms-auto"
           />
         )}

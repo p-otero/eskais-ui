@@ -115,7 +115,11 @@ function PlainLink({ render, fast = true, onNavigate, onIntent, ...props }: Omit
   const clickMayRouteOrCancel = Boolean(render) || (onNavigate === undefined && Boolean(props.onClick))
   const ref = useFastLink<HTMLAnchorElement>({
     enabled: fast && !props.external && !clickMayRouteOrCancel,
-    onFollow: onNavigate ? (href, { event }) => onNavigate(href, event) : undefined,
+    onFollow: onNavigate
+      ? (href, { event }) => {
+          onNavigate(href, event)
+        }
+      : undefined,
   })
   const intent = useLinkIntent(props.href, onIntent)
   const route = onNavigate && {

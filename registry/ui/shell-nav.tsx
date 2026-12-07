@@ -33,8 +33,16 @@ const ShellSidebarItem = memo(function ShellSidebarItem({
       current={current}
       icon={<RouteIcon route={route} />}
       badge={route.badge}
-      onFollow={() => navigate(route.id)}
-      onIntent={intent ? () => intent(route.id) : undefined}
+      onFollow={() => {
+        navigate(route.id)
+      }}
+      onIntent={
+        intent
+          ? () => {
+              intent(route.id)
+            }
+          : undefined
+      }
     >
       {route.label}
     </SidebarItem>
@@ -90,8 +98,18 @@ function mobileItem(route: ShellRoute, current: boolean, navigate: NavigateTo | 
     current,
   }
   if (!navigate) return { ...item, href: route.href }
-  // oxlint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label -- MobileNav fills it with the label
-  return { ...item, render: <a href={route.href} onClick={(event) => followClick(event, route.id, navigate)} /> }
+  return {
+    ...item,
+    render: (
+      // oxlint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label -- MobileNav fills it with the label
+      <a
+        href={route.href}
+        onClick={(event) => {
+          followClick(event, route.id, navigate)
+        }}
+      />
+    ),
+  }
 }
 
 /**

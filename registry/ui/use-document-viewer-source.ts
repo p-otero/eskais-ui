@@ -57,7 +57,9 @@ function useDocumentSource(source: DocumentSource, attempt: number, options: Sou
         failed(error)
       },
     )
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+    }
   }, [source, attempt])
   return state.source === source && state.attempt === attempt ? state.value : loading
 }
@@ -69,7 +71,9 @@ function subscribeFullscreen(element: HTMLElement | null) {
   return (notify: () => void) => {
     if (!element) return () => {}
     element.ownerDocument.addEventListener("fullscreenchange", notify)
-    return () => element.ownerDocument.removeEventListener("fullscreenchange", notify)
+    return () => {
+      element.ownerDocument.removeEventListener("fullscreenchange", notify)
+    }
   }
 }
 
@@ -80,7 +84,7 @@ function useFullscreen(element: HTMLElement | null) {
   return useSyncExternalStore(subscribe, read, () => false)
 }
 
-const canFullscreen = () => typeof document !== "undefined" && document.fullscreenEnabled === true
+const canFullscreen = () => typeof document !== "undefined" && document.fullscreenEnabled
 
 /** Whether the page may enter full screen: `false` on the server and in a frame without permission. */
 function useCanFullscreen() {
@@ -94,12 +98,16 @@ function useWidth(element: HTMLElement | null) {
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
     if (!element) return
-    const measure = () => setWidth(element.clientWidth)
+    const measure = () => {
+      setWidth(element.clientWidth)
+    }
     measure()
     if (typeof ResizeObserver !== "function") return
     const observer = new ResizeObserver(measure)
     observer.observe(element)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [element])
   return width
 }

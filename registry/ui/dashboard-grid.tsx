@@ -2,6 +2,7 @@
 
 import { createContext, use, useId, useMemo, type ComponentProps, type ReactNode } from "react"
 
+import { stringOf } from "@/lib/narrow"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart"
 import { DataState, type DataStatus } from "@/components/ui/data-state"
@@ -217,7 +218,7 @@ type DashboardCardProps<T> = DashboardCardBase &
 
 function messageOf(error: unknown) {
   if (error instanceof Error) return error.message
-  return error === undefined || error === null ? "" : String(error)
+  return error === undefined || error === null ? "" : stringOf(error)
 }
 
 function DashboardCardBody<T>(props: DashboardCardProps<T> & { labels: DashboardLabels }) {

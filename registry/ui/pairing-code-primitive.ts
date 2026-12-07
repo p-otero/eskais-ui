@@ -49,7 +49,9 @@ const pairingCode = definePrimitive({
   sync: (options) => (options.agentHidden ? { code: undefined } : { code: options.copyText ?? "" }),
   api: (context) => {
     let copiedTimer: ReturnType<typeof setTimeout> | undefined
-    context.onDestroy(() => clearTimeout(copiedTimer))
+    context.onDestroy(() => {
+      clearTimeout(copiedTimer)
+    })
     const hiddenFromThisCall = (event: Event | undefined) => context.options().agentHidden === true && !event
 
     const api = {
@@ -65,7 +67,9 @@ const pairingCode = definePrimitive({
           () => {
             clearTimeout(copiedTimer)
             context.store.set({ copied: true })
-            copiedTimer = setTimeout(() => context.store.set({ copied: false }), COPIED_FOR)
+            copiedTimer = setTimeout(() => {
+              context.store.set({ copied: false })
+            }, COPIED_FOR)
             const { copiedAnnouncement, onCopy } = context.options()
             if (copiedAnnouncement) announce(copiedAnnouncement)
             onCopy?.(copyText)

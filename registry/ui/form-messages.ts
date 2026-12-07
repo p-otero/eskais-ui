@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 
-import { isRecord } from "@/lib/narrow"
+import { isRecord, stringOf } from "@/lib/narrow"
 
 type FormIssueCode =
   | "required"
@@ -78,7 +78,7 @@ function interpolate(template: string, issue: FormIssue) {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => {
     if (key === "label") return issue.label ?? ""
     const value = issue.params[key]
-    return value === undefined ? match : String(value)
+    return value === undefined ? match : stringOf(value)
   })
 }
 
@@ -188,7 +188,7 @@ function vendorCode(issue: Record<string, unknown>, value: unknown): Pick<FormIs
   }
   const format = code === "invalid_format" ? issue.format : code === "invalid_string" ? issue.validation : undefined
   if (format === "email" || format === "url") return { code: format, params: {} }
-  if (format !== undefined) return { code: "pattern", params: { pattern: String(issue.pattern ?? format) } }
+  if (format !== undefined) return { code: "pattern", params: { pattern: stringOf(issue.pattern ?? format) } }
 
   switch (issue.type) {
     case "non_empty":

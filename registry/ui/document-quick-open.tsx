@@ -67,7 +67,7 @@ type DocumentQuickOpenItemsProps = DocumentQuickOpenBaseProps & {
    * How typing narrows `items`: `"fuzzy"` (default), `"contains"`, `"startsWith"` or a function. `false` keeps every
    * item in its order, for results your own search already matched, like a note found by its body.
    */
-  filter?: SearchFilter<string>
+  filter?: SearchFilter
   /** Hears the query as it changes, to run your own search and pass its results as `items`. */
   onQueryChange?: (query: string) => void
   /** Your search's state: `"loading"` dims the list and is read out, `"error"` says the search failed. */
@@ -96,7 +96,7 @@ type QuickOpenListProps = {
   items: readonly DocumentQuickOpenItem[]
   labels: DocumentQuickOpenLabels
   onOpen: (value: string) => void
-  filter?: SearchFilter<string>
+  filter?: SearchFilter
   onQueryChange?: (query: string) => void
   status?: AsyncOptionsStatus
   onLoadMore?: () => void
@@ -255,7 +255,9 @@ function SourceList<T>({ source, getItem, pageSize = 20, debounce = 200, labels,
       onOpen={onOpen}
       filter={false}
       status={results.status}
-      onQueryChange={(query) => results.setQuery(query)}
+      onQueryChange={(query) => {
+        results.setQuery(query)
+      }}
       onLoadMore={results.loadMore}
     />
   )
@@ -272,7 +274,9 @@ function DocumentQuickOpen<T>(props: DocumentQuickOpenProps<T>) {
   return (
     <CommandDialog
       controller={workspace.quickOpen}
-      onOpenChangeComplete={(open) => open || workspace.refocusDocument()}
+      onOpenChangeComplete={(open) => {
+        if (!open) workspace.refocusDocument()
+      }}
     >
       <CommandDialogContent
         title={labels.title}

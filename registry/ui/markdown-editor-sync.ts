@@ -62,7 +62,7 @@ function createSync(props: RefObject<SyncProps>) {
         view = undefined
       }
     },
-    onUpdate(update: ViewUpdate) {
+    onUpdate: (update: ViewUpdate) => {
       if (update.focusChanged && !update.view.hasFocus) flush()
       if (!update.docChanged) return
       if (update.transactions.every(isProvisional)) return
@@ -93,7 +93,9 @@ function createSync(props: RefObject<SyncProps>) {
       baseline = view.state.toText(value)
       updateDirty(view.state)
     },
-    rebuild: (markdown: string) => rebuildState(markdown),
+    rebuild: (markdown: string) => {
+      rebuildState(markdown)
+    },
   }
 }
 

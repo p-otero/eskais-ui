@@ -205,16 +205,20 @@ const durationInput = definePrimitive({
         input: (event, { api, el }) => {
           if (isElementOf(el, "HTMLInputElement")) api.type(el.value, event)
         },
-        focusout: (_event, { api }) => api.settle(),
+        focusout: (_event, { api }) => {
+          api.settle()
+        },
         keydown: (event, { api }) => {
-          const keyboard = event as KeyboardEvent
+          const keyboard = event
           if (keyboard.key === "Enter" && !keyboard.isComposing) api.settle()
         },
       },
       bind: (el, part) => {
         if (!isElementOf(el, "HTMLInputElement")) return undefined
         const input = el
-        const validate = () => input.setCustomValidity(part.api.message())
+        const validate = () => {
+          input.setCustomValidity(part.api.message())
+        }
         const onReset = (event: Event) => {
           if (event.target === input.form) part.api.reset()
         }

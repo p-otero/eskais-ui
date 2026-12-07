@@ -41,7 +41,7 @@ type KillSwitchProps = {
   /** The app's word on the agent: `stopped` shows only once the app says so. */
   state: KillSwitchState
   /** Sends the stop order; resolve once the server has it. A rejection shows as not arrived, never as stopping. */
-  onStop: () => Promise<unknown> | unknown
+  onStop: () => unknown
   /** Starts the agent again, after a confirmation only a person can give. */
   onResume?: () => unknown
   /** Takes back an `unsent` order the app keeps itself. */
@@ -80,7 +80,10 @@ function KillSwitch({ state, onStop, onResume, onWithdraw, text, className }: Ki
   const status = useRef<HTMLParagraphElement>(null)
   const handle = usePrimitive(killSwitch, { state, onStop, onWithdraw })
   const { api } = handle
-  useNetworkStatus((online) => (online ? api.reconnected() : api.disconnected()))
+  useNetworkStatus((online) => {
+    if (online) api.reconnected()
+    else api.disconnected()
+  })
 
   return usePart(
     handle,

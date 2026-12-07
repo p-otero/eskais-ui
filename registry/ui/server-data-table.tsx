@@ -252,12 +252,17 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
     return columnId ? [{ columnId, direction: toDirection[spec.direction] }] : []
   })
   const onSortChange = (next: DataTableSort | null, details: ChangeDetails) => {
-    if (!next) return controller.setSort([])
+    if (!next) {
+      controller.setSort([])
+      return
+    }
     const field = columns.find((column) => column.id === next.columnId)?.sortField
     if (!field) return
     const event = details.event
-    if (sortMode === "multi" && event instanceof MouseEvent && event.shiftKey)
-      return controller.toggleSort(field, { additive: true })
+    if (sortMode === "multi" && event instanceof MouseEvent && event.shiftKey) {
+      controller.toggleSort(field, { additive: true })
+      return
+    }
     controller.setSort([{ field, direction: next.direction === "ascending" ? "asc" : "desc" }])
   }
 
@@ -273,7 +278,9 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       pageSize={state.size}
       pageCount={accumulating ? 1 : pageCount}
       page={accumulating ? 1 : index}
-      onPageChange={(next) => goToPage(next)}
+      onPageChange={(next) => {
+        goToPage(next)
+      }}
       sort={sorts[0] ?? null}
       secondarySorts={sorts.slice(1)}
       onSortChange={onSortChange}
@@ -352,7 +359,9 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
                   locale={locale}
                   size={state.size}
                   sizes={controller.pageSizes}
-                  onSizeChange={(size) => controller.setPageSize(size)}
+                  onSizeChange={(size) => {
+                    controller.setPageSize(size)
+                  }}
                   label={labels.pageSize}
                 />
               )}

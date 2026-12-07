@@ -65,7 +65,7 @@ function ConversationLog({ className, ...props }: ComponentProps<typeof Parts.Lo
   return (
     <ScrollArea className="flex min-h-0 flex-1 flex-col">
       <ScrollAreaViewport
-        render={(viewport) => (
+        render={(viewport: { className?: string }) => (
           <Parts.Log
             {...viewport}
             {...props}
@@ -277,8 +277,12 @@ function ConversationMessage({
   const retryable = onRetry !== undefined && (retrying || status === "interrupted" || status === "failed")
   const retry = () => {
     setRetrying(true)
-    const done = () => setRetrying(false)
-    const run = new Promise<unknown>((resolve) => resolve(onRetry?.()))
+    const done = () => {
+      setRetrying(false)
+    }
+    const run = new Promise<unknown>((resolve) => {
+      resolve(onRetry?.())
+    })
     run.then(done, done)
     return run
   }
@@ -341,7 +345,7 @@ function ConversationMessage({
         )}
         {(actions !== undefined || retryable) && (
           <div data-slot="conversation-message-actions" className="flex flex-wrap items-center gap-inline">
-            {retryable && <RetryButton label={retryLabel ?? ""} onRetry={retry} />}
+            {retryable && <RetryButton label={retryLabel} onRetry={retry} />}
             {actions}
           </div>
         )}

@@ -17,7 +17,7 @@ export function useDialogs(): Dialogs {
 export type DialogHost = {
   /** The dialog to draw, when this host is the one that draws (the first attached under the `DataLayer`). */
   current: DialogEntry | undefined
-  settle(id: number, answer: DialogAnswer): void
+  settle: (id: number, answer: DialogAnswer) => void
 }
 
 /** Attaches while mounted; only the first host attached under the `DataLayer` draws. */
