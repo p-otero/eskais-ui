@@ -611,7 +611,7 @@ export function ShipSwitch({ order }: { order: Order }) {
 | `useResourceOptions(resource, { filter, label, value })`        | every row of a small resource as `{ value, label }` options, cached; `truncated` past `max` |
 | `useResourceFeed(resource, { filter, sort, size })`             | an endless list: `rows`, `hasMore`, `loadMore()`                                            |
 | `useResourceMutations(resource)`                                | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                 |
-| `useView(resource, view?, options)`                             | `{ view, snapshot }`, attached to the router                                                |
+| `useView(resource, view?, options)`                             | the snapshot (`state`, `selection`, `views`) and `view`, attached to the router             |
 
 Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.
 

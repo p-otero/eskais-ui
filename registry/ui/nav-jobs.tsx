@@ -41,15 +41,15 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
   const going = !isFinished(run)
   const percent = total === undefined || total === 0 ? null : ((run.progress?.done ?? 0) / total) * 100
   const status =
-    going && total !== undefined ? work.jobProgress(run.progress?.done ?? 0, total, locale) : work.jobStates[run.state]
+    going && total !== undefined ? work.jobProgress(run.progress?.done ?? 0, total, locale) : work.jobStates[run.status]
   return (
-    <li data-slot="nav-jobs-run" data-state={run.state} className="flex flex-col gap-inline">
-      <Progress value={going ? percent : 100} tone={toneOf(run.state)} getValueLabel={() => status}>
+    <li data-slot="nav-jobs-run" data-state={run.status} className="flex flex-col gap-inline">
+      <Progress value={going ? percent : 100} tone={toneOf(run.status)} getValueLabel={() => status}>
         <ProgressLabel className="min-w-0 truncate">{label}</ProgressLabel>
         <ProgressValue formatValue={() => status} />
         <ProgressTrack />
       </Progress>
-      {run.state === JobState.failed && run.error ? (
+      {run.status === JobState.failed && run.error ? (
         <p className="text-body-sm text-destructive">{errorText(run.error)}</p>
       ) : run.message === undefined || !going ? null : (
         <p className="text-body-sm text-muted-foreground">{run.message}</p>
@@ -60,7 +60,7 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
             {work.download(label)}
           </Link>
         )}
-        {going && job?.canCancel(run.key) === true ? (
+        {going && job?.checkCancel(run.key) === true ? (
           <Button variant="ghost" size="sm" onClick={() => void job.cancel(run.key)}>
             {work.cancelJob(label)}
           </Button>
@@ -89,8 +89,8 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
     onSettled(run, job) {
       if (!notify) return
       const label = names.get(job.id) ?? job.id
-      if (run.state === JobState.done) toast.success(work.jobDone(label))
-      if (run.state === JobState.failed)
+      if (run.status === JobState.done) toast.success(work.jobDone(label))
+      if (run.status === JobState.failed)
         toast.error(work.jobFailed(label), { description: run.error ? errorText(run.error) : undefined })
     },
   })
@@ -102,10 +102,11 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
   const find = (wanted: unknown) =>
     runs.find((run) => run.key === wanted) ?? runs.findLast((run) => labelOf(run) === wanted)
   const handle: NavJobsHandle = {
-    runs: () => runs.map((run) => ({ value: run.key, label: `${labelOf(run)}: ${work.jobStates[run.state]}` })),
+    runs: () => runs.map((run) => ({ value: run.key, label: `${labelOf(run)}: ${work.jobStates[run.status]}` })),
     refuseCancel(wanted) {
       const run = find(wanted)
-      return run && jobOf(run)?.canCancel(run.key) === true ? undefined : work.cantCancel
+      const allowed = run ? jobOf(run)?.checkCancel(run.key, { notAllowed: work.cantCancel }) : undefined
+      return allowed === true ? undefined : (allowed?.reason ?? work.cantCancel)
     },
     cancel: async (wanted) => {
       const run = find(wanted)
@@ -113,7 +114,7 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
     },
     refuseDismiss(wanted) {
       const run = find(wanted)
-      return run && isFinished(run) ? undefined : work.jobStates[run?.state ?? JobState.running]
+      return run && isFinished(run) ? undefined : work.jobStates[run?.status ?? JobState.running]
     },
     dismiss(wanted) {
       const run = find(wanted)

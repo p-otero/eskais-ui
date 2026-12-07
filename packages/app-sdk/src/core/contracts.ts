@@ -6,6 +6,8 @@ import type {
   TargetKind,
   TotalKind,
 } from "./constants.ts"
+import { isFunction } from "./guards.ts"
+import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
 
 export type CallContext = {
@@ -104,3 +106,23 @@ export type PageSourceLike<T, F> = {
 export function isPagePosition(position: PagePosition): position is { page: number } {
   return "page" in position
 }
+
+export type ListenerTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">
+
+/** What a browser side effect hooks into, for `attach`. Call it from an effect; it returns the detach. */
+export type AttachContext = {
+  router?: RouterAdapter | undefined
+  session?: Session | undefined
+  /** Where it listens for browser events. Default the page's window. */
+  target?: ListenerTarget | undefined
+  /** Resolves true to leave unsaved changes. */
+  ask?: (() => Promise<boolean>) | undefined
+}
+
+/** Tells a router passed alone, as before `attach` took an `AttachContext`, from a context. */
+export const isRouterAdapter = (value: object): value is RouterAdapter =>
+  "navigate" in value && isFunction(value.navigate)
+
+/** Tells an event target passed alone, as before `attach` took an `AttachContext`, from a context. */
+export const isListenerTarget = (value: object): value is ListenerTarget =>
+  "addEventListener" in value && isFunction(value.addEventListener)

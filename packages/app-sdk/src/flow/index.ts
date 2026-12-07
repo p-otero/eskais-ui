@@ -6,6 +6,7 @@ export {
   type FlowGuardAnswer,
   type FlowGuardContext,
   type FlowMove,
+  type FlowOpenOptions,
   type FlowOptions,
   type FlowProgress,
   type FlowRefusal,

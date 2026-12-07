@@ -62,9 +62,9 @@ export {
   type BulkActionState,
   type BulkSelection,
 } from "./hooks/use-bulk-action.ts"
-export { useView } from "./hooks/use-view.ts"
+export { useView, type ViewHookState } from "./hooks/use-view.ts"
 export { useDocumentTitle, useNav, useRoutedNav, type NavState } from "./hooks/use-nav.ts"
-export { leaveConfirm, useDraft } from "./hooks/use-draft.ts"
+export { leaveConfirm, useDraft, type DraftState } from "./hooks/use-draft.ts"
 export { useFlow, type FlowState, type UseFlowOptions } from "./hooks/use-flow.ts"
 export { useCapability } from "./hooks/use-capability.ts"
 export { RichText, type RichTextProps } from "./rich-text.tsx"

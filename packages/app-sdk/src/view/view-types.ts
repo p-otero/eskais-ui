@@ -1,7 +1,7 @@
 import type { ActionTarget } from "../action/action.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
 import type { SelectionKind, SelectionMode } from "../core/constants.ts"
-import type { CallContext, Query, SortSpec, Target } from "../core/contracts.ts"
+import type { AttachContext, CallContext, Query, SortSpec, Target } from "../core/contracts.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { SavedView, ViewStore } from "./saved-views.ts"
 import type { Allowed } from "../core/refusal.ts"
@@ -121,6 +121,11 @@ export type View<T, F, Id = unknown> = {
     defaultView(): SavedView<F> | undefined
     remove(id: string, context: CallContext): Promise<void>
   }
-  /** Returns the cleanup; call it from an effect. */
+  /**
+   * Loads the stored columns and, with a `router`, keeps the state in the URL. Returns the detach; call it from an
+   * effect.
+   */
+  attach(context?: AttachContext): () => void
+  /** @deprecated Use `attach({ router })`. */
   attach(router: RouterAdapter): () => void
 }

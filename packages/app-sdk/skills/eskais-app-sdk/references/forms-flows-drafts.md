@@ -340,7 +340,7 @@ export function NewCustomerScreen({ userId }: { userId: string }) {
 - `forget` lists fields that are never stored (a password, an id number). `progressKey` keeps two people's progress apart on one browser.
 - Step labels come from `flows.<flow>.steps.<step>` in the catalog, and descriptions from `flows.<flow>.descriptions.<step>`.
 - Agents get `next`, `back`, `goTo` and `complete`, which fail with the reason.
-- `useFlow(flow, { key })` gives the same run to a wizard UI of your own.
+- `useFlow(flow, { key })` gives the same run to a wizard UI of your own. Outside React, `flow.open({ key })` makes the run, `run.attach({ router, ask })` guards leaving from an effect and `run.close()` ends it. (`flow.start` and `run.guard` are the deprecated names.)
 
 ## Unsaved changes: drafts
 
@@ -368,7 +368,7 @@ import { Textarea } from "@/components/ui/textarea"
 export function NoteEditor({ orderId }: { orderId: number }) {
   const t = useText()
   const [text, setText] = useState("")
-  const { draft, snapshot } = useDraft<{ text: string }>({
+  const { draft, status } = useDraft<{ text: string }>({
     key: `order-note:${String(orderId)}`,
     persist: DraftPersist.local,
     guard: true,
@@ -377,7 +377,7 @@ export function NoteEditor({ orderId }: { orderId: number }) {
   return (
     <Textarea
       aria-label={t("orders.note")}
-      aria-busy={snapshot.status === DraftStatus.saving}
+      aria-busy={status === DraftStatus.saving}
       value={text}
       onChange={(event) => {
         setText(event.target.value)
@@ -389,7 +389,7 @@ export function NoteEditor({ orderId }: { orderId: number }) {
 }
 ```
 
-`draft.load()` reads a stored draft, `restore()` hands it over once, and `discard()` forgets it.
+`useDraft` returns the snapshot (`dirty`, `stored`, `status`, `error`) beside `draft`. `draft.load()` reads a stored draft, `restore()` hands it over once, and `discard()` forgets it. Outside React, `draft.attach({ router, session, ask })` guards and listens for `flushOn` from an effect and returns the detach; it replaces the deprecated `guard` and `watch`.
 
 ## Gated by state: `defineCapability`
 

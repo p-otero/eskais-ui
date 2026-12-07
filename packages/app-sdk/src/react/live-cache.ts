@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query"
 
 import { LiveEventType } from "../core/constants.ts"
 import type { Errors } from "../errors/define-errors.ts"
-import type { AnyLive, LiveConnection, LiveEvent } from "../live/live.ts"
+import type { AnyLive, LiveEvent, LiveRun } from "../live/live.ts"
 import type { Resource } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
 import { writeRow } from "./hooks/use-resource.ts"
@@ -27,7 +27,7 @@ export function applyLiveEvents<T, Id, F>(
 }
 
 type Shared = {
-  connection: LiveConnection
+  run: LiveRun
   users: number
   closing: ReturnType<typeof setTimeout> | undefined
 }
@@ -46,7 +46,7 @@ function open(client: QueryClient, live: AnyLive, layer: LiveLayer): Shared {
     stale.clear()
     void client.invalidateQueries({ queryKey: live.resource.queryKey })
   }
-  const connection = live.connect({
+  const run = live.open({
     session: layer.session,
     errors: layer.errors,
     apply(events) {
@@ -54,7 +54,7 @@ function open(client: QueryClient, live: AnyLive, layer: LiveLayer): Shared {
       timer ??= setTimeout(flush, coalesce)
     },
   })
-  return { connection, users: 0, closing: undefined }
+  return { run, users: 0, closing: undefined }
 }
 
 export function retainLive(client: QueryClient, live: AnyLive, layer: LiveLayer): () => void {
@@ -78,12 +78,12 @@ export function retainLive(client: QueryClient, live: AnyLive, layer: LiveLayer)
     if (entry.users > 0) return
     entry.closing = setTimeout(() => {
       if (entry.users > 0) return
-      entry.connection.close()
+      entry.run.close()
       owner.delete(live)
     }, 0)
   }
 }
 
-export function liveConnectionOf(client: QueryClient, live: AnyLive): LiveConnection | undefined {
-  return shared.get(client)?.get(live)?.connection
+export function liveRunOf(client: QueryClient, live: AnyLive): LiveRun | undefined {
+  return shared.get(client)?.get(live)?.run
 }

@@ -80,7 +80,7 @@ describe("a list whose URL differs from the backend's", () => {
     const { resource, client, requests } = supportTickets()
     const router = memoryRouter("/tickets?status=open&assignee=me&sort=-sla&page=2")
     const view = defineView(resource, { codec: ticketsUrl, size: 5 })
-    const detach = view.attach(router)
+    const detach = view.attach({ router })
     expect(view.getState()).toMatchObject({
       filter: { status: "open", assignee: "me" },
       sort: [{ field: "slaDueAt", direction: SortDirection.desc }],

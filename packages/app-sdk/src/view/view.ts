@@ -1,13 +1,13 @@
 import { assumeType } from "../core/assume.ts"
 import { ActionTargetKind, SelectionKind, SelectionMode, TargetKind } from "../core/constants.ts"
-import type { CallContext } from "../core/contracts.ts"
+import { isRouterAdapter, type AttachContext, type CallContext } from "../core/contracts.ts"
 import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, same } from "./view-url.ts"
 import { viewParams } from "./view-params.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
-import { joinPath } from "../navigation/router.ts"
+import { joinPath, type RouterAdapter } from "../navigation/router.ts"
 import type { View, ViewOptions, ViewSnapshot, ViewState } from "./view-types.ts"
 
 export type * from "./view-types.ts"
@@ -312,7 +312,8 @@ export function defineView<T, Id, F>(
     checkScope,
     selection,
     views,
-    attach(router) {
+    attach(given: AttachContext | RouterAdapter = {}) {
+      const router = isRouterAdapter(given) ? given : given.router
       const cleanups: (() => void)[] = []
       if (preferences && snapshot.state.columns === undefined) {
         void Promise.resolve(preferences.get(`columns:${resource.key}`)).then((stored) => {
@@ -320,7 +321,7 @@ export function defineView<T, Id, F>(
             setState({ columns: stored })
         })
       }
-      if (options.url === false) return () => {}
+      if (options.url === false || !router) return () => {}
       const location = () => router.location()
       const readUrl = () => {
         const next = fromParams(new URLSearchParams(location().search))

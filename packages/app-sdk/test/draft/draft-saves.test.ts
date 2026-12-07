@@ -84,7 +84,8 @@ describe("draft saves", () => {
       persist: { get: () => undefined, set: () => (fail ? Promise.reject(failure) : Promise.resolve()) },
     })
     await draft.save({ n: 1 })
-    expect(draft.getSnapshot()).toMatchObject({ status: DraftStatus.error, error: failure })
+    expect(draft.getSnapshot()).toMatchObject({ status: DraftStatus.error, error: { message: "quota" } })
+    expect(draft.getSnapshot().error?.reason).toBeDefined()
     fail = false
     await draft.save({ n: 2 })
     expect(draft.getSnapshot()).toMatchObject({ status: DraftStatus.saved, error: undefined })
@@ -109,7 +110,7 @@ describe("draft saves", () => {
       persist: store,
       flushOn: [FlushOn.routeChange, FlushOn.back, FlushOn.pagehide, FlushOn.sessionEnd],
     })
-    const stop = draft.watch({ router, session, target })
+    const stop = draft.attach({ router, session, target })
     const stored = async () => valueAt(await store.get("flushes"), "values.note")
 
     draft.change({ note: "route" })
@@ -133,9 +134,9 @@ describe("draft saves", () => {
   test("a session that ended between two watches still flushes", async () => {
     const store = memoryPreferences()
     const draft = defineDraft<{ note: string }>({ key: "relogin", persist: store, flushOn: [FlushOn.sessionEnd] })
-    draft.watch({ session: createSession({ user: { id: 1 } }) })()
+    draft.attach({ session: createSession({ user: { id: 1 } }) })()
     draft.change({ note: "typed before the idle logout" })
-    draft.watch({ session: createSession({ user: null }) })
+    draft.attach({ session: createSession({ user: null }) })
     await vi.waitFor(async () =>
       expect(valueAt(await store.get("relogin"), "values")).toEqual({
         note: "typed before the idle logout",
@@ -148,9 +149,9 @@ describe("draft saves", () => {
     const ask = vi.fn(() => Promise.resolve(false))
     const off = defineDraft<object>({ key: "off", guard: false, ask })
     off.setDirty(true)
-    off.guard(router)()
+    off.attach({ router })()
     const on = defineDraft<object>({ key: "on", guard: true, ask })
-    const release = on.guard(router)
+    const release = on.attach({ router })
     on.setDirty(true)
     router.navigate("/away")
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))

@@ -44,6 +44,7 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 7. **No loose semantic literals.** Every set of meaningful values is an `as const` object with a type of the same name (`ErrorReason`, `FieldKind`). Code, samples included, compares with `ErrorReason.conflict`, never `"conflict"`; union members are typed `typeof X.member`. `packages/app-sdk` lints this with `p-otero/no-loose-semantic-literals`.
 8. **Every visible string comes from a locale catalog** (`locales/en.json`, `locales/es.json`, or your own through `defineLocale`): see [Languages and formatting](#7-languages-and-formatting).
 9. **Headless package.** The npm package draws no UI: its only components are providers and `RichText`. Screens, tables, forms and dialogs ship as registry blocks.
+10. **One lifecycle.** A definition's runtime instance opens with `open(options?)` (`flow.open`, `live.open`) and ends with `close()`. Every stateful handle has `getSnapshot()` and `subscribe()`, with its lifecycle in `status` and a failure in `error: AppError`. A side effect on the page is `attach(context?)`, with one `AttachContext` (`{ router, session, target, ask }`), called from an effect; it returns the detach. An act on a definition (`job.start(input)`, `action.execute`) is not an instance. The earlier forms still work and are deprecated: `Flow.start`, `Live.connect` (`LiveConnection`, `LiveConnectOptions`), `FlowRun.guard`, `Draft.guard` and `watch`, `View.attach(router)`, `IdleTimeout.attach(target)`, `IdlePhase` and the idle snapshot's `phase`, `JobRun.state`, `Job.canCancel` and the `snapshot` field of `useDraft`, `useView` and `useNav`.
 
 ### 1.2 Entries
 
@@ -160,7 +161,7 @@ Every constant is an `as const` object and a type of the same name. The core one
 | `RefusalKind`                                                                                                         | `AppActionRefusedError.kind`                           |
 | `ValueType`, `JsonType`, `JsonFormat`                                                                                 | `typeof` checks and schema introspection               |
 
-The other areas export their own (`DraftStatus`, `PollStatus`, `IdlePhase`, `Gender`…) next to their defines. `isOneOf(values, value)` and `valuesOf(constant)` narrow and list them; `isRecord` narrows an object.
+The other areas export their own (`DraftStatus`, `PollStatus`, `IdleStatus`, `Gender`…) next to their defines. `isOneOf(values, value)` and `valuesOf(constant)` narrow and list them; `isRecord` narrows an object.
 
 The core also exports the shipped texts the blocks fall back to without a locale: `dataLabelsEn` and `dataLabelsEs` (`DataLabels`, with `ControlLabels`, `WorkLabels`, `UploadLabels`, `EditConflictLabels`), and `flowLabelsEn`/`Es` and `consentLabelsEn`/`Es`. A `defineLocale` catalog is the way to word them ([Languages and formatting](#7-languages-and-formatting)).
 
@@ -690,6 +691,18 @@ type PageSourceLike<T, F> = {
 
 declare function isPagePosition(position: PagePosition): position is {
   page: number
+}
+
+type ListenerTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">
+
+/** What a browser side effect hooks into, for `attach`. Call it from an effect; it returns the detach. */
+type AttachContext = {
+  router?: RouterAdapter | undefined
+  session?: Session | undefined
+  /** Where it listens for browser events. Default the page's window. */
+  target?: ListenerTarget | undefined
+  /** Resolves true to leave unsaved changes. */
+  ask?: (() => Promise<boolean>) | undefined
 }
 
 type ImportCounts = {
@@ -2127,7 +2140,8 @@ What listens already:
 - `crossTab` (true by default; a string names the channel, for two apps on one origin) shares activity, `stay` and the end between the app's tabs through `tabChannel(name)`: a `BroadcastChannel`, or `localStorage`'s `storage` event where there is none. One tab running out ends every tab.
 - Named holds keep the session while something must finish: `sessionHolds.hold("upload")` returns the release, and `useIdleHold(name, active)` holds while mounted. While anything holds it, no tab times out. A name held twice needs two releases.
 - Ending awaits `endSession`, then `onIdle`, then the `timeout.onIdle(listener)` listeners, in every tab that ends. `end(reason)` ends it at once, as running out would; `stay()` is refused once the session has ended.
-- `attach()` is browser only; `useIdleTimeout` calls it in an effect.
+- `attach({ target })` listens for activity on `target` (the page's window by default); it's browser only, and `useIdleTimeout` calls it in an effect. The snapshot's `status` is `IdleStatus.active`, `warning` or `idle`.
+- `sessionHolds.getSnapshot()` lists the names held, once each.
 
 A sign-out or an expiry in one tab reaches the others through `shareSessionEnd({ onOtherTab, name, channel })`, which listens while attached (`useSharedSessionEnd(options)` from `@eskais/app-sdk/react` while mounted):
 
@@ -2226,7 +2240,9 @@ declare function betterAuthServerSession<User = BetterAuthUser>(
 type SessionHolds = {
   /** Calling the returned release twice does nothing. */
   hold(name: string): () => void
-  /** Once each, in the order they were first held. */
+  /** The names held, once each, in the order they were first held. The same array until one changes. */
+  getSnapshot(): readonly string[]
+  /** The same as `getSnapshot`. */
   names(): readonly string[]
   subscribe(listener: () => void): () => void
 }
@@ -2236,12 +2252,21 @@ declare function createSessionHolds(): SessionHolds
 /** Shared by every idle timeout on the page that isn't given its own. */
 declare const sessionHolds: SessionHolds
 
+declare const IdleStatus: {
+  readonly active: "active"
+  readonly warning: "warning"
+  readonly idle: "idle"
+}
+type IdleStatus = (typeof IdleStatus)[keyof typeof IdleStatus]
+
+/** @deprecated Use `IdleStatus`. */
 declare const IdlePhase: {
   readonly active: "active"
   readonly warning: "warning"
   readonly idle: "idle"
 }
-type IdlePhase = (typeof IdlePhase)[keyof typeof IdlePhase]
+/** @deprecated Use `IdleStatus`. */
+type IdlePhase = IdleStatus
 
 type IdleTimeoutOptions = {
   /** In ms. */
@@ -2261,7 +2286,9 @@ type IdleTimeoutOptions = {
 }
 
 type IdleSnapshot = {
-  readonly phase: IdlePhase
+  readonly status: IdleStatus
+  /** @deprecated Use `status`. */
+  readonly phase: IdleStatus
   /** When the session ends, in ms since the epoch, while the warning shows. */
   readonly deadline: number | undefined
   /** While anything holds it, it never times out. */
@@ -2281,8 +2308,10 @@ type IdleTimeout = {
   /** Runs after `onIdle`. Returns the cleanup. */
   onIdle(listener: () => void | Promise<void>): () => void
   hold(name: string): () => void
-  /** Browser only. Returns the cleanup. */
-  attach(target?: EventTarget): () => void
+  /** Listens for activity on `target` (default the page's window). Browser only. Returns the detach. */
+  attach(context?: AttachContext): () => void
+  /** @deprecated Use `attach({ target })`. */
+  attach(target: ListenerTarget): () => void
 }
 
 /** Ending awaits `endSession("idle")`, then `onIdle`. */
@@ -2889,13 +2918,15 @@ declare function signInErrors(error: ServiceError, labels: DataLabels["session"]
 <!-- reference /react use-nav -->
 
 ```ts
-type NavState = {
+type NavState = NavSnapshot & {
   location: RouterLocation
   current: NavItem | undefined
   trail: readonly TrailEntry[]
   items: readonly NavItem[]
+  /** @deprecated Read the fields beside it. */
   snapshot: NavSnapshot
-  navigate(id: string): void
+  /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
+  navigate(id: string): Allowed
 }
 
 declare function useNav<Route>(nav: Nav<Route>): NavState
@@ -6130,9 +6161,9 @@ export const orderViews = defineView(orders, {
 - Scopes are tabs over the list (`count: true` shows their count); presets are fixed states shipped with the app. Saved views are the person's: `views.load(context)` reads them and applies the default view when the state is still the initial one; `save`, `update`, `rename`, `setDefault` (only one is the default), `remove`, `apply` and `modified()` manage them, and `checkSaved(id)` refuses a preset or an unknown id. The view stays applied when the state moves away from it; `modified()` tells.
 - `store` is a `ViewStore`; the default, `localViews()`, keeps them in this browser (`local` views no other device sees). A `ViewStore` over your server shares them (`shared`) between colleagues.
 - With `preferences`, the chosen columns are remembered per resource (`columns:<key>`) when the URL doesn't say.
-- `attach(router)` follows the URL; call it from an effect. It returns the cleanup.
+- `attach({ router })` loads the stored columns and, with a router, follows the URL; call it from an effect. It returns the detach.
 
-`useView(resource, view?, options?)` makes or takes a view, attaches it to the `DataLayer`'s router, reads the `DataLayer`'s `preferences`, and loads the saved views after hydration, so the server render and the first client render agree. It returns `{ view, snapshot }`.
+`useView(resource, view?, options?)` makes or takes a view, attaches it to the `DataLayer`'s router, reads the `DataLayer`'s `preferences`, and loads the saved views after hydration, so the server render and the first client render agree. It returns the snapshot (`state`, `selection`, `views`) with `view`.
 
 ### 10.2 Preference stores
 
@@ -6307,7 +6338,12 @@ type View<T, F, Id = unknown> = {
     defaultView(): SavedView<F> | undefined
     remove(id: string, context: CallContext): Promise<void>
   }
-  /** Returns the cleanup; call it from an effect. */
+  /**
+   * Loads the stored columns and, with a `router`, keeps the state in the URL. Returns the detach; call it from an
+   * effect.
+   */
+  attach(context?: AttachContext): () => void
+  /** @deprecated Use `attach({ router })`. */
   attach(router: RouterAdapter): () => void
 }
 
@@ -6319,14 +6355,17 @@ declare function defineView<T, Id, F>(resource: Resource<T, Id, F>, options?: Vi
 <!-- reference /react use-view -->
 
 ```ts
+type ViewHookState<T, F, Id = unknown> = ViewSnapshot<F> & {
+  view: View<T, F, Id>
+  /** @deprecated Read the fields beside it. */
+  snapshot: ViewSnapshot<F>
+}
+
 declare function useView<T, Id, F>(
   resource: Resource<T, Id, F>,
   given?: View<T, F, Id>,
   options?: ViewOptions<NoInfer<F>>,
-): {
-  view: View<T, F, Id>
-  snapshot: ViewSnapshot<F>
-}
+): ViewHookState<T, F, Id>
 ```
 
 <!-- /reference -->
@@ -6511,10 +6550,11 @@ export function EditOrder({ id }: { id: number }) {
 - **`guard`:** `true` asks before losing changes on closing the tab (`beforeunload`) and on in-app navigation through the `DataLayer`'s router (TanStack Router, hash, history, Next.js), with `useDialogs`' confirm in the catalog's words, or `ask`. `false` asks nothing; left out, only the tab asks, and the router too when there's an `ask`. A Next.js `<Link>` doesn't go through the router adapter.
 - **`flushOn`** saves the latest values at once:
   - `FlushOn.back` on `popstate`;
-  - `FlushOn.routeChange` when the route changes, and when `watch`'s stop runs (the form unmounts);
+  - `FlushOn.routeChange` when the route changes, and when `attach`'s detach runs (the form unmounts);
   - `FlushOn.sessionEnd` inside `endSession`, which waits for the save, so an idle sign-out keeps what was typed; and when the session's user signs out without calling it;
   - `FlushOn.pagehide`.
 - **Status:** the snapshot's `status` is `DraftStatus.idle`, `dirty`, `saving`, `saved` or `error`, with the failure in `error`.
+- **Attaching:** `attach({ router, session, target, ask })` does both from an effect: it guards the tab and the router, and listens for the `flushOn` events. It returns the detach.
 - **Restoring:** `load()` reads a stored draft, `restore()` hands it over once (or refuses with "there is no draft"), `discard()` forgets it. `ResourceForm` offers a stored one with its date, and exposes `restore` and `discard` to agents.
 
 <!-- reference . draft -->
@@ -6570,9 +6610,11 @@ type DraftSnapshot = {
       }
     | undefined
   status: DraftStatus
-  error: unknown
+  /** Why the last save failed. */
+  error: AppError | undefined
 }
 
+/** @deprecated Use `AttachContext` with `attach`. */
 type DraftSources = {
   router?: RouterAdapter | undefined
   session?: Session | undefined
@@ -6597,8 +6639,15 @@ type Draft<V> = {
   load(): Promise<StoredDraft<V> | undefined>
   restore(): Allowed | StoredDraft<V>
   discard(): void
+  /**
+   * Asks before leaving unsaved changes (the tab, and in-app navigation through `router` when there's an `ask` or the
+   * options' one) and saves at once on each `flushOn` event. Returns the detach, which flushes too with
+   * `FlushOn.routeChange`.
+   */
+  attach(context?: AttachContext): () => void
+  /** @deprecated Use `attach({ router, ask })`. */
   guard(router: RouterAdapter | undefined, ask?: () => Promise<boolean>): () => void
-  /** Returns the stop, which flushes too with `FlushOn.routeChange`. */
+  /** @deprecated Use `attach({ router, session, target })`. */
   watch(sources: DraftSources): () => void
 }
 
@@ -6609,7 +6658,7 @@ declare function isStoredDraft<V>(value: Allowed | StoredDraft<V>): value is Sto
 
 <!-- /reference -->
 
-`useDraft(options)` makes the draft for a component: it loads what a previous visit stored, guards the tab and, with `guard`, the router, and listens for `flushOn` with the `DataLayer`'s router. `leaveConfirm(dialogs, labels)` is the confirm it asks with.
+`useDraft(options)` makes the draft for a component: it loads what a previous visit stored and attaches it to the `DataLayer`'s router and session, which guards the tab and, with `guard`, the router, and listens for `flushOn`. It returns the snapshot (`dirty`, `stored`, `status`, `error`) with `draft`. `leaveConfirm(dialogs, labels)` is the confirm it asks with.
 
 <!-- reference /react use-draft -->
 
@@ -6617,14 +6666,17 @@ declare function isStoredDraft<V>(value: Allowed | StoredDraft<V>): value is Sto
 /** Resolves true to leave. Asks through `useDialogs`, or the browser's `confirm` without a dialog host. */
 declare function leaveConfirm(dialogs: Dialogs, labels: DataLabels): () => Promise<boolean>
 
+type DraftState<V> = DraftSnapshot & {
+  draft: Draft<V> | undefined
+  /** @deprecated Read the fields beside it. */
+  snapshot: DraftSnapshot
+}
+
 /**
  * Loads what a previous visit stored, guards the tab (and, with `guard`, in-app navigation through the `DataLayer`'s
  * router) and saves at once on each `flushOn` event.
  */
-declare function useDraft<V>(options: DraftOptions | undefined): {
-  draft: Draft<V> | undefined
-  snapshot: DraftSnapshot
-}
+declare function useDraft<V>(options: DraftOptions | undefined): DraftState<V>
 ```
 
 <!-- /reference -->
@@ -6662,12 +6714,13 @@ export const newCustomerFlow = defineFlow<NewCustomer>({
 - **Checking a step:** `fields` are checked against the flow's `schema` (or the step's own `schema`), then its `consents`, then `guard`. A guard answers `true` or nothing to go on, `false` to refuse with the catalog's `flow.refused`, or a refusal whose reason may be a message. One guard runs at a time, and `back` stops it.
 - **`skip(values)`** leaves a step out while it's true; `index` and `steps` count only the steps that apply.
 - **Moves** (`next`, `back`, `goTo`, `complete`) resolve to `true` or a `FlowRefusal` (`{ allowed: false, reason, kind, issues }`), never throw for a refused move. `goTo` jumps back at once and forward only through `next`, step by step. `complete` checks every step, parses the values with the schema (with the consent records) and runs `onComplete`; its error is thrown and the flow stays editable.
-- **Progress** is a draft under `flow:<id>`, or `flow:<id>:<key>` with `start({ key })`, so two people on one browser don't share it. `forget` lists fields never stored (a password). `resume()` resolves `true` when a previous visit kept progress, and `resumed` holds its date.
+- **Runs:** `flow.open({ locale, session, key })` makes a run with its own values and progress. `run.attach({ router, session, ask })` asks before leaving and saves on the `flushOn` events, from an effect; `run.close()` stops a running guard and detaches.
+- **Progress** is a draft under `flow:<id>`, or `flow:<id>:<key>` with `open({ key })`, so two people on one browser don't share it. `forget` lists fields never stored (a password). `resume()` resolves `true` when a previous visit kept progress, and `resumed` holds its date.
 - **Leaving** a begun flow asks first (`guard`, true by default), as a draft's `guard` does.
 - **Texts:** a step's label defaults to `flows.<flow>.steps.<step>` and its description to `flows.<flow>.descriptions.<step>` in the locale.
 - `flowRefusalError(action, refusal)` turns a refusal into the error an agent's step throws, tagged like `action-refusal`'s.
 
-`useFlow(flow, { key })` starts one run per component with the `DataLayer`'s locale, session, router and dialogs, resumes stored progress and guards leaving. The `resource-flow` block's `ResourceFlow` draws it: an ordered progress list, each step's `FormField`s, a step's consents as `ConsentField`s, and `next`, `back`, `goTo` and `complete` for agents, which fail with the reason ("`next` was refused: This email is already registered.").
+`useFlow(flow, { key })` opens one run per component with the `DataLayer`'s locale, session, router and dialogs, resumes stored progress and guards leaving. The `resource-flow` block's `ResourceFlow` draws it: an ordered progress list, each step's `FormField`s, a step's consents as `ConsentField`s, and `next`, `back`, `goTo` and `complete` for agents, which fail with the reason ("`next` was refused: This email is already registered.").
 
 <!-- reference . flow -->
 
@@ -6771,7 +6824,7 @@ type FlowProgress<V> = {
   step: string
 }
 
-type FlowStartOptions = {
+type FlowOpenOptions = {
   locale?: Locale | undefined
   /** Default the locale's. */
   labels?: DataLabels | undefined
@@ -6779,6 +6832,9 @@ type FlowStartOptions = {
   /** Keeps one person's stored progress apart from another's. */
   key?: string | undefined
 }
+
+/** @deprecated Use `FlowOpenOptions`. */
+type FlowStartOptions = FlowOpenOptions
 
 type FlowRun<V> = {
   readonly flow: Flow<V>
@@ -6799,13 +6855,24 @@ type FlowRun<V> = {
   /** True when a previous visit kept progress. */
   resume(): Promise<boolean>
   restart(): void
+  /**
+   * Asks before leaving a begun flow (the tab, and in-app navigation through `router` with an `ask`) and saves at once
+   * on the flow's `flushOn` events. Returns the detach.
+   */
+  attach(context?: AttachContext): () => void
+  /** Stops a guard that's running and detaches what `attach` hooked into the page. The stored progress stays. */
+  close(): void
+  /** @deprecated Use `attach({ router, ask })`. */
   guard(router: RouterAdapter | undefined, ask?: () => Promise<boolean>): () => void
 }
 
 type Flow<V> = {
   readonly id: string
   readonly options: FlowOptions<V>
-  start(options?: FlowStartOptions): FlowRun<V>
+  /** A run of the flow, with its own values and stored progress, until `close`. */
+  open(options?: FlowOpenOptions): FlowRun<V>
+  /** @deprecated Use `open`. */
+  start(options?: FlowOpenOptions): FlowRun<V>
   /** A consent's issue carries the `consent.required` code. Other fields pass as they are. */
   stepSchema(step: string): StandardSchema<Record<string, unknown>, Record<string, unknown>>
 }
@@ -7345,6 +7412,7 @@ function LiveOrders() {
 - **Failures:** `sink.fail(error)`, or no `ready()` or event within `timeout` (20 s), closes the source with `LiveStatus.error` and its reason, and it subscribes again after the retry delay (exponential from 1 s to 30 s with jitter), or at once when the browser is back online. `retry.attempts` stops retrying, leaving it in `LiveStatus.error` until the browser is back online; without it, it never gives up. `errorText` is the reason with the catalog's `work.liveReconnecting`.
 - **One subscription:** every component on the same source shares it, in the browser only; `useLive` reports `LiveStatus.connecting` on the server and while hydrating.
 - It's a separate `define…` rather than a `defineResource` option because a resource is imported on the server too, and the source lives only as long as the components that use it.
+- `live.open({ apply, session, errors })` keeps the source open outside React and returns a `LiveRun` (`getSnapshot`, `subscribe`, `close`); `useLive` opens one per source and closes it after its last component.
 - `applyLiveEvents(client, resource, events)` writes events into a `QueryClient` from code of your own.
 
 <!-- reference . live -->
@@ -7396,23 +7464,31 @@ type LiveSnapshot = {
   lastEventAt: number | undefined
 }
 
-type LiveConnectOptions<T, Id> = {
+type LiveOpenOptions<T, Id> = {
   apply(events: readonly LiveEvent<T, Id>[]): void
   session?: Session | undefined
   errors?: Errors | undefined
 }
 
-type LiveConnection = {
+/** @deprecated Use `LiveOpenOptions`. */
+type LiveConnectOptions<T, Id> = LiveOpenOptions<T, Id>
+
+type LiveRun = {
   getSnapshot(): LiveSnapshot
   subscribe(listener: () => void): () => void
   close(): void
 }
 
+/** @deprecated Use `LiveRun`. */
+type LiveConnection = LiveRun
+
 type Live<T, Id, F> = {
   readonly resource: Resource<T, Id, F>
   readonly options: LiveOptions<T, Id>
   /** Keeps the source open, subscribing again after a failure, until `close`. */
-  connect(options: LiveConnectOptions<T, Id>): LiveConnection
+  open(options: LiveOpenOptions<T, Id>): LiveRun
+  /** @deprecated Use `open`. */
+  connect(options: LiveOpenOptions<T, Id>): LiveRun
 }
 
 type AnyLive = Live<any, any, any>
@@ -7489,7 +7565,8 @@ function ExportButton({ ids }: { ids: readonly number[] }) {
 - `status` answers a `JobStatus`, by `JobState`: `queued` or `running` with `progress` and `message`, `done` with `result` and a `download` link, `failed` with `error` or `message`, or `cancelled`. A done status without `result` reads it through `result`.
 - Polling runs through `pollUntil`: every second, growing by 1.5 up to 10 s, unless `poll` says otherwise; transient failures retry through the `DataLayer`'s error policy.
 - Running ids are kept in `store` (this tab's `sessionStorage` by default), so after a reload `resume()` follows them again; `useJob` and `useJobs` resume on mount.
-- `cancel(key)` rejects when the run has ended or the job has no `cancel` (`canCancel`). `dismiss(key)` forgets a run.
+- `checkCancel(key)` refuses a run that has ended or a job without `cancel`, with the catalog's `work.cantCancel` (or `notAllowed`); `cancel(key)` rejects then. `dismiss(key)` forgets a run.
+- `getSnapshot()` holds `{ runs }`, the same object until a run changes; a run's `status` is its `JobState`.
 - A run that ends `done` refreshes the job's `invalidates`. `useJobs(jobs, { onSettled })` lists every run oldest first and calls `onSettled` once per run that ends while it shows; both hooks are empty on the server and while hydrating.
 - The label defaults to `jobs.<id>` in the locale. The `nav-jobs` block's `NavJobs` lists runs with progress, Cancel, Download and Dismiss.
 
@@ -7552,6 +7629,8 @@ type JobRun<R = unknown> = {
   key: string
   job: string
   id: string
+  status: JobState
+  /** @deprecated Use `status`. */
   state: JobState
   progress: JobProgress | undefined
   message: string | undefined
@@ -7576,17 +7655,41 @@ type Job<I = void, R = unknown> = {
   start(input: I, options?: JobRunOptions): Promise<JobRun<R>>
   /** Follows the runs a reload left in `store`. Later calls do nothing. */
   resume(options?: JobRunOptions): void
+  /** Refuses a run that isn't followed, has ended, or a job without `cancel`; `notAllowed` words it. */
+  checkCancel(
+    key: string,
+    context?: {
+      notAllowed?: string | undefined
+    },
+  ): Allowed
+  /** @deprecated Use `checkCancel`. */
   canCancel(key: string): boolean
-  /** Rejects when `canCancel` is false. */
+  /** Rejects when `checkCancel` refuses. */
   cancel(key: string, options?: JobRunOptions): Promise<void>
   dismiss(key: string): void
+  /** The same object until a run changes. */
+  getSnapshot(): JobSnapshot<R>
+  /** The same as `getSnapshot().runs`. */
   runs(): readonly JobRun<R>[]
   subscribe(listener: () => void): () => void
 }
 
+type JobSnapshot<R = unknown> = {
+  /** Oldest first. */
+  runs: readonly JobRun<R>[]
+}
+
 type AnyJob = Job<any, any>
 
-declare const isFinished: (run: { state: JobState }) => boolean
+declare const isFinished: (
+  run:
+    | {
+        status: JobState
+      }
+    | {
+        state: JobState
+      },
+) => boolean
 
 declare function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job<I, R>
 ```
@@ -7610,6 +7713,9 @@ type JobHandle<I, R> = {
   latest: JobRun<R> | undefined
   /** Resolves once the server gave the run's id. */
   start(input: I): Promise<JobRun<R>>
+  /** Refuses with the catalog's `work.cantCancel`. */
+  checkCancel(key: string): Allowed
+  /** @deprecated Use `checkCancel`. */
   canCancel(key: string): boolean
   cancel(key: string): Promise<void>
   dismiss(key: string): void
@@ -8649,7 +8755,7 @@ type SettingsSnapshot<Values> = {
   readonly loaded: boolean
   readonly saving: boolean
   /** The last write's failure; its change was rolled back. */
-  readonly error: ServiceError | undefined
+  readonly error: AppError | undefined
   /** With `version`, the one the next write sends. */
   readonly version: Version | undefined
   /** With `version`, a write over newer settings until `reload` or `saveAnyway`. */
@@ -8740,15 +8846,15 @@ declare function SettingsHydration({ values, children }: SettingsHydrationProps)
 
 ### 14.2 `useIdleTimeout`
 
-`useIdleTimeout(options)` runs a `createIdleTimeout` (see [Ending the session and the idle timeout](#52-ending-the-session-and-the-idle-timeout)) while the component is mounted, or uses a `createIdleTimeout` of yours as given. It returns the snapshot (`phase`, `deadline`, `holds`) with `secondsLeft`, `stay`, `end` and `hold`.
+`useIdleTimeout(options)` runs a `createIdleTimeout` (see [Ending the session and the idle timeout](#52-ending-the-session-and-the-idle-timeout)) while the component is mounted, or uses a `createIdleTimeout` of yours as given. It returns the snapshot (`status`, `deadline`, `holds`) with `secondsLeft`, `stay`, `end` and `hold`.
 
 ```tsx
-import { IdlePhase } from "@eskais/app-sdk"
+import { IdleStatus } from "@eskais/app-sdk"
 import { useIdleHold, useIdleTimeout } from "@eskais/app-sdk/react"
 
 function IdleBanner() {
   const idle = useIdleTimeout({ after: 15 * 60_000, warnFor: 60_000, onIdle: () => authClient.signOut() })
-  if (idle.phase !== IdlePhase.warning) return null
+  if (idle.status !== IdleStatus.warning) return null
   return <Button onClick={() => idle.stay()}>Stay signed in ({idle.secondsLeft})</Button>
 }
 
@@ -8759,7 +8865,7 @@ function InvoiceUpload({ uploading }: { uploading: boolean }) {
 ```
 
 - `secondsLeft` is 0 outside the warning. While the warning shows it counts down in whole seconds on the shared clock (`subscribeNow`, the one `useNow` uses), so it never starts a timer of its own; the rest of the time one timer waits for the next phase.
-- The server render and hydration see `IdlePhase.active`.
+- The server render and hydration see `IdleStatus.active`.
 - The `nav-idle-timeout` block draws the warning: `<NavIdleTimeout after={15 * 60_000} warnFor={60_000} onIdle={signOut} />`, or `timeout={createIdleTimeout(…)}`. It shows the countdown ("You'll be signed out in 0:42"), "Stay signed in" and "Sign out" in the catalog's `session.*` words, and Sign out carries `data-agent-confirm`.
 
 <!-- reference /react use-idle-timeout -->

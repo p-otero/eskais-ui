@@ -15,6 +15,7 @@ export { createSessionHolds, sessionHolds, type SessionHolds } from "./holds.ts"
 export {
   createIdleTimeout,
   IdlePhase,
+  IdleStatus,
   type IdleSnapshot,
   type IdleTimeout,
   type IdleTimeoutOptions,

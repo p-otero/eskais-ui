@@ -1,12 +1,18 @@
 import { ValueType } from "../core/constants.ts"
+import { isListenerTarget, type AttachContext, type ListenerTarget } from "../core/contracts.ts"
 import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
 import { sessionHolds, type SessionHolds } from "./holds.ts"
 import { endSession, SessionEndReason } from "./session-end.ts"
 import { tabChannel, type TabChannel } from "./tab-channel.ts"
 
-export const IdlePhase = { active: "active", warning: "warning", idle: "idle" } as const
-export type IdlePhase = (typeof IdlePhase)[keyof typeof IdlePhase]
+export const IdleStatus = { active: "active", warning: "warning", idle: "idle" } as const
+export type IdleStatus = (typeof IdleStatus)[keyof typeof IdleStatus]
+
+/** @deprecated Use `IdleStatus`. */
+export const IdlePhase = IdleStatus
+/** @deprecated Use `IdleStatus`. */
+export type IdlePhase = IdleStatus
 
 const MessageKind = { activity: "activity", idle: "idle" } as const
 
@@ -28,7 +34,9 @@ export type IdleTimeoutOptions = {
 }
 
 export type IdleSnapshot = {
-  readonly phase: IdlePhase
+  readonly status: IdleStatus
+  /** @deprecated Use `status`. */
+  readonly phase: IdleStatus
   /** When the session ends, in ms since the epoch, while the warning shows. */
   readonly deadline: number | undefined
   /** While anything holds it, it never times out. */
@@ -48,8 +56,10 @@ export type IdleTimeout = {
   /** Runs after `onIdle`. Returns the cleanup. */
   onIdle(listener: () => void | Promise<void>): () => void
   hold(name: string): () => void
-  /** Browser only. Returns the cleanup. */
-  attach(target?: EventTarget): () => void
+  /** Listens for activity on `target` (default the page's window). Browser only. Returns the detach. */
+  attach(context?: AttachContext): () => void
+  /** @deprecated Use `attach({ target })`. */
+  attach(target: ListenerTarget): () => void
 }
 
 const defaultEvents = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "scroll"] as const
@@ -73,13 +83,18 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
   let lastPosted = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let channel: TabChannel | undefined
-  let snapshot: IdleSnapshot = { phase: IdlePhase.active, deadline: undefined, holds: holds.names() }
+  let snapshot: IdleSnapshot = {
+    status: IdleStatus.active,
+    phase: IdleStatus.active,
+    deadline: undefined,
+    holds: holds.names(),
+  }
   const listeners = new Set<() => void>()
   const idleListeners = new Set<() => void | Promise<void>>()
 
-  const write = (next: Partial<IdleSnapshot>) => {
-    const merged = { ...snapshot, ...next }
-    if (merged.phase === snapshot.phase && merged.deadline === snapshot.deadline && merged.holds === snapshot.holds)
+  const write = (next: Partial<Omit<IdleSnapshot, "phase">>) => {
+    const merged = { ...snapshot, ...next, phase: next.status ?? snapshot.status }
+    if (merged.status === snapshot.status && merged.deadline === snapshot.deadline && merged.holds === snapshot.holds)
       return
     snapshot = merged
     for (const listener of listeners) listener()
@@ -108,9 +123,9 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
   }
 
   async function finish(reason: SessionEndReason, broadcast: boolean) {
-    if (snapshot.phase === IdlePhase.idle) return
+    if (snapshot.status === IdleStatus.idle) return
     clear()
-    write({ phase: IdlePhase.idle, deadline: undefined })
+    write({ status: IdleStatus.idle, deadline: undefined })
     if (broadcast) post({ kind: MessageKind.idle, reason })
     await endSession(reason)
     await options.onIdle?.()
@@ -118,11 +133,11 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
   }
 
   function schedule() {
-    if (snapshot.phase === IdlePhase.idle) return
+    if (snapshot.status === IdleStatus.idle) return
     const at = now()
     if (holds.names().length > 0) {
       touch(at)
-      write({ phase: IdlePhase.active, deadline: undefined })
+      write({ status: IdleStatus.active, deadline: undefined })
       wakeAt(at + keepAliveEvery)
       return
     }
@@ -133,16 +148,16 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
       return
     }
     if (at >= warnAt) {
-      write({ phase: IdlePhase.warning, deadline: idleAt })
+      write({ status: IdleStatus.warning, deadline: idleAt })
       wakeAt(idleAt)
       return
     }
-    write({ phase: IdlePhase.active, deadline: undefined })
+    write({ status: IdleStatus.active, deadline: undefined })
     wakeAt(warnAt)
   }
 
   const onMessage = (message: unknown) => {
-    if (!isRecord(message) || snapshot.phase === IdlePhase.idle) return
+    if (!isRecord(message) || snapshot.status === IdleStatus.idle) return
     if (message.kind === MessageKind.idle) {
       void finish(isOneOf(endReasons, message.reason) ? message.reason : SessionEndReason.idle, false)
       return
@@ -159,7 +174,7 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
   }
 
   const activity = () => {
-    if (snapshot.phase !== IdlePhase.active) return
+    if (snapshot.status !== IdleStatus.active) return
     const at = now()
     if (at - lastActive < activityThrottle) return
     touch(at)
@@ -176,7 +191,7 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
     },
     activity,
     stay() {
-      if (snapshot.phase === IdlePhase.idle) return refuse("the session has already ended")
+      if (snapshot.status === IdleStatus.idle) return refuse("the session has already ended")
       lastPosted = 0
       touch(now())
       schedule()
@@ -190,8 +205,9 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
       }
     },
     hold: (name) => holds.hold(name),
-    attach(target) {
+    attach(given: AttachContext | ListenerTarget = {}) {
       const events = options.events ?? defaultEvents
+      const target = isListenerTarget(given) ? given : given.target
       const on = target ?? (typeof window === ValueType.undefined ? undefined : window)
       const onVisible = () => {
         if (timer !== undefined) schedule()
@@ -202,7 +218,7 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
       channel = options.crossTab === false ? undefined : (options.channel ?? tabChannel(channelName(options.crossTab)))
       const offChannel = channel?.subscribe(onMessage)
       const offHolds = holds.subscribe(onHolds)
-      write({ phase: IdlePhase.active, deadline: undefined, holds: holds.names() })
+      write({ status: IdleStatus.active, deadline: undefined, holds: holds.names() })
       lastActive = now()
       lastPosted = 0
       touch(lastActive)

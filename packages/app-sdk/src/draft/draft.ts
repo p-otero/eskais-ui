@@ -3,6 +3,8 @@ import { DraftPersist, ValueType } from "../core/constants.ts"
 import { isFunction, isNumber, isRecord } from "../core/guards.ts"
 import { localPreferences, memoryPreferences, type PreferencesStore } from "../preferences/stores.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
+import type { AttachContext, ListenerTarget } from "../core/contracts.ts"
+import { classifyError, type AppError } from "../errors/define-errors.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import { onSessionEnd } from "../session/session-end.ts"
 import type { Session } from "../session/session.ts"
@@ -44,11 +46,11 @@ export type DraftSnapshot = {
   dirty: boolean
   stored: { savedAt: Date } | undefined
   status: DraftStatus
-  error: unknown
+  /** Why the last save failed. */
+  error: AppError | undefined
 }
 
-type ListenerTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">
-
+/** @deprecated Use `AttachContext` with `attach`. */
 export type DraftSources = {
   router?: RouterAdapter | undefined
   session?: Session | undefined
@@ -73,8 +75,15 @@ export type Draft<V> = {
   load(): Promise<StoredDraft<V> | undefined>
   restore(): Allowed | StoredDraft<V>
   discard(): void
+  /**
+   * Asks before leaving unsaved changes (the tab, and in-app navigation through `router` when there's an `ask` or the
+   * options' one) and saves at once on each `flushOn` event. Returns the detach, which flushes too with
+   * `FlushOn.routeChange`.
+   */
+  attach(context?: AttachContext): () => void
+  /** @deprecated Use `attach({ router, ask })`. */
   guard(router: RouterAdapter | undefined, ask?: () => Promise<boolean>): () => void
-  /** Returns the stop, which flushes too with `FlushOn.routeChange`. */
+  /** @deprecated Use `attach({ router, session, target })`. */
   watch(sources: DraftSources): () => void
 }
 
@@ -149,7 +158,7 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
         // oxlint-disable-next-line no-await-in-loop -- one save at a time, so the store ends with the latest values
         await run(job)
       } catch (error) {
-        write({ status: DraftStatus.error, error })
+        write({ status: DraftStatus.error, error: classifyError(error, undefined) })
       }
     }
     draining = false
@@ -176,6 +185,47 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
 
   const flush = () => (latest && latest.text !== held ? enqueue(latest) : drained)
   const flushNow = () => void flush()
+
+  function guard(router: RouterAdapter | undefined, ask = options.ask) {
+    if (options.guard === false) return () => {}
+    const unblock = router?.block && ask ? router.block(() => snapshot.dirty, ask) : undefined
+    const stop = listen(browserTarget(), "beforeunload", onBeforeUnload)
+    return () => {
+      unblock?.()
+      stop()
+    }
+  }
+
+  function watch({ router, session, target = browserTarget() }: DraftSources) {
+    const stops: (() => void)[] = []
+    if (flushOn.has(FlushOn.routeChange) && router) {
+      let at = router.location()
+      stops.push(
+        router.subscribe(() => {
+          const now = router.location()
+          if (now === at) return
+          at = now
+          flushNow()
+        }),
+      )
+    }
+    if (flushOn.has(FlushOn.back)) stops.push(listen(target, "popstate", flushNow))
+    if (flushOn.has(FlushOn.pagehide)) stops.push(listen(target, "pagehide", flushNow))
+    if (flushOn.has(FlushOn.sessionEnd)) stops.push(onSessionEnd((ending) => ending.waitUntil(flush())))
+    if (flushOn.has(FlushOn.sessionEnd) && session) {
+      const check = () => {
+        const now = session.user !== null
+        if (signedIn === true && !now) flushNow()
+        signedIn = now
+      }
+      check()
+      stops.push(session.subscribe?.(check) ?? (() => {}))
+    }
+    return () => {
+      for (const stop of stops) stop()
+      if (flushOn.has(FlushOn.routeChange)) flushNow()
+    }
+  }
 
   return {
     key,
@@ -223,45 +273,16 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
       void enqueue(null)
       write({ stored: undefined, dirty: false, status: DraftStatus.idle, error: undefined })
     },
-    guard(router, ask = options.ask) {
-      if (options.guard === false) return () => {}
-      const unblock = router?.block && ask ? router.block(() => snapshot.dirty, ask) : undefined
-      const stop = listen(browserTarget(), "beforeunload", onBeforeUnload)
+    attach(context = {}) {
+      const unguard = guard(context.router, context.ask ?? options.ask)
+      const unwatch = watch(context)
       return () => {
-        unblock?.()
-        stop()
+        unguard()
+        unwatch()
       }
     },
-    watch({ router, session, target = browserTarget() }) {
-      const stops: (() => void)[] = []
-      if (flushOn.has(FlushOn.routeChange) && router) {
-        let at = router.location()
-        stops.push(
-          router.subscribe(() => {
-            const now = router.location()
-            if (now === at) return
-            at = now
-            flushNow()
-          }),
-        )
-      }
-      if (flushOn.has(FlushOn.back)) stops.push(listen(target, "popstate", flushNow))
-      if (flushOn.has(FlushOn.pagehide)) stops.push(listen(target, "pagehide", flushNow))
-      if (flushOn.has(FlushOn.sessionEnd)) stops.push(onSessionEnd((ending) => ending.waitUntil(flush())))
-      if (flushOn.has(FlushOn.sessionEnd) && session) {
-        const check = () => {
-          const now = session.user !== null
-          if (signedIn === true && !now) flushNow()
-          signedIn = now
-        }
-        check()
-        stops.push(session.subscribe?.(check) ?? (() => {}))
-      }
-      return () => {
-        for (const stop of stops) stop()
-        if (flushOn.has(FlushOn.routeChange)) flushNow()
-      }
-    },
+    guard,
+    watch,
   }
 }
 

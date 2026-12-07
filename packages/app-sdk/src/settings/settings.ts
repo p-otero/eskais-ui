@@ -1,7 +1,7 @@
 import { isEditConflictError } from "../concurrency/concurrency.ts"
 import { ValueType } from "../core/constants.ts"
 import type { Version } from "../core/contracts.ts"
-import { toServiceError, type ServiceError } from "../core/errors.ts"
+import { classifyError, type AppError } from "../errors/define-errors.ts"
 import { isNumber, isRecord, isString } from "../core/guards.ts"
 import { refuse, toAllowed, type Allowed } from "../core/refusal.ts"
 import { issueText } from "../resource/form-schema.ts"
@@ -56,7 +56,7 @@ export type SettingsSnapshot<Values> = {
   readonly loaded: boolean
   readonly saving: boolean
   /** The last write's failure; its change was rolled back. */
-  readonly error: ServiceError | undefined
+  readonly error: AppError | undefined
   /** With `version`, the one the next write sends. */
   readonly version: Version | undefined
   /** With `version`, a write over newer settings until `reload` or `saveAnyway`. */
@@ -160,7 +160,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     snapshot = { ...snapshot, values: confirmed, loaded: true, version: versionOf(stored) }
   }
 
-  function failed(failure: ServiceError, next: Values): Partial<SettingsSnapshot<Values>> {
+  function failed(failure: AppError, next: Values): Partial<SettingsSnapshot<Values>> {
     if (versionField === undefined || !isEditConflictError(failure, true)) return { error: failure }
     const current = failure.current === undefined ? undefined : read(failure.current)
     const newer = versionOf(failure.current)
@@ -199,7 +199,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
       write(snapshot.values === next ? { saving: false, version } : { version })
       return true
     } catch (error) {
-      const failure = toServiceError(error)
+      const failure = classifyError(error, undefined)
       const settled = failed(failure, next)
       write(snapshot.values === next ? { values: confirmed, saving: false, ...settled } : settled)
       return refuse(failure.message)
@@ -259,7 +259,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
           write({ values: confirmed, loaded: true, version: versionOf(stored) })
         },
         (error: unknown) => {
-          if (active) write({ loaded: true, error: toServiceError(error) })
+          if (active) write({ loaded: true, error: classifyError(error, undefined) })
         },
       )
       if (options.crossTab !== false) channel = options.channel ?? tabChannel(channelName(options.key))

@@ -6,7 +6,7 @@ import { useCallback, useSyncExternalStore } from "react"
 import { LiveStatus } from "../../async/constants.ts"
 import type { Live, LiveSnapshot } from "../../live/live.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { liveConnectionOf, retainLive } from "../live-cache.ts"
+import { liveRunOf, retainLive } from "../live-cache.ts"
 import { useErrorText } from "./use-action.ts"
 
 export type LiveState = LiveSnapshot & {
@@ -27,7 +27,7 @@ export function useLive<T, Id, F>(live: Live<T, Id, F>, options: { enabled?: boo
     (listener: () => void) => {
       if (!enabled) return () => {}
       const release = retainLive(client, live, { session, errors })
-      const stop = liveConnectionOf(client, live)?.subscribe(listener)
+      const stop = liveRunOf(client, live)?.subscribe(listener)
       listener()
       return () => {
         stop?.()
@@ -38,7 +38,7 @@ export function useLive<T, Id, F>(live: Live<T, Id, F>, options: { enabled?: boo
   )
   const snapshot = useSyncExternalStore(
     subscribe,
-    () => (enabled ? (liveConnectionOf(client, live)?.getSnapshot() ?? connecting) : off),
+    () => (enabled ? (liveRunOf(client, live)?.getSnapshot() ?? connecting) : off),
     () => (enabled ? connecting : off),
   )
   const { error } = snapshot

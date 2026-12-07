@@ -84,7 +84,7 @@ export function JobsButton() {
 }
 ```
 
-Put `NavJobs` in `NavShell actions`. It shows progress, Cancel, Download and Dismiss, and a toast when a run ends. `useJob(job)` gives `{ runs, latest, start, cancel, dismiss }` and `useJobs(jobs, { onSettled })` lists every run, for a UI of your own. The label defaults to `jobs.<id>` in the catalog.
+Put `NavJobs` in `NavShell actions`. It shows progress, Cancel, Download and Dismiss, and a toast when a run ends. `useJob(job)` gives `{ runs, latest, start, checkCancel, cancel, dismiss }` (a run's lifecycle is in `status`; `canCancel` and `state` are deprecated) and `useJobs(jobs, { onSettled })` lists every run, for a UI of your own. The label defaults to `jobs.<id>` in the catalog.
 
 ## Live data: `defineLive`
 
@@ -148,6 +148,7 @@ export function LiveBadge() {
 - Every component on the same source shares one subscription, in the browser only. On the server and while hydrating, the status is `LiveStatus.connecting`.
 - A failure, or no `ready()` within `timeout` (20 s), reconnects with backoff, and at once when the browser is back online.
 - It's a separate define rather than a resource option, because a resource is imported on the server too.
+- Outside React, `ordersLive.open({ apply })` returns a `LiveRun` (`getSnapshot`, `subscribe`, `close`). `connect` and `LiveConnection` are its deprecated names.
 
 ## Poll until done: `usePollUntil`
 

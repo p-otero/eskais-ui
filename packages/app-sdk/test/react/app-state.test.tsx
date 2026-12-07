@@ -10,7 +10,7 @@ import {
   createSessionHolds,
   defineLocale,
   defineSettings,
-  IdlePhase,
+  IdleStatus,
   memoryRouter,
   sessionHolds,
 } from "../../src/index.ts"
@@ -168,14 +168,14 @@ describe("useIdleTimeout", () => {
       wrapper: wrap(),
     })
     await act(() => vi.advanceTimersByTimeAsync(60_000))
-    expect(result.current.phase).toBe(IdlePhase.warning)
+    expect(result.current.status).toBe(IdleStatus.warning)
     expect(result.current.secondsLeft).toBe(60)
     await act(() => vi.advanceTimersByTimeAsync(18_000))
     expect(result.current.secondsLeft).toBe(42)
     act(() => {
       expect(result.current.stay()).toBe(true)
     })
-    expect(result.current.phase).toBe(IdlePhase.active)
+    expect(result.current.status).toBe(IdleStatus.active)
     expect(result.current.secondsLeft).toBe(0)
   })
 
@@ -183,11 +183,11 @@ describe("useIdleTimeout", () => {
     const { unmount, rerender } = renderHook(({ active }) => useIdleHold("upload", active), {
       initialProps: { active: true },
     })
-    expect(sessionHolds.names()).toEqual(["upload"])
+    expect(sessionHolds.getSnapshot()).toEqual(["upload"])
     rerender({ active: false })
-    expect(sessionHolds.names()).toEqual([])
+    expect(sessionHolds.getSnapshot()).toEqual([])
     rerender({ active: true })
     unmount()
-    expect(sessionHolds.names()).toEqual([])
+    expect(sessionHolds.getSnapshot()).toEqual([])
   })
 })

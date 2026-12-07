@@ -48,23 +48,31 @@ export type LiveSnapshot = {
   lastEventAt: number | undefined
 }
 
-export type LiveConnectOptions<T, Id> = {
+export type LiveOpenOptions<T, Id> = {
   apply(events: readonly LiveEvent<T, Id>[]): void
   session?: Session | undefined
   errors?: Errors | undefined
 }
 
-export type LiveConnection = {
+/** @deprecated Use `LiveOpenOptions`. */
+export type LiveConnectOptions<T, Id> = LiveOpenOptions<T, Id>
+
+export type LiveRun = {
   getSnapshot(): LiveSnapshot
   subscribe(listener: () => void): () => void
   close(): void
 }
 
+/** @deprecated Use `LiveRun`. */
+export type LiveConnection = LiveRun
+
 export type Live<T, Id, F> = {
   readonly resource: Resource<T, Id, F>
   readonly options: LiveOptions<T, Id>
   /** Keeps the source open, subscribing again after a failure, until `close`. */
-  connect(options: LiveConnectOptions<T, Id>): LiveConnection
+  open(options: LiveOpenOptions<T, Id>): LiveRun
+  /** @deprecated Use `open`. */
+  connect(options: LiveOpenOptions<T, Id>): LiveRun
 }
 
 // oxlint-disable-next-line typescript/no-explicit-any -- a list of live sources mixes row, id and filter types; each applies its own
@@ -75,7 +83,7 @@ export function defineLive<T, Id, F>(resource: Resource<T, Id, F>, options: Live
   const timeout = options.timeout ?? 20_000
   const attempts = options.retry?.attempts ?? Number.POSITIVE_INFINITY
 
-  function connect(given: LiveConnectOptions<T, Id>): LiveConnection {
+  function open(given: LiveOpenOptions<T, Id>): LiveRun {
     const listeners = new Set<() => void>()
     let snapshot: LiveSnapshot = { status: LiveStatus.connecting, error: undefined, lastEventAt: undefined }
     let closed = false
@@ -91,11 +99,11 @@ export function defineLive<T, Id, F>(resource: Resource<T, Id, F>, options: Live
 
     const teardown = () => {
       clearTimeout(readyTimer)
-      const open = current
+      const running = current
       current = undefined
-      open?.controller.abort()
+      running?.controller.abort()
       try {
-        open?.close?.()
+        running?.close?.()
       } catch (error) {
         queueMicrotask(() => {
           throw error
@@ -176,5 +184,5 @@ export function defineLive<T, Id, F>(resource: Resource<T, Id, F>, options: Live
     }
   }
 
-  return { resource, options, connect }
+  return { resource, options, open, connect: open }
 }

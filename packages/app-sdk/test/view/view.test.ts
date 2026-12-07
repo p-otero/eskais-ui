@@ -34,7 +34,7 @@ describe("defineView", () => {
   test("follows and writes the URL through the router, keeping other params", () => {
     const router = memoryRouter("/customers?tab=x&status=blocked&page=2&sort=email.desc")
     const view = defineView(backoffice().customers)
-    const detach = view.attach(router)
+    const detach = view.attach({ router })
     expect(view.getState()).toMatchObject({
       filter: { status: CustomerStatus.blocked },
       page: 2,
@@ -57,8 +57,8 @@ describe("defineView", () => {
     const router = memoryRouter("/")
     const first = defineView(backoffice().customers, { urlPrefix: "a." })
     const second = defineView(backoffice().customers, { urlPrefix: "b." })
-    first.attach(router)
-    second.attach(router)
+    first.attach({ router })
+    second.attach({ router })
     first.setPage(2)
     second.setSearch("x")
     expect(router.location().search).toBe("?a.page=2&b.q=x")
@@ -195,11 +195,22 @@ describe("defineView", () => {
   test("remembers the visible columns in its preferences", async () => {
     const preferences = memoryPreferences({ "columns:customers": ["email"] })
     const view = defineView(backoffice().customers, { preferences, url: false })
-    view.attach(memoryRouter())
+    view.attach({ router: memoryRouter() })
     await Promise.resolve()
     await Promise.resolve()
     expect(view.getState().columns).toEqual(["email"])
     view.setColumns(["name"])
     expect(preferences.get("columns:customers")).toEqual(["name"])
   })
+})
+
+test("attach still takes a router alone, and without a router keeps the URL as it is", () => {
+  const router = memoryRouter("/customers?status=blocked")
+  const view = defineView(backoffice().customers)
+  const detach = view.attach(router)
+  expect(view.getState().filter).toEqual({ status: CustomerStatus.blocked })
+  detach()
+  const other = defineView(backoffice().customers)
+  other.attach()()
+  expect(other.getState().filter).toEqual({})
 })

@@ -58,7 +58,7 @@ const locale = defineLocale("en", {
 
 describe("defineFlow", () => {
   test("checks only the current step's fields, keeps values going back, and skips steps by the values", async () => {
-    const run = signupFlow().start({ locale })
+    const run = signupFlow().open({ locale })
     expect(run.getSnapshot()).toMatchObject({ step: "account", first: true, last: false })
     expect(run.getSnapshot().steps.map((step) => step.id)).toEqual(["account", "terms"])
     run.change({ kind: "company", name: "A" })
@@ -80,7 +80,7 @@ describe("defineFlow", () => {
   })
 
   test("a guard refuses with its localized reason, and an agent's error carries it", async () => {
-    const run = signupFlow().start({ locale })
+    const run = signupFlow().open({ locale })
     run.change({ kind: "person", name: "Ana", email: "ana@example.com" })
     const refused = await run.next()
     expect(refused).toMatchObject({ kind: RefusalKind.refused, reason: "This email is already registered." })
@@ -99,7 +99,7 @@ describe("defineFlow", () => {
       steps: [{ id: "one", guard: () => new Promise<boolean>((resolve) => (release = resolve)) }, { id: "two" }],
       onComplete: () => Promise.resolve(),
     })
-    const run = flow.start()
+    const run = flow.open()
     const first = run.next()
     expect(run.getSnapshot().status).toBe(FlowStatus.checking)
     expect(await run.next()).toMatchObject({ reason: "a step is being checked" })
@@ -109,7 +109,7 @@ describe("defineFlow", () => {
   })
 
   test("goTo moves back at once and forward step by step, and refuses unknown or skipped steps", async () => {
-    const run = signupFlow().start({ locale: defineLocale("es", { base: es }) })
+    const run = signupFlow().open({ locale: defineLocale("es", { base: es }) })
     expect(await run.goTo("nope")).toMatchObject({ reason: "no hay ningún paso nope" })
     expect(await run.goTo("company")).toMatchObject({ reason: "el paso company no corresponde" })
     run.change({ kind: "person", name: "Eva", email: "eva@example.com" })
@@ -120,7 +120,7 @@ describe("defineFlow", () => {
 
   test("completing needs the consent, then hands onComplete the parsed values with the record", async () => {
     const onComplete = vi.fn((_values: Signup, _context: CallContext) => Promise.resolve())
-    const run = signupFlow(onComplete).start({ locale })
+    const run = signupFlow(onComplete).open({ locale })
     run.change({ kind: "person", name: "Eva", email: "eva@example.com" })
     const missing = await run.complete()
     expect(missing).toMatchObject({ reason: "terms: Accept the Terms of service to continue." })
@@ -140,7 +140,7 @@ describe("defineFlow", () => {
   })
 
   test("onComplete's error is thrown and the flow stays editable", async () => {
-    const run = signupFlow(() => Promise.reject(new Error("offline"))).start()
+    const run = signupFlow(() => Promise.reject(new Error("offline"))).open()
     run.change({ kind: "person", name: "Eva", email: "eva@example.com", terms: terms.accept() })
     await expect(run.complete()).rejects.toThrow("offline")
     expect(run.getSnapshot().status).toBe(FlowStatus.editing)
@@ -156,27 +156,50 @@ describe("defineFlow", () => {
       steps: [{ id: "one" }, { id: "two" }],
       onComplete: () => Promise.resolve(),
     })
-    const first = flow.start({ key: "user-1" })
+    const first = flow.open({ key: "user-1" })
     first.change({ email: "eva@example.com", password: "secret" })
     expect(await first.next()).toBe(true)
     await first.draft.flush()
 
-    const reloaded = flow.start({ key: "user-1" })
+    const reloaded = flow.open({ key: "user-1" })
     expect(await reloaded.resume()).toBe(true)
     expect(reloaded.getSnapshot()).toMatchObject({ step: "two", values: { email: "eva@example.com" } })
     expect(reloaded.getSnapshot().values).not.toHaveProperty("password")
     expect(reloaded.getSnapshot().resumed).toBeInstanceOf(Date)
-    expect(await flow.start({ key: "user-2" }).resume()).toBe(false)
+    expect(await flow.open({ key: "user-2" }).resume()).toBe(false)
 
     const router = memoryRouter("/signup")
     const ask = vi.fn(() => Promise.resolve(false))
-    const release = reloaded.guard(router, ask)
+    const release = reloaded.attach({ router, ask })
     router.navigate("/elsewhere")
     await vi.waitFor(() => expect(ask).toHaveBeenCalled())
     expect(router.location().pathname).toBe("/signup")
     release()
     reloaded.restart()
     expect(reloaded.getSnapshot()).toMatchObject({ step: "one", values: {} })
-    expect(await flow.start({ key: "user-1" }).resume()).toBe(false)
+    expect(await flow.open({ key: "user-1" }).resume()).toBe(false)
+  })
+})
+
+describe("flow lifecycle", () => {
+  test("close detaches what attach hooked in, and the deprecated start and guard still work", async () => {
+    const flow = signupFlow()
+    const router = memoryRouter("/signup")
+    const ask = vi.fn(() => Promise.resolve(false))
+    const run = flow.open()
+    run.attach({ router, ask })
+    run.change({ name: "Eva" })
+    run.close()
+    router.navigate("/elsewhere")
+    expect(ask).not.toHaveBeenCalled()
+    expect(router.location().pathname).toBe("/elsewhere")
+
+    const legacy = flow.start()
+    const release = legacy.guard(router, ask)
+    legacy.change({ name: "Eva" })
+    router.navigate("/signup")
+    await vi.waitFor(() => expect(ask).toHaveBeenCalled())
+    expect(router.location().pathname).toBe("/elsewhere")
+    release()
   })
 })

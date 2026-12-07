@@ -17,7 +17,7 @@ export const idleExamples: readonly Example[] = [
     title: "own-warning.tsx",
     lead: "A warning of your own design: a banner with the seconds left and a Stay button.",
     code: `const idle = useIdleTimeout({ after: 15 * 60_000, warnFor: 90_000, onIdle: signOut })
-if (idle.phase !== IdlePhase.warning) return null
+if (idle.status !== IdleStatus.warning) return null
 return (
   <Alert tone={Tone.warning}>
     {t("signingOut", { seconds: idle.secondsLeft })}
@@ -29,7 +29,7 @@ return (
     title: "kiosk.ts",
     lead: "A shared warehouse terminal outside React: back to the sign-in screen after two quiet minutes.",
     code: `const timeout = createIdleTimeout({ after: 2 * 60_000, crossTab: false, onIdle: () => location.assign("/badge") })
-const detach = timeout.attach(document) // listens for activity; call detach() to stop
+const detach = timeout.attach({ target: document }) // listens for activity; call detach() to stop
 const release = timeout.hold("printing") // nothing times out while a label prints
 release()`,
   },

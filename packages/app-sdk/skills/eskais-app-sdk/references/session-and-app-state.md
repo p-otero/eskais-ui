@@ -220,7 +220,7 @@ export function UploadHold({ busy }: { busy: boolean }) {
 - Activity in one tab counts for all of them (`crossTab`, on by default), and running out ends every tab.
 - `useIdleHold(name, active)` keeps the session while something must finish, such as an upload or a long form submit.
 - Ending runs `endSession(SessionEndReason.idle)` first, so drafts are saved.
-- `useIdleTimeout(options)` gives `{ phase, secondsLeft, stay, end }` for a warning UI of your own. `IdlePhase.active` holds on the server and while hydrating.
+- `useIdleTimeout(options)` gives `{ status, secondsLeft, stay, end }` for a warning UI of your own. `IdleStatus.active` holds on the server and while hydrating. Outside React, `timeout.attach({ target })` listens for activity and returns the detach.
 
 ## Settings: `defineSettings`
 

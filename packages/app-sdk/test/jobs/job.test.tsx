@@ -7,6 +7,8 @@ import es from "../../locales/es.json"
 import {
   ActionTargetKind,
   appError,
+  dataLabelsEn,
+  dataLabelsEs,
   defineAction,
   defineJob,
   defineLocale,
@@ -76,15 +78,15 @@ describe("defineJob", () => {
     const store = memoryPreferences()
     const job = exportJob(server, store)
     const run = await job.start({ format: "csv" })
-    expect(run).toMatchObject({ id: "job-1", key: "orders.export:job-1", state: JobState.queued })
+    expect(run).toMatchObject({ id: "job-1", key: "orders.export:job-1", status: JobState.queued })
     expect(store.get("orders.export")).toEqual([{ id: "job-1", startedAt: Date.now() }])
     await vi.advanceTimersByTimeAsync(100)
-    expect(job.runs()[0]).toMatchObject({ state: JobState.running, progress: { done: 40, total: 100 } })
+    expect(job.getSnapshot().runs[0]).toMatchObject({ status: JobState.running, progress: { done: 40, total: 100 } })
     await vi.advanceTimersByTimeAsync(100)
-    expect(job.runs()[0]).toMatchObject({ state: JobState.done, download: "/files/job-1.csv" })
+    expect(job.getSnapshot().runs[0]).toMatchObject({ status: JobState.done, download: "/files/job-1.csv" })
     expect(store.get("orders.export")).toBeNull()
     job.dismiss(run.key)
-    expect(job.runs()).toEqual([])
+    expect(job.getSnapshot().runs).toEqual([])
   })
 
   test("a reload picks up the runs it left", async () => {
@@ -92,28 +94,40 @@ describe("defineJob", () => {
     const store = memoryPreferences()
     await exportJob(server, store).start({ format: "csv" })
     const reloaded = exportJob(server, store)
-    expect(reloaded.runs()).toEqual([])
+    expect(reloaded.getSnapshot().runs).toEqual([])
     reloaded.resume()
     reloaded.resume()
     await vi.advanceTimersByTimeAsync(0)
-    expect(reloaded.runs()).toHaveLength(1)
+    expect(reloaded.getSnapshot().runs).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(300)
-    expect(reloaded.runs()[0]?.state).toBe(JobState.done)
+    expect(reloaded.getSnapshot().runs[0]?.status).toBe(JobState.done)
   })
 
   test("cancels on the server, and a job without cancel can't", async () => {
     const server = exportServer()
     const job = exportJob(server, memoryPreferences())
     const run = await job.start({ format: "csv" })
-    expect(job.canCancel(run.key)).toBe(true)
+    expect(job.checkCancel(run.key)).toBe(true)
     await job.cancel(run.key)
     expect(server.cancel).toHaveBeenCalledWith("job-1")
-    expect(job.runs()[0]?.state).toBe(JobState.cancelled)
-    expect(job.canCancel(run.key)).toBe(false)
+    expect(job.getSnapshot().runs[0]?.status).toBe(JobState.cancelled)
+    expect(job.checkCancel(run.key)).toEqual({ allowed: false, reason: dataLabelsEn.work.cantCancel })
     await expect(job.cancel(run.key)).rejects.toThrow(TypeError)
     const plain = defineJob({ id: "report", start: () => Promise.resolve("r-1"), status: () => server.status("r-1") })
     const report = await plain.start()
-    expect(plain.canCancel(report.key)).toBe(false)
+    expect(plain.checkCancel(report.key, { notAllowed: "No" })).toEqual({ allowed: false, reason: "No" })
+  })
+
+  test("the deprecated canCancel, runs and state still answer", async () => {
+    const server = exportServer()
+    const job = exportJob(server, memoryPreferences())
+    const run = await job.start({ format: "csv" })
+    expect(job.canCancel(run.key)).toBe(true)
+    expect(job.runs()).toBe(job.getSnapshot().runs)
+    expect(job.runs()[0]?.state).toBe(job.runs()[0]?.status)
+    await job.cancel(run.key)
+    expect(job.canCancel(run.key)).toBe(false)
+    expect(job.runs()[0]).toMatchObject({ status: JobState.cancelled, state: JobState.cancelled })
   })
 
   test("a failed run keeps the server's error with its reason", async () => {
@@ -122,7 +136,7 @@ describe("defineJob", () => {
     const run = await job.start({ format: "csv" })
     server.fail(run.id)
     await vi.advanceTimersByTimeAsync(100)
-    expect(job.runs()[0]).toMatchObject({ state: JobState.failed, error: { reason: ErrorReason.server } })
+    expect(job.getSnapshot().runs[0]).toMatchObject({ status: JobState.failed, error: { reason: ErrorReason.server } })
   })
 
   test("an action starts it from its run", async () => {
@@ -134,7 +148,7 @@ describe("defineJob", () => {
     })
     const run = await startExport.execute({ kind: ActionTargetKind.none }, { format: "csv" })
     expect(server.start).toHaveBeenCalledWith({ format: "csv" })
-    expect(job.runs()).toEqual([run])
+    expect(job.getSnapshot().runs).toEqual([run])
   })
 })
 
@@ -158,11 +172,13 @@ describe("useJob", () => {
     const { result } = renderHook(() => useJob(job, { onSettled: settled }), { wrapper })
     expect(result.current.latest).toBeUndefined()
     await act(() => result.current.start({ format: "csv" }))
-    expect(result.current.latest?.state).toBe(JobState.queued)
+    expect(result.current.latest?.status).toBe(JobState.queued)
     await act(() => vi.advanceTimersByTimeAsync(200))
-    expect(result.current.latest?.state).toBe(JobState.done)
+    expect(result.current.latest?.status).toBe(JobState.done)
     expect(settled).toHaveBeenCalledTimes(1)
-    expect(settled.mock.calls[0]?.[0]).toMatchObject({ state: JobState.done })
+    expect(settled.mock.calls[0]?.[0]).toMatchObject({ status: JobState.done })
+    const key = result.current.latest?.key ?? ""
+    expect(result.current.checkCancel(key)).toEqual({ allowed: false, reason: dataLabelsEs.work.cantCancel })
   })
 
   test("useJobs picks up a reload's runs and merges jobs oldest first", async () => {

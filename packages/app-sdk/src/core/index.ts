@@ -1,11 +1,13 @@
 export * from "./constants.ts"
 export {
   isPagePosition,
+  type AttachContext,
   type CallContext,
   type CountContext,
   type ExportResult,
   type Page,
   type PagePosition,
+  type ListenerTarget,
   type PageSourceLike,
   type Query,
   type ResourceCapabilities,

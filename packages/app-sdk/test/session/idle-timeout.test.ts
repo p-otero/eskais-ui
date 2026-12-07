@@ -5,6 +5,7 @@ import {
   createSessionHolds,
   endSession,
   IdlePhase,
+  IdleStatus,
   onSessionEnd,
   SessionEndReason,
   tabChannel,
@@ -39,13 +40,13 @@ describe("createIdleTimeout", () => {
       holds: createSessionHolds(),
     })
     const detach = timeout.attach()
-    expect(timeout.getSnapshot().phase).toBe(IdlePhase.active)
+    expect(timeout.getSnapshot().status).toBe(IdleStatus.active)
     await vi.advanceTimersByTimeAsync(4 * minute)
-    expect(timeout.getSnapshot()).toMatchObject({ phase: IdlePhase.warning, deadline: Date.now() + minute })
+    expect(timeout.getSnapshot()).toMatchObject({ status: IdleStatus.warning, deadline: Date.now() + minute })
     window.dispatchEvent(new Event("pointerdown"))
-    expect(timeout.getSnapshot().phase).toBe(IdlePhase.warning)
+    expect(timeout.getSnapshot().status).toBe(IdleStatus.warning)
     await vi.advanceTimersByTimeAsync(minute)
-    expect(timeout.getSnapshot().phase).toBe(IdlePhase.idle)
+    expect(timeout.getSnapshot().status).toBe(IdleStatus.idle)
     expect(order).toEqual([`flush:${SessionEndReason.idle}`, "onIdle"])
     expect(timeout.stay()).toEqual({ allowed: false, reason: "the session has already ended" })
     detach()
@@ -63,12 +64,12 @@ describe("createIdleTimeout", () => {
     await vi.advanceTimersByTimeAsync(3 * minute)
     window.dispatchEvent(new KeyboardEvent("keydown"))
     await vi.advanceTimersByTimeAsync(2 * minute)
-    expect(timeout.getSnapshot().phase).toBe(IdlePhase.active)
+    expect(timeout.getSnapshot().status).toBe(IdleStatus.active)
     expect(vi.getTimerCount()).toBe(1)
     await vi.advanceTimersByTimeAsync(2 * minute)
-    expect(timeout.getSnapshot().phase).toBe(IdlePhase.warning)
+    expect(timeout.getSnapshot().status).toBe(IdleStatus.warning)
     expect(timeout.stay()).toBe(true)
-    expect(timeout.getSnapshot()).toMatchObject({ phase: IdlePhase.active, deadline: undefined })
+    expect(timeout.getSnapshot()).toMatchObject({ status: IdleStatus.active, deadline: undefined })
     detach()
     expect(vi.getTimerCount()).toBe(0)
   })
@@ -81,14 +82,14 @@ describe("createIdleTimeout", () => {
     const again = holds.hold("upload")
     expect(timeout.getSnapshot().holds).toEqual(["upload"])
     await vi.advanceTimersByTimeAsync(30 * minute)
-    expect(timeout.getSnapshot().phase).toBe(IdlePhase.active)
+    expect(timeout.getSnapshot().status).toBe(IdleStatus.active)
     release()
     release()
     expect(timeout.getSnapshot().holds).toEqual(["upload"])
     again()
     expect(timeout.getSnapshot().holds).toEqual([])
     await vi.advanceTimersByTimeAsync(4 * minute)
-    expect(timeout.getSnapshot().phase).toBe(IdlePhase.warning)
+    expect(timeout.getSnapshot().status).toBe(IdleStatus.warning)
     detach()
   })
 
@@ -112,13 +113,13 @@ describe("createIdleTimeout", () => {
     await vi.advanceTimersByTimeAsync(3 * minute)
     first.activity()
     await vi.advanceTimersByTimeAsync(2 * minute)
-    expect(second.getSnapshot().phase).toBe(IdlePhase.active)
+    expect(second.getSnapshot().status).toBe(IdleStatus.active)
     await vi.advanceTimersByTimeAsync(2 * minute)
-    expect(second.getSnapshot().phase).toBe(IdlePhase.warning)
+    expect(second.getSnapshot().status).toBe(IdleStatus.warning)
     first.stay()
-    expect(second.getSnapshot().phase).toBe(IdlePhase.active)
+    expect(second.getSnapshot().status).toBe(IdleStatus.active)
     await first.end()
-    expect(second.getSnapshot().phase).toBe(IdlePhase.idle)
+    expect(second.getSnapshot().status).toBe(IdleStatus.idle)
     await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(1))
     for (const off of detach) off()
   })
@@ -136,7 +137,7 @@ describe("createIdleTimeout", () => {
     const detach = [busy.attach(), other.attach()]
     holds.hold("export")
     await vi.advanceTimersByTimeAsync(20 * minute)
-    expect(other.getSnapshot().phase).toBe(IdlePhase.active)
+    expect(other.getSnapshot().status).toBe(IdleStatus.active)
     for (const off of detach) off()
   })
 
@@ -174,4 +175,39 @@ describe("tabChannel", () => {
     channel.close()
     vi.unstubAllGlobals()
   })
+})
+
+test("attach still takes a target alone, and the snapshot keeps phase beside status", async () => {
+  const target = new EventTarget()
+  const timeout = createIdleTimeout({
+    after: 5 * minute,
+    warnFor: minute,
+    crossTab: false,
+    holds: createSessionHolds(),
+  })
+  const detach = timeout.attach(target)
+  await vi.advanceTimersByTimeAsync(3 * minute)
+  target.dispatchEvent(new Event("pointerdown"))
+  await vi.advanceTimersByTimeAsync(2 * minute)
+  expect(timeout.getSnapshot()).toMatchObject({ status: IdleStatus.active, phase: IdlePhase.active })
+  await vi.advanceTimersByTimeAsync(2 * minute)
+  expect(timeout.getSnapshot()).toMatchObject({ status: IdleStatus.warning, phase: IdlePhase.warning })
+  detach()
+
+  const own = createIdleTimeout({ after: 5 * minute, warnFor: minute, crossTab: false, holds: createSessionHolds() })
+  const stop = own.attach({ target })
+  await vi.advanceTimersByTimeAsync(3 * minute)
+  target.dispatchEvent(new Event("keydown"))
+  await vi.advanceTimersByTimeAsync(2 * minute)
+  expect(own.getSnapshot().status).toBe(IdleStatus.active)
+  stop()
+})
+
+test("session holds answer through getSnapshot, and names is the same array", () => {
+  const holds = createSessionHolds()
+  const release = holds.hold("upload")
+  expect(holds.getSnapshot()).toEqual(["upload"])
+  expect(holds.names()).toBe(holds.getSnapshot())
+  release()
+  expect(holds.getSnapshot()).toEqual([])
 })
