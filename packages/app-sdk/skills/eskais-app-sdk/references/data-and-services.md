@@ -251,7 +251,7 @@ export const tickets = defineResource<Ticket>()({
 ```
 
 - The filter's values are `AssigneeToken.me` and `AssigneeToken.none`. A backend that takes other tokens gets them through `ticketAssignee.param` in its `defineQueryCodec` (`tokens: { none: "unassigned" }`); one that stores ids reads the filter through `ticketAssignee.filterFor(filter, context.session)` in its route handler's service.
-- In a form or a select, `fieldOptions(agents, locale)` starts with "Unassigned" as `""`, and `value(raw)` turns `""` back into `null`.
+- In a form or a select, `fieldOptions(agents)` starts with "Unassigned" as `""`, and `value(raw)` turns `""` back into `null`.
 - `assignToMe` writes `session.user.id` (or `me(session)`), and refuses "It's already assigned to you." and, without a user, "Only a signed-in user can take it."
 - `resource` is a function so the resource's own columns and filters can use the helper.
 

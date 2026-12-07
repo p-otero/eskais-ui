@@ -953,6 +953,8 @@ type DataLabels = {
   keepEditing: string
   draftFound: (date: Date, locale?: string) => string
   draft: (title: string) => string
+  /** Why a draft can't be restored. */
+  noDraft: string
   restoreDraft: string
   discardDraft: string
   flow: FlowLabels
@@ -1002,6 +1004,12 @@ type DataLabels = {
     wrongCredentials: string
   }
   /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
+  /** The language switcher's name, and why a language can't be chosen. */
+  language: {
+    label: string
+    unsupported: (code: string) => string
+    onServer: string
+  }
   settingsScreen: {
     title: string
     saved: string
@@ -1043,6 +1051,10 @@ type EditConflictLabels = {
   changedDescription: string
   reload: string
   saveAnyway: string
+  /** Why a save has no record to write. */
+  noRecord: string
+  /** Why Save anyway has nothing to settle. */
+  noConflict: string
 }
 
 declare const dataLabelsEn: DataLabels
@@ -2008,7 +2020,7 @@ type Errors = {
   classify(raw: unknown): AppError
   /**
    * The code's message, `errors.codes.<code>` in the locale, the reason's, or `errors.<reason>` in the locale (or in
-   * `fallback`); never the transport's raw message.
+   * `fallback`); never the transport's raw message. The locale is the app's unless given one.
    */
   text(error: AppError, locale?: Locale, fallback?: Readonly<Record<ErrorReason, string>>): string
   /** The code's own message, else `errors.codes.<code>` in the locale; `undefined` when neither words it. */
@@ -2673,6 +2685,7 @@ type SessionPayload<User, Claims> = {
 type PermissionSessionOptions<User, Claims> = SessionPayload<User, Claims> & {
   token?: () => Promise<string | undefined>
   subscribe?: (listener: () => void) => () => void
+  /** Default the app's language. */
   locale?: Locale | undefined
 }
 
@@ -3430,7 +3443,26 @@ declare function defineUrlState<Values extends object>(
 
 ## 7. Languages and formatting
 
-No screen carries text in a given language: the language is a `Locale` the `DataLayer` gets as `locale`.
+The language is the app's. Define its languages once with `defineLocales` and give them to the `LocaleProvider` or the `DataLayer` (`locales={appLocales}`): every definition, method and block then speaks the current one, and you never pass a locale. On the server each request has its own ([7.7](#77-the-apps-language-definelocales-switching-and-the-request)).
+
+```ts
+// i18n/locales.ts: shared by the server and the browser
+import en from "@eskais/app-sdk/locales/en.json"
+import es from "@eskais/app-sdk/locales/es.json"
+import { defineLocale, defineLocales } from "@eskais/app-sdk"
+
+export const appLocales = defineLocales({
+  locales: [defineLocale("en", { base: en }), defineLocale("es", { base: es })],
+  default: "en",
+  persist: { cookie: "locale" },
+})
+```
+
+```ts
+errors.text(error) // in the current language
+cancelOrder.label // follows a switch
+cancelOrder.in(english).label // an override: one call in another language, an English log line
+```
 
 ### 7.1 Catalogs and `defineLocale`
 
@@ -3482,7 +3514,7 @@ A resource's key and field names are its message keys, under `resources.<key>`:
 
 The resource's `form: { submit, success }` declares the submit button and the sentence by stage in the definition instead (`success: { create: msg("invites.sent") }` gets `{title}` and the plain fields too). `resource.submitLabel(stage)` and `resource.successText(stage, row)` read them, `undefined` when neither says; `ResourceForm` falls back to "Save" and "{title} saved".
 
-A string in the definition still wins. Any text of a `define…` (labels, confirmations, toasts, a `can`'s reason, nav groups and items, scopes and presets) is a `Text`: a string, `msg("key", values)`, or a function `(t, locale) => string`, worded at render in the `DataLayer`'s language. Without a locale, a message shows its key.
+A string in the definition still wins. Any text of a `define…` (labels, confirmations, toasts, a `can`'s reason, nav groups and items, scopes and presets) is a `Text`: a string, `msg("key", values)`, or a function `(t, locale) => string`, worded when it shows, in the app's language.
 
 ```ts
 import { defineAction, msg } from "@eskais/app-sdk"
@@ -3496,7 +3528,7 @@ export const remindOrder = defineAction<Order, void, Reminder>({
 })
 ```
 
-`resolveText(text, locale)` and `refusalIn(answer, locale)` word a `Text` or a refusal yourself; `dataLabelsOf(locale, gender)` gives every generic label in one language.
+`resolveText(text)` and `refusalIn(answer)` word a `Text` or a refusal yourself, in the app's language (a second argument overrides it); `dataLabelsOf(locale, gender)` gives every generic label in one language.
 
 ### 7.3 Your app's i18n library
 
@@ -3561,54 +3593,53 @@ import { RichText } from "@eskais/app-sdk/react"
 
 Only the tags named in `tags` become elements, each wrapping what the tag wraps; any other `<`, and an unclosed tag, stay text, so a value can't add markup. `richParts` and `plainText` do the same without React.
 
-### 7.7 Without a `DataLayer`: `LocaleProvider` and the request's language
+### 7.7 The app's language: `defineLocales`, switching and the request
 
-An app that uses App SDK only for its words, or a page outside the signed-in area, needs no session or data client. `LocaleProvider` gives `useFormat`, `useText`, `useLocale` and `msg()` a language on its own; a `DataLayer` inside it without a `locale` takes the provider's.
+`defineLocales({ locales, default, detect, persist, onChange })` names the languages the app ships (each a `Locale`, or a code the package's English words) and returns `appLocales`:
+
+| Member                     | Does                                                                                                                                                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `current()`                | the request's language on the server; in the browser the one chosen, saved (`persist`) or detected (`navigator.languages`), else `default`                                                                                   |
+| `set(code)`                | switches the whole app without a reload, saves it, sets `<html lang>` and calls `onChange`; refused with why for a code it doesn't ship                                                                                      |
+| `available()`, `get(code)` | the app's `Locale`s; the one for a code, or the closest (`es-MX` gets `es`)                                                                                                                                                  |
+| `subscribe(listener)`      | after every switch                                                                                                                                                                                                           |
+| `fromRequest(request)`     | a request's language: `{ profile }`, then the `persist` cookie, then `Accept-Language` (with `detect`, the default), then `default`; takes a `Request`, `Headers`, Next.js's `cookies()`, or `{ headers, cookies, profile }` |
+
+`persist` is `{ cookie: "locale" }` (a cookie the server reads too) or `{ store }`, any `PreferencesStore`. Every method that words text without being given a locale reads `appLocale.get()`: on a server the request's, in the browser the mounted `LocaleProvider`'s or `DataLayer`'s, then `appLocales.current()`, then the package's English.
 
 ```tsx
-// app/signed-out/notice.tsx
-"use client"
+// app/layout.tsx (server)
+const locale = await requestLocale()
+<html lang={locale}>
+  <Providers locale={locale}>{children}</Providers>
+</html>
 
-import { LocaleProvider, useFormat, useText } from "@eskais/app-sdk/react"
-import { useRouter } from "next/navigation"
-
-function SignedOutAt({ at }: { at: string }) {
-  const t = useText()
-  const fmt = useFormat()
-  return <p>{t("signedOut.at", { when: fmt.dateTime(at) })}</p>
-}
-
-export function Notice({ locale, at }: { locale: string; at: string }) {
-  const router = useRouter()
-  return (
-    <LocaleProvider
-      locale={locale}
-      locales={{ en, es }}
-      onLocaleChange={(code) => void chooseLocale(code).then(() => router.refresh())}
-    >
-      <SignedOutAt at={at} />
-    </LocaleProvider>
-  )
-}
+// providers.tsx ("use client")
+<LocaleProvider locale={locale} locales={appLocales} onLocaleChange={() => router.refresh()}>
+  <DataLayer session={session}>{children}</DataLayer>
+</LocaleProvider>
 ```
 
-- `locale` is the code the server resolved, or a `Locale`; `locales` maps each code the app ships to its `Locale` (made in the browser: a `Locale` holds functions, so a server component passes the code). A code with no catalog formats numbers and dates and shows message keys.
-- The server and the browser render with the same `locale` and time zone, so the text matches on hydration. `setLocale(code)` switches without a reload and calls `onLocaleChange`, where the app saves the choice; it's refused for a code `locales` doesn't have.
-- `useText()` returns `t(key, values)`, which also takes a `msg(...)`; `useLocale()` returns `{ code, i18n, timeZone, setLocale }`. Both read a `DataLayer` as well as a `LocaleProvider`, so `useText` is the one hook for an app's own words on every page: don't write a `use-text.ts` over `resolveText(msg(…))`.
+- `LocaleProvider` gives `useFormat`, `useText`, `useLocale`, `useLocales` and `msg()` the language without a session or data client (a page outside the signed-in area, an app that uses App SDK only for its words); a `DataLayer` inside it takes the provider's. A `DataLayer` takes `locales` itself too.
+- `locale` is the code the server resolved, so the server and the browser render the same text and hydrate cleanly; without it, `locales`' current one. A `Locale` holds functions, so a server component passes the code.
+- `useLocales()` returns `{ current, available, set }`, for a switcher; [`NavLocale`](#172-navigation-blocks) is one. `useLocale()` returns `{ code, i18n, timeZone, locales, setLocale }`, and `onLocaleChange` runs after a switch, where the app saves it to the profile or refreshes server components.
+- `useText()` returns `t(key, values)`, which also takes a `msg(...)`. It reads a `DataLayer` as well as a `LocaleProvider`, so it's the one hook for an app's own words on every page: don't write a `use-text.ts` over `resolveText(msg(…))`.
+- In a client component, words that render come through the hooks (`useLocalized`, `useLabels`, `useErrorText`, `useFormat`), which read the `DataLayer`: the server render of a client component has no request of its own to read.
 
-The request's language: `nextLocale({ supported, fallback, cookie, profile })` from `@eskais/app-sdk/next/server` resolves it once per request: after sign-in the profile's (`profile` reads it from the session), before it the `cookie` a choice left, then `Accept-Language`, then `fallback`. Pass the result to `LocaleProvider`, your i18n library's request config and `<html lang>`. `pickLocale` and `negotiateLocale` are the same rules without Next.js.
+The request's language: `nextLocale({ locales, profile })` from `@eskais/app-sdk/next/server` resolves it once per request with `appLocales.fromRequest` (`profile` reads the signed-in person's saved language from the session), and makes it the language of everything the request's server components word without a locale. Await it before those words, in the layout; pass the code to `LocaleProvider`, your i18n library's request config and `<html lang>`. A route handler or a server action runs its work in one with `withLocale(appLocales.fromRequest(request), () => …)`, kept per call in an `AsyncLocalStorage`, never shared by concurrent requests. Another server runtime installs its own with `appLocale.resolveWith(() => store.getStore())`. `pickLocale` and `negotiateLocale` are the same rules without Next.js; `nextLocale({ supported, fallback, cookie, profile })` still works.
 
 ```ts
-// i18n/locale.ts
+// i18n/request-locale.ts
 import { nextLocale } from "@eskais/app-sdk/next/server"
+import { appLocales } from "./locales"
 
 export const requestLocale = nextLocale({
-  supported: ["en", "es"],
-  fallback: "es",
-  cookie: "locale",
+  locales: appLocales,
   profile: async () => (await getSession())?.user.locale,
 })
 ```
+
+To word one text in another language, give it the locale: `errors.text(error, english)`, `job.label(english)`, `action.in(english).label`. That's an override, never the way the app's language arrives.
 
 <!-- reference . i18n -->
 
@@ -3664,6 +3695,113 @@ declare function fromIntl(
     prefix?: string
   },
 ): Locale
+
+/** The language of the call in progress, on a server: the request's. `undefined` outside one. */
+type LocaleResolver = () => Locale | undefined
+
+/**
+ * The app's language for whatever words text without a locale: a server's request (through `resolveWith`, which reads
+ * an `AsyncLocalStorage`, never a module variable), the browser's `LocaleProvider` or `DataLayer`, `defineLocales`'
+ * choice, then English. The last resolver installed asks first.
+ */
+declare const appLocale: {
+  get: typeof current
+  subscribe(listener: () => void): () => void
+  resolveWith(resolve: LocaleResolver): () => void
+}
+
+/** The key itself when no catalog has it. */
+type Translate = (key: string, values?: MessageValues) => string
+
+type Locale = {
+  readonly code: string
+  readonly t: Translate
+  readonly has: (key: string) => boolean
+  /** `UTC` when left out. */
+  readonly timeZone?: string | undefined
+}
+
+type Catalog = {
+  readonly [key: string]: string | Catalog
+}
+
+declare function flattenCatalog(catalog: Catalog, prefix?: string): Record<string, string>
+
+type LocaleOptions = {
+  /** Where a key `messages` leaves out comes from. */
+  base?: Locale | Catalog
+  messages?: MessagesInput
+  /** `UTC` when neither this nor `base` has one. */
+  timeZone?: string
+}
+
+/**
+ * `messages` override `base` key by key and are checked here; an invalid one throws. `defineLocale.strict` requires
+ * every key by type: each message, and each name, field and enum value of its `resources`.
+ */
+declare const defineLocale: typeof defineLocaleLoose & {
+  strict: typeof defineLocaleStrict
+}
+
+/** Where a choice outlives the page: a cookie the server reads too, or a preferences store. */
+type LocalePersist =
+  | {
+      cookie: string /** In seconds. Default a year. */
+      maxAge?: number
+      path?: string
+    }
+  | {
+      store: PreferencesStore /** Default `locale`. */
+      key?: string
+    }
+
+type LocalesOptions = {
+  /** The languages the app ships: a `Locale`, or a code worded by the package's English. */
+  locales: readonly (Locale | string)[]
+  /** Its code: when nothing else fits. */
+  default: string
+  /** Read `Accept-Language` (`fromRequest`) and the browser's languages before falling back to `default`. Default `true`. */
+  detect?: boolean
+  persist?: LocalePersist
+  /** After `set` switches: save it to the profile, or refresh server components. */
+  onChange?: (locale: Locale) => void
+}
+
+/** What a server knows of the request: its headers, its cookies (Next.js's `await cookies()`), the profile's language. */
+type LocaleRequest =
+  | HeaderReader
+  | CookieReader
+  | {
+      headers?: HeaderReader | undefined
+      cookies?: CookieReader | undefined
+      /** The signed-in person's saved language: it wins over the cookie and `Accept-Language`. */
+      profile?: string | null | undefined
+    }
+
+type AppLocales = {
+  /** The request's language on a server; in the browser, the one chosen, saved or detected, else `default`. */
+  current(): Locale
+  /** Switches the app's language without a reload, saves it and calls `onChange`; refused with why otherwise. */
+  set(code: string): Allowed
+  available(): readonly Locale[]
+  /** The locale for `code`, or the closest of the app's (`es-MX` gets `es`); `undefined` when none fits. */
+  get(code: string): Locale | undefined
+  readonly default: Locale
+  /** The codes the app ships, for `negotiateLocale`. */
+  readonly codes: readonly string[]
+  subscribe(listener: () => void): () => void
+  /** The language for a request: the profile's, the saved cookie, `Accept-Language` (with `detect`), then `default`. */
+  fromRequest(request: LocaleRequest): Locale
+  /** The language the server rendered with, so the browser starts in it; it doesn't save or call `onChange`. */
+  adopt(code: string): void
+}
+
+/**
+ * The app's languages, defined once: which it ships, which it falls back to, how it detects and keeps a choice. The
+ * `LocaleProvider` and the `DataLayer` take it as `locales`, `nextLocale` reads the request with it, and every method
+ * that words text speaks the current one without being given a locale.
+ */
+declare function defineLocales(options: LocalesOptions): AppLocales
 
 declare const DateLength: {
   readonly short: "short"
@@ -3776,34 +3914,23 @@ declare function checkMessage(message: string): void
  */
 declare function dataLabelsOf(locale: Locale, gender?: string): DataLabels
 
-/** The key itself when no catalog has it. */
-type Translate = (key: string, values?: MessageValues) => string
-
-type Locale = {
-  readonly code: string
-  readonly t: Translate
-  readonly has: (key: string) => boolean
-  /** `UTC` when left out. */
-  readonly timeZone?: string | undefined
-}
-
-/** Resolved with the `DataLayer`'s locale. */
+/** Resolved with the app's language, or the locale it's given. */
 type MessageRef = {
   readonly [messageRef]: true
   readonly key: string
   readonly values?: MessageValues
 }
 
-/** A function is called at render with the `DataLayer`'s locale. */
+/** A function is called when the text shows, with the app's language or the locale it's given. */
 type Text = string | MessageRef | ((t: Translate, locale: Locale | undefined) => string)
 
 declare function msg(key: string, values?: MessageValues): MessageRef
 
 declare function isMessageRef(value: unknown): value is MessageRef
 
-/** Without a locale, a message shows its key. */
-declare function resolveText(text: Text, locale: Locale | undefined): string
-declare function resolveText(text: Text | undefined, locale: Locale | undefined): string | undefined
+/** In the app's language unless given a `locale`. */
+declare function resolveText(text: Text, locale?: Locale): string
+declare function resolveText(text: Text | undefined, locale?: Locale): string | undefined
 
 type TextRefusal = {
   allowed: false
@@ -3812,7 +3939,7 @@ type TextRefusal = {
 
 declare function refusalIn(
   answer: boolean | TextRefusal | undefined,
-  locale: Locale | undefined,
+  locale?: Locale,
 ):
   | boolean
   | {
@@ -3821,30 +3948,8 @@ declare function refusalIn(
     }
   | undefined
 
-/** `undefined` when `locale` lacks the key. */
+/** `undefined` when the locale (the app's when `undefined`) lacks the key. */
 declare function lookup(locale: Locale | undefined, key: string, values?: MessageValues): string | undefined
-
-type Catalog = {
-  readonly [key: string]: string | Catalog
-}
-
-declare function flattenCatalog(catalog: Catalog, prefix?: string): Record<string, string>
-
-type LocaleOptions = {
-  /** Where a key `messages` leaves out comes from. */
-  base?: Locale | Catalog
-  messages?: MessagesInput
-  /** `UTC` when neither this nor `base` has one. */
-  timeZone?: string
-}
-
-/**
- * `messages` override `base` key by key and are checked here; an invalid one throws. `defineLocale.strict` requires
- * every key by type: each message, and each name, field and enum value of its `resources`.
- */
-declare const defineLocale: typeof defineLocaleLoose & {
-  strict: typeof defineLocaleStrict
-}
 
 /** For a message's `{gender, select, …}`. */
 declare const Gender: {
@@ -4021,18 +4126,20 @@ declare function RichText({
 type LocaleState = {
   /** A BCP 47 code. */
   code: string
-  /** `undefined` when only a code was given: numbers and dates format, messages show their keys. */
-  i18n: Locale | undefined
+  /** Always a `Locale`: given only a code, the package's English words it and the code formats numbers and dates. */
+  i18n: Locale
   timeZone: string | undefined
-  /** Switches to another of the provider's `locales` without a reload; refused for a code it has no catalog for. */
+  /** The languages the app ships, for a switcher; the current one alone when it gave none. */
+  locales: readonly Locale[]
+  /** Switches to another of the app's `locales` without a reload; refused with why for a code it doesn't ship. */
   setLocale(code: string): Allowed
 }
 
 type LocaleProviderProps = {
-  /** The code the server resolved for the request (`nextLocale`), or a `Locale`. */
-  locale: Locale | string
-  /** The `Locale` for each code the app ships: `{ en, es }`. */
-  locales?: Readonly<Record<string, Locale>>
+  /** The code the server resolved for the request (`nextLocale`), or a `Locale`. Default `locales`' current one. */
+  locale?: Locale | string
+  /** The app's `defineLocales(…)`; a record of a `Locale` per code (`{ en, es }`) still works. */
+  locales?: AppLocales | LocaleRecord
   /** Used when the `Locale` carries none. */
   timeZone?: string
   /** After `setLocale` switches: save the choice to the profile or a cookie, or refresh server components. */
@@ -4041,9 +4148,9 @@ type LocaleProviderProps = {
 }
 
 /**
- * The language for `useFormat`, `useText` and `msg()`, without a `DataLayer`: a signed-out page, or an app that uses
- * App SDK only for its words. A `DataLayer` inside without a `locale` of its own takes this one. The server and the
- * browser render with the same `locale`, so text matches on hydration.
+ * The language for `useFormat`, `useText`, `msg()` and every method that words text: the app's. Give it the app's
+ * `defineLocales(…)` as `locales`, and the code the server resolved as `locale`, so the server and the browser
+ * render the same text. A `DataLayer` inside takes this one.
  */
 declare function LocaleProvider({
   locale,
@@ -4054,6 +4161,17 @@ declare function LocaleProvider({
 }: LocaleProviderProps): import("react").JSX.Element
 
 declare function useLocale(): LocaleState
+
+type LocalesState = {
+  current: Locale
+  /** The app's languages, each worded by itself in a switcher (`Intl.DisplayNames`). */
+  available: readonly Locale[]
+  /** Refused with why for a language the app doesn't ship. */
+  set(code: string): Allowed
+}
+
+/** The app's language and the others it ships, for a language switcher. */
+declare function useLocales(): LocalesState
 
 /**
  * The app's own words in the nearest language: `t("orders.title")`, `t(msg("orders.count", { count }))`. A key no
@@ -4115,7 +4233,7 @@ export const orders = defineResource<Order>()({
 - `defineResource<T>()({ … })` is curried: you give the row type, and the id, filter, relations and key are inferred. Column keys are checked against the row and its relations (`"customer.name"`, three levels deep at most).
 - `key` is stable: it names the cache entries, the agents' tools, the saved views and the catalog's `resources.<key>` messages. `defineResource` registers the resource under it, so `hasMany("orders", …)` can name it.
 - Columns, fields and filters left out come from the schema (`introspect`, Zod 4's `toJSONSchema()` by default; see [Contracts and core](#2-contracts-and-core)). A schema it can't read still validates; only the deduced parts need declaring.
-- Texts: `label`, a field's `label` and `description` and a column's `valueLabels` default to the catalog (`resources.<key>.one`/`other`/`create`/`gender`, `fields.<field>`, `descriptions.<field>`, `values.<field>.<value>`), then the schema's title, then the key. A string or `msg("…")` in the definition wins. `resource.in(locale)` gives the same resource worded in a language, cached per locale.
+- Texts: `label`, a field's `label` and `description` and a column's `valueLabels` default to the catalog (`resources.<key>.one`/`other`/`create`/`gender`, `fields.<field>`, `descriptions.<field>`, `values.<field>.<value>`), then the schema's title, then the key. A string or `msg("…")` in the definition wins. The resource speaks the app's language; `resource.in(locale)` gives it worded in another one, cached per locale.
 - `can(action, row)` answers per `ResourceAction` and row, after the session's permissions. A refusal's `reason` may be a message (`msg("customers.blockFirst")`); the blocks turn the control off with it and an agent's step fails with it.
 - `staleTime` (ms, default 30 000), `exportLimit` (rows a browser export reads, default 10 000), `softDelete` (default the service's `capabilities.restore`) and `searchable` (default true).
 - `idempotency` declares, per `ResourceAction`, which writes may run again after a failure: none by default. `Idempotency.key` sends one `idempotencyKey` per submit, the same on every retry. See [Errors and retries](#4-errors-and-retries).
@@ -4932,7 +5050,7 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
   readonly options: ResourceOptions<T, Id, F, Key>
   /** `undefined` for the definition itself. */
   readonly locale: Locale | undefined
-  /** Cached per locale. */
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
   in(locale: Locale | undefined): Resource<T, Id, F, Key>
   readonly gender: string | undefined
   readonly service: ResourceService<T, Id, F>
@@ -5340,7 +5458,7 @@ export const tickets = defineResource<Ticket>()({
 ```
 
 - A value's label is `labels[value]`, then `<messages>.<value>` in the locale, then the value itself. `ownLabel(value)` is `undefined` when neither `labels` nor the catalog has it.
-- `values.in(locale)`, or `useValues(values)` in React, words it in a language. `options({ only, except, all })` gives `{ value, label }` options for a select, radios or a filter, in `order` (the object's by default); `all` puts a first option with the value `""`. `parse(raw)` narrows a URL or form value to one of the values, and `schema` validates one as a Standard Schema.
+- It speaks the app's language; `values.in(locale)` words it in another one. `options({ only, except, all })` gives `{ value, label }` options for a select, radios or a filter, in `order` (the object's by default); `all` puts a first option with the value `""`. `parse(raw)` narrows a URL or form value to one of the values, and `schema` validates one as a Standard Schema.
 - On a resource, `values` on a column gives it its options and tones, and makes it a status pill (a badge without tones). The field and the filter of the same key take them too, unless they declare `options` or `values` of their own. A column's `valueLabels` still come first, then the values' labels, then `resources.<key>.values.<field>.<value>`: a column that declares `tones` and `valueLabels` works as before.
 - `empty` on a column is the text shown when its value, its relation or its `cell` is empty ("Unassigned"); the catalog's "not set" by default.
 - `ValueBadge` (in the `resource-status` block) shows one value as a pill with its label and tone.
@@ -5370,7 +5488,7 @@ type Values<V extends string = string> = {
   readonly definition: ValuesOptions<V>
   /** `undefined` for the definition itself. */
   readonly locale: Locale | undefined
-  /** Cached per locale. */
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
   in(locale: Locale | undefined): Values<V>
   is(value: unknown): value is V
   /** A value from the URL or a form: one of the values, or `undefined`. */
@@ -5482,7 +5600,7 @@ type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
   readonly assignToMe: Action<T, void, unknown>
   /** The tokens as the query writes them; other values pass through. */
   readonly param: ParamCodec<string>
-  /** "Me", "Unassigned", then the users: a filter's options. */
+  /** "Me", "Unassigned", then the users: a filter's options, in the app's language unless given a `locale`. */
   filterOptions(users: readonly Option[], locale?: Locale): Option[]
   /** "Unassigned" as `""`, then the users: a form's options; `value` reads `""` back as `null`. */
   fieldOptions(users: readonly Option[], locale?: Locale): Option[]
@@ -5557,7 +5675,7 @@ export const markOrderPaid = defineAction<Order>({
 - `idempotency`: never retried by default; `Idempotency.idempotent` retries, and `Idempotency.key` retries with one `idempotencyKey` per submit.
 - `shortcut` registers a key for it in the palette and the record page.
 
-`action.execute(target, input, { session, signal, errors, idempotencyKey })` runs it without React; `actionsOf(resource)` lists a resource's actions and `action.in(locale)` words one in a language.
+`action.execute(target, input, { session, signal, errors, idempotencyKey })` runs it without React; `actionsOf(resource)` lists a resource's actions. An action speaks the app's language; `action.in(locale)` words it in another one.
 
 ### 9.2 Bulk actions
 
@@ -5730,9 +5848,9 @@ type Action<T = unknown, I = void, R = unknown> = {
   readonly options: ActionOptions<T, I, R>
   readonly label: string
   readonly description: string | undefined
-  /** `undefined` for the definition itself. */
+  /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
-  /** Cached per locale. */
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
   in(locale: Locale | undefined): Action<T, I, R>
   /** Its resource and `invalidates`. */
   refreshes(): readonly AnyResource[]
@@ -6055,7 +6173,7 @@ Put `orderWorkflow.all()` in the resource's `actions` (`actions: () => [...order
 - **Input and confirmation.** A transition with `input` asks for it first: `ResourceActionButton` and `ResourceStatus` open a dialog whose fields take their labels from `resources.<key>.fields.<name>`. A destructive `confirm` makes it destructive, so its button, dialog and agent carry `data-agent-confirm`.
 - **`move`.** `orderWorkflow.move` is `<resource>.set<Field>` (`orders.setStatus`): it takes `{ to, ...input }`, finds the allowed transition that reaches `to` and runs it with the rest as its input. It refuses an unknown state (`workflow.unknown`), the same one (`workflow.same`), a final one, a state no transition reaches (`workflow.noPath`) and the transition's own refusal, all with `AppActionRefusedError`. Agents and boards use it.
 - **Free workflows.** Without `transitions`, every state goes to every other one, through one transition per state named by its value (`tasks.done`), except out of `final` states.
-- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, { session })` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `checkMove(row, to, { session })` says whether any transition takes the row there (`canMove(row, to, session)` is its deprecated name). `in(locale)` words all of it.
+- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, { session })` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `checkMove(row, to, { session })` says whether any transition takes the row there (`canMove(row, to, session)` is its deprecated name). It speaks the app's language; `in(locale)` words all of it in another one.
 - **React.** `useWorkflow(workflow, row)` gives `{ state, label, tone, transitions, run }` in the `DataLayer`'s locale and session; `run(transition, input)` runs one through the cache, refused first with the reason. The `resource-status` block draws it: `<ResourceStatus workflow={orderWorkflow} row={order} />` shows the state as a pill and the transitions as buttons (`transitions={StatusTransitions.menu}` lists them in a menu).
 - **Boards.** A `Board` from `board` moves cards between lists named by the states; `accepts` asks the workflow and `onValueChange` runs `move`, so a drop the workflow refuses never happens:
 
@@ -6149,9 +6267,9 @@ type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
   readonly field: string
   readonly states: Values<V>
   readonly final: readonly V[]
-  /** `undefined` for the definition itself. */
+  /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
-  /** Cached per locale. */
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
   in(locale: Locale | undefined): Workflow<T, V, Inputs>
   /** One `defineAction` per transition, `<resource>.<transition>`. */
   readonly actions: {
@@ -6921,6 +7039,7 @@ type FlowProgress<V> = {
 }
 
 type FlowOpenOptions = {
+  /** Default the app's language. */
   locale?: Locale | undefined
   /** Default the locale's. */
   labels?: DataLabels | undefined
@@ -7055,6 +7174,7 @@ type CapabilityOptions<S> = {
 type CapabilityCheckOptions = {
   session?: Session | undefined
   target?: PermissionTarget | undefined
+  /** Default the app's language. */
   locale?: Locale | undefined
   /** The refusal text when the session gives none. */
   notAllowed?: string | undefined
@@ -7151,7 +7271,9 @@ type ConsentOptions = {
 }
 
 type ConsentCheckOptions = {
+  /** Default the app's language. */
   locale?: Locale | undefined
+  /** Default the locale's. */
   labels?: DataLabels | undefined
 }
 
@@ -7162,6 +7284,7 @@ type Consent = {
   readonly href: string
   readonly field: string
   readonly options: ConsentOptions
+  /** In the app's language unless given a `locale`. */
   title(locale?: Locale): string
   /** Accepted now, or at `at`. */
   accept(at?: Date): ConsentRecord
@@ -7746,7 +7869,8 @@ type JobRunOptions = {
 type Job<I = void, R = unknown> = {
   readonly id: string
   readonly options: JobOptions<I, R>
-  label(locale: Locale | undefined): string
+  /** In the app's language unless given a `locale`. */
+  label(locale?: Locale): string
   /** Resolves once the server gave its id; the run is followed until it ends. */
   start(input: I, options?: JobRunOptions): Promise<JobRun<R>>
   /** Follows the runs a reload left in `store`. Later calls do nothing. */
@@ -8161,6 +8285,7 @@ type Import<T, Id = unknown, F = unknown> = {
   readonly formats: readonly FileFormat[]
   readonly mode: ImportMode
   checkFormat(format: FileFormat): Allowed
+  /** In the app's language unless given a `locale`. */
   fields(locale?: Locale): ResolvedField<T>[]
   read(text: string): CsvTable
   /**
@@ -8688,10 +8813,11 @@ type UploadIssue = {
 type UploadCheckOptions = {
   /** Counts toward `maxFiles`. */
   existing?: number
+  /** Default the app's language. */
   locale?: Locale
-  /** From `locale`, or English, by default. */
+  /** From `locale` by default. */
   labels?: UploadLabels
-  /** The BCP 47 code sizes format with. */
+  /** @deprecated Sizes format in `locale`'s code. */
   code?: string
 }
 
@@ -9305,10 +9431,12 @@ type DataLayerValue = {
   router: RouterAdapter | undefined
   labels: DataLabels
   preferences: PreferencesStore | undefined
-  /** A BCP 47 code. */
-  locale: string | undefined
-  /** `undefined` when `DataLayer` got a code, not a `Locale`. */
-  i18n: Locale | undefined
+  /** @deprecated Read `localeCode`; in the next major `locale` becomes the `Locale` that `i18n` is today. */
+  locale: string
+  /** The language's BCP 47 code. */
+  localeCode: string
+  /** The app's language. Given only a code, the package's English words it and the code formats numbers and dates. */
+  i18n: Locale
   /** `timeZone`, else the `Locale`'s; `useFormat` falls back to `UTC`. */
   timeZone: string | undefined
   errors: Errors
@@ -9321,10 +9449,12 @@ type DataLayerProps = {
   session?: Session
   router?: RouterAdapter
   /**
-   * A BCP 47 code alone formats numbers and dates only, with `labels` for the words. Default the enclosing
-   * `LocaleProvider`'s.
+   * The code the server resolved for the request, or a `Locale`. Default `locales`' current one, the enclosing
+   * `LocaleProvider`'s, else the app's.
    */
   locale?: Locale | string
+  /** The app's `defineLocales(…)`, when no `LocaleProvider` above holds it: the switcher's languages. */
+  locales?: AppLocales
   /** Used when the `Locale` carries none. */
   timeZone?: string
   /** @deprecated Give `locale` a `Locale` instead: `dataLabelsEn`, `dataLabelsEs` or your own still work here. */
@@ -9342,6 +9472,7 @@ declare function DataLayer({
   labels,
   preferences,
   locale: ownLocale,
+  locales,
   timeZone,
   errors,
   children,
@@ -9881,7 +10012,7 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
 - `nextPermissionSession(permissions, read)` does the same for [`definePermissions`](#5-sessions-and-permissions): `getSession()` for pages and handlers, and `payload()`, JSON a server component passes to `usePermissionSession` in the browser. `sessionPayload(session)` makes the same payload from any permission session.
 - `createBackend({ baseUrl, forwardHeaders })` is a `Backend` that sends the request's `cookie` and `accept-language` (or the headers `forwardHeaders` names) on every call, from server components, route handlers and server actions; answers aren't cached. `backendProxy({ baseUrl })` gives route handlers for `app/api/[...path]/route.ts` that pass requests on, `Set-Cookie` included, when the backend's address is known only at run time.
 - `nextSessionGuard(getSession, { signIn, home })` gives `requireSession(path)`, which resolves with the session or redirects to `signIn?next=<path>`, and `signInPage(searchParams)`, which sends a signed-in person on and resolves with a `next` that stays on the app's origin. `isSignedIn(session)` tells a session with a user. `navPage(nav, { signIn })` redirects a signed-out request the same way, and `resourceHandler(resource, { requireSignIn: true })` answers it 401.
-- `nextLocale({ supported, fallback, cookie, profile })` resolves the request's language once per request: the profile's after sign-in, then the `cookie`, then `Accept-Language` (see [Without a `DataLayer`](#77-without-a-datalayer-localeprovider-and-the-requests-language)).
+- `nextLocale({ locales, profile })` resolves the request's language once per request: the profile's after sign-in, then the locales' cookie, then `Accept-Language`, and makes it the language of the request's server components; `withLocale(locale, run)` does the same for a route handler or a server action (see [The app's language](#77-the-apps-language-definelocales-switching-and-the-request)).
 - `readSettings(...settings)` reads the request's cookies for each `defineSettings` stored with `cookiePreferences()`, for `SettingsHydration` in a layout; settings stored elsewhere read as their defaults (see [Settings](#14-settings-idle-timeout-and-dialogs)).
 
 ```tsx
@@ -10099,21 +10230,35 @@ declare function queryOfSearch(
  */
 declare function resourceHandler(resource: AnyResource, options?: ResourceHandlerOptions): ResourceHandler
 
+type NextLocalesOptions = {
+  /** The app's `defineLocales(…)`: its languages, its cookie and whether it reads `Accept-Language`. */
+  locales: AppLocales
+  /** The signed-in person's saved language; `undefined` for nobody. Read the session here (`getSession()`). */
+  profile?: Profile
+}
+
+/** @deprecated Pass the app's `defineLocales(…)` as `locales`. */
 type NextLocaleOptions = {
   supported: readonly string[]
   /** When nothing else fits. */
   fallback: string
   /** The cookie that keeps a choice made before sign-in. */
   cookie?: string
-  /** The signed-in person's saved language; `undefined` for nobody. Read the session here (`getSession()`). */
-  profile?: (request: NextRequestScope) => string | null | undefined | Promise<string | null | undefined>
+  profile?: Profile
 }
 
 /**
- * The request's language, once per request: the profile's after sign-in; before, the `cookie`, then
- * `Accept-Language`, then `fallback`. Pass it to `LocaleProvider` and `<html lang>`.
+ * Runs `run` in `locale`: what a route handler or a server action words without a locale (an error, a refusal) is in
+ * it, and only for this call, whatever runs at the same time.
  */
-declare function nextLocale(options: NextLocaleOptions): () => Promise<string>
+declare function withLocale<R>(locale: Locale, run: () => R): R
+
+/**
+ * The request's language, once per request: the profile's after sign-in; before, the saved cookie, then
+ * `Accept-Language`, then the default. With `locales`, it's also the language of everything this request's server
+ * components word without a locale. Pass it to `LocaleProvider` and `<html lang>`.
+ */
+declare function nextLocale(options: NextLocalesOptions | NextLocaleOptions): () => Promise<string>
 
 type SearchParams = Record<string, string | readonly string[] | undefined>
 
@@ -10356,9 +10501,20 @@ Main props:
 | `nav-jobs`         | `NavJobs`                                                         | `defineJob` runs in a popover: progress, Cancel, Download, Dismiss, a toast when one ends                        |
 | `nav-idle-timeout` | `NavIdleTimeout`                                                  | The idle warning with its countdown, "Stay signed in" and "Sign out"                                             |
 | `nav-settings`     | `NavSettings`                                                     | A `defineSettings` screen with the resource form's fields                                                        |
+| `nav-locale`       | `NavLocale`                                                       | The app's languages in a select, each named in itself; choosing one switches the app without a reload            |
 
 ```tsx
-<NavShell nav={routed} brand={<Logo />} actions={<NavJobs jobs={jobs} />} documentTitle={false}>
+<NavShell
+  nav={routed}
+  brand={<Logo />}
+  actions={
+    <>
+      <NavLocale />
+      <NavJobs jobs={jobs} />
+    </>
+  }
+  documentTitle={false}
+>
   <NavBreadcrumb nav={routed} />
   <NavScreen nav={nav} lists={{ customers: <CustomersList /> }} />
   <NavIdleTimeout after={15 * 60_000} warnFor={60_000} onIdle={signOut} />
@@ -10372,6 +10528,7 @@ Main props:
 - `NavJobs`: `jobs` (keep the array stable), `notify` (a toast when a run ends; true by default). Agents cancel or dismiss a run by its label.
 - `NavIdleTimeout` takes `IdleTimeoutOptions` (`after`, `warnFor`, `crossTab`, `onIdle`…) or `timeout`, a `createIdleTimeout` of yours. "Sign out" carries `data-agent-confirm`.
 - `NavSettings`: `settings`, `fields`, `layout`. App-wide settings the session may not change are read-only with the reason; agents read `values()` and `set({ … })`.
+- `NavLocale`: `label` (the catalog's `language.label` by default), `size`. Under a `LocaleProvider` or a `DataLayer` given `locales` from `defineLocales`, in `NavShell`'s `actions` or anywhere; agents `set("es")` by code or name, and a language the app doesn't ship fails with why.
 
 ### 17.3 Navigation in a shell of your own
 

@@ -40,6 +40,7 @@ import { resourceWords } from "./resource-words.ts"
 import { zodIntrospect, type SchemaProperty } from "./schema.ts"
 import { sessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
+import { followAppLocale, perLocale } from "../i18n/app-locale.ts"
 import { refusalIn, type Locale } from "../i18n/locale.ts"
 
 export type * from "./resource-types.ts"
@@ -242,6 +243,7 @@ function createResource<T, Id, F, Key extends string>(
   }
 
   const base = words(resourceTexts(options.key, undefined))
+  const wordsIn = perLocale((locale: Locale) => words(resourceTexts(options.key, locale)))
   const checkIn =
     (locale: Locale | undefined): Resource<T, Id, F, Key>["check"] =>
     (action: ResourceAction, row?: T, given?: CheckContext | Session, legacyNotAllowed?: string): Allowed => {
@@ -388,6 +390,7 @@ function createResource<T, Id, F, Key extends string>(
     actions: base.actions,
     audit: options.audit,
   }
+  followAppLocale(resource, ["gender", "createLabel", "detail"], wordsIn)
   if (Object.keys(relations).length > 0) defined.add(resource)
   registerResource(resource)
   registerScoped(resource)

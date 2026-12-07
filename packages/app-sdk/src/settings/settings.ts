@@ -8,6 +8,7 @@ import { issueText } from "../resource/form-schema.ts"
 import { issuePath, type StandardResult, type StandardSchema } from "../resource/schema.ts"
 import { tabChannel, type TabChannel } from "../session/tab-channel.ts"
 import type { Session } from "../session/session.ts"
+import { packageText } from "../i18n/app-locale.ts"
 import type { Text } from "../i18n/locale.ts"
 import { localPreferences, type PreferencesStore } from "../preferences/stores.ts"
 import { isCookiePreferences, type CookieReader } from "../preferences/cookie.ts"
@@ -238,7 +239,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     },
     async saveAnyway(given = {}) {
       const conflict = snapshot.conflict
-      if (!conflict) return refuse("there is no conflict to settle")
+      if (!conflict) return refuse(packageText("editConflict.noConflict"))
       if (conflict.current === undefined) write({ version: versionOf(await storage.get(storageKey)) })
       return apply(conflict.mine, given)
     },

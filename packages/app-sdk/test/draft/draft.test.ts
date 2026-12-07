@@ -6,7 +6,7 @@ describe("defineDraft", () => {
   test("stores a draft, offers it back, and refuses restore without one", async () => {
     const store = memoryPreferences()
     const draft = defineDraft<{ name: string }>({ key: "customers:new", persist: store })
-    expect(draft.restore()).toEqual({ allowed: false, reason: "there is no draft" })
+    expect(draft.restore()).toEqual({ allowed: false, reason: "There's no draft to restore." })
     await draft.save({ name: "Acme" })
     const loaded = await draft.load()
     expect(loaded?.values).toEqual({ name: "Acme" })

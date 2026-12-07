@@ -415,7 +415,7 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   readonly options: ResourceOptions<T, Id, F, Key>
   /** `undefined` for the definition itself. */
   readonly locale: Locale | undefined
-  /** Cached per locale. */
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
   in(locale: Locale | undefined): Resource<T, Id, F, Key>
   readonly gender: string | undefined
   readonly service: ResourceService<T, Id, F>

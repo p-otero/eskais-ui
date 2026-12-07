@@ -1,10 +1,11 @@
 import { assumeType } from "../core/assume.ts"
 import { RefusalKind } from "../core/constants.ts"
-import { dataLabelsEn, type DataLabels } from "../core/data-labels.ts"
+import type { DataLabels } from "../core/data-labels.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { refusedError, toAllowed, unavailableError } from "../core/refusal.ts"
 import { defineDraft } from "../draft/draft.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
+import { localeOr } from "../i18n/app-locale.ts"
 import { lookup, refusalIn, resolveText } from "../i18n/locale.ts"
 import { fieldsSchema } from "../resource/form-schema.ts"
 import { valueAt } from "../services/memory-query.ts"
@@ -56,8 +57,9 @@ function stepSchemaOf<V>(options: FlowOptions<V>, id: string) {
 
 function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
   const { options } = flow
-  const { locale, session } = given
-  const labels: DataLabels = given.labels ?? (locale ? dataLabelsOf(locale) : dataLabelsEn)
+  const { session } = given
+  const locale = localeOr(given.locale)
+  const labels: DataLabels = given.labels ?? dataLabelsOf(locale)
   const initial: Partial<V> = options.initial ?? {}
   const draft = defineDraft<FlowProgress<V>>({
     key: given.key === undefined ? `flow:${options.id}` : `flow:${options.id}:${given.key}`,

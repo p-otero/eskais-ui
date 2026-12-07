@@ -94,6 +94,7 @@
   "keepEditing": "Seguir editando",
   "draftFound": "Tienes cambios sin guardar del {date, date, medium}, {date, time, short}.",
   "draft": "Borrador de {title}",
+  "noDraft": "No hay ningún borrador que restaurar.",
   "restoreDraft": "Recuperar",
   "discardDraft": "Descartar",
   "flow": {
@@ -226,7 +227,9 @@
     "changed": "{gender, select, f {Otra persona ha cambiado esta {one}.} other {Otra persona ha cambiado este {one}.}}",
     "changedDescription": "Recarga para ver la última versión. Perderás los cambios que has hecho aquí.",
     "reload": "Recargar",
-    "saveAnyway": "Guardar igualmente"
+    "saveAnyway": "Guardar igualmente",
+    "noRecord": "No hay ningún registro que guardar.",
+    "noConflict": "No hay ningún conflicto que resolver."
   },
   "reverted": "El cambio se ha deshecho.",
   "work": {
@@ -316,6 +319,11 @@
     "passwordRequired": "Escribe tu contraseña.",
     "unknownAccount": "No hay ninguna cuenta con este correo.",
     "wrongCredentials": "El correo o la contraseña no son correctos."
+  },
+  "language": {
+    "label": "Idioma",
+    "unsupported": "Esta aplicación no tiene traducción para {code}.",
+    "onServer": "En el servidor, cada petición decide su idioma; cámbialo en el navegador."
   },
   "settingsScreen": {
     "title": "Ajustes",

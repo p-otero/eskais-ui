@@ -1,18 +1,21 @@
 "use client"
 
 import { QueryClient, QueryClientContext, QueryClientProvider } from "@tanstack/react-query"
-import { createContext, use, useMemo, useState, type ReactNode } from "react"
+import { createContext, use, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { DataLabels } from "../core/data-labels.ts"
 import { createDialogQueue, type DialogQueue } from "../dialogs/dialogs.ts"
 import { isString } from "../core/guards.ts"
 import { refuse } from "../core/refusal.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
+import { appLocale, localeOfCode, packageText } from "../i18n/app-locale.ts"
+import type { AppLocales } from "../i18n/define-locales.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import type { Locale } from "../i18n/locale.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
+import { useAppLocales, useShowLocale } from "./hooks/use-app-locale.ts"
 import { useSessionReset } from "./hooks/use-session-reset.ts"
 import { useSessionRevision } from "./hooks/use-session-revision.ts"
 import { LocaleContext, type LocaleState } from "./locale.tsx"
@@ -22,10 +25,12 @@ export type DataLayerValue = {
   router: RouterAdapter | undefined
   labels: DataLabels
   preferences: PreferencesStore | undefined
-  /** A BCP 47 code. */
-  locale: string | undefined
-  /** `undefined` when `DataLayer` got a code, not a `Locale`. */
-  i18n: Locale | undefined
+  /** @deprecated Read `localeCode`; in the next major `locale` becomes the `Locale` that `i18n` is today. */
+  locale: string
+  /** The language's BCP 47 code. */
+  localeCode: string
+  /** The app's language. Given only a code, the package's English words it and the code formats numbers and dates. */
+  i18n: Locale
   /** `timeZone`, else the `Locale`'s; `useFormat` falls back to `UTC`. */
   timeZone: string | undefined
   errors: Errors
@@ -40,10 +45,12 @@ export type DataLayerProps = {
   session?: Session
   router?: RouterAdapter
   /**
-   * A BCP 47 code alone formats numbers and dates only, with `labels` for the words. Default the enclosing
-   * `LocaleProvider`'s.
+   * The code the server resolved for the request, or a `Locale`. Default `locales`' current one, the enclosing
+   * `LocaleProvider`'s, else the app's.
    */
   locale?: Locale | string
+  /** The app's `defineLocales(…)`, when no `LocaleProvider` above holds it: the switcher's languages. */
+  locales?: AppLocales
   /** Used when the `Locale` carries none. */
   timeZone?: string
   /** @deprecated Give `locale` a `Locale` instead: `dataLabelsEn`, `dataLabelsEs` or your own still work here. */
@@ -56,7 +63,7 @@ export type DataLayerProps = {
 
 const defaultErrors = defineErrors()
 
-const noLocaleSwitch = () => refuse("the language is the DataLayer's `locale`; switch it with a <LocaleProvider>")
+const noLocaleSwitch = (code: string) => refuse(packageText("language.unsupported", { code }))
 
 function newClient() {
   return new QueryClient({
@@ -64,12 +71,9 @@ function newClient() {
   })
 }
 
-function labelsFor(i18n: Locale | undefined, labels: DataLabels | undefined): DataLabels {
-  if (labels) return labels
-  if (i18n) return dataLabelsOf(i18n)
-  throw new Error(
-    "<DataLayer> needs a `locale` from defineLocale(…), a <LocaleProvider> above it, or the deprecated `labels`.",
-  )
+function localeIn(given: Locale | string, known: readonly Locale[] | undefined): Locale {
+  if (!isString(given)) return given
+  return known?.find((locale) => locale.code === given) ?? localeOfCode(given)
 }
 
 export function DataLayer({
@@ -79,27 +83,36 @@ export function DataLayer({
   labels,
   preferences,
   locale: ownLocale,
+  locales,
   timeZone,
   errors,
   children,
 }: DataLayerProps) {
   const parent = use(LocaleContext)
-  const locale = ownLocale ?? parent?.i18n ?? parent?.code
+  const fromStore = useAppLocales(locales, isString(ownLocale) ? ownLocale : ownLocale?.code)
+  const fallback = useSyncExternalStore(appLocale.subscribe, appLocale.get, appLocale.get)
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
   const [dialogs] = useState(createDialogQueue)
   const session = useSessionRevision(given)
   useSessionReset(client ?? existing ?? own, session)
-  const i18n = isString(locale) ? undefined : locale
-  const code = isString(locale) ? locale : locale?.code
-  const zone = timeZone ?? i18n?.timeZone ?? (ownLocale === undefined ? parent?.timeZone : undefined)
+  const i18n =
+    fromStore ??
+    (ownLocale === undefined
+      ? (parent?.i18n ?? fallback)
+      : localeIn(ownLocale, locales?.available() ?? parent?.locales))
+  const code = i18n.code
+  const ownsLocale = fromStore !== undefined || ownLocale !== undefined
+  useShowLocale(ownsLocale ? i18n : undefined)
+  const zone = timeZone ?? i18n.timeZone ?? (ownsLocale ? undefined : parent?.timeZone)
   const value = useMemo<DataLayerValue>(
     () => ({
       session,
       router,
-      labels: labelsFor(i18n, labels),
+      labels: labels ?? dataLabelsOf(i18n),
       preferences,
       locale: code,
+      localeCode: code,
       i18n,
       timeZone: zone,
       errors: errors ?? defaultErrors,
@@ -107,10 +120,12 @@ export function DataLayer({
     }),
     [session, router, labels, preferences, code, i18n, zone, errors, dialogs],
   )
-  const setLocale = parent?.setLocale ?? noLocaleSwitch
+  const setLocale = locales?.set ?? parent?.setLocale ?? noLocaleSwitch
+  const inherited = parent?.locales
+  const available = useMemo(() => (locales ? locales.available() : (inherited ?? [i18n])), [locales, inherited, i18n])
   const localeState = useMemo<LocaleState>(
-    () => ({ code: code ?? "en", i18n, timeZone: zone, setLocale }),
-    [code, i18n, zone, setLocale],
+    () => ({ code, i18n, timeZone: zone, locales: available, setLocale }),
+    [code, i18n, zone, available, setLocale],
   )
   const content = (
     <DataLayerContext value={value}>
@@ -133,7 +148,7 @@ export function useSession(): Session | undefined {
 
 function gendered(layer: DataLayerValue, gender: string | undefined): DataLabels {
   const { labels, i18n } = layer
-  if (!i18n || gender === undefined || labels !== dataLabelsOf(i18n)) return labels
+  if (gender === undefined || labels !== dataLabelsOf(i18n)) return labels
   return dataLabelsOf(i18n, gender)
 }
 

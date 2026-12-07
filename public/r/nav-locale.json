@@ -1,0 +1,31 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "nav-locale",
+  "title": "Nav Locale",
+  "description": "The app's language switcher: an App SDK defineLocales app's languages in a select, each named in itself (English, Español), that switches every text without a reload and keeps the choice in a cookie or a preferences store. Agents switch it by code or name and get why for a language the app doesn't ship.",
+  "dependencies": [
+    "@ui-sdk/core@0.1.0-beta.12",
+    "@ui-sdk/react@0.1.0-beta.12",
+    "@eskais/app-sdk@0.6.0"
+  ],
+  "registryDependencies": [
+    "@eskais/utils",
+    "@eskais/action-refusal",
+    "@eskais/select",
+    "@eskais/eskais-app-sdk-skill"
+  ],
+  "files": [
+    {
+      "path": "registry/ui/nav-locale-primitive.ts",
+      "content": "import { definePrimitive } from \"@ui-sdk/core\"\n\nimport { unavailable } from \"@/lib/action-refusal\"\n\ntype NavLocaleHandle = {\n  /** The app's languages: each code, named in its own language. */\n  languages(): readonly { value: string; label: string }[]\n  /** Why `language` (a code or a name) can't be chosen now, or nothing. */\n  refuse(language: unknown): string | undefined\n  set(language: unknown): void\n}\n\nconst sentence = (why: string) => why.trim().replace(/[.!?…]\\s*$/u, \"\")\n\n// Security: the agent bridge passes arguments unchecked; the handle only switches to a language the app ships.\nconst navLocale = definePrimitive({\n  name: \"nav-locale\",\n  options: { handle: \"value\" },\n  state: (_options: { handle?: NavLocaleHandle }) => ({}),\n  api: (context) => ({\n    languages: () => context.options().handle?.languages() ?? [],\n    set(language?: unknown) {\n      const handle = context.options().handle\n      if (!handle) return unavailable(\"set\", \"isn't available: the languages aren't ready\")\n      const why = handle.refuse(language)\n      if (why !== undefined) return unavailable(\"set\", `isn't available: ${sentence(why)}`)\n      handle.set(language)\n      return true\n    },\n  }),\n  slots: (slot) => ({ root: slot({ role: \"group\" }) }),\n  agent: { actions: [\"set\"], items: (api) => api.languages() },\n})\n\nexport { navLocale }\nexport type { NavLocaleHandle }\n",
+      "type": "registry:ui"
+    },
+    {
+      "path": "registry/ui/nav-locale.tsx",
+      "content": "\"use client\"\n\nimport { dataLabelsOf } from \"@eskais/app-sdk\"\nimport { useLocales } from \"@eskais/app-sdk/react\"\nimport { createParts } from \"@ui-sdk/react/primitive\"\nimport { useMemo } from \"react\"\n\nimport { navLocale, type NavLocaleHandle } from \"@/components/ui/nav-locale-primitive\"\nimport {\n  Select,\n  SelectContent,\n  SelectItem,\n  SelectItemIndicator,\n  SelectTrigger,\n  SelectValue,\n  type SelectSize,\n} from \"@/components/ui/select\"\nimport { cn } from \"@/lib/utils\"\n\nconst { Root: LocaleRoot } = createParts(navLocale, { root: \"div\" })\n\nfunction nameInItself(code: string): string {\n  try {\n    const name = new Intl.DisplayNames([code], { type: \"language\" }).of(code) ?? code\n    return `${name.charAt(0).toLocaleUpperCase(code)}${name.slice(1)}`\n  } catch {\n    return code\n  }\n}\n\ntype NavLocaleProps = {\n  /** The switcher's accessible name. Default the catalog's `language.label`. */\n  label?: string\n  /** `sm` by default, to sit in a toolbar or `NavShell`'s `actions`. */\n  size?: SelectSize\n  className?: string\n}\n\n/**\n * The app's languages in a select, each named in itself, under a `LocaleProvider` or a `DataLayer` given the app's\n * `defineLocales(…)`. Choosing one switches the whole app without a reload and keeps the choice as `defineLocales`\n * says. Agents use its group: `set(\"es\")` (a code or a name) fails with why for a language the app doesn't ship.\n */\nfunction NavLocale({ label, size = \"sm\", className }: NavLocaleProps) {\n  const { current, available, set } = useLocales()\n  const words = useMemo(() => dataLabelsOf(current).language, [current])\n  const name = label ?? words.label\n  const languages = useMemo(\n    () => available.map((locale) => ({ value: locale.code, label: nameInItself(locale.code) })),\n    [available],\n  )\n  const find = (language: unknown) => languages.find((entry) => entry.value === language || entry.label === language)\n\n  const handle: NavLocaleHandle = {\n    languages: () => languages,\n    refuse(language) {\n      if (typeof language !== \"string\") return \"give it a language's code\"\n      return find(language) === undefined ? words.unsupported(language) : undefined\n    },\n    set(language) {\n      const found = find(language)\n      if (found) set(found.value)\n    },\n  }\n\n  return (\n    <LocaleRoot handle={handle} aria-label={name} data-slot=\"nav-locale\" className={cn(\"flex\", className)}>\n      <Select<string>\n        items={languages}\n        value={current.code}\n        onValueChange={(value, details) => {\n          if (value === null || set(value) !== true) details.cancel()\n        }}\n      >\n        <SelectTrigger aria-label={name} size={size} lang={current.code}>\n          <SelectValue />\n        </SelectTrigger>\n        <SelectContent>\n          {languages.map((language) => (\n            <SelectItem<string>\n              key={language.value}\n              value={language.value}\n              label={language.label}\n              lang={language.value}\n            >\n              {language.label}\n              <SelectItemIndicator />\n            </SelectItem>\n          ))}\n        </SelectContent>\n      </Select>\n    </LocaleRoot>\n  )\n}\n\nexport { NavLocale }\nexport type { NavLocaleProps }\n",
+      "type": "registry:ui"
+    }
+  ],
+  "docs": "`const appLocales = defineLocales({ locales: [en, es], default: \"en\", persist: { cookie: \"locale\" } })` from `@eskais/app-sdk`, then `<LocaleProvider locale={await requestLocale()} locales={appLocales}>` (or `<DataLayer locales={appLocales}>`) above `<NavLocale />`, in `NavShell`'s `actions` or anywhere else. Its name is the catalog's `language.label` (`label` overrides it). Agents use its group: `set(\"es\")` or `set(\"Español\")`; a language the app doesn't ship fails with why (`set isn't available: This app has no fr translation.`).",
+  "type": "registry:ui"
+}

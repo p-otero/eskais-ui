@@ -295,8 +295,8 @@ A backend's own error codes go in the catalog, never in a hand-written map:
 }
 ```
 
-- `errors.text(error, locale)` takes the code's message (`codes` in `defineErrors`, then `errors.codes.<code>`) before the reason's.
-- `errors.fieldTexts(error, locale, label)` gives each field error's message by its form path, `{field}` being the label; `ResourceForm` does this for you.
+- `errors.text(error)` (in the app's language) takes the code's message (`codes` in `defineErrors`, then `errors.codes.<code>`) before the reason's.
+- `errors.fieldTexts(error, undefined, label)` gives each field error's message by its form path, `{field}` being the label; `ResourceForm` does this for you.
 - A service's `errorFormat` (`ErrorFormat.rest`, `ErrorFormat.spring`) reads the backend's bodies so the codes and fields arrive; see "A real backend" in data-and-services.md.
 
 ### Field errors with values

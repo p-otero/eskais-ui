@@ -1,5 +1,6 @@
 import type { FormStage } from "../core/constants.ts"
 import { isBoolean, isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
+import { localeOr } from "../i18n/app-locale.ts"
 import { isMessageRef, type MessageValues, type Text } from "../i18n/locale.ts"
 import type { ResourceTexts } from "./resource-texts.ts"
 
@@ -26,7 +27,7 @@ export function resourceFormTexts<T>(
   const worded = (text: Text | undefined, values: MessageValues) => {
     if (text === undefined || isString(text) || isFunction(text)) return texts.text(text)
     if (!isMessageRef(text)) return undefined
-    return texts.locale ? texts.locale.t(text.key, { ...values, ...text.values }) : text.key
+    return localeOr(texts.locale).t(text.key, { ...values, ...text.values })
   }
   return {
     submitLabel: (stage: FormStage) => texts.text(declared?.submit?.[stage]) ?? texts.own(`submit.${stage}`),

@@ -92,5 +92,13 @@ export { SettingsValuesContext, useSettings, type SettingsState } from "./hooks/
 export { SettingsHydration, type SettingsHydrationProps } from "./settings-hydration.tsx"
 export { useUrlState, type SetUrlState, type UseUrlStateOptions } from "./hooks/use-url-state.ts"
 export { useFormat } from "./hooks/use-format.ts"
-export { LocaleProvider, useLocale, useText, type LocaleProviderProps, type LocaleState } from "./locale.tsx"
+export {
+  LocaleProvider,
+  useLocale,
+  useLocales,
+  useText,
+  type LocaleProviderProps,
+  type LocalesState,
+  type LocaleState,
+} from "./locale.tsx"
 export { useValues, useWorkflow, type WorkflowState } from "./hooks/use-workflow.ts"

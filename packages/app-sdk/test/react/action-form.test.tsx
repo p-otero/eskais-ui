@@ -210,7 +210,7 @@ describe("useEditConflict", () => {
     expect(saved).toMatchObject({ name: "Otro nombre", status: "blocked" })
     expect(result.current.conflict.conflict).toBeUndefined()
     await expect(result.current.conflict.saveAnyway()).rejects.toThrow(
-      "saveAnyway isn't available: there is no conflict to settle.",
+      "saveAnyway isn't available: No hay ningún conflicto que resolver.",
     )
   })
 

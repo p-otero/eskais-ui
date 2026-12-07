@@ -26,7 +26,7 @@ export type Values<V extends string = string> = {
   readonly definition: ValuesOptions<V>
   /** `undefined` for the definition itself. */
   readonly locale: Locale | undefined
-  /** Cached per locale. */
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
   in(locale: Locale | undefined): Values<V>
   is(value: unknown): value is V
   /** A value from the URL or a form: one of the values, or `undefined`. */
@@ -71,7 +71,6 @@ export function defineValues<const Enum extends Record<string, string>>(
       )
     }
     const label = (value: string) => ownLabel(value) ?? value
-    const invalid = lookup(locale, `issues.${IssueCode.invalid}`) ?? IssueCode.invalid
     const made: Values<V> = {
       list,
       definition: options,
@@ -104,7 +103,10 @@ export function defineValues<const Enum extends Record<string, string>>(
         "~standard": {
           version: 1,
           vendor: "app-sdk",
-          validate: (value) => (is(value) ? { value } : { issues: [{ message: invalid }] }),
+          validate: (value) =>
+            is(value)
+              ? { value }
+              : { issues: [{ message: lookup(locale, `issues.${IssueCode.invalid}`) ?? IssueCode.invalid }] },
         },
       },
     }

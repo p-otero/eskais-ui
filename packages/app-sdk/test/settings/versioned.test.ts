@@ -72,7 +72,7 @@ describe("versioned settings", () => {
     expect(await hours.saveAnyway()).toBe(true)
     expect(server.sent.at(-1)).toEqual({ openingTime: "07:30", closingTime: "18:00", version: 2 })
     expect(hours.getSnapshot()).toMatchObject({ conflict: undefined, version: 3 })
-    expect(await hours.saveAnyway()).toEqual({ allowed: false, reason: "there is no conflict to settle" })
+    expect(await hours.saveAnyway()).toEqual({ allowed: false, reason: "There's no conflict to settle." })
 
     server.changeElsewhere({ openingTime: "10:00" })
     await hours.set({ closingTime: "19:00" })

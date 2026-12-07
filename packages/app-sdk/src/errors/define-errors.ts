@@ -84,7 +84,7 @@ export type Errors = {
   classify(raw: unknown): AppError
   /**
    * The code's message, `errors.codes.<code>` in the locale, the reason's, or `errors.<reason>` in the locale (or in
-   * `fallback`); never the transport's raw message.
+   * `fallback`); never the transport's raw message. The locale is the app's unless given one.
    */
   text(error: AppError, locale?: Locale, fallback?: Readonly<Record<ErrorReason, string>>): string
   /** The code's own message, else `errors.codes.<code>` in the locale; `undefined` when neither words it. */

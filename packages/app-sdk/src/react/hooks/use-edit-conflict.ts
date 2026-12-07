@@ -47,7 +47,7 @@ export function useEditConflict<T, Id, F>(
   options: EditConflictOptions<T> = {},
 ): EditConflictState<T> {
   const client = useQueryClient()
-  const { session } = useDataLayer()
+  const { session, labels } = useDataLayer()
   const mutations = useResourceMutations<T, Id, F>(resource)
   const [conflict, setConflict] = useState<EditConflict<T> | undefined>()
   const [pending, setPending] = useState(false)
@@ -61,7 +61,7 @@ export function useEditConflict<T, Id, F>(
 
   const write = useCallback(
     async (change: Partial<T>, version: Version | undefined) => {
-      if (id === undefined) throw unavailableError("save", "there is no record to save")
+      if (id === undefined) throw unavailableError("save", labels.editConflict.noRecord)
       setPending(true)
       const saved = await mutations.update(id, change, { version }).then(
         (row): T | undefined => row,
@@ -78,7 +78,7 @@ export function useEditConflict<T, Id, F>(
       }
       return saved
     },
-    [hold, id, mutations, onSaved],
+    [hold, id, labels, mutations, onSaved],
   )
 
   const save = useCallback(
@@ -100,9 +100,9 @@ export function useEditConflict<T, Id, F>(
   }, [client, conflict, onReload, resource])
 
   const saveAnyway = useCallback(() => {
-    if (!conflict) return Promise.reject(unavailableError("saveAnyway", "there is no conflict to settle"))
+    if (!conflict) return Promise.reject(unavailableError("saveAnyway", labels.editConflict.noConflict))
     return write(conflict.mine, resource.versionOf(conflict.current))
-  }, [conflict, resource, write])
+  }, [conflict, labels, resource, write])
 
   const dismiss = useCallback(() => setConflict(undefined), [])
 

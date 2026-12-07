@@ -10,7 +10,10 @@ vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(request.headers),
 }))
 
-const { nextLocale } = await import("../../src/next/server/index.ts")
+const { nextLocale, withLocale } = await import("../../src/next/server/index.ts")
+const { defineErrors, defineLocale, defineLocales, ServiceErrorKind, serviceError } = await import("../../src/index.ts")
+const en = (await import("../../locales/en.json")).default
+const es = (await import("../../locales/es.json")).default
 type NextRequestScope = import("../../src/next/server/index.ts").NextRequestScope
 
 beforeEach(() => {
@@ -37,5 +40,35 @@ describe("nextLocale", () => {
   test("nothing it supports falls back", async () => {
     request.headers = new Headers({ "accept-language": "de" })
     expect(await nextLocale({ supported: ["en", "es"], fallback: "es" })()).toBe("es")
+  })
+
+  test("with the app's locales: their cookie, then Accept-Language", async () => {
+    const english = defineLocale("en", { base: en })
+    const spanish = defineLocale("es", { base: es })
+    const locales = defineLocales({ locales: [english, spanish], default: "en", persist: { cookie: "lang" } })
+    expect(await nextLocale({ locales })()).toBe("es")
+    request.cookies.set("lang", { name: "lang", value: "en" })
+    expect(await nextLocale({ locales })()).toBe("en")
+    expect(await nextLocale({ locales, profile: () => "es" })()).toBe("es")
+  })
+})
+
+describe("withLocale", () => {
+  test("each call words text in its own language, whatever runs at the same time", async () => {
+    const errors = defineErrors()
+    const offline = errors.classify(serviceError(ServiceErrorKind.network, "fetch failed"))
+    const english = defineLocale("en", { base: en })
+    const spanish = defineLocale("es", { base: es })
+    const text = (locale: typeof english, wait: number) =>
+      withLocale(locale, async () => {
+        await new Promise((resolve) => setTimeout(resolve, wait))
+        return errors.text(offline)
+      })
+    expect(await Promise.all([text(spanish, 20), text(english, 5), text(spanish, 1)])).toEqual([
+      es.errors.network,
+      en.errors.network,
+      es.errors.network,
+    ])
+    expect(errors.text(offline)).toBe(en.errors.network)
   })
 })

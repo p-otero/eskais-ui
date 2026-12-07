@@ -15,6 +15,7 @@ export type CapabilityOptions<S> = {
 export type CapabilityCheckOptions = {
   session?: Session | undefined
   target?: PermissionTarget | undefined
+  /** Default the app's language. */
   locale?: Locale | undefined
   /** The refusal text when the session gives none. */
   notAllowed?: string | undefined

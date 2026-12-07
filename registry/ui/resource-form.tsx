@@ -105,7 +105,7 @@ function DraftControls({ draft, label }: { draft: ReturnType<typeof useDraft<Val
   const stored = draft.snapshot.stored
   const restore = (): string | undefined => {
     const found = draft.draft?.restore()
-    if (found === undefined || !isStoredDraft(found)) return "there is no draft"
+    if (found === undefined || !isStoredDraft(found)) return labels.noDraft
     form.reset(found.values, { keepDefaultValues: true })
     return undefined
   }

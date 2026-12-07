@@ -5,7 +5,8 @@ import { cache, type ReactNode } from "react"
 import { signInHref } from "../../backend/next-path.ts"
 import { ResourceScreen } from "../../core/constants.ts"
 import { isFunction, isString } from "../../core/guards.ts"
-import { dataLabelsEn, type DataLabels } from "../../core/data-labels.ts"
+import type { DataLabels } from "../../core/data-labels.ts"
+import { localeOr } from "../../i18n/app-locale.ts"
 import { dataLabelsOf } from "../../i18n/labels.ts"
 import type { Locale } from "../../i18n/locale.ts"
 import { screenUse, type Nav } from "../../navigation/nav.ts"
@@ -129,9 +130,9 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
       return <ScreenHydration state={dehydrate(client)}>{options.render(screen)}</ScreenHydration>
     },
     async generateMetadata(props) {
-      const [{ screen, row }, locale] = await Promise.all([load(props), localeOf()])
-      const gender = locale ? screen.resource.in(locale).gender : undefined
-      const labels = locale && !options.labels ? dataLabelsOf(locale, gender) : (options.labels ?? dataLabelsEn)
+      const [{ screen, row }, given] = await Promise.all([load(props), localeOf()])
+      const locale = localeOr(given)
+      const labels = options.labels ?? dataLabelsOf(locale, screen.resource.in(locale).gender)
       return { title: options.title?.(screen, row) ?? defaultTitle(screen, row, labels, locale) }
     },
   }

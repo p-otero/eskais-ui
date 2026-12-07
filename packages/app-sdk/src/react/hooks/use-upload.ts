@@ -25,7 +25,7 @@ export type UploadState<Ref> = UploadSnapshot<Ref> &
  * `resource`, each reference (the record the server answered with) is written into that resource's cache.
  */
 export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Ref> = {}): UploadState<Ref> {
-  const { errors, session, i18n, labels, locale } = useDataLayer()
+  const { errors, session, i18n, labels } = useDataLayer()
   const client = useQueryClient()
   const [queue] = useState(() => upload.open())
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
@@ -41,14 +41,13 @@ export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Re
     queue.configure({
       errors,
       ...(session ? { session } : {}),
-      ...(i18n ? { locale: i18n } : {}),
+      locale: i18n,
       labels,
-      ...(locale === undefined ? {} : { code: locale }),
       existing,
       ...(target === undefined ? {} : { target }),
       onDone,
     })
-  }, [queue, errors, session, i18n, labels, locale, target])
+  }, [queue, errors, session, i18n, labels, target])
 
   useEffect(() => () => queue.close(), [queue])
 

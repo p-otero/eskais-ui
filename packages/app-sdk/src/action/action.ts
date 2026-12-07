@@ -30,6 +30,7 @@ import {
   type Text,
   type TextRefusal,
 } from "../i18n/locale.ts"
+import { followAppLocale, localeOr, perLocale } from "../i18n/app-locale.ts"
 
 export type ActionTarget<T> =
   | { kind: typeof ActionTargetKind.none }
@@ -114,9 +115,9 @@ export type Action<T = unknown, I = void, R = unknown> = {
   readonly options: ActionOptions<T, I, R>
   readonly label: string
   readonly description: string | undefined
-  /** `undefined` for the definition itself. */
+  /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
-  /** Cached per locale. */
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
   in(locale: Locale | undefined): Action<T, I, R>
   /** Its resource and `invalidates`. */
   refreshes(): readonly AnyResource[]
@@ -156,7 +157,7 @@ function shortId(id: string, resource: string | undefined) {
 
 function textWith(text: Text | undefined, locale: Locale | undefined, values: Readonly<Record<string, unknown>>) {
   if (!isMessageRef(text)) return resolveText(text, locale)
-  return locale ? locale.t(text.key, { ...values, ...text.values }) : text.key
+  return localeOr(locale).t(text.key, { ...values, ...text.values })
 }
 
 function confirmIn(
@@ -184,7 +185,7 @@ function textOf<Value extends unknown[]>(
 ): string | undefined {
   if (message === undefined || message === false) return undefined
   const made = isFunction(message) ? message(...args) : message
-  if (isMessageRef(made)) return locale ? locale.t(made.key, { ...values, ...made.values }) : made.key
+  if (isMessageRef(made)) return localeOr(locale).t(made.key, { ...values, ...made.values })
   return made
 }
 
@@ -353,6 +354,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
     }
   }
 
+  const textsIn = perLocale(texts)
   const action: Action<T, I, R> = {
     id: options.id,
     options,
@@ -393,7 +395,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
     countOf,
     rowsOf,
   }
-  return action
+  return followAppLocale(action, ["label", "description", "confirm"], textsIn)
 }
 
 export function isAction(value: unknown): value is AnyAction {

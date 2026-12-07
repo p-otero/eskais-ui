@@ -237,6 +237,7 @@ function build(locale: Locale, gender: string): DataLabels {
     keepEditing: t("keepEditing"),
     draftFound: (date) => t("draftFound", { date }),
     draft: (title) => t("draft", { title: lower(title), Title: title, gender }),
+    noDraft: t("noDraft"),
     restoreDraft: t("restoreDraft"),
     discardDraft: t("discardDraft"),
     flow: flowLabelsOf(t),
@@ -285,6 +286,8 @@ function build(locale: Locale, gender: string): DataLabels {
       changedDescription: t("editConflict.changedDescription"),
       reload: t("editConflict.reload"),
       saveAnyway: t("editConflict.saveAnyway"),
+      noRecord: t("editConflict.noRecord"),
+      noConflict: t("editConflict.noConflict"),
     },
     reverted: t("reverted"),
     work: workOf(t),
@@ -309,6 +312,11 @@ function build(locale: Locale, gender: string): DataLabels {
       passwordRequired: t("session.passwordRequired"),
       unknownAccount: t("session.unknownAccount"),
       wrongCredentials: t("session.wrongCredentials"),
+    },
+    language: {
+      label: t("language.label"),
+      unsupported: (language) => t("language.unsupported", { code: language }),
+      onServer: t("language.onServer"),
     },
     settingsScreen: {
       title: t("settingsScreen.title"),

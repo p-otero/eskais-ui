@@ -94,6 +94,7 @@
   "keepEditing": "Keep editing",
   "draftFound": "You have unsaved changes from {date, date, medium}, {date, time, short}.",
   "draft": "{Title} draft",
+  "noDraft": "There's no draft to restore.",
   "restoreDraft": "Restore",
   "discardDraft": "Discard",
   "flow": {
@@ -226,7 +227,9 @@
     "changed": "This {one} was changed by someone else.",
     "changedDescription": "Reload to see the latest version. Your changes here will be lost.",
     "reload": "Reload",
-    "saveAnyway": "Save anyway"
+    "saveAnyway": "Save anyway",
+    "noRecord": "There's no record to save.",
+    "noConflict": "There's no conflict to settle."
   },
   "reverted": "The change was undone.",
   "work": {
@@ -316,6 +319,11 @@
     "passwordRequired": "Enter your password.",
     "unknownAccount": "No account with this email.",
     "wrongCredentials": "The email or password isn't right."
+  },
+  "language": {
+    "label": "Language",
+    "unsupported": "This app has no {code} translation.",
+    "onServer": "On the server, each request decides its language; switch it in the browser."
   },
   "settingsScreen": {
     "title": "Settings",

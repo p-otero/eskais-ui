@@ -92,6 +92,7 @@ export type SessionPayload<User, Claims> = {
 export type PermissionSessionOptions<User, Claims> = SessionPayload<User, Claims> & {
   token?: () => Promise<string | undefined>
   subscribe?: (listener: () => void) => () => void
+  /** Default the app's language. */
   locale?: Locale | undefined
 }
 

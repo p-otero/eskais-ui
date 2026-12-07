@@ -12896,6 +12896,34 @@
       ]
     },
     {
+      "name": "nav-locale",
+      "type": "registry:ui",
+      "title": "Nav Locale",
+      "description": "The app's language switcher: an App SDK defineLocales app's languages in a select, each named in itself (English, Español), that switches every text without a reload and keeps the choice in a cookie or a preferences store. Agents switch it by code or name and get why for a language the app doesn't ship.",
+      "docs": "`const appLocales = defineLocales({ locales: [en, es], default: \"en\", persist: { cookie: \"locale\" } })` from `@eskais/app-sdk`, then `<LocaleProvider locale={await requestLocale()} locales={appLocales}>` (or `<DataLayer locales={appLocales}>`) above `<NavLocale />`, in `NavShell`'s `actions` or anywhere else. Its name is the catalog's `language.label` (`label` overrides it). Agents use its group: `set(\"es\")` or `set(\"Español\")`; a language the app doesn't ship fails with why (`set isn't available: This app has no fr translation.`).",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.6.0"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/action-refusal",
+        "@eskais/select",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-locale-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-locale.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "nav-shell",
       "type": "registry:block",
       "title": "Nav Shell",

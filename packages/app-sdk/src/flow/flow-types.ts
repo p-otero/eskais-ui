@@ -97,6 +97,7 @@ export type FlowSnapshot<V> = {
 export type FlowProgress<V> = { values: Partial<V>; step: string }
 
 export type FlowOpenOptions = {
+  /** Default the app's language. */
   locale?: Locale | undefined
   /** Default the locale's. */
   labels?: DataLabels | undefined

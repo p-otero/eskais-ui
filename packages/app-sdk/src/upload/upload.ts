@@ -1,7 +1,8 @@
 import type { Backend } from "../backend/backend.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
-import { dataLabelsEn, type UploadLabels } from "../core/data-labels.ts"
+import type { UploadLabels } from "../core/data-labels.ts"
+import { localeOr } from "../i18n/app-locale.ts"
 import type { RetryOptions } from "../errors/define-errors.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import { isMessageRef, resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
@@ -165,10 +166,11 @@ export type UploadIssue = { code: UploadIssueCode; file: string; message: string
 export type UploadCheckOptions = {
   /** Counts toward `maxFiles`. */
   existing?: number
+  /** Default the app's language. */
   locale?: Locale
-  /** From `locale`, or English, by default. */
+  /** From `locale` by default. */
   labels?: UploadLabels
-  /** The BCP 47 code sizes format with. */
+  /** @deprecated Sizes format in `locale`'s code. */
   code?: string
 }
 
@@ -212,7 +214,7 @@ export function fileSizeText(bytes: number, code = "en"): string {
 }
 
 function labelsOf(options: UploadCheckOptions) {
-  return options.labels ?? (options.locale ? dataLabelsOf(options.locale).upload : dataLabelsEn.upload)
+  return options.labels ?? dataLabelsOf(localeOr(options.locale)).upload
 }
 
 function asFile(made: File | Blob, from: File) {
@@ -355,7 +357,7 @@ function unknownTransport(transport: never): never {
 function ownIssue(text: Text | undefined, locale: Locale | undefined, values: Readonly<Record<string, unknown>>) {
   if (text === undefined) return undefined
   if (!isMessageRef(text)) return resolveText(text, locale)
-  return locale ? locale.t(text.key, { ...values, ...text.values }) : text.key
+  return localeOr(locale).t(text.key, { ...values, ...text.values })
 }
 
 /** A record keeps the reference the transport resolves with, never the bytes. */
@@ -369,6 +371,7 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
     concurrency: Math.max(1, options.concurrency ?? 3),
     check(files, checking = {}) {
       const labels = labelsOf(checking)
+      const sizeCode = checking.code ?? localeOr(checking.locale).code
       const accepted: File[] = []
       const rejected: UploadIssue[] = []
       let held = checking.existing ?? 0
@@ -381,10 +384,10 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
           })
         if (!matches(file, accept)) issue(UploadIssueCode.type, labels.issues.type(file.name))
         else if (options.transform === undefined && options.maxSize !== undefined && file.size > options.maxSize) {
-          const max = fileSizeText(options.maxSize, checking.code)
+          const max = fileSizeText(options.maxSize, sizeCode)
           issue(UploadIssueCode.size, labels.issues.size(file.name, max), max)
         } else if (maxFiles !== undefined && held >= maxFiles)
-          issue(UploadIssueCode.count, labels.issues.count(file.name, maxFiles, checking.code), maxFiles)
+          issue(UploadIssueCode.count, labels.issues.count(file.name, maxFiles, sizeCode), maxFiles)
         else {
           const verdict = options.validate?.(file) ?? true
           if (verdict === true) {
@@ -404,7 +407,7 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
     checkSize(file, checking = {}) {
       if (options.maxSize === undefined || file.size <= options.maxSize) return undefined
       const name = file.name ?? ""
-      const max = fileSizeText(options.maxSize, checking.code)
+      const max = fileSizeText(options.maxSize, checking.code ?? localeOr(checking.locale).code)
       const message =
         ownIssue(options.issues?.[UploadIssueCode.size], checking.locale, { file: name, max }) ??
         labelsOf(checking).issues.size(name, max)

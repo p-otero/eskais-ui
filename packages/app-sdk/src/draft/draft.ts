@@ -1,6 +1,7 @@
 import { assumeType } from "../core/assume.ts"
 import { DraftPersist, ValueType } from "../core/constants.ts"
 import { isFunction, isNumber, isRecord } from "../core/guards.ts"
+import { packageText } from "../i18n/app-locale.ts"
 import { localPreferences, memoryPreferences, type PreferencesStore } from "../preferences/stores.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
 import type { AttachContext, ListenerTarget } from "../core/contracts.ts"
@@ -261,7 +262,7 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
       return stored
     },
     restore() {
-      if (!stored) return refuse("there is no draft")
+      if (!stored) return refuse(packageText("noDraft"))
       const found = stored
       stored = undefined
       write({ stored: undefined })

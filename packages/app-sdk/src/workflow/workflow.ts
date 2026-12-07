@@ -10,6 +10,7 @@ import { assumeType } from "../core/assume.ts"
 import { ActionScope, ActionTargetKind, Idempotency, ServiceErrorKind } from "../core/constants.ts"
 import { checkContext, type CallContext, type CheckContext } from "../core/contracts.ts"
 import { dataLabelsEn } from "../core/data-labels.ts"
+import { extendFollowing, localeOr } from "../i18n/app-locale.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { firstRefusal, isRefusal, refuse, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
@@ -92,9 +93,9 @@ export type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
   readonly field: string
   readonly states: Values<V>
   readonly final: readonly V[]
-  /** `undefined` for the definition itself. */
+  /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
-  /** Cached per locale. */
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
   in(locale: Locale | undefined): Workflow<T, V, Inputs>
   /** One `defineAction` per transition, `<resource>.<transition>`. */
   readonly actions: { readonly [Name in keyof Inputs]: Action<T, Inputs[Name], unknown> }
@@ -118,8 +119,7 @@ export type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
 
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
-const wordsOf = (locale: Locale | undefined): WorkflowLabels =>
-  locale ? dataLabelsOf(locale).workflow : dataLabelsEn.workflow
+const wordsOf = (locale: Locale | undefined): WorkflowLabels => dataLabelsOf(localeOr(locale)).workflow
 
 function freeTransitions<T, V extends string>(list: readonly V[]): Transitions<T, V, TransitionInputs> {
   return Object.fromEntries(list.map((to) => [to, { from: list.filter((state) => state !== to), to }]))
@@ -172,7 +172,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
         const words = wordsOf(locale)
         const current = stateLabel(state, locale)
         if (final.some((ending) => ending === state)) return words.final(current)
-        const from = format(locale?.code ?? "en").list(
+        const from = format(localeOr(locale).code).list(
           def.from.map((entry) => stateLabel(entry, locale)),
           ListJoin.or,
         )
@@ -303,7 +303,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
       },
       optimistic: (row, input) => (states.is(input.to) ? { ...row, [field]: input.to } : row),
     })
-    const localizedMove: Action<T, MoveInput, unknown> = { ...action.in(locale), in: moveFor }
+    const localizedMove = extendFollowing(action.in(locale), { in: moveFor })
     if (locale) moves.set(locale, localizedMove)
     else unworded = localizedMove
     return localizedMove

@@ -3,10 +3,10 @@ import { tokenParam, type ParamCodec } from "../codec/params.ts"
 import { assumeType } from "../core/assume.ts"
 import { ActionScope, ActionTargetKind, FilterKind, Idempotency } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { dataLabelsEn } from "../core/data-labels.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { unavailableError } from "../core/refusal.ts"
 import type { AssigneeLabels } from "../core/workflow-labels.ts"
+import { localeOr } from "../i18n/app-locale.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import { lookup, msg, type Locale, type Text } from "../i18n/locale.ts"
 import type { RegisteredOperation } from "../permissions/permissions.ts"
@@ -43,7 +43,7 @@ export type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
   readonly assignToMe: Action<T, void, unknown>
   /** The tokens as the query writes them; other values pass through. */
   readonly param: ParamCodec<string>
-  /** "Me", "Unassigned", then the users: a filter's options. */
+  /** "Me", "Unassigned", then the users: a filter's options, in the app's language unless given a `locale`. */
   filterOptions(users: readonly Option[], locale?: Locale): Option[]
   /** "Unassigned" as `""`, then the users: a form's options; `value` reads `""` back as `null`. */
   fieldOptions(users: readonly Option[], locale?: Locale): Option[]
@@ -63,8 +63,7 @@ export type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
   text(name: string | undefined | null, locale?: Locale): string
 }
 
-const wordsOf = (locale: Locale | undefined): AssigneeLabels =>
-  locale ? dataLabelsOf(locale).assignee : dataLabelsEn.assignee
+const wordsOf = (locale: Locale | undefined): AssigneeLabels => dataLabelsOf(localeOr(locale)).assignee
 
 const sessionUserId = (session: Session | undefined): unknown => (isRecord(session?.user) ? session.user.id : undefined)
 
@@ -125,7 +124,7 @@ function assigneeOf<T, F, Key extends keyof T & keyof F & string, UserId>(
       },
       run: async (target, _input, context) => {
         const me = meOf(context.session)
-        if (me === undefined) throw unavailableError(assignToMeId, dataLabelsEn.assignee.signedOut)
+        if (me === undefined) throw unavailableError(assignToMeId, wordsOf(undefined).signedOut)
         const rows =
           target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
         const results = await Promise.all(rows.map((row) => write(row, me, context)))

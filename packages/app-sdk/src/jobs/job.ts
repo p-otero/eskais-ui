@@ -70,7 +70,8 @@ export type JobRunOptions = {
 export type Job<I = void, R = unknown> = {
   readonly id: string
   readonly options: JobOptions<I, R>
-  label(locale: Locale | undefined): string
+  /** In the app's language unless given a `locale`. */
+  label(locale?: Locale): string
   /** Resolves once the server gave its id; the run is followed until it ends. */
   start(input: I, options?: JobRunOptions): Promise<JobRun<R>>
   /** Follows the runs a reload left in `store`. Later calls do nothing. */

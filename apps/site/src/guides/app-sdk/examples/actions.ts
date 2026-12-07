@@ -155,7 +155,7 @@ export const errorExamples: readonly Example[] = [
 } catch (thrown) {
   const error = errors.classify(thrown)
   if (error.reason === ErrorReason.rateLimited) setRetryAt(error.retryAt)
-  toast.error(errors.text(error, locale))
+  toast.error(errors.text(error))
 }`,
   },
 ]

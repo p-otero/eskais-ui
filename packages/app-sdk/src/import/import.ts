@@ -111,6 +111,7 @@ export type Import<T, Id = unknown, F = unknown> = {
   readonly formats: readonly FileFormat[]
   readonly mode: ImportMode
   checkFormat(format: FileFormat): Allowed
+  /** In the app's language unless given a `locale`. */
   fields(locale?: Locale): ResolvedField<T>[]
   read(text: string): CsvTable
   /**
