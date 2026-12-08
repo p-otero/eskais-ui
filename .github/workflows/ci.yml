@@ -18,8 +18,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # What this change reaches (tooling/ci/select.mjs): everything on main, nightly, release branches and with the
-  # ci:full label, otherwise the checks, tests, perf budgets and jobs its files reach. The run's summary says why.
+  # What this change reaches (tooling/ci/select.mjs): everything nightly, on release branches and with the ci:full
+  # label, otherwise the checks, tests, perf budgets and jobs its files reach, on a pull request and on the push that
+  # merges it to main alike. The run's summary says why.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -57,7 +58,7 @@ jobs:
         id: select
         run: node tooling/ci/select.mjs
         env:
-          CI_BASE: ${{ github.event.pull_request.base.sha }}
+          CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           CI_LABELS: ${{ steps.labels.outputs.labels }}
 
   lint:

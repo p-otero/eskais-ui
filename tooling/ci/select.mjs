@@ -438,8 +438,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const baseArg = process.argv.find((arg) => arg.startsWith("--base="))?.slice(7) ?? (env.CI_BASE || "origin/main")
   const full = process.argv.includes("--full")
     ? "asked for a full run"
-    : event === "push"
-      ? "a push to main"
+    : event === "push" && !/^(?!0{40})[0-9a-f]{40}$/.test(env.CI_BASE ?? "")
+      ? "a push to main without the commit it follows"
       : event === "schedule"
         ? "the nightly run"
         : event === "workflow_dispatch"
