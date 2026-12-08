@@ -1,4 +1,4 @@
-import { hasAnsi, parseAnsi, type AnsiSpan, type AnsiStyle } from "@/lib/ansi"
+import { hasAnsi, parseAnsi, type AnsiLine, type AnsiSpan, type AnsiStyle } from "@/lib/ansi"
 
 /** How serious a line is. Any other string is kept and shown as is; `error` and `fatal` count as errors. */
 type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal"
@@ -106,6 +106,23 @@ function frames() {
 
 const timeOf = (time: number | Date | undefined) => (time instanceof Date ? time.getTime() : time)
 
+// Perf: a burst holds thousands of lines and shows a screenful, so a line's escape codes are read the first time its
+// text or runs are, by a row in view, the filter or copy. A line from `append` starts with no colour, so it doesn't
+// need the lines before it read first.
+function parsedOnRead(id: number, raw: string): LogLine {
+  let parsed: AnsiLine | undefined
+  const parse = () => (parsed ??= parseAnsi(raw))
+  return {
+    id,
+    get text() {
+      return parse().text
+    },
+    get spans() {
+      return parse().spans
+    },
+  }
+}
+
 /**
  * A bounded buffer of log lines for `LogViewer`, fed from anywhere: a WebSocket, an EventSource, a child process's
  * output. Appending is cheap (no React work): the viewer reads what changed once per frame. Create it once, outside
@@ -161,21 +178,19 @@ function createLogStore(options: LogStoreOptions = {}): LogStore {
 
   const push = (raw: string, meta: LogWriteOptions, style?: AnsiStyle) => {
     const cut = raw.length > maxLineLength ? `${raw.slice(0, maxLineLength)}…` : raw
-    let text = cut
-    let spans: readonly AnsiSpan[] | undefined
+    let line: LogLine
     let end = style
-    if ((style && Object.keys(style).length > 0) || hasAnsi(cut)) {
+    if (style === undefined) line = hasAnsi(cut) ? parsedOnRead(nextId, cut) : { id: nextId, text: cut }
+    else if (Object.keys(style).length > 0 || hasAnsi(cut)) {
       const parsed = parseAnsi(cut, style)
-      text = parsed.text
-      spans = parsed.spans
+      line = { id: nextId, text: parsed.text }
+      if (parsed.spans) line.spans = parsed.spans
       end = parsed.style
-    }
+    } else line = { id: nextId, text: cut }
     const time = timeOf(meta.time) ?? options.now?.()
-    const line: LogLine = { id: nextId, text }
     if (meta.source !== undefined) line.source = meta.source
     if (meta.level !== undefined) line.level = meta.level
     if (time !== undefined) line.time = time
-    if (spans) line.spans = spans
     nextId += 1
     buffer.push(line)
     if (buffer.length - head > maxLines) {

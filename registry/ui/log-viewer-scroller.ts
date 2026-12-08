@@ -62,11 +62,19 @@ function createLogScroller(options: LogScrollerOptions) {
     rowHeight: () => rowHeight,
     connected: () => scroller !== undefined,
     refresh(removedAbove = 0, averageRow = rowHeight) {
+      if (scroller && options.following()) {
+        // Perf: one pass over the rows: the box takes its new height and the end is scrolled to before the
+        // virtualizer reads the lines again.
+        writeSize()
+        const end = scroller.scrollHeight - scroller.clientHeight
+        if (Math.abs(scroller.scrollTop - end) >= 1) setTop(end)
+        virtual.refresh()
+        return
+      }
       virtual.refresh()
       writeSize()
       if (!scroller) return
-      if (options.following()) toEnd()
-      else if (removedAbove > 0) {
+      if (removedAbove > 0) {
         const keepTextUnderReader = scroller.scrollTop - removedAbove * averageRow
         setTop(Math.max(0, keepTextUnderReader))
         virtual.refresh()

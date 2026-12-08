@@ -53,7 +53,7 @@ function sourceStyles(order: readonly string[], configured: readonly LogSource[]
 
 const timeFormats = new Map<string, Intl.DateTimeFormat>()
 
-function formatTime(time: number, locale: string | undefined) {
+function timeFormatFor(locale: string | undefined) {
   const key = locale ?? ""
   let format = timeFormats.get(key)
   if (!format) {
@@ -66,16 +66,16 @@ function formatTime(time: number, locale: string | undefined) {
     })
     timeFormats.set(key, format)
   }
-  return format.format(time)
+  return format
 }
 
-// Perf: a line remounts each time it scrolls back into view, so its time is formatted once per locale.
-const formattedTimes = new WeakMap<LogLine, { locale: string | undefined; text: string; iso: string }>()
+// Perf: a line remounts each time it scrolls back into view, so its time is formatted once per format.
+const formattedTimes = new WeakMap<LogLine, { format: Intl.DateTimeFormat; text: string; iso: string }>()
 
-function timeOf(line: LogLine, time: number, locale: string | undefined) {
+function timeOf(line: LogLine, time: number, format: Intl.DateTimeFormat) {
   const known = formattedTimes.get(line)
-  if (known && known.locale === locale) return known
-  const formatted = { locale, text: formatTime(time, locale), iso: new Date(time).toISOString() }
+  if (known && known.format === format) return known
+  const formatted = { format, text: format.format(time), iso: new Date(time).toISOString() }
   formattedTimes.set(line, formatted)
   return formatted
 }
@@ -284,8 +284,8 @@ type LogRowProps = {
   error: boolean
   current: boolean
   wrap: boolean
-  timestamps: boolean
-  locale: string | undefined
+  /** Formats the line's time; without it, the time isn't shown. */
+  timeFormat: Intl.DateTimeFormat | undefined
   query: string
   highlight: LogHighlight
   measure: LogViewerApi["measure"] | undefined
@@ -299,13 +299,13 @@ const LogRow = memo(function LogRow({
   error,
   current,
   wrap,
-  timestamps,
-  locale,
+  timeFormat,
   query,
   highlight,
   measure,
 }: LogRowProps) {
   const { segments, quiet } = lineSegments(line, highlight, error)
+  const time = timeFormat && line.time !== undefined ? timeOf(line, line.time, timeFormat) : undefined
   const ref = useCallback(
     (el: HTMLDivElement | null) => (el && measure && position !== undefined ? measure(position, el) : undefined),
     [measure, position],
@@ -321,13 +321,9 @@ const LogRow = memo(function LogRow({
       data-current={current ? "" : undefined}
       className="flex gap-items border-s-2 border-transparent px-inset-item data-error:border-destructive-border data-error:bg-(--log-error-fill) data-current:border-destructive data-current:bg-destructive-soft data-[level=warn]:border-warning-border"
     >
-      {timestamps && line.time !== undefined && (
-        <time
-          data-slot="log-viewer-time"
-          dateTime={timeOf(line, line.time, locale).iso}
-          className="shrink-0 text-muted-foreground tabular-nums"
-        >
-          {timeOf(line, line.time, locale).text}
+      {time && (
+        <time data-slot="log-viewer-time" dateTime={time.iso} className="shrink-0 text-muted-foreground tabular-nums">
+          {time.text}
         </time>
       )}
       {source && (
@@ -389,6 +385,9 @@ const LogRows = memo(function LogRows({
   currentError,
 }: LogRowsProps) {
   const items = useSyncExternalStore(api.subscribeRows, api.rows, () => noItems)
+  // Perf: made with the rows, before the first line arrives: a page's first Intl formatter loads the locale's data,
+  // which takes a few ms.
+  const format = timestamps ? timeFormatFor(locale) : undefined
   const measure = wrap ? api.measure : undefined
   const bindRows = useCallback(
     (el: HTMLDivElement | null) => {
@@ -417,8 +416,7 @@ const LogRows = memo(function LogRows({
                 error={api.isError(line)}
                 current={line.id === currentError}
                 wrap={wrap}
-                timestamps={timestamps}
-                locale={locale}
+                timeFormat={format}
                 query={query}
                 highlight={highlight}
                 measure={measure}

@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Changed
+
+- `log-viewer`: a large burst of lines shows about 40% sooner. Lines added with `append` read their colour codes the first time something shows, searches or copies them, not as they arrive; the time formatter is made when the log mounts instead of with the first line; and following the end scrolls and reads the rows once per update instead of twice.
+
 ## 0.2.29 (2026-12-07)
 
 ### Added
