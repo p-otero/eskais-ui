@@ -10,6 +10,10 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 - `log-viewer`: a large burst of lines shows about 40% sooner. Lines added with `append` read their colour codes the first time something shows, searches or copies them, not as they arrive; the time formatter is made when the log mounts instead of with the first line; and following the end scrolls and reads the rows once per update instead of twice.
 
+### Fixed
+
+- `sky-photo`, `live-sky`: reading a photo no longer holds the page for a fraction of a second as it finishes on a busy machine. Each photo was read in a worker of its own that was closed once it answered, and closing it made the page wait until the worker's GPU connection had waited out the frames the sky was drawing. One worker now reads every photo and stays open; aborting a read cancels it in the worker, and `closeSkyPhotoReader()` ends the worker to free its memory.
+
 ## 0.2.29 (2026-12-07)
 
 ### Added

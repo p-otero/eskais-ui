@@ -96,44 +96,73 @@ const pagePlace = (signal: AbortSignal | undefined): ReadPlace<HTMLCanvasElement
 
 const unread = Symbol("unread")
 
+type Reader = { worker: Worker; waiting: Map<number, (answer: FromReader | undefined) => void> }
+
+let reader: Reader | null = null
+let lastReadId = 0
+
+/** Ends the worker that reads photos, freeing its memory; a read still in it goes on on the page, and the next one starts another. */
+function closeSkyPhotoReader() {
+  const closing = reader
+  if (!closing) return
+  reader = null
+  closing.worker.terminate()
+  for (const settle of closing.waiting.values()) settle(undefined)
+  closing.waiting.clear()
+}
+
 // Perf: decoding the photo, reading its pixels and encoding its masks are one browser call each, too long for a slow
-// device's frame and impossible to slice, so the whole read runs in a worker of its own where the browser can. One
-// worker per photo: starting one costs the page under a millisecond, and ending it with the read frees its memory.
-function readInWorker(
-  message: ToReader,
-  signal: AbortSignal | undefined,
-): Promise<SkyPhotoRead<ImageBitmap> | typeof unread> {
-  if (typeof Worker !== "function" || typeof OffscreenCanvas !== "function") return Promise.resolve(unread)
+// device's frame and impossible to slice, so the whole read runs in a worker where the browser can. The worker stays
+// for the next photo: drawing on its canvases opens a GPU channel, and ending it makes the page wait while that channel
+// waits out the GPU's queue, which a sky drawing on software GL keeps long.
+function startReader(): Reader | null {
+  if (reader) return reader
+  if (typeof Worker !== "function" || typeof OffscreenCanvas !== "function") return null
   let worker: Worker
   try {
     worker = new Worker(new URL("./sky-photo-worker.js", import.meta.url), { type: "module" })
   } catch {
-    return Promise.resolve(unread)
+    return null
   }
+  const started: Reader = { worker, waiting: new Map() }
+  worker.addEventListener("message", (event: MessageEvent<FromReader>) => {
+    const answer = event.data
+    const settle = started.waiting.get(answer.id)
+    started.waiting.delete(answer.id)
+    if (settle) settle(answer)
+    else if (answer.type === readerAnswer.read) answer.read.sky.close()
+  })
+  const unavailable = () => {
+    if (reader === started) closeSkyPhotoReader()
+  }
+  worker.addEventListener("error", unavailable)
+  worker.addEventListener("messageerror", unavailable)
+  reader = started
+  return started
+}
+
+function readInWorker(
+  wants: SkyPhotoWants & { photo: Blob; skyMask: Blob | undefined },
+  signal: AbortSignal | undefined,
+): Promise<SkyPhotoRead<ImageBitmap> | typeof unread> {
+  const started = startReader()
+  if (!started) return Promise.resolve(unread)
+  lastReadId += 1
+  const id = lastReadId
   return new Promise<SkyPhotoRead<ImageBitmap> | typeof unread>((resolve, reject) => {
-    const end = () => {
-      worker.terminate()
-      signal?.removeEventListener("abort", aborted)
-    }
     const aborted = () => {
-      end()
+      started.waiting.delete(id)
+      started.worker.postMessage({ type: "cancel", id } satisfies ToReader, [])
       resolve(unread)
     }
-    const unavailable = () => {
-      end()
-      resolve(unread)
-    }
-    worker.addEventListener("message", (event: MessageEvent<FromReader>) => {
-      end()
-      const answer = event.data
-      if (answer.type === readerAnswer.read) resolve(answer.read)
-      else if (answer.type === readerAnswer.failed) reject(new Error(answer.message))
+    started.waiting.set(id, (answer) => {
+      signal?.removeEventListener("abort", aborted)
+      if (answer?.type === readerAnswer.read) resolve(answer.read)
+      else if (answer?.type === readerAnswer.failed) reject(new Error(answer.message))
       else resolve(unread)
     })
-    worker.addEventListener("error", unavailable)
-    worker.addEventListener("messageerror", unavailable)
     signal?.addEventListener("abort", aborted)
-    worker.postMessage(message, [])
+    started.worker.postMessage({ type: "read", id, ...wants } satisfies ToReader, [])
   })
 }
 
@@ -188,5 +217,5 @@ async function analyzeSkyPhoto(
   }
 }
 
-export { analyzeSkyPhoto }
+export { analyzeSkyPhoto, closeSkyPhotoReader }
 export type { SkyPhotoAnalysis, SkyPhotoOptions }

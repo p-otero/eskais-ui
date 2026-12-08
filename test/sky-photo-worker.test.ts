@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
-import { analyzeSkyPhoto } from "@/lib/sky-photo"
+import { analyzeSkyPhoto, closeSkyPhotoReader } from "@/lib/sky-photo"
 import { findSky, type Pixels } from "@/lib/sky-photo-mask"
 import { serveSkyPhotoReader, type FromReader, type SkyPhotoRead, type ToReader } from "@/lib/sky-photo-reader"
 
@@ -109,24 +109,34 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  closeSkyPhotoReader()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   FakeWorker.last = null
 })
 
+type Unaddressed<T> = T extends unknown ? Omit<T, "id"> : never
+type Answer = Unaddressed<FromReader>
+
 class FakeWorker extends EventTarget {
   static last: FakeWorker | null = null
-  static answer: ((message: ToReader) => FromReader | null) | null = null
+  static started = 0
+  static answer: ((message: ToReader) => Answer | null) | null = null
   posted: ToReader[] = []
   terminated = false
   constructor() {
     super()
     FakeWorker.last = this
+    FakeWorker.started += 1
   }
   postMessage(message: ToReader) {
     this.posted.push(message)
+    if (message.type !== "read") return
     const answer = FakeWorker.answer?.(message)
-    if (answer) queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", { data: answer })))
+    if (answer) {
+      const data: FromReader = { ...answer, id: message.id }
+      queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", { data })))
+    }
   }
   fail() {
     this.dispatchEvent(new Event("error"))
@@ -136,7 +146,7 @@ class FakeWorker extends EventTarget {
   }
 }
 
-function withWorker(answer: ((message: ToReader) => FromReader | null) | null) {
+function withWorker(answer: ((message: ToReader) => Answer | null) | null) {
   vi.stubGlobal("Worker", FakeWorker)
   vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas)
   FakeWorker.answer = answer
@@ -163,8 +173,10 @@ describe("analyzeSkyPhoto in a worker", () => {
     withWorker(() => ({ type: "read", read: readInWorker(sky) }))
     const analysis = await analyzeSkyPhoto(photo, { windows: true })
     const worker = FakeWorker.last
-    expect(worker?.posted).toEqual([{ photo, skyMask: undefined, clouds: false, windows: true }])
-    expect(worker?.terminated).toBe(true)
+    expect(worker?.posted).toEqual([
+      { type: "read", id: expect.any(Number), photo, skyMask: undefined, clouds: false, windows: true },
+    ])
+    expect(worker?.terminated).toBe(false)
     expect(analysis.sky).toBeInstanceOf(HTMLCanvasElement)
     expect([analysis.sky.width, analysis.sky.height]).toEqual([64, 48])
     expect(contexts.at(-1)?.drawn).toEqual([sky])
@@ -176,22 +188,50 @@ describe("analyzeSkyPhoto in a worker", () => {
     expect(revoked).toEqual(urls)
   })
 
+  test("keeps one worker for every photo, so the page never waits for one to end", async () => {
+    withWorker(() => ({ type: "read", read: readInWorker(new FakeBitmap(64, 48)) }))
+    const started = FakeWorker.started
+    await analyzeSkyPhoto(photo)
+    await analyzeSkyPhoto(photo)
+    expect(FakeWorker.started - started).toBe(1)
+    expect(new Set(FakeWorker.last?.posted.map((message) => message.id)).size).toBe(2)
+    expect(FakeWorker.last?.terminated).toBe(false)
+    closeSkyPhotoReader()
+    expect(FakeWorker.last?.terminated).toBe(true)
+  })
+
   test("a photo the worker can't read fails with the worker's reason, without reading it again on the page", async () => {
     withWorker(() => ({ type: "failed", message: "The source image could not be decoded." }))
     await expect(analyzeSkyPhoto(photo)).rejects.toThrow("The source image could not be decoded.")
     expect(contexts).toEqual([])
-    expect(FakeWorker.last?.terminated).toBe(true)
+    expect(FakeWorker.last?.terminated).toBe(false)
   })
 
-  test("aborting stops the worker and rejects with the signal's reason", async () => {
+  test("aborting cancels the read in the worker and rejects with the signal's reason", async () => {
     withWorker(() => null)
     const controller = new AbortController()
     const reading = analyzeSkyPhoto(photo, { signal: controller.signal })
     await vi.waitFor(() => expect(FakeWorker.last?.posted).toHaveLength(1))
     controller.abort(new Error("Another photo was picked"))
     await expect(reading).rejects.toThrow("Another photo was picked")
-    expect(FakeWorker.last?.terminated).toBe(true)
+    const [read, cancel] = FakeWorker.last?.posted ?? []
+    expect(cancel).toEqual({ type: "cancel", id: read?.id })
+    expect(FakeWorker.last?.terminated).toBe(false)
     expect(urls).toEqual([])
+  })
+
+  test("closes the sky of a read that answers after it was aborted", async () => {
+    const sky = new FakeBitmap(64, 48)
+    withWorker(null)
+    const controller = new AbortController()
+    const reading = analyzeSkyPhoto(photo, { signal: controller.signal })
+    await vi.waitFor(() => expect(FakeWorker.last?.posted).toHaveLength(1))
+    controller.abort(new Error("Another photo was picked"))
+    await expect(reading).rejects.toThrow("Another photo was picked")
+    const id = FakeWorker.last?.posted[0]?.id ?? 0
+    const late: FromReader = { id, type: "read", read: readInWorker(sky) }
+    FakeWorker.last?.dispatchEvent(new MessageEvent("message", { data: late }))
+    expect(sky.closed).toBe(true)
   })
 })
 
@@ -248,23 +288,36 @@ describe("the reader worker", () => {
   const answers: { message: FromReader; transfer: Transferable[] }[] = []
   let served = false
 
-  const ask = async (message: ToReader) => {
+  const send = (message: ToReader) => {
     if (!served) {
       serveSkyPhotoReader()
       served = true
     }
-    answers.length = 0
-    vi.spyOn(self, "postMessage").mockImplementation((answer: FromReader, options?: StructuredSerializeOptions) => {
-      answers.push({ message: answer, transfer: options?.transfer ?? [] })
-    })
+    if (!vi.isMockFunction(self.postMessage)) {
+      answers.length = 0
+      vi.spyOn(self, "postMessage").mockImplementation((answer: FromReader, options?: StructuredSerializeOptions) => {
+        answers.push({ message: answer, transfer: options?.transfer ?? [] })
+      })
+    }
     self.dispatchEvent(new MessageEvent("message", { data: message }))
+  }
+
+  const ask = async (message: ToReader) => {
+    send(message)
     await vi.waitFor(() => expect(answers).toHaveLength(1))
     return answers[0]!
   }
 
   test("reads the photo and answers with plain data, transferring its buffers and the sky's bitmap", async () => {
     vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas)
-    const { message, transfer } = await ask({ photo, skyMask: undefined, clouds: true, windows: true })
+    const { message, transfer } = await ask({
+      type: "read",
+      id: 7,
+      photo,
+      skyMask: undefined,
+      clouds: true,
+      windows: true,
+    })
     if (message.type !== "read") throw new Error(`The worker should read the photo, not answer ${message.type}`)
     const { read } = message
     expect(read.mask.alpha).toEqual(findSky(photoPixels).alpha)
@@ -276,13 +329,28 @@ describe("the reader worker", () => {
 
   test("answers why when the photo can't be decoded", async () => {
     vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas)
-    const { message } = await ask({ photo: new Blob(["?"]), skyMask: undefined, clouds: false, windows: false })
-    expect(message).toEqual({ type: "failed", message: "The source image could not be decoded." })
+    const { message } = await ask({
+      type: "read",
+      id: 7,
+      photo: new Blob(["?"]),
+      skyMask: undefined,
+      clouds: false,
+      windows: false,
+    })
+    expect(message).toEqual({ id: 7, type: "failed", message: "The source image could not be decoded." })
   })
 
   test("answers that it can't read where it has no OffscreenCanvas", async () => {
     vi.stubGlobal("OffscreenCanvas", undefined)
-    const { message } = await ask({ photo, skyMask: undefined, clouds: false, windows: false })
-    expect(message).toEqual({ type: "unsupported" })
+    const { message } = await ask({ type: "read", id: 7, photo, skyMask: undefined, clouds: false, windows: false })
+    expect(message).toEqual({ id: 7, type: "unsupported" })
+  })
+
+  test("stops a read it is told to cancel, without answering", async () => {
+    vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas)
+    send({ type: "read", id: 8, photo, skyMask: undefined, clouds: false, windows: false })
+    send({ type: "cancel", id: 8 })
+    await ask({ type: "read", id: 9, photo, skyMask: undefined, clouds: false, windows: false })
+    expect(answers.map(({ message }) => message.id)).toEqual([9])
   })
 })
