@@ -377,5 +377,41 @@
     "saved": "Ajustes guardados",
     "reset": "Restaurar los valores predeterminados",
     "changed": "Otra persona ha cambiado estos ajustes."
+  },
+  "notificationsScreen": {
+    "title": "Notificaciones",
+    "bell": "Notificaciones, {count} {count, plural, one {nueva} other {nuevas}}",
+    "overflow": "{count}+",
+    "inbox": "Recibidas",
+    "archived": "Archivadas",
+    "empty": "Estás al día.",
+    "archivedEmpty": "No hay nada archivado.",
+    "unread": "Sin leer",
+    "open": "Abrir",
+    "markSeen": "Marcar como vista",
+    "markRead": "Marcar como leída",
+    "markUnread": "Marcar como no leída",
+    "markAllRead": "Marcar todas como leídas",
+    "archive": "Archivar",
+    "unarchive": "Mover a recibidas",
+    "snooze": "Posponer",
+    "laterToday": "Más tarde",
+    "tomorrow": "Mañana",
+    "nextWeek": "La semana que viene",
+    "more": "Más opciones para {title}",
+    "mute": "Silenciar {kind}",
+    "viewAll": "Ver todas las notificaciones",
+    "loadMore": "Cargar más",
+    "reconnecting": "Reconectando…",
+    "noLink": "Esta notificación no lleva a ninguna parte.",
+    "all": "Todas",
+    "kinds": "Tipos",
+    "selected": "{count} {count, plural, one {seleccionada} other {seleccionadas}}",
+    "preferences": {
+      "toasts": "Mostrar un aviso cuando llegue una",
+      "muted": "Silenciadas",
+      "notKinds": "Elige tipos de la lista.",
+      "notBoolean": "Elige sí o no."
+    }
   }
 }

@@ -1045,6 +1045,7 @@ type DataLabels = {
     /** A versioned save over a newer version. */
     changed: string
   }
+  notificationsScreen: NotificationsScreenLabels
   /** The import button when it takes more than CSV. */
   importFile: string
   importUnreadable: string
@@ -8259,6 +8260,49 @@ function LiveOrders() {
 <!-- reference . live -->
 
 ```ts
+/** What one named event turns into: events for the cache, or nothing to drop it. */
+type EventSourceReader<T, Id> = (
+  data: unknown,
+  event: MessageEvent<unknown>,
+) => LiveEvent<T, Id> | readonly LiveEvent<T, Id>[] | undefined
+
+/** The part of `EventSource` it uses; tests pass their own. */
+type EventSourceLike = {
+  addEventListener(type: string, listener: (event: MessageEvent<unknown>) => void): void
+  close(): void
+}
+
+type EventSourceLiveOptions<T, Id> = {
+  /** A function reads it on each connection: a token in the query, a path with the user's id. */
+  url: string | (() => string)
+  /**
+   * Each server-sent event by its `event:` name (`message` for one without), and the live events it gives. `data` is
+   * the parsed JSON, or the text when it isn't JSON. An event with no reader here is ignored.
+   */
+  events: Readonly<Record<string, EventSourceReader<T, Id>>>
+  /** Sends cookies to another origin. */
+  withCredentials?: boolean | undefined
+  /** Default the browser's `EventSource`. */
+  open?:
+    | ((
+        url: string,
+        init: {
+          withCredentials: boolean
+        },
+      ) => EventSourceLike)
+    | undefined
+  retry?: RetryOptions | undefined
+  timeout?: number | undefined
+  coalesce?: number | undefined
+}
+
+/**
+ * A `defineLive` source over server-sent events: ready once the stream opens, each named event read into live events,
+ * and a dropped stream failed so `defineLive` subscribes again with its backoff (the browser's own reconnect is
+ * closed first). A reader that throws invalidates the resource instead.
+ */
+declare function eventSourceLive<T, Id>(options: EventSourceLiveOptions<T, Id>): LiveOptions<T, Id>
+
 /** A row is written into the cache; an id alone refreshes what shows it; `invalidate` refreshes the resource. */
 type LiveEvent<T, Id> =
   | {
@@ -10469,6 +10513,85 @@ declare function useDialogHost(): DialogHost
 
 <!-- /reference -->
 
+### 14.4 Notifications
+
+`defineNotifications` is an in-app inbox: a read-only resource of notifications, the acts that change them, their wording from the catalog, where each leads and which kinds show a toast. It works over any backend that keeps the contract below.
+
+```ts
+import { defineNotificationPreferences, defineNotifications, restNotifications } from "@eskais/app-sdk"
+
+export const NotificationKind = { invoicePaid: "invoicePaid", mention: "mention", digest: "digest" } as const
+
+const kinds = {
+  [NotificationKind.invoicePaid]: { tone: "success", actions: [sendReceipt] },
+  [NotificationKind.mention]: { link: (n) => `/threads/${String(n.values?.thread)}` },
+  [NotificationKind.digest]: { toast: false },
+}
+
+export const notificationPreferences = defineNotificationPreferences({
+  id: "notifications",
+  kinds,
+  channels: ["email"],
+  storage: cookiePreferences({ prefix: "backoffice" }),
+})
+
+export const notifications = defineNotifications({
+  id: "inbox",
+  kinds,
+  backend: restNotifications("/api/notifications"),
+  nav,
+  preferences: notificationPreferences,
+})
+```
+
+- A notification is `{ id, kind, at, seenAt?, readAt?, archivedAt?, snoozedUntil?, values?, title?, body?, link?, actor?, actions? }`, times as ISO text. `link` is `{ resource, id, tab? }` (a record the nav knows) or `{ to }`; a kind's `link(n)` wins over it.
+- Its wording is the catalog's `notifications.<id>.kinds.<kind>.{label,title,body}` with the notification's `values` and `{actor}`; without one, the server's `title` and `body`, then the kind's id. `notifications.in(locale)` words another language.
+- Seen and read are apart: the bell's badge counts the unseen, opening the popover marks them seen (`markSeen({ until })`), and each stays unread until it's opened or marked read. `badge({ count })` gives a nav item's `NavCount`, the unread inbox by default.
+- `actions` has `markSeen`, `markRead`, `markUnread`, `markAllRead` (sends `until`, so one arriving meanwhile stays unread), `archive`, `unarchive` and `snooze` (`{ until }`; `snoozeUntil(SnoozePreset.tomorrow)` for the presets). Each is a `defineAction` with an `optimistic` change and `requires: false`.
+- A kind's `actions` are `defineAction`s of the linked resource: the bell runs them on the linked record with their checks, confirms and agent exposure, then marks the notification read (`readOnAction: false` keeps it unread).
+- `pathOf(n)`, `checkOpen(n, { session })` (the nav's `checkPath`, with the reason) and `open(n, { router })`, which marks it read and navigates, or throws `AppActionRefusedError` with the reason.
+- `isMuted(kind)` and `shouldToast(n)` read `preferences`: `defineNotificationPreferences` is a `defineSettings` with `toasts`, `muted` and one list of kinds per channel, so `NavSettings` draws it as a switch and checkbox groups.
+- `attach()` opens the tab channel (`app-sdk-notifications:<id>`): seen, read and archived reach the app's other tabs, and a toast shows once, in the visible tab.
+
+Delivery is polling, through the resource's `RefreshPolicy` (every 60 seconds, polite, and on focus; `refresh` changes it), or pushed through `backend.live`. `restNotifications` opens `<base>/stream` with `eventSourceLive`, and polls while it reconnects.
+
+`eventSourceLive({ url, events })` is a `defineLive` source over server-sent events for any resource: each named event's JSON data read into live events, ready once the stream opens, and a dropped stream subscribed again with `defineLive`'s backoff.
+
+In React, `useNotifications(notifications, { enabled, filter, size, onArrive })` gives the feed, `unseen` and `unread`, the live status and every act, each shown at once and put back if it fails. `onArrive` gets the ones that arrived since the last read, unseen and not muted, once across the app's tabs.
+
+```tsx
+const inbox = useNotifications(notifications, {
+  onArrive: (arrived) => arrived.forEach((n) => toast.add({ title: notifications.title(n) })),
+})
+```
+
+The REST contract (`restNotifications`; `springNotifications` reads the list as Spring Data's `Page<T>` and errors as `ProblemDetail`). The server scopes every call to the signed-in user and leaves out the kinds they muted:
+
+| Request                                                                   | Answer                                                                            |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `GET <base>?archived=false&read=false&unseen=true&kind=a&cursor=&size=20` | `{ "items": [Notification], "nextCursor": "…" \| null }`, newest first            |
+| `GET <base>/<id>`                                                         | `Notification`                                                                    |
+| `GET <base>/count`                                                        | `{ "unseen": 3, "unread": 7 }`, over the inbox                                    |
+| `POST <base>/seen` `{ "until": "2026-12-10T09:00:00Z" }`                  | 204                                                                               |
+| `POST <base>/read` `{ "ids": ["n1"] }` or `{ "until": "…" }`              | 204                                                                               |
+| `POST <base>/unread`, `/archive`, `/unarchive` `{ "ids": ["n1"] }`        | 204                                                                               |
+| `POST <base>/snooze` `{ "ids": ["n1"], "until": "…" }`                    | 204                                                                               |
+| `GET <base>/stream`                                                       | `text/event-stream`: `notification` (the new one), `changed` (`{ "ids": [...] }`) |
+
+In Next.js, `notificationsHandler({ store, session })` serves that contract from `app/api/notifications/[[...path]]/route.ts`, and `eventStream(open, { signal })` answers any route with server-sent events, with a heartbeat and the headers that keep proxies from buffering. `backendProxy` passes an upstream event stream through unbuffered.
+
+```ts
+export const { GET, POST } = notificationsHandler({ store: notificationStore, session: getSession })
+```
+
+<!-- reference . notifications -->
+
+<!-- /reference -->
+
+<!-- reference /react use-notifications -->
+
+<!-- /reference -->
+
 ## 15. React: DataLayer and data hooks
 
 `@eskais/app-sdk/react` reads and writes resources through TanStack Query. Every hook and block reads the `DataLayer` above it.
@@ -11323,6 +11446,38 @@ declare function springErrorResponse(
   entity?: string,
 ): Response
 
+/** Sends one server-sent event: its `event:` name and its data as JSON. */
+type EventStreamSend = (
+  event: string,
+  data: unknown,
+  options?: {
+    id?: string | undefined
+  },
+) => void
+
+type EventStreamOptions = {
+  /** Ends the stream when it aborts: pass the request's `signal`, so a closed tab stops it. */
+  signal?: AbortSignal | undefined
+  /** How often a comment line keeps proxies from closing an idle stream, in ms. Default 15 000; 0 sends none. */
+  heartbeat?: number | undefined
+  /** How long the browser waits before it reconnects, in ms (`retry:`). The browser's own by default. */
+  retry?: number | undefined
+  headers?: Readonly<Record<string, string>> | undefined
+}
+
+/** What `open` returns: how to stop sending, run once when the stream ends. */
+type EventStreamStop = (() => void) | void
+
+/**
+ * A `text/event-stream` response for a route handler: `open` gets `send` and the stream's signal, and returns how to
+ * stop. A comment line beats every `heartbeat`; the stream ends when `signal` aborts or the browser goes, and
+ * `Cache-Control: no-transform` and `X-Accel-Buffering: no` keep compression and proxies from holding events back.
+ */
+declare function eventStream(
+  open: (send: EventStreamSend, signal: AbortSignal) => EventStreamStop | Promise<EventStreamStop>,
+  options?: EventStreamOptions,
+): Response
+
 type NextRouteContext = {
   params: Promise<RouteParams>
 }
@@ -11419,6 +11574,35 @@ type NextLocaleOptions = {
  * components word without a locale. Pass it to `LocaleProvider` and `<html lang>`.
  */
 declare function nextLocale(options: NextLocalesOptions | NextLocaleOptions): () => Promise<string>
+
+type NotificationsHandlerOptions<Kind extends string = string> = {
+  /** Where the notifications live on the server; each call gets the request's session in its context. */
+  store: NotificationStore<Kind>
+  session?: (() => Session | undefined | Promise<Session | undefined>) | undefined
+  /** A request without a signed-in session answers 401. Default true: an inbox is always someone's. */
+  requireSignIn?: boolean | undefined
+  /** The catch-all route param after the base: `path` for `[[...path]]`, the default. */
+  param?: string | undefined
+  /** Default 100. */
+  maxPageSize?: number | undefined
+  /** How often the stream beats, in ms. Default 15 000. */
+  heartbeat?: number | undefined
+}
+
+type NotificationsHandler = {
+  GET: RouteHandler
+  POST: RouteHandler
+}
+
+/**
+ * Route handlers for `app/api/notifications/[[...path]]/route.ts`, the contract `restNotifications` calls: the list
+ * (cursor pages), `count`, one by id, `stream` (server-sent events with a heartbeat, closed with the request) and
+ * the acts (`seen`, `read`, `unread`, `archive`, `unarchive`, `snooze`), which answer 204. Errors are RFC 9457
+ * problems; a request without a session answers 401.
+ */
+declare function notificationsHandler<Kind extends string = string>(
+  options: NotificationsHandlerOptions<Kind>,
+): NotificationsHandler
 
 type SearchParams = Record<string, string | readonly string[] | undefined>
 
@@ -11978,3 +12162,499 @@ export function AdminScreen() {
 7. **Export in the browser up to a limit.** A browser export reads the current query's pages up to the resource's `exportLimit` (10 000 rows), with progress and cancel, and writes exactly the visible columns. Above that, `service.export` (or a job) runs it on the server, where `ResourceAction.export` can be permitted apart from `list`.
 8. **Errors classify by reason, never by message.** Every failure maps to an `ErrorReason`, the catalog words it, and writes never retry unless declared idempotent or keyed ([Errors and retries](#4-errors-and-retries)).
 9. **Every text comes from a catalog**, in ICU MessageFormat, with a strict variant that requires every key by type ([Languages and formatting](#7-languages-and-formatting)).
+
+## Unplaced reference
+
+<!-- reference . notifications -->
+
+```ts
+type MemoryNotificationsOptions<Kind extends string> = {
+  rows?: readonly Notification<Kind>[] | undefined
+  /** Each call waits this long, in ms. Default 0. */
+  latency?: number | undefined
+  /** Default `Date.now`. */
+  now?: (() => number) | undefined
+}
+
+type MemoryNotifications<Kind extends string = string> = NotificationsBackend<Kind> & {
+  /** Adds one, newest first, and pushes it to every live subscriber and stream. */
+  push(notification: Notification<Kind>): void
+  rows(): readonly Notification<Kind>[]
+  /** What `notificationsHandler` streams: each change as a server-sent event. Returns the stop. */
+  stream(send: (event: NotificationStreamEvent) => void, context: CallContext): () => void
+}
+
+/**
+ * A notifications backend in memory, for demos, tests and a prototype before the API exists: filters, cursor pages,
+ * counts, every act, and live pushes of what `push` adds and the acts change.
+ */
+declare function memoryNotifications<Kind extends string = string>(
+  options?: MemoryNotificationsOptions<Kind>,
+): MemoryNotifications<Kind>
+
+/** Toasts on or off, the kinds muted everywhere, and per channel (`email`, `push`) the kinds it delivers. */
+type NotificationPreferenceValues<Kind extends string = string, Channel extends string = never> = {
+  toasts: boolean
+  muted: Kind[]
+} & {
+  [C in Channel]: Kind[]
+}
+
+type NotificationPreferencesOptions<Kind extends string, Channel extends string = never> = {
+  /** Stored under `settings.<id>`, worded by the catalog's `settings.<id>`, like any `defineSettings`. */
+  id: string
+  /** The kinds, as a list or the `kinds` object of `defineNotifications`. */
+  kinds:
+    | readonly Kind[]
+    | {
+        readonly [K in Kind]: unknown
+      }
+  /** Where else notifications go besides the app; each lists the kinds it delivers, all of them by default. */
+  channels?: readonly Channel[] | undefined
+  /** Default `localPreferences()`; the backend's store when its server honours the mutes. */
+  storage?: PreferencesStore | undefined
+  label?: Text | undefined
+}
+
+type NotificationPreferences<Kind extends string = string, Channel extends string = never> = Settings<
+  NotificationPreferenceValues<Kind, Channel>
+>
+
+/**
+ * A `defineSettings` of a person's notification preferences, so `NavSettings` shows it and `useSettings` reads it:
+ * `toasts`, the `muted` kinds and one list of kinds per channel. `defineNotifications({ preferences })` hides the
+ * toasts of muted kinds; the backend reads the same values to stop sending them.
+ */
+declare function defineNotificationPreferences<Kind extends string, Channel extends string = never>(
+  options: NotificationPreferencesOptions<Kind, Channel>,
+): NotificationPreferences<Kind, Channel>
+
+/** Which notifications a count counts: not yet shown in the bell, or not yet opened or marked read. */
+declare const NotificationCount: {
+  readonly unseen: "unseen"
+  readonly unread: "unread"
+}
+type NotificationCount = (typeof NotificationCount)[keyof typeof NotificationCount]
+
+/** The bell's and the page's tabs: what's in the inbox, and what was archived. */
+declare const NotificationBox: {
+  readonly inbox: "inbox"
+  readonly archived: "archived"
+}
+type NotificationBox = (typeof NotificationBox)[keyof typeof NotificationBox]
+
+/** The names of the server-sent events a notification stream sends. */
+declare const NotificationEvent: {
+  readonly notification: "notification"
+  readonly changed: "changed"
+}
+type NotificationEvent = (typeof NotificationEvent)[keyof typeof NotificationEvent]
+
+/** When a snooze ends: in three hours, tomorrow at 8:00, or next Monday at 8:00, in the browser's time. */
+declare const SnoozePreset: {
+  readonly laterToday: "laterToday"
+  readonly tomorrow: "tomorrow"
+  readonly nextWeek: "nextWeek"
+}
+type SnoozePreset = (typeof SnoozePreset)[keyof typeof SnoozePreset]
+
+/** What a tab tells the app's other tabs. */
+declare const NotificationSyncType: {
+  readonly changed: "changed"
+  readonly arrived: "arrived"
+}
+type NotificationSyncType = (typeof NotificationSyncType)[keyof typeof NotificationSyncType]
+
+/** Where a notification leads: a record of a resource (by its key), or a path. */
+type NotificationLink =
+  | {
+      resource: string
+      id: string | number
+      tab?: string | undefined
+    }
+  | {
+      to: string
+    }
+
+/**
+ * One notification as the server sends it, in JSON: times are ISO 8601 text. `seenAt` is set once the bell showed it,
+ * `readAt` once it was opened or marked read.
+ */
+type Notification<Kind extends string = string> = {
+  id: string
+  kind: Kind
+  at: string
+  seenAt?: string | null | undefined
+  readAt?: string | null | undefined
+  archivedAt?: string | null | undefined
+  /** Out of the inbox until then. */
+  snoozedUntil?: string | null | undefined
+  /** What the catalog's title and body put in: `{ order }`, `{ count }`; `actor` is added from `actor.name`. */
+  values?: Readonly<Record<string, unknown>> | undefined
+  /** Shown when the catalog has no title for its kind. */
+  title?: string | undefined
+  body?: string | undefined
+  link?: NotificationLink | undefined
+  actor?:
+    | {
+        id: string
+        name?: string | undefined
+      }
+    | undefined
+  /** The ids of its kind's actions that still apply: an approval already decided lists none. All of them when absent. */
+  actions?: readonly string[] | undefined
+}
+
+/** `archived` false (the default) is the inbox; snoozed ones stay out of it until their time. */
+type NotificationFilter<Kind extends string = string> = {
+  archived?: boolean | undefined
+  read?: boolean | undefined
+  unseen?: boolean | undefined
+  kind?: readonly Kind[] | undefined
+}
+
+type NotificationCounts = {
+  unseen: number
+  unread: number
+}
+
+/** A kind's own link: a path, or a record of a resource. */
+type NotificationTarget =
+  | string
+  | {
+      resource: AnyResource
+      id: unknown
+      tab?: string | undefined
+    }
+
+type NotificationKind<Kind extends string = string> = {
+  tone?: ToneName | undefined
+  icon?: unknown
+  /** Whether one arriving shows a toast. Default true. */
+  toast?: boolean | undefined
+  /** Over the notification's own `link`. */
+  link?: ((notification: Notification<Kind>) => NotificationTarget | undefined) | undefined
+  /**
+   * `defineAction`s on the linked record (approve, reject) that run from the bell and the page with their own checks,
+   * confirmation and agent tools. The notification's `actions` narrows them by id.
+   */
+  actions?: readonly AnyAction[] | undefined
+}
+
+type NotificationKinds<Kind extends string> = {
+  readonly [K in Kind]: NotificationKind<Kind>
+}
+
+/** The ids a notification act changes, or everything up to `until` (the newest one shown). */
+type NotificationIds = {
+  ids: readonly string[]
+}
+
+type NotificationUntil = {
+  until: string
+}
+
+/**
+ * What a notifications backend does. `restNotifications` and `springNotifications` write one for an HTTP API, and
+ * `memoryNotifications` one in memory. The server scopes every call to the signed-in user and honours their mutes.
+ */
+type NotificationsBackend<Kind extends string = string> = NotificationActs<Kind> & {
+  /** Pushes new notifications and changes from other devices; without it the bell polls. */
+  live?: LiveOptions<Notification<Kind>, string> | undefined
+}
+
+/** The reads and acts a backend and a server store share. */
+type NotificationActs<Kind extends string = string> = {
+  service: ReadService<Notification<Kind>, string, NotificationFilter<Kind>>
+  /** Both counts in one call; two `service.count` calls by default. */
+  counts?: ((context: CallContext) => Promise<NotificationCounts>) | undefined
+  markSeen(input: NotificationUntil, context: CallContext): Promise<void>
+  markRead(input: NotificationIds | NotificationUntil, context: CallContext): Promise<void>
+  markUnread(input: NotificationIds, context: CallContext): Promise<void>
+  archive(input: NotificationIds, context: CallContext): Promise<void>
+  unarchive(input: NotificationIds, context: CallContext): Promise<void>
+  snooze(input: NotificationIds & NotificationUntil, context: CallContext): Promise<void>
+}
+
+/** What `checkOpen` asks with: the nav whose `checkPath` decides, over the definition's own. */
+type NotificationCheckContext = CheckContext & {
+  nav?: Nav | undefined
+}
+
+/** What `open` goes with: it checks, marks it read, then navigates with `router`. */
+type NotificationOpenOptions = RunOptions &
+  NotificationCheckContext & {
+    router?: RouterAdapter | undefined
+  }
+
+/** What one tab tells the others: something changed (read, seen, archived), or which ones it already toasted. */
+type NotificationSync = {
+  type: NotificationSyncType
+  ids?: readonly string[] | undefined
+}
+
+/** One server-sent event of a notification stream: its `event:` name and its JSON `data`. */
+type NotificationStreamEvent = {
+  event: NotificationEvent
+  data: unknown
+}
+
+/**
+ * What `notificationsHandler` serves on the server: the backend's acts, with the request's session in each context,
+ * and `stream` for `GET <base>/stream`.
+ */
+type NotificationStore<Kind extends string = string> = NotificationActs<Kind> & {
+  /** Sends each change for the context's session; returns the stop. Without it the stream only beats. */
+  stream?: ((send: (event: NotificationStreamEvent) => void, context: CallContext) => () => void) | undefined
+}
+
+/** The acts on notifications, each a `defineAction` whose id is `<notifications id>.<act>`. */
+declare const NotificationAct: {
+  readonly markSeen: "markSeen"
+  readonly markRead: "markRead"
+  readonly markUnread: "markUnread"
+  readonly markAllRead: "markAllRead"
+  readonly archive: "archive"
+  readonly unarchive: "unarchive"
+  readonly snooze: "snooze"
+}
+type NotificationAct = (typeof NotificationAct)[keyof typeof NotificationAct]
+
+/** What decides which toasts show: the person's `defineNotificationPreferences`, or anything with the same values. */
+type NotificationMutes = {
+  getSnapshot(): {
+    readonly values: {
+      readonly toasts: boolean
+      readonly muted: readonly string[]
+    }
+  }
+}
+
+type NotificationsOptions<Kind extends string> = {
+  /** Names the resource, the actions (`<id>.markRead`) and the catalog's `notifications.<id>`. */
+  id: string
+  kinds: NotificationKinds<Kind>
+  backend: NotificationsBackend<Kind>
+  /** The resources a notification's `link: { resource }` names by key; the nav's by default. */
+  resources?: readonly AnyResource[] | (() => readonly AnyResource[]) | undefined
+  /** Whose `checkPath` decides whether a link opens; a function when the two modules import each other. */
+  nav?: Nav | (() => Nav) | undefined
+  /** Polls every 60 s while the page is visible, and when the window gets focus, unless `backend.live` pushes. */
+  refresh?: RefreshPolicy | undefined
+  /** Muted kinds and toasts off show no toast. */
+  preferences?: NotificationMutes | undefined
+  /** A kind's action that ran marks its notification read. Default true. */
+  readOnAction?: boolean | undefined
+  /** Reads, archives and toasts shown reach the app's other tabs. Default true. */
+  crossTab?: boolean | undefined
+  channel?: TabChannelLike | undefined
+  /** Default the catalog's `notifications.<id>.title`, else `notificationsScreen.title`. */
+  label?: Text | undefined
+}
+
+type NotificationActions<Kind extends string> = {
+  readonly markSeen: Action<Row<Kind>, NotificationUntil, void>
+  readonly markRead: Action<Row<Kind>, void, void>
+  readonly markUnread: Action<Row<Kind>, void, void>
+  readonly markAllRead: Action<Row<Kind>, NotificationUntil, void>
+  readonly archive: Action<Row<Kind>, void, void>
+  readonly unarchive: Action<Row<Kind>, void, void>
+  readonly snooze: Action<Row<Kind>, NotificationUntil, void>
+}
+
+type Notifications<Kind extends string = string> = {
+  readonly id: string
+  readonly options: NotificationsOptions<Kind>
+  /** A read-only resource: tables, feeds, counts and agents read notifications through it. */
+  readonly resource: Resource<Row<Kind>, string, NotificationFilter<Kind>>
+  /** `backend.live` as a `defineLive` of the resource. */
+  readonly live: Live<Row<Kind>, string, NotificationFilter<Kind>> | undefined
+  readonly kinds: readonly Kind[]
+  readonly actions: NotificationActions<Kind>
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached. */
+  in(locale: Locale | undefined): Notifications<Kind>
+  readonly label: string
+  /** The catalog's `notifications.<id>.kinds.<kind>.label`, else the kind. */
+  kindLabel(kind: Kind): string
+  /** The catalog's `….kinds.<kind>.title` with its `values` and `actor`, else the server's `title`, else the kind's label. */
+  title(notification: Row<Kind>): string
+  /** The catalog's `….kinds.<kind>.body`, else the server's `body`. */
+  body(notification: Row<Kind>): string | undefined
+  kindOf(notification: Row<Kind>): NotificationKind<Kind> | undefined
+  tone(notification: Row<Kind>): ToneName | undefined
+  icon(notification: Row<Kind>): unknown
+  /** Its kind's actions that still apply: those its `actions` lists, or all of them. */
+  actionsFor(notification: Row<Kind>): readonly AnyAction[]
+  /** The linked record (the target an action runs on), when the link names a resource this definition knows. */
+  targetOf(notification: Row<Kind>):
+    | {
+        resource: AnyResource
+        id: unknown
+      }
+    | undefined
+  /** Where it leads: the kind's `link`, else its own. */
+  pathOf(notification: Row<Kind>): string | undefined
+  /** Refuses one with no link, and one the nav's `checkPath` (or the record's `get`) refuses for the session. */
+  checkOpen(notification: Row<Kind>, context?: NotificationCheckContext): Allowed
+  /** Marks it read and goes to its path; rejects a refusal of `checkOpen`. Resolves with the path. */
+  open(notification: Row<Kind>, options?: NotificationOpenOptions): Promise<string>
+  isMuted(kind: string): boolean
+  /** Not muted, its kind toasts, and toasts are on. */
+  shouldToast(notification: Row<Kind>): boolean
+  isUnread(notification: Row<Kind>): boolean
+  isUnseen(notification: Row<Kind>): boolean
+  isArchived(notification: Row<Kind>): boolean
+  /** Snoozed until a time after `now`. */
+  isSnoozed(notification: Row<Kind>, now?: number): boolean
+  /** In the inbox: not archived and not snoozed. */
+  inInbox(notification: Row<Kind>, now?: number): boolean
+  counts(options?: RunOptions): Promise<NotificationCounts>
+  /** The filter a count asks the service with. */
+  countFilter(count: NotificationCount): NotificationFilter<Kind>
+  /** A nav item's badge: the unread count by default, polled as the resource refreshes. */
+  badge(options?: { count?: NotificationCount; tone?: ToneName; refresh?: number }): NavCount
+  /** Listens to the other tabs while attached; each attach returns its detach. */
+  attach(context?: AttachContext): () => void
+  /** What another tab says. Returns the remover. */
+  onSync(listener: (sync: NotificationSync) => void): () => void
+  /** Tells the other tabs, while attached. */
+  announce(sync: NotificationSync): void
+}
+
+/**
+ * An in-app notification inbox over any backend: a read-only resource of notifications (so tables, feeds, counts,
+ * live updates and agents work), the acts on them as `defineAction`s with optimistic changes, each kind's wording from
+ * the catalog's `notifications.<id>.kinds.<kind>` and its own actions, and links checked against the nav. Seen and
+ * read differ: the bell's badge counts what it hasn't shown, and each notification stays unread until it's opened.
+ */
+declare function defineNotifications<const Kind extends string>(
+  options: NotificationsOptions<Kind>,
+): Notifications<Kind>
+
+/** Each endpoint's path when it isn't `<base>/<name>`: `{ stream: "/events/notifications" }`. */
+type NotificationPaths = {
+  count?: string
+  seen?: string
+  read?: string
+  unread?: string
+  archive?: string
+  unarchive?: string
+  snooze?: string
+  stream?: string
+}
+
+type RestNotificationsOptions = {
+  fetch?: typeof fetch | undefined
+  /** Over the built-in ones; `session.token()` goes as `Authorization: Bearer …` unless set here. */
+  headers?: ((context: CallContext) => Record<string, string> | Promise<Record<string, string>>) | undefined
+  /** How the backend writes errors: `ErrorFormat.auto` by default. */
+  errorFormat?: ErrorFormat | ErrorParser | undefined
+  paths?: NotificationPaths | undefined
+  /** `false` when the backend has no stream: the bell polls. */
+  stream?: boolean | undefined
+  /** Sends cookies with the stream to another origin. */
+  withCredentials?: boolean | undefined
+  /** The `EventSource` the stream opens; the browser's by default. */
+  openStream?: EventSourceLiveOptions<Notification, string>["open"]
+  /** How the stream subscribes again after it drops. */
+  retry?: RetryOptions | undefined
+}
+
+/** Whether a value read from JSON has a notification's `id`, `kind` and `at`. */
+declare function isNotification<Kind extends string = string>(value: unknown): value is Notification<Kind>
+
+/**
+ * A REST notifications backend at `base`: `GET <base>` (cursor pages), `GET <base>/count` (`{ unseen, unread }`),
+ * `POST <base>/seen`, `/read`, `/unread`, `/archive`, `/unarchive`, `/snooze` (204), and `GET <base>/stream`
+ * (server-sent `notification` and `changed`). The API reference has the JSON; the server scopes every call to the
+ * signed-in user and leaves out the kinds they muted.
+ */
+declare function restNotifications<Kind extends string = string>(
+  base: string,
+  options?: RestNotificationsOptions,
+): NotificationsBackend<Kind>
+
+/**
+ * `restNotifications` for Spring: the list is Spring Data's `Page<T>` (`?page=0&size=20&sort=at,desc`), errors are
+ * `ProblemDetail`s, and the other endpoints are the same.
+ */
+declare function springNotifications<Kind extends string = string>(
+  base: string,
+  options?: RestNotificationsOptions,
+): NotificationsBackend<Kind>
+
+/**
+ * When a snooze ends, as ISO text: `laterToday` three hours from `now`, `tomorrow` at 8:00, `nextWeek` next Monday at
+ * 8:00, in the time zone the browser (or the server) runs in.
+ */
+declare function snoozeUntil(preset: SnoozePreset, now?: number): string
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-notifications -->
+
+```ts
+type NotificationsHookOptions<Kind extends string> = {
+  enabled?: boolean | undefined
+  /** The inbox (`{ archived: false }`) by default. */
+  filter?: NotificationFilter<Kind> | undefined
+  /** Default 20. */
+  size?: number | undefined
+  /**
+   * The ones that arrived since the last read, unseen and not muted, once across the app's tabs: only a visible tab
+   * gets them, and it tells the others. The first read arrives nothing.
+   */
+  onArrive?: ((arrived: readonly Notification<Kind>[]) => void) | undefined
+}
+
+/** One id or several. */
+type NotificationIdsInput = string | readonly string[]
+
+type NotificationsState<Kind extends string> = {
+  /** Newest first, each once; one archived or snoozed here leaves the inbox at once. */
+  rows: readonly Notification<Kind>[]
+  hasMore: boolean
+  loadMore(): void
+  isLoading: boolean
+  isFetching: boolean
+  error: ServiceError | undefined
+  /** What the bell's badge counts. `undefined` until read. */
+  unseen: number | undefined
+  unread: number | undefined
+  /** `undefined` without `backend.live`. */
+  liveStatus: LiveStatus | undefined
+  /** What a person reads while the stream reconnects. */
+  liveErrorText: string | undefined
+  /** Marks every shown one seen (`until` the newest); true at once when none is unseen. */
+  markSeen(): Promise<true>
+  /** Each act resolves true when they're already there, and rejects an id it doesn't show with why. */
+  markRead(ids: NotificationIdsInput): Promise<true>
+  markUnread(ids: NotificationIdsInput): Promise<true>
+  /** Up to the newest shown, so one arriving meanwhile stays unread. */
+  markAllRead(): Promise<true>
+  archive(ids: NotificationIdsInput): Promise<true>
+  unarchive(ids: NotificationIdsInput): Promise<true>
+  /** Until a time (ISO text, a `Date`) or a `SnoozePreset`. */
+  snooze(ids: NotificationIdsInput, until: string | Date | SnoozePreset): Promise<true>
+  checkOpen(notification: Notification<Kind>): Allowed
+  /** Marks it read and goes to its path with the `DataLayer`'s router; rejects with why `checkOpen` refuses. */
+  open(notification: Notification<Kind>): Promise<true>
+  pathOf(notification: Notification<Kind>): string | undefined
+  refetch(): void
+}
+
+/**
+ * A notification inbox: the feed (polled as the resource refreshes, or pushed by `backend.live`), the unseen and
+ * unread counts, and every act with its change shown at once and put back if it fails. Reads, archives and toasts
+ * shown reach the other tabs.
+ */
+declare function useNotifications<Kind extends string>(
+  notifications: Notifications<Kind>,
+  options?: NotificationsHookOptions<Kind>,
+): NotificationsState<Kind>
+```
+
+<!-- /reference -->

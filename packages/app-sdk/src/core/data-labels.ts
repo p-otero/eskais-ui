@@ -18,6 +18,7 @@ import {
   type AssigneeLabels,
   type WorkflowLabels,
 } from "./workflow-labels.ts"
+import { notificationsLabelsEn, notificationsLabelsEs, type NotificationsScreenLabels } from "./notifications-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -287,6 +288,7 @@ export type DataLabels = {
     /** A versioned save over a newer version. */
     changed: string
   }
+  notificationsScreen: NotificationsScreenLabels
   /** The import button when it takes more than CSV. */
   importFile: string
   importUnreadable: string
@@ -635,6 +637,7 @@ export const dataLabelsEn: DataLabels = {
     changed: "These settings were changed by someone else.",
     reset: "Restore defaults",
   },
+  notificationsScreen: notificationsLabelsEn,
 }
 
 const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
@@ -974,4 +977,5 @@ export const dataLabelsEs: DataLabels = {
     changed: "Otra persona ha cambiado estos ajustes.",
     reset: "Restaurar los valores predeterminados",
   },
+  notificationsScreen: notificationsLabelsEs,
 }

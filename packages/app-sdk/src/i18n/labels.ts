@@ -5,6 +5,7 @@ import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
 import { consentLabelsOf, flowLabelsOf, historyLabelsOf, linesLabelsOf } from "./flow-messages.ts"
 import { assigneeLabelsOf, workflowLabelsOf } from "./workflow-messages.ts"
+import { notificationsLabelsOf } from "./notifications-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -345,6 +346,7 @@ function build(locale: Locale, gender: string): DataLabels {
       reset: t("settingsScreen.reset"),
       changed: t("settingsScreen.changed"),
     },
+    notificationsScreen: notificationsLabelsOf(t),
   }
 }
 

@@ -104,7 +104,7 @@ export function problemResponse(error: ServiceError): Response {
   return Response.json(body, { status, headers: { "content-type": "application/problem+json" } })
 }
 
-function safeError(error: unknown): ServiceError {
+export function safeError(error: unknown): ServiceError {
   if (error instanceof ServiceFailure || isServiceError(error)) return toServiceError(error)
   const normalized = toServiceError(error)
   if (normalized.kind === ServiceErrorKind.aborted) return normalized

@@ -170,6 +170,11 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "consent.accept": [["Términos del servicio"]],
   "consent.required": [["Términos del servicio"]],
   "consent.version": [["2026-11"]],
+  "notificationsScreen.bell": [[1], [1200]],
+  "notificationsScreen.overflow": [[99]],
+  "notificationsScreen.more": [["Factura pagada"]],
+  "notificationsScreen.mute": [["Menciones"]],
+  "notificationsScreen.selected": [[1], [3]],
 }
 
 const takesLocale = new Set([
@@ -198,6 +203,9 @@ const takesLocale = new Set([
   "flow.progress",
   "flow.resumed",
   "history.changes",
+  "notificationsScreen.bell",
+  "notificationsScreen.overflow",
+  "notificationsScreen.selected",
 ])
 
 function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {
