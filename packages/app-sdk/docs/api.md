@@ -2814,7 +2814,10 @@ declare function useBetterAuthSession<User = BetterAuthUser>(
 /** A refusal carries its reason, or the catalog's `notAllowed`. */
 declare function usePermission(operation: RegisteredOperation, target?: PermissionTarget): Allowed
 
-/** Rebuilds a server's session from `sessionPayload(session)`, so both answer alike. `null` is nobody. */
+/**
+ * Rebuilds a server's session from `sessionPayload(session)`, so both answer alike. `null` is nobody. Its refusals are
+ * worded in `locale`, else the enclosing `LocaleProvider`'s, so the server and the browser render the same reason.
+ */
 declare function usePermissionSession<Ops extends Operations, Claims, User>(
   permissions: Permissions<Ops, Claims>,
   payload: SessionPayload<User, Claims> | null,
@@ -3696,7 +3699,7 @@ Only the tags named in `tags` become elements, each wrapping what the tag wraps;
 | `subscribe(listener)`      | after every switch                                                                                                                                                                                                           |
 | `fromRequest(request)`     | a request's language: `{ profile }`, then the `persist` cookie, then `Accept-Language` (with `detect`, the default), then `default`; takes a `Request`, `Headers`, Next.js's `cookies()`, or `{ headers, cookies, profile }` |
 
-`persist` is `{ cookie: "locale" }` (a cookie the server reads too) or `{ store }`, any `PreferencesStore`. Every method that words text without being given a locale reads `appLocale.get()`: on a server the request's; while a component renders, the `LocaleProvider`'s or `DataLayer`'s above it, on the server too; in the browser the mounted one's; then `appLocales.current()`, then the package's English.
+`persist` is `{ cookie: "locale" }` (a cookie the server reads too) or `{ store }`, any `PreferencesStore`. Every method that words text without being given a locale reads `appLocale.get()`: on a server the request's scope (`nextLocale`, `withLocale`), in the browser the mounted `LocaleProvider`'s or `DataLayer`'s, then `appLocales.current()`, then the package's English.
 
 ```tsx
 // app/layout.tsx (server)
@@ -3715,7 +3718,7 @@ const locale = await requestLocale()
 - `locale` is the code the server resolved, so the server and the browser render the same text and hydrate cleanly. Without it the server renders `locales`' default (or the provider's above), the browser hydrates in the same and then takes the saved or detected choice. A `Locale` holds functions, so a server component passes the code.
 - `useLocales()` returns `{ current, available, set }`, for a switcher; [`NavLocale`](#172-navigation-blocks) is one. `useLocale()` returns `{ code, i18n, timeZone, locales, setLocale }`, and `onLocaleChange` runs after a switch, where the app saves it to the profile or refreshes server components.
 - `useText()` returns `t(key, values)`, which also takes a `msg(...)`. It reads a `DataLayer` as well as a `LocaleProvider`, so it's the one hook for an app's own words on every page: don't write a `use-text.ts` over `resolveText(msg(…))`.
-- A client component's server render words in the language of the provider it renders under, also what it words without a hook (`action.label`, `errors.text(error)`, a session's refusal), so it hydrates to the same text; concurrent requests each keep their own. To follow a switch, a component re-renders through a hook (`useLocalized`, `useLabels`, `useErrorText`, `useFormat`).
+- Inside a client component, word text through the hooks or pass their locale: `useLocalized(action).label`, `useLocalized(resource).label(2)`, `useErrorText()(error)` or `errors.text(error, useLocale().i18n)`, `resolveText(text, i18n)`. The server render of a client component has no request scope, so a bare form (`action.label`, `errors.text(error)`) would word in the app's fallback there and in the provider's language in the browser, and the page wouldn't hydrate. The bare forms are for server code (a request scope through `nextLocale` or `withLocale`) and for code outside React in the browser. Every App SDK hook and block passes its locale, and `usePermissionSession` words its refusals in the enclosing `LocaleProvider`'s language when it isn't given one.
 
 The request's language: `nextLocale({ locales, profile })` from `@eskais/app-sdk/next/server` resolves it once per request with `appLocales.fromRequest` (`profile` reads the signed-in person's saved language from the session), and makes it the language of everything the request's server components word without a locale. Await it before those words, in the layout; pass the code to `LocaleProvider`, your i18n library's request config and `<html lang>`. A route handler or a server action runs its work in one with `withLocale(appLocales.fromRequest(request), () => …)`, kept per call in an `AsyncLocalStorage`, never shared by concurrent requests; `resourceHandler` does it itself. Another server runtime installs its own with `appLocale.resolveWith(() => store.getStore())`. `pickLocale` and `negotiateLocale` are the same rules without Next.js; `nextLocale({ supported, fallback, cookie, profile })` still works.
 
@@ -3792,9 +3795,9 @@ type LocaleResolver = () => Locale | undefined
 
 /**
  * The app's language for whatever words text without a locale: a server's request (through `resolveWith`, which reads
- * an `AsyncLocalStorage`, never a module variable), the `LocaleProvider` or `DataLayer` a component renders under (on
- * the server too, so a client component's server render words what it hydrates to), the browser's shown one,
- * `defineLocales`' choice, then English. The last resolver installed asks first.
+ * an `AsyncLocalStorage`, never a module variable), the browser's `LocaleProvider` or `DataLayer`, `defineLocales`'
+ * choice, then English. The last resolver installed asks first. A client component's server render has no request
+ * scope: it words through the hooks (`useLocale`, `useLocalized`) or passes the locale.
  */
 declare const appLocale: {
   get: typeof current
@@ -6147,7 +6150,7 @@ type ActionState<R> = {
 
 declare function useErrorText(): (error: AppError) => string
 
-declare function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarget<T>): ActionState<R>
+declare function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarget<T>): ActionState<R>
 ```
 
 <!-- /reference -->

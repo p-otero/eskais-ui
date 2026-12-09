@@ -2,11 +2,9 @@
 
 import { createContext, use, useCallback, useMemo, useState, type ReactNode } from "react"
 
-import { ValueType } from "../core/constants.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
-import { appLocale, localeOfCode, packageText } from "../i18n/app-locale.ts"
-import { isLocale } from "../i18n/define-locale.ts"
+import { localeOfCode, packageText } from "../i18n/app-locale.ts"
 import type { AppLocales } from "../i18n/define-locales.ts"
 import { isMessageRef, resolveText, type Locale, type MessageRef, type MessageValues } from "../i18n/locale.ts"
 import { useAppLocales, useShowLocale } from "./hooks/use-app-locale.ts"
@@ -24,23 +22,6 @@ export type LocaleState = {
 }
 
 export const LocaleContext = createContext<LocaleState | null>(null)
-
-// Workaround: React can't read a context outside a hook, and `action.label` in a render calls none. While React renders,
-// `_currentValue` (`_currentValue2` in `renderToString`) is the nearest provider's, switched per task on the server, so
-// concurrent requests keep their own. A server render leaves its last value behind; the browser's renderer resets
-// `_currentValue` after each render, so the browser reads only that one.
-const onServer = ["_currentValue", "_currentValue2"]
-const inBrowser = ["_currentValue"]
-
-function renderingLocale(): Locale | undefined {
-  for (const field of typeof document === ValueType.undefined ? onServer : inBrowser) {
-    const state: unknown = Reflect.get(LocaleContext, field)
-    if (isRecord(state) && isLocale(state.i18n)) return state.i18n
-  }
-  return undefined
-}
-
-appLocale.resolveWith(renderingLocale)
 
 type LocaleRecord = Readonly<Record<string, Locale>>
 

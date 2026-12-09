@@ -1,7 +1,7 @@
 "use client"
 
 import { QueryClient, QueryClientContext, QueryClientProvider } from "@tanstack/react-query"
-import { createContext, use, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
+import { createContext, use, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { DataLabels } from "../core/data-labels.ts"
 import { createDialogQueue, type DialogQueue } from "../dialogs/dialogs.ts"
@@ -63,8 +63,6 @@ export type DataLayerProps = {
 
 const defaultErrors = defineErrors()
 
-const noLocaleSwitch = (code: string) => refuse(packageText("language.unsupported", { code }))
-
 function newClient() {
   return new QueryClient({
     defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false }, mutations: { retry: false } },
@@ -119,6 +117,10 @@ export function DataLayer({
       dialogs,
     }),
     [session, router, labels, preferences, code, i18n, zone, errors, dialogs],
+  )
+  const noLocaleSwitch = useCallback(
+    (next: string) => refuse(packageText("language.unsupported", { code: next }, i18n)),
+    [i18n],
   )
   const setLocale = locales?.set ?? parent?.setLocale ?? noLocaleSwitch
   const inherited = parent?.locales

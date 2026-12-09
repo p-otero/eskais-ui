@@ -13,7 +13,7 @@ import {
 } from "@eskais/app-sdk"
 import en from "@eskais/app-sdk/locales/en.json"
 import es from "@eskais/app-sdk/locales/es.json"
-import { DataLayer } from "@eskais/app-sdk/react"
+import { DataLayer, useLocale, useLocalized } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act } from "@testing-library/react"
 import { Suspense, use } from "react"
@@ -23,6 +23,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import { NavLocale } from "@/components/ui/nav-locale"
+import { ResourceActionButton } from "@/components/ui/resource-actions"
 
 const line = z.object({ id: z.number(), sku: z.string() })
 type Line = z.infer<typeof line>
@@ -51,12 +52,15 @@ const ship = defineAction<Line>({
 const errors = defineErrors()
 const offline = errors.classify(serviceError(ServiceErrorKind.network, "fetch failed"))
 
-/** Words a client component takes without a hook: a definition's label, a refusal, an error, a resource's name. */
+/** A definition's label, a refusal, a resource's name and an error, worded through the hooks' locale. */
 function Words() {
-  const refusal = ship.check({ kind: ActionTargetKind.none })
+  const { i18n } = useLocale()
+  const action = useLocalized(ship)
+  const resource = useLocalized(lines)
+  const refusal = action.check({ kind: ActionTargetKind.none })
   return (
     <p data-testid="words">
-      {ship.label} · {lines.label(1)} · {refusal === true ? "" : refusal.reason} · {errors.text(offline)}
+      {action.label} · {resource.label(1)} · {refusal === true ? "" : refusal.reason} · {errors.text(offline, i18n)}
     </p>
   )
 }
@@ -70,6 +74,7 @@ function Screen({ locales, code }: { locales: AppLocales; code?: string }) {
   return (
     <DataLayer client={new QueryClient()} locales={locales} {...(code === undefined ? {} : { locale: code })}>
       <Words />
+      <ResourceActionButton action={ship} />
       <NavLocale />
     </DataLayer>
   )

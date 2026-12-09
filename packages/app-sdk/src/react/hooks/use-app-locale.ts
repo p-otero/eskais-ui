@@ -15,12 +15,10 @@ export function useShowLocale(locale: Locale | undefined): void {
 }
 
 function renderedOnServer(locales: AppLocales, given: string | undefined): Locale {
+  const known = given === undefined ? undefined : locales.get(given)
+  if (known) return known
   const requested = requestedLocale()
-  return (
-    (given === undefined ? undefined : locales.get(given)) ??
-    (requested === undefined ? undefined : locales.get(requested.code)) ??
-    locales.default
-  )
+  return (requested === undefined ? undefined : locales.get(requested.code)) ?? locales.default
 }
 
 /**

@@ -35,7 +35,7 @@ export function localeOfCode(code: string): Locale {
   return made
 }
 
-/** The request's language, or the provider's being rendered, from the resolvers installed; else `undefined`. */
+/** The request's language, from the resolvers a server installed; `undefined` outside a request. */
 export function requestedLocale(): Locale | undefined {
   for (let index = resolvers.length - 1; index >= 0; index -= 1) {
     const found = resolvers[index]!()
@@ -55,8 +55,8 @@ function current(): Locale {
 }
 
 /**
- * The language a server renders with: the request's, or the provider's being rendered, else the app's default. The
- * browser's first render reads the same, so hydration matches what the server sent.
+ * The language a server renders with when no provider gives one: the request's, else the app's default. The browser's
+ * first render reads the same, so hydration matches what the server sent.
  */
 export function serverLocale(): Locale {
   return requestedLocale() ?? source?.default ?? englishLocale()
@@ -106,9 +106,9 @@ export function notifyLocale(): void {
 
 /**
  * The app's language for whatever words text without a locale: a server's request (through `resolveWith`, which reads
- * an `AsyncLocalStorage`, never a module variable), the `LocaleProvider` or `DataLayer` a component renders under (on
- * the server too, so a client component's server render words what it hydrates to), the browser's shown one,
- * `defineLocales`' choice, then English. The last resolver installed asks first.
+ * an `AsyncLocalStorage`, never a module variable), the browser's `LocaleProvider` or `DataLayer`, `defineLocales`'
+ * choice, then English. The last resolver installed asks first. A client component's server render has no request
+ * scope: it words through the hooks (`useLocale`, `useLocalized`) or passes the locale.
  */
 export const appLocale = {
   get: current,
