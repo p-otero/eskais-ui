@@ -12186,7 +12186,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12252,7 +12252,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12277,7 +12277,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "react-hook-form@7.91.0",
         "lucide-react"
       ],
@@ -12314,7 +12314,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12400,7 +12400,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12426,7 +12426,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12464,7 +12464,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0"
+        "@eskais/app-sdk@0.7.0"
       ],
       "registryDependencies": [
         "@eskais/form",
@@ -12488,7 +12488,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0"
+        "@eskais/app-sdk@0.7.0"
       ],
       "registryDependencies": [
         "@eskais/narrow",
@@ -12525,7 +12525,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@standard-schema/spec@1.1.0"
       ],
       "registryDependencies": [
@@ -12561,7 +12561,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0"
       ],
@@ -12603,7 +12603,7 @@
       "docs": "`<ResourceStatus workflow={orderWorkflow} row={order} />` draws the state and one `ResourceActionButton` per transition leaving it (`transitions=\"menu\"` lists them in one menu, `\"none\"` shows the pill alone). A transition with `input` opens a dialog for it, one with a destructive `confirm` needs a person's approval for agents, and one the session refuses is off with the reason. Put the workflow's `all()` in the resource's `actions` so agents also get `move({ to })`. `<ValueBadge values={ticketStatus} value={row.status} />` shows any `defineValues` value with its label and tone.",
       "dependencies": [
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12631,7 +12631,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12687,7 +12687,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12713,7 +12713,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12760,7 +12760,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12798,11 +12798,11 @@
       "type": "registry:ui",
       "title": "Resource Upload",
       "description": "A file field that sends each file as it's chosen, through an App SDK defineUpload: the drop zone and picker, each file's progress with Cancel, Retry and Remove, the stored files, and why a file was left out, in the DataLayer's language. The value is the stored reference, never the bytes. Agents cancel, retry and remove files through a group of their own.",
-      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`). A raw-bytes endpoint that answers with the record (`PUT /api/products/7/image`): `transport: { kind: UploadTransportKind.raw, url: (file, id) => productImagePath(id), read: (body) => product.parse(body) }` with `resource: () => products`, then `<ResourceUpload upload={productImage} target={7} value={row} … />` writes the answer into the products' cache. `labels={{ browse, drop, remove }}` gives the field its own words (\"Remove image\"), `alt={() => product.name}` a stored image's text alternative, and the upload's `issues: { [UploadIssueCode.type]: msg(\"products.imageType\") }` its own refusal sentences. `onBusyChange` says when files are waiting or being sent: `ResourceForm` holds Save until they finish, and gives each field the record's `id` as its `target`.",
+      "docs": "`const invoicePdf = defineUpload({ accept: [\".pdf\"], maxSize: 10_000_000, maxFiles: 1, transport: { kind: UploadTransportKind.signedUrl, sign } })`, then a resource field `{ key: \"document\", upload: invoicePdf }`: `ResourceForm` draws it and saves the reference. On its own: `<ResourceUpload upload={invoicePdf} value={value} onValueChange={setValue} label=\"Invoice\" />`; `multiple` keeps a list (the upload's `maxFiles` decides by default), `image` shows stored files as images. Agents use \"Invoice uploads\": `cancel`, `retry` and `remove` by a file's id or name, refused with why (`cancel isn't available: invoice.pdf isn't waiting or uploading.`). A raw-bytes endpoint that answers with the record (`PUT /api/products/7/image`): `transport: { kind: UploadTransportKind.raw, url: (file, id) => productImagePath(id), read: (body) => product.parse(body) }` with `resource: () => products`, then `<ResourceUpload upload={productImage} target={7} value={row} … />` writes the answer into the products' cache. `labels={{ browse, drop, remove }}` gives the field its own words (\"Remove image\"), `alt={() => product.name}` a stored image's text alternative, and the upload's `issues: { [UploadIssueCode.type]: msg(\"products.imageType\") }` its own refusal sentences. `onBusyChange` says when files are waiting or being sent: `ResourceForm` holds Save until they finish, and gives each field the record's `id` as its `target`. With a `tracker` (`createUploadTracker`, which `ResourceForm` gives), a file the field sent and the person removes or replaces is deleted through the transport's `remove`; `ResourceForm` commits the tracker on save and, with `draft={false}`, discards what's left when it closes.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -12826,6 +12826,10 @@
         {
           "path": "registry/ui/use-upload-busy.ts",
           "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-upload-discard.ts",
+          "type": "registry:ui"
         }
       ]
     },
@@ -12838,7 +12842,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12871,7 +12875,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1",
         "@tanstack/react-router@1.170.46"
       ],
@@ -12900,7 +12904,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12924,7 +12928,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0"
+        "@eskais/app-sdk@0.7.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -12949,7 +12953,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -12983,7 +12987,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0"
+        "@eskais/app-sdk@0.7.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -13007,7 +13011,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0"
+        "@eskais/app-sdk@0.7.0"
       ],
       "registryDependencies": [
         "@eskais/auth-page",
@@ -13033,7 +13037,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0"
+        "@eskais/app-sdk@0.7.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -13067,7 +13071,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0"
+        "@eskais/app-sdk@0.7.0"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -13095,7 +13099,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13126,7 +13130,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13149,7 +13153,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.6.0",
+        "@eskais/app-sdk@0.7.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [

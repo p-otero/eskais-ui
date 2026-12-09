@@ -3,7 +3,7 @@ import { DraftPersist, ValueType } from "../core/constants.ts"
 import { isFunction, isNumber, isRecord } from "../core/guards.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import { localPreferences, memoryPreferences, type PreferencesStore } from "../preferences/stores.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
+import { refuse, unavailableError, type Allowed } from "../core/refusal.ts"
 import type { AttachContext, ListenerTarget } from "../core/contracts.ts"
 import { classifyError, type AppError } from "../errors/define-errors.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
@@ -60,6 +60,7 @@ export type DraftSources = {
 }
 
 export type Draft<V> = {
+  readonly options: DraftOptions
   key(): string
   getSnapshot(): DraftSnapshot
   subscribe(listener: () => void): () => void
@@ -74,7 +75,10 @@ export type Draft<V> = {
   /** Saves the latest `change` when it differs from what's stored. */
   flush(): Promise<void>
   load(): Promise<StoredDraft<V> | undefined>
-  restore(): Allowed | StoredDraft<V>
+  /** Refuses when there's no draft loaded to restore. */
+  checkRestore(): Allowed
+  /** The loaded draft, which it forgets; throws the tagged refusal of `checkRestore` when there's none. */
+  restore(): StoredDraft<V>
   discard(): void
   /**
    * Asks before leaving unsaved changes (the tab, and in-app navigation through `router` when there's an `ask` or the
@@ -229,6 +233,7 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
   }
 
   return {
+    options,
     key,
     getSnapshot: () => snapshot,
     subscribe(listener) {
@@ -261,8 +266,9 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
       write({ stored: { savedAt: stored.savedAt } })
       return stored
     },
+    checkRestore: () => (stored ? true : refuse(packageText("noDraft"))),
     restore() {
-      if (!stored) return refuse(packageText("noDraft"))
+      if (!stored) throw unavailableError("restore", packageText("noDraft"))
       const found = stored
       stored = undefined
       write({ stored: undefined })

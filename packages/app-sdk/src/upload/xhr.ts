@@ -4,7 +4,8 @@ import { httpServiceError, ServiceFailure, serviceError } from "../core/errors.t
 export type XhrRequest = {
   method: string
   url: string
-  body: Blob | FormData
+  /** None for a `HEAD` or a status query. */
+  body?: Blob | FormData | string | undefined
   headers?: Readonly<Record<string, string>>
   signal: AbortSignal
   onProgress: (loaded: number, total: number | undefined) => void
@@ -65,6 +66,6 @@ export function sendWithProgress(request: XhrRequest): Promise<XhrResponse> {
       reject(new DOMException("Aborted", "AbortError"))
     })
     request.signal.addEventListener("abort", abort, { once: true })
-    xhr.send(request.body)
+    xhr.send(request.body ?? null)
   })
 }

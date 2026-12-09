@@ -4,7 +4,8 @@ import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.
 import { refuse, type Allowed } from "../core/refusal.ts"
 import { sessionHolds, type SessionHolds } from "./holds.ts"
 import { endSession, SessionEndReason } from "./session-end.ts"
-import { tabChannel, type TabChannel } from "./tab-channel.ts"
+import { branded, InstanceKind, isKind } from "../core/brand.ts"
+import { onTabMessage, tabChannel, type TabChannelLike } from "./tab-channel.ts"
 
 export const IdleStatus = { active: "active", warning: "warning", idle: "idle" } as const
 export type IdleStatus = (typeof IdleStatus)[keyof typeof IdleStatus]
@@ -30,7 +31,7 @@ export type IdleTimeoutOptions = {
   /** Default pointer, key, wheel, touch and scroll. */
   events?: readonly string[]
   now?: () => number
-  channel?: TabChannel
+  channel?: TabChannelLike
 }
 
 export type IdleSnapshot = {
@@ -73,6 +74,10 @@ function channelName(crossTab: IdleTimeoutOptions["crossTab"]) {
 }
 
 /** Ending awaits `endSession("idle")`, then `onIdle`. */
+/** A `createIdleTimeout` result, told from its options by how it was made. */
+export const isIdleTimeout = (value: IdleTimeoutOptions | IdleTimeout): value is IdleTimeout =>
+  isKind(value, InstanceKind.idleTimeout)
+
 export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
   const now = options.now ?? Date.now
   const holds = options.holds ?? sessionHolds
@@ -82,7 +87,7 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
   let lastActive = now()
   let lastPosted = 0
   let timer: ReturnType<typeof setTimeout> | undefined
-  let channel: TabChannel | undefined
+  let channel: TabChannelLike | undefined
   let snapshot: IdleSnapshot = {
     status: IdleStatus.active,
     phase: IdleStatus.active,
@@ -180,58 +185,62 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
     touch(at)
   }
 
-  return {
-    options,
-    getSnapshot: () => snapshot,
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
+  return branded(
+    {
+      options,
+      getSnapshot: () => snapshot,
+      subscribe(listener) {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      activity,
+      stay() {
+        if (snapshot.status === IdleStatus.idle) return refuse("the session has already ended")
+        lastPosted = 0
+        touch(now())
+        schedule()
+        return true
+      },
+      end: (reason = SessionEndReason.logout) => finish(reason, true),
+      onIdle(listener) {
+        idleListeners.add(listener)
+        return () => {
+          idleListeners.delete(listener)
+        }
+      },
+      hold: (name) => holds.hold(name),
+      attach(given: AttachContext | ListenerTarget = {}) {
+        const events = options.events ?? defaultEvents
+        const target = isListenerTarget(given) ? given : given.target
+        const on = target ?? (typeof window === ValueType.undefined ? undefined : window)
+        const onVisible = () => {
+          if (timer !== undefined) schedule()
+        }
+        for (const event of events) on?.addEventListener(event, activity, { passive: true, capture: true })
+        const page = typeof document === ValueType.undefined ? undefined : document
+        page?.addEventListener("visibilitychange", onVisible)
+        channel =
+          options.crossTab === false ? undefined : (options.channel ?? tabChannel(channelName(options.crossTab)))
+        const offChannel = channel && onTabMessage(channel, onMessage)
+        const offHolds = holds.subscribe(onHolds)
+        write({ status: IdleStatus.active, deadline: undefined, holds: holds.names() })
+        lastActive = now()
+        lastPosted = 0
+        touch(lastActive)
+        schedule()
+        return () => {
+          clear()
+          for (const event of events) on?.removeEventListener(event, activity, { capture: true })
+          page?.removeEventListener("visibilitychange", onVisible)
+          offChannel?.()
+          offHolds()
+          if (!options.channel) channel?.close()
+          channel = undefined
+        }
+      },
     },
-    activity,
-    stay() {
-      if (snapshot.status === IdleStatus.idle) return refuse("the session has already ended")
-      lastPosted = 0
-      touch(now())
-      schedule()
-      return true
-    },
-    end: (reason = SessionEndReason.logout) => finish(reason, true),
-    onIdle(listener) {
-      idleListeners.add(listener)
-      return () => {
-        idleListeners.delete(listener)
-      }
-    },
-    hold: (name) => holds.hold(name),
-    attach(given: AttachContext | ListenerTarget = {}) {
-      const events = options.events ?? defaultEvents
-      const target = isListenerTarget(given) ? given : given.target
-      const on = target ?? (typeof window === ValueType.undefined ? undefined : window)
-      const onVisible = () => {
-        if (timer !== undefined) schedule()
-      }
-      for (const event of events) on?.addEventListener(event, activity, { passive: true, capture: true })
-      const page = typeof document === ValueType.undefined ? undefined : document
-      page?.addEventListener("visibilitychange", onVisible)
-      channel = options.crossTab === false ? undefined : (options.channel ?? tabChannel(channelName(options.crossTab)))
-      const offChannel = channel?.subscribe(onMessage)
-      const offHolds = holds.subscribe(onHolds)
-      write({ status: IdleStatus.active, deadline: undefined, holds: holds.names() })
-      lastActive = now()
-      lastPosted = 0
-      touch(lastActive)
-      schedule()
-      return () => {
-        clear()
-        for (const event of events) on?.removeEventListener(event, activity, { capture: true })
-        page?.removeEventListener("visibilitychange", onVisible)
-        offChannel?.()
-        offHolds()
-        if (!options.channel) channel?.close()
-        channel = undefined
-      }
-    },
-  }
+    InstanceKind.idleTimeout,
+  )
 }

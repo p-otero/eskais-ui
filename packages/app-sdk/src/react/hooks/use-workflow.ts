@@ -16,6 +16,8 @@ export type WorkflowState<T, V extends string> = {
   label: string | undefined
   tone: ToneName | undefined
   /** The transitions that leave the state, each allowed or with why not, in the `DataLayer`'s locale. */
+  steps: readonly WorkflowStep<T>[]
+  /** @deprecated Use `steps`. */
   transitions: readonly WorkflowStep<T>[]
   /** Runs a transition by its name, refused first with the reason; no toast. */
   run(transition: string, input?: unknown): Promise<unknown>
@@ -28,15 +30,16 @@ export function useWorkflow<T, V extends string, Inputs extends TransitionInputs
   const { session, i18n, labels, errors } = useDataLayer()
   const client = useQueryClient()
   const local = workflow.in(i18n)
-  const transitions = row === undefined ? [] : local.steps(row, { session, notAllowed: labels.notAllowed })
+  const steps = row === undefined ? [] : local.steps(row, { session, notAllowed: labels.notAllowed })
   const state = row === undefined ? undefined : local.stateOf(row)
   return {
     state,
     label: state === undefined ? undefined : local.states.label(state),
     tone: state === undefined ? undefined : local.states.tone(state),
-    transitions,
+    steps,
+    transitions: steps,
     run: (transition, input) => {
-      const step = transitions.find((entry) => entry.id === transition)
+      const step = steps.find((entry) => entry.id === transition)
       if (!step || row === undefined) return Promise.reject(unavailableError(transition, labels.notAllowed))
       if (isRefusal(step.allowed)) return Promise.reject(unavailableError(step.action.id, step.allowed.reason))
       return runAction(client, step.action, { kind: ActionTargetKind.row, row }, input, { session, errors })
@@ -44,7 +47,7 @@ export function useWorkflow<T, V extends string, Inputs extends TransitionInputs
   }
 }
 
-/** The values in the `DataLayer`'s locale: `label`, `tone` and `options` for a badge, a select or a filter. */
+/** @deprecated Use `useLocalized(values)`. */
 export function useValues<V extends string>(values: Values<V>): Values<V> {
   return values.in(useDataLayer().i18n)
 }

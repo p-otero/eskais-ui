@@ -1,3 +1,4 @@
+import { ConflictChoice } from "../concurrency/concurrency.ts"
 import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
@@ -289,6 +290,9 @@ function build(locale: Locale, gender: string): DataLabels {
       saveAnyway: t("editConflict.saveAnyway"),
       noRecord: t("editConflict.noRecord"),
       noConflict: t("editConflict.noConflict"),
+      saving: t("editConflict.saving"),
+      noField: (field) => t("editConflict.noField", { field }),
+      noSide: (side) => t("editConflict.noSide", { side, mine: ConflictChoice.mine, theirs: ConflictChoice.theirs }),
     },
     reverted: t("reverted"),
     work: workOf(t),
@@ -318,6 +322,21 @@ function build(locale: Locale, gender: string): DataLabels {
       label: t("language.label"),
       unsupported: (language) => t("language.unsupported", { code: language }),
       onServer: t("language.onServer"),
+    },
+    handler: {
+      noPath: t("handler.noPath"),
+      noRecord: t("handler.noRecord"),
+      signedOut: t("handler.signedOut"),
+      notAllowed: t("handler.notAllowed"),
+      notJson: t("handler.notJson"),
+      idChanged: t("handler.idChanged"),
+      keyChanged: (key) => t("handler.keyChanged", { key }),
+      notAFilter: (key) => t("handler.notAFilter", { key }),
+      changed: t("handler.changed"),
+      updateNeedsId: t("handler.updateNeedsId"),
+      createOnCollection: t("handler.createOnCollection"),
+      removeById: t("handler.removeById"),
+      failed: t("handler.failed"),
     },
     settingsScreen: {
       title: t("settingsScreen.title"),

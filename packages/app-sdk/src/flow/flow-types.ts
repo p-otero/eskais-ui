@@ -47,7 +47,20 @@ export type FlowStepOptions<V> = {
   skip?: (values: Partial<V>) => boolean
 }
 
-export type FlowOptions<V> = {
+/** The flow's effect once every step passed: it gets the parsed values. */
+export type FlowEffect<V> = (values: V, context: CallContext) => Promise<unknown>
+
+export type FlowOptions<V> = FlowOptionsBase<V> &
+  (
+    | { run: FlowEffect<V>; onComplete?: undefined }
+    | {
+        /** @deprecated Use `run`. */
+        onComplete: FlowEffect<V>
+        run?: undefined
+      }
+  )
+
+type FlowOptionsBase<V> = {
   id: string
   /** `fields` steps check their part of it; completing parses all of it. */
   schema: StandardSchema<unknown, V>
@@ -62,7 +75,6 @@ export type FlowOptions<V> = {
   /** Asks before leaving a begun flow, on closing the tab and on in-app navigation. Default true. */
   guard?: boolean
   flushOn?: readonly FlushOn[]
-  onComplete: (values: V, context: CallContext) => Promise<unknown>
 }
 
 export type FieldIssue = { path: string; message: string }
@@ -123,7 +135,7 @@ export type FlowRun<V> = {
   back(): FlowMove
   /** A step before the current one at once; one after it through `next`, step by step. */
   goTo(step: string): Promise<FlowMove>
-  /** Checks every step, parses the values and runs `onComplete`, whose error it throws. */
+  /** Checks every step, parses the values and runs `run`, whose error it throws. */
   complete(): Promise<FlowMove>
   /** True when a previous visit kept progress. */
   resume(): Promise<boolean>

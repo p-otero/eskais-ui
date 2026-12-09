@@ -1,7 +1,7 @@
 "use client"
 
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 
 import type { Action, ActionTarget } from "../../action/action.ts"
 import { assumeType } from "../../core/assume.ts"
@@ -110,7 +110,7 @@ export type ActionState<R> = {
    * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
    * holds the refusal for the UI. A second press while a `block` action runs gets the same promise.
    */
-  run(input?: unknown, options?: ActionSubmitOptions): Promise<R | undefined>
+  run(input?: unknown, options?: ActionSubmitOptions): Promise<R>
   status: ActionStatus
   pending: boolean
   allowed: Allowed
@@ -132,13 +132,14 @@ type Run<R> = { status: ActionStatus; result: R | undefined; error: AppError | u
 
 const idle = { status: ActionStatus.idle, result: undefined, error: undefined }
 
-export function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarget<T>): ActionState<R> {
+export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarget<T>): ActionState<R> {
   const layer = useDataLayer()
   const { session, labels, errors } = layer
+  const action = useMemo(() => source.in(layer.i18n), [source, layer.i18n])
   const client = useQueryClient()
   const errorText = useErrorText()
   const [state, setState] = useState<Run<R>>(idle)
-  const inFlight = useRef<Promise<R | undefined> | undefined>(undefined)
+  const inFlight = useRef<Promise<R> | undefined>(undefined)
   const lastFailed = useRef<{ print: string; key: string } | undefined>(undefined)
   const fixed: ActionTarget<T> = target ?? noTarget
   const allowed = action.check(fixed, { session, notAllowed: labels.notAllowed })
@@ -156,7 +157,7 @@ export function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarge
   )
 
   const run = useCallback(
-    (input?: unknown, options: ActionSubmitOptions = {}): Promise<R | undefined> => {
+    (input?: unknown, options: ActionSubmitOptions = {}): Promise<R> => {
       if (guarded && inFlight.current) return inFlight.current
       // Workaround: a target passed to `run` is for this action's rows; React hooks can't carry `T` through options.
       const chosen = options.target ? assumeType<ActionTarget<T>>(options.target) : fixed

@@ -253,7 +253,6 @@
       "expandSidebar": "Expand the sidebar"
     },
     "close": "Close",
-    "language": "Language",
     "roles": {
       "label": "Role",
       "admin": "Administrator",
@@ -320,7 +319,6 @@
       "title": "Signed out",
       "description": "You were signed out after a while without activity.",
       "signIn": "Sign in again",
-      "language": "Language",
       "at": "Signed out on {when}."
     },
     "signIn": {

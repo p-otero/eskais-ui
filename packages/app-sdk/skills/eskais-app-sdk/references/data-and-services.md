@@ -69,7 +69,7 @@ export const orderStatus = defineValues(OrderStatus, {
 })
 ```
 
-- A label is `labels[value]`, then `<messages>.<value>` in the catalog, then the value. `useValues(orderStatus)` words it in the `DataLayer`'s language: `label(value)`, `tone(value)`, `options({ all, only, except })` for a select or a filter, `parse(raw)` for a URL value, and `schema` to validate one.
+- A label is `labels[value]`, then `<messages>.<value>` in the catalog, then the value. `useLocalized(orderStatus)` words it in the `DataLayer`'s language: `label(value)`, `tone(value)`, `options({ all, only, except })` for a select or a filter, `parse(raw)` for a URL value, and `schema` to validate one.
 - On a resource, `{ key: "status", values: orderStatus }` gives the column its labels and tones (a status pill), and the field and the filter of the same key their options. A column's `tones` and `valueLabels` still work, and still win.
 
 ## Resources
@@ -202,7 +202,7 @@ A record "assigned to" a user (`assigneeId`, or `null`) is one `assignee` declar
 
 ```ts
 // admin/tickets.ts
-import { assignee, defineResource, defineValues, restService, type Option, type Resource } from "@eskais/app-sdk"
+import { defineAssignee, defineResource, defineValues, restService, type Option, type Resource } from "@eskais/app-sdk"
 import { z } from "zod"
 
 import { Tone } from "@/lib/tone"
@@ -229,7 +229,7 @@ export const ticketStatus = defineValues(TicketStatus, {
   tones: { [TicketStatus.open]: Tone.info, [TicketStatus.pending]: Tone.warning, [TicketStatus.closed]: Tone.neutral },
 })
 
-export const ticketAssignee = assignee<Ticket>()({
+export const ticketAssignee = defineAssignee<Ticket>()({
   resource: (): Resource<Ticket, number> => tickets,
   key: "assigneeId",
   parse: Number,

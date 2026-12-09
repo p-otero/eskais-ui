@@ -44,7 +44,7 @@ function settingsServer(initial: Stored) {
 describe("versioned settings", () => {
   test("a write sends the version it read and takes the one the store answers", async () => {
     const server = settingsServer({ ...defaults, version: 3 })
-    const hours = defineSettings({ key: "hours", schema, defaults, storage: server.storage, version: "version" })
+    const hours = defineSettings({ id: "hours", schema, defaults, storage: server.storage, version: "version" })
     await hours.load()
     expect(hours.getSnapshot().version).toBe(3)
     expect(await hours.set({ openingTime: "08:00" })).toBe(true)
@@ -56,7 +56,7 @@ describe("versioned settings", () => {
 
   test("a write over newer settings keeps a conflict that Reload drops and Save anyway sends again", async () => {
     const server = settingsServer({ ...defaults, version: 1 })
-    const hours = defineSettings({ key: "hours", schema, defaults, storage: server.storage, version: "version" })
+    const hours = defineSettings({ id: "hours", schema, defaults, storage: server.storage, version: "version" })
     await hours.load()
     server.changeElsewhere({ closingTime: "17:00" })
     const refused = await hours.set({ openingTime: "07:30" })
@@ -95,7 +95,7 @@ describe("versioned settings", () => {
         return Promise.resolve({ ...defaults, version: 7 })
       },
     }
-    const hours = defineSettings({ key: "hours", schema, defaults, storage, version: "version" })
+    const hours = defineSettings({ id: "hours", schema, defaults, storage, version: "version" })
     await hours.load()
     await hours.set({ openingTime: "11:00" })
     expect(hours.getSnapshot().conflict?.current).toBeUndefined()
@@ -108,7 +108,7 @@ describe("versioned settings", () => {
       get: () => undefined,
       set: () => Promise.reject(new ServiceFailure(httpServiceError(412, {}))),
     }
-    const hours = defineSettings({ key: "hours", schema, defaults, storage, crossTab: false })
+    const hours = defineSettings({ id: "hours", schema, defaults, storage, crossTab: false })
     await hours.set({ openingTime: "06:00" })
     expect(hours.getSnapshot().conflict).toBeUndefined()
   })

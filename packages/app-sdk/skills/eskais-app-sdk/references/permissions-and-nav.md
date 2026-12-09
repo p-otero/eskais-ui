@@ -318,7 +318,7 @@ export function AdminShell({ brand, children }: { brand: ReactNode; children?: R
 | Need                          | Use                                                                                                             |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | The breadcrumb                | the `nav-breadcrumb` block (`NavBreadcrumb nav={routed}`, it needs only `breadcrumb`), or `nav.trail(pathname)` |
-| The document title            | `useDocumentTitle(routed, pathname)`, or `nav.documentTitle(pathname)`; `defineNav({ title })` words it         |
+| The document title            | `useDocumentTitle(nav, pathname)`, or `nav.documentTitle(pathname)`; `defineNav({ title })` words it            |
 | The current page and the menu | `useNav(routed)`: `location`, `current`, `trail`, `items` (only those the session may open), `navigate(id)`     |
 | Whether a path may open       | `nav.checkPath(pathname, { session })`, or `NavGuard` around a page                                             |
 | The palette and shortcuts     | the `nav-command` block (`NavCommand nav={routed}`) on its own                                                  |
@@ -339,7 +339,7 @@ export function OwnShell({ children }: { children: ReactNode }) {
   const routed = useRoutedNav(nav)
   const { location, current, items } = useNav(routed)
   const { i18n } = useLocale()
-  useDocumentTitle(routed, location.pathname)
+  useDocumentTitle(nav, location.pathname)
   return (
     <div className="flex">
       <nav aria-label="Pages" className="flex flex-col">

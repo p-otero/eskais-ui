@@ -2,6 +2,7 @@ import { headers } from "next/headers"
 
 import { createBackendClient, joinUrl, type Backend, type BackendClientOptions } from "../../backend/backend.ts"
 import { HttpMethod } from "../../services/rest-service.ts"
+import { UploadMethod } from "../../upload/request.ts"
 
 export type NextBackendOptions = Omit<BackendClientOptions, "baseUrl" | "credentials"> & {
   /** The backend's origin, with any path prefix: `https://api.example.com`. */
@@ -77,7 +78,7 @@ export function backendProxy(options: BackendProxyOptions): BackendProxy {
   const send = options.fetch ?? ((input, init) => fetch(input, init))
   async function pass(request: Request): Promise<Response> {
     const url = new URL(request.url)
-    const body = request.method !== HttpMethod.get && request.method !== "HEAD" ? request.body : null
+    const body = request.method !== HttpMethod.get && request.method !== UploadMethod.head ? request.body : null
     const init: StreamedRequestInit = {
       method: request.method,
       headers: copyHeaders(request.headers, notForwardedRequest),

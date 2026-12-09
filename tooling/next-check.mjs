@@ -264,13 +264,17 @@ try {
 
   await page.goto(`${origin}/countries`)
   await page.getByRole("table", { name: "Países" }).waitFor()
-  await page.getByRole("radio", { name: "English" }).click()
+  await page.getByRole("combobox", { name: "Idioma" }).click()
+  await page.getByRole("option", { name: "English" }).click()
   await page.getByRole("table", { name: "Countries" }).waitFor()
   check(
     "the language switch renders the page again in English",
     (await page.getByRole("columnheader", { name: /Name/u }).count()) > 0,
   )
-  await page.getByRole("radio", { name: "Español" }).click()
+  await page.getByRole("combobox", { name: "Role" }).waitFor()
+  check("and the server's words and the html lang follow it", (await page.getAttribute("html", "lang")) === "en")
+  await page.getByRole("combobox", { name: "Language" }).click()
+  await page.getByRole("option", { name: "Español" }).click()
   await page.getByRole("table", { name: "Países" }).waitFor()
   check("and back in Spanish", (await page.getByRole("columnheader", { name: /Nombre/u }).count()) > 0)
 

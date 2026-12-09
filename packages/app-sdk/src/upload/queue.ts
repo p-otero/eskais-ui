@@ -6,6 +6,8 @@ import { defineErrors, type AppError, type Errors } from "../errors/define-error
 import { idempotencyKey } from "../errors/idempotency.ts"
 import type { Locale } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
+import { memoryResume, resumeKeyOf, storedResume } from "./resume.ts"
+import type { UploadResume } from "./transport.ts"
 import type { Upload, UploadCheck, UploadIssue } from "./upload.ts"
 
 export type UploadItem<Ref> = {
@@ -13,6 +15,8 @@ export type UploadItem<Ref> = {
   readonly name: string
   readonly size: number
   readonly type: string
+  readonly status: JobState
+  /** @deprecated Use `status`. */
   readonly state: JobState
   readonly loaded: number
   readonly total: number
@@ -47,6 +51,9 @@ export type UploadQueueOptions<Ref> = {
   existing?: () => number
   /** Passed to the transport with each file added from now on: the record the files belong to. */
   target?: unknown
+  /** Each file the transport accepted. */
+  onSuccess?: (item: UploadItem<Ref>) => void
+  /** @deprecated Use `onSuccess`. */
   onDone?: (item: UploadItem<Ref>) => void
 }
 
@@ -74,6 +81,7 @@ type Entry<Ref> = {
   prepared?: File
   key: string
   target: unknown
+  resume: UploadResume
   controller?: AbortController | undefined
 }
 
@@ -108,12 +116,12 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
 
   function publish() {
     const items = entries.map((entry) => entry.item)
-    const busy = items.some((item) => active.has(item.state))
+    const busy = items.some((item) => active.has(item.status))
     snapshot = {
       items,
       rejected,
       busy,
-      refs: items.flatMap((item) => (item.state === JobState.done && item.ref !== undefined ? [item.ref] : [])),
+      refs: items.flatMap((item) => (item.status === JobState.done && item.ref !== undefined ? [item.ref] : [])),
     }
     for (const listener of listeners) listener()
     if (!busy) {
@@ -127,13 +135,14 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     const total = next.total
     entry.item = {
       ...next,
-      progress: total > 0 ? Math.min(1, next.loaded / total) : next.state === JobState.done ? 1 : 0,
+      state: next.status,
+      progress: total > 0 ? Math.min(1, next.loaded / total) : next.status === JobState.done ? 1 : 0,
     }
     publish()
   }
 
   const find = (id: string) => entries.find((entry) => entry.item.id === id)
-  const running = () => entries.filter((entry) => entry.item.state === JobState.running).length
+  const running = () => entries.filter((entry) => entry.item.status === JobState.running).length
 
   function wording(error: AppError) {
     return (options.errors ?? policy).text(error, options.locale, options.labels?.errors)
@@ -142,14 +151,14 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
   async function send(entry: Entry<Ref>) {
     const controller = new AbortController()
     entry.controller = controller
-    update(entry, { state: JobState.running, loaded: 0, attempts: entry.item.attempts + 1 })
+    update(entry, { status: JobState.running, loaded: 0, attempts: entry.item.attempts + 1 })
     try {
-      entry.prepared ??= await upload.prepare(entry.file, controller.signal)
+      entry.prepared ??= await upload.prepare(entry.file, { signal: controller.signal })
       const prepared = entry.prepared
-      const tooLarge = upload.checkSize(prepared, checking())
+      const tooLarge = upload.issueOf(prepared, checking())
       if (tooLarge) {
         update(entry, {
-          state: JobState.failed,
+          status: JobState.failed,
           error: policy.classify(appError(ErrorReason.validation, tooLarge.message)),
           message: tooLarge.message,
         })
@@ -161,6 +170,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
           upload.send(prepared, {
             ...context,
             target: entry.target,
+            resume: entry.resume,
             onProgress: (loaded, total) => {
               if (entry.controller === controller) update(entry, { loaded, total: total ?? entry.item.total })
             },
@@ -172,13 +182,14 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
           idempotencyKey: entry.key,
         },
       )
-      update(entry, { state: JobState.done, ref, loaded: entry.item.total })
+      update(entry, { status: JobState.done, ref, loaded: entry.item.total })
+      options.onSuccess?.(entry.item)
       options.onDone?.(entry.item)
     } catch (raw) {
       const error = policy.classify(raw)
       if (error.reason === ErrorReason.aborted || controller.signal.aborted)
-        update(entry, { state: JobState.cancelled })
-      else update(entry, { state: JobState.failed, error, message: wording(error) })
+        update(entry, { status: JobState.cancelled })
+      else update(entry, { status: JobState.failed, error, message: wording(error) })
     } finally {
       if (entry.controller === controller) entry.controller = undefined
       pump()
@@ -188,7 +199,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
   function pump() {
     for (const entry of entries) {
       if (running() >= upload.concurrency) return
-      if (entry.item.state === JobState.queued) void send(entry)
+      if (entry.item.status === JobState.queued) void send(entry)
     }
   }
 
@@ -207,21 +218,24 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     },
     add(files) {
       const held = entries.filter(
-        (entry) => entry.item.state !== JobState.failed && entry.item.state !== JobState.cancelled,
+        (entry) => entry.item.status !== JobState.failed && entry.item.status !== JobState.cancelled,
       )
-      const result = upload.check(files, { ...checking(), existing: held.length + (options.existing?.() ?? 0) })
+      const result = upload.partition(files, { ...checking(), existing: held.length + (options.existing?.() ?? 0) })
       rejected = result.rejected
       const added = result.accepted.map((file): Entry<Ref> => {
         sequence += 1
+        const store = upload.options.resume
         return {
           file,
           key: idempotencyKey(),
           target: options.target,
+          resume: store ? storedResume(store, resumeKeyOf(file, options.target)) : memoryResume(),
           item: {
             id: `upload-${String(sequence)}`,
             name: file.name,
             size: file.size,
             type: file.type,
+            status: JobState.queued,
             state: JobState.queued,
             loaded: 0,
             total: file.size,
@@ -238,18 +252,18 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     cancel(id) {
       const entry = find(id)
       if (!entry) return refuse(`there's no file ${id}`)
-      if (!active.has(entry.item.state)) return refuse(`${entry.item.name} isn't waiting or uploading`)
+      if (!active.has(entry.item.status)) return refuse(`${entry.item.name} isn't waiting or uploading`)
       if (entry.controller) entry.controller.abort()
-      else update(entry, { state: JobState.cancelled })
+      else update(entry, { status: JobState.cancelled })
       return true
     },
     retry(id) {
       const entry = find(id)
       if (!entry) return refuse(`there's no file ${id}`)
-      if (entry.item.state !== JobState.failed && entry.item.state !== JobState.cancelled)
+      if (entry.item.status !== JobState.failed && entry.item.status !== JobState.cancelled)
         return refuse(`${entry.item.name} hasn't failed or been cancelled`)
       const { error: _error, message: _message, ...rest } = entry.item
-      entry.item = { ...rest, state: JobState.queued, loaded: 0, progress: 0 }
+      entry.item = { ...rest, status: JobState.queued, state: JobState.queued, loaded: 0, progress: 0 }
       publish()
       pump()
       return true
@@ -258,6 +272,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       const entry = find(id)
       if (!entry) return refuse(`there's no file ${id}`)
       entry.controller?.abort()
+      if (entry.item.state !== JobState.done) entry.resume.clear()
       entries = entries.filter((candidate) => candidate !== entry)
       publish()
       pump()

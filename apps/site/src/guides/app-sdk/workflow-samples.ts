@@ -22,7 +22,7 @@ export const orders = defineResource<Order>()({
   filters: [{ key: "status", as: FilterKind.multiSelect }],
 })
 
-const status = useValues(orderStatus) // in the DataLayer's language
+const status = useLocalized(orderStatus) // in the DataLayer's language
 status.label(OrderStatus.paid) // "Paid"
 status.options({ all: msg("orders.anyStatus"), except: [OrderStatus.cancelled] })
 status.parse(searchParams.get("status")) // "paid" | … | undefined`
@@ -87,9 +87,9 @@ export const boardCode = `import { Board, BoardColumn } from "@/components/ui/bo
   ))}
 </Board>`
 
-export const assigneeCode = `import { assignee, AssigneeToken } from "@eskais/app-sdk"
+export const assigneeCode = `import { defineAssignee, AssigneeToken } from "@eskais/app-sdk"
 
-export const orderAssignee = assignee<Order>()({
+export const orderAssignee = defineAssignee<Order>()({
   resource: () => orders, // read when "Assign to me" runs
   key: "assigneeId", // a user's id, or null
   parse: Number,

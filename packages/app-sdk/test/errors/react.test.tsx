@@ -183,7 +183,7 @@ describe("error policy in the hooks", () => {
     await act(() => result.current.dialog.submit({ name: "Aaa" }))
     expect(result.current.dialog.open).toBe(false)
     expect(result.current.dialog.error).toBeUndefined()
-    expect(onSuccess).toHaveBeenCalledWith("Aaa")
+    expect(onSuccess).toHaveBeenCalledWith("Aaa", undefined)
     await waitFor(() => expect(result.current.list.rows[0]?.name).toBe("Aaa"))
     act(() => result.current.dialog.setOpen(true))
     expect(result.current.dialog.status).toBe(ActionStatus.success)

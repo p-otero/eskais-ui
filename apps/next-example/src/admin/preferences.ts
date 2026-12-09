@@ -4,7 +4,7 @@ import { z } from "zod"
 export const Density = { comfortable: "default", compact: "compact" } as const
 
 export const preferences = defineSettings({
-  key: "preferences",
+  id: "preferences",
   schema: z.object({
     density: z.enum(Density),
     pageSize: z.number().int().min(10).max(100),

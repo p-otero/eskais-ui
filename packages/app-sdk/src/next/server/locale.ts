@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks"
 import { cookies, headers } from "next/headers"
 import { cache } from "react"
 
@@ -6,7 +5,10 @@ import { appLocale } from "../../i18n/app-locale.ts"
 import type { AppLocales } from "../../i18n/define-locales.ts"
 import type { Locale } from "../../i18n/locale.ts"
 import { pickLocale } from "../../i18n/negotiate.ts"
+import { scopedLocale } from "./locale-scope.ts"
 import type { NextRequestScope } from "./session.ts"
+
+export { withLocale } from "./locale-scope.ts"
 
 type Profile = (request: NextRequestScope) => string | null | undefined | Promise<string | null | undefined>
 
@@ -27,7 +29,6 @@ export type NextLocaleOptions = {
   profile?: Profile
 }
 
-const scoped = new AsyncLocalStorage<Locale>()
 // Perf: React's `cache` keeps one record per server render, so concurrent requests never share it.
 const rendered = cache((): { locale: Locale | undefined } => ({ locale: undefined }))
 let installed = false
@@ -35,16 +36,7 @@ let installed = false
 function install() {
   if (installed) return
   installed = true
-  appLocale.resolveWith(() => scoped.getStore() ?? rendered().locale)
-}
-
-/**
- * Runs `run` in `locale`: what a route handler or a server action words without a locale (an error, a refusal) is in
- * it, and only for this call, whatever runs at the same time.
- */
-export function withLocale<R>(locale: Locale, run: () => R): R {
-  install()
-  return scoped.run(locale, run)
+  appLocale.resolveWith(() => scopedLocale() ?? rendered().locale)
 }
 
 /**

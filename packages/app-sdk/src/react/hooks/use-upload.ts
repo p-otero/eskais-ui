@@ -12,6 +12,8 @@ export type UseUploadOptions<Ref> = {
   /** How many files the field already holds, toward `maxFiles`. */
   existing?: number
   /** Runs once a file is stored, with its reference. */
+  onSuccess?: (item: UploadItem<Ref>) => void
+  /** @deprecated Use `onSuccess`. */
   onDone?: (item: UploadItem<Ref>) => void
   /** Given to the transport with each file chosen from now on: the id of the record the file belongs to. */
   target?: unknown
@@ -30,9 +32,10 @@ export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Re
   const [queue] = useState(() => upload.open())
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
   const existing = useEffectEvent(() => options.existing ?? 0)
-  const onDone = useEffectEvent((item: UploadItem<Ref>) => {
+  const onSuccess = useEffectEvent((item: UploadItem<Ref>) => {
     const resource = upload.options.resource?.()
     if (resource && item.ref !== undefined) writeRow(client, resource, item.ref)
+    options.onSuccess?.(item)
     options.onDone?.(item)
   })
   const target = options.target
@@ -45,7 +48,7 @@ export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Re
       labels,
       existing,
       ...(target === undefined ? {} : { target }),
-      onDone,
+      onSuccess,
     })
   }, [queue, errors, session, i18n, labels, target])
 

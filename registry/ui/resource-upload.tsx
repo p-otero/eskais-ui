@@ -1,6 +1,6 @@
 "use client"
 
-import { JobState, type Upload, type UploadedFile, type UploadItem } from "@eskais/app-sdk"
+import { JobState, type Upload, type UploadedFile, type UploadItem, type UploadTracker } from "@eskais/app-sdk"
 import { useDataLayer, useUpload } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { RotateCcwIcon, UploadIcon, XIcon } from "lucide-react"
@@ -37,6 +37,11 @@ type ResourceUploadProps<Ref> = {
   alt?: (file: UploadedFile) => string
   /** `true` while a file waits or is being sent: a form holds its submit until then. */
   onBusyChange?: (busy: boolean) => void
+  /**
+   * The files this form sent that no save kept yet (`createUploadTracker`, which `ResourceForm` gives): a file it sent
+   * and the person removes or replaces is deleted through the transport's `remove`. Without it nothing is deleted.
+   */
+  tracker?: UploadTracker
   className?: string
 }
 
@@ -73,10 +78,11 @@ function ResourceUpload<Ref>({
   labels: ownLabels,
   alt,
   onBusyChange,
+  tracker,
   className,
 }: ResourceUploadProps<Ref>) {
   const multiple = multipleProp ?? upload.multiple
-  const { labels, localeCode: locale } = useDataLayer()
+  const { labels, localeCode: locale, session } = useDataLayer()
   const text = labels.upload
   const stored = storedOf<Ref>(value, multiple)
   const committed = useRef<{ from: unknown; next: Ref[] } | undefined>(undefined)
@@ -85,14 +91,16 @@ function ResourceUpload<Ref>({
     return last !== undefined && last.from === value ? last.next : stored
   }
   const commit = (next: Ref[]) => {
+    for (const ref of current()) if (!next.includes(ref)) tracker?.drop(ref)
     committed.current = { from: value, next }
     onValueChange(multiple ? next : next.at(-1))
   }
   const state = useUpload(upload, {
     existing: multiple ? stored.length : 0,
     ...(target === undefined ? {} : { target }),
-    onDone: (item) => {
+    onSuccess: (item) => {
       if (item.ref === undefined) return
+      tracker?.created(upload, item.ref, { session })
       commit(multiple ? [...current(), item.ref] : [item.ref])
       state.remove(item.id)
     },
@@ -104,7 +112,7 @@ function ResourceUpload<Ref>({
   const find = (key: string) => pending.find((item) => item.id === key || item.name === key)
   const handle: ResourceUploadHandle = {
     entries: () => [
-      ...pending.map((item) => ({ value: item.id, label: `${item.name} (${item.state})` })),
+      ...pending.map((item) => ({ value: item.id, label: `${item.name} (${item.status})` })),
       ...files.map((entry) => ({ value: entry.id, label: `${entry.file.name} (${JobState.done})` })),
     ],
     cancel(key) {
@@ -134,8 +142,8 @@ function ResourceUpload<Ref>({
   }
 
   const status = (item: UploadItem<Ref>) => {
-    if (item.state === JobState.queued) return text.waiting
-    if (item.state === JobState.cancelled) return text.cancelled
+    if (item.status === JobState.queued) return text.waiting
+    if (item.status === JobState.cancelled) return text.cancelled
     return item.message
   }
 
@@ -181,23 +189,23 @@ function ResourceUpload<Ref>({
       {pending.length > 0 ? (
         <ul data-slot="resource-upload-queue" className="flex flex-col gap-items">
           {pending.map((item) => {
-            const failed = item.state === JobState.failed || item.state === JobState.cancelled
+            const failed = item.status === JobState.failed || item.status === JobState.cancelled
             return (
               <li
                 key={item.id}
-                data-state={item.state}
+                data-state={item.status}
                 className="flex items-center gap-items rounded-control border px-inset-item py-inset-item"
               >
                 <Progress
-                  value={item.state === JobState.queued ? null : Math.round(item.progress * 100)}
-                  tone={item.state === JobState.failed ? "destructive" : undefined}
+                  value={item.status === JobState.queued ? null : Math.round(item.progress * 100)}
+                  tone={item.status === JobState.failed ? "destructive" : undefined}
                   className="min-w-0 flex-1"
                 >
                   <span className="flex items-center gap-inline text-body-sm">
                     <ProgressLabel className="min-w-0 flex-1 truncate">
-                      {item.state === JobState.running ? text.uploading(item.name) : item.name}
+                      {item.status === JobState.running ? text.uploading(item.name) : item.name}
                     </ProgressLabel>
-                    {item.state === JobState.running ? <ProgressValue /> : null}
+                    {item.status === JobState.running ? <ProgressValue /> : null}
                   </span>
                   <ProgressTrack>
                     <ProgressIndicator />
@@ -206,7 +214,7 @@ function ResourceUpload<Ref>({
                     <span
                       className={cn(
                         "text-caption",
-                        item.state === JobState.failed ? "text-destructive" : "text-muted-foreground",
+                        item.status === JobState.failed ? "text-destructive" : "text-muted-foreground",
                       )}
                     >
                       {status(item)}

@@ -168,7 +168,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
         },
   )
   const [formKey, setFormKey] = useState(0)
-  const { uploads, held } = useResourceFormUploads(id, labels.upload.busy)
+  const { uploads, held, tracker } = useResourceFormUploads(id, labels.upload.busy, draftOption === false)
   const [conflict, setConflict] = useState<{ error: EditConflict<T>; values: Values }>()
   const [readFor, setReadFor] = useState<{ formKey: number; version: Version | undefined }>()
   if (record.row !== undefined && readFor?.formKey !== formKey) setReadFor({ formKey, version: record.version })
@@ -213,6 +213,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   )
 
   const finish = async (saved: T, values: Values) => {
+    tracker.commit()
     await save(() => children.save(resource.idOf(saved), values), words)
     draft.draft?.discard()
     const previous = row

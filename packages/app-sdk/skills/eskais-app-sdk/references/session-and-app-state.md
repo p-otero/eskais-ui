@@ -212,13 +212,13 @@ export function IdleSignOut({ onSignedOut }: { onSignedOut: () => void }) {
 }
 
 export function UploadHold({ busy }: { busy: boolean }) {
-  useIdleHold("upload", busy)
+  useIdleHold("upload", { enabled: busy })
   return null
 }
 ```
 
 - Activity in one tab counts for all of them (`crossTab`, on by default), and running out ends every tab.
-- `useIdleHold(name, active)` keeps the session while something must finish, such as an upload or a long form submit.
+- `useIdleHold(name, { enabled })` keeps the session while something must finish, such as an upload or a long form submit.
 - Ending runs `endSession(SessionEndReason.idle)` first, so drafts are saved.
 - `useIdleTimeout(options)` gives `{ status, secondsLeft, stay, end }` for a warning UI of your own. `IdleStatus.active` holds on the server and while hydrating. Outside React, `timeout.attach({ target })` listens for activity and returns the detach.
 
@@ -238,7 +238,7 @@ import { z } from "zod"
 export const Density = { comfortable: "default", compact: "compact" } as const
 
 export const preferences = defineSettings({
-  key: "preferences",
+  id: "preferences",
   schema: z.object({
     density: z.enum(Density),
     pageSize: z.number().int().min(10).max(100),
@@ -249,7 +249,7 @@ export const preferences = defineSettings({
 })
 
 export const invoicing = defineSettings({
-  key: "invoicing",
+  id: "invoicing",
   schema: z.object({ dueDays: z.number().int().min(0) }),
   defaults: { dueDays: 30 },
   scope: SettingsScope.app,
@@ -271,7 +271,7 @@ import { callJson } from "./http"
 const clock = z.string().regex(/^\d{2}:\d{2}$/u)
 
 export const storeSettings = defineSettings({
-  key: "store",
+  id: "store",
   schema: z.object({ opening: clock, closing: clock }),
   defaults: { opening: "09:00", closing: "18:00" },
   scope: SettingsScope.app,

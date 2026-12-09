@@ -14,14 +14,14 @@ import { classifyError } from "../errors/define-errors.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
 import { mapLimited, type BulkFailure, type BulkResult } from "./bulk.ts"
 import { capabilitiesAllow, type Capability } from "../capability/capability.ts"
+import { confirmIn, textOf, textWith } from "./action-text.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import { firstRefusal, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
+import { firstRefusal, toAllowed, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { isValidationFailure, issuePath, validate, type StandardSchema } from "../resource/schema.ts"
 import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 import {
-  isMessageRef,
   lookup,
   refusalIn,
   resolveText,
@@ -30,7 +30,7 @@ import {
   type Text,
   type TextRefusal,
 } from "../i18n/locale.ts"
-import { followAppLocale, localeOr, packageText, perLocale } from "../i18n/app-locale.ts"
+import { followAppLocale, packageText, perLocale } from "../i18n/app-locale.ts"
 import type { ActionFields } from "./action-fields.ts"
 
 export type ActionTarget<T> =
@@ -97,8 +97,8 @@ export type ActionOptions<T, I, R> = {
    * action is asked with `undefined`.
    */
   visible?: (row: T | undefined, session: Session | undefined) => boolean
-  /** Asked of the session instead of the action's id. */
-  requires?: RegisteredOperation
+  /** Asked of the session instead of the action's id; `false` asks the session nothing and leaves it to `can`. */
+  requires?: RegisteredOperation | false
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
   capabilities?: readonly Capability<T>[]
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
@@ -127,7 +127,8 @@ export type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "
 // oxlint-disable-next-line typescript/no-explicit-any -- a list of actions mixes row, input and result types; each runs with its own
 export type AnyAction = Action<any, any, any>
 
-export type ActionRunOptions = RunOptions
+/** `notAllowed` words a refusal of `check` when the session gives none. */
+export type ActionRunOptions = RunOptions & { notAllowed?: string | undefined }
 
 export type Action<T = unknown, I = void, R = unknown> = {
   readonly id: string
@@ -159,6 +160,7 @@ export type Action<T = unknown, I = void, R = unknown> = {
    */
   visibleFor(target: ActionTarget<T>, context?: CheckContext): boolean
   parseInput(input: unknown): Promise<I>
+  /** Given a `session`, runs `check` first and rejects a refusal with the tagged `AppActionRefusedError`. */
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
   running(): boolean
   countOf(target: ActionTarget<T>): number | undefined
@@ -180,58 +182,6 @@ function linked(signal: AbortSignal | undefined, own: AbortController) {
 
 function shortId(id: string, resource: string | undefined) {
   return resource !== undefined && id.startsWith(`${resource}.`) ? id.slice(resource.length + 1) : id
-}
-
-function worded(made: unknown, locale: Locale | undefined, values: Readonly<Record<string, unknown>>) {
-  if (isMessageRef(made)) return localeOr(locale).t(made.key, { ...values, ...made.values })
-  return isString(made) ? made : undefined
-}
-
-function textWith<T>(
-  text: ActionText<T> | undefined,
-  locale: Locale | undefined,
-  values: Readonly<Record<string, unknown>>,
-  row?: T,
-) {
-  if (!isFunction(text)) return worded(text, locale, values)
-  const words = localeOr(locale)
-  try {
-    return worded(Reflect.apply(text, undefined, [row, words]), locale, values)
-  } catch (error) {
-    // Workaround: a function of the row and a `Text` function look alike; a `Text` function calls its `t`, which a row isn't.
-    if (!(error instanceof TypeError)) throw error
-    return worded(Reflect.apply(text, undefined, [words.t, words]), locale, values)
-  }
-}
-
-function confirmIn<T>(
-  declared: ActionConfirmDef<T> | undefined,
-  locale: Locale | undefined,
-  values: Readonly<Record<string, unknown>>,
-  row?: T,
-): ActionConfirm | undefined {
-  if (!declared) return undefined
-  const title = textWith(declared.title, locale, values, row)
-  const description = textWith(declared.description, locale, values, row)
-  const confirmLabel = textWith(declared.confirmLabel, locale, values, row)
-  return {
-    ...(title === undefined ? {} : { title }),
-    ...(description === undefined ? {} : { description }),
-    ...(declared.tone === undefined ? {} : { tone: declared.tone }),
-    ...(confirmLabel === undefined ? {} : { confirmLabel }),
-  }
-}
-
-function textOf<Value extends unknown[]>(
-  message: ActionMessage<Value> | undefined,
-  locale: Locale | undefined,
-  values: Readonly<Record<string, unknown>>,
-  ...args: Value
-): string | undefined {
-  if (message === undefined || message === false) return undefined
-  const made = isFunction(message) ? message(...args) : message
-  if (isMessageRef(made)) return localeOr(locale).t(made.key, { ...values, ...made.values })
-  return made
 }
 
 type Runner<T, I, R> = (target: ActionTarget<T>, input: I, run: ActionRunOptions, signal: AbortSignal) => Promise<R>
@@ -410,15 +360,16 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
             ? [toAllowed(refusalIn(options.can?.(undefined, session), locale), notAllowed)]
             : rows.map((row) => toAllowed(refusalIn(options.can?.(row, session), locale), notAllowed))
         const resource = options.resource?.key
-        const asked = options.requires ?? options.id
+        const asked = options.requires === undefined || options.requires === false ? options.id : options.requires
+        const asking = options.requires === false ? undefined : session
         const fromSession =
           rows.length === 0
-            ? [toAllowed(session?.can(asked, resource === undefined ? undefined : { resource }), notAllowed)]
+            ? [toAllowed(asking?.can(asked, resource === undefined ? undefined : { resource }), notAllowed)]
             : rows.map((row) =>
-                toAllowed(session?.can(asked, resource === undefined ? undefined : { resource, row }), notAllowed),
+                toAllowed(asking?.can(asked, resource === undefined ? undefined : { resource, row }), notAllowed),
               )
         const subjects = rows.length > 0 ? rows : options.resource ? [] : [undefined]
-        return firstRefusal(...own, ...fromSession, capabilitiesAllow(options.capabilities, subjects, locale))
+        return firstRefusal(...own, ...fromSession, capabilitiesAllow(options.capabilities, subjects, locale, session))
       },
       failureText: (error: ServiceError) => textOf(options.failure, locale, { message: error.message }, error),
     }
@@ -447,6 +398,10 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
     destructive: declared?.tone === "destructive",
     parseInput,
     execute(target, input, run = {}) {
+      if (run.session !== undefined) {
+        const allowed = action.check(target, { session: run.session, notAllowed: run.notAllowed })
+        if (allowed !== true) return Promise.reject(unavailableError(options.id, allowed.reason))
+      }
       if (inFlight && concurrency === Concurrency.block)
         return Promise.reject(
           new ServiceFailure(serviceError(ServiceErrorKind.conflict, `${options.id} is already running.`)),

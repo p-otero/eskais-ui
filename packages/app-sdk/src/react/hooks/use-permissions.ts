@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { use, useMemo } from "react"
 
 import type { Allowed } from "../../core/refusal.ts"
 import type { Locale } from "../../i18n/locale.ts"
@@ -14,6 +14,7 @@ import {
   type SessionPayload,
 } from "../../permissions/permissions.ts"
 import { useDataLayer } from "../data-layer.tsx"
+import { LocaleContext } from "../locale.tsx"
 
 /** A refusal carries its reason, or the catalog's `notAllowed`. */
 export function usePermission(operation: RegisteredOperation, target: PermissionTarget = {}): Allowed {
@@ -21,14 +22,18 @@ export function usePermission(operation: RegisteredOperation, target: Permission
   return allows(session, operation, target, labels.notAllowed)
 }
 
-/** Rebuilds a server's session from `sessionPayload(session)`, so both answer alike. `null` is nobody. */
+/**
+ * Rebuilds a server's session from `sessionPayload(session)`, so both answer alike. `null` is nobody. Its refusals are
+ * worded in `locale`, else the enclosing `LocaleProvider`'s, so the server and the browser render the same reason.
+ */
 export function usePermissionSession<Ops extends Operations, Claims, User>(
   permissions: Permissions<Ops, Claims>,
   payload: SessionPayload<User, Claims> | null,
   locale?: Locale,
 ): PermissionSession<User, Claims> | undefined {
+  const words = locale ?? use(LocaleContext)?.i18n
   return useMemo(
-    () => (payload === null ? undefined : permissions.session({ ...payload, locale })),
-    [permissions, payload, locale],
+    () => (payload === null ? undefined : permissions.session({ ...payload, locale: words })),
+    [permissions, payload, words],
   )
 }

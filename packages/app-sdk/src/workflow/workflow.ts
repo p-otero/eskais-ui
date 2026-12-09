@@ -89,6 +89,9 @@ export type WorkflowStep<T> = {
 }
 
 export type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
+  /** What `defineWorkflow` was given. */
+  // oxlint-disable-next-line typescript/no-explicit-any -- the resource's id and filter types aren't part of the workflow's type; nothing reads them through it
+  readonly options: WorkflowOptions<T, any, any, V, Inputs>
   readonly resource: AnyResource
   readonly field: string
   readonly states: Values<V>
@@ -282,6 +285,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
         lookup(given, `resources.${resource.key}.actions.set${capitalized(field)}`) ?? wordsOf(given).change,
       resource,
       input: moveSchema,
+      requires: false,
       can: (row) => {
         if (row === undefined) return true
         const state = stateOf(row) ?? ""
@@ -343,6 +347,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
         })
     }
     return {
+      options,
       resource,
       field,
       states: local,

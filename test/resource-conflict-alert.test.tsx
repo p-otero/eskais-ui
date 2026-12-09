@@ -236,7 +236,7 @@ describe("NavSettings with versioned settings", () => {
       },
     }
     const settings = defineSettings({
-      key: "hours",
+      id: "hours",
       schema: hours,
       defaults: { opening: "08:00" },
       storage,

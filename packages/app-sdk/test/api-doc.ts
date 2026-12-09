@@ -291,6 +291,8 @@ export function writeReference(markdown: string, blocks: readonly ReferenceBlock
 
 const platformNames = new Set([
   "createContext",
+  "createPresignedPost",
+  "createSignedUploadUrl",
   "createRoot",
   "useCallback",
   "useContext",

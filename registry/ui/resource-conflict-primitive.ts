@@ -3,19 +3,19 @@ import { definePrimitive } from "@ui-sdk/core"
 import { unavailable } from "@/lib/action-refusal"
 
 type ResourceConflictHandle = {
-  /** Why the conflict can't be settled now (it's saving), or nothing. */
+  /** Why the conflict can't be settled now (there's none, or it's saving), in the app's language, or nothing. */
   gate(): string | undefined
-  fields(): readonly string[]
+  /** Why `field` can't take `side`, in the app's language, or nothing. */
+  refuse(field: unknown, side: unknown): string | undefined
   choose(field: string, side: string): void
   keepMine(): Promise<unknown>
   takeTheirs(): unknown
   merge(): Promise<unknown>
 }
 
-const sides = new Set(["mine", "theirs"])
-const notReady = "isn't available: there is no conflict to settle"
+const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
 
-// Security: the agent bridge passes arguments unchecked; `choose` accepts only a listed field and a known side.
+// Security: the agent bridge passes arguments unchecked; `choose` runs only for what the handle doesn't refuse.
 const resourceConflict = definePrimitive({
   name: "resource-conflict",
   options: { handle: "value" },
@@ -23,19 +23,17 @@ const resourceConflict = definePrimitive({
   api: (context) => {
     const ready = (action: string) => {
       const handle = context.options().handle
-      if (!handle) return unavailable(action, notReady)
+      if (!handle) return unavailable(action, "isn't available")
       const why = handle.gate()
-      if (why !== undefined) return unavailable(action, `isn't available: ${why}`)
+      if (why !== undefined) return unavailable(action, `isn't available: ${sentence(why)}`)
       return handle
     }
     return {
       choose(field?: unknown, side?: unknown) {
         const handle = ready("choose")
-        if (typeof field !== "string" || !handle.fields().includes(field))
-          return unavailable("choose", `isn't available: no field named "${String(field)}" differs`)
-        if (typeof side !== "string" || !sides.has(side))
-          return unavailable("choose", `isn't available: the side is "mine" or "theirs", not "${String(side)}"`)
-        handle.choose(field, side)
+        const why = handle.refuse(field, side)
+        if (why !== undefined) return unavailable("choose", `isn't available: ${sentence(why)}`)
+        handle.choose(String(field), String(side))
         return true
       },
       keepMine: () => ready("keepMine").keepMine(),

@@ -12,7 +12,7 @@ const signal = () => new AbortController().signal
 // Spec: the store's hours are one backend record with a `version`. Each save sends the version it read, and a save
 // over someone else's shows "These settings were changed by someone else." with Reload and Save anyway.
 export const storeSettings = defineSettings({
-  key: "store",
+  id: "store",
   schema: storeHours,
   defaults: { opening: "09:00", closing: "18:00" },
   scope: SettingsScope.app,

@@ -1,7 +1,9 @@
 import { ValueType } from "../core/constants.ts"
 import { isRecord } from "../core/guards.ts"
+import type { CheckContext } from "../core/contracts.ts"
 import { refuse, type Allowed, type Refusal } from "../core/refusal.ts"
-import type { Text } from "../i18n/locale.ts"
+import { refusalIn, type Text, type TextRefusal } from "../i18n/locale.ts"
+import type { Session } from "../session/session.ts"
 import { keyHandler } from "./key-match.ts"
 import type { RouterAdapter } from "./router.ts"
 import { shortcutConflicts, warnShortcutConflict, type ShortcutConflict } from "./shortcuts.ts"
@@ -10,6 +12,7 @@ import { shortcutConflicts, warnShortcutConflict, type ShortcutConflict } from "
 export type ShortcutContext = {
   readonly router: RouterAdapter | undefined
   readonly event: KeyboardEvent | undefined
+  readonly session?: Session | undefined
 }
 
 export type ShortcutDef = {
@@ -18,8 +21,8 @@ export type ShortcutDef = {
   /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
   keys: string
   run: (context: ShortcutContext) => void
-  /** Checked on each press. */
-  when?: () => boolean | Refusal
+  /** Checked on each press, with the session the manifest was attached or asked with. */
+  when?: (session: Session | undefined) => boolean | Refusal | TextRefusal
   label: Text
   group?: Text
   /** Default true. */
@@ -29,19 +32,20 @@ export type ShortcutDef = {
 export type Shortcuts = {
   readonly entries: readonly ShortcutDef[]
   find(id: string): ShortcutDef | undefined
-  check(id: string): Allowed
+  /** The entry's `when`, asked with `context.session`. */
+  check(id: string, context?: CheckContext): Allowed
   run(id: string, context?: Partial<ShortcutContext>): Allowed
   conflicts(): ShortcutConflict[]
   /** `more` comes after this manifest's entries. */
   with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
   /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
-  attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
+  attach(options?: { target?: EventTarget; router?: RouterAdapter; session?: Session | undefined }): () => void
 }
 
-function allowedOf(def: ShortcutDef): Allowed {
-  const answer = def.when?.() ?? true
+function allowedOf(def: ShortcutDef, context: CheckContext = {}): Allowed {
+  const answer = refusalIn(def.when?.(context.session)) ?? true
   if (answer === true) return true
-  return answer === false ? refuse(`the shortcut "${def.id}" isn't available here`) : answer
+  return answer === false ? refuse(context.notAllowed ?? `the shortcut "${def.id}" isn't available here`) : answer
 }
 
 function isShortcuts(value: unknown): value is Shortcuts {
@@ -54,9 +58,9 @@ export function entriesOf(shortcuts: Shortcuts | readonly ShortcutDef[]): readon
 
 export function shortcutsOf(entries: readonly ShortcutDef[]): Shortcuts {
   const find = (id: string) => entries.find((entry) => entry.id === id)
-  const check = (id: string): Allowed => {
+  const check = (id: string, context?: CheckContext): Allowed => {
     const def = find(id)
-    return def ? allowedOf(def) : refuse(`no shortcut named "${id}"`)
+    return def ? allowedOf(def, context) : refuse(`no shortcut named "${id}"`)
   }
   const conflicts = () => shortcutConflicts(entries.map((entry) => ({ keys: entry.keys, id: entry.id })))
   const shortcuts: Shortcuts = {
@@ -64,9 +68,9 @@ export function shortcutsOf(entries: readonly ShortcutDef[]): Shortcuts {
     find,
     check,
     run(id, context = {}) {
-      const allowed = check(id)
+      const allowed = check(id, { session: context.session })
       if (allowed !== true) return allowed
-      find(id)?.run({ router: context.router, event: context.event })
+      find(id)?.run({ router: context.router, event: context.event, session: context.session })
       return true
     },
     conflicts,
@@ -76,8 +80,11 @@ export function shortcutsOf(entries: readonly ShortcutDef[]): Shortcuts {
       if (!target) return () => undefined
       const handle = keyHandler(() =>
         entries
-          .filter((entry) => allowedOf(entry) === true)
-          .map((entry) => ({ keys: entry.keys, run: (event) => entry.run({ router: options.router, event }) })),
+          .filter((entry) => allowedOf(entry, { session: options.session }) === true)
+          .map((entry) => ({
+            keys: entry.keys,
+            run: (event) => entry.run({ router: options.router, event, session: options.session }),
+          })),
       )
       const onKey = (event: Event) => {
         if (event instanceof KeyboardEvent) handle(event)

@@ -73,4 +73,4 @@ await conflict.save({ status: TicketStatus.solved }) // held as conflict.conflic
 <ResourceConflictAlert resource={tickets} conflict={conflict} saveAnyway />
 
 // Settings kept as one record with a version: NavSettings shows the same alert
-export const storeSettings = defineSettings({ key: "store", schema, defaults, storage, version: "version" })`
+export const storeSettings = defineSettings({ id: "store", schema, defaults, storage, version: "version" })`

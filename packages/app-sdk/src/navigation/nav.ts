@@ -1,14 +1,15 @@
 import { NavMatch, ResourceAction, ResourceScreen } from "../core/constants.ts"
-import { checkContext, type CheckContext } from "../core/contracts.ts"
-import { isFunction, isRecord, isString } from "../core/guards.ts"
+import { checkContext, type AttachContext, type CheckContext } from "../core/contracts.ts"
+import { isRecord, isString } from "../core/guards.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
-import { firstRefusal, refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
+import { firstRefusal, refuse, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { scopedUnder } from "../resource/scope.ts"
 import { memoryRouter, type RouterAdapter } from "./router.ts"
 import type { Session } from "../session/session.ts"
-import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
+import { resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
 import { entriesOf, shortcutsOf, type ShortcutDef, type Shortcuts } from "./define-shortcuts.ts"
+import { checkWith, flatten, matches, pathOf, unique } from "./nav-match.ts"
 
 export type NavCount = {
   readonly resource: AnyResource
@@ -31,8 +32,8 @@ export type NavItem = {
   match?: NavMatch | ((pathname: string) => boolean)
   children?: readonly NavItem[]
   badge?: NavBadge
-  /** Without permission the item doesn't show; a string asks the session's `can`. */
-  can?: ResourceAction | string | (() => boolean | Refusal)
+  /** Without permission the item doesn't show; a string asks the session's `can`, a function gets the session. */
+  can?: ResourceAction | string | ((session: Session | undefined) => boolean | Refusal | TextRefusal)
   shortcut?: string
   keywords?: readonly string[]
   mobile?: boolean | { order: number }
@@ -55,9 +56,13 @@ export type TrailEntry = {
 export type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
 
 export type NavOptions<Route = unknown> = {
-  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
+  /**
+   * For a nav used outside React. Leave it out in a definition shared with server code: `nav.attach({ router })` binds
+   * one while attached, and `useNav` attaches the `DataLayer`'s.
+   */
   router?: RouterAdapter
   items: readonly (NavGroup | NavItem)[]
+  /** @deprecated Attach one with `nav.attach({ session })`, or pass it to a check as `{ session }`. */
   session?: Session
   preferences?: PreferencesStore
   title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
@@ -75,20 +80,26 @@ export type NavSnapshot = {
 }
 
 export type Nav<Route = unknown> = {
+  /** The attached router, else the options' one, else a memory router. */
   readonly router: RouterAdapter
+  /** The attached session, else the options' one. */
   readonly session: Session | undefined
   readonly options: NavOptions<Route>
   groups(): readonly NavGroup[]
-  visibleGroups(): readonly NavGroup[]
+  /** The groups with the items the session may open; the nav's session by default. */
+  visibleGroups(context?: CheckContext): readonly NavGroup[]
   items(): readonly NavItem[]
-  visibleItems(): readonly NavItem[]
+  /** The items the session may open; the nav's session by default. */
+  visibleItems(context?: CheckContext): readonly NavItem[]
   find(id: string): NavItem | undefined
-  check(item: NavItem): Allowed
+  /** The item's `can`; the nav's session by default. */
+  check(item: NavItem, context?: CheckContext): Allowed
   /** @deprecated Pass `{ session, notAllowed }`. */
   checkPath(pathname: string | undefined, session: Session | undefined, notAllowed?: string): Allowed
   /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
   checkPath(pathname?: string, context?: CheckContext): Allowed
-  checkNavigate(id: string): Allowed
+  /** Whether the session may open the page; the nav's session by default. */
+  checkNavigate(id: string, context?: CheckContext): Allowed
   /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
   navigate(id: string, options?: { replace?: boolean }): Allowed
   current(pathname?: string): NavItem | undefined
@@ -103,10 +114,15 @@ export type Nav<Route = unknown> = {
   pin(id: string): Allowed
   unpin(id: string): Allowed
   isCollapsed(group: string): boolean
-  setCollapsed(group: string, collapsed: boolean): void
+  /** Refuses a group that doesn't exist or isn't `collapsible`. */
+  setCollapsed(group: string, collapsed: boolean): Allowed
   groupOf(id: string): NavGroup | undefined
-  attach(): () => void
-  /** With its own favorites and recents. */
+  /**
+   * Loads the favorites, recents and folded groups, and records each page `router` shows. While attached, the nav's
+   * `router` and `session` are the context's. Returns the detach.
+   */
+  attach(context?: AttachContext): () => void
+  /** @deprecated Use `nav.attach({ router })`, or `useNav`, which attaches the `DataLayer`'s router. */
   withRouter(router: RouterAdapter): Nav<Route>
   /**
    * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
@@ -155,38 +171,6 @@ function isGroup(entry: NavGroup | NavItem): entry is NavGroup {
   return "group" in entry
 }
 
-function flatten(items: readonly NavItem[]): NavItem[] {
-  return items.flatMap((item) => [item, ...flatten(item.children ?? [])])
-}
-
-function trimSlash(path: string) {
-  return path.length > 1 ? path.replace(/\/+$/u, "") : path
-}
-
-function pathOf(to: string) {
-  const at = to.search(/[?#]/u)
-  return trimSlash(at === -1 ? to : to.slice(0, at))
-}
-
-function matches(item: NavItem, pathname: string) {
-  if (isFunction(item.match)) return item.match(pathname)
-  const target = pathOf(item.to)
-  const path = trimSlash(pathname)
-  if (item.match === NavMatch.exact) return path === target
-  return path === target || (target === "/" ? false : path.startsWith(`${target}/`))
-}
-
-const unique = (ids: readonly string[]) => [...new Set(ids)]
-
-function checkWith(item: NavItem, asking: Session | undefined, notAllowed = ""): Allowed {
-  const can = item.can
-  if (can === undefined) return true
-  if (isFunction(can)) return toAllowed(can(), notAllowed)
-  if (item.resource && can === ResourceAction.list)
-    return item.resource.check(ResourceAction.list, undefined, { session: asking, notAllowed })
-  return toAllowed(asking?.can(can), notAllowed)
-}
-
 const goToGroup: Text = (t, locale) => (locale === undefined ? "" : t("goTo"))
 
 const noRouteBuilder =
@@ -194,9 +178,15 @@ const noRouteBuilder =
 
 const readIds = (value: unknown) => (Array.isArray(value) ? value.filter(isString) : [])
 
+type Binding = { router: RouterAdapter | undefined; session: Session | undefined }
+
 export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route> {
-  const { session, preferences } = options
-  const router = options.router ?? memoryRouter()
+  const { preferences } = options
+  const ownRouter = options.router ?? memoryRouter()
+  const bindings: Binding[] = []
+  const bound = <K extends keyof Binding>(key: K) => bindings.findLast((binding) => binding[key] !== undefined)?.[key]
+  const routerNow = () => bound("router") ?? ownRouter
+  const sessionNow = () => bound("session") ?? options.session
   const limit = options.recents ?? 5
   let snapshot: NavSnapshot = { favorites: [], recents: [], collapsed: [] }
   const listeners = new Set<() => void>()
@@ -223,16 +213,17 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     return result
   }
 
-  const check = (item: NavItem) => checkWith(item, session)
+  const check = (item: NavItem, context: CheckContext = {}) =>
+    checkWith(item, context.session ?? sessionNow(), context.notAllowed)
 
-  const visible = (items: readonly NavItem[]): NavItem[] =>
+  const visible = (items: readonly NavItem[], context: CheckContext = {}): NavItem[] =>
     items
-      .filter((item) => check(item) === true)
-      .map((item) => (item.children ? { ...item, children: visible(item.children) } : item))
+      .filter((item) => check(item, context) === true)
+      .map((item) => (item.children ? { ...item, children: visible(item.children, context) } : item))
 
   const allItems = () => flatten(groups().flatMap((group) => group.items))
   const find = (id: string) => allItems().find((item) => item.id === id)
-  const pathname = (given?: string) => given ?? router.location().pathname
+  const pathname = (given?: string) => given ?? routerNow().location().pathname
 
   function current(given?: string) {
     const path = pathname(given)
@@ -296,14 +287,18 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     return groups().find((group) => flatten(group.items).some((item) => item.id === id))
   }
 
-  function setCollapsed(group: string, collapsed: boolean) {
+  function setCollapsed(group: string, collapsed: boolean): Allowed {
+    const found = groups().find((entry) => entry.group === group)
+    if (!found) return refuse(`no group named "${group}"`)
+    if (found.collapsible !== true) return refuse(`the group "${group}" doesn't fold`)
     const next = collapsed
       ? unique([...snapshot.collapsed, group])
       : snapshot.collapsed.filter((entry) => entry !== group)
     if (next.length === snapshot.collapsed.length && next.every((entry, index) => entry === snapshot.collapsed[index]))
-      return
+      return true
     write({ collapsed: next })
     persist("collapsed")
+    return true
   }
 
   function openCurrent() {
@@ -320,10 +315,10 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     persist("recents")
   }
 
-  function checkNavigate(id: string): Allowed {
+  function checkNavigate(id: string, context?: CheckContext): Allowed {
     const item = find(id)
     if (!item) return refuse(`no page named "${id}"`)
-    const allowed = check(item)
+    const allowed = check(item, context)
     return allowed === true ? true : firstRefusal(allowed)
   }
 
@@ -334,20 +329,30 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
   }
 
   const nav: Nav<Route> = {
-    router,
-    session,
+    get router() {
+      return routerNow()
+    },
+    get session() {
+      return sessionNow()
+    },
     options,
     groups,
-    visibleGroups: () =>
+    visibleGroups: (context) =>
       groups()
-        .map((group) => ({ ...group, items: visible(group.items) }))
+        .map((group) => ({ ...group, items: visible(group.items, context) }))
         .filter((group) => group.items.length > 0),
     items: allItems,
-    visibleItems: () => flatten(visible(groups().flatMap((group) => group.items))),
+    visibleItems: (context) =>
+      flatten(
+        visible(
+          groups().flatMap((group) => group.items),
+          context,
+        ),
+      ),
     find,
     check,
     checkPath(given?: string, context?: CheckContext | Session, legacyNotAllowed?: string) {
-      const { session: asking = session, notAllowed = "" } = checkContext(context, legacyNotAllowed)
+      const { session: asking = sessionNow(), notAllowed = "" } = checkContext(context, legacyNotAllowed)
       const path = pathname(given)
       for (const resource of resourcesAndScoped()) {
         const match = resource.match(path)
@@ -360,7 +365,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     navigate(id, navigateOptions) {
       const allowed = checkNavigate(id)
       const item = find(id)
-      if (allowed === true && item) router.navigate(item.to, navigateOptions)
+      if (allowed === true && item) routerNow().navigate(item.to, navigateOptions)
       return allowed
     },
     current,
@@ -403,7 +408,11 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     isCollapsed: (group) => snapshot.collapsed.includes(group),
     setCollapsed,
     groupOf,
-    attach() {
+    attach(context = {}) {
+      const binding: Binding = { router: context.router, session: context.session }
+      bindings.push(binding)
+      if (binding.router !== undefined || binding.session !== undefined) write({})
+      const router = routerNow()
       let active = true
       if (preferences) {
         void Promise.all([
@@ -421,6 +430,8 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       return () => {
         active = false
         unsubscribe()
+        bindings.splice(bindings.indexOf(binding), 1)
+        if (binding.router !== undefined || binding.session !== undefined) write({})
       }
     },
     withRouter: (next) => defineNav({ ...options, router: next }),
@@ -435,7 +446,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
                 label: item.label,
                 group: goToGroup,
                 palette: false,
-                when: () => checkNavigate(item.id),
+                when: (session) => checkNavigate(item.id, { session }),
                 run: () => nav.navigate(item.id),
               },
             ],
@@ -444,7 +455,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       const entries = [...pages, ...entriesOf(own)].map((entry) => ({
         ...entry,
         run: (context: Parameters<ShortcutDef["run"]>[0]) =>
-          entry.run({ ...context, router: context.router ?? router }),
+          entry.run({ ...context, router: context.router ?? routerNow() }),
       }))
       return shortcutsOf(entries)
     },

@@ -23,8 +23,13 @@ Every `define…` and `create…` result, and every hook, takes its context and 
 | Checks            | A method named `check` or `check<Thing>` is synchronous and answers `Allowed`: `true`, or a `Refusal` with its reason.                                                                                                                                                                                                                                                                                         |
 | Refusals          | An act that can't run rejects (or throws) the tagged `AppActionRefusedError` (`unavailableError`, `refusedError`), whose message ends in `[unavailable:<action>]` for `parseActionRefusal`: `useAction().run`, `job.cancel`, the saved views' `update`, `rename` and `setDefault` for an unknown id, a workflow's `move`.                                                                                      |
 | Failures          | A transport or service failure rejects with a `ServiceFailure` whose error has its `reason`; misuse and misconfiguration throw `TypeError` or `Error`.                                                                                                                                                                                                                                                         |
+| Definitions       | A definition keeps what its factory was given as `options` (`workflow.options`, `draft.options`, `errors.options`, `assignee.options`, `urlState.options`, `codec.options`) and names itself with `id` (`settings.id`, `consent.id`); `key` is a storage, cache or field key. Factories are `define…` (`defineAssignee`), runtime instances `create…`.                                                         |
+| Acts              | An act runs its own check: `action.execute(target, input, { session })` refuses what `check` refuses before it runs, `view.setPage` refuses a page out of range, `nav.setCollapsed` answers `Allowed`. One with a value throws the refusal: `draft.restore()` beside `draft.checkRestore()`.                                                                                                                   |
+| Predicates        | A rule in a definition gets its subject, then the session, and answers `boolean`, a `Refusal` or a refusal worded by a message: an action's and a resource's `can`, a nav item's `can`, a shortcut's `when`, a capability's `requires`.                                                                                                                                                                        |
+| Page effects      | A side effect on the page is `attach(context)`, one `AttachContext` (`{ router, session, target, ask }`), returning the detach: `nav.attach({ router, session })`, `draft.attach(…)`, `view.attach({ router })`.                                                                                                                                                                                               |
+| Hooks             | A hook takes `(definition, target?, options?)`, with booleans in options as `enabled`: `useActionDialog(action, target, { onSuccess })`, `useCapability(capability, subject, { target })`, `useDocumentTitle(nav, path, { enabled })`, `useIdleHold(name, { enabled })`. Listeners: `onSuccess` for a success, `on<Event>` for an event with a payload (`onTabMessage`), `subscribe` only for state.           |
 
-The positional forms these replace (`check(target, session, notAllowed)`, `sourceFor(session, reading)`, `canMove`, `views.save(label, context, extra)`, `read(backend, signal)`) still work and are `@deprecated`: a `Session` always has `can` and a context never does, so the two are told apart at run time. `test/api-conventions.test.ts` reads the built declarations and fails on a member that breaks a convention unless `test/api-conventions.allow.ts` lists it with why, and on an entry there that no longer breaks it.
+The positional forms these replace (`check(target, session, notAllowed)`, `sourceFor(session, reading)`, `canMove`, `views.save(label, context, extra)`, `read(backend, signal)`, `upload.prepare(file, signal)`, `useDocumentTitle(nav, path, enabled)`, `useIdleHold(name, active)`) and the old names (`assignee`, `settings.key`, `flow`'s `onComplete`, `onDone`, `upload.check`, `upload.checkSize`, `nav.withRouter`, `useValues`) still work and are `@deprecated`: a `Session` always has `can` and a context never does, so the two are told apart at run time. `test/api-conventions.test.ts` reads the built declarations and fails on a member that breaks a convention unless `test/api-conventions.allow.ts` lists it with why, and on an entry there that no longer breaks it.
 
 ## 1. Layers and rules
 
@@ -1006,6 +1011,25 @@ type DataLabels = {
     unknownAccount: string
     wrongCredentials: string
   }
+  /** What `resourceHandler` answers a request it refuses or fails, in the request's language. */
+  handler: {
+    /** A path deeper than one id. */
+    noPath: string
+    noRecord: string
+    signedOut: string
+    notAllowed: string
+    notJson: string
+    idChanged: string
+    /** An update that moves a route param or the scope's key. */
+    keyChanged: (key: string) => string
+    notAFilter: (key: string) => string
+    changed: string
+    updateNeedsId: string
+    createOnCollection: string
+    removeById: string
+    /** An unexpected error, whose own message stays on the server. */
+    failed: string
+  }
   /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
   /** The language switcher's name, and why a language can't be chosen. */
   language: {
@@ -1058,6 +1082,12 @@ type EditConflictLabels = {
   noRecord: string
   /** Why Save anyway has nothing to settle. */
   noConflict: string
+  /** Why a conflict can't be settled while it saves. */
+  saving: string
+  /** Why a field can't be chosen: none by that key differs. */
+  noField: (field: string) => string
+  /** Why a side can't be chosen: it's `mine` or `theirs`. */
+  noSide: (side: string) => string
 }
 
 declare const dataLabelsEn: DataLabels
@@ -1798,6 +1828,9 @@ type QueryEncodeOptions<F> = {
 }
 
 type QueryCodec<F = Record<string, unknown>> = {
+  /** What `defineQueryCodec` was given. */
+  readonly options: QueryGrammar<F>
+  /** The same as `options`. */
   readonly grammar: QueryGrammar<F>
   /** With the prefix. */
   readonly names: QueryNames
@@ -2021,6 +2054,8 @@ type FeedbackOptions = {
 }
 
 type Errors = {
+  /** What `defineErrors` was given. */
+  readonly options: ErrorsOptions
   /** Adapters first, then `toServiceError`, then `codes`. */
   classify(raw: unknown): AppError
   /**
@@ -2207,7 +2242,7 @@ What listens already:
 
 - One timer waits for the next change (the warning, then the end) instead of ticking. Activity only notes the time, and doesn't count while the warning shows: then only `stay()` keeps the session.
 - `crossTab` (true by default; a string names the channel, for two apps on one origin) shares activity, `stay` and the end between the app's tabs through `tabChannel(name)`: a `BroadcastChannel`, or `localStorage`'s `storage` event where there is none. One tab running out ends every tab.
-- Named holds keep the session while something must finish: `sessionHolds.hold("upload")` returns the release, and `useIdleHold(name, active)` holds while mounted. While anything holds it, no tab times out. A name held twice needs two releases.
+- Named holds keep the session while something must finish: `sessionHolds.hold("upload")` returns the release, and `useIdleHold(name, { enabled })` holds while mounted. While anything holds it, no tab times out. A name held twice needs two releases.
 - Ending awaits `endSession`, then `onIdle`, then the `timeout.onIdle(listener)` listeners, in every tab that ends. `end(reason)` ends it at once, as running out would; `stay()` is refused once the session has ended.
 - `attach({ target })` listens for activity on `target` (the page's window by default); it's browser only, and `useIdleTimeout` calls it in an effect. The snapshot's `status` is `IdleStatus.active`, `warning` or `idle`.
 - `sessionHolds.getSnapshot()` lists the names held, once each.
@@ -2351,7 +2386,7 @@ type IdleTimeoutOptions = {
   /** Default pointer, key, wheel, touch and scroll. */
   events?: readonly string[]
   now?: () => number
-  channel?: TabChannel
+  channel?: TabChannelLike
 }
 
 type IdleSnapshot = {
@@ -2383,7 +2418,9 @@ type IdleTimeout = {
   attach(target: ListenerTarget): () => void
 }
 
-/** Ending awaits `endSession("idle")`, then `onIdle`. */
+/** A `createIdleTimeout` result, told from its options by how it was made. */
+declare const isIdleTimeout: (value: IdleTimeoutOptions | IdleTimeout) => value is IdleTimeout
+
 declare function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout
 
 /** `null` for each part the session doesn't have. */
@@ -2428,7 +2465,7 @@ type SharedSessionEndOptions = {
   onOtherTab: (reason: SessionEndReason) => void
   /** Separates apps on one origin. */
   name?: string
-  channel?: TabChannel
+  channel?: TabChannelLike
 }
 
 /**
@@ -2497,9 +2534,19 @@ declare function fromCasl<User>(ability: CaslAbilityLike, options: CaslSessionOp
 
 type TabChannel = {
   post(message: unknown): void
+  /** Each message another tab posts. Returns the remover. */
+  onMessage(listener: (message: unknown) => void): () => void
+  /** @deprecated Use `onMessage`. */
   subscribe(listener: (message: unknown) => void): () => void
   close(): void
 }
+
+/** A channel an option takes: one of your own needs `post`, `close` and `onMessage` (or the deprecated `subscribe`). */
+type TabChannelLike = Pick<TabChannel, "post" | "close"> &
+  (Pick<TabChannel, "onMessage"> | Pick<TabChannel, "subscribe">)
+
+/** Listens to another tab's messages on any channel an option takes. Returns the remover. */
+declare function onTabMessage(channel: TabChannelLike, listener: (message: unknown) => void): () => void
 
 /**
  * A `BroadcastChannel`, or `localStorage`'s `storage` event where there is none. On the server, or with neither,
@@ -2515,14 +2562,8 @@ declare function tabChannel(name: string): TabChannel
 <!-- reference /react use-shared-session-end -->
 
 ```ts
-/** `shareSessionEnd` while mounted, or a `backendSession`'s `attach`. */
-declare function useSharedSessionEnd(
-  source:
-    | {
-        attach(): () => void
-      }
-    | SharedSessionEndOptions,
-): void
+/** `shareSessionEnd` while mounted, given its options; or the `attach` of a `backendSession` (or of anything else). */
+declare function useSharedSessionEnd(source: Attachable | SharedSessionEndOptions): void
 ```
 
 <!-- /reference -->
@@ -2773,7 +2814,10 @@ declare function useBetterAuthSession<User = BetterAuthUser>(
 /** A refusal carries its reason, or the catalog's `notAllowed`. */
 declare function usePermission(operation: RegisteredOperation, target?: PermissionTarget): Allowed
 
-/** Rebuilds a server's session from `sessionPayload(session)`, so both answer alike. `null` is nobody. */
+/**
+ * Rebuilds a server's session from `sessionPayload(session)`, so both answer alike. `null` is nobody. Its refusals are
+ * worded in `locale`, else the enclosing `LocaleProvider`'s, so the server and the browser render the same reason.
+ */
 declare function usePermissionSession<Ops extends Operations, Claims, User>(
   permissions: Permissions<Ops, Claims>,
   payload: SessionPayload<User, Claims> | null,
@@ -2858,7 +2902,7 @@ type BackendSessionOptions<User, Input> = {
   /** For `attach`: a name separates apps on one origin. */
   crossTab?: {
     name?: string
-    channel?: TabChannel
+    channel?: TabChannelLike
   }
 }
 
@@ -3005,6 +3049,8 @@ declare function signInErrors(error: ServiceError, labels: DataLabels["session"]
 
 ```ts
 type NavState = NavSnapshot & {
+  /** The router the nav follows: its own, else the `DataLayer`'s. */
+  router: RouterAdapter
   location: RouterLocation
   current: NavItem | undefined
   trail: readonly TrailEntry[]
@@ -3015,9 +3061,21 @@ type NavState = NavSnapshot & {
   navigate(id: string): Allowed
 }
 
+/**
+ * Attaches the nav while mounted, with the `DataLayer`'s router and session when its options have none: a manifest
+ * shared with server code needs no `useRoutedNav`.
+ */
 declare function useNav<Route>(nav: Nav<Route>): NavState
 
-declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabled?: boolean): void
+type DocumentTitleOptions = {
+  /** Default true. */
+  enabled?: boolean
+}
+
+/** Sets `document.title` to the page's title in the `DataLayer`'s language. */
+declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, options?: DocumentTitleOptions): void
+/** @deprecated Pass `{ enabled }`. */
+declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabled: boolean): void
 
 /** For a `defineNav` without a `router`, as one shared with server code: binds it to the `DataLayer`'s router. */
 declare function useRoutedNav<Route>(nav: Nav<Route>): Nav<Route>
@@ -3033,12 +3091,21 @@ type UseUrlStateOptions<Values = Record<string, unknown>> = UrlStateOptions<Valu
   push?: boolean
 }
 
+type UrlStateHookOptions = {
+  /** Adds a history entry per change, so Back undoes it. Default false: a change replaces the entry. */
+  push?: boolean
+}
+
 type SetUrlState<Values> = (next: Partial<Values> | ((current: Values) => Partial<Values>)) => void
 
 /**
  * Reads the `DataLayer`'s router, so a server render of the same search params matches. A set merges into the values
- * and replaces the history entry unless `push`.
+ * and replaces the history entry unless `push`. Takes a `defineUrlState`, or the schema and its options.
  */
+declare function useUrlState<Values extends object>(
+  state: UrlState<Values>,
+  options?: UrlStateHookOptions,
+): readonly [Values, SetUrlState<Values>]
 declare function useUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,
   options?: UseUrlStateOptions<NoInfer<Values>>,
@@ -3094,6 +3161,7 @@ export const nav = defineNav({
 type ShortcutContext = {
   readonly router: RouterAdapter | undefined
   readonly event: KeyboardEvent | undefined
+  readonly session?: Session | undefined
 }
 
 type ShortcutDef = {
@@ -3102,8 +3170,8 @@ type ShortcutDef = {
   /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
   keys: string
   run: (context: ShortcutContext) => void
-  /** Checked on each press. */
-  when?: () => boolean | Refusal
+  /** Checked on each press, with the session the manifest was attached or asked with. */
+  when?: (session: Session | undefined) => boolean | Refusal | TextRefusal
   label: Text
   group?: Text
   /** Default true. */
@@ -3113,13 +3181,14 @@ type ShortcutDef = {
 type Shortcuts = {
   readonly entries: readonly ShortcutDef[]
   find(id: string): ShortcutDef | undefined
-  check(id: string): Allowed
+  /** The entry's `when`, asked with `context.session`. */
+  check(id: string, context?: CheckContext): Allowed
   run(id: string, context?: Partial<ShortcutContext>): Allowed
   conflicts(): ShortcutConflict[]
   /** `more` comes after this manifest's entries. */
   with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
   /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
-  attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
+  attach(options?: { target?: EventTarget; router?: RouterAdapter; session?: Session | undefined }): () => void
 }
 
 /** Throws on two entries with one id; keys that collide are reported in the console in development. */
@@ -3185,8 +3254,8 @@ type NavItem = {
   match?: NavMatch | ((pathname: string) => boolean)
   children?: readonly NavItem[]
   badge?: NavBadge
-  /** Without permission the item doesn't show; a string asks the session's `can`. */
-  can?: ResourceAction | string | (() => boolean | Refusal)
+  /** Without permission the item doesn't show; a string asks the session's `can`, a function gets the session. */
+  can?: ResourceAction | string | ((session: Session | undefined) => boolean | Refusal | TextRefusal)
   shortcut?: string
   keywords?: readonly string[]
   mobile?:
@@ -3221,9 +3290,13 @@ type TrailEntry = {
 type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
 
 type NavOptions<Route = unknown> = {
-  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
+  /**
+   * For a nav used outside React. Leave it out in a definition shared with server code: `nav.attach({ router })` binds
+   * one while attached, and `useNav` attaches the `DataLayer`'s.
+   */
   router?: RouterAdapter
   items: readonly (NavGroup | NavItem)[]
+  /** @deprecated Attach one with `nav.attach({ session })`, or pass it to a check as `{ session }`. */
   session?: Session
   preferences?: PreferencesStore
   title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
@@ -3241,20 +3314,26 @@ type NavSnapshot = {
 }
 
 type Nav<Route = unknown> = {
+  /** The attached router, else the options' one, else a memory router. */
   readonly router: RouterAdapter
+  /** The attached session, else the options' one. */
   readonly session: Session | undefined
   readonly options: NavOptions<Route>
   groups(): readonly NavGroup[]
-  visibleGroups(): readonly NavGroup[]
+  /** The groups with the items the session may open; the nav's session by default. */
+  visibleGroups(context?: CheckContext): readonly NavGroup[]
   items(): readonly NavItem[]
-  visibleItems(): readonly NavItem[]
+  /** The items the session may open; the nav's session by default. */
+  visibleItems(context?: CheckContext): readonly NavItem[]
   find(id: string): NavItem | undefined
-  check(item: NavItem): Allowed
+  /** The item's `can`; the nav's session by default. */
+  check(item: NavItem, context?: CheckContext): Allowed
   /** @deprecated Pass `{ session, notAllowed }`. */
   checkPath(pathname: string | undefined, session: Session | undefined, notAllowed?: string): Allowed
   /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
   checkPath(pathname?: string, context?: CheckContext): Allowed
-  checkNavigate(id: string): Allowed
+  /** Whether the session may open the page; the nav's session by default. */
+  checkNavigate(id: string, context?: CheckContext): Allowed
   /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
   navigate(
     id: string,
@@ -3274,10 +3353,15 @@ type Nav<Route = unknown> = {
   pin(id: string): Allowed
   unpin(id: string): Allowed
   isCollapsed(group: string): boolean
-  setCollapsed(group: string, collapsed: boolean): void
+  /** Refuses a group that doesn't exist or isn't `collapsible`. */
+  setCollapsed(group: string, collapsed: boolean): Allowed
   groupOf(id: string): NavGroup | undefined
-  attach(): () => void
-  /** With its own favorites and recents. */
+  /**
+   * Loads the favorites, recents and folded groups, and records each page `router` shows. While attached, the nav's
+   * `router` and `session` are the context's. Returns the detach.
+   */
+  attach(context?: AttachContext): () => void
+  /** @deprecated Use `nav.attach({ router })`, or `useNav`, which attaches the `DataLayer`'s router. */
   withRouter(router: RouterAdapter): Nav<Route>
   /**
    * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
@@ -3433,6 +3517,8 @@ type UrlStateOptions<Values = Record<string, unknown>> = {
 
 type UrlState<Values> = {
   readonly schema: StandardSchema<unknown, Values>
+  /** What `defineUrlState` was given beside the schema. */
+  readonly options: UrlStateOptions<Values>
   /** A param the schema rejects takes its default. */
   parse(search: SearchInput): Values
   /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
@@ -3613,7 +3699,7 @@ Only the tags named in `tags` become elements, each wrapping what the tag wraps;
 | `subscribe(listener)`      | after every switch                                                                                                                                                                                                           |
 | `fromRequest(request)`     | a request's language: `{ profile }`, then the `persist` cookie, then `Accept-Language` (with `detect`, the default), then `default`; takes a `Request`, `Headers`, Next.js's `cookies()`, or `{ headers, cookies, profile }` |
 
-`persist` is `{ cookie: "locale" }` (a cookie the server reads too) or `{ store }`, any `PreferencesStore`. Every method that words text without being given a locale reads `appLocale.get()`: on a server the request's, in the browser the mounted `LocaleProvider`'s or `DataLayer`'s, then `appLocales.current()`, then the package's English.
+`persist` is `{ cookie: "locale" }` (a cookie the server reads too) or `{ store }`, any `PreferencesStore`. Every method that words text without being given a locale reads `appLocale.get()`: on a server the request's scope (`nextLocale`, `withLocale`), in the browser the mounted `LocaleProvider`'s or `DataLayer`'s, then `appLocales.current()`, then the package's English.
 
 ```tsx
 // app/layout.tsx (server)
@@ -3629,12 +3715,12 @@ const locale = await requestLocale()
 ```
 
 - `LocaleProvider` gives `useFormat`, `useText`, `useLocale`, `useLocales` and `msg()` the language without a session or data client (a page outside the signed-in area, an app that uses App SDK only for its words); a `DataLayer` inside it takes the provider's. A `DataLayer` takes `locales` itself too.
-- `locale` is the code the server resolved, so the server and the browser render the same text and hydrate cleanly; without it, `locales`' current one. A `Locale` holds functions, so a server component passes the code.
+- `locale` is the code the server resolved, so the server and the browser render the same text and hydrate cleanly. Without it the server renders `locales`' default (or the provider's above), the browser hydrates in the same and then takes the saved or detected choice. A `Locale` holds functions, so a server component passes the code.
 - `useLocales()` returns `{ current, available, set }`, for a switcher; [`NavLocale`](#172-navigation-blocks) is one. `useLocale()` returns `{ code, i18n, timeZone, locales, setLocale }`, and `onLocaleChange` runs after a switch, where the app saves it to the profile or refreshes server components.
 - `useText()` returns `t(key, values)`, which also takes a `msg(...)`. It reads a `DataLayer` as well as a `LocaleProvider`, so it's the one hook for an app's own words on every page: don't write a `use-text.ts` over `resolveText(msg(…))`.
-- In a client component, words that render come through the hooks (`useLocalized`, `useLabels`, `useErrorText`, `useFormat`), which read the `DataLayer`: the server render of a client component has no request of its own to read.
+- Inside a client component, word text through the hooks or pass their locale: `useLocalized(action).label`, `useLocalized(resource).label(2)`, `useErrorText()(error)` or `errors.text(error, useLocale().i18n)`, `resolveText(text, i18n)`. The server render of a client component has no request scope, so a bare form (`action.label`, `errors.text(error)`) would word in the app's fallback there and in the provider's language in the browser, and the page wouldn't hydrate. The bare forms are for server code (a request scope through `nextLocale` or `withLocale`) and for code outside React in the browser. Every App SDK hook and block passes its locale, and `usePermissionSession` words its refusals in the enclosing `LocaleProvider`'s language when it isn't given one.
 
-The request's language: `nextLocale({ locales, profile })` from `@eskais/app-sdk/next/server` resolves it once per request with `appLocales.fromRequest` (`profile` reads the signed-in person's saved language from the session), and makes it the language of everything the request's server components word without a locale. Await it before those words, in the layout; pass the code to `LocaleProvider`, your i18n library's request config and `<html lang>`. A route handler or a server action runs its work in one with `withLocale(appLocales.fromRequest(request), () => …)`, kept per call in an `AsyncLocalStorage`, never shared by concurrent requests. Another server runtime installs its own with `appLocale.resolveWith(() => store.getStore())`. `pickLocale` and `negotiateLocale` are the same rules without Next.js; `nextLocale({ supported, fallback, cookie, profile })` still works.
+The request's language: `nextLocale({ locales, profile })` from `@eskais/app-sdk/next/server` resolves it once per request with `appLocales.fromRequest` (`profile` reads the signed-in person's saved language from the session), and makes it the language of everything the request's server components word without a locale. Await it before those words, in the layout; pass the code to `LocaleProvider`, your i18n library's request config and `<html lang>`. A route handler or a server action runs its work in one with `withLocale(appLocales.fromRequest(request), () => …)`, kept per call in an `AsyncLocalStorage`, never shared by concurrent requests; `resourceHandler` does it itself. Another server runtime installs its own with `appLocale.resolveWith(() => store.getStore())`. `pickLocale` and `negotiateLocale` are the same rules without Next.js; `nextLocale({ supported, fallback, cookie, profile })` still works.
 
 ```ts
 // i18n/request-locale.ts
@@ -3710,7 +3796,8 @@ type LocaleResolver = () => Locale | undefined
 /**
  * The app's language for whatever words text without a locale: a server's request (through `resolveWith`, which reads
  * an `AsyncLocalStorage`, never a module variable), the browser's `LocaleProvider` or `DataLayer`, `defineLocales`'
- * choice, then English. The last resolver installed asks first.
+ * choice, then English. The last resolver installed asks first. A client component's server render has no request
+ * scope: it words through the hooks (`useLocale`, `useLocalized`) or passes the locale.
  */
 declare const appLocale: {
   get: typeof current
@@ -4932,8 +5019,11 @@ type ResourceOptions<T, Id, F, Key extends string = string> = {
   filters?: readonly FilterDef<F>[]
   searchable?: boolean
   defaultSort?: readonly SortSpec[]
-  /** A refusal's reason may be a message (`msg("…")`), worded in the `DataLayer`'s locale. */
-  can?: (action: ResourceAction, row?: T) => boolean | Refusal | TextRefusal
+  /**
+   * Asked with the session `check` was given, before the session's own `can`. A refusal's reason may be a message
+   * (`msg("…")`), worded in the `DataLayer`'s locale.
+   */
+  can?: (action: ResourceAction, row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
   actions?: readonly unknown[] | (() => readonly unknown[])
   routes?: ResourceRoutes<Id>
   detail?: DetailOptions<T>
@@ -5566,12 +5656,12 @@ declare function defineValues<const Enum extends Record<string, string>>(
 A nullable reference to a user, declared once: the filter's **Me** and **Unassigned** with the query's tokens, the form's `null`, the "Unassigned" cell and an "Assign to me" action, with the current user taken from the session.
 
 ```tsx
-import { assignee, defineResource, type Resource } from "@eskais/app-sdk"
+import { defineAssignee, defineResource, type Resource } from "@eskais/app-sdk"
 
 import { Op } from "./permissions"
 import { memberName, teamOptions } from "./team"
 
-export const orderAssignee = assignee<Order>()({
+export const orderAssignee = defineAssignee<Order>()({
   resource: (): Resource<Order, number> => orders,
   key: "assigneeId",
   parse: Number,
@@ -5635,6 +5725,8 @@ type AssigneeOptions<T, Key extends keyof T & string, UserId> = {
 }
 
 type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
+  /** What `defineAssignee` was given. */
+  readonly options: AssigneeOptions<T, Key, UserId>
   readonly resource: () => AnyResource
   readonly key: Key
   /** `<resource>.assignToMe`: refused without a signed-in user and when it's already theirs. */
@@ -5665,12 +5757,15 @@ type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
  * A nullable reference to a user, declared once: the filter's Me and Unassigned with the query's tokens, the form's
  * `null`, the "Unassigned" cell and an "Assign to me" action, with the current user from the session.
  */
-declare function assignee<T, F = Record<string, unknown>>(): <
+declare function defineAssignee<T, F = Record<string, unknown>>(): <
   const Key extends keyof T & keyof F & string,
   UserId = string,
 >(
   options: AssigneeOptions<T, Key, UserId>,
 ) => Assignee<T, F, Key, UserId>
+
+/** @deprecated Use `defineAssignee`. */
+declare const assignee: typeof defineAssignee
 ```
 
 <!-- /reference -->
@@ -5790,7 +5885,7 @@ function MarkPaid({ order }: { order: Order }) {
 
 - `run(input, { target, idempotencyKey })` rejects with a `forbidden` `ServiceFailure` when the session or `can` refuses, and with the classified failure when the action fails; either way the state keeps the error. A second press while a `Concurrency.block` action runs gets the same promise.
 - The state has `status` (`ActionStatus`), `pending`, `allowed`, `result`, `error` (an `AppError`), `errorText` in the `DataLayer`'s language, `feedback` (where the error belongs) and `reset()`.
-- `useActionDialog(action, { closeOnSuccess, onSuccess })` keeps the error inside the dialog instead of a toast, closes on success (by default) and refreshes what the action refreshes. Its `submit(input)` never rejects; the next submit of the same input keeps its idempotency key.
+- `useActionDialog(action, target?, { closeOnSuccess, onSuccess })` keeps the error inside the dialog instead of a toast, closes on success (by default) and refreshes what the action refreshes; `onSuccess(result, message)` gets the action's `success` message, as `useActionForm`'s does. Its `submit(input)` never rejects; the next submit of the same input keeps its idempotency key.
 - `useBulkAction(action, { selection })` runs a bulk action: the rows that failed stay selected, and `retryFailed()` runs them again, each with its own key.
 - `runAction(client, action, target, input, layer)` runs one outside a hook (the palette's commands, row menus), with its optimistic change; `invalidateAfter(client, action)` refreshes what it touches. `useErrorText()` words an `AppError` in the `DataLayer`'s language.
 
@@ -5895,8 +5990,8 @@ type ActionOptions<T, I, R> = {
    * action is asked with `undefined`.
    */
   visible?: (row: T | undefined, session: Session | undefined) => boolean
-  /** Asked of the session instead of the action's id. */
-  requires?: RegisteredOperation
+  /** Asked of the session instead of the action's id; `false` asks the session nothing and leaves it to `can`. */
+  requires?: RegisteredOperation | false
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
   capabilities?: readonly Capability<T>[]
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
@@ -5927,7 +6022,10 @@ type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run"> &
 
 type AnyAction = Action<any, any, any>
 
-type ActionRunOptions = RunOptions
+/** `notAllowed` words a refusal of `check` when the session gives none. */
+type ActionRunOptions = RunOptions & {
+  notAllowed?: string | undefined
+}
 
 type Action<T = unknown, I = void, R = unknown> = {
   readonly id: string
@@ -5959,6 +6057,7 @@ type Action<T = unknown, I = void, R = unknown> = {
    */
   visibleFor(target: ActionTarget<T>, context?: CheckContext): boolean
   parseInput(input: unknown): Promise<I>
+  /** Given a `session`, runs `check` first and rejects a refusal with the tagged `AppActionRefusedError`. */
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
   running(): boolean
   countOf(target: ActionTarget<T>): number | undefined
@@ -6036,7 +6135,7 @@ type ActionState<R> = {
    * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
    * holds the refusal for the UI. A second press while a `block` action runs gets the same promise.
    */
-  run(input?: unknown, options?: ActionSubmitOptions): Promise<R | undefined>
+  run(input?: unknown, options?: ActionSubmitOptions): Promise<R>
   status: ActionStatus
   pending: boolean
   allowed: Allowed
@@ -6051,7 +6150,7 @@ type ActionState<R> = {
 
 declare function useErrorText(): (error: AppError) => string
 
-declare function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarget<T>): ActionState<R>
+declare function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarget<T>): ActionState<R>
 ```
 
 <!-- /reference -->
@@ -6060,10 +6159,12 @@ declare function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarg
 
 ```ts
 type ActionDialogOptions<R> = {
+  /** @deprecated Pass the target as `useActionDialog(action, target, options)`. */
   target?: ActionTarget<unknown>
   /** Closes once it succeeds; `true` by default. A failure always keeps it open, with the error inside. */
   closeOnSuccess?: boolean
-  onSuccess?: (result: R | undefined) => void
+  /** The result and the action's `success` message for it, in the `DataLayer`'s language, as `useActionForm` gives. */
+  onSuccess?: (result: R, message: string | undefined) => void
 }
 
 type ActionDialogState<R> = Omit<ActionState<R>, "run"> & {
@@ -6078,6 +6179,11 @@ type ActionDialogState<R> = Omit<ActionState<R>, "run"> & {
 }
 
 /** The error stays in the dialog rather than a toast; on success it closes and the action's `invalidates` refresh. */
+declare function useActionDialog<T, I, R>(
+  action: Action<T, I, R>,
+  target?: ActionTarget<T>,
+  options?: Omit<ActionDialogOptions<R>, "target">,
+): ActionDialogState<R>
 declare function useActionDialog<T, I, R>(
   action: Action<T, I, R>,
   options?: ActionDialogOptions<R>,
@@ -6379,6 +6485,8 @@ type WorkflowStep<T> = {
 }
 
 type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
+  /** What `defineWorkflow` was given. */
+  readonly options: WorkflowOptions<T, any, any, V, Inputs>
   readonly resource: AnyResource
   readonly field: string
   readonly states: Values<V>
@@ -6433,6 +6541,8 @@ type WorkflowState<T, V extends string> = {
   label: string | undefined
   tone: ToneName | undefined
   /** The transitions that leave the state, each allowed or with why not, in the `DataLayer`'s locale. */
+  steps: readonly WorkflowStep<T>[]
+  /** @deprecated Use `steps`. */
   transitions: readonly WorkflowStep<T>[]
   /** Runs a transition by its name, refused first with the reason; no toast. */
   run(transition: string, input?: unknown): Promise<unknown>
@@ -6443,7 +6553,7 @@ declare function useWorkflow<T, V extends string, Inputs extends TransitionInput
   row: T | undefined,
 ): WorkflowState<T, V>
 
-/** The values in the `DataLayer`'s locale: `label`, `tone` and `options` for a badge, a select or a filter. */
+/** @deprecated Use `useLocalized(values)`. */
 declare function useValues<V extends string>(values: Values<V>): Values<V>
 ```
 
@@ -6885,7 +6995,7 @@ export function EditOrder({ id }: { id: number }) {
   - `FlushOn.pagehide`.
 - **Status:** the snapshot's `status` is `DraftStatus.idle`, `dirty`, `saving`, `saved` or `error`, with the failure in `error`.
 - **Attaching:** `attach({ router, session, target, ask })` does both from an effect: it guards the tab and the router, and listens for the `flushOn` events. It returns the detach.
-- **Restoring:** `load()` reads a stored draft, `restore()` hands it over once (or refuses with "there is no draft"), `discard()` forgets it. `ResourceForm` offers a stored one with its date, and exposes `restore` and `discard` to agents.
+- **Restoring:** `load()` reads a stored draft, `checkRestore()` says whether there's one, `restore()` hands it over once (and throws the tagged refusal, worded by the catalog's `noDraft`, when there's none), `discard()` forgets it. `ResourceForm` offers a stored one with its date, and exposes `restore` and `discard` to agents.
 
 <!-- reference . draft -->
 
@@ -6953,6 +7063,7 @@ type DraftSources = {
 }
 
 type Draft<V> = {
+  readonly options: DraftOptions
   key(): string
   getSnapshot(): DraftSnapshot
   subscribe(listener: () => void): () => void
@@ -6967,7 +7078,10 @@ type Draft<V> = {
   /** Saves the latest `change` when it differs from what's stored. */
   flush(): Promise<void>
   load(): Promise<StoredDraft<V> | undefined>
-  restore(): Allowed | StoredDraft<V>
+  /** Refuses when there's no draft loaded to restore. */
+  checkRestore(): Allowed
+  /** The loaded draft, which it forgets; throws the tagged refusal of `checkRestore` when there's none. */
+  restore(): StoredDraft<V>
   discard(): void
   /**
    * Asks before leaving unsaved changes (the tab, and in-app navigation through `router` when there's an `ask` or the
@@ -7037,13 +7151,13 @@ export const newCustomerFlow = defineFlow<NewCustomer>({
     { id: "billing", fields: ["countryId", "taxId"] },
     { id: "terms", consents: [terms] },
   ],
-  onComplete: (values, context) => customerService.create(values, context),
+  run: (values, context) => customerService.create(values, context),
 })
 ```
 
 - **Checking a step:** `fields` are checked against the flow's `schema` (or the step's own `schema`), then its `consents`, then `guard`. A guard answers `true` or nothing to go on, `false` to refuse with the catalog's `flow.refused`, or a refusal whose reason may be a message. One guard runs at a time, and `back` stops it.
 - **`skip(values)`** leaves a step out while it's true; `index` and `steps` count only the steps that apply.
-- **Moves** (`next`, `back`, `goTo`, `complete`) resolve to `true` or a `FlowRefusal` (`{ allowed: false, reason, kind, issues }`), never throw for a refused move. `goTo` jumps back at once and forward only through `next`, step by step. `complete` checks every step, parses the values with the schema (with the consent records) and runs `onComplete`; its error is thrown and the flow stays editable.
+- **Moves** (`next`, `back`, `goTo`, `complete`) resolve to `true` or a `FlowRefusal` (`{ allowed: false, reason, kind, issues }`), never throw for a refused move. `goTo` jumps back at once and forward only through `next`, step by step. `complete` checks every step, parses the values with the schema (with the consent records) and runs `run`; its error is thrown and the flow stays editable.
 - **Runs:** `flow.open({ locale, session, key })` makes a run with its own values and progress. `run.attach({ router, session, ask })` asks before leaving and saves on the `flushOn` events, from an effect; `run.close()` stops a running guard and detaches.
 - **Progress** is a draft under `flow:<id>`, or `flow:<id>:<key>` with `open({ key })`, so two people on one browser don't share it. `forget` lists fields never stored (a password). `resume()` resolves `true` when a previous visit kept progress, and `resumed` holds its date.
 - **Leaving** a begun flow asks first (`guard`, true by default), as a draft's `guard` does.
@@ -7096,23 +7210,21 @@ type FlowStepOptions<V> = {
   skip?: (values: Partial<V>) => boolean
 }
 
-type FlowOptions<V> = {
-  id: string
-  /** `fields` steps check their part of it; completing parses all of it. */
-  schema: StandardSchema<unknown, V>
-  steps: readonly FlowStepOptions<V>[]
-  initial?: Partial<V>
-  /** Where progress is kept so a reload resumes. Default `DraftPersist.memory`. */
-  persist?: DraftPersist | PreferencesStore
-  /** In ms. Default a week. */
-  ttl?: number
-  /** Fields never stored with the progress. */
-  forget?: readonly (keyof V & string)[]
-  /** Asks before leaving a begun flow, on closing the tab and on in-app navigation. Default true. */
-  guard?: boolean
-  flushOn?: readonly FlushOn[]
-  onComplete: (values: V, context: CallContext) => Promise<unknown>
-}
+/** The flow's effect once every step passed: it gets the parsed values. */
+type FlowEffect<V> = (values: V, context: CallContext) => Promise<unknown>
+
+type FlowOptions<V> = FlowOptionsBase<V> &
+  (
+    | {
+        run: FlowEffect<V>
+        onComplete?: undefined
+      }
+    | {
+        /** @deprecated Use `run`. */
+        onComplete: FlowEffect<V>
+        run?: undefined
+      }
+  )
 
 type FieldIssue = {
   path: string
@@ -7181,7 +7293,7 @@ type FlowRun<V> = {
   back(): FlowMove
   /** A step before the current one at once; one after it through `next`, step by step. */
   goTo(step: string): Promise<FlowMove>
-  /** Checks every step, parses the values and runs `onComplete`, whose error it throws. */
+  /** Checks every step, parses the values and runs `run`, whose error it throws. */
   complete(): Promise<FlowMove>
   /** True when a previous visit kept progress. */
   resume(): Promise<boolean>
@@ -7262,9 +7374,9 @@ export const issueInvoice = defineAction<Customer, void, { number: string }>({
 })
 
 function InvoiceButton({ customer }: { customer: Customer }) {
-  const { enabled, reason } = useCapability(invoiceable, customer)
+  const { allowed, reason } = useCapability(invoiceable, customer)
   return (
-    <Button disabled={!enabled} tooltip={reason}>
+    <Button disabled={allowed !== true} tooltip={reason}>
       Invoice
     </Button>
   )
@@ -7280,8 +7392,9 @@ function InvoiceButton({ customer }: { customer: Customer }) {
 ```ts
 type CapabilityOptions<S> = {
   id: string
-  requires: (subject: S) => boolean
-  /** For the tooltip and the agent's refusal. */
+  /** A refusal's reason may be a message; `false` refuses with `reason`. */
+  requires: (subject: S, session: Session | undefined) => boolean | Refusal | TextRefusal
+  /** For the tooltip and the agent's refusal, when `requires` answers `false`. */
   reason: Text
   /** Asked first; its refusal wins over the capability's. */
   permission?: RegisteredOperation
@@ -7297,6 +7410,8 @@ type CapabilityCheckOptions = {
 }
 
 type CapabilityState = {
+  allowed: Allowed
+  /** @deprecated Read `allowed === true`. */
   enabled: boolean
   reason: string | undefined
 }
@@ -7321,6 +7436,7 @@ declare function capabilitiesAllow(
   capabilities: readonly AnyCapability[] | undefined,
   subjects: readonly unknown[],
   locale: Locale | undefined,
+  session?: Session,
 ): Allowed
 ```
 
@@ -7329,8 +7445,19 @@ declare function capabilitiesAllow(
 <!-- reference /react use-capability -->
 
 ```ts
+type CapabilityHookOptions = {
+  /** What the capability's `permission` is asked about. */
+  target?: PermissionTarget | undefined
+}
+
 /** Asks the session for the capability's `permission` first; the reason is in the `DataLayer`'s locale. */
-declare function useCapability<S>(capability: Capability<S>, subject: S, target?: PermissionTarget): CapabilityState
+declare function useCapability<S>(
+  capability: Capability<S>,
+  subject: S,
+  options?: CapabilityHookOptions,
+): CapabilityState
+/** @deprecated Pass `{ target }`. */
+declare function useCapability<S>(capability: Capability<S>, subject: S, target: PermissionTarget): CapabilityState
 ```
 
 <!-- /reference -->
@@ -7394,6 +7521,8 @@ type ConsentCheckOptions = {
 }
 
 type Consent = {
+  /** The document's id: the same as `document`. */
+  readonly id: string
   readonly document: string
   readonly version: string
   readonly required: boolean
@@ -8663,14 +8792,13 @@ declare class FileReadError extends Error {
 A field that holds a file holds the reference to the stored file, never its bytes. `defineUpload` says what a field accepts and how each file reaches storage; a field takes it with `upload` (`{ key: "invoice", upload: invoicePdf }`), which makes it a `FieldKind.file` (`as: FieldKind.image` for pictures, `multiple` for a list).
 
 ```ts
-import { defineUpload, problemDetailError, UploadTransportKind, type SignedTarget } from "@eskais/app-sdk"
+import { defineUpload, problemDetailError, signedUrlTransport, type SignedTarget } from "@eskais/app-sdk"
 
 export const invoicePdf = defineUpload<string>({
   accept: [".pdf", "application/pdf"],
   maxSize: 10_000_000,
   maxFiles: 1,
-  transport: {
-    kind: UploadTransportKind.signedUrl,
+  transport: signedUrlTransport({
     async sign(file, { signal }) {
       const response = await fetch("/api/uploads", {
         method: "POST",
@@ -8682,28 +8810,89 @@ export const invoicePdf = defineUpload<string>({
       const target: SignedTarget<string> = await response.json()
       return target
     },
-  },
+  }),
 })
 ```
 
-Four transports (`UploadTransportKind`):
+#### Which transport
 
-- `signedUrl`: `sign(file)` asks your service for `{ url, method, headers, ref }`, then the file goes there by `XMLHttpRequest`, the browser API that reports upload progress. `method` is `PUT` by default. The storage never gets the session.
-- `multipart`: a `multipart/form-data` POST to `url`, under `field` (`file` by default); `read(body, file)` turns the answer (JSON when it parses) into the reference.
-- `raw`: the file itself as the body (below).
-- `custom`: `send(file, { signal, session, idempotencyKey, onProgress, target, backend })` for Firebase Storage or any SDK of yours.
+| Where the file goes                                                      | Transport                            | Notes                                                             |
+| ------------------------------------------------------------------------ | ------------------------------------ | ----------------------------------------------------------------- |
+| S3, R2, GCS (V4), Azure Blob (SAS), Supabase's signed upload URL         | `signedUrlTransport`                 | one `PUT` up to the store's single-request limit (5 GB on S3)     |
+| S3 or R2 with a presigned POST policy                                    | `signedPostTransport`                | the policy's fields, then the file                                |
+| Your backend, `multipart/form-data` (Spring `MultipartFile`, Next route) | `multipartTransport`                 | the session goes along; `{ json }` parts for `@RequestPart`       |
+| Your backend, the bytes as the body (`PUT /api/products/7/image`)        | `rawTransport`                       | name the file with `contentDisposition(file.name)` in `headers`   |
+| A file over about 100 MB: S3 or R2 multipart, GCS resumable, Azure       | `chunkedTransport` (`ChunkProtocol`) | parts in parallel; a retry sends only what's missing              |
+| A tus server: tusd, Supabase's resumable endpoint                        | `tusTransport`                       | resumes from the server's offset, no dependency                   |
+| A legacy API that takes the file inside the record's JSON                | `inlineTransport` (`InlineEncoding`) | no request: a `data:` URL or base64 in the value; 1 MB by default |
+| A provider's SDK: Firebase, UploadThing, Cloudinary's own                | `customTransport`                    | your `send`, honouring `signal` and calling `onProgress`          |
 
-Who gets the session (`UploadAuth`): `multipart` and `raw` send the session's token as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`, and the backend client's headers only to the app's own origin, a relative URL or one on the page's or the backend's origin (`UploadAuth.session`). Any other origin, like Cloudinary's or UploadThing's, gets only the transport's own `headers` (`UploadAuth.none`). The transport's `auth` overrides it either way: `auth: UploadAuth.none` for a third party served from your own domain, `auth: UploadAuth.session` for your API on another origin that isn't the backend client's. `uploadAuthFor(url, backend)` tells which one applies.
+Eight kinds (`UploadTransportKind`), one contract: every transport is `{ kind, send, remove? }`. `send(file, context)` stores one file and resolves with its reference; `remove(ref, context)`, when there is one, deletes a stored file that no record kept (below). Each factory (`signedUrlTransport`, `signedPostTransport`, `multipartTransport`, `rawTransport`, `chunkedTransport`, `tusTransport`, `inlineTransport`, `customTransport`) returns that object with its `kind` and `send`; a literal object of a built-in kind (`{ kind: UploadTransportKind.raw, url, read }`) still works and gets the same `send`.
 
-`backend` (a `createBackendClient`) sends uploads through the app's backend client: a relative transport URL is joined to its `baseUrl`, and a request with `UploadAuth.session` carries its `headers` (a CSRF token, a tenant) and, with `credentials: "include"`, its cookies to another origin. `uploadRequest({ method, url, body, headers, auth, accept }, context)` is that request for a transport of your own: it reports progress through `context.onProgress`, resolves with `{ status, headers, body }` (an S3 part's `ETag`), and resolves on a status in `accept` instead of rejecting (GCS's `308 Resume Incomplete`). A `custom` transport passes its own `context`, which carries the upload's `backend`.
+`send` gets an `UploadTransportContext`: `signal` (cancel), `session`, `idempotencyKey` (one per file, the same on every try), `onProgress(loaded, total)` in bytes, `target` (the record the file belongs to), `backend` (the upload's), `request(request)`, which is `uploadRequest` with this context, and `resume` (`get`, `set`, `clear`), a JSON state kept for the file across its tries. A `custom` transport that sends through `request` gets progress, cancel, the backend client and the session rules below without code of its own.
+
+Who gets the session (`UploadAuth`): `multipart`, `raw` and `tus` send the session's token as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`, and the backend client's headers only to the app's own origin, a relative URL or one on the page's or the backend's origin (`UploadAuth.session`). Any other origin, like Cloudinary's or UploadThing's, gets only the transport's own `headers` (`UploadAuth.none`). The transport's `auth` overrides it either way: `auth: UploadAuth.none` for a third party served from your own domain, `auth: UploadAuth.session` for your API on another origin that isn't the backend client's. `uploadAuthFor(url, backend)` tells which one applies. `signedUrl`, `signedPost` and `chunked` never send the session to the store.
+
+`backend` (a `createBackendClient`) sends uploads through the app's backend client: a relative transport URL is joined to its `baseUrl`, and a request with `UploadAuth.session` carries its `headers` (a CSRF token, a tenant) and, with `credentials: "include"`, its cookies to another origin. `uploadRequest({ method, url, body, headers, auth, accept }, context)` is that request outside a transport: it reports progress through `context.onProgress`, resolves with `{ status, headers, body }` (an S3 part's `ETag`), and resolves on a status in `accept` instead of rejecting (GCS's `308 Resume Incomplete`). `method` is an `UploadMethod`: `HttpMethod`'s and `HEAD`.
 
 Contracts:
 
-- `check` refuses a file by type, size, count (`maxFiles` counts the files the field already holds) and `validate`, each with an `UploadIssue` worded from the catalog's `upload.issues.*` (`UploadIssueCode`). With `transform` (your compression or HEIC conversion; nothing is bundled), the size is checked on what it produces.
+- `check` refuses a file by type, size, count (`maxFiles` counts the files the field already holds) and `validate`, each with an `UploadIssue` worded from the catalog's `upload.issues.*` (`UploadIssueCode`). With `transform` (your compression or HEIC conversion; nothing is bundled), the size is checked on what it produces. `accept` matches the declared type and the extension, never the bytes: a file with an empty type (common on Windows) passes only an extension rule.
 - `issues` gives this upload its own sentence for a refusal, over the catalog's: `issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") }`. A message gets `{ file, max }`, the file's name and the size ("2 MB") or count limit. The `resource-upload` block takes `labels` (`browse`, `drop`, `remove`) and `alt` (a stored file's text alternative, like the record's name) for the field's own words.
-- Each file is sent `concurrency` at a time (3 by default), with its own progress, cancel and retry. A failed send retries with backoff through `defineErrors`' machinery (2 retries by default, `retry: false` for none) with one idempotency key for every try, also on a retry by hand. An error that retrying can't fix (`forbidden`, `validation`) fails at once.
+- Each file is sent `concurrency` at a time (3 by default), with its own progress, cancel and retry. A failed send retries with backoff through `defineErrors`' machinery (2 retries by default, `retry: false` for none) with one idempotency key for every try, also on a retry by hand. An error that retrying can't fix (`forbidden`, `validation`) fails at once. A retry starts the file again, except with `chunked` and `tus`, which keep their session in `resume` and send only what the store doesn't hold.
 - `describe(ref)` names a stored file for the field (`{ name, url, size, type }`); a URL string or `{ url, name }` reads as it is by default (`uploadedFileOf`). `fileSizeText(bytes, code)` writes "5 MB" in a language.
 - `upload.open(options)` is the queue without React (`upload.queue(options)` and `createUploadQueue(upload, options)` still work; `queue` is deprecated): `add`, `cancel`, `retry`, `remove`, `clear`, `idle()`, which resolves once nothing waits or is being sent, and `close()`, which cancels everything once nothing shows the queue. Each `UploadItem` has its `state` (`JobState`), `progress` (0 to 1), `attempts`, `ref` or `error`.
+- `upload.send(file, context)` runs the transport once without retry, and `upload.remove(ref, { session })` runs its `remove`, resolving `false` when it has none.
+
+#### Presigned PUT: S3, R2, GCS, Azure, Supabase
+
+Your backend signs, the browser sends the file straight to the store with progress, and the store never sees the session. `sign(file, context)` resolves with `{ url, method, headers, ref }`; the file goes there as the raw body with `Content-Type: file.type`, and `headers` overrides any of it (a name is matched in any case). `method` is `PUT` by default.
+
+- S3 and R2: sign with the `Content-Type` the browser will send. One `PUT` takes up to 5 GB (R2 slightly less); past that, `chunkedTransport`.
+- GCS V4: the signed `content-type` must match `file.type`; when the server signed another, return it in `headers`.
+- Azure Blob with a SAS: Put Blob needs `x-ms-blob-type: BlockBlob`. It's added for a `*.blob.core.windows.net` URL; a custom domain returns it in `headers`. One request takes up to 5000 MiB on recent service versions.
+- Supabase: `createSignedUploadUrl` on the server, then this transport (`headers: { "x-upsert": "true" }` to overwrite).
+- `complete(target, { response, file }, context)` runs after the store answers, for a backend that confirms (`POST /api/uploads/{id}/complete` resolving with the record) or a reference read from the store's answer. Without it, the reference is `target.ref`.
+- `sign` runs on every try, so an expired URL is signed again.
+
+CORS: the bucket allows `PUT` from the app's origin and the headers you sign (`Content-Type`, `x-ms-blob-type` on Azure, `x-upsert` on Supabase).
+
+#### Presigned POST: S3 and R2 form policies
+
+`createPresignedPost` (AWS SDK) returns a URL and form fields. `signedPostTransport({ sign })` posts them as `multipart/form-data`, the fields first and the file last under `field` (`file` by default): S3 ignores every field after the file. `sign` resolves with `{ url, fields, field, ref }`; `complete` reads the answer the same way as above (S3 answers `204` by default, or the XML of `success_action_status: "201"`).
+
+```ts
+export const avatar = defineUpload<string>({
+  accept: ["image/*"],
+  maxSize: 5_000_000,
+  maxFiles: 1,
+  transport: signedPostTransport({
+    sign: (file, { signal }) => backend.post("/api/uploads/policy", { name: file.name, type: file.type }, { signal }),
+  }),
+})
+```
+
+CORS: the bucket allows `POST` from the app's origin.
+
+#### Your backend: Spring, Next and multipart
+
+`multipartTransport({ url, field, fields, method, headers, read })` sends `multipart/form-data` to your own API, `POST` by default or `PUT`. `fields(file, target)` gives the parts sent before the file: a string, a `Blob`, or `{ json }`, sent as an `application/json` part, which is what Spring's `@RequestPart("meta") Meta meta` reads. `headers(context, file)` adds your own; `read(body, file)` turns the answer into the reference.
+
+```ts
+export const contract = defineUpload<{ id: number; name: string }>({
+  backend,
+  transport: multipartTransport({
+    url: (_file, id) => `/api/contracts/${String(id)}/files`,
+    fields: (file, id) => ({ meta: { json: { contractId: id, originalName: file.name } } }),
+    headers: () => ({ "x-xsrf-token": readCookie("XSRF-TOKEN") }),
+    read: (body) => storedFile.parse(body),
+  }),
+})
+```
+
+- Auth: the bearer token goes along by itself (above). A cookie session needs the backend on the page's origin, or `backend` with `credentials: "include"` and a CORS policy that allows credentials. Spring's `CookieCsrfTokenRepository` wants the `X-XSRF-TOKEN` header, from `headers` or the backend client's `headers`.
+- Server limits to raise or work around: Spring allows 1 MB per file and 10 MB per request by default (`spring.servlet.multipart.max-file-size`, `max-request-size`); a Next server action takes 1 MB (`serverActions.bodySizeLimit`); a Vercel function takes 4.5 MB of request body. Past those, send the file to the store with a signed URL and save only its reference.
+- `rawTransport` sends the bytes themselves; name the file with `headers: (_context, file) => ({ "content-disposition": contentDisposition(file.name) })`, which encodes any name (`attachment; filename*=UTF-8''informe%20q3.pdf`).
 
 #### A raw `PUT` that answers with the record
 
@@ -8716,17 +8905,118 @@ export const productImage = defineUpload<Product>({
   maxFiles: 1,
   resource: () => products,
   describe: (row) => ({ name: row.name, ...(row.imageUrl ? { url: row.imageUrl } : {}) }),
-  transport: {
-    kind: UploadTransportKind.raw,
+  transport: rawTransport({
     url: (_file, id) => `/api/products/${String(id)}/image`,
     read: (body) => product.parse(body),
-  },
+  }),
 })
 
 <ResourceUpload upload={productImage} target={row.id} value={row.imageUrl ? row : undefined} onValueChange={…} label="Image" image />
 ```
 
 `target` (on `useUpload`, `ResourceUpload` or the queue's options) is what the `raw` and `multipart` transports' `url(file, target)` and a `custom` transport's `context.target` get: the record the file belongs to. `ResourceForm` gives each upload field the `id` it edits; a create form has no record yet, so a field whose URL needs one shows only when editing (`only: FormStage.edit`). While a field's files wait or are being sent, `ResourceForm` holds Save with the catalog's `upload.busy` beside it ("Wait for the files to finish uploading."), and an agent's `submit` fails with that reason.
+
+#### Through a Next.js route
+
+`backendProxy` streams a request body to the backend without holding it in memory, keeping `content-length`. A route handler of your own that passes the file on to a store does the same with `duplex: "half"`; S3 needs the length of a streamed `PUT`, and the browser's `rawTransport` sends it.
+
+```ts
+// app/api/files/route.ts
+export async function PUT(request: Request) {
+  const { url, key } = await presign(request.headers.get("content-type"))
+  const stored = await fetch(url, {
+    method: "PUT",
+    body: request.body,
+    duplex: "half",
+    headers: {
+      "content-type": request.headers.get("content-type") ?? "application/octet-stream",
+      "content-length": request.headers.get("content-length") ?? "",
+    },
+  })
+  return Response.json({ key }, { status: stored.ok ? 201 : 502 })
+}
+```
+
+On Vercel the 4.5 MB function limit still applies, so proxying a file is for a self-hosted Node server; elsewhere, sign and let the browser send it.
+
+#### Big files: `chunkedTransport` and `tusTransport`
+
+`chunkedTransport({ protocol, partSize, parallel, start, signPart, complete, abort })` sends a file in parts straight to the store, with the whole file's progress. `start(file, context)` asks your backend to open the upload and resolves with a JSON session; a retry, by the queue or by hand, sends only the parts the store doesn't hold yet, and a cancel calls `abort`.
+
+| `ChunkProtocol` | `start` resolves with                                             | Each part                                                          | `complete` gets                                         |
+| --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------- |
+| `s3`            | `{ uploadId, key }` from `CreateMultipartUpload`                  | `PUT` to `signPart(session, part)`'s presigned `UploadPart` URL    | `parts` with each `ETag`, for `CompleteMultipartUpload` |
+| `gcsResumable`  | `{ url }`: a session started server-side with the page's `Origin` | `PUT` with `Content-Range` to the session, in order; `308` goes on | the last `response` (the object's metadata)             |
+| `azureBlocks`   | `{ url }`: the blob's SAS URL                                     | `PUT` with `comp=block&blockid=…`; the block list is committed     | `parts` with each `blockId`, the commit's `response`    |
+
+```ts
+export const footage = defineUpload<string>({
+  maxSize: 50_000_000_000,
+  resume: localResumeStore(),
+  transport: chunkedTransport({
+    protocol: ChunkProtocol.s3,
+    start: (file, { signal }) => backend.post<Multipart>("/api/uploads/multipart", meta(file), { signal }),
+    signPart: (session, part, { signal }) =>
+      backend.post(`/api/uploads/multipart/${session.uploadId}/parts/${String(part.number)}`, {}, { signal }),
+    complete: (session, { parts }, { signal }) =>
+      backend.post(`/api/uploads/multipart/${session.uploadId}/complete`, { key: session.key, parts }, { signal }),
+    abort: (session) => backend.delete(`/api/uploads/multipart/${session.uploadId}`),
+  }),
+})
+```
+
+- `partSize` is 8 MiB by default. S3 wants at least 5 MiB for every part but the last and at most 10 000 parts; GCS rounds it up to a multiple of 256 KiB; an Azure block takes up to 4000 MiB, 50 000 per blob. `parallel` is 4 by default; GCS sends one chunk after another.
+- `resume: localResumeStore()` on the upload keeps the session past a reload, by the file's name, size, date and target: the person picks the same file again and it continues. A browser can't read a file again on its own, so nothing resumes until it's picked.
+- CORS: S3 and R2 expose `ETag` (`ExposeHeaders: ["ETag"]`) and allow `PUT`; GCS exposes `Range`; Azure allows `PUT` and `x-ms-blob-content-type`.
+
+`tusTransport({ endpoint, chunkSize, metadata, headers, auth, read })` speaks tus 1.0 (core, creation, termination) without a dependency: it creates the upload with its length and `filename`/`filetype` metadata, `PATCH`es from the server's offset, asks the offset with `HEAD` on a retry, and deletes the upload on cancel. The reference is the upload's URL unless `read(location, file)` says otherwise, and then `remove` deletes it too. Supabase's resumable endpoint (`/storage/v1/upload/resumable`) is tus. The server exposes `Location`, `Upload-Offset` and `Tus-Resumable` to the page.
+
+#### Inline: the file inside the record
+
+`inlineTransport({ encoding, maxSize })` sends nothing: it reads the file into the value, a `data:` URL with `InlineEncoding.dataUrl` or `{ name, type, size, data }` (an `InlineFile`, `data` in base64) with `InlineEncoding.base64`, and the service saves it in the record's JSON. Base64 adds a third, and JSON bodies have limits (1 MB for a Next server action), so a file over `maxSize` (1 MB by default, also the upload's limit unless it sets `maxSize`) is refused with the catalog's size issue. Give `describe` a `url` for a picture: `describe: (file) => ({ name: file.name, url: `data:${file.type};base64,${file.data}` })`.
+
+#### Provider SDKs
+
+A provider's SDK goes in `customTransport({ send })`, honouring `signal` and calling `onProgress`:
+
+```ts
+// Firebase Storage
+transport: customTransport({
+  send: (file, { signal, onProgress, target }) =>
+    new Promise((resolve, reject) => {
+      const task = uploadBytesResumable(ref(storage, `products/${String(target)}/${file.name}`), file, {
+        contentType: file.type,
+      })
+      signal.addEventListener("abort", () => task.cancel(), { once: true })
+      task.on(
+        "state_changed",
+        (snapshot) => onProgress(snapshot.bytesTransferred, snapshot.totalBytes),
+        reject,
+        () => {
+          getDownloadURL(task.snapshot.ref).then(resolve, reject)
+        },
+      )
+    }),
+})
+```
+
+- UploadThing: `uploadFiles(endpoint, { files: [file], signal, onUploadProgress })` from `genUploader`, resolving with the file's `ufsUrl` or `key`. Don't point `multipart` at its ingest.
+- Cloudinary with an unsigned preset: `multipartTransport({ url: "https://api.cloudinary.com/v1_1/<cloud>/auto/upload", fields: () => ({ upload_preset }), read: (body) => … })`; another origin never gets the session.
+- Supabase: `signedUrlTransport` with its signed upload URL for progress, or `tusTransport` for big files.
+
+#### Files no record kept
+
+A file sent from a form that is then cancelled, or taken out of the field, stays in storage unless something deletes it. Two ways, best used together:
+
+- **A temporary prefix, committed on save** (the robust one): sign uploads under `tmp/`, let the store's lifecycle rule expire that prefix after a day, and have the server move or tag the file when the record that points at it is saved. Nothing depends on the browser.
+- **`remove` on the transport**: `ResourceForm` keeps a `createUploadTracker()` and calls the transport's `remove(ref, context)` for a file this form sent and no save kept, when the person takes it out of the field or replaces it, and, for a form without a draft (`draft={false}`), when the form closes without saving. A file stored before the form opened is never deleted, and a save keeps everything sent. A failed removal is left to the prefix rule. `ResourceUpload` alone deletes nothing unless it's given a `tracker`; with one, call `tracker.commit()` once the record saves and `tracker.discard()` when the form is abandoned.
+
+```ts
+transport: signedUrlTransport({
+  sign: (file, { signal }) => backend.post("/api/uploads", { name: file.name, type: file.type }, { signal }),
+  remove: (key, { request }) => request({ method: HttpMethod.delete, url: `/api/uploads/${key}` }).then(() => undefined),
+}),
+```
 
 #### A file field without `upload`
 
@@ -8735,11 +9025,33 @@ Without `upload`, a file field puts the `File` itself in the form's value. `rest
 <!-- reference . upload -->
 
 ```ts
+/** A big file in parts straight to the store: S3 or R2 multipart, a GCS resumable session, an Azure block list. */
+declare function chunkedTransport<Ref, State>(
+  options: TransportOptions<ChunkedTransport<Ref, State>>,
+): ChunkedTransport<Ref, State> & Sending<Ref>
+
+/**
+ * The file read into the record, for a legacy API that takes it in the JSON body: a `data:` URL, or
+ * `{ name, type, size, data }` in base64. Refuses a file over `maxSize` (1 MB by default).
+ */
+declare function inlineTransport(
+  options: InlineOptions<string> & {
+    encoding: typeof InlineEncoding.dataUrl
+  },
+): InlineTransport<string> & Sending<string>
+declare function inlineTransport(
+  options: InlineOptions<InlineFile> & {
+    encoding: typeof InlineEncoding.base64
+  },
+): InlineTransport<InlineFile> & Sending<InlineFile>
+
 type UploadItem<Ref> = {
   readonly id: string
   readonly name: string
   readonly size: number
   readonly type: string
+  readonly status: JobState
+  /** @deprecated Use `status`. */
   readonly state: JobState
   readonly loaded: number
   readonly total: number
@@ -8774,6 +9086,9 @@ type UploadQueueOptions<Ref> = {
   existing?: () => number
   /** Passed to the transport with each file added from now on: the record the files belong to. */
   target?: unknown
+  /** Each file the transport accepted. */
+  onSuccess?: (item: UploadItem<Ref>) => void
+  /** @deprecated Use `onSuccess`. */
   onDone?: (item: UploadItem<Ref>) => void
 }
 
@@ -8798,22 +9113,6 @@ type UploadQueue<Ref> = {
 /** Sends `concurrency` files at a time, each retried with backoff. */
 declare function createUploadQueue<Ref>(upload: Upload<Ref>, given?: UploadQueueOptions<Ref>): UploadQueue<Ref>
 
-declare const UploadTransportKind: {
-  readonly signedUrl: "signed-url"
-  readonly multipart: "multipart"
-  readonly raw: "raw"
-  readonly custom: "custom"
-}
-type UploadTransportKind = (typeof UploadTransportKind)[keyof typeof UploadTransportKind]
-
-declare const UploadIssueCode: {
-  readonly type: "file-type"
-  readonly size: "file-too-large"
-  readonly count: "too-many-files"
-  readonly invalid: "invalid"
-}
-type UploadIssueCode = (typeof UploadIssueCode)[keyof typeof UploadIssueCode]
-
 /**
  * Who a request carries the session to: `session` sends the backend client's headers and credentials, the session's
  * bearer token and the idempotency key; `none` sends only the transport's own headers, for a third-party store.
@@ -8824,21 +9123,23 @@ declare const UploadAuth: {
 }
 type UploadAuth = (typeof UploadAuth)[keyof typeof UploadAuth]
 
-/**
- * `onProgress` takes bytes; `target` is the queue's when the file was added (the record it belongs to); `backend` is
- * the upload's, for `uploadRequest`.
- */
-type UploadSendContext = CallContext & {
-  onProgress: (loaded: number, total?: number) => void
-  target?: unknown
-  backend?: Backend | undefined
+/** `HttpMethod` and `HEAD`, which asks a tus server for an upload's offset. */
+declare const UploadMethod: {
+  readonly get: "GET"
+  readonly post: "POST"
+  readonly put: "PUT"
+  readonly patch: "PATCH"
+  readonly delete: "DELETE"
+  readonly head: "HEAD"
 }
+type UploadMethod = (typeof UploadMethod)[keyof typeof UploadMethod]
 
 type UploadRequest = {
-  method: HttpMethod
+  method: UploadMethod
   /** A relative URL is joined to the backend client's `baseUrl`. */
   url: string
-  body: Blob | FormData
+  /** None for a `HEAD` or a status query; a string for an XML or JSON body (Azure's block list). */
+  body?: Blob | FormData | string | undefined
   headers?: Readonly<Record<string, string>>
   /**
    * `UploadAuth.session` by default for a relative URL or one on the page's or the backend's origin, `none` for any
@@ -8857,29 +9158,201 @@ type UploadRequestContext = CallContext & {
   onProgress?: (loaded: number, total?: number) => void
 }
 
+/** `session` for a relative URL or one on the page's or the backend's origin, `none` for any other. */
+declare function uploadAuthFor(url: string, backend?: Backend): UploadAuth
+
+/**
+ * One request with upload progress, for a transport of your own: a relative URL goes to the backend client's
+ * `baseUrl`, and `UploadAuth.session` (the default for the app's own origin) adds the client's headers and
+ * credentials, the session's bearer token and the idempotency key. Resolves with the status, the headers and the body
+ * (JSON when it parses, else text); a status outside 200–299 and `accept` rejects with a `ServiceFailure`.
+ */
+declare function uploadRequest(request: UploadRequest, context: UploadRequestContext): Promise<UploadResponse>
+
+/** A `Content-Disposition` that names the file in any language: `attachment; filename*=UTF-8''informe%20q3.pdf`. */
+declare function contentDisposition(name: string): string
+
+/** Where `chunked` and `tus` keep a file's session past a reload, by the file's fingerprint and target. */
+type UploadResumeStore = {
+  get(key: string): unknown
+  set(key: string, state: unknown): void
+  delete(key: string): void
+}
+
+/**
+ * `localStorage` under `prefix`: a person who reloads mid-upload and picks the same file again continues where it
+ * stopped. A browser can't read the file again by itself, so the person picks it. Without storage it keeps nothing.
+ */
+declare function localResumeStore(prefix?: string): UploadResumeStore
+
+/**
+ * The files a form sent that no save has kept yet. `drop` removes one from storage once the person takes it out of the
+ * field or replaces it, `commit` keeps them all once the form saves, and `discard` removes what's left when the form
+ * closes without saving. Only a transport with `remove` deletes anything; a file stored before stays.
+ */
+type UploadTracker = {
+  /** A file this form's field sent. */
+  created<Ref>(upload: Upload<Ref>, ref: Ref, context?: UploadRemoveContext): void
+  /** The person took it out of the field: removed from storage when this form sent it and nothing saved it. */
+  drop(ref: unknown): void
+  /** The form saved: what it sent stays. */
+  commit(): void
+  /** The form closed without saving: removes every file it sent. */
+  discard(): void
+  /** How many sent files no save has kept. */
+  readonly size: number
+}
+
+/** Removals run in the background; a failed one leaves the file to the store's own cleanup (a temporary prefix). */
+declare function createUploadTracker(): UploadTracker
+
+declare const UploadTransportKind: {
+  readonly signedUrl: "signed-url"
+  readonly multipart: "multipart"
+  readonly raw: "raw"
+  readonly custom: "custom"
+  readonly signedPost: "signed-post"
+  readonly chunked: "chunked"
+  readonly tus: "tus"
+  readonly inline: "inline"
+}
+type UploadTransportKind = (typeof UploadTransportKind)[keyof typeof UploadTransportKind]
+
+/** How `chunked` talks to the store: S3 or R2 multipart, a GCS resumable session, an Azure block list. */
+declare const ChunkProtocol: {
+  readonly s3: "s3"
+  readonly gcsResumable: "gcs-resumable"
+  readonly azureBlocks: "azure-blocks"
+}
+type ChunkProtocol = (typeof ChunkProtocol)[keyof typeof ChunkProtocol]
+
+/** What `inline` keeps: the data URL itself, or `{ name, type, size, data }` with the bytes in base64. */
+declare const InlineEncoding: {
+  readonly dataUrl: "data-url"
+  readonly base64: "base64"
+}
+type InlineEncoding = (typeof InlineEncoding)[keyof typeof InlineEncoding]
+
+/**
+ * `onProgress` takes bytes; `target` is the queue's when the file was added (the record it belongs to); `backend` is
+ * the upload's, for `uploadRequest`.
+ */
+type UploadSendContext = CallContext & {
+  onProgress: (loaded: number, total?: number) => void
+  target?: unknown
+  backend?: Backend | undefined
+  /** Where `chunked` and `tus` keep their session between tries; `upload.send` makes one when it's missing. */
+  resume?: UploadResume | undefined
+}
+
+/**
+ * What every transport's `send` gets: `request` is `uploadRequest` with this context (progress, the backend client,
+ * the session as `UploadAuth` says), and `resume` keeps a state across the tries of one file.
+ */
+type UploadTransportContext = UploadSendContext & {
+  request(request: UploadRequest): Promise<UploadResponse>
+  resume: UploadResume
+}
+
+/**
+ * A state kept for one file across its tries, and across reloads with the upload's `resume` store: a multipart
+ * upload's id and the parts already stored. It holds JSON.
+ */
+type UploadResume = {
+  get(): unknown
+  set(state: unknown): void
+  clear(): void
+}
+
+type UploadRemoveContext = {
+  signal?: AbortSignal | undefined
+  session?: Session | undefined
+}
+
+/** What `remove` gets: `request` is `uploadRequest` with the upload's backend and the session. */
+type UploadTransportRemoveContext = CallContext & {
+  backend?: Backend | undefined
+  request(request: UploadRequest): Promise<UploadResponse>
+}
+
+/**
+ * The one contract every transport keeps: `send` stores one file and resolves with its reference, and `remove`
+ * deletes a stored one that no record kept. The built-in factories (`signedUrlTransport`…) return both; a literal
+ * object of a built-in kind gets its `send` from the kind.
+ */
+type UploadTransportBase<Ref> = {
+  send?(file: File, context: UploadTransportContext): Promise<Ref>
+  /**
+   * Deletes a file this field sent that the form never saved: dropped from the field, replaced, or left in a form
+   * that closed without saving. The robust way is still a temporary prefix the server moves on save.
+   */
+  remove?(ref: Ref, context: UploadTransportRemoveContext): Promise<void>
+}
+
 type SignedTarget<Ref> = {
   url: string
   /** Default `PUT`. */
   method?: typeof HttpMethod.put | typeof HttpMethod.post
+  /**
+   * Over `Content-Type: file.type`. Azure's Put Blob needs `x-ms-blob-type: BlockBlob`, added for a
+   * `*.blob.core.windows.net` URL; a custom domain returns it here.
+   */
   headers?: Readonly<Record<string, string>>
   ref: Ref
 }
 
-type SignedUrlTransport<Ref> = {
+type SignedUrlTransport<Ref> = UploadTransportBase<Ref> & {
   kind: typeof UploadTransportKind.signedUrl
   sign(file: File, context: CallContext): Promise<SignedTarget<Ref>>
+  /** After the store answers: confirm with the backend (`POST /api/uploads/{id}/complete`) or read the answer. */
+  complete?(target: SignedTarget<Ref>, result: UploadResult, context: CallContext): Promise<Ref> | Ref
 }
 
-type MultipartTransport<Ref> = {
-  kind: typeof UploadTransportKind.multipart
-  url: string | ((file: File, target: unknown) => string)
+/** What the store answered for one file: the response and the file it took. */
+type UploadResult = {
+  response: UploadResponse
+  file: File
+}
+
+/** An S3 or R2 presigned POST (`createPresignedPost`): the policy's fields go before the file. */
+type SignedPostTarget<Ref> = {
+  url: string
+  fields: Readonly<Record<string, string>>
   /** Default `file`. */
   field?: string
-  fields?: (file: File) => Readonly<Record<string, string>>
+  ref: Ref
+}
+
+type SignedPostTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.signedPost
+  sign(file: File, context: CallContext): Promise<SignedPostTarget<Ref>>
+  complete?(target: SignedPostTarget<Ref>, result: UploadResult, context: CallContext): Promise<Ref> | Ref
+}
+
+/** A part's value: text, a file, or `{ json }`, sent as an `application/json` part (Spring's `@RequestPart` DTO). */
+type MultipartValue =
+  | string
+  | Blob
+  | {
+      json: unknown
+    }
+
+type MultipartTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.multipart
+  url: string | ((file: File, target: unknown) => string)
+  /** Default `POST`. */
+  method?: typeof HttpMethod.post | typeof HttpMethod.put
+  /** Default `file`. */
+  field?: string
+  /** Sent before the file. */
+  fields?: (file: File, target: unknown) => Readonly<Record<string, MultipartValue>>
   /** By the URL's origin by default: `session` for the app's own, `none` for another (see `UploadAuth`). */
   auth?: UploadAuth
   /** With `UploadAuth.session`, `session.token()` goes as `Authorization: Bearer …`, the key as `Idempotency-Key`. */
-  headers?: (context: CallContext) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  headers?: (
+    context: CallContext,
+    file: File,
+  ) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
   /** `body` is JSON when it parses, else text. */
   read(body: unknown, file: File): Ref
 }
@@ -8888,7 +9361,7 @@ type MultipartTransport<Ref> = {
  * The file itself as the body, with its type as `Content-Type`: `PUT /api/products/7/image`. `read` turns the answer
  * into the reference, which may be the updated record.
  */
-type RawTransport<Ref> = {
+type RawTransport<Ref> = UploadTransportBase<Ref> & {
   kind: typeof UploadTransportKind.raw
   /** `target` is what the field or `useUpload` was given: the record's id. */
   url: string | ((file: File, target: unknown) => string)
@@ -8896,18 +9369,157 @@ type RawTransport<Ref> = {
   method?: typeof HttpMethod.put | typeof HttpMethod.post | typeof HttpMethod.patch
   /** By the URL's origin by default: `session` for the app's own, `none` for another (see `UploadAuth`). */
   auth?: UploadAuth
-  /** With `UploadAuth.session`, `session.token()` goes as `Authorization: Bearer …`, the key as `Idempotency-Key`. */
-  headers?: (context: CallContext) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  /**
+   * With `UploadAuth.session`, `session.token()` goes as `Authorization: Bearer …`, the key as `Idempotency-Key`. The
+   * file's name goes here when the server wants it: `{ "content-disposition": contentDisposition(file.name) }`.
+   */
+  headers?: (
+    context: CallContext,
+    file: File,
+  ) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
   /** `body` is JSON when it parses, else text. */
   read(body: unknown, file: File): Ref
 }
 
-type CustomTransport<Ref> = {
+type CustomTransport<Ref> = UploadTransportBase<Ref> & {
   kind: typeof UploadTransportKind.custom
-  send(file: File, context: UploadSendContext): Promise<Ref>
+  send(file: File, context: UploadTransportContext): Promise<Ref>
 }
 
-type UploadTransport<Ref> = SignedUrlTransport<Ref> | MultipartTransport<Ref> | RawTransport<Ref> | CustomTransport<Ref>
+/** Where one part goes: a presigned `UploadPart` URL, or an Azure `comp=block` URL. */
+type ChunkTarget = {
+  url: string
+  headers?: Readonly<Record<string, string>>
+}
+
+/** One stored part: S3's `ETag`, Azure's block id. Numbers start at 1. */
+type ChunkPart = {
+  number: number
+  size: number
+  etag?: string
+  blockId?: string
+}
+
+type ChunkedResult = {
+  parts: readonly ChunkPart[]
+  file: File
+  response?: UploadResponse | undefined
+}
+
+/**
+ * A big file in parts, to the store itself. `start` asks your backend to open the upload (S3's
+ * `CreateMultipartUpload`, a GCS resumable session started with the page's `Origin`, an Azure SAS URL) and resolves
+ * with a JSON session; GCS and Azure need its `url`. A retry sends only the parts that aren't stored.
+ */
+type ChunkedTransport<Ref, State = unknown> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.chunked
+  protocol: ChunkProtocol
+  /** In bytes, 8 MiB by default. S3 wants 5 MiB or more but the last; GCS rounds up to a multiple of 256 KiB. */
+  partSize?: number
+  /** Parts in flight, 4 by default; GCS sends one after another. */
+  parallel?: number
+  start(file: File, context: CallContext): Promise<State>
+  /** S3: presign `UploadPart` for this part. Azure: by default the session's `url` with `comp=block`. */
+  signPart?(session: State, part: ChunkPart, context: CallContext): Promise<ChunkTarget> | ChunkTarget
+  /**
+   * S3: `CompleteMultipartUpload` with the parts. GCS: read the last chunk's `response`. Azure: the block list is
+   * already committed. Resolves with the reference.
+   */
+  complete(session: State, result: ChunkedResult, context: CallContext): Promise<Ref> | Ref
+  /** On cancel: S3's `AbortMultipartUpload`. GCS and Azure sessions expire on their own. */
+  abort?(session: State, context: CallContext): Promise<void> | void
+}
+
+/** tus 1.0 (core, creation, termination): Supabase's resumable endpoint, tusd, any tus server. */
+type TusTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.tus
+  endpoint: string
+  /** One `PATCH` for the whole file by default. */
+  chunkSize?: number
+  /** `filename` and `filetype` by default. */
+  metadata?: (file: File, target: unknown) => Readonly<Record<string, string>>
+  headers?: (
+    context: CallContext,
+    file: File,
+  ) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  auth?: UploadAuth
+  /** The reference: `tusTransport` makes it the upload's URL when this is left out. */
+  read(location: string, file: File): Ref
+}
+
+/** A file read into the record: a legacy API that takes it in the JSON body. */
+type InlineFile = {
+  name: string
+  type: string
+  size: number
+  data: string
+}
+
+type InlineTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.inline
+  /** `dataUrl` resolves with a `data:` URL, `base64` with an `InlineFile`. */
+  encoding: InlineEncoding
+  /** In bytes, 1 MB by default: base64 adds a third, and JSON bodies have limits. */
+  maxSize?: number
+  /** The reference from what was read: `inlineTransport` keeps it as it is when this is left out. */
+  read(value: string | InlineFile, file: File): Ref
+}
+
+type UploadTransport<Ref> =
+  | SignedUrlTransport<Ref>
+  | MultipartTransport<Ref>
+  | RawTransport<Ref>
+  | CustomTransport<Ref>
+  | SignedPostTransport<Ref>
+  | ChunkedTransport<Ref>
+  | TusTransport<Ref>
+  | InlineTransport<Ref>
+
+/** A transport with its `send`, as every factory returns it. */
+type Sending<Ref> = {
+  send(file: File, context: UploadTransportContext): Promise<Ref>
+}
+
+/** A transport's options: everything but the `kind` its factory sets and the `send` it makes. */
+type TransportOptions<T> = Omit<T, "kind" | "send">
+
+/** A presigned `PUT` (S3, R2, GCS V4, Azure SAS, Supabase's signed upload URL), with progress. */
+declare function signedUrlTransport<Ref>(
+  options: TransportOptions<SignedUrlTransport<Ref>>,
+): SignedUrlTransport<Ref> & Sending<Ref>
+
+/** An S3 or R2 presigned POST policy: the signed fields, then the file. */
+declare function signedPostTransport<Ref>(
+  options: TransportOptions<SignedPostTransport<Ref>>,
+): SignedPostTransport<Ref> & Sending<Ref>
+
+/** A `multipart/form-data` request to your backend: Spring's `MultipartFile`, a Next route handler. */
+declare function multipartTransport<Ref>(
+  options: TransportOptions<MultipartTransport<Ref>>,
+): MultipartTransport<Ref> & Sending<Ref>
+
+/** The file itself as the body of a request to your backend. */
+declare function rawTransport<Ref>(options: TransportOptions<RawTransport<Ref>>): RawTransport<Ref> & Sending<Ref>
+
+/** Your own `send`: a provider's SDK (Firebase, UploadThing) or a protocol of your own. */
+declare function customTransport<Ref>(
+  options: TransportOptions<CustomTransport<Ref>> & Sending<Ref>,
+): CustomTransport<Ref>
+
+/**
+ * tus 1.0 with creation and termination, no dependency: a retry resumes from the server's offset and a cancel deletes
+ * the upload. Without `read` the reference is the upload's URL, and `remove` deletes it too.
+ */
+declare function tusTransport(options: Omit<TusOptions<string>, "read">): TusTransport<string> & Sending<string>
+declare function tusTransport<Ref>(options: TusOptions<Ref>): TusTransport<Ref> & Sending<Ref>
+
+declare const UploadIssueCode: {
+  readonly type: "file-type"
+  readonly size: "file-too-large"
+  readonly count: "too-many-files"
+  readonly invalid: "invalid"
+}
+type UploadIssueCode = (typeof UploadIssueCode)[keyof typeof UploadIssueCode]
 
 type UploadedFile = {
   name: string
@@ -8941,6 +9553,11 @@ type UploadOptions<Ref> = {
   retry?: RetryOptions | false
   /** Default 3. */
   concurrency?: number
+  /**
+   * Keeps a `chunked` or `tus` session past a reload (`localResumeStore()`), by the file's name, size, date and
+   * target: picked again, the same file continues where it stopped. Without it a session lasts as long as the queue.
+   */
+  resume?: UploadResumeStore
   /** A URL string or `{ url, name }` reads as it is by default. */
   describe?(ref: Ref): UploadedFile
   /**
@@ -8983,20 +9600,41 @@ type Upload<Ref> = {
   readonly accept: readonly string[]
   readonly multiple: boolean
   readonly concurrency: number
-  /** The size is checked here only when there's no `transform`. */
+  /** The files it takes and why it refuses the others. The size is checked here only when there's no `transform`. */
+  partition(files: readonly File[], options?: UploadCheckOptions): UploadCheck
+  /** Why a prepared file is too large; `undefined` when it fits. */
+  issueOf(
+    file: Blob & {
+      name?: string
+    },
+    options?: UploadCheckOptions,
+  ): UploadIssue | undefined
+  /** @deprecated Use `partition`. */
   check(files: readonly File[], options?: UploadCheckOptions): UploadCheck
-  /** `undefined` when it fits. */
+  /** @deprecated Use `issueOf`. */
   checkSize(
     file: Blob & {
       name?: string
     },
     options?: UploadCheckOptions,
   ): UploadIssue | undefined
-  /** Runs `transform`, once. */
+  /** @deprecated Pass `{ signal }`. */
   prepare(file: File, signal: AbortSignal): Promise<File>
+  /** Runs `transform`, once. */
+  prepare(
+    file: File,
+    options?: {
+      signal?: AbortSignal | undefined
+    },
+  ): Promise<File>
   /** Runs the transport once, without retry. */
   send(file: File, context: UploadSendContext): Promise<Ref>
   describe(ref: Ref): UploadedFile
+  /**
+   * Deletes a stored file through the transport's `remove`: `false` when it has none. For a file no record kept;
+   * `createUploadTracker` decides when.
+   */
+  remove(ref: Ref, context?: UploadRemoveContext): Promise<boolean>
   /** A queue for one field or record; `close()` it once nothing shows it. */
   open(context?: UploadQueueOptions<Ref>): UploadQueue<Ref>
   /** @deprecated Use `open`. */
@@ -9009,24 +9647,13 @@ declare function fileSizeText(bytes: number, code?: string): string
 /** A URL's last segment is its name; an object gives `name` and `url` (or `src`, `path`). */
 declare function uploadedFileOf(ref: unknown): UploadedFile
 
-/** `session` for a relative URL or one on the page's or the backend's origin, `none` for any other. */
-declare function uploadAuthFor(url: string, backend?: Backend): UploadAuth
-
-/**
- * One request with upload progress, for a transport of your own: a relative URL goes to the backend client's
- * `baseUrl`, and `UploadAuth.session` (the default for the app's own origin) adds the client's headers and
- * credentials, the session's bearer token and the idempotency key. Resolves with the status, the headers and the body
- * (JSON when it parses, else text); a status outside 200–299 and `accept` rejects with a `ServiceFailure`.
- */
-declare function uploadRequest(request: UploadRequest, context: UploadRequestContext): Promise<UploadResponse>
-
 /** A record keeps the reference the transport resolves with, never the bytes. */
 declare function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref>
 ```
 
 <!-- /reference -->
 
-`useUpload(upload, { existing, onDone })` gives a component the queue (`upload.open()`) with the `DataLayer`'s error policy, session and language. Unmounting closes it, which cancels what's still being sent. The `resource-upload` block (`ResourceUpload`) draws it, and `ResourceForm` uses it for every field with `upload`.
+`useUpload(upload, { existing, onSuccess })` gives a component the queue (`upload.open()`) with the `DataLayer`'s error policy, session and language. Unmounting closes it, which cancels what's still being sent. The `resource-upload` block (`ResourceUpload`) draws it, and `ResourceForm` uses it for every field with `upload`.
 
 <!-- reference /react use-upload -->
 
@@ -9035,6 +9662,8 @@ type UseUploadOptions<Ref> = {
   /** How many files the field already holds, toward `maxFiles`. */
   existing?: number
   /** Runs once a file is stored, with its reference. */
+  onSuccess?: (item: UploadItem<Ref>) => void
+  /** @deprecated Use `onSuccess`. */
   onDone?: (item: UploadItem<Ref>) => void
   /** Given to the transport with each file chosen from now on: the id of the record the file belongs to. */
   target?: unknown
@@ -9065,7 +9694,7 @@ import { z } from "zod"
 export const Density = { comfortable: "default", compact: "compact" } as const
 
 export const preferences = defineSettings({
-  key: "preferences",
+  id: "preferences",
   schema: z.object({
     density: z.enum(Density),
     pageSize: z.number().int().min(10).max(100),
@@ -9094,7 +9723,7 @@ Settings kept as one backend record with a version take `version: "version"`, th
 
 ```ts
 export const storeSettings = defineSettings({
-  key: "store",
+  id: "store",
   schema: z.object({ opening: clock, closing: clock }),
   defaults: { opening: "09:00", closing: "18:00" },
   scope: SettingsScope.app,
@@ -9140,14 +9769,20 @@ A store other than cookies reads as the defaults on the server. The `nav-setting
 <!-- reference . settings -->
 
 ```ts
-type SettingsTitled = {
-  readonly key: string
+type SettingsTitled = (
+  | {
+      readonly id: string
+    }
+  | {
+      readonly key: string
+    }
+) & {
   readonly options: {
     readonly label?: Text | undefined
   }
 }
 
-/** The settings' `label`, else the catalog's `settings.<key>.title`, else `settingsScreen.title`. */
+/** The settings' `label`, else the catalog's `settings.<id>.title`, else `settingsScreen.title`. */
 declare function settingsTitle(settings: SettingsTitled, locale: Locale | undefined): string
 
 /** Its label is `settingsTitle` in the `DataLayer`'s language. */
@@ -9164,15 +9799,13 @@ declare const SettingsScope: {
 }
 type SettingsScope = (typeof SettingsScope)[keyof typeof SettingsScope]
 
-/** Asked of the session's `can` with `{ resource: "settings", row: key }`. */
+/** Asked of the session's `can` with `{ resource: "settings", row: id }`. */
 declare const SettingsAction: {
   readonly update: "settings.update"
 }
 type SettingsAction = (typeof SettingsAction)[keyof typeof SettingsAction]
 
-type SettingsOptions<Values> = {
-  /** Stored under `settings.<key>`; worded by the catalog's `settings.<key>.fields`. */
-  key: string
+type SettingsOptions<Values> = SettingsIdentity & {
   /** Checks every write, and a stored value as it's read: a field that fails takes its default. */
   schema: StandardSchema<unknown, Values>
   defaults: Values
@@ -9182,9 +9815,9 @@ type SettingsOptions<Values> = {
   scope?: SettingsScope
   /** A change shows in the app's other tabs. Default true. */
   crossTab?: boolean
-  /** Default the catalog's `settings.<key>.title`. */
+  /** Default the catalog's `settings.<id>.title`. */
   label?: Text
-  channel?: TabChannel
+  channel?: TabChannelLike
   /**
    * The stored record's version field, for settings kept as one backend record: a write sends the version it read and
    * takes the one the store answers; a newer one on the server fails it as a `conflict`, which `reload` or
@@ -9220,6 +9853,8 @@ type SettingsWriteOptions = {
 }
 
 type Settings<Values> = {
+  readonly id: string
+  /** @deprecated Use `id`. */
   readonly key: string
   readonly options: SettingsOptions<Values>
   readonly scope: SettingsScope
@@ -9332,11 +9967,23 @@ type IdleTimeoutState = IdleSnapshot & {
   timeout: IdleTimeout
 }
 
-/** Ticks once a second, on the shared clock, only while the warning shows. A `createIdleTimeout` is used as given. */
+/**
+ * Ticks once a second, on the shared clock, only while the warning shows. Takes the options, or a `createIdleTimeout`
+ * result, which it uses as given.
+ */
 declare function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTimeoutState
 
-/** Holds the session under `name` while `active` (default true) and mounted; every idle timeout waits for it. */
-declare function useIdleHold(name: string, active?: boolean, holds?: SessionHolds): void
+type IdleHoldOptions = {
+  /** Default true. */
+  enabled?: boolean
+  /** Default the app's shared holds. */
+  holds?: SessionHolds
+}
+
+/** Holds the session under `name` while enabled and mounted; every idle timeout waits for it. */
+declare function useIdleHold(name: string, options?: IdleHoldOptions): void
+/** @deprecated Pass `{ enabled, holds }`. */
+declare function useIdleHold(name: string, active: boolean, holds?: SessionHolds): void
 ```
 
 <!-- /reference -->
@@ -9820,6 +10467,13 @@ type ResourceCountOptions<F = Record<string, unknown>> = {
     | undefined
 }
 
+type ResourceCountState = {
+  count: number | undefined
+  error: ServiceError | undefined
+  isFetching: boolean
+  refetch(): void
+}
+
 /**
  * How many records match `filter` and `search`: the service's `count`, else one row of `list` and its `total`. With
  * the service's `count` it shares the request of a `ResourceTable` showing the same filter, whose total it is. Polled
@@ -9830,12 +10484,7 @@ declare function useResourceCount<T, Id, F>(
   resource: Resource<T, Id, F>,
   filter: Partial<F>,
   options?: ResourceCountOptions<F>,
-): {
-  count: number | undefined
-  error: ServiceError | undefined
-  isFetching: boolean
-  refetch(): void
-}
+): ResourceCountState
 ```
 
 <!-- /reference -->
@@ -10156,6 +10805,7 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
 - A list filters only on what the resource shows or declares: its filters, columns, form fields, relation keys, scope and route params, and the keys in `filterable`. Any other key fails as a validation error, so a hidden field can't be guessed by filtering on it.
 - A record goes back with its version as an `ETag` (the resource's `concurrency`, or the service's `versionOf`), which `ifMatchVersion()` sends back as `If-Match`. With the resource's `concurrency`, an `If-Match` older than the record's version fails with a 412 that carries the record; otherwise the `If-Match` goes on to the service. Either way a versioned service's write is conditional on the version the handler read, so a write in between fails instead of being lost.
 - Every error goes back as an RFC 9457 problem (`problemResponse`): field errors, a conflict's `current` row, a permission's reason. `restService` reads it back into the same `ServiceError`. An unexpected error answers "Something went wrong.", never its internal message. Validating the body's values stays the backend service's job.
+- It answers in the request's language: its words (`handler.*` in the catalogs) and the refusals `can` words run in `withLocale`, from `locales` (the app's `defineLocales`, by default the one it defined) read with the request's cookie and `Accept-Language`, or from `locale: requestLocale` (the app's `nextLocale`) when the profile decides it too.
 - `errorFormat: ErrorFormat.rest` or `ErrorFormat.spring` answers in that preset instead (`restErrorResponse`, `springErrorResponse`), for a service that reads it with the same `errorFormat`: a stale `If-Match` is then a 409 `version_conflict` with the record, or a Spring 412 without it.
 
 ### 16.4 Sessions and settings on the server
@@ -10355,6 +11005,13 @@ type ResourceHandlerOptions = {
   idParam?: string
   /** Keys a list may filter on besides the resource's filters, columns, fields, relation keys and scope. */
   filterable?: readonly string[]
+  /**
+   * The app's `defineLocales(…)`: the handler answers in the request's language (its cookie, then `Accept-Language`),
+   * refusals and errors included. Default: the app's, once it defined one.
+   */
+  locales?: AppLocales
+  /** The request's language code when the profile decides it too: the app's `nextLocale(…)`. */
+  locale?: () => string | Promise<string>
 }
 
 /**
@@ -10382,6 +11039,12 @@ declare function queryOfSearch(
  */
 declare function resourceHandler(resource: AnyResource, options?: ResourceHandlerOptions): ResourceHandler
 
+/**
+ * Runs `run` in `locale`: what a route handler or a server action words without a locale (an error, a refusal) is in
+ * it, and only for this call, whatever runs at the same time.
+ */
+declare function withLocale<R>(locale: Locale, run: () => R): R
+
 type NextLocalesOptions = {
   /** The app's `defineLocales(…)`: its languages, its cookie and whether it reads `Accept-Language`. */
   locales: AppLocales
@@ -10398,12 +11061,6 @@ type NextLocaleOptions = {
   cookie?: string
   profile?: Profile
 }
-
-/**
- * Runs `run` in `locale`: what a route handler or a server action words without a locale (an error, a refusal) is in
- * it, and only for this call, whatever runs at the same time.
- */
-declare function withLocale<R>(locale: Locale, run: () => R): R
 
 /**
  * The request's language, once per request: the profile's after sign-in; before, the saved cookie, then
@@ -10543,12 +11200,18 @@ declare function nextPermissionSession<Ops extends Operations, Claims, User>(
   ) => PermissionSessionOptions<User, Claims> | undefined | Promise<PermissionSessionOptions<User, Claims> | undefined>,
 ): NextPermissionSession<User, Claims>
 
-type CookieSettings = {
-  readonly key: string
+type CookieSettings = (
+  | {
+      readonly id: string
+    }
+  | {
+      readonly key: string
+    }
+) & {
   fromCookies(cookies: CookieReader): unknown
 }
 
-/** Reads the request's cookies, by settings key; settings stored elsewhere than cookies read as their defaults. */
+/** Reads the request's cookies, by settings id; settings stored elsewhere than cookies read as their defaults. */
 declare function readSettings(...settings: readonly CookieSettings[]): Promise<Record<string, unknown>>
 
 /** JSON, so a server component can pass it down. */
@@ -10686,17 +11349,16 @@ Main props:
 
 `defineNav` doesn't need `NavShell`. A layout of the app's keeps the manifest and reads from it:
 
-- the breadcrumb: `NavBreadcrumb nav={routed}` (the `nav-breadcrumb` item needs only `breadcrumb`), or `nav.trail(pathname)`, each entry with its `label`, `to`, and the `record` or `screen` it stands for;
-- the document title: `useDocumentTitle(routed, pathname)`, or `nav.documentTitle(pathname, locale)`; `defineNav({ title })` words it from the trail;
-- the current page and the menu: `useNav(routed)` gives `location`, `current`, `trail`, `items` (only those the session may open) and `navigate(id)`;
+- the breadcrumb: `NavBreadcrumb nav={nav}` (the `nav-breadcrumb` item needs only `breadcrumb`), or `nav.trail(pathname)`, each entry with its `label`, `to`, and the `record` or `screen` it stands for;
+- the document title: `useDocumentTitle(nav, pathname)`, or `nav.documentTitle(pathname, locale)`; `defineNav({ title })` words it from the trail;
+- the current page and the menu: `useNav(nav)` attaches the nav to the `DataLayer`'s router and session while mounted and gives `router`, `location`, `current`, `trail`, `items` (only those the session may open) and `navigate(id)`; outside React, `nav.attach({ router, session })` does the same;
 - whether a path may open: `nav.checkPath(pathname, { session })`, or `NavGuard` around a page;
-- the palette and the shortcuts: `NavCommand nav={routed}` on its own.
+- the palette and the shortcuts: `NavCommand nav={nav}` on its own.
 
 ```tsx
-const routed = useRoutedNav(nav)
-const { location, current, items } = useNav(routed)
+const { location, current, items } = useNav(nav)
 const { i18n } = useLocale()
-useDocumentTitle(routed, location.pathname)
+useDocumentTitle(nav, location.pathname)
 // items.map((item) => <Link href={item.to}>{resolveText(item.label, i18n)}</Link>), with aria-current on `current`
 ```
 

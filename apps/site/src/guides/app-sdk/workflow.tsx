@@ -65,7 +65,7 @@ export function AppSdkValues() {
 
       <H2 id="assignee">Assignment</H2>
       <P>
-        &ldquo;Assigned to&rdquo; is a user&apos;s id or nobody. <Code>assignee</Code> gives the filter its Me and
+        &ldquo;Assigned to&rdquo; is a user&apos;s id or nobody. <Code>defineAssignee</Code> gives the filter its Me and
         Unassigned, the form its <Code>null</Code>, the cell its &ldquo;Unassigned&rdquo; and the record an
         &ldquo;Assign to me&rdquo; action, with the current user from the session.
       </P>

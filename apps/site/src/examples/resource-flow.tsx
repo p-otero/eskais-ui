@@ -39,7 +39,7 @@ const flow = defineFlow<Signup>({
     { id: "company", label: "Company", fields: ["company"] },
     { id: "terms", label: "Terms", consents: [terms] },
   ],
-  onComplete: () => Promise.resolve(),
+  run: () => Promise.resolve(),
 })
 
 export default function ResourceFlowDemo() {

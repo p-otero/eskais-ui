@@ -4,11 +4,16 @@ import { useMemo, useSyncExternalStore } from "react"
 
 import { isFunction } from "../../core/guards.ts"
 import { joinPath, type RouterAdapter } from "../../navigation/router.ts"
-import { defineUrlState, type UrlStateOptions } from "../../navigation/url-state.ts"
+import { defineUrlState, type UrlState, type UrlStateOptions } from "../../navigation/url-state.ts"
 import type { StandardSchema } from "../../resource/schema.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
 export type UseUrlStateOptions<Values = Record<string, unknown>> = UrlStateOptions<Values> & {
+  /** Adds a history entry per change, so Back undoes it. Default false: a change replaces the entry. */
+  push?: boolean
+}
+
+export type UrlStateHookOptions = {
   /** Adds a history entry per change, so Back undoes it. Default false: a change replaces the entry. */
   push?: boolean
 }
@@ -21,24 +26,37 @@ function routerOf(router: RouterAdapter | undefined): RouterAdapter {
   return router
 }
 
+const isUrlState = <Values>(value: UrlState<Values> | StandardSchema<unknown, Values>): value is UrlState<Values> =>
+  isFunction(Reflect.get(value, "write")) && isFunction(Reflect.get(value, "defaults"))
+
 /**
  * Reads the `DataLayer`'s router, so a server render of the same search params matches. A set merges into the values
- * and replaces the history entry unless `push`.
+ * and replaces the history entry unless `push`. Takes a `defineUrlState`, or the schema and its options.
  */
 export function useUrlState<Values extends object>(
+  state: UrlState<Values>,
+  options?: UrlStateHookOptions,
+): readonly [Values, SetUrlState<Values>]
+export function useUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,
+  options?: UseUrlStateOptions<NoInfer<Values>>,
+): readonly [Values, SetUrlState<Values>]
+export function useUrlState<Values extends object>(
+  given: UrlState<Values> | StandardSchema<unknown, Values>,
   options: UseUrlStateOptions<NoInfer<Values>> = {},
 ): readonly [Values, SetUrlState<Values>] {
   const router = routerOf(useDataLayer().router)
   const { key, introspect, params, push = false } = options
   const state = useMemo(
     () =>
-      defineUrlState(schema, {
-        ...(key === undefined ? {} : { key }),
-        ...(introspect ? { introspect } : {}),
-        ...(params ? { params } : {}),
-      }),
-    [schema, key, introspect, params],
+      isUrlState(given)
+        ? given
+        : defineUrlState(given, {
+            ...(key === undefined ? {} : { key }),
+            ...(introspect ? { introspect } : {}),
+            ...(params ? { params } : {}),
+          }),
+    [given, key, introspect, params],
   )
   const location = useSyncExternalStore(router.subscribe, router.location, router.location)
   const values = useMemo(() => state.parse(location.search), [state, location.search])

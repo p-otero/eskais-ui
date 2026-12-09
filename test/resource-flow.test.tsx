@@ -67,7 +67,7 @@ function customerFlow(store: PreferencesStore, onComplete = vi.fn((_values: NewC
       { id: "company", fields: ["taxId"], skip: (values) => values.kind !== "company" },
       { id: "terms", consents: [terms] },
     ],
-    onComplete,
+    run: onComplete,
   })
   return { flow, onComplete }
 }

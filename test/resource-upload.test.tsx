@@ -18,6 +18,7 @@ import { z } from "zod"
 
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceUpload } from "@/components/ui/resource-upload"
+import { ToastStack } from "@/components/ui/toast"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 const agent = createAgent()
@@ -29,6 +30,7 @@ function Layer({ children }: { children: ReactNode }) {
   return (
     <DataLayer client={client} router={memoryRouter("/invoices/new")} labels={dataLabelsEs} locale="es">
       {children}
+      <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
   )
 }
@@ -39,6 +41,8 @@ const invoice = z.object({
   document: z.string().meta({ title: "Factura en PDF" }),
 })
 type Invoice = z.infer<typeof invoice>
+
+const pdfGroup = () => within(screen.getByRole("form")).getByRole("group", { name: "Subidas de Factura en PDF" })
 
 const stored = (file: File) => `https://files.test/${encodeURIComponent(file.name)}`
 
@@ -211,5 +215,89 @@ describe("ResourceUpload", () => {
     expect(within(group).getByRole("button", { name: "Quitar imagen" })).toBeTruthy()
     expect(within(group).getByText("Elegir imagen")).toBeTruthy()
     expect(within(group).getByText("Arrastra una imagen")).toBeTruthy()
+  })
+
+  test("a form removes the files it sent and didn't save: replaced, taken out, or left when it closes", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0, applyAccept: false })
+    const service = memoryService(invoice, { rows: [{ id: 7, number: "F-7", document: "https://files.test/old.pdf" }] })
+    const removed: unknown[] = []
+    const pdfUpload = defineUpload<string>({
+      maxFiles: 1,
+      transport: {
+        kind: UploadTransportKind.custom,
+        send: async (file) => stored(file),
+        remove: async (ref) => {
+          removed.push(ref)
+        },
+      },
+    })
+    const invoices = defineResource<Invoice>()({
+      key: "invoices",
+      label: { one: "Factura", other: "Facturas" },
+      schema: invoice,
+      service,
+      title: (row) => row.number,
+      fields: [{ key: "number" }, { key: "document", upload: pdfUpload }],
+    })
+    const view = render(
+      <Layer>
+        <ResourceForm resource={invoices} id={7} draft={false} />
+      </Layer>,
+    )
+    await screen.findByRole("form")
+    const input = () => pdfGroup().querySelector<HTMLInputElement>('input[type="file"]')!
+    await within(pdfGroup()).findByRole("link", { name: /old\.pdf/u })
+
+    await user.upload(input(), new File(["a"], "a.pdf", { type: "application/pdf" }))
+    await within(pdfGroup()).findByRole("link", { name: /a\.pdf/u })
+    expect(removed).toEqual([])
+
+    await user.upload(input(), new File(["b"], "b.pdf", { type: "application/pdf" }))
+    await within(pdfGroup()).findByRole("link", { name: /b\.pdf/u })
+    await waitFor(() => expect(removed).toEqual(["https://files.test/a.pdf"]))
+
+    await user.click(within(pdfGroup()).getByRole("button", { name: "Quitar b.pdf" }))
+    await waitFor(() => expect(removed).toEqual(["https://files.test/a.pdf", "https://files.test/b.pdf"]))
+
+    await user.upload(input(), new File(["c"], "c.pdf", { type: "application/pdf" }))
+    await within(pdfGroup()).findByRole("link", { name: /c\.pdf/u })
+    await user.click(within(screen.getByRole("form")).getByRole("button", { name: "Guardar" }))
+    await waitFor(() => expect(service.rows()[0]?.document).toBe("https://files.test/c.pdf"))
+
+    await user.upload(input(), new File(["d"], "d.pdf", { type: "application/pdf" }))
+    await within(pdfGroup()).findByRole("link", { name: /d\.pdf/u })
+    await waitFor(() => expect(removed).toHaveLength(2))
+    view.rerender(<Layer>{null}</Layer>)
+    await waitFor(() =>
+      expect(removed).toEqual(["https://files.test/a.pdf", "https://files.test/b.pdf", "https://files.test/d.pdf"]),
+    )
+  })
+
+  test("a stored file taken out of a field is never deleted from storage", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
+    const removed: unknown[] = []
+    const pdfUpload = defineUpload<string>({
+      maxFiles: 1,
+      transport: {
+        kind: UploadTransportKind.custom,
+        send: async (file) => stored(file),
+        remove: async (ref) => {
+          removed.push(ref)
+        },
+      },
+    })
+    function Field() {
+      const [value, setValue] = useState<unknown>("https://files.test/old.pdf")
+      return <ResourceUpload upload={pdfUpload} value={value} onValueChange={setValue} label="Factura" />
+    }
+    render(
+      <Layer>
+        <Field />
+      </Layer>,
+    )
+    const group = await screen.findByRole("group", { name: "Subidas de Factura" })
+    await user.click(within(group).getByRole("button", { name: "Quitar old.pdf" }))
+    await waitFor(() => expect(within(group).queryByRole("link", { name: /old\.pdf/u })).toBeNull())
+    expect(removed).toEqual([])
   })
 })

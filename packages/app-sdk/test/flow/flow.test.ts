@@ -47,7 +47,7 @@ function signupFlow(onComplete: (values: Signup, context: CallContext) => Promis
       { id: "company", fields: ["taxId"], skip: (values) => values.kind !== "company" },
       { id: "terms", consents: [terms] },
     ],
-    onComplete,
+    run: onComplete,
   })
 }
 
@@ -97,7 +97,7 @@ describe("defineFlow", () => {
       id: "slow",
       schema: z.object({ a: z.string().optional() }),
       steps: [{ id: "one", guard: () => new Promise<boolean>((resolve) => (release = resolve)) }, { id: "two" }],
-      onComplete: () => Promise.resolve(),
+      run: () => Promise.resolve(),
     })
     const run = flow.open()
     const first = run.next()
@@ -118,7 +118,7 @@ describe("defineFlow", () => {
     expect(run.getSnapshot().step).toBe("account")
   })
 
-  test("completing needs the consent, then hands onComplete the parsed values with the record", async () => {
+  test("completing needs the consent, then hands run the parsed values with the record", async () => {
     const onComplete = vi.fn((_values: Signup, _context: CallContext) => Promise.resolve())
     const run = signupFlow(onComplete).open({ locale })
     run.change({ kind: "person", name: "Eva", email: "eva@example.com" })
@@ -139,7 +139,7 @@ describe("defineFlow", () => {
     expect(await run.next()).toMatchObject({ reason: "the flow is already finished" })
   })
 
-  test("onComplete's error is thrown and the flow stays editable", async () => {
+  test("run's error is thrown and the flow stays editable", async () => {
     const run = signupFlow(() => Promise.reject(new Error("offline"))).open()
     run.change({ kind: "person", name: "Eva", email: "eva@example.com", terms: terms.accept() })
     await expect(run.complete()).rejects.toThrow("offline")

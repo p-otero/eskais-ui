@@ -196,6 +196,8 @@ export function violations(dist: string): string[] {
       const nested = declared.nested.get(member.name)
       if (nested && member.name !== "options") visit(nested)
       if (member.deprecated) continue
+      if (member.name === "key") found.add(`${label}: identity`)
+      if (member.name === "definition") found.add(`${label}: options`)
       if (member.method) {
         checkParams(label, member.name, member.params)
         if (/^check(?:[A-Z]\w*)?$/u.test(member.name) && !/^(?:Promise<)?Allowed>?$/u.test(member.returns))

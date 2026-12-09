@@ -26,7 +26,7 @@ export type SettingsState<Values> = SettingsSnapshot<Values> & {
  */
 export function useSettings<Values>(settings: Settings<Values>): SettingsState<Values> {
   const { session, labels } = useDataLayer()
-  const hydrated = use(SettingsValuesContext)[settings.key]
+  const hydrated = use(SettingsValuesContext)[settings.id]
   const server = useMemo<SettingsSnapshot<Values>>(
     () => ({
       values: hydrated === undefined ? settings.options.defaults : settings.read(hydrated),

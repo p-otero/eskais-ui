@@ -80,6 +80,8 @@ export type CallOptions = {
 export type FeedbackOptions = { operation?: Operation; feedback?: Feedback | undefined }
 
 export type Errors = {
+  /** What `defineErrors` was given. */
+  readonly options: ErrorsOptions
   /** Adapters first, then `toServiceError`, then `codes`. */
   classify(raw: unknown): AppError
   /**
@@ -252,6 +254,7 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
   }
 
   return {
+    options,
     classify,
     text(error, locale, fallback) {
       const coded = codeText(error.code, locale)

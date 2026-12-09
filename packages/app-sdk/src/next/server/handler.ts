@@ -11,12 +11,17 @@ import type { Page, Query, SortSpec } from "../../core/contracts.ts"
 import { ServiceFailure, isServiceError, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isOneOf, isRecord, valuesOf } from "../../core/guards.ts"
 import { ErrorFormat } from "../../errors/formats.ts"
+import { definedLocales, localeOfCode, packageText } from "../../i18n/app-locale.ts"
+import type { AppLocales } from "../../i18n/define-locales.ts"
+import type { MessageValues } from "../../i18n/format.ts"
+import type { Locale } from "../../i18n/locale.ts"
 import { searchKey, type AnyResource } from "../../resource/resource.ts"
 import { valueAt } from "../../services/memory-query.ts"
 import type { Session } from "../../session/session.ts"
 import type { RouteParams } from "../screen.ts"
 import { restErrorResponse, springErrorResponse } from "./error-responses.ts"
 import { etagOf, filterableKeys, inRoute, matchesVersion, routeOf } from "./handler-route.ts"
+import { withLocale } from "./locale-scope.ts"
 import type { AnyService } from "./prefetch.ts"
 import { isSignedIn } from "./session-guard.ts"
 
@@ -51,6 +56,13 @@ export type ResourceHandlerOptions = {
   idParam?: string
   /** Keys a list may filter on besides the resource's filters, columns, fields, relation keys and scope. */
   filterable?: readonly string[]
+  /**
+   * The app's `defineLocales(…)`: the handler answers in the request's language (its cookie, then `Accept-Language`),
+   * refusals and errors included. Default: the app's, once it defined one.
+   */
+  locales?: AppLocales
+  /** The request's language code when the profile decides it too: the app's `nextLocale(…)`. */
+  locale?: () => string | Promise<string>
 }
 
 const statusOf = {
@@ -65,6 +77,8 @@ const statusOf = {
 
 const reserved = new Set(["page", "size", "sort", searchKey, "except", "ids", "include"])
 const sortDirections = valuesOf(SortDirection)
+
+const said = (key: string, values?: MessageValues) => packageText(`handler.${key}`, values)
 
 function fail(kind: ServiceErrorKind, message: string): never {
   throw new ServiceFailure(serviceError(kind, message))
@@ -95,7 +109,7 @@ function safeError(error: unknown): ServiceError {
   const normalized = toServiceError(error)
   if (normalized.kind === ServiceErrorKind.aborted) return normalized
   // Security: an unexpected exception's message can name tables, paths or queries; the client gets a generic one.
-  return serviceError(ServiceErrorKind.server, "Something went wrong.")
+  return serviceError(ServiceErrorKind.server, said("failed"))
 }
 
 function parseJson(raw: string): unknown {
@@ -188,7 +202,7 @@ export function queryOfSearch(
 async function bodyOf(request: Request): Promise<unknown> {
   const raw = await request.text()
   const body = raw === "" ? undefined : parseJson(raw)
-  if (body === undefined) fail(ServiceErrorKind.validation, "The request body isn't JSON.")
+  if (body === undefined) fail(ServiceErrorKind.validation, said("notJson"))
   return body
 }
 
@@ -210,9 +224,19 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
         ? springErrorResponse(error, request, resource.key)
         : problemResponse(error)
 
+  async function localeOf(request: Request): Promise<Locale | undefined> {
+    const locales = options.locales ?? definedLocales()
+    if (options.locale) {
+      const code = await options.locale()
+      return locales?.get(code) ?? localeOfCode(code)
+    }
+    return locales?.fromRequest({ headers: request.headers })
+  }
+
   function demand(action: ResourceAction, row: unknown, session: Session | undefined) {
-    const allowed = resource.check(action, row, { session, notAllowed: "not allowed" })
-    if (allowed !== true) fail(ServiceErrorKind.forbidden, allowed.reason === "" ? "Not allowed." : allowed.reason)
+    const notAllowed = said("notAllowed")
+    const allowed = resource.check(action, row, { session, notAllowed })
+    if (allowed !== true) fail(ServiceErrorKind.forbidden, allowed.reason === "" ? notAllowed : allowed.reason)
   }
 
   const readable = (row: unknown, session: Session | undefined) =>
@@ -226,14 +250,14 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
       fixed: Readonly<Record<string, unknown>>,
     ) => Promise<Response>,
   ) {
-    return async (request: Request, context: NextRouteContext) => {
+    const answer = async (request: Request, context: NextRouteContext) => {
       try {
         const { id, fixed } = routeOf(resource, await context.params, options.idParam)
-        if (id === null) fail(ServiceErrorKind.notFound, "No such path.")
+        if (id === null) fail(ServiceErrorKind.notFound, said("noPath"))
         const session = await options.session?.()
         if (options.requireSignIn === true && !isSignedIn(session))
           throw new ServiceFailure(
-            serviceError(ServiceErrorKind.forbidden, "Not signed in.", {
+            serviceError(ServiceErrorKind.forbidden, said("signedOut"), {
               status: 401,
               reason: ErrorReason.unauthorized,
             }),
@@ -242,6 +266,10 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
       } catch (error) {
         return errorResponse(safeError(error), request)
       }
+    }
+    return async (request: Request, context: NextRouteContext) => {
+      const locale = await localeOf(request).catch(() => undefined)
+      return locale ? withLocale(locale, () => answer(request, context)) : answer(request, context)
     }
   }
 
@@ -252,7 +280,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
     fixed: Readonly<Record<string, unknown>>,
   ): Promise<unknown> {
     const row: unknown = await service.get(resource.parseId(id), ctx(request, session))
-    if (!inRoute(row, fixed)) fail(ServiceErrorKind.notFound, "No such record.")
+    if (!inRoute(row, fixed)) fail(ServiceErrorKind.notFound, said("noRecord"))
     return row
   }
 
@@ -269,7 +297,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
     const now = resource.versionOf(current)
     if (now === undefined || matchesVersion(version, now)) return
     throw new ServiceFailure(
-      serviceError(ServiceErrorKind.conflict, "The record changed since it was read.", {
+      serviceError(ServiceErrorKind.conflict, said("changed"), {
         status: 412,
         reason: ErrorReason.editConflict,
         current,
@@ -287,15 +315,15 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
   function demandSameKeys(current: unknown, patch: unknown, fixed: Readonly<Record<string, unknown>>) {
     const merged = { ...(isRecord(current) ? current : {}), ...(isRecord(patch) ? patch : {}) }
     if (resource.idKey(resource.idOf(merged)) !== resource.idKey(resource.idOf(current)))
-      fail(ServiceErrorKind.validation, "The id can't change.")
+      fail(ServiceErrorKind.validation, said("idChanged"))
     const keys = [...Object.keys(fixed), ...(resource.scope ? [resource.scope.key] : [])]
     const moved = keys.find((key) => String(valueAt(merged, key)) !== String(valueAt(current, key)))
-    if (moved !== undefined) fail(ServiceErrorKind.validation, `"${moved}" can't change.`)
+    if (moved !== undefined) fail(ServiceErrorKind.validation, said("keyChanged", { key: moved }))
     return merged
   }
 
   const update = handle(async (request, id, session, fixed) => {
-    if (id === undefined) fail(ServiceErrorKind.notFound, "Updates need an id.")
+    if (id === undefined) fail(ServiceErrorKind.notFound, said("updateNeedsId"))
     const current = await existing(id, request, session, fixed)
     demand(ResourceAction.update, current, session)
     const version = request.headers.get("if-match")
@@ -331,7 +359,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
         const filter = isRecord(query.filter) ? query.filter : {}
         const allowed = filterable(fixed)
         const refused = Object.keys(filter).find((key) => !allowed.has(key))
-        if (refused !== undefined) fail(ServiceErrorKind.validation, `"${refused}" isn't a filter of this resource.`)
+        if (refused !== undefined) fail(ServiceErrorKind.validation, said("notAFilter", { key: refused }))
         const page: Page<unknown> = await service.list(
           { ...query, filter: { ...filter, ...fixed } },
           ctx(request, session),
@@ -344,7 +372,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
       return withVersion(row)
     }),
     POST: handle(async (request, id, session, fixed) => {
-      if (id !== undefined) fail(ServiceErrorKind.notFound, "Create posts to the collection.")
+      if (id !== undefined) fail(ServiceErrorKind.notFound, said("createOnCollection"))
       const input = await bodyOf(request)
       const body = Object.keys(fixed).length === 0 ? input : { ...(isRecord(input) ? input : {}), ...fixed }
       demand(ResourceAction.create, body, session)
@@ -354,7 +382,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
     PATCH: update,
     PUT: update,
     DELETE: handle(async (request, id, session, fixed) => {
-      if (id === undefined) fail(ServiceErrorKind.validation, "This route removes by id only.")
+      if (id === undefined) fail(ServiceErrorKind.validation, said("removeById"))
       const current = await existing(id, request, session, fixed)
       demand(ResourceAction.remove, current, session)
       const version = request.headers.get("if-match")

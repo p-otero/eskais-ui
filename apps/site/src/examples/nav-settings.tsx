@@ -8,7 +8,7 @@ import { Backoffice } from "./app-sdk-backoffice"
 const Density = { comfortable: "comfortable", compact: "compact" } as const
 
 const preferences = defineSettings({
-  key: "preferences",
+  id: "preferences",
   label: "Preferences",
   schema: z.object({
     density: z.enum(Density).meta({ title: "Density" }),

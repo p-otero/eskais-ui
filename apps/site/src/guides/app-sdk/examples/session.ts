@@ -42,7 +42,7 @@ export const settingsExamples: readonly Example[] = [
     code: `export const Digest = { never: "never", daily: "daily", weekly: "weekly" } as const
 
 export const notifications = defineSettings({
-  key: "notifications",
+  id: "notifications",
   schema: z.object({
     assignedToMe: z.boolean(),
     mentions: z.boolean(),
@@ -56,7 +56,7 @@ export const notifications = defineSettings({
     title: "company-settings.ts",
     lead: "Company-wide invoicing settings only admins change; everyone else sees them read-only.",
     code: `export const invoicing = defineSettings({
-  key: "invoicing",
+  id: "invoicing",
   scope: SettingsScope.app, // asks the session's can("settings.update") before a write
   schema: z.object({ prefix: z.string().max(6), dueDays: z.number().int().min(0).max(120), footer: z.string() }),
   defaults: { prefix: "INV-", dueDays: 30, footer: "" },

@@ -1,14 +1,14 @@
 "use client"
 
 import { QueryClient, QueryClientContext, QueryClientProvider } from "@tanstack/react-query"
-import { createContext, use, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
+import { createContext, use, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { DataLabels } from "../core/data-labels.ts"
 import { createDialogQueue, type DialogQueue } from "../dialogs/dialogs.ts"
 import { isString } from "../core/guards.ts"
 import { refuse } from "../core/refusal.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
-import { appLocale, localeOfCode, packageText } from "../i18n/app-locale.ts"
+import { appLocale, localeOfCode, packageText, serverLocale } from "../i18n/app-locale.ts"
 import type { AppLocales } from "../i18n/define-locales.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import type { Locale } from "../i18n/locale.ts"
@@ -63,8 +63,6 @@ export type DataLayerProps = {
 
 const defaultErrors = defineErrors()
 
-const noLocaleSwitch = (code: string) => refuse(packageText("language.unsupported", { code }))
-
 function newClient() {
   return new QueryClient({
     defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false }, mutations: { retry: false } },
@@ -90,7 +88,7 @@ export function DataLayer({
 }: DataLayerProps) {
   const parent = use(LocaleContext)
   const fromStore = useAppLocales(locales, isString(ownLocale) ? ownLocale : ownLocale?.code)
-  const fallback = useSyncExternalStore(appLocale.subscribe, appLocale.get, appLocale.get)
+  const fallback = useSyncExternalStore(appLocale.subscribe, appLocale.get, serverLocale)
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
   const [dialogs] = useState(createDialogQueue)
@@ -120,6 +118,10 @@ export function DataLayer({
     }),
     [session, router, labels, preferences, code, i18n, zone, errors, dialogs],
   )
+  const noLocaleSwitch = useCallback(
+    (next: string) => refuse(packageText("language.unsupported", { code: next }, i18n)),
+    [i18n],
+  )
   const setLocale = locales?.set ?? parent?.setLocale ?? noLocaleSwitch
   const inherited = parent?.locales
   const available = useMemo(() => (locales ? locales.available() : (inherited ?? [i18n])), [locales, inherited, i18n])
@@ -134,6 +136,11 @@ export function DataLayer({
   )
   if (existing && client === undefined) return content
   return <QueryClientProvider client={client ?? own}>{content}</QueryClientProvider>
+}
+
+/** `undefined` outside a `DataLayer`. */
+export function useOptionalDataLayer(): DataLayerValue | undefined {
+  return use(DataLayerContext) ?? undefined
 }
 
 export function useDataLayer(): DataLayerValue {

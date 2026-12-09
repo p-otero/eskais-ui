@@ -8,6 +8,7 @@ import {
   IdleStatus,
   onSessionEnd,
   SessionEndReason,
+  onTabMessage,
   tabChannel,
 } from "../../src/index.ts"
 import { tabHub } from "./tab-hub.ts"
@@ -158,11 +159,31 @@ describe("createIdleTimeout", () => {
 })
 
 describe("tabChannel", () => {
+  test("onTabMessage listens through onMessage, or a channel of your own's deprecated subscribe", () => {
+    const heard = vi.fn()
+    const listeners = new Set<(message: unknown) => void>()
+    const legacy = {
+      post: (message: unknown) => {
+        for (const listener of listeners) listener(message)
+      },
+      subscribe: (listener: (message: unknown) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      close: () => undefined,
+    }
+    const off = onTabMessage(legacy, heard)
+    legacy.post("hi")
+    off()
+    legacy.post("gone")
+    expect(heard.mock.calls).toEqual([["hi"]])
+  })
+
   test("falls back to storage events without BroadcastChannel", () => {
     vi.stubGlobal("BroadcastChannel", undefined)
     const channel = tabChannel("fallback")
     const heard = vi.fn()
-    channel.subscribe(heard)
+    channel.onMessage(heard)
     channel.post({ kind: "mine" })
     expect(heard).not.toHaveBeenCalled()
     window.dispatchEvent(

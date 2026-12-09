@@ -12,7 +12,8 @@ import {
   SessionEndReason,
   shareSessionEnd,
 } from "../session/session-end.ts"
-import type { TabChannel } from "../session/tab-channel.ts"
+import { branded, InstanceKind } from "../core/brand.ts"
+import type { TabChannelLike } from "../session/tab-channel.ts"
 import { createBackendClient, type Backend } from "./backend.ts"
 import { signInHref } from "./next-path.ts"
 
@@ -47,7 +48,7 @@ export type BackendSessionOptions<User, Input> = {
    */
   onExpired?: (href: string) => void
   /** For `attach`: a name separates apps on one origin. */
-  crossTab?: { name?: string; channel?: TabChannel }
+  crossTab?: { name?: string; channel?: TabChannelLike }
 }
 
 /** On the server, `backend` forwards the request's cookie. */
@@ -152,6 +153,7 @@ export function backendSession<User, Input = SignInInput>(
   const signIn = defineAction<unknown, Input, User>({
     id: "session.signIn",
     label: msg("session.signIn"),
+    requires: false,
     run: async (_target, input, context) => {
       try {
         return await postSignIn(input, context)
@@ -175,6 +177,7 @@ export function backendSession<User, Input = SignInInput>(
   const signOut = defineAction<unknown, void, void>({
     id: "session.signOut",
     label: msg("session.signOut"),
+    requires: false,
     run: async (_target, _input, context) => {
       await endSession(SessionEndReason.logout)
       await deleteSession(context)
@@ -203,5 +206,8 @@ export function backendSession<User, Input = SignInInput>(
 
   const attach = () => shareSessionEnd({ ...options.crossTab, onOtherTab: toSignIn })
 
-  return { path, signInPath, read, signIn, signOut, reauthenticate, expire, attach }
+  return branded(
+    { path, signInPath, read, signIn, signOut, reauthenticate, expire, attach },
+    InstanceKind.backendSession,
+  )
 }

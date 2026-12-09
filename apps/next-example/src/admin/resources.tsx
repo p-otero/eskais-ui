@@ -27,7 +27,7 @@ import {
   defineUpload,
   UploadIssueCode,
   defineWorkflow,
-  assignee,
+  defineAssignee,
   UploadTransportKind,
   type ActionTarget,
   type Resource,
@@ -140,7 +140,7 @@ export const orderLines = defineResource<OrderLine>()({
   scope: { parent: (): Resource<Order, number> => orders, key: "orderId" },
 })
 
-export const orderAssignee = assignee<Order>()({
+export const orderAssignee = defineAssignee<Order>()({
   resource: (): Resource<Order, number> => orders,
   key: "assigneeId",
   parse: Number,

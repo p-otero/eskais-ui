@@ -6,6 +6,7 @@ import {
   ActionTargetKind,
   AppActionRefusedError,
   assignee,
+  defineAssignee,
   AssigneeToken,
   createSession,
   defineLocale,
@@ -87,7 +88,7 @@ describe("assignee", () => {
 
   test("the query writes the backend's tokens", () => {
     const tickets = setup().tickets
-    const assignedTo = assignee<Ticket>()({
+    const assignedTo = defineAssignee<Ticket>()({
       resource: () => tickets,
       key: "assigneeId",
       tokens: { none: "unassigned" },
@@ -124,12 +125,20 @@ describe("assignee", () => {
 
   test("`me` reads the user's id from a session of any shape", () => {
     const { tickets } = setup()
-    const assignedTo = assignee<Ticket>()({
+    const assignedTo = defineAssignee<Ticket>()({
       resource: () => tickets,
       key: "assigneeId",
       parse: Number,
       me: (session) => (session?.user === "ana" ? 7 : undefined),
     })
     expect(assignedTo.meOf(createSession({ user: "ana" }))).toBe(7)
+  })
+
+  test("defineAssignee mirrors its options, and the deprecated assignee is the same factory", () => {
+    const { tickets, assignedTo } = setup()
+    expect(assignedTo.options.key).toBe("assigneeId")
+    const declared = defineAssignee<Ticket>()({ resource: () => tickets, key: "assigneeId" })
+    expect(declared.options.resource()).toBe(tickets)
+    expect(assignee).toBe(defineAssignee)
   })
 })

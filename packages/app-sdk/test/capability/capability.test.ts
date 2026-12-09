@@ -43,11 +43,12 @@ describe("defineCapability", () => {
     const doctor = permissions.session({ user: null, claims: { role: "doctor" } })
     const viewer = permissions.session({ user: null, claims: { role: "viewer" } })
     const unverified = { id: 1, verified: false }
-    expect(sendPrescription.state(unverified, { session: viewer, notAllowed: "No permission" })).toEqual({
+    expect(sendPrescription.state(unverified, { session: viewer, notAllowed: "No permission" })).toMatchObject({
       enabled: false,
       reason: "No permission",
     })
     expect(sendPrescription.state(unverified, { session: doctor, locale })).toEqual({
+      allowed: { allowed: false, reason: "The doctor's registration isn't verified yet." },
       enabled: false,
       reason: "The doctor's registration isn't verified yet.",
     })

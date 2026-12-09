@@ -53,7 +53,7 @@ describe("defineSettings", () => {
         values.set(key, value)
       },
     }
-    const settings = defineSettings({ key: "appearance", schema, defaults, storage, crossTab: false })
+    const settings = defineSettings({ id: "appearance", schema, defaults, storage, crossTab: false })
     const saving = settings.set({ pageSize: 50 })
     expect(settings.getSnapshot()).toMatchObject({ values: { pageSize: 50 }, saving: true })
     expect(await saving).toBe(true)
@@ -73,7 +73,7 @@ describe("defineSettings", () => {
 
   test("app-wide settings ask the session first", async () => {
     const settings = defineSettings({
-      key: "billing",
+      id: "billing",
       schema,
       defaults,
       storage: memoryPreferences(),
@@ -95,8 +95,8 @@ describe("defineSettings", () => {
   test("a change in one tab shows in the others", async () => {
     const channel = tabHub()
     const storage = memoryPreferences()
-    const first = defineSettings({ key: "appearance", schema, defaults, storage, channel: channel() })
-    const second = defineSettings({ key: "appearance", schema, defaults, storage, channel: channel() })
+    const first = defineSettings({ id: "appearance", schema, defaults, storage, channel: channel() })
+    const second = defineSettings({ id: "appearance", schema, defaults, storage, channel: channel() })
     const detach = [first.attach(), second.attach()]
     await first.set({ density: Density.compact })
     expect(second.getSnapshot().values.density).toBe(Density.compact)
@@ -105,7 +105,7 @@ describe("defineSettings", () => {
 
   test("cookies carry the values to the server", async () => {
     const storage = cookiePreferences()
-    const settings = defineSettings({ key: "appearance", schema, defaults, storage, crossTab: false })
+    const settings = defineSettings({ id: "appearance", schema, defaults, storage, crossTab: false })
     await settings.set({ density: Density.compact })
     expect(document.cookie).toContain("app-sdk.settings.appearance=")
     const [name, value] = document.cookie.split("=")
@@ -114,7 +114,7 @@ describe("defineSettings", () => {
     const decoded = { get: () => ({ value: decodeURIComponent(value ?? "") }) }
     expect(settings.fromCookies(decoded)).toEqual({ ...defaults, density: Density.compact })
     expect(
-      defineSettings({ key: "appearance", schema, defaults, storage: memoryPreferences() }).fromCookies(jar),
+      defineSettings({ id: "appearance", schema, defaults, storage: memoryPreferences() }).fromCookies(jar),
     ).toEqual(defaults)
     void storage.set("settings.appearance", null)
     expect(storage.get("settings.appearance")).toBeUndefined()
@@ -137,14 +137,14 @@ describe("defineSettings", () => {
     const storage = servicePreferences(service)
     expect(await storage.get("settings.appearance")).toEqual({ pageSize: 50 })
     expect(await storage.get("settings.other")).toBeUndefined()
-    const settings = defineSettings({ key: "appearance", schema, defaults, storage, crossTab: false })
+    const settings = defineSettings({ id: "appearance", schema, defaults, storage, crossTab: false })
     expect(await settings.load()).toEqual({ ...defaults, pageSize: 50 })
     await settings.set({ email: "ana@example.com" })
     expect(records.get("settings.appearance")).toEqual({ ...defaults, pageSize: 50, email: "ana@example.com" })
   })
 
   test("a nav entry titled from the catalog", () => {
-    const settings = defineSettings({ key: "appearance", schema, defaults })
+    const settings = defineSettings({ id: "appearance", schema, defaults })
     const locale = defineLocale("en", { messages: { settings: { appearance: { title: "Appearance" } } } })
     expect(resolveText(settingsItem(settings, { to: "/settings" }).label, locale)).toBe("Appearance")
     expect(settingsTitle(settings, defineLocale("en", { messages: { settingsScreen: { title: "Settings" } } }))).toBe(

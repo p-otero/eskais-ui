@@ -5,7 +5,13 @@ import { defineLocale, type Locale, type MessageValues } from "./define-locale.t
 /** The language of the call in progress, on a server: the request's. `undefined` outside one. */
 export type LocaleResolver = () => Locale | undefined
 
-type LocaleSource = { current(): Locale }
+/** The app's `defineLocales(…)`, as the package reads it. */
+export type LocaleSource = {
+  current(): Locale
+  readonly default: Locale
+  get(code: string): Locale | undefined
+  fromRequest(request: { headers: { get(name: string): string | null } }): Locale
+}
 
 const resolvers: LocaleResolver[] = []
 const shown = new Set<{ locale: Locale }>()
@@ -48,6 +54,14 @@ function current(): Locale {
   return requestedLocale() ?? lastShown() ?? source?.current() ?? englishLocale()
 }
 
+/**
+ * The language a server renders with when no provider gives one: the request's, else the app's default. The browser's
+ * first render reads the same, so hydration matches what the server sent.
+ */
+export function serverLocale(): Locale {
+  return requestedLocale() ?? source?.default ?? englishLocale()
+}
+
 /** One of the package's own texts in `locale` (the app's by default), or in English when its catalog lacks it. */
 export function packageText(key: string, values?: MessageValues, locale?: Locale): string {
   const words = localeOr(locale)
@@ -81,6 +95,11 @@ export function setLocaleSource(given: LocaleSource): void {
   notify()
 }
 
+/** The app's `defineLocales(…)`, once it defined one. */
+export function definedLocales(): LocaleSource | undefined {
+  return source
+}
+
 export function notifyLocale(): void {
   notify()
 }
@@ -88,7 +107,8 @@ export function notifyLocale(): void {
 /**
  * The app's language for whatever words text without a locale: a server's request (through `resolveWith`, which reads
  * an `AsyncLocalStorage`, never a module variable), the browser's `LocaleProvider` or `DataLayer`, `defineLocales`'
- * choice, then English. The last resolver installed asks first.
+ * choice, then English. The last resolver installed asks first. A client component's server render has no request
+ * scope: it words through the hooks (`useLocale`, `useLocalized`) or passes the locale.
  */
 export const appLocale = {
   get: current,
