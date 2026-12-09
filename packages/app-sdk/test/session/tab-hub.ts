@@ -6,14 +6,18 @@ export function tabHub() {
   return (): TabChannel => {
     const own = { listeners: new Set<(message: unknown) => void>() }
     open.add(own)
+    const listen = (listener: (message: unknown) => void) => {
+      own.listeners.add(listener)
+      return () => {
+        own.listeners.delete(listener)
+      }
+    }
     return {
       post(message) {
         for (const other of open) if (other !== own) for (const listener of other.listeners) listener(message)
       },
-      subscribe(listener) {
-        own.listeners.add(listener)
-        return () => own.listeners.delete(listener)
-      },
+      onMessage: listen,
+      subscribe: listen,
       close: () => open.delete(own),
     }
   }

@@ -110,7 +110,7 @@ export type ActionState<R> = {
    * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
    * holds the refusal for the UI. A second press while a `block` action runs gets the same promise.
    */
-  run(input?: unknown, options?: ActionSubmitOptions): Promise<R | undefined>
+  run(input?: unknown, options?: ActionSubmitOptions): Promise<R>
   status: ActionStatus
   pending: boolean
   allowed: Allowed
@@ -138,7 +138,7 @@ export function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarge
   const client = useQueryClient()
   const errorText = useErrorText()
   const [state, setState] = useState<Run<R>>(idle)
-  const inFlight = useRef<Promise<R | undefined> | undefined>(undefined)
+  const inFlight = useRef<Promise<R> | undefined>(undefined)
   const lastFailed = useRef<{ print: string; key: string } | undefined>(undefined)
   const fixed: ActionTarget<T> = target ?? noTarget
   const allowed = action.check(fixed, { session, notAllowed: labels.notAllowed })
@@ -156,7 +156,7 @@ export function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarge
   )
 
   const run = useCallback(
-    (input?: unknown, options: ActionSubmitOptions = {}): Promise<R | undefined> => {
+    (input?: unknown, options: ActionSubmitOptions = {}): Promise<R> => {
       if (guarded && inFlight.current) return inFlight.current
       // Workaround: a target passed to `run` is for this action's rows; React hooks can't carry `T` through options.
       const chosen = options.target ? assumeType<ActionTarget<T>>(options.target) : fixed

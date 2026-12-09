@@ -40,6 +40,13 @@ function searchOf(filter: object, search: string | undefined) {
   return { rest, search: given === "" ? undefined : given }
 }
 
+export type ResourceCountState = {
+  count: number | undefined
+  error: ServiceError | undefined
+  isFetching: boolean
+  refetch(): void
+}
+
 /**
  * How many records match `filter` and `search`: the service's `count`, else one row of `list` and its `total`. With
  * the service's `count` it shares the request of a `ResourceTable` showing the same filter, whose total it is. Polled
@@ -50,7 +57,7 @@ export function useResourceCount<T, Id, F>(
   resource: Resource<T, Id, F>,
   filter: Partial<F>,
   options: ResourceCountOptions<F> = {},
-): { count: number | undefined; error: ServiceError | undefined; isFetching: boolean; refetch(): void } {
+): ResourceCountState {
   const { session, errors } = useDataLayer()
   const scope = sessionScope(session)
   const own = options.read

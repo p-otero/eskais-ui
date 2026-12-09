@@ -181,12 +181,18 @@ export type Upload<Ref> = {
   readonly accept: readonly string[]
   readonly multiple: boolean
   readonly concurrency: number
-  /** The size is checked here only when there's no `transform`. */
+  /** The files it takes and why it refuses the others. The size is checked here only when there's no `transform`. */
+  partition(files: readonly File[], options?: UploadCheckOptions): UploadCheck
+  /** Why a prepared file is too large; `undefined` when it fits. */
+  issueOf(file: Blob & { name?: string }, options?: UploadCheckOptions): UploadIssue | undefined
+  /** @deprecated Use `partition`. */
   check(files: readonly File[], options?: UploadCheckOptions): UploadCheck
-  /** `undefined` when it fits. */
+  /** @deprecated Use `issueOf`. */
   checkSize(file: Blob & { name?: string }, options?: UploadCheckOptions): UploadIssue | undefined
-  /** Runs `transform`, once. */
+  /** @deprecated Pass `{ signal }`. */
   prepare(file: File, signal: AbortSignal): Promise<File>
+  /** Runs `transform`, once. */
+  prepare(file: File, options?: { signal?: AbortSignal | undefined }): Promise<File>
   /** Runs the transport once, without retry. */
   send(file: File, context: UploadSendContext): Promise<Ref>
   describe(ref: Ref): UploadedFile
@@ -369,7 +375,7 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
     accept,
     multiple: maxFiles !== 1,
     concurrency: Math.max(1, options.concurrency ?? 3),
-    check(files, checking = {}) {
+    partition(files, checking = {}) {
       const labels = labelsOf(checking)
       const sizeCode = checking.code ?? localeOr(checking.locale).code
       const accepted: File[] = []
@@ -404,7 +410,7 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
       }
       return { accepted, rejected }
     },
-    checkSize(file, checking = {}) {
+    issueOf(file, checking = {}) {
       if (options.maxSize === undefined || file.size <= options.maxSize) return undefined
       const name = file.name ?? ""
       const max = fileSizeText(options.maxSize, checking.code ?? localeOr(checking.locale).code)
@@ -413,8 +419,11 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
         labelsOf(checking).issues.size(name, max)
       return { code: UploadIssueCode.size, file: name, message }
     },
-    async prepare(file, signal) {
+    check: (files, checking) => upload.partition(files, checking),
+    checkSize: (file, checking) => upload.issueOf(file, checking),
+    async prepare(file: File, given?: AbortSignal | { signal?: AbortSignal | undefined }) {
       if (!options.transform) return file
+      const signal = given instanceof AbortSignal ? given : (given?.signal ?? new AbortController().signal)
       return asFile(await options.transform(file, { signal }), file)
     },
     send: (file, context) =>

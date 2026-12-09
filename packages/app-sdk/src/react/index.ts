@@ -63,10 +63,10 @@ export {
   type BulkSelection,
 } from "./hooks/use-bulk-action.ts"
 export { useView, type ViewHookState } from "./hooks/use-view.ts"
-export { useDocumentTitle, useNav, useRoutedNav, type NavState } from "./hooks/use-nav.ts"
+export { useDocumentTitle, useNav, useRoutedNav, type DocumentTitleOptions, type NavState } from "./hooks/use-nav.ts"
 export { leaveConfirm, useDraft, type DraftState } from "./hooks/use-draft.ts"
 export { useFlow, type FlowState, type UseFlowOptions } from "./hooks/use-flow.ts"
-export { useCapability } from "./hooks/use-capability.ts"
+export { useCapability, type CapabilityHookOptions } from "./hooks/use-capability.ts"
 export { RichText, type RichTextProps } from "./rich-text.tsx"
 export { useBetterAuthSession, type BetterAuthSessionState } from "./hooks/use-better-auth.ts"
 export { usePermission, usePermissionSession } from "./hooks/use-permissions.ts"
@@ -75,7 +75,7 @@ export { useDialogHost, useDialogs, type DialogHost } from "./hooks/use-dialogs.
 export { useHeldSource, useNewRows, type NewRowsState } from "./hooks/use-new-rows.ts"
 export { applyNewRows, heldRead, markOwnChange, newRowsOf } from "./new-rows.ts"
 export { runAction } from "./hooks/use-action.ts"
-export { useResourceCount, type ResourceCountOptions } from "./hooks/use-resource-count.ts"
+export { useResourceCount, type ResourceCountOptions, type ResourceCountState } from "./hooks/use-resource-count.ts"
 export { useResourceFeed, type ResourceFeedOptions, type ResourceFeedState } from "./hooks/use-resource-feed.ts"
 export { resourceFeedKey } from "./keys.ts"
 export { changeCachedRows, restoreCache, type CacheSnapshot } from "./optimistic.ts"
@@ -87,10 +87,15 @@ export { useLive, type LiveState } from "./hooks/use-live.ts"
 export { applyLiveEvents } from "./live-cache.ts"
 export { useJob, useJobs, type JobHandle, type JobsOptions } from "./hooks/use-job.ts"
 export { useUpload, type UploadState, type UseUploadOptions } from "./hooks/use-upload.ts"
-export { useIdleHold, useIdleTimeout, type IdleTimeoutState } from "./hooks/use-idle-timeout.ts"
+export { useIdleHold, useIdleTimeout, type IdleHoldOptions, type IdleTimeoutState } from "./hooks/use-idle-timeout.ts"
 export { SettingsValuesContext, useSettings, type SettingsState } from "./hooks/use-settings.ts"
 export { SettingsHydration, type SettingsHydrationProps } from "./settings-hydration.tsx"
-export { useUrlState, type SetUrlState, type UseUrlStateOptions } from "./hooks/use-url-state.ts"
+export {
+  useUrlState,
+  type SetUrlState,
+  type UrlStateHookOptions,
+  type UseUrlStateOptions,
+} from "./hooks/use-url-state.ts"
 export { useFormat } from "./hooks/use-format.ts"
 export {
   LocaleProvider,

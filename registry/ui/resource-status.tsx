@@ -1,7 +1,7 @@
 "use client"
 
 import { ActionTargetKind, type TransitionInputs, type Values, type Workflow, type WorkflowStep } from "@eskais/app-sdk"
-import { useDataLayer, useValues, useWorkflow } from "@eskais/app-sdk/react"
+import { useDataLayer, useLocalized, useWorkflow } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ChevronDownIcon } from "lucide-react"
 import { useState, type ComponentProps } from "react"
@@ -20,7 +20,7 @@ type ValueBadgeProps<V extends string> = Omit<ComponentProps<typeof StatusPill>,
 
 /** One value of a `defineValues` as a pill, with its label in the `DataLayer`'s locale and its tone. */
 function ValueBadge<V extends string>({ values, value, ...props }: ValueBadgeProps<V>) {
-  const local = useValues(values)
+  const local = useLocalized(values)
   return (
     <StatusPill tone={toneOf(local.tone(value))} {...props}>
       {local.label(value)}
@@ -121,7 +121,7 @@ function ResourceStatus<T, V extends string, Inputs extends TransitionInputs>({
   const { i18n } = useDataLayer()
   const status = useWorkflow(workflow, row)
   const field = workflow.resource.in(i18n).fieldLabel(workflow.field) ?? workflow.field
-  const shown = transitions === StatusTransitions.none ? [] : status.transitions
+  const shown = transitions === StatusTransitions.none ? [] : status.steps
   return (
     <fieldset
       aria-label={field}

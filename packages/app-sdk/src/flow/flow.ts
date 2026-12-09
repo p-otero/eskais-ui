@@ -289,7 +289,7 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
     status = FlowStatus.completing
     publish()
     try {
-      await options.onComplete(output.value, { signal: new AbortController().signal, session })
+      await (options.run ?? options.onComplete)(output.value, { signal: new AbortController().signal, session })
     } catch (error) {
       status = FlowStatus.editing
       publish()

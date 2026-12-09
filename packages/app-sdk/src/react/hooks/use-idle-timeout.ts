@@ -4,11 +4,13 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { nowOf, subscribeNow } from "../../async/clock.ts"
 import { Granularity } from "../../async/constants.ts"
+import { isBoolean } from "../../core/guards.ts"
 import type { Allowed } from "../../core/refusal.ts"
 import { sessionHolds, type SessionHolds } from "../../session/holds.ts"
 import {
   createIdleTimeout,
   IdleStatus,
+  isIdleTimeout,
   type IdleSnapshot,
   type IdleTimeout,
   type IdleTimeoutOptions,
@@ -47,10 +49,13 @@ const serverSnapshot: IdleSnapshot = {
   holds: [],
 }
 
-/** Ticks once a second, on the shared clock, only while the warning shows. A `createIdleTimeout` is used as given. */
+/**
+ * Ticks once a second, on the shared clock, only while the warning shows. Takes the options, or a `createIdleTimeout`
+ * result, which it uses as given.
+ */
 export function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTimeoutState {
-  const [timeout] = useState(() => ("attach" in given ? given : createIdleTimeout(withoutOnIdle(given))))
-  const onIdle = "attach" in given ? undefined : given.onIdle
+  const [timeout] = useState(() => (isIdleTimeout(given) ? given : createIdleTimeout(withoutOnIdle(given))))
+  const onIdle = isIdleTimeout(given) ? undefined : given.onIdle
   const snapshot = useSyncExternalStore(timeout.subscribe, timeout.getSnapshot, () => serverSnapshot)
   useEffect(() => timeout.attach(), [timeout])
   useEffect(() => (onIdle ? timeout.onIdle(onIdle) : undefined), [timeout, onIdle])
@@ -65,7 +70,19 @@ export function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTim
   }
 }
 
-/** Holds the session under `name` while `active` (default true) and mounted; every idle timeout waits for it. */
-export function useIdleHold(name: string, active = true, holds: SessionHolds = sessionHolds) {
+export type IdleHoldOptions = {
+  /** Default true. */
+  enabled?: boolean
+  /** Default the app's shared holds. */
+  holds?: SessionHolds
+}
+
+/** Holds the session under `name` while enabled and mounted; every idle timeout waits for it. */
+export function useIdleHold(name: string, options?: IdleHoldOptions): void
+/** @deprecated Pass `{ enabled, holds }`. */
+export function useIdleHold(name: string, active: boolean, holds?: SessionHolds): void
+export function useIdleHold(name: string, options: IdleHoldOptions | boolean = {}, legacyHolds?: SessionHolds): void {
+  const active = isBoolean(options) ? options : (options.enabled ?? true)
+  const holds = (isBoolean(options) ? legacyHolds : options.holds) ?? sessionHolds
   useEffect(() => (active ? holds.hold(name) : undefined), [name, active, holds])
 }

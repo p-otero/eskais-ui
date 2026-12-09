@@ -1,5 +1,5 @@
 import { isOneOf, isRecord, valuesOf } from "../core/guards.ts"
-import { tabChannel, type TabChannel } from "./tab-channel.ts"
+import { onTabMessage, tabChannel, type TabChannelLike } from "./tab-channel.ts"
 
 export const SessionEndReason = { idle: "idle", logout: "logout", expired: "expired" } as const
 export type SessionEndReason = (typeof SessionEndReason)[keyof typeof SessionEndReason]
@@ -44,13 +44,13 @@ export type SharedSessionEndOptions = {
   onOtherTab: (reason: SessionEndReason) => void
   /** Separates apps on one origin. */
   name?: string
-  channel?: TabChannel
+  channel?: TabChannelLike
 }
 
 const channelPrefix = "app-sdk-session"
 const endReasons = valuesOf(SessionEndReason)
 const MessageKind = { ended: "session-ended" } as const
-const shared = new Set<TabChannel>()
+const shared = new Set<TabChannelLike>()
 
 /**
  * While attached, `announceSessionEnd` in another tab of the app runs this tab's `onSessionEnd` work, then
@@ -59,7 +59,7 @@ const shared = new Set<TabChannel>()
 export function shareSessionEnd(options: SharedSessionEndOptions): () => void {
   const name = options.name === undefined ? channelPrefix : `${channelPrefix}:${options.name}`
   const channel = options.channel ?? tabChannel(name)
-  const offMessage = channel.subscribe((message) => {
+  const offMessage = onTabMessage(channel, (message) => {
     if (!isRecord(message) || message.kind !== MessageKind.ended || !isOneOf(endReasons, message.reason)) return
     const reason = message.reason
     void endSession(reason).then(() => options.onOtherTab(reason))
