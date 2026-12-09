@@ -174,7 +174,8 @@ export function resourceWords<T, Id, F, Key extends string>({
           ? field.options.map((option) => ({ value: option.value, label: resolveText(option.label, texts.locale) }))
           : values
             ? valueOptions(field.key, values, labels)
-            : optionsOfEnum(property, valueLabel(field.key, labels))
+            : (optionsOfEnum(property, valueLabel(field.key, labels)) ??
+              optionsOfEnum(property?.items, valueLabel(field.key, labels)))
       const description =
         texts.text(field.description) ?? texts.own(`descriptions.${field.key}`) ?? property?.description
       const placeholder = texts.text(field.placeholder)

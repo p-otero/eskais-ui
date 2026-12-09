@@ -11,14 +11,18 @@ import {
 import { useDataLayer } from "@eskais/app-sdk/react"
 import { createContext, use, useMemo, useState, type ReactNode } from "react"
 
+import { Checkbox, CheckboxGroup, CheckboxIndicator } from "@/components/ui/checkbox"
 import { ColorPicker } from "@/components/ui/color-picker"
 import { DateTimePicker, TimeInput } from "@/components/ui/date-time-picker"
 import { DurationInput } from "@/components/ui/duration-input"
 import { FileUpload } from "@/components/ui/file-input"
 import type { FormFieldState } from "@/components/ui/form"
+import { Label } from "@/components/ui/label"
 import { durationText } from "@/components/ui/resource-cell"
 import { ResourceUpload } from "@/components/ui/resource-upload"
+import { useFieldOptions } from "@/components/ui/use-field-options"
 import { useUploadDiscard } from "@/components/ui/use-upload-discard"
+import { isStringArray } from "@/lib/narrow"
 
 const pad = (part: number) => String(part).padStart(2, "0")
 
@@ -147,6 +151,29 @@ function ColorControl<T>({ state, readOnly }: ControlProps<T>) {
   )
 }
 
+function ChoicesControl<T>({ field, state, readOnly }: ControlProps<T>) {
+  const { options } = useFieldOptions(field.options)
+  return (
+    <CheckboxGroup
+      value={isStringArray(state.value) ? state.value : []}
+      onValueChange={(next) => {
+        state.onChange(next)
+      }}
+      disabled={readOnly || state.disabled}
+      className="flex flex-wrap gap-items"
+    >
+      {options.map((option) => (
+        <Label key={option.value} className="pointer-coarse:min-h-(--control-height-touch)">
+          <Checkbox value={option.value}>
+            <CheckboxIndicator />
+          </Checkbox>
+          {option.label}
+        </Label>
+      ))}
+    </CheckboxGroup>
+  )
+}
+
 function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
   const { labels, localeCode: locale } = useDataLayer()
   const uploads = use(ResourceFormUploadsContext)
@@ -209,6 +236,8 @@ function kindControl<T>(
       return (state) => <DurationControl field={field} state={state} readOnly={readOnly} />
     case FieldKind.color:
       return (state) => <ColorControl field={field} state={state} readOnly={readOnly} />
+    case FieldKind.checkbox:
+      return field.multiple ? (state) => <ChoicesControl field={field} state={state} readOnly={readOnly} /> : undefined
     case FieldKind.file:
     case FieldKind.image:
       return (state) => <FileControl field={field} state={state} readOnly={readOnly} />

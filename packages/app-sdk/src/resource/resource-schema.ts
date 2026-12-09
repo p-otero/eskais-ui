@@ -32,7 +32,7 @@ export function fieldKindOf(property: SchemaProperty | undefined): FieldKind {
   if (property.enum) return property.enum.length <= 4 ? FieldKind.radio : FieldKind.select
   if (property.type === JsonType.boolean) return FieldKind.switch
   if (property.type === JsonType.number || property.type === JsonType.integer) return FieldKind.number
-  if (property.type === JsonType.array) return FieldKind.tags
+  if (property.type === JsonType.array) return property.items?.enum ? FieldKind.checkbox : FieldKind.tags
   const byFormat = property.format === undefined ? undefined : formatKinds.get(property.format)
   return byFormat ?? ((property.maxLength ?? 0) > 255 ? FieldKind.textarea : FieldKind.text)
 }
@@ -56,7 +56,7 @@ export function schemaFields(
   introspect: Introspect = zodIntrospect,
 ): ResolvedField<Record<string, unknown>>[] {
   return (introspect(schema) ?? []).map((property) => {
-    const options = optionsOfEnum(property)
+    const options = optionsOfEnum(property) ?? optionsOfEnum(property.items)
     return {
       key: property.key,
       label: property.title ?? property.key,
