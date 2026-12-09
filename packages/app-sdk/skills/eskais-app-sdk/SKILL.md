@@ -95,7 +95,7 @@ What it brings:
 - `zod`, for the schemas (any Standard Schema library works);
 - the blocks' source files, and this skill.
 
-Add more as needed: `resource-actions`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-idle-timeout`, `nav-settings` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
+Add more as needed: `resource-actions`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-notifications`, `nav-idle-timeout`, `nav-settings` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
 
 ### Next.js App Router
 
@@ -189,6 +189,7 @@ export function App() {
 | Sign out in every tab, a session the backend revoked                | `shareSessionEnd`, `useSharedSessionEnd`, `expireSession`               |                                                        | `references/session-and-app-state.md` |
 | Sign-in when the backend owns the session (a cookie)                | `backendSession`, `createBackend`, `nextSessionGuard`                   | `NavSignIn`, `NavSignOut`                              | `references/nextjs.md`, the recipe    |
 | User or app settings                                                | `defineSettings`, `useSettings`                                         | `NavSettings`                                          | `references/session-and-app-state.md` |
+| An in-app notification inbox, unread badge, toasts                  | `defineNotifications`, `useNotifications`, `restNotifications`          | `NavNotifications`, `NotificationsPage`                | `references/notifications.md`         |
 | Confirm, alert or prompt from code                                  | `useDialogs`                                                            | `NavDialogs` (inside `NavShell`)                       | `references/session-and-app-state.md` |
 | Texts, languages, dates and money                                   | `defineLocale`, `msg`, `useFormat`, `fromNextIntl`                      |                                                        | `references/i18n-and-formatting.md`   |
 | The app's languages, a switcher, words without a `DataLayer`        | `defineLocales`, `LocaleProvider`, `useText`, `nextLocale`, `NavLocale` |                                                        | `references/i18n-and-formatting.md`   |

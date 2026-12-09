@@ -23,6 +23,7 @@ const publicEntries: Record<string, string[]> = {
   "code-block": ["code-tabs.tsx"],
   conversation: ["conversation-composer.tsx", "conversation-activity.tsx", "conversation-separator.tsx"],
   "relative-time": ["time-left.tsx"],
+  "nav-notifications": ["nav-notifications-page.tsx"],
 }
 
 function moduleOf(path: string) {

@@ -12018,6 +12018,11 @@
           "target": "~/.agents/skills/eskais-app-sdk/references/nextjs.md"
         },
         {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/notifications.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/notifications.md"
+        },
+        {
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/permissions-and-nav.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/permissions-and-nav.md"
@@ -13100,6 +13105,59 @@
         },
         {
           "path": "registry/ui/nav-settings.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-notifications",
+      "type": "registry:ui",
+      "title": "Nav Notifications",
+      "description": "An in-app notification inbox from App SDK's defineNotifications: a bell with the unseen count, a popover with Inbox and Archived, each notification with its tone, time, unread dot, its kind's actions on the linked record and a menu to read, archive, snooze or mute it, toasts once across tabs, and an optional page with filters and bulk actions. Agents read and act on notifications through a group of their own.",
+      "docs": "`const notifications = defineNotifications({ id: \"inbox\", kinds, backend: restNotifications(\"/api/notifications\"), nav })` from `@eskais/app-sdk`, then `<NavNotifications notifications={notifications} href=\"/notifications\" />` in `NavShell`'s `actions`, and `<NotificationsPage notifications={notifications} />` on that page. Opening the bell marks what it shows seen; opening a notification marks it read and goes to its link. Wording comes from the catalog's `notifications.<id>.kinds.<kind>`, the texts from `notificationsScreen`. A kind's `actions` (`defineAction`s of the linked resource) run on the linked record with their confirms. Agents use the inbox's group: `open`, `markRead`, `markAllRead`, `archive`, `snooze(\"n1\", \"tomorrow\")`, `runAction(\"n1\", \"invoices.remind\")` and `mute(kind)`, each failing with why; a destructive kind action needs a person. `toasts={false}` drops the toasts.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.7.0",
+        "@tanstack/react-query@5.107.1",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/tone",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/checkbox",
+        "@eskais/dropdown-menu",
+        "@eskais/label",
+        "@eskais/link",
+        "@eskais/list-item",
+        "@eskais/popover",
+        "@eskais/resource-actions",
+        "@eskais/scroll-area",
+        "@eskais/segmented-control",
+        "@eskais/select",
+        "@eskais/status-pill",
+        "@eskais/switch",
+        "@eskais/tabs",
+        "@eskais/toast",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-notifications-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-notifications-parts.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-notifications.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-notifications-page.tsx",
           "type": "registry:ui"
         }
       ]
