@@ -1011,6 +1011,25 @@ type DataLabels = {
     unknownAccount: string
     wrongCredentials: string
   }
+  /** What `resourceHandler` answers a request it refuses or fails, in the request's language. */
+  handler: {
+    /** A path deeper than one id. */
+    noPath: string
+    noRecord: string
+    signedOut: string
+    notAllowed: string
+    notJson: string
+    idChanged: string
+    /** An update that moves a route param or the scope's key. */
+    keyChanged: (key: string) => string
+    notAFilter: (key: string) => string
+    changed: string
+    updateNeedsId: string
+    createOnCollection: string
+    removeById: string
+    /** An unexpected error, whose own message stays on the server. */
+    failed: string
+  }
   /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
   /** The language switcher's name, and why a language can't be chosen. */
   language: {
@@ -1063,6 +1082,12 @@ type EditConflictLabels = {
   noRecord: string
   /** Why Save anyway has nothing to settle. */
   noConflict: string
+  /** Why a conflict can't be settled while it saves. */
+  saving: string
+  /** Why a field can't be chosen: none by that key differs. */
+  noField: (field: string) => string
+  /** Why a side can't be chosen: it's `mine` or `theirs`. */
+  noSide: (side: string) => string
 }
 
 declare const dataLabelsEn: DataLabels
@@ -3671,7 +3696,7 @@ Only the tags named in `tags` become elements, each wrapping what the tag wraps;
 | `subscribe(listener)`      | after every switch                                                                                                                                                                                                           |
 | `fromRequest(request)`     | a request's language: `{ profile }`, then the `persist` cookie, then `Accept-Language` (with `detect`, the default), then `default`; takes a `Request`, `Headers`, Next.js's `cookies()`, or `{ headers, cookies, profile }` |
 
-`persist` is `{ cookie: "locale" }` (a cookie the server reads too) or `{ store }`, any `PreferencesStore`. Every method that words text without being given a locale reads `appLocale.get()`: on a server the request's, in the browser the mounted `LocaleProvider`'s or `DataLayer`'s, then `appLocales.current()`, then the package's English.
+`persist` is `{ cookie: "locale" }` (a cookie the server reads too) or `{ store }`, any `PreferencesStore`. Every method that words text without being given a locale reads `appLocale.get()`: on a server the request's; while a component renders, the `LocaleProvider`'s or `DataLayer`'s above it, on the server too; in the browser the mounted one's; then `appLocales.current()`, then the package's English.
 
 ```tsx
 // app/layout.tsx (server)
@@ -3687,12 +3712,12 @@ const locale = await requestLocale()
 ```
 
 - `LocaleProvider` gives `useFormat`, `useText`, `useLocale`, `useLocales` and `msg()` the language without a session or data client (a page outside the signed-in area, an app that uses App SDK only for its words); a `DataLayer` inside it takes the provider's. A `DataLayer` takes `locales` itself too.
-- `locale` is the code the server resolved, so the server and the browser render the same text and hydrate cleanly; without it, `locales`' current one. A `Locale` holds functions, so a server component passes the code.
+- `locale` is the code the server resolved, so the server and the browser render the same text and hydrate cleanly. Without it the server renders `locales`' default (or the provider's above), the browser hydrates in the same and then takes the saved or detected choice. A `Locale` holds functions, so a server component passes the code.
 - `useLocales()` returns `{ current, available, set }`, for a switcher; [`NavLocale`](#172-navigation-blocks) is one. `useLocale()` returns `{ code, i18n, timeZone, locales, setLocale }`, and `onLocaleChange` runs after a switch, where the app saves it to the profile or refreshes server components.
 - `useText()` returns `t(key, values)`, which also takes a `msg(...)`. It reads a `DataLayer` as well as a `LocaleProvider`, so it's the one hook for an app's own words on every page: don't write a `use-text.ts` over `resolveText(msg(…))`.
-- In a client component, words that render come through the hooks (`useLocalized`, `useLabels`, `useErrorText`, `useFormat`), which read the `DataLayer`: the server render of a client component has no request of its own to read.
+- A client component's server render words in the language of the provider it renders under, also what it words without a hook (`action.label`, `errors.text(error)`, a session's refusal), so it hydrates to the same text; concurrent requests each keep their own. To follow a switch, a component re-renders through a hook (`useLocalized`, `useLabels`, `useErrorText`, `useFormat`).
 
-The request's language: `nextLocale({ locales, profile })` from `@eskais/app-sdk/next/server` resolves it once per request with `appLocales.fromRequest` (`profile` reads the signed-in person's saved language from the session), and makes it the language of everything the request's server components word without a locale. Await it before those words, in the layout; pass the code to `LocaleProvider`, your i18n library's request config and `<html lang>`. A route handler or a server action runs its work in one with `withLocale(appLocales.fromRequest(request), () => …)`, kept per call in an `AsyncLocalStorage`, never shared by concurrent requests. Another server runtime installs its own with `appLocale.resolveWith(() => store.getStore())`. `pickLocale` and `negotiateLocale` are the same rules without Next.js; `nextLocale({ supported, fallback, cookie, profile })` still works.
+The request's language: `nextLocale({ locales, profile })` from `@eskais/app-sdk/next/server` resolves it once per request with `appLocales.fromRequest` (`profile` reads the signed-in person's saved language from the session), and makes it the language of everything the request's server components word without a locale. Await it before those words, in the layout; pass the code to `LocaleProvider`, your i18n library's request config and `<html lang>`. A route handler or a server action runs its work in one with `withLocale(appLocales.fromRequest(request), () => …)`, kept per call in an `AsyncLocalStorage`, never shared by concurrent requests; `resourceHandler` does it itself. Another server runtime installs its own with `appLocale.resolveWith(() => store.getStore())`. `pickLocale` and `negotiateLocale` are the same rules without Next.js; `nextLocale({ supported, fallback, cookie, profile })` still works.
 
 ```ts
 // i18n/request-locale.ts
@@ -3767,8 +3792,9 @@ type LocaleResolver = () => Locale | undefined
 
 /**
  * The app's language for whatever words text without a locale: a server's request (through `resolveWith`, which reads
- * an `AsyncLocalStorage`, never a module variable), the browser's `LocaleProvider` or `DataLayer`, `defineLocales`'
- * choice, then English. The last resolver installed asks first.
+ * an `AsyncLocalStorage`, never a module variable), the `LocaleProvider` or `DataLayer` a component renders under (on
+ * the server too, so a client component's server render words what it hydrates to), the browser's shown one,
+ * `defineLocales`' choice, then English. The last resolver installed asks first.
  */
 declare const appLocale: {
   get: typeof current
@@ -10299,6 +10325,7 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
 - A list filters only on what the resource shows or declares: its filters, columns, form fields, relation keys, scope and route params, and the keys in `filterable`. Any other key fails as a validation error, so a hidden field can't be guessed by filtering on it.
 - A record goes back with its version as an `ETag` (the resource's `concurrency`, or the service's `versionOf`), which `ifMatchVersion()` sends back as `If-Match`. With the resource's `concurrency`, an `If-Match` older than the record's version fails with a 412 that carries the record; otherwise the `If-Match` goes on to the service. Either way a versioned service's write is conditional on the version the handler read, so a write in between fails instead of being lost.
 - Every error goes back as an RFC 9457 problem (`problemResponse`): field errors, a conflict's `current` row, a permission's reason. `restService` reads it back into the same `ServiceError`. An unexpected error answers "Something went wrong.", never its internal message. Validating the body's values stays the backend service's job.
+- It answers in the request's language: its words (`handler.*` in the catalogs) and the refusals `can` words run in `withLocale`, from `locales` (the app's `defineLocales`, by default the one it defined) read with the request's cookie and `Accept-Language`, or from `locale: requestLocale` (the app's `nextLocale`) when the profile decides it too.
 - `errorFormat: ErrorFormat.rest` or `ErrorFormat.spring` answers in that preset instead (`restErrorResponse`, `springErrorResponse`), for a service that reads it with the same `errorFormat`: a stale `If-Match` is then a 409 `version_conflict` with the record, or a Spring 412 without it.
 
 ### 16.4 Sessions and settings on the server
@@ -10498,6 +10525,13 @@ type ResourceHandlerOptions = {
   idParam?: string
   /** Keys a list may filter on besides the resource's filters, columns, fields, relation keys and scope. */
   filterable?: readonly string[]
+  /**
+   * The app's `defineLocales(…)`: the handler answers in the request's language (its cookie, then `Accept-Language`),
+   * refusals and errors included. Default: the app's, once it defined one.
+   */
+  locales?: AppLocales
+  /** The request's language code when the profile decides it too: the app's `nextLocale(…)`. */
+  locale?: () => string | Promise<string>
 }
 
 /**
@@ -10525,6 +10559,12 @@ declare function queryOfSearch(
  */
 declare function resourceHandler(resource: AnyResource, options?: ResourceHandlerOptions): ResourceHandler
 
+/**
+ * Runs `run` in `locale`: what a route handler or a server action words without a locale (an error, a refusal) is in
+ * it, and only for this call, whatever runs at the same time.
+ */
+declare function withLocale<R>(locale: Locale, run: () => R): R
+
 type NextLocalesOptions = {
   /** The app's `defineLocales(…)`: its languages, its cookie and whether it reads `Accept-Language`. */
   locales: AppLocales
@@ -10541,12 +10581,6 @@ type NextLocaleOptions = {
   cookie?: string
   profile?: Profile
 }
-
-/**
- * Runs `run` in `locale`: what a route handler or a server action words without a locale (an error, a refusal) is in
- * it, and only for this call, whatever runs at the same time.
- */
-declare function withLocale<R>(locale: Locale, run: () => R): R
 
 /**
  * The request's language, once per request: the profile's after sign-in; before, the saved cookie, then

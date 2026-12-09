@@ -102,7 +102,8 @@ One file per resource. It serves the routes the way `restService("/api/customers
 - a list filters only on the resource's filters, columns, fields, relation keys and scope (`filterable` adds keys);
 - `?ids=` answers with `getMany`;
 - a record carries its version as an `ETag`, for `ifMatchVersion()`; with `concurrency`, a stale `If-Match` gets a 412 carrying the record;
-- every error goes back as an RFC 9457 problem that `restService` reads into the same `ServiceError`, and an unexpected one never leaks its message.
+- every error goes back as an RFC 9457 problem that `restService` reads into the same `ServiceError`, and an unexpected one never leaks its message;
+- with several languages, it answers each request in its own, refusals included: from the app's `defineLocales` (or `locales: appLocales`) and the request's cookie and `Accept-Language`, or `locale: requestLocale` (the app's `nextLocale`) when the profile decides it (`references/i18n-and-formatting.md`).
 
 Validating the body's values stays the backend service's job.
 

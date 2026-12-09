@@ -1,18 +1,13 @@
 "use server"
 
-import { cookies } from "next/headers"
-
 import { account } from "../admin/account"
-import { saveLocale } from "../admin/profiles"
+import { saveLocale as saveProfileLocale } from "../admin/profiles"
 import { serverBackend } from "../admin/server-backend"
-import { isAppLocale, localeCookie } from "./config"
+import { isAppLocale } from "./config"
 
-const year = 60 * 60 * 24 * 365
-
-export async function chooseLocale(locale: string) {
+// Spec: `appLocales.set` already keeps the choice in its cookie; signed in, the profile keeps it too.
+export async function saveLocale(locale: string) {
   if (!isAppLocale(locale)) return
-  const jar = await cookies()
-  jar.set(localeCookie, locale, { path: "/", maxAge: year, sameSite: "lax" })
   const user = await account.read(serverBackend).catch(() => null)
-  if (user) saveLocale(user.email, locale)
+  if (user) saveProfileLocale(user.email, locale)
 }

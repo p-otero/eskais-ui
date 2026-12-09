@@ -8,7 +8,7 @@ import { createDialogQueue, type DialogQueue } from "../dialogs/dialogs.ts"
 import { isString } from "../core/guards.ts"
 import { refuse } from "../core/refusal.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
-import { appLocale, localeOfCode, packageText } from "../i18n/app-locale.ts"
+import { appLocale, localeOfCode, packageText, serverLocale } from "../i18n/app-locale.ts"
 import type { AppLocales } from "../i18n/define-locales.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import type { Locale } from "../i18n/locale.ts"
@@ -90,7 +90,7 @@ export function DataLayer({
 }: DataLayerProps) {
   const parent = use(LocaleContext)
   const fromStore = useAppLocales(locales, isString(ownLocale) ? ownLocale : ownLocale?.code)
-  const fallback = useSyncExternalStore(appLocale.subscribe, appLocale.get, appLocale.get)
+  const fallback = useSyncExternalStore(appLocale.subscribe, appLocale.get, serverLocale)
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
   const [dialogs] = useState(createDialogQueue)

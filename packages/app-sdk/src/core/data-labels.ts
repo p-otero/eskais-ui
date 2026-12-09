@@ -1,3 +1,4 @@
+import { ConflictChoice } from "../concurrency/concurrency.ts"
 import type { ErrorReason, JobState } from "./constants.ts"
 import {
   consentLabelsEn,
@@ -252,6 +253,25 @@ export type DataLabels = {
     unknownAccount: string
     wrongCredentials: string
   }
+  /** What `resourceHandler` answers a request it refuses or fails, in the request's language. */
+  handler: {
+    /** A path deeper than one id. */
+    noPath: string
+    noRecord: string
+    signedOut: string
+    notAllowed: string
+    notJson: string
+    idChanged: string
+    /** An update that moves a route param or the scope's key. */
+    keyChanged: (key: string) => string
+    notAFilter: (key: string) => string
+    changed: string
+    updateNeedsId: string
+    createOnCollection: string
+    removeById: string
+    /** An unexpected error, whose own message stays on the server. */
+    failed: string
+  }
   /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
   /** The language switcher's name, and why a language can't be chosen. */
   language: {
@@ -304,6 +324,12 @@ export type EditConflictLabels = {
   noRecord: string
   /** Why Save anyway has nothing to settle. */
   noConflict: string
+  /** Why a conflict can't be settled while it saves. */
+  saving: string
+  /** Why a field can't be chosen: none by that key differs. */
+  noField: (field: string) => string
+  /** Why a side can't be chosen: it's `mine` or `theirs`. */
+  noSide: (side: string) => string
 }
 
 const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).format(value)
@@ -536,6 +562,9 @@ export const dataLabelsEn: DataLabels = {
     saveAnyway: "Save anyway",
     noRecord: "There's no record to save.",
     noConflict: "There's no conflict to settle.",
+    saving: "It's saving.",
+    noField: (field) => `No field named "${field}" differs.`,
+    noSide: (side) => `The side is "${ConflictChoice.mine}" or "${ConflictChoice.theirs}", not "${side}".`,
   },
   reverted: "The change was undone.",
   importFile: "Import file",
@@ -581,6 +610,21 @@ export const dataLabelsEn: DataLabels = {
     label: "Language",
     unsupported: (code) => `This app has no ${code} translation.`,
     onServer: "On the server, each request decides its language; switch it in the browser.",
+  },
+  handler: {
+    noPath: "No such path.",
+    noRecord: "No such record.",
+    signedOut: "Not signed in.",
+    notAllowed: "Not allowed.",
+    notJson: "The request body isn't JSON.",
+    idChanged: "The id can't change.",
+    keyChanged: (key) => `"${key}" can't change.`,
+    notAFilter: (key) => `"${key}" isn't a filter of this resource.`,
+    changed: "The record changed since it was read.",
+    updateNeedsId: "Updates need an id.",
+    createOnCollection: "Create posts to the collection.",
+    removeById: "This route removes by id only.",
+    failed: "Something went wrong.",
   },
   settingsScreen: {
     title: "Settings",
@@ -856,6 +900,9 @@ export const dataLabelsEs: DataLabels = {
     saveAnyway: "Guardar igualmente",
     noRecord: "No hay ningún registro que guardar.",
     noConflict: "No hay ningún conflicto que resolver.",
+    saving: "Se está guardando.",
+    noField: (field) => `Ningún campo llamado "${field}" difiere.`,
+    noSide: (side) => `El lado es "${ConflictChoice.mine}" o "${ConflictChoice.theirs}", no "${side}".`,
   },
   reverted: "El cambio se ha deshecho.",
   importFile: "Importar archivo",
@@ -901,6 +948,21 @@ export const dataLabelsEs: DataLabels = {
     label: "Idioma",
     unsupported: (code) => `Esta aplicación no tiene traducción para ${code}.`,
     onServer: "En el servidor, cada petición decide su idioma; cámbialo en el navegador.",
+  },
+  handler: {
+    noPath: "Esa ruta no existe.",
+    noRecord: "Ese registro no existe.",
+    signedOut: "No has iniciado sesión.",
+    notAllowed: "No está permitido.",
+    notJson: "El cuerpo de la petición no es JSON.",
+    idChanged: "El id no puede cambiar.",
+    keyChanged: (key) => `"${key}" no puede cambiar.`,
+    notAFilter: (key) => `"${key}" no es un filtro de este recurso.`,
+    changed: "El registro ha cambiado desde que se leyó.",
+    updateNeedsId: "Para actualizar hace falta un id.",
+    createOnCollection: "Para crear, envía un POST a la colección.",
+    removeById: "Esta ruta solo elimina por id.",
+    failed: "Algo ha salido mal.",
   },
   settingsScreen: {
     title: "Ajustes",

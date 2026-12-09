@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest"
 
+import en from "../../locales/en.json"
+import es from "../../locales/es.json"
 import {
   createSession,
+  defineLocale,
+  defineLocales,
   isOneOf,
   ResourceAction,
   restService,
@@ -148,5 +152,45 @@ describe("resourceHandler", () => {
       size: 100,
       position: { page: 1 },
     })
+  })
+
+  test("answers in the request's language, its cookie then Accept-Language, whatever runs at the same time", async () => {
+    const locales = defineLocales({
+      locales: [defineLocale("en", { base: en }), defineLocale("es", { base: es })],
+      default: "en",
+      persist: { cookie: "lang" },
+    })
+    const fixtures = backoffice()
+    const viewer = createSession({ user: null, can: (action) => action !== ResourceAction.update })
+    const options = { service: fixtures.customerService, session: () => viewer, locales }
+    const handler = resourceHandler(fixtures.customers, options)
+    const patch = async (headers: Record<string, string>) => {
+      const request = new Request("http://app.test/api/customers/1", { method: "PATCH", body: "{}", headers })
+      const response = await handler.PATCH(request, { params: Promise.resolve({ id: ["1"] }) })
+      const body: unknown = await response.json()
+      return body
+    }
+    expect(
+      await Promise.all([
+        patch({ "accept-language": "es-ES,es;q=0.9" }),
+        patch({ "accept-language": "en" }),
+        patch({ "accept-language": "en", cookie: "lang=es" }),
+      ]),
+    ).toMatchObject([
+      { detail: es.handler.notAllowed },
+      { detail: en.handler.notAllowed },
+      { detail: es.handler.notAllowed },
+    ])
+    const deep = await handler.GET(
+      new Request("http://app.test/api/customers/1/x", { headers: { "accept-language": "es" } }),
+      { params: Promise.resolve({ id: ["1", "x"] }) },
+    )
+    expect(await deep.json()).toMatchObject({ detail: es.handler.noPath })
+    const profiled = resourceHandler(fixtures.customers, { ...options, locale: () => Promise.resolve("es") })
+    const refused = await profiled.DELETE(
+      new Request("http://app.test/api/customers", { method: "DELETE", headers: { "accept-language": "en" } }),
+      { params: Promise.resolve({}) },
+    )
+    expect(await refused.json()).toMatchObject({ detail: es.handler.removeById })
   })
 })

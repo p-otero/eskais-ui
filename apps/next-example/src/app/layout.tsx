@@ -1,7 +1,10 @@
 import type { Metadata } from "next"
 import { NextIntlClientProvider } from "next-intl"
-import { getLocale, getTranslations } from "next-intl/server"
+import { getTranslations } from "next-intl/server"
 import type { ReactNode } from "react"
+
+import { requestLocale } from "../i18n/locale"
+import { AppLocaleProvider } from "../i18n/locale-provider"
 
 import "./globals.css"
 
@@ -11,10 +14,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
+  const locale = await requestLocale()
   return (
-    <html lang={await getLocale()}>
+    <html lang={locale}>
       <body>
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        <NextIntlClientProvider>
+          <AppLocaleProvider locale={locale}>{children}</AppLocaleProvider>
+        </NextIntlClientProvider>
       </body>
     </html>
   )

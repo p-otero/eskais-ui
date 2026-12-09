@@ -32,7 +32,7 @@ export function flattenCatalog(catalog: Catalog, prefix = ""): Record<string, st
   return Object.fromEntries(flatten(catalog, prefix, new Map()))
 }
 
-function isLocale(value: unknown): value is Locale {
+export function isLocale(value: unknown): value is Locale {
   return isRecord(value) && isString(value.code) && isFunction(value.t) && isFunction(value.has)
 }
 

@@ -181,6 +181,8 @@ export function IntlProviders({ children }: { children: ReactNode }) {
 
 `locale` is required for next-intl. Without it, `Intl` formats in the process's language and the server and browser disagree.
 
+With several languages, keep next-intl for your own words and let `defineLocales` own the language: build each `defineLocale` from the same catalogs (`base: messages.eskais`), return `await requestLocale()` from next-intl's `getRequestConfig`, and render the `LocaleProvider` below (with `NavLocale`) instead of adapting `t`. Its `onLocaleChange` calls `router.refresh()`, so next-intl's words follow a switch.
+
 ## The app's language: `defineLocales`
 
 `defineLocales` in `admin/locale.ts` above is the whole setup. Give it to the provider where the app renders, and resolve the request's language on the server with it, once per request: after sign-in the profile's, before it the cookie a choice left, then `Accept-Language`.
@@ -246,8 +248,8 @@ export function BookingTitle({ startsAt }: { startsAt: string }) {
 - The layout renders `<AppLocale locale={await requestLocale()}>` and `<html lang>` with the same code, so the server's text matches the browser's on hydration. A `DataLayer` inside takes the provider's language; one with no provider above takes `locales={appLocales}` itself.
 - `NavLocale` (the `nav-locale` block) lists the languages by their own names and switches the app without a reload; `useLocales()` gives `{ current, available, set }` for a switcher of your own. `set` saves the choice in the cookie, calls `onChange` and `onLocaleChange` (save it to the profile there), and is refused with why for a code the app doesn't ship.
 - A page with no session (signed out, public) takes `LocaleProvider` alone: `useFormat`, `useText` and `msg()` need no `DataLayer`, data client or TanStack Query.
-- In a route handler or a server action, `withLocale(appLocales.fromRequest(request), () => …)` from `@eskais/app-sdk/next/server` words everything inside in the request's language, kept per call.
-- In a client component, words that render come through hooks (`useText`, `useLocalized`, `useLabels`, `useErrorText`, `useFormat`): they read the provider, which is what the server render of a client component knows.
+- In a route handler or a server action, `withLocale(appLocales.fromRequest(request), () => …)` from `@eskais/app-sdk/next/server` words everything inside in the request's language, kept per call. `resourceHandler` does it itself; pass `locale: requestLocale` so the profile decides there too.
+- A client component's server render words in the provider's language, also what it words without a hook (`action.label`, a refusal, `errors.text(error)`), so it hydrates to the same text. Words that must follow a switch come through hooks (`useText`, `useLocalized`, `useLabels`, `useErrorText`, `useFormat`), which render again when the language changes.
 - To word one text in another language, pass the locale: `errors.text(error, english)`, `action.in(english).label`. That's an override for one call (an English log line), never how the app's language arrives.
 - `pickLocale`, `negotiateLocale` and `appLocales.fromRequest(headers)` are the same rules without Next.js.
 

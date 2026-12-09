@@ -7,10 +7,12 @@ import { dropProductImage, readProductImage, storeProductImage } from "../../../
 import { products } from "../../../../admin/resources"
 import { productImageMaxSize, productImageTypes } from "../../../../admin/schemas"
 import { getSession } from "../../../../admin/session"
+import { requestLocale } from "../../../../i18n/locale"
 
 const handler = resourceHandler(products, {
   service: backend.products,
   session: getSession,
+  locale: requestLocale,
   errorFormat: ErrorFormat.spring,
   query: productsBackend,
   requireSignIn: true,

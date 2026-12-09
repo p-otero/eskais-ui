@@ -1,15 +1,16 @@
 "use client"
 
-import { ActionTargetKind, fromNextIntl, LiveStatus, localPreferences, type SessionPayload } from "@eskais/app-sdk"
+import { ActionTargetKind, LiveStatus, localPreferences, type SessionPayload } from "@eskais/app-sdk"
 import { useNextRouter } from "@eskais/app-sdk/next"
 import { DataLayer, useLive, usePermissionSession, useRoutedNav } from "@eskais/app-sdk/react"
 import { useRouter } from "next/navigation"
-import { useLocale, useTimeZone, useTranslations } from "next-intl"
-import { useMemo, useState, type ReactNode } from "react"
+import { useTranslations } from "next-intl"
+import { useState, type ReactNode } from "react"
 
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavIdleTimeout } from "@/components/ui/nav-idle-timeout"
 import { NavJobs } from "@/components/ui/nav-jobs"
+import { NavLocale } from "@/components/ui/nav-locale"
 import { NavShell } from "@/components/ui/nav-shell"
 import { NavSignOut } from "@/components/ui/nav-sign-in"
 import { createDataClient } from "@/components/ui/server-data"
@@ -20,7 +21,6 @@ import { Tone } from "@/lib/tone"
 import { account } from "./account"
 import { DensityScope } from "./density-scope"
 import { jobs } from "./jobs"
-import { LanguageSwitch } from "./language-switch"
 import { ordersLive } from "./live"
 import { nav } from "./nav"
 import { errors } from "./errors"
@@ -74,7 +74,7 @@ function AdminShell({ role, children }: { role: Role; children: ReactNode }) {
           <LiveOrders />
           <NavJobs jobs={jobs} />
           <RoleSwitch role={role} />
-          <LanguageSwitch />
+          <NavLocale />
           <NavSignOut session={account} size="sm" />
         </div>
       }
@@ -100,24 +100,10 @@ export function AdminProviders({ payload, children }: { payload: SessionPayload<
   const router = useNextRouter()
   const [client] = useState(() => createDataClient())
   const [preferences] = useState(() => localPreferences("next-example"))
-  const code = useLocale()
-  const timeZone = useTimeZone()
-  const t = useTranslations("eskais")
   const app = useTranslations("app")
-  const locale = useMemo(
-    () => fromNextIntl(t, { locale: code, ...(timeZone === undefined ? {} : { timeZone }) }),
-    [t, code, timeZone],
-  )
-  const session = usePermissionSession(permissions, payload, locale)
+  const session = usePermissionSession(permissions, payload)
   return (
-    <DataLayer
-      client={client}
-      session={session}
-      router={router}
-      locale={locale}
-      preferences={preferences}
-      errors={errors}
-    >
+    <DataLayer client={client} session={session} router={router} preferences={preferences} errors={errors}>
       <DensityScope>
         <AdminShell role={payload.claims.role}>{children}</AdminShell>
       </DensityScope>

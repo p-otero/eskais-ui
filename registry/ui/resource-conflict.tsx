@@ -178,8 +178,11 @@ function ResourceConflictDialog<T, Id, F>({
     return conflict.current
   }
   const handle: ResourceConflictHandle = {
-    gate: () => (saving ? "it's saving" : undefined),
-    fields: () => differing.map((field) => field.key),
+    gate: () => (conflict === undefined ? text.noConflict : saving ? text.saving : undefined),
+    refuse: (field, side) => {
+      if (!differing.some((entry) => entry.key === field)) return text.noField(stringOf(field))
+      return isOneOf(choices, side) ? undefined : text.noSide(stringOf(side))
+    },
     choose: (field, side) => {
       if (isOneOf(choices, side)) setPicked((previous) => ({ ...previous, [field]: side }))
     },

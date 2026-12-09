@@ -254,7 +254,6 @@
       "expandSidebar": "Desplegar la barra lateral"
     },
     "close": "Cerrar",
-    "language": "Idioma",
     "roles": {
       "label": "Rol",
       "admin": "Administración",
@@ -321,7 +320,6 @@
       "title": "Sesión cerrada",
       "description": "Se ha cerrado tu sesión tras un rato sin actividad.",
       "signIn": "Volver a entrar",
-      "language": "Idioma",
       "at": "Sesión cerrada el {when}."
     },
     "signIn": {

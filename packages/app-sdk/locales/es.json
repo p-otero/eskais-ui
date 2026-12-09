@@ -231,7 +231,10 @@
     "reload": "Recargar",
     "saveAnyway": "Guardar igualmente",
     "noRecord": "No hay ningún registro que guardar.",
-    "noConflict": "No hay ningún conflicto que resolver."
+    "noConflict": "No hay ningún conflicto que resolver.",
+    "saving": "Se está guardando.",
+    "noField": "Ningún campo llamado \"{field}\" difiere.",
+    "noSide": "El lado es \"{mine}\" o \"{theirs}\", no \"{side}\"."
   },
   "reverted": "El cambio se ha deshecho.",
   "work": {
@@ -326,6 +329,21 @@
     "label": "Idioma",
     "unsupported": "Esta aplicación no tiene traducción para {code}.",
     "onServer": "En el servidor, cada petición decide su idioma; cámbialo en el navegador."
+  },
+  "handler": {
+    "noPath": "Esa ruta no existe.",
+    "noRecord": "Ese registro no existe.",
+    "signedOut": "No has iniciado sesión.",
+    "notAllowed": "No está permitido.",
+    "notJson": "El cuerpo de la petición no es JSON.",
+    "idChanged": "El id no puede cambiar.",
+    "keyChanged": "\"{key}\" no puede cambiar.",
+    "notAFilter": "\"{key}\" no es un filtro de este recurso.",
+    "changed": "El registro ha cambiado desde que se leyó.",
+    "updateNeedsId": "Para actualizar hace falta un id.",
+    "createOnCollection": "Para crear, envía un POST a la colección.",
+    "removeById": "Esta ruta solo elimina por id.",
+    "failed": "Algo ha salido mal."
   },
   "settingsScreen": {
     "title": "Ajustes",
