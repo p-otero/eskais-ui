@@ -254,42 +254,50 @@ function usePdfCanvas({ file, number, scale, canvas, textLayer, onSize, onText }
     const { aborted, abort } = abortable()
     let cancelRender: (() => void) | undefined
     let layer: TextLayer | undefined
-    void pageOf(file, number).then(async (page) => {
-      if (aborted()) return
-      const natural = page.getViewport({ scale: 1 })
-      const size = { width: natural.width, height: natural.height }
-      const known = file.sizes.get(number)
-      if (!known || known.width !== size.width || known.height !== size.height) {
-        file.sizes.set(number, size)
-        sized(size)
-      }
-      const viewport = page.getViewport({ scale })
-      const ratio = Math.min(
-        globalThis.devicePixelRatio || 1,
-        Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, viewport.width * viewport.height)),
-      )
-      canvas.width = Math.floor(viewport.width * ratio)
-      canvas.height = Math.floor(viewport.height * ratio)
-      const task = page.render({
-        canvas,
-        viewport,
-        transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
+    void pageOf(file, number)
+      .then(async (page) => {
+        if (aborted()) return
+        const natural = page.getViewport({ scale: 1 })
+        const size = { width: natural.width, height: natural.height }
+        const known = file.sizes.get(number)
+        if (!known || known.width !== size.width || known.height !== size.height) {
+          file.sizes.set(number, size)
+          sized(size)
+        }
+        const viewport = page.getViewport({ scale })
+        const ratio = Math.min(
+          globalThis.devicePixelRatio || 1,
+          Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, viewport.width * viewport.height)),
+        )
+        canvas.width = Math.floor(viewport.width * ratio)
+        canvas.height = Math.floor(viewport.height * ratio)
+        const task = page.render({
+          canvas,
+          viewport,
+          transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
+        })
+        // Spec: cancelling a render rejects its promise with pdf.js's RenderingCancelledException, so it's handled
+        // from the start: leaving while the text loads cancels the render before anything else awaits it.
+        const drawn = task.promise.catch(() => {})
+        cancelRender = () => {
+          task.cancel()
+        }
+        const content = await page.getTextContent()
+        if (aborted()) return
+        // Perf: pdf.js measures every text run on a canvas in the document; laid out in the page, each measure would
+        // first restyle the page for the run before it. Laid out apart, the runs join the page in one append.
+        const detached = textLayer.ownerDocument.createElement("div")
+        layer = new TextLayer({ textContentSource: content, container: detached, viewport })
+        await layer.render()
+        if (aborted()) return
+        textLayer.replaceChildren(...detached.childNodes)
+        texted(layer)
+        await drawn
       })
-      cancelRender = () => {
-        task.cancel()
-      }
-      const content = await page.getTextContent()
-      if (aborted()) return
-      // Perf: pdf.js measures every text run on a canvas in the document; laid out in the page, each measure would
-      // first restyle the page for the run before it. Laid out apart, the runs join the page in one append.
-      const detached = textLayer.ownerDocument.createElement("div")
-      layer = new TextLayer({ textContentSource: content, container: detached, viewport })
-      await layer.render()
-      if (aborted()) return
-      textLayer.replaceChildren(...detached.childNodes)
-      texted(layer)
-      await task.promise.catch(() => {})
-    })
+      .catch((error: unknown) => {
+        // Spec: leaving cancels the text layer too, which rejects its render with pdf.js's AbortException.
+        if (!aborted()) throw error
+      })
     return () => {
       abort()
       cancelRender?.()
