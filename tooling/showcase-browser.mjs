@@ -47,8 +47,26 @@ async function withApp(app, run, pageOptions, launchOptions, path) {
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2, ...pageOptions })
     page.setDefaultTimeout(10_000 * cpuRate)
-    page.on("console", (message) => message.type() === "error" && errors.push(message.text()))
-    page.on("pageerror", (error) => errors.push(error.message))
+    // Workaround: Playwright reports a rejection with a value that isn't an `Error` (pdf.js's exceptions) by its minified
+    // class name alone, so the page describes each one to the console as it happens.
+    await page.addInitScript((marker) => {
+      addEventListener("unhandledrejection", ({ reason }) => {
+        const described =
+          reason !== null && typeof reason === "object"
+            ? [reason.constructor?.name, reason.name, reason.message, reason.stack].filter(Boolean).join(" | ")
+            : String(reason)
+        console.debug(`${marker} ${described}`)
+      })
+    }, rejectionMarker)
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(consoleError(page, message))
+      else if (message.type() === "debug" && message.text().startsWith(rejectionMarker))
+        errors.push(`${whenAndWhere(page)} ${message.text()}`)
+    })
+    page.on("pageerror", (error) => {
+      const described = [...new Set([error.name, error.message, error.stack].filter(Boolean))].join(" | ")
+      errors.push(`${whenAndWhere(page)} uncaught ${described}`)
+    })
     await page.goto(new URL(path, `http://localhost:${String(port)}/`).href)
     await rendered(page)
     await run(page)
@@ -59,7 +77,36 @@ async function withApp(app, run, pageOptions, launchOptions, path) {
     else process.kill(-server.pid, "SIGTERM")
     server.stdout.destroy()
   }
-  if (errors.length > 0) throw new Error(`Console errors:\n${errors.join("\n")}`)
+  const logged = await Promise.all(errors)
+  if (logged.length > 0) throw new Error(`Console errors:\n${logged.join("\n")}`)
+}
+
+const started = performance.now()
+const rejectionMarker = "[unhandled rejection]"
+
+function whenAndWhere(page) {
+  const seconds = ((performance.now() - started) / 1000).toFixed(1)
+  return `[${seconds}s ${page.url()}]`
+}
+
+async function consoleError(page, message) {
+  const at = whenAndWhere(page)
+  const { url, lineNumber, columnNumber } = message.location()
+  const source = url ? ` (${url}:${String(lineNumber)}:${String(columnNumber)})` : ""
+  // Workaround: `message.text()` reads a value that isn't an `Error` (pdf.js's exceptions) as its minified class name.
+  const details = await Promise.all(
+    message.args().map((arg) =>
+      arg
+        .evaluate((value) => {
+          if (value === null || typeof value !== "object") return null
+          const name = value.name ?? value.constructor?.name
+          return [name, value.message, value.stack].filter(Boolean).join(" | ")
+        })
+        .catch(() => null),
+    ),
+  )
+  const described = details.filter(Boolean)
+  return `${at} ${message.text()}${source}${described.length > 0 ? `\n  ${described.join("\n  ")}` : ""}`
 }
 
 const cpuRate = Math.max(1, Number(process.env.CHECK_CPU_THROTTLE ?? 1))
