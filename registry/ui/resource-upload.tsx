@@ -1,6 +1,6 @@
 "use client"
 
-import { JobState, type Upload, type UploadedFile, type UploadItem } from "@eskais/app-sdk"
+import { JobState, type Upload, type UploadedFile, type UploadItem, type UploadTracker } from "@eskais/app-sdk"
 import { useDataLayer, useUpload } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { RotateCcwIcon, UploadIcon, XIcon } from "lucide-react"
@@ -37,6 +37,11 @@ type ResourceUploadProps<Ref> = {
   alt?: (file: UploadedFile) => string
   /** `true` while a file waits or is being sent: a form holds its submit until then. */
   onBusyChange?: (busy: boolean) => void
+  /**
+   * The files this form sent that no save kept yet (`createUploadTracker`, which `ResourceForm` gives): a file it sent
+   * and the person removes or replaces is deleted through the transport's `remove`. Without it nothing is deleted.
+   */
+  tracker?: UploadTracker
   className?: string
 }
 
@@ -73,10 +78,11 @@ function ResourceUpload<Ref>({
   labels: ownLabels,
   alt,
   onBusyChange,
+  tracker,
   className,
 }: ResourceUploadProps<Ref>) {
   const multiple = multipleProp ?? upload.multiple
-  const { labels, localeCode: locale } = useDataLayer()
+  const { labels, localeCode: locale, session } = useDataLayer()
   const text = labels.upload
   const stored = storedOf<Ref>(value, multiple)
   const committed = useRef<{ from: unknown; next: Ref[] } | undefined>(undefined)
@@ -85,6 +91,7 @@ function ResourceUpload<Ref>({
     return last !== undefined && last.from === value ? last.next : stored
   }
   const commit = (next: Ref[]) => {
+    for (const ref of current()) if (!next.includes(ref)) tracker?.drop(ref)
     committed.current = { from: value, next }
     onValueChange(multiple ? next : next.at(-1))
   }
@@ -93,6 +100,7 @@ function ResourceUpload<Ref>({
     ...(target === undefined ? {} : { target }),
     onSuccess: (item) => {
       if (item.ref === undefined) return
+      tracker?.created(upload, item.ref, { session })
       commit(multiple ? [...current(), item.ref] : [item.ref])
       state.remove(item.id)
     },

@@ -1,6 +1,13 @@
 "use client"
 
-import { FieldKind, JsonType, type DataLabels, type ResolvedField } from "@eskais/app-sdk"
+import {
+  createUploadTracker,
+  FieldKind,
+  JsonType,
+  type DataLabels,
+  type ResolvedField,
+  type UploadTracker,
+} from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
 import { createContext, use, useMemo, useState, type ReactNode } from "react"
 
@@ -11,6 +18,7 @@ import { FileUpload } from "@/components/ui/file-input"
 import type { FormFieldState } from "@/components/ui/form"
 import { durationText } from "@/components/ui/resource-cell"
 import { ResourceUpload } from "@/components/ui/resource-upload"
+import { useUploadDiscard } from "@/components/ui/use-upload-discard"
 
 const pad = (part: number) => String(part).padStart(2, "0")
 
@@ -59,17 +67,25 @@ type ResourceFormUploads = {
   target?: unknown
   /** A field's uploads started or settled, by the field's key. */
   onBusyChange?: (field: string, busy: boolean) => void
+  /** The files the form sent that no save kept yet. */
+  tracker?: UploadTracker
 }
 
 /** What a resource form tells its upload fields, and hears back from them. */
 const ResourceFormUploadsContext = createContext<ResourceFormUploads>({})
 
-/** The context for a form's upload fields, and the props that hold its submit while any of them is sending. */
-function useResourceFormUploads(target: unknown, reason: string) {
+/**
+ * The context for a form's upload fields, the props that hold its submit while any of them is sending, and the
+ * tracker the form commits on save. `discardOnClose` removes unsaved files when the form closes.
+ */
+function useResourceFormUploads(target: unknown, reason: string, discardOnClose = false) {
   const [uploading, setUploading] = useState<ReadonlySet<string>>(() => new Set())
+  const [tracker] = useState(createUploadTracker)
+  useUploadDiscard(tracker, discardOnClose)
   const uploads = useMemo<ResourceFormUploads>(
     () => ({
       target,
+      tracker,
       onBusyChange: (key, busy) => {
         setUploading((current) => {
           if (current.has(key) === busy) return current
@@ -80,10 +96,10 @@ function useResourceFormUploads(target: unknown, reason: string) {
         })
       },
     }),
-    [target],
+    [target, tracker],
   )
   const held = uploading.size > 0 ? { submitDisabled: true, submitDisabledReason: reason } : {}
-  return { uploads, held }
+  return { uploads, held, tracker }
 }
 
 function DateTimeControl<T>({ field, state, readOnly }: ControlProps<T>) {
@@ -148,6 +164,7 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
         multiple={field.multiple}
         image={image}
         target={uploads.target}
+        {...(uploads.tracker === undefined ? {} : { tracker: uploads.tracker })}
         onBusyChange={(busy) => uploads.onBusyChange?.(field.key, busy)}
       />
     )

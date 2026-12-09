@@ -8792,14 +8792,13 @@ declare class FileReadError extends Error {
 A field that holds a file holds the reference to the stored file, never its bytes. `defineUpload` says what a field accepts and how each file reaches storage; a field takes it with `upload` (`{ key: "invoice", upload: invoicePdf }`), which makes it a `FieldKind.file` (`as: FieldKind.image` for pictures, `multiple` for a list).
 
 ```ts
-import { defineUpload, problemDetailError, UploadTransportKind, type SignedTarget } from "@eskais/app-sdk"
+import { defineUpload, problemDetailError, signedUrlTransport, type SignedTarget } from "@eskais/app-sdk"
 
 export const invoicePdf = defineUpload<string>({
   accept: [".pdf", "application/pdf"],
   maxSize: 10_000_000,
   maxFiles: 1,
-  transport: {
-    kind: UploadTransportKind.signedUrl,
+  transport: signedUrlTransport({
     async sign(file, { signal }) {
       const response = await fetch("/api/uploads", {
         method: "POST",
@@ -8811,28 +8810,89 @@ export const invoicePdf = defineUpload<string>({
       const target: SignedTarget<string> = await response.json()
       return target
     },
-  },
+  }),
 })
 ```
 
-Four transports (`UploadTransportKind`):
+#### Which transport
 
-- `signedUrl`: `sign(file)` asks your service for `{ url, method, headers, ref }`, then the file goes there by `XMLHttpRequest`, the browser API that reports upload progress. `method` is `PUT` by default. The storage never gets the session.
-- `multipart`: a `multipart/form-data` POST to `url`, under `field` (`file` by default); `read(body, file)` turns the answer (JSON when it parses) into the reference.
-- `raw`: the file itself as the body (below).
-- `custom`: `send(file, { signal, session, idempotencyKey, onProgress, target, backend })` for Firebase Storage or any SDK of yours.
+| Where the file goes                                                      | Transport                            | Notes                                                             |
+| ------------------------------------------------------------------------ | ------------------------------------ | ----------------------------------------------------------------- |
+| S3, R2, GCS (V4), Azure Blob (SAS), Supabase's signed upload URL         | `signedUrlTransport`                 | one `PUT` up to the store's single-request limit (5 GB on S3)     |
+| S3 or R2 with a presigned POST policy                                    | `signedPostTransport`                | the policy's fields, then the file                                |
+| Your backend, `multipart/form-data` (Spring `MultipartFile`, Next route) | `multipartTransport`                 | the session goes along; `{ json }` parts for `@RequestPart`       |
+| Your backend, the bytes as the body (`PUT /api/products/7/image`)        | `rawTransport`                       | name the file with `contentDisposition(file.name)` in `headers`   |
+| A file over about 100 MB: S3 or R2 multipart, GCS resumable, Azure       | `chunkedTransport` (`ChunkProtocol`) | parts in parallel; a retry sends only what's missing              |
+| A tus server: tusd, Supabase's resumable endpoint                        | `tusTransport`                       | resumes from the server's offset, no dependency                   |
+| A legacy API that takes the file inside the record's JSON                | `inlineTransport` (`InlineEncoding`) | no request: a `data:` URL or base64 in the value; 1 MB by default |
+| A provider's SDK: Firebase, UploadThing, Cloudinary's own                | `customTransport`                    | your `send`, honouring `signal` and calling `onProgress`          |
 
-Who gets the session (`UploadAuth`): `multipart` and `raw` send the session's token as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`, and the backend client's headers only to the app's own origin, a relative URL or one on the page's or the backend's origin (`UploadAuth.session`). Any other origin, like Cloudinary's or UploadThing's, gets only the transport's own `headers` (`UploadAuth.none`). The transport's `auth` overrides it either way: `auth: UploadAuth.none` for a third party served from your own domain, `auth: UploadAuth.session` for your API on another origin that isn't the backend client's. `uploadAuthFor(url, backend)` tells which one applies.
+Eight kinds (`UploadTransportKind`), one contract: every transport is `{ kind, send, remove? }`. `send(file, context)` stores one file and resolves with its reference; `remove(ref, context)`, when there is one, deletes a stored file that no record kept (below). Each factory (`signedUrlTransport`, `signedPostTransport`, `multipartTransport`, `rawTransport`, `chunkedTransport`, `tusTransport`, `inlineTransport`, `customTransport`) returns that object with its `kind` and `send`; a literal object of a built-in kind (`{ kind: UploadTransportKind.raw, url, read }`) still works and gets the same `send`.
 
-`backend` (a `createBackendClient`) sends uploads through the app's backend client: a relative transport URL is joined to its `baseUrl`, and a request with `UploadAuth.session` carries its `headers` (a CSRF token, a tenant) and, with `credentials: "include"`, its cookies to another origin. `uploadRequest({ method, url, body, headers, auth, accept }, context)` is that request for a transport of your own: it reports progress through `context.onProgress`, resolves with `{ status, headers, body }` (an S3 part's `ETag`), and resolves on a status in `accept` instead of rejecting (GCS's `308 Resume Incomplete`). A `custom` transport passes its own `context`, which carries the upload's `backend`.
+`send` gets an `UploadTransportContext`: `signal` (cancel), `session`, `idempotencyKey` (one per file, the same on every try), `onProgress(loaded, total)` in bytes, `target` (the record the file belongs to), `backend` (the upload's), `request(request)`, which is `uploadRequest` with this context, and `resume` (`get`, `set`, `clear`), a JSON state kept for the file across its tries. A `custom` transport that sends through `request` gets progress, cancel, the backend client and the session rules below without code of its own.
+
+Who gets the session (`UploadAuth`): `multipart`, `raw` and `tus` send the session's token as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`, and the backend client's headers only to the app's own origin, a relative URL or one on the page's or the backend's origin (`UploadAuth.session`). Any other origin, like Cloudinary's or UploadThing's, gets only the transport's own `headers` (`UploadAuth.none`). The transport's `auth` overrides it either way: `auth: UploadAuth.none` for a third party served from your own domain, `auth: UploadAuth.session` for your API on another origin that isn't the backend client's. `uploadAuthFor(url, backend)` tells which one applies. `signedUrl`, `signedPost` and `chunked` never send the session to the store.
+
+`backend` (a `createBackendClient`) sends uploads through the app's backend client: a relative transport URL is joined to its `baseUrl`, and a request with `UploadAuth.session` carries its `headers` (a CSRF token, a tenant) and, with `credentials: "include"`, its cookies to another origin. `uploadRequest({ method, url, body, headers, auth, accept }, context)` is that request outside a transport: it reports progress through `context.onProgress`, resolves with `{ status, headers, body }` (an S3 part's `ETag`), and resolves on a status in `accept` instead of rejecting (GCS's `308 Resume Incomplete`). `method` is an `UploadMethod`: `HttpMethod`'s and `HEAD`.
 
 Contracts:
 
-- `check` refuses a file by type, size, count (`maxFiles` counts the files the field already holds) and `validate`, each with an `UploadIssue` worded from the catalog's `upload.issues.*` (`UploadIssueCode`). With `transform` (your compression or HEIC conversion; nothing is bundled), the size is checked on what it produces.
+- `check` refuses a file by type, size, count (`maxFiles` counts the files the field already holds) and `validate`, each with an `UploadIssue` worded from the catalog's `upload.issues.*` (`UploadIssueCode`). With `transform` (your compression or HEIC conversion; nothing is bundled), the size is checked on what it produces. `accept` matches the declared type and the extension, never the bytes: a file with an empty type (common on Windows) passes only an extension rule.
 - `issues` gives this upload its own sentence for a refusal, over the catalog's: `issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") }`. A message gets `{ file, max }`, the file's name and the size ("2 MB") or count limit. The `resource-upload` block takes `labels` (`browse`, `drop`, `remove`) and `alt` (a stored file's text alternative, like the record's name) for the field's own words.
-- Each file is sent `concurrency` at a time (3 by default), with its own progress, cancel and retry. A failed send retries with backoff through `defineErrors`' machinery (2 retries by default, `retry: false` for none) with one idempotency key for every try, also on a retry by hand. An error that retrying can't fix (`forbidden`, `validation`) fails at once.
+- Each file is sent `concurrency` at a time (3 by default), with its own progress, cancel and retry. A failed send retries with backoff through `defineErrors`' machinery (2 retries by default, `retry: false` for none) with one idempotency key for every try, also on a retry by hand. An error that retrying can't fix (`forbidden`, `validation`) fails at once. A retry starts the file again, except with `chunked` and `tus`, which keep their session in `resume` and send only what the store doesn't hold.
 - `describe(ref)` names a stored file for the field (`{ name, url, size, type }`); a URL string or `{ url, name }` reads as it is by default (`uploadedFileOf`). `fileSizeText(bytes, code)` writes "5 MB" in a language.
 - `upload.open(options)` is the queue without React (`upload.queue(options)` and `createUploadQueue(upload, options)` still work; `queue` is deprecated): `add`, `cancel`, `retry`, `remove`, `clear`, `idle()`, which resolves once nothing waits or is being sent, and `close()`, which cancels everything once nothing shows the queue. Each `UploadItem` has its `state` (`JobState`), `progress` (0 to 1), `attempts`, `ref` or `error`.
+- `upload.send(file, context)` runs the transport once without retry, and `upload.remove(ref, { session })` runs its `remove`, resolving `false` when it has none.
+
+#### Presigned PUT: S3, R2, GCS, Azure, Supabase
+
+Your backend signs, the browser sends the file straight to the store with progress, and the store never sees the session. `sign(file, context)` resolves with `{ url, method, headers, ref }`; the file goes there as the raw body with `Content-Type: file.type`, and `headers` overrides any of it (a name is matched in any case). `method` is `PUT` by default.
+
+- S3 and R2: sign with the `Content-Type` the browser will send. One `PUT` takes up to 5 GB (R2 slightly less); past that, `chunkedTransport`.
+- GCS V4: the signed `content-type` must match `file.type`; when the server signed another, return it in `headers`.
+- Azure Blob with a SAS: Put Blob needs `x-ms-blob-type: BlockBlob`. It's added for a `*.blob.core.windows.net` URL; a custom domain returns it in `headers`. One request takes up to 5000 MiB on recent service versions.
+- Supabase: `createSignedUploadUrl` on the server, then this transport (`headers: { "x-upsert": "true" }` to overwrite).
+- `complete(target, { response, file }, context)` runs after the store answers, for a backend that confirms (`POST /api/uploads/{id}/complete` resolving with the record) or a reference read from the store's answer. Without it, the reference is `target.ref`.
+- `sign` runs on every try, so an expired URL is signed again.
+
+CORS: the bucket allows `PUT` from the app's origin and the headers you sign (`Content-Type`, `x-ms-blob-type` on Azure, `x-upsert` on Supabase).
+
+#### Presigned POST: S3 and R2 form policies
+
+`createPresignedPost` (AWS SDK) returns a URL and form fields. `signedPostTransport({ sign })` posts them as `multipart/form-data`, the fields first and the file last under `field` (`file` by default): S3 ignores every field after the file. `sign` resolves with `{ url, fields, field, ref }`; `complete` reads the answer the same way as above (S3 answers `204` by default, or the XML of `success_action_status: "201"`).
+
+```ts
+export const avatar = defineUpload<string>({
+  accept: ["image/*"],
+  maxSize: 5_000_000,
+  maxFiles: 1,
+  transport: signedPostTransport({
+    sign: (file, { signal }) => backend.post("/api/uploads/policy", { name: file.name, type: file.type }, { signal }),
+  }),
+})
+```
+
+CORS: the bucket allows `POST` from the app's origin.
+
+#### Your backend: Spring, Next and multipart
+
+`multipartTransport({ url, field, fields, method, headers, read })` sends `multipart/form-data` to your own API, `POST` by default or `PUT`. `fields(file, target)` gives the parts sent before the file: a string, a `Blob`, or `{ json }`, sent as an `application/json` part, which is what Spring's `@RequestPart("meta") Meta meta` reads. `headers(context, file)` adds your own; `read(body, file)` turns the answer into the reference.
+
+```ts
+export const contract = defineUpload<{ id: number; name: string }>({
+  backend,
+  transport: multipartTransport({
+    url: (_file, id) => `/api/contracts/${String(id)}/files`,
+    fields: (file, id) => ({ meta: { json: { contractId: id, originalName: file.name } } }),
+    headers: () => ({ "x-xsrf-token": readCookie("XSRF-TOKEN") }),
+    read: (body) => storedFile.parse(body),
+  }),
+})
+```
+
+- Auth: the bearer token goes along by itself (above). A cookie session needs the backend on the page's origin, or `backend` with `credentials: "include"` and a CORS policy that allows credentials. Spring's `CookieCsrfTokenRepository` wants the `X-XSRF-TOKEN` header, from `headers` or the backend client's `headers`.
+- Server limits to raise or work around: Spring allows 1 MB per file and 10 MB per request by default (`spring.servlet.multipart.max-file-size`, `max-request-size`); a Next server action takes 1 MB (`serverActions.bodySizeLimit`); a Vercel function takes 4.5 MB of request body. Past those, send the file to the store with a signed URL and save only its reference.
+- `rawTransport` sends the bytes themselves; name the file with `headers: (_context, file) => ({ "content-disposition": contentDisposition(file.name) })`, which encodes any name (`attachment; filename*=UTF-8''informe%20q3.pdf`).
 
 #### A raw `PUT` that answers with the record
 
@@ -8845,17 +8905,118 @@ export const productImage = defineUpload<Product>({
   maxFiles: 1,
   resource: () => products,
   describe: (row) => ({ name: row.name, ...(row.imageUrl ? { url: row.imageUrl } : {}) }),
-  transport: {
-    kind: UploadTransportKind.raw,
+  transport: rawTransport({
     url: (_file, id) => `/api/products/${String(id)}/image`,
     read: (body) => product.parse(body),
-  },
+  }),
 })
 
 <ResourceUpload upload={productImage} target={row.id} value={row.imageUrl ? row : undefined} onValueChange={…} label="Image" image />
 ```
 
 `target` (on `useUpload`, `ResourceUpload` or the queue's options) is what the `raw` and `multipart` transports' `url(file, target)` and a `custom` transport's `context.target` get: the record the file belongs to. `ResourceForm` gives each upload field the `id` it edits; a create form has no record yet, so a field whose URL needs one shows only when editing (`only: FormStage.edit`). While a field's files wait or are being sent, `ResourceForm` holds Save with the catalog's `upload.busy` beside it ("Wait for the files to finish uploading."), and an agent's `submit` fails with that reason.
+
+#### Through a Next.js route
+
+`backendProxy` streams a request body to the backend without holding it in memory, keeping `content-length`. A route handler of your own that passes the file on to a store does the same with `duplex: "half"`; S3 needs the length of a streamed `PUT`, and the browser's `rawTransport` sends it.
+
+```ts
+// app/api/files/route.ts
+export async function PUT(request: Request) {
+  const { url, key } = await presign(request.headers.get("content-type"))
+  const stored = await fetch(url, {
+    method: "PUT",
+    body: request.body,
+    duplex: "half",
+    headers: {
+      "content-type": request.headers.get("content-type") ?? "application/octet-stream",
+      "content-length": request.headers.get("content-length") ?? "",
+    },
+  })
+  return Response.json({ key }, { status: stored.ok ? 201 : 502 })
+}
+```
+
+On Vercel the 4.5 MB function limit still applies, so proxying a file is for a self-hosted Node server; elsewhere, sign and let the browser send it.
+
+#### Big files: `chunkedTransport` and `tusTransport`
+
+`chunkedTransport({ protocol, partSize, parallel, start, signPart, complete, abort })` sends a file in parts straight to the store, with the whole file's progress. `start(file, context)` asks your backend to open the upload and resolves with a JSON session; a retry, by the queue or by hand, sends only the parts the store doesn't hold yet, and a cancel calls `abort`.
+
+| `ChunkProtocol` | `start` resolves with                                             | Each part                                                          | `complete` gets                                         |
+| --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------- |
+| `s3`            | `{ uploadId, key }` from `CreateMultipartUpload`                  | `PUT` to `signPart(session, part)`'s presigned `UploadPart` URL    | `parts` with each `ETag`, for `CompleteMultipartUpload` |
+| `gcsResumable`  | `{ url }`: a session started server-side with the page's `Origin` | `PUT` with `Content-Range` to the session, in order; `308` goes on | the last `response` (the object's metadata)             |
+| `azureBlocks`   | `{ url }`: the blob's SAS URL                                     | `PUT` with `comp=block&blockid=…`; the block list is committed     | `parts` with each `blockId`, the commit's `response`    |
+
+```ts
+export const footage = defineUpload<string>({
+  maxSize: 50_000_000_000,
+  resume: localResumeStore(),
+  transport: chunkedTransport({
+    protocol: ChunkProtocol.s3,
+    start: (file, { signal }) => backend.post<Multipart>("/api/uploads/multipart", meta(file), { signal }),
+    signPart: (session, part, { signal }) =>
+      backend.post(`/api/uploads/multipart/${session.uploadId}/parts/${String(part.number)}`, {}, { signal }),
+    complete: (session, { parts }, { signal }) =>
+      backend.post(`/api/uploads/multipart/${session.uploadId}/complete`, { key: session.key, parts }, { signal }),
+    abort: (session) => backend.delete(`/api/uploads/multipart/${session.uploadId}`),
+  }),
+})
+```
+
+- `partSize` is 8 MiB by default. S3 wants at least 5 MiB for every part but the last and at most 10 000 parts; GCS rounds it up to a multiple of 256 KiB; an Azure block takes up to 4000 MiB, 50 000 per blob. `parallel` is 4 by default; GCS sends one chunk after another.
+- `resume: localResumeStore()` on the upload keeps the session past a reload, by the file's name, size, date and target: the person picks the same file again and it continues. A browser can't read a file again on its own, so nothing resumes until it's picked.
+- CORS: S3 and R2 expose `ETag` (`ExposeHeaders: ["ETag"]`) and allow `PUT`; GCS exposes `Range`; Azure allows `PUT` and `x-ms-blob-content-type`.
+
+`tusTransport({ endpoint, chunkSize, metadata, headers, auth, read })` speaks tus 1.0 (core, creation, termination) without a dependency: it creates the upload with its length and `filename`/`filetype` metadata, `PATCH`es from the server's offset, asks the offset with `HEAD` on a retry, and deletes the upload on cancel. The reference is the upload's URL unless `read(location, file)` says otherwise, and then `remove` deletes it too. Supabase's resumable endpoint (`/storage/v1/upload/resumable`) is tus. The server exposes `Location`, `Upload-Offset` and `Tus-Resumable` to the page.
+
+#### Inline: the file inside the record
+
+`inlineTransport({ encoding, maxSize })` sends nothing: it reads the file into the value, a `data:` URL with `InlineEncoding.dataUrl` or `{ name, type, size, data }` (an `InlineFile`, `data` in base64) with `InlineEncoding.base64`, and the service saves it in the record's JSON. Base64 adds a third, and JSON bodies have limits (1 MB for a Next server action), so a file over `maxSize` (1 MB by default, also the upload's limit unless it sets `maxSize`) is refused with the catalog's size issue. Give `describe` a `url` for a picture: `describe: (file) => ({ name: file.name, url: `data:${file.type};base64,${file.data}` })`.
+
+#### Provider SDKs
+
+A provider's SDK goes in `customTransport({ send })`, honouring `signal` and calling `onProgress`:
+
+```ts
+// Firebase Storage
+transport: customTransport({
+  send: (file, { signal, onProgress, target }) =>
+    new Promise((resolve, reject) => {
+      const task = uploadBytesResumable(ref(storage, `products/${String(target)}/${file.name}`), file, {
+        contentType: file.type,
+      })
+      signal.addEventListener("abort", () => task.cancel(), { once: true })
+      task.on(
+        "state_changed",
+        (snapshot) => onProgress(snapshot.bytesTransferred, snapshot.totalBytes),
+        reject,
+        () => {
+          getDownloadURL(task.snapshot.ref).then(resolve, reject)
+        },
+      )
+    }),
+})
+```
+
+- UploadThing: `uploadFiles(endpoint, { files: [file], signal, onUploadProgress })` from `genUploader`, resolving with the file's `ufsUrl` or `key`. Don't point `multipart` at its ingest.
+- Cloudinary with an unsigned preset: `multipartTransport({ url: "https://api.cloudinary.com/v1_1/<cloud>/auto/upload", fields: () => ({ upload_preset }), read: (body) => … })`; another origin never gets the session.
+- Supabase: `signedUrlTransport` with its signed upload URL for progress, or `tusTransport` for big files.
+
+#### Files no record kept
+
+A file sent from a form that is then cancelled, or taken out of the field, stays in storage unless something deletes it. Two ways, best used together:
+
+- **A temporary prefix, committed on save** (the robust one): sign uploads under `tmp/`, let the store's lifecycle rule expire that prefix after a day, and have the server move or tag the file when the record that points at it is saved. Nothing depends on the browser.
+- **`remove` on the transport**: `ResourceForm` keeps a `createUploadTracker()` and calls the transport's `remove(ref, context)` for a file this form sent and no save kept, when the person takes it out of the field or replaces it, and, for a form without a draft (`draft={false}`), when the form closes without saving. A file stored before the form opened is never deleted, and a save keeps everything sent. A failed removal is left to the prefix rule. `ResourceUpload` alone deletes nothing unless it's given a `tracker`; with one, call `tracker.commit()` once the record saves and `tracker.discard()` when the form is abandoned.
+
+```ts
+transport: signedUrlTransport({
+  sign: (file, { signal }) => backend.post("/api/uploads", { name: file.name, type: file.type }, { signal }),
+  remove: (key, { request }) => request({ method: HttpMethod.delete, url: `/api/uploads/${key}` }).then(() => undefined),
+}),
+```
 
 #### A file field without `upload`
 
@@ -8864,6 +9025,26 @@ Without `upload`, a file field puts the `File` itself in the form's value. `rest
 <!-- reference . upload -->
 
 ```ts
+/** A big file in parts straight to the store: S3 or R2 multipart, a GCS resumable session, an Azure block list. */
+declare function chunkedTransport<Ref, State>(
+  options: TransportOptions<ChunkedTransport<Ref, State>>,
+): ChunkedTransport<Ref, State> & Sending<Ref>
+
+/**
+ * The file read into the record, for a legacy API that takes it in the JSON body: a `data:` URL, or
+ * `{ name, type, size, data }` in base64. Refuses a file over `maxSize` (1 MB by default).
+ */
+declare function inlineTransport(
+  options: InlineOptions<string> & {
+    encoding: typeof InlineEncoding.dataUrl
+  },
+): InlineTransport<string> & Sending<string>
+declare function inlineTransport(
+  options: InlineOptions<InlineFile> & {
+    encoding: typeof InlineEncoding.base64
+  },
+): InlineTransport<InlineFile> & Sending<InlineFile>
+
 type UploadItem<Ref> = {
   readonly id: string
   readonly name: string
@@ -8932,22 +9113,6 @@ type UploadQueue<Ref> = {
 /** Sends `concurrency` files at a time, each retried with backoff. */
 declare function createUploadQueue<Ref>(upload: Upload<Ref>, given?: UploadQueueOptions<Ref>): UploadQueue<Ref>
 
-declare const UploadTransportKind: {
-  readonly signedUrl: "signed-url"
-  readonly multipart: "multipart"
-  readonly raw: "raw"
-  readonly custom: "custom"
-}
-type UploadTransportKind = (typeof UploadTransportKind)[keyof typeof UploadTransportKind]
-
-declare const UploadIssueCode: {
-  readonly type: "file-type"
-  readonly size: "file-too-large"
-  readonly count: "too-many-files"
-  readonly invalid: "invalid"
-}
-type UploadIssueCode = (typeof UploadIssueCode)[keyof typeof UploadIssueCode]
-
 /**
  * Who a request carries the session to: `session` sends the backend client's headers and credentials, the session's
  * bearer token and the idempotency key; `none` sends only the transport's own headers, for a third-party store.
@@ -8958,21 +9123,23 @@ declare const UploadAuth: {
 }
 type UploadAuth = (typeof UploadAuth)[keyof typeof UploadAuth]
 
-/**
- * `onProgress` takes bytes; `target` is the queue's when the file was added (the record it belongs to); `backend` is
- * the upload's, for `uploadRequest`.
- */
-type UploadSendContext = CallContext & {
-  onProgress: (loaded: number, total?: number) => void
-  target?: unknown
-  backend?: Backend | undefined
+/** `HttpMethod` and `HEAD`, which asks a tus server for an upload's offset. */
+declare const UploadMethod: {
+  readonly get: "GET"
+  readonly post: "POST"
+  readonly put: "PUT"
+  readonly patch: "PATCH"
+  readonly delete: "DELETE"
+  readonly head: "HEAD"
 }
+type UploadMethod = (typeof UploadMethod)[keyof typeof UploadMethod]
 
 type UploadRequest = {
-  method: HttpMethod
+  method: UploadMethod
   /** A relative URL is joined to the backend client's `baseUrl`. */
   url: string
-  body: Blob | FormData
+  /** None for a `HEAD` or a status query; a string for an XML or JSON body (Azure's block list). */
+  body?: Blob | FormData | string | undefined
   headers?: Readonly<Record<string, string>>
   /**
    * `UploadAuth.session` by default for a relative URL or one on the page's or the backend's origin, `none` for any
@@ -8991,29 +9158,201 @@ type UploadRequestContext = CallContext & {
   onProgress?: (loaded: number, total?: number) => void
 }
 
+/** `session` for a relative URL or one on the page's or the backend's origin, `none` for any other. */
+declare function uploadAuthFor(url: string, backend?: Backend): UploadAuth
+
+/**
+ * One request with upload progress, for a transport of your own: a relative URL goes to the backend client's
+ * `baseUrl`, and `UploadAuth.session` (the default for the app's own origin) adds the client's headers and
+ * credentials, the session's bearer token and the idempotency key. Resolves with the status, the headers and the body
+ * (JSON when it parses, else text); a status outside 200–299 and `accept` rejects with a `ServiceFailure`.
+ */
+declare function uploadRequest(request: UploadRequest, context: UploadRequestContext): Promise<UploadResponse>
+
+/** A `Content-Disposition` that names the file in any language: `attachment; filename*=UTF-8''informe%20q3.pdf`. */
+declare function contentDisposition(name: string): string
+
+/** Where `chunked` and `tus` keep a file's session past a reload, by the file's fingerprint and target. */
+type UploadResumeStore = {
+  get(key: string): unknown
+  set(key: string, state: unknown): void
+  delete(key: string): void
+}
+
+/**
+ * `localStorage` under `prefix`: a person who reloads mid-upload and picks the same file again continues where it
+ * stopped. A browser can't read the file again by itself, so the person picks it. Without storage it keeps nothing.
+ */
+declare function localResumeStore(prefix?: string): UploadResumeStore
+
+/**
+ * The files a form sent that no save has kept yet. `drop` removes one from storage once the person takes it out of the
+ * field or replaces it, `commit` keeps them all once the form saves, and `discard` removes what's left when the form
+ * closes without saving. Only a transport with `remove` deletes anything; a file stored before stays.
+ */
+type UploadTracker = {
+  /** A file this form's field sent. */
+  created<Ref>(upload: Upload<Ref>, ref: Ref, context?: UploadRemoveContext): void
+  /** The person took it out of the field: removed from storage when this form sent it and nothing saved it. */
+  drop(ref: unknown): void
+  /** The form saved: what it sent stays. */
+  commit(): void
+  /** The form closed without saving: removes every file it sent. */
+  discard(): void
+  /** How many sent files no save has kept. */
+  readonly size: number
+}
+
+/** Removals run in the background; a failed one leaves the file to the store's own cleanup (a temporary prefix). */
+declare function createUploadTracker(): UploadTracker
+
+declare const UploadTransportKind: {
+  readonly signedUrl: "signed-url"
+  readonly multipart: "multipart"
+  readonly raw: "raw"
+  readonly custom: "custom"
+  readonly signedPost: "signed-post"
+  readonly chunked: "chunked"
+  readonly tus: "tus"
+  readonly inline: "inline"
+}
+type UploadTransportKind = (typeof UploadTransportKind)[keyof typeof UploadTransportKind]
+
+/** How `chunked` talks to the store: S3 or R2 multipart, a GCS resumable session, an Azure block list. */
+declare const ChunkProtocol: {
+  readonly s3: "s3"
+  readonly gcsResumable: "gcs-resumable"
+  readonly azureBlocks: "azure-blocks"
+}
+type ChunkProtocol = (typeof ChunkProtocol)[keyof typeof ChunkProtocol]
+
+/** What `inline` keeps: the data URL itself, or `{ name, type, size, data }` with the bytes in base64. */
+declare const InlineEncoding: {
+  readonly dataUrl: "data-url"
+  readonly base64: "base64"
+}
+type InlineEncoding = (typeof InlineEncoding)[keyof typeof InlineEncoding]
+
+/**
+ * `onProgress` takes bytes; `target` is the queue's when the file was added (the record it belongs to); `backend` is
+ * the upload's, for `uploadRequest`.
+ */
+type UploadSendContext = CallContext & {
+  onProgress: (loaded: number, total?: number) => void
+  target?: unknown
+  backend?: Backend | undefined
+  /** Where `chunked` and `tus` keep their session between tries; `upload.send` makes one when it's missing. */
+  resume?: UploadResume | undefined
+}
+
+/**
+ * What every transport's `send` gets: `request` is `uploadRequest` with this context (progress, the backend client,
+ * the session as `UploadAuth` says), and `resume` keeps a state across the tries of one file.
+ */
+type UploadTransportContext = UploadSendContext & {
+  request(request: UploadRequest): Promise<UploadResponse>
+  resume: UploadResume
+}
+
+/**
+ * A state kept for one file across its tries, and across reloads with the upload's `resume` store: a multipart
+ * upload's id and the parts already stored. It holds JSON.
+ */
+type UploadResume = {
+  get(): unknown
+  set(state: unknown): void
+  clear(): void
+}
+
+type UploadRemoveContext = {
+  signal?: AbortSignal | undefined
+  session?: Session | undefined
+}
+
+/** What `remove` gets: `request` is `uploadRequest` with the upload's backend and the session. */
+type UploadTransportRemoveContext = CallContext & {
+  backend?: Backend | undefined
+  request(request: UploadRequest): Promise<UploadResponse>
+}
+
+/**
+ * The one contract every transport keeps: `send` stores one file and resolves with its reference, and `remove`
+ * deletes a stored one that no record kept. The built-in factories (`signedUrlTransport`…) return both; a literal
+ * object of a built-in kind gets its `send` from the kind.
+ */
+type UploadTransportBase<Ref> = {
+  send?(file: File, context: UploadTransportContext): Promise<Ref>
+  /**
+   * Deletes a file this field sent that the form never saved: dropped from the field, replaced, or left in a form
+   * that closed without saving. The robust way is still a temporary prefix the server moves on save.
+   */
+  remove?(ref: Ref, context: UploadTransportRemoveContext): Promise<void>
+}
+
 type SignedTarget<Ref> = {
   url: string
   /** Default `PUT`. */
   method?: typeof HttpMethod.put | typeof HttpMethod.post
+  /**
+   * Over `Content-Type: file.type`. Azure's Put Blob needs `x-ms-blob-type: BlockBlob`, added for a
+   * `*.blob.core.windows.net` URL; a custom domain returns it here.
+   */
   headers?: Readonly<Record<string, string>>
   ref: Ref
 }
 
-type SignedUrlTransport<Ref> = {
+type SignedUrlTransport<Ref> = UploadTransportBase<Ref> & {
   kind: typeof UploadTransportKind.signedUrl
   sign(file: File, context: CallContext): Promise<SignedTarget<Ref>>
+  /** After the store answers: confirm with the backend (`POST /api/uploads/{id}/complete`) or read the answer. */
+  complete?(target: SignedTarget<Ref>, result: UploadResult, context: CallContext): Promise<Ref> | Ref
 }
 
-type MultipartTransport<Ref> = {
-  kind: typeof UploadTransportKind.multipart
-  url: string | ((file: File, target: unknown) => string)
+/** What the store answered for one file: the response and the file it took. */
+type UploadResult = {
+  response: UploadResponse
+  file: File
+}
+
+/** An S3 or R2 presigned POST (`createPresignedPost`): the policy's fields go before the file. */
+type SignedPostTarget<Ref> = {
+  url: string
+  fields: Readonly<Record<string, string>>
   /** Default `file`. */
   field?: string
-  fields?: (file: File) => Readonly<Record<string, string>>
+  ref: Ref
+}
+
+type SignedPostTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.signedPost
+  sign(file: File, context: CallContext): Promise<SignedPostTarget<Ref>>
+  complete?(target: SignedPostTarget<Ref>, result: UploadResult, context: CallContext): Promise<Ref> | Ref
+}
+
+/** A part's value: text, a file, or `{ json }`, sent as an `application/json` part (Spring's `@RequestPart` DTO). */
+type MultipartValue =
+  | string
+  | Blob
+  | {
+      json: unknown
+    }
+
+type MultipartTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.multipart
+  url: string | ((file: File, target: unknown) => string)
+  /** Default `POST`. */
+  method?: typeof HttpMethod.post | typeof HttpMethod.put
+  /** Default `file`. */
+  field?: string
+  /** Sent before the file. */
+  fields?: (file: File, target: unknown) => Readonly<Record<string, MultipartValue>>
   /** By the URL's origin by default: `session` for the app's own, `none` for another (see `UploadAuth`). */
   auth?: UploadAuth
   /** With `UploadAuth.session`, `session.token()` goes as `Authorization: Bearer …`, the key as `Idempotency-Key`. */
-  headers?: (context: CallContext) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  headers?: (
+    context: CallContext,
+    file: File,
+  ) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
   /** `body` is JSON when it parses, else text. */
   read(body: unknown, file: File): Ref
 }
@@ -9022,7 +9361,7 @@ type MultipartTransport<Ref> = {
  * The file itself as the body, with its type as `Content-Type`: `PUT /api/products/7/image`. `read` turns the answer
  * into the reference, which may be the updated record.
  */
-type RawTransport<Ref> = {
+type RawTransport<Ref> = UploadTransportBase<Ref> & {
   kind: typeof UploadTransportKind.raw
   /** `target` is what the field or `useUpload` was given: the record's id. */
   url: string | ((file: File, target: unknown) => string)
@@ -9030,18 +9369,157 @@ type RawTransport<Ref> = {
   method?: typeof HttpMethod.put | typeof HttpMethod.post | typeof HttpMethod.patch
   /** By the URL's origin by default: `session` for the app's own, `none` for another (see `UploadAuth`). */
   auth?: UploadAuth
-  /** With `UploadAuth.session`, `session.token()` goes as `Authorization: Bearer …`, the key as `Idempotency-Key`. */
-  headers?: (context: CallContext) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  /**
+   * With `UploadAuth.session`, `session.token()` goes as `Authorization: Bearer …`, the key as `Idempotency-Key`. The
+   * file's name goes here when the server wants it: `{ "content-disposition": contentDisposition(file.name) }`.
+   */
+  headers?: (
+    context: CallContext,
+    file: File,
+  ) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
   /** `body` is JSON when it parses, else text. */
   read(body: unknown, file: File): Ref
 }
 
-type CustomTransport<Ref> = {
+type CustomTransport<Ref> = UploadTransportBase<Ref> & {
   kind: typeof UploadTransportKind.custom
-  send(file: File, context: UploadSendContext): Promise<Ref>
+  send(file: File, context: UploadTransportContext): Promise<Ref>
 }
 
-type UploadTransport<Ref> = SignedUrlTransport<Ref> | MultipartTransport<Ref> | RawTransport<Ref> | CustomTransport<Ref>
+/** Where one part goes: a presigned `UploadPart` URL, or an Azure `comp=block` URL. */
+type ChunkTarget = {
+  url: string
+  headers?: Readonly<Record<string, string>>
+}
+
+/** One stored part: S3's `ETag`, Azure's block id. Numbers start at 1. */
+type ChunkPart = {
+  number: number
+  size: number
+  etag?: string
+  blockId?: string
+}
+
+type ChunkedResult = {
+  parts: readonly ChunkPart[]
+  file: File
+  response?: UploadResponse | undefined
+}
+
+/**
+ * A big file in parts, to the store itself. `start` asks your backend to open the upload (S3's
+ * `CreateMultipartUpload`, a GCS resumable session started with the page's `Origin`, an Azure SAS URL) and resolves
+ * with a JSON session; GCS and Azure need its `url`. A retry sends only the parts that aren't stored.
+ */
+type ChunkedTransport<Ref, State = unknown> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.chunked
+  protocol: ChunkProtocol
+  /** In bytes, 8 MiB by default. S3 wants 5 MiB or more but the last; GCS rounds up to a multiple of 256 KiB. */
+  partSize?: number
+  /** Parts in flight, 4 by default; GCS sends one after another. */
+  parallel?: number
+  start(file: File, context: CallContext): Promise<State>
+  /** S3: presign `UploadPart` for this part. Azure: by default the session's `url` with `comp=block`. */
+  signPart?(session: State, part: ChunkPart, context: CallContext): Promise<ChunkTarget> | ChunkTarget
+  /**
+   * S3: `CompleteMultipartUpload` with the parts. GCS: read the last chunk's `response`. Azure: the block list is
+   * already committed. Resolves with the reference.
+   */
+  complete(session: State, result: ChunkedResult, context: CallContext): Promise<Ref> | Ref
+  /** On cancel: S3's `AbortMultipartUpload`. GCS and Azure sessions expire on their own. */
+  abort?(session: State, context: CallContext): Promise<void> | void
+}
+
+/** tus 1.0 (core, creation, termination): Supabase's resumable endpoint, tusd, any tus server. */
+type TusTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.tus
+  endpoint: string
+  /** One `PATCH` for the whole file by default. */
+  chunkSize?: number
+  /** `filename` and `filetype` by default. */
+  metadata?: (file: File, target: unknown) => Readonly<Record<string, string>>
+  headers?: (
+    context: CallContext,
+    file: File,
+  ) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  auth?: UploadAuth
+  /** The reference: `tusTransport` makes it the upload's URL when this is left out. */
+  read(location: string, file: File): Ref
+}
+
+/** A file read into the record: a legacy API that takes it in the JSON body. */
+type InlineFile = {
+  name: string
+  type: string
+  size: number
+  data: string
+}
+
+type InlineTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.inline
+  /** `dataUrl` resolves with a `data:` URL, `base64` with an `InlineFile`. */
+  encoding: InlineEncoding
+  /** In bytes, 1 MB by default: base64 adds a third, and JSON bodies have limits. */
+  maxSize?: number
+  /** The reference from what was read: `inlineTransport` keeps it as it is when this is left out. */
+  read(value: string | InlineFile, file: File): Ref
+}
+
+type UploadTransport<Ref> =
+  | SignedUrlTransport<Ref>
+  | MultipartTransport<Ref>
+  | RawTransport<Ref>
+  | CustomTransport<Ref>
+  | SignedPostTransport<Ref>
+  | ChunkedTransport<Ref>
+  | TusTransport<Ref>
+  | InlineTransport<Ref>
+
+/** A transport with its `send`, as every factory returns it. */
+type Sending<Ref> = {
+  send(file: File, context: UploadTransportContext): Promise<Ref>
+}
+
+/** A transport's options: everything but the `kind` its factory sets and the `send` it makes. */
+type TransportOptions<T> = Omit<T, "kind" | "send">
+
+/** A presigned `PUT` (S3, R2, GCS V4, Azure SAS, Supabase's signed upload URL), with progress. */
+declare function signedUrlTransport<Ref>(
+  options: TransportOptions<SignedUrlTransport<Ref>>,
+): SignedUrlTransport<Ref> & Sending<Ref>
+
+/** An S3 or R2 presigned POST policy: the signed fields, then the file. */
+declare function signedPostTransport<Ref>(
+  options: TransportOptions<SignedPostTransport<Ref>>,
+): SignedPostTransport<Ref> & Sending<Ref>
+
+/** A `multipart/form-data` request to your backend: Spring's `MultipartFile`, a Next route handler. */
+declare function multipartTransport<Ref>(
+  options: TransportOptions<MultipartTransport<Ref>>,
+): MultipartTransport<Ref> & Sending<Ref>
+
+/** The file itself as the body of a request to your backend. */
+declare function rawTransport<Ref>(options: TransportOptions<RawTransport<Ref>>): RawTransport<Ref> & Sending<Ref>
+
+/** Your own `send`: a provider's SDK (Firebase, UploadThing) or a protocol of your own. */
+declare function customTransport<Ref>(
+  options: TransportOptions<CustomTransport<Ref>> & Sending<Ref>,
+): CustomTransport<Ref>
+
+/**
+ * tus 1.0 with creation and termination, no dependency: a retry resumes from the server's offset and a cancel deletes
+ * the upload. Without `read` the reference is the upload's URL, and `remove` deletes it too.
+ */
+declare function tusTransport(options: Omit<TusOptions<string>, "read">): TusTransport<string> & Sending<string>
+declare function tusTransport<Ref>(options: TusOptions<Ref>): TusTransport<Ref> & Sending<Ref>
+
+declare const UploadIssueCode: {
+  readonly type: "file-type"
+  readonly size: "file-too-large"
+  readonly count: "too-many-files"
+  readonly invalid: "invalid"
+}
+type UploadIssueCode = (typeof UploadIssueCode)[keyof typeof UploadIssueCode]
 
 type UploadedFile = {
   name: string
@@ -9075,6 +9553,11 @@ type UploadOptions<Ref> = {
   retry?: RetryOptions | false
   /** Default 3. */
   concurrency?: number
+  /**
+   * Keeps a `chunked` or `tus` session past a reload (`localResumeStore()`), by the file's name, size, date and
+   * target: picked again, the same file continues where it stopped. Without it a session lasts as long as the queue.
+   */
+  resume?: UploadResumeStore
   /** A URL string or `{ url, name }` reads as it is by default. */
   describe?(ref: Ref): UploadedFile
   /**
@@ -9147,6 +9630,11 @@ type Upload<Ref> = {
   /** Runs the transport once, without retry. */
   send(file: File, context: UploadSendContext): Promise<Ref>
   describe(ref: Ref): UploadedFile
+  /**
+   * Deletes a stored file through the transport's `remove`: `false` when it has none. For a file no record kept;
+   * `createUploadTracker` decides when.
+   */
+  remove(ref: Ref, context?: UploadRemoveContext): Promise<boolean>
   /** A queue for one field or record; `close()` it once nothing shows it. */
   open(context?: UploadQueueOptions<Ref>): UploadQueue<Ref>
   /** @deprecated Use `open`. */
@@ -9158,17 +9646,6 @@ declare function fileSizeText(bytes: number, code?: string): string
 
 /** A URL's last segment is its name; an object gives `name` and `url` (or `src`, `path`). */
 declare function uploadedFileOf(ref: unknown): UploadedFile
-
-/** `session` for a relative URL or one on the page's or the backend's origin, `none` for any other. */
-declare function uploadAuthFor(url: string, backend?: Backend): UploadAuth
-
-/**
- * One request with upload progress, for a transport of your own: a relative URL goes to the backend client's
- * `baseUrl`, and `UploadAuth.session` (the default for the app's own origin) adds the client's headers and
- * credentials, the session's bearer token and the idempotency key. Resolves with the status, the headers and the body
- * (JSON when it parses, else text); a status outside 200–299 and `accept` rejects with a `ServiceFailure`.
- */
-declare function uploadRequest(request: UploadRequest, context: UploadRequestContext): Promise<UploadResponse>
 
 /** A record keeps the reference the transport resolves with, never the bytes. */
 declare function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref>

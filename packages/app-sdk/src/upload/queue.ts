@@ -6,6 +6,8 @@ import { defineErrors, type AppError, type Errors } from "../errors/define-error
 import { idempotencyKey } from "../errors/idempotency.ts"
 import type { Locale } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
+import { memoryResume, resumeKeyOf, storedResume } from "./resume.ts"
+import type { UploadResume } from "./transport.ts"
 import type { Upload, UploadCheck, UploadIssue } from "./upload.ts"
 
 export type UploadItem<Ref> = {
@@ -79,6 +81,7 @@ type Entry<Ref> = {
   prepared?: File
   key: string
   target: unknown
+  resume: UploadResume
   controller?: AbortController | undefined
 }
 
@@ -167,6 +170,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
           upload.send(prepared, {
             ...context,
             target: entry.target,
+            resume: entry.resume,
             onProgress: (loaded, total) => {
               if (entry.controller === controller) update(entry, { loaded, total: total ?? entry.item.total })
             },
@@ -220,10 +224,12 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       rejected = result.rejected
       const added = result.accepted.map((file): Entry<Ref> => {
         sequence += 1
+        const store = upload.options.resume
         return {
           file,
           key: idempotencyKey(),
           target: options.target,
+          resume: store ? storedResume(store, resumeKeyOf(file, options.target)) : memoryResume(),
           item: {
             id: `upload-${String(sequence)}`,
             name: file.name,
@@ -266,6 +272,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       const entry = find(id)
       if (!entry) return refuse(`there's no file ${id}`)
       entry.controller?.abort()
+      if (entry.item.state !== JobState.done) entry.resume.clear()
       entries = entries.filter((candidate) => candidate !== entry)
       publish()
       pump()

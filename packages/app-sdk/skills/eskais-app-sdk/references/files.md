@@ -171,14 +171,13 @@ A field holds the stored file's reference (a URL or an id), never its bytes. `de
 
 ```ts
 // admin/uploads.ts
-import { defineUpload, problemDetailError, UploadTransportKind, type SignedTarget } from "@eskais/app-sdk"
+import { defineUpload, problemDetailError, signedUrlTransport, type SignedTarget } from "@eskais/app-sdk"
 
 export const invoicePdf = defineUpload<string>({
   accept: [".pdf", "application/pdf"],
   maxSize: 10_000_000,
   maxFiles: 1,
-  transport: {
-    kind: UploadTransportKind.signedUrl,
+  transport: signedUrlTransport({
     async sign(file, { signal }) {
       const response = await fetch("/api/uploads", {
         method: "POST",
@@ -190,20 +189,34 @@ export const invoicePdf = defineUpload<string>({
       const target: SignedTarget<string> = await response.json()
       return target
     },
-  },
+  }),
 })
 ```
 
-| Transport (`UploadTransportKind`) | How                                                                                                        |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `signedUrl`                       | `sign(file)` returns `{ url, method, headers, ref }`, then the file goes there with progress (S3, GCS, R2) |
-| `multipart`                       | a `multipart/form-data` POST to `url`, under `field`; `read` reads the answer                              |
-| `raw`                             | the raw file as the body with its type, to `url(file, target)`; `read` reads the answer                    |
-| `custom`                          | `send(file, { signal, session, idempotencyKey, onProgress, target, backend })` for Firebase or any SDK     |
+Pick the transport by where the file goes. Each factory returns `{ kind, send, remove? }`, the one contract every transport keeps; a literal `{ kind: UploadTransportKind.raw, … }` still works.
+
+| Where the file goes                                                | Transport                                                  |
+| ------------------------------------------------------------------ | ---------------------------------------------------------- |
+| Signed URLs available: S3, R2, GCS, Azure SAS, Supabase            | `signedUrlTransport({ sign, complete? })`                  |
+| S3 or R2 with a presigned POST policy (form fields)                | `signedPostTransport({ sign })`                            |
+| Only your backend, as `multipart/form-data` (Spring, Next)         | `multipartTransport({ url, fields, read })`                |
+| Only your backend, the bytes as the body                           | `rawTransport({ url, headers, read })`                     |
+| Over about 100 MB: S3 or R2 multipart, GCS resumable, Azure blocks | `chunkedTransport({ protocol, start, … })`                 |
+| A tus server (tusd, Supabase resumable)                            | `tusTransport({ endpoint })`                               |
+| A legacy API that takes the file inside the record's JSON          | `inlineTransport({ encoding })`                            |
+| A provider SDK (Firebase, UploadThing)                             | `customTransport({ send })` with `signal` and `onProgress` |
+
+- A `custom` transport's `send(file, context)` gets `signal`, `session`, `idempotencyKey`, `onProgress`, `target`, `backend`, `request` (`uploadRequest` with progress, the backend client and the session rules) and `resume` (a state kept across tries).
+- Azure's Put Blob needs `x-ms-blob-type: BlockBlob`: added for a `*.blob.core.windows.net` URL; a custom domain returns it in the signed `headers`.
+- `chunked` and `tus` resend only what the store doesn't hold on a retry; `resume: localResumeStore()` on the upload keeps that past a reload when the person picks the same file again.
+- Never point `multipart` at a third party (Cloudinary, UploadThing's ingest) on your own domain without `auth: UploadAuth.none`.
+- A file field needs `upload` or a service with `body: BodyEncoding.multipart`.
+- Big files never go through a Vercel function (4.5 MB) or a Next server action (1 MB): sign and let the browser send them. Spring allows 1 MB per file and 10 MB per request by default.
+- CORS: the bucket allows `PUT` (or `POST` for a policy) from the app's origin; S3 multipart exposes `ETag`, GCS exposes `Range`.
 
 Each file sends with its own progress, cancel and retry (2 retries with backoff, one idempotency key). Type, size and count are refused with the catalog's `upload.issues.*` words.
 
-The session goes only to the app's own origin. `multipart` and `raw` add the session's bearer token, the idempotency key and the backend client's headers for a relative URL or one on the page's or the backend's origin (`UploadAuth.session`); any other origin (Cloudinary, UploadThing) gets only the transport's own `headers` (`UploadAuth.none`). Set `auth` on the transport only to change that: `UploadAuth.session` for your own API on another origin, `UploadAuth.none` for a third party behind your domain. `signedUrl` never sends the session.
+The session goes only to the app's own origin. `multipart` and `raw` add the session's bearer token, the idempotency key and the backend client's headers for a relative URL or one on the page's or the backend's origin (`UploadAuth.session`); any other origin (Cloudinary, UploadThing) gets only the transport's own `headers` (`UploadAuth.none`). Set `auth` on the transport only to change that: `UploadAuth.session` for your own API on another origin, `UploadAuth.none` for a third party behind your domain. `signedUrl`, `signedPost` and `chunked` never send the session.
 
 Give the upload the app's backend client (`backend: createBackendClient({ baseUrl, headers, credentials })`) when the API isn't on the page's origin or needs a CSRF header: a relative URL goes to its `baseUrl`, with its headers and, with `credentials: "include"`, its cookies. A `custom` transport that sends with progress calls `uploadRequest({ method, url, body, headers, accept }, context)`, which applies the same rules and resolves with `{ status, headers, body }` (an S3 part's `ETag`; `accept: [308]` for a GCS resumable chunk).
 
@@ -249,6 +262,8 @@ export function InvoiceUpload() {
 ```
 
 In an edit form, `ResourceForm` gives each upload the record's id as its `target`. While files are still sending, it holds Save with the reason beside it, and an agent's `submit` fails with that reason.
+
+Files a form sent and never saved stay in storage unless something deletes them. Sign uploads under a temporary prefix that the store expires and have the server move the file when the record saves; on top of that, give the transport `remove(ref, { request })`: `ResourceForm` calls it for a file it sent that the person took out or replaced, and, with `draft={false}`, for what's left when the form closes without saving. A file stored before the form opened is never deleted.
 
 A file field without `upload` holds the `File` itself, and `restService` refuses to put it in a JSON body (a validation error on the field). For a backend that takes the record and its files in one request (Spring's `@RequestPart` DTO plus a `MultipartFile`), give the service `body: BodyEncoding.multipart`: the record goes as a JSON part (`data`, or `dataPart`) and each file under its field's key.
 
