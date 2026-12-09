@@ -10544,13 +10544,13 @@ export const notifications = defineNotifications({
 })
 ```
 
-- A notification is `{ id, kind, at, seenAt?, readAt?, archivedAt?, snoozedUntil?, values?, title?, body?, link?, actor?, actions? }`, times as ISO text. `link` is `{ resource, id, tab? }` (a record the nav knows) or `{ to }`; a kind's `link(n)` wins over it.
+- A notification is `{ id, kind, at, seenAt?, readAt?, archivedAt?, snoozedUntil?, values?, title?, body?, link?, actor?, actions? }`, times as ISO text. A kind's `icon` is an element (`<ReceiptIcon />`) and its `tone` one of the `Tone`s. `link` is `{ resource, id, tab? }` (a record the nav knows) or `{ to }`; a kind's `link(n)` wins over it.
 - Its wording is the catalog's `notifications.<id>.kinds.<kind>.{label,title,body}` with the notification's `values` and `{actor}`; without one, the server's `title` and `body`, then the kind's id. `notifications.in(locale)` words another language.
 - Seen and read are apart: the bell's badge counts the unseen, opening the popover marks them seen (`markSeen({ until })`), and each stays unread until it's opened or marked read. `badge({ count })` gives a nav item's `NavCount`, the unread inbox by default.
 - `actions` has `markSeen`, `markRead`, `markUnread`, `markAllRead` (sends `until`, so one arriving meanwhile stays unread), `archive`, `unarchive` and `snooze` (`{ until }`; `snoozeUntil(SnoozePreset.tomorrow)` for the presets). Each is a `defineAction` with an `optimistic` change and `requires: false`.
 - A kind's `actions` are `defineAction`s of the linked resource: the bell runs them on the linked record with their checks, confirms and agent exposure, then marks the notification read (`readOnAction: false` keeps it unread).
 - `pathOf(n)`, `checkOpen(n, { session })` (the nav's `checkPath`, with the reason) and `open(n, { router })`, which marks it read and navigates, or throws `AppActionRefusedError` with the reason.
-- `isMuted(kind)` and `shouldToast(n)` read `preferences`: `defineNotificationPreferences` is a `defineSettings` with `toasts`, `muted` and one list of kinds per channel, so `NavSettings` draws it as a switch and checkbox groups.
+- `checkMute(kind)` and `mute(kind)` add a kind to the muted ones, refused without `preferences`. `isMuted(kind)` and `shouldToast(n)` read `preferences`: `defineNotificationPreferences` is a `defineSettings` with `toasts`, `muted` and one list of kinds per channel, so `NavSettings` draws it as a switch and checkbox groups.
 - `attach()` opens the tab channel (`app-sdk-notifications:<id>`): seen, read and archived reach the app's other tabs, and a toast shows once, in the visible tab.
 
 Delivery is polling, through the resource's `RefreshPolicy` (every 60 seconds, polite, and on focus; `refresh` changes it), or pushed through `backend.live`. `restNotifications` opens `<base>/stream` with `eventSourceLive`, and polls while it reconnects.
@@ -11842,17 +11842,18 @@ Main props:
 
 ### 17.2 Navigation blocks
 
-| Item               | Exports                                                           | Renders                                                                                                          |
-| ------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `nav-shell`        | `NavShell`                                                        | `Shell` from the manifest: sidebar groups with favourites, live counts, the mobile bar, the palette, the dialogs |
-| `nav-command`      | `NavCommand`, `NavCommandGroups`, `NavShortcuts`, `useNavCommand` | A ⌘K palette: favourites, recents, every page, global actions, shortcuts                                         |
-| `nav-breadcrumb`   | `NavBreadcrumb`                                                   | The trail to the current page, with a record's title where the path has its id                                   |
-| `nav-screen`       | `NavScreen`, `NavGuard`, `NavForbidden`, `NavNotFound`            | The current path's screen for one catch-all route; a guard for pages of your own                                 |
-| `nav-dialogs`      | `NavDialogs`                                                      | `useDialogs`' confirms, alerts and prompts with `AlertDialog` parts, one at a time                               |
-| `nav-jobs`         | `NavJobs`                                                         | `defineJob` runs in a popover: progress, Cancel, Download, Dismiss, a toast when one ends                        |
-| `nav-idle-timeout` | `NavIdleTimeout`                                                  | The idle warning with its countdown, "Stay signed in" and "Sign out"                                             |
-| `nav-settings`     | `NavSettings`                                                     | A `defineSettings` screen with the resource form's fields                                                        |
-| `nav-locale`       | `NavLocale`                                                       | The app's languages in a select, each named in itself; choosing one switches the app without a reload            |
+| Item                | Exports                                                           | Renders                                                                                                           |
+| ------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `nav-shell`         | `NavShell`                                                        | `Shell` from the manifest: sidebar groups with favourites, live counts, the mobile bar, the palette, the dialogs  |
+| `nav-command`       | `NavCommand`, `NavCommandGroups`, `NavShortcuts`, `useNavCommand` | A ⌘K palette: favourites, recents, every page, global actions, shortcuts                                          |
+| `nav-breadcrumb`    | `NavBreadcrumb`                                                   | The trail to the current page, with a record's title where the path has its id                                    |
+| `nav-screen`        | `NavScreen`, `NavGuard`, `NavForbidden`, `NavNotFound`            | The current path's screen for one catch-all route; a guard for pages of your own                                  |
+| `nav-dialogs`       | `NavDialogs`                                                      | `useDialogs`' confirms, alerts and prompts with `AlertDialog` parts, one at a time                                |
+| `nav-jobs`          | `NavJobs`                                                         | `defineJob` runs in a popover: progress, Cancel, Download, Dismiss, a toast when one ends                         |
+| `nav-idle-timeout`  | `NavIdleTimeout`                                                  | The idle warning with its countdown, "Stay signed in" and "Sign out"                                              |
+| `nav-settings`      | `NavSettings`                                                     | A `defineSettings` screen with the resource form's fields                                                         |
+| `nav-notifications` | `NavNotifications`, `NotificationsPage`                           | A `defineNotifications` bell: unseen badge, Inbox and Archived, kind actions, read, archive, snooze, mute, toasts |
+| `nav-locale`        | `NavLocale`                                                       | The app's languages in a select, each named in itself; choosing one switches the app without a reload             |
 
 ```tsx
 <NavShell
@@ -11878,6 +11879,7 @@ Main props:
 - `NavScreen`: `nav`, `form` (`ResourceFormMode.page` by default), `fallback` for a path no resource has (`NavNotFound`, the catalog's `notFoundPage` heading, by default), `forbidden(reason)` for a screen the session may not open (`NavForbidden` by default), and `lists`, a list screen of your own by resource key. `NavGuard` wraps a page of your own (`/settings`) with the same check.
 - `NavJobs`: `jobs` (keep the array stable), `notify` (a toast when a run ends; true by default). Agents cancel or dismiss a run by its label.
 - `NavIdleTimeout` takes `IdleTimeoutOptions` (`after`, `warnFor`, `crossTab`, `onIdle`…) or `timeout`, a `createIdleTimeout` of yours. "Sign out" carries `data-agent-confirm`.
+- `NavNotifications`: `notifications`, `href` (the page, linked at the foot), `toasts` (true by default), `size`. Opening it marks what it shows seen. Agents `open`, `markRead`, `markAllRead`, `archive`, `snooze`, `runAction` and `mute` by id or title; a destructive kind action needs a person. `NotificationsPage`: `notifications`, `size`.
 - `NavSettings`: `settings`, `fields`, `layout`. App-wide settings the session may not change are read-only with the reason; agents read `values()` and `set({ … })`.
 - `NavLocale`: `label` (the catalog's `language.label` by default), `size`. Under a `LocaleProvider` or a `DataLayer` given `locales` from `defineLocales`, in `NavShell`'s `actions` or anywhere; agents `set("es")` by code or name, and a language the app doesn't ship fails with why.
 
@@ -12420,7 +12422,7 @@ declare const NotificationAct: {
 }
 type NotificationAct = (typeof NotificationAct)[keyof typeof NotificationAct]
 
-/** What decides which toasts show: the person's `defineNotificationPreferences`, or anything with the same values. */
+/** What it reads and writes of `defineNotificationPreferences`: any `Settings` with `toasts` and `muted`. */
 type NotificationMutes = {
   getSnapshot(): {
     readonly values: {
@@ -12428,6 +12430,7 @@ type NotificationMutes = {
       readonly muted: readonly string[]
     }
   }
+  apply(input: unknown): Promise<Allowed>
 }
 
 type NotificationsOptions<Kind extends string> = {
@@ -12501,6 +12504,10 @@ type Notifications<Kind extends string = string> = {
   /** Marks it read and goes to its path; rejects a refusal of `checkOpen`. Resolves with the path. */
   open(notification: Row<Kind>, options?: NotificationOpenOptions): Promise<string>
   isMuted(kind: string): boolean
+  /** Refuses without `preferences`, and a kind it doesn't define. */
+  checkMute(kind: string): Allowed
+  /** Adds the kind to `preferences`' muted ones; true when it already is, and rejects a refusal of `checkMute`. */
+  mute(kind: string): Promise<true>
   /** Not muted, its kind toasts, and toasts are on. */
   shouldToast(notification: Row<Kind>): boolean
   isUnread(notification: Row<Kind>): boolean

@@ -40,8 +40,10 @@ export const NotificationAct = {
 export type NotificationAct = (typeof NotificationAct)[keyof typeof NotificationAct]
 
 /** What decides which toasts show: the person's `defineNotificationPreferences`, or anything with the same values. */
+/** What it reads and writes of `defineNotificationPreferences`: any `Settings` with `toasts` and `muted`. */
 export type NotificationMutes = {
   getSnapshot(): { readonly values: { readonly toasts: boolean; readonly muted: readonly string[] } }
+  apply(input: unknown): Promise<Allowed>
 }
 
 export type NotificationsOptions<Kind extends string> = {
@@ -112,6 +114,10 @@ export type Notifications<Kind extends string = string> = {
   /** Marks it read and goes to its path; rejects a refusal of `checkOpen`. Resolves with the path. */
   open(notification: Row<Kind>, options?: NotificationOpenOptions): Promise<string>
   isMuted(kind: string): boolean
+  /** Refuses without `preferences`, and a kind it doesn't define. */
+  checkMute(kind: string): Allowed
+  /** Adds the kind to `preferences`' muted ones; true when it already is, and rejects a refusal of `checkMute`. */
+  mute(kind: string): Promise<true>
   /** Not muted, its kind toasts, and toasts are on. */
   shouldToast(notification: Row<Kind>): boolean
   isUnread(notification: Row<Kind>): boolean
@@ -322,6 +328,10 @@ export function defineNotifications<const Kind extends string>(
 
   function texts(locale: Locale | undefined) {
     const kindLabel = (kind: Kind) => lookup(locale, `notifications.${id}.kinds.${kind}.label`) ?? kind
+    const checkMute = (kind: string): Allowed =>
+      options.preferences && kinds.some((known) => known === kind)
+        ? true
+        : refuse(packageText("notificationsScreen.cantMute", undefined, locale))
     const checkOpen = (notification: Row<Kind>, context: NotificationCheckContext = {}): Allowed => {
       const path = pathOf(notification)
       if (path === undefined) return refuse(packageText("notificationsScreen.noLink", undefined, locale))
@@ -346,6 +356,16 @@ export function defineNotifications<const Kind extends string>(
         lookup(locale, `notifications.${id}.kinds.${notification.kind}.body`, shownValues(notification)) ??
         notification.body,
       checkOpen,
+      checkMute,
+      async mute(kind: string): Promise<true> {
+        const allowed = checkMute(kind)
+        if (allowed !== true) throw unavailableError("mute", allowed.reason)
+        const preferences = options.preferences
+        if (!preferences || isMuted(kind)) return true
+        const saved = await preferences.apply({ muted: [...preferences.getSnapshot().values.muted, kind] })
+        if (saved !== true) throw unavailableError("mute", saved.reason)
+        return true
+      },
       async open(notification: Row<Kind>, run: NotificationOpenOptions = {}) {
         const allowed = checkOpen(notification, run)
         if (allowed !== true) throw unavailableError("open", allowed.reason)

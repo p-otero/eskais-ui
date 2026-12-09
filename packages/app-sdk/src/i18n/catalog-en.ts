@@ -408,6 +408,7 @@ export const catalogEn: Catalog = {
     loadMore: "Load more",
     reconnecting: "Reconnecting…",
     noLink: "This notification doesn't lead anywhere.",
+    cantMute: "This kind can't be muted here.",
     all: "All",
     kinds: "Kinds",
     selected: "{count} selected",

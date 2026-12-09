@@ -149,6 +149,7 @@ export function useNotifications<Kind extends string>(
 
   const known = useRef<Set<string> | undefined>(undefined)
   const seenUntil = useRef<string | undefined>(undefined)
+  const listens = options.onArrive !== undefined
   const arrive = useEffectEvent((arrived: readonly Notification<Kind>[]) => options.onArrive?.(arrived))
 
   useEffect(() => {
@@ -168,7 +169,7 @@ export function useNotifications<Kind extends string>(
   }, [notifications, client, resource, enabled])
 
   useEffect(() => {
-    if (feed.isLoading || feed.error !== undefined) return
+    if (!listens || feed.isLoading || feed.error !== undefined) return
     if (known.current === undefined) {
       known.current = new Set(feed.rows.map((row) => row.id))
       return
@@ -186,7 +187,7 @@ export function useNotifications<Kind extends string>(
     if (shown.length === 0) return
     notifications.announce({ type: NotificationSyncType.arrived, ids: shown.map((row) => row.id) })
     arrive(shown)
-  }, [feed.rows, feed.isLoading, feed.error, definition, notifications])
+  }, [listens, feed.rows, feed.isLoading, feed.error, definition, notifications])
 
   const run = { session, errors }
 

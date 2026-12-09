@@ -404,6 +404,7 @@
     "loadMore": "Cargar más",
     "reconnecting": "Reconectando…",
     "noLink": "Esta notificación no lleva a ninguna parte.",
+    "cantMute": "Este tipo no se puede silenciar aquí.",
     "all": "Todas",
     "kinds": "Tipos",
     "selected": "{count} {count, plural, one {seleccionada} other {seleccionadas}}",

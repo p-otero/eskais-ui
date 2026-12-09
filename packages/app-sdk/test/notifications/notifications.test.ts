@@ -207,6 +207,21 @@ describe("defineNotifications", () => {
     expect(notifications.shouldToast(paid!)).toBe(false)
   })
 
+  test("mutes a kind it defines in its preferences, and refuses without them", async () => {
+    const preferences = preferencesFor()
+    const { notifications } = setup({ preferences })
+    expect(notifications.checkMute("nope")).toMatchObject({ allowed: false })
+    expect(await notifications.mute(NotificationKind.digest)).toBe(true)
+    expect(await notifications.mute(NotificationKind.digest)).toBe(true)
+    expect(preferences.getSnapshot().values.muted).toEqual([NotificationKind.digest])
+    await expect(notifications.mute("nope")).rejects.toThrow("[unavailable:mute]")
+    const bare = setup().notifications.in(defineLocale("es", { base: es }))
+    expect(bare.checkMute(NotificationKind.digest)).toEqual({
+      allowed: false,
+      reason: "Este tipo no se puede silenciar aquí.",
+    })
+  })
+
   test("tells the other tabs while attached, on its own channel", () => {
     const posted: unknown[] = []
     const listeners = new Set<(message: unknown) => void>()

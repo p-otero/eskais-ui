@@ -31,6 +31,7 @@ export function notificationsLabelsOf(t: Translate): NotificationsScreenLabels {
     loadMore: n("loadMore"),
     reconnecting: n("reconnecting"),
     noLink: n("noLink"),
+    cantMute: n("cantMute"),
     all: n("all"),
     kinds: n("kinds"),
     selected: (count) => n("selected", { count }),

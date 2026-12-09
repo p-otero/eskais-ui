@@ -28,6 +28,7 @@ export type NotificationsScreenLabels = {
   loadMore: string
   reconnecting: string
   noLink: string
+  cantMute: string
   all: string
   kinds: string
   /** "3 selected". */
@@ -68,6 +69,7 @@ export const notificationsLabelsEn: NotificationsScreenLabels = {
   loadMore: "Load more",
   reconnecting: "Reconnecting…",
   noLink: "This notification doesn't lead anywhere.",
+  cantMute: "This kind can't be muted here.",
   all: "All",
   kinds: "Kinds",
   selected: (value, locale) => `${count(value, locale)} selected`,
@@ -105,6 +107,7 @@ export const notificationsLabelsEs: NotificationsScreenLabels = {
   loadMore: "Cargar más",
   reconnecting: "Reconectando…",
   noLink: "Esta notificación no lleva a ninguna parte.",
+  cantMute: "Este tipo no se puede silenciar aquí.",
   all: "Todas",
   kinds: "Tipos",
   selected: (value, locale) => `${count(value, locale)} ${value === 1 ? "seleccionada" : "seleccionadas"}`,
