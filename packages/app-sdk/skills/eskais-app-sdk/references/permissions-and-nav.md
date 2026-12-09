@@ -35,6 +35,7 @@ export const permissions = definePermissions({
     [ResourceAction.list]: Op.read,
     [ResourceAction.get]: Op.read,
     [ResourceAction.export]: Op.read,
+    [ResourceAction.history]: Op.read,
     [ResourceAction.create]: Op.write,
     [ResourceAction.update]: Op.write,
     [ResourceAction.remove]: Op.write,

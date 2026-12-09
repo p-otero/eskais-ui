@@ -8,6 +8,7 @@ import {
   type ConsentLabels,
   type FlowLabels,
 } from "./flow-labels.ts"
+import { historyLabelsEn, historyLabelsEs, type HistoryLabels } from "./history-labels.ts"
 import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
 import {
   assigneeLabelsEn,
@@ -295,6 +296,7 @@ export type DataLabels = {
   exportFile: string
   upload: UploadLabels
   lines: LinesLabels
+  history: HistoryLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
   work: WorkLabels
@@ -591,6 +593,7 @@ export const dataLabelsEn: DataLabels = {
     },
   },
   lines: linesLabelsEn,
+  history: historyLabelsEn,
   workflow: workflowLabelsEn,
   assignee: assigneeLabelsEn,
   session: {
@@ -929,6 +932,7 @@ export const dataLabelsEs: DataLabels = {
     },
   },
   lines: linesLabelsEs,
+  history: historyLabelsEs,
   workflow: workflowLabelsEs,
   assignee: assigneeLabelsEs,
   session: {

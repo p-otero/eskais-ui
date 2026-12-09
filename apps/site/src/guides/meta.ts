@@ -112,7 +112,14 @@ const guides: GuideMeta[] = [
     metaTitle: "App SDK: React screens from your data",
     description:
       "Declare resources, actions and navigation once; get tables, forms, records, a shell and agent tools over any backend.",
-    covers: ["resource-kit", "resource-actions", "resource-conflict", "resource-routes", "nav-command"],
+    covers: [
+      "resource-kit",
+      "resource-actions",
+      "resource-conflict",
+      "resource-history",
+      "resource-routes",
+      "nav-command",
+    ],
   },
   {
     slug: "app-sdk-demo",

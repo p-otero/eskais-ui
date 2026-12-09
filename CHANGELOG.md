@@ -4,6 +4,14 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK record history, read-only: the backend keeps it, `audit.history` says where to read it. A source lists one record's `Revision`s newest first (`at`, `actor`, `kind`, `reason`, and a `snapshot` or its `changes`), paged by page or cursor; `restHistory({ url, map, read, backend })` reads a documented JSON shape or maps any other, and a plain `{ list(id, query, context) }` is a source too. Snapshots are compared by `diffSnapshots` (nested paths, rows by `id`, without `id`, `version` and the audit stamps), and password and transient fields show as changed without their values. `readHistory` and `useResourceHistory(resource, id, { row, size })` ask `ResourceAction.history` first, which `definePermissions` refuses until `uses` maps it; `historyWords` words entries in the resource's language, from the catalogs' new `history.*` keys (English and Spanish).
+- `resource-history`: `ResourceHistory`, the timeline of a record's changes, with Load more and expandable entries, and agent actions `show` and `loadMore`. With `audit.history`, `ResourceTable` rows get "View history" (a dialog) and `ResourceDetail` a History tab, for a session allowed to read it; `history={false}` on `ResourcePage`, `ResourceTable`, `ResourceRowActions` or `ResourceDetail` leaves them out.
+- The `eskais-app-sdk` skill: `references/history.md`, mapping a revision log, a change-log table and a JSON API.
+
 ## 0.2.30 (2026-12-09)
 
 ### Added

@@ -32,6 +32,16 @@ export function resourceFeedKey<F>(
   return [...resource.queryKey, "feed", scope, filter, query.sort, query.size]
 }
 
+/** One record's revisions in the session's scope; under the resource's key, so a save invalidates them too. */
+export function resourceHistoryKey(
+  resource: { queryKey: readonly unknown[] },
+  id: string,
+  scope: SessionScope,
+  size: number,
+): QueryKey {
+  return [...resource.queryKey, "history", id, scope, size]
+}
+
 const signedOut = sessionScope(undefined)
 
 /** Every cached copy of one record, in any session's scope: a prefix to invalidate or update them all. */

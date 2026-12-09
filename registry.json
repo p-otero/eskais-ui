@@ -11998,6 +11998,11 @@
           "target": "~/.agents/skills/eskais-app-sdk/references/files.md"
         },
         {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/history.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/history.md"
+        },
+        {
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/forms-flows-drafts.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/forms-flows-drafts.md"
@@ -12456,6 +12461,41 @@
       ]
     },
     {
+      "name": "resource-history",
+      "type": "registry:ui",
+      "title": "Resource History",
+      "description": "A record's revisions from an App SDK resource's audit.history, newest first: who, what kind and when, each opening to a table of the fields it changed in the resource's labels and values, with Load more, an empty state and the refusal's reason. Agents list the entries, show one and load more.",
+      "docs": "App SDK never records history: the backend does, and `audit: { history: restHistory({ url: (id) => `/api/orders/${id}/revisions` }) }` (or any `{ list(id, query, context) }`) reads it. `<ResourceHistory resource={orders} id={7} row={order} />` is the timeline; `ResourceHistoryDialog` opens it from a row. With `audit.history`, `ResourceTable`'s row menu offers \"View history\" and `ResourceDetail` a History tab, for a session `check(ResourceAction.history)` allows; `history={false}` on `ResourcePage`, `ResourceTable`, `ResourceRowActions` or `ResourceDetail` leaves them out. Snapshots are compared field by field (nested paths, rows by `id`), without `id`, `version`, the audit stamps and the source's `ignore`; password and transient fields show as changed, never their values. Agents use the timeline's group: `show(entry)` and `loadMore()`, refused with why (\"loadMore isn't available: there are no older entries.\").",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.7.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/collapsible",
+        "@eskais/dialog",
+        "@eskais/empty",
+        "@eskais/states",
+        "@eskais/relative-time",
+        "@eskais/table",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-history-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-history.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-consent",
       "type": "registry:ui",
       "title": "Resource Consent",
@@ -12653,6 +12693,7 @@
         "@eskais/relative-time",
         "@eskais/narrow",
         "@eskais/page-source",
+        "@eskais/resource-history",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -12734,6 +12775,7 @@
         "@eskais/resource-table",
         "@eskais/resource-form",
         "@eskais/table",
+        "@eskais/resource-history",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [

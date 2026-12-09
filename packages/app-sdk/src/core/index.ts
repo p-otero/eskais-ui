@@ -53,6 +53,7 @@ export {
   type ConsentLabels,
   type FlowLabels,
 } from "./flow-labels.ts"
+export { historyLabelsEn, historyLabelsEs, type HistoryLabels } from "./history-labels.ts"
 export { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
 export {
   assigneeLabelsEn,

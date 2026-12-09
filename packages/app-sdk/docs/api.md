@@ -246,6 +246,7 @@ declare const ResourceAction: {
   readonly restore: "restore"
   readonly export: "export"
   readonly import: "import"
+  readonly history: "history"
 }
 type ResourceAction = (typeof ResourceAction)[keyof typeof ResourceAction]
 
@@ -1053,6 +1054,7 @@ type DataLabels = {
   exportFile: string
   upload: UploadLabels
   lines: LinesLabels
+  history: HistoryLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
   work: WorkLabels
@@ -1196,6 +1198,52 @@ declare const isRecord: (value: unknown) => value is Record<string, unknown>
 declare function isOneOf<const Value extends string>(values: readonly Value[], value: unknown): value is Value
 
 declare function valuesOf<const Values extends Record<string, string>>(values: Values): Values[keyof Values][]
+
+type HistoryLabels = {
+  /** The timeline's heading and the record page's tab. */
+  title: string
+  /** The row action that opens it. */
+  view: string
+  /** The dialog's title: "History of Acme". */
+  of: (title: string) => string
+  empty: string
+  loadMore: string
+  /** Why the session can't see it, when its rule refused with no reason. */
+  notAllowed: string
+  created: string
+  updated: string
+  removed: string
+  /** A revision with no actor. */
+  someone: string
+  /** "Status: Draft → Paid". */
+  change: (field: string, before: string, after: string) => string
+  /** A changed field whose values never show (a password). */
+  hidden: (field: string) => string
+  /** The change table's columns, and what stands for a hidden value in it. */
+  field: string
+  before: string
+  after: string
+  hiddenValue: string
+  /** A row of a list, by its id: "Lines #7". */
+  row: (field: string, id: string) => string
+  /** A field inside a row: "Quantity (Lines #7)". */
+  inRow: (field: string, row: string) => string
+  rowAdded: (row: string) => string
+  rowRemoved: (row: string) => string
+  /** The toggle that shows an entry's changes. */
+  changes: (count: number, locale?: string) => string
+  /** An entry that changed no field the page shows. */
+  noChanges: string
+  reason: (reason: string) => string
+  /** Why `show` can't open an entry. */
+  noEntry: (entry: string) => string
+  /** Why `loadMore` can't run. */
+  noMore: string
+}
+
+declare const historyLabelsEn: HistoryLabels
+
+declare const historyLabelsEs: HistoryLabels
 
 type LinesLabels = {
   /** "Line 2". */
@@ -4973,11 +5021,16 @@ type ResolvedDetail<T> = {
   aside?: (row: T) => unknown
 }
 
-type ResourceAudit<T> = {
+type ResourceAudit<T, Id = unknown> = {
   createdAt?: keyof T & string
   createdBy?: keyof T & string
   updatedAt?: keyof T & string
   updatedBy?: keyof T & string
+  /**
+   * Where a record's revisions come from (`restHistory(…)` or your own `list`); the backend records them. The record
+   * page gets a History tab and rows a "View history" action, for a session `check(ResourceAction.history)` allows.
+   */
+  history?: HistorySource<T, Id>
 }
 
 /** For every screen of the resource; a list may override it. */
@@ -5039,7 +5092,7 @@ type ResourceOptions<T, Id, F, Key extends string = string> = {
   concurrency?: ConcurrencyOptions<T>
   /** Default the service's `capabilities.restore`. */
   softDelete?: boolean
-  audit?: ResourceAudit<T>
+  audit?: ResourceAudit<T, Id>
   /** The most rows a browser export reads. Default 10 000. */
   exportLimit?: number
   shortcuts?: ResourceShortcuts
@@ -5281,7 +5334,7 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
    */
   at(parentId: unknown): Resource<T, Id, F, Key>
   actions(): readonly unknown[]
-  readonly audit: ResourceAudit<T> | undefined
+  readonly audit: ResourceAudit<T, Id> | undefined
 }
 
 declare const searchKey = "q"
@@ -5766,6 +5819,294 @@ declare function defineAssignee<T, F = Record<string, unknown>>(): <
 
 /** @deprecated Use `defineAssignee`. */
 declare const assignee: typeof defineAssignee
+```
+
+<!-- /reference -->
+
+### 8.8 Record history: `audit.history`
+
+App SDK never records history: the backend does (an audit table, a revision log, a third-party service). `audit.history` tells the front where to read a record's revisions, newest first, and the blocks show them.
+
+```tsx
+import { defineResource, restHistory, ResourceAction } from "@eskais/app-sdk"
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: orderService,
+  audit: {
+    updatedAt: "updatedAt",
+    updatedBy: "updatedBy",
+    history: restHistory({ url: (id) => `/api/orders/${String(id)}/revisions` }),
+  },
+})
+
+// definePermissions: who may read it, like any other use.
+const uses = { [ResourceAction.history]: Op.audit }
+```
+
+- A source is any `{ list(id, query, context) }` answering a `Page<Revision<T>>`; `query` is `{ size, position }`, by page or, with `cursor: true`, by cursor. `restHistory` reads `GET url(id)?page=&size=` (or `?cursor=`) with the session's token, or through a `backend` client. Its default shape is an array or `{ items, total, hasMore, nextCursor }` of `{ id, at, actor: { id, name } | "id", kind, reason, snapshot | changes: [{ path, before, after }] }`; `map` reads any other revision, and `read` any other page.
+- A `Revision` holds either the whole record after it (`snapshot`, `null` once removed) or the fields it changed (`changes`). `historyEntries(resource, revisions, { complete })` gives `HistoryEntry`s: snapshots are compared with the next older one by `diffSnapshots` (nested paths, arrays of rows by `id`, a row added or removed as one change), without `id`, `version`, the audit stamps and the source's `ignore`. A `FieldKind.password`, transient or `format: "password"` field is `hidden`: changed, never its values, also when a change log sends them. The oldest snapshot waits for the next page before it shows.
+- `readHistory(resource, id, query, { session, row })` asks `resource.check(ResourceAction.history, row, { session })` first: a refusal, or a resource without `audit.history` ("this resource keeps no history"), rejects with `AppActionRefusedError` and reads nothing. `useResourceHistory(resource, id, { row, size })` is the feed: `entries`, `allowed`, `hasMore`, `loadMore()`.
+- `historyWords(resource.in(locale), { format, relationTitle })` words an entry in the resource's language: field labels, `defineValues` and options, dates and numbers, a related record's title when `relationTitle` finds it, rows as "Lines #7". `change(change)` is "Status: Draft → Paid", from the catalog's `history.*`.
+- With `audit.history`, `ResourceTable` rows get "View history" (a dialog) and `ResourceDetail` a History tab, for a session the check allows; `history={false}` on `ResourcePage`, `ResourceTable`, `ResourceRowActions` or `ResourceDetail` leaves them out. `ResourceHistory resource id row` is the timeline on its own.
+
+<!-- reference . history -->
+
+```ts
+/** Which value of a change: the one before the revision or the one after. */
+declare const ChangeSide: {
+  readonly before: "before"
+  readonly after: "after"
+}
+type ChangeSide = (typeof ChangeSide)[keyof typeof ChangeSide]
+
+type HistoryWordsOptions = {
+  /** Default the resource's locale's, in its gender. */
+  labels?: DataLabels
+  /** Default `format` in the resource's locale. */
+  format?: Formatter
+  /** A related record's title when it's at hand (a block reads the query cache); the id otherwise. */
+  relationTitle?: (resource: AnyResource, id: unknown) => string | undefined
+}
+
+/** A history entry in words, with the resource's field labels and value formatting. */
+type HistoryWords = {
+  /** The field's label; inside a row, with the row: "Quantity (Lines #7)". */
+  field(change: HistoryChange): string
+  value(change: HistoryChange, side: ChangeSide): string
+  /** "Status: Draft → Paid", "Added Lines #7", "Password: changed (hidden)". */
+  change(change: HistoryChange): string
+  kind(kind: RevisionKind): string
+  /** The actor's name, else its id, else "Someone". */
+  actor(entry: Pick<HistoryEntry, "actor">): string
+}
+
+/**
+ * Words a resource's history in its locale: `historyWords(resource.in(locale))`. Field labels are the resource's,
+ * enum values read through their `defineValues` or options, dates and numbers through `format`, and a related id
+ * through `relationTitle`.
+ */
+declare function historyWords(resource: AnyResource, options?: HistoryWordsOptions): HistoryWords
+
+/** What a revision did to the record. */
+declare const RevisionKind: {
+  readonly created: "created"
+  readonly updated: "updated"
+  readonly removed: "removed"
+}
+type RevisionKind = (typeof RevisionKind)[keyof typeof RevisionKind]
+
+/** Who made a revision: the backend's user id, and the name to show when it sends one. */
+type RevisionActor = {
+  id: string
+  name?: string | undefined
+}
+
+/** One field a revision changed, as a change-log backend records it. `path` is dotted: `address.city`. */
+type RevisionChange = {
+  path: string
+  before?: unknown
+  after?: unknown
+}
+
+/**
+ * One revision of a record, as a history source returns it: the whole record after it (`snapshot`) or the fields it
+ * changed (`changes`). A `snapshot` of `null` is a record that was removed.
+ */
+type Revision<T = unknown> = {
+  /** The backend's revision id or number. */
+  id?: string | number | undefined
+  /** A `Date`, epoch milliseconds or an ISO string. */
+  at: DateInput
+  actor?: RevisionActor | undefined
+  /** Default `created` for a record's first revision, `removed` for a `null` snapshot, `updated` otherwise. */
+  kind?: RevisionKind | undefined
+  reason?: string | undefined
+  snapshot?: T | null | undefined
+  changes?: readonly RevisionChange[] | undefined
+}
+
+/** How much of a record's history to read: a page or a cursor, as lists read. */
+type HistoryQuery = Pick<Query, "size" | "position">
+
+/**
+ * Where a resource's revisions come from, newest first: `restHistory(…)`, or any object with `list`. App SDK never
+ * records them; the backend does.
+ */
+type HistorySource<T = unknown, Id = unknown> = {
+  list(id: Id, query: HistoryQuery, context: CallContext): Promise<Page<Revision<T>>>
+  /** Paths never compared, besides `id`, `version` and the audit stamps. */
+  ignore?: readonly string[] | undefined
+  /** How the source pages: by page number (default) or by cursor. */
+  cursor?: boolean | undefined
+}
+
+/**
+ * A field a revision changed, ready to show. `rows` holds the ids of the rows along the path, for a change inside an
+ * array of rows (`lines.quantity` in the line with id 7 is `{ path: "lines.quantity", rows: ["7"] }`). A `hidden`
+ * change (a password) carries no values.
+ */
+type HistoryChange = {
+  path: string
+  rows?: readonly string[] | undefined
+  before?: unknown
+  after?: unknown
+  hidden: boolean
+}
+
+/** A revision with its changes worked out: from the backend's `changes`, or from two consecutive snapshots. */
+type HistoryEntry<T = unknown> = {
+  /** Stable while more pages load: the revision's id, else its time and place in the list. */
+  id: string
+  /** The backend's revision id, as it sent it. */
+  revision?: string | number | undefined
+  at: Date
+  actor?: RevisionActor | undefined
+  kind: RevisionKind
+  reason?: string | undefined
+  changes: readonly HistoryChange[]
+  snapshot?: T | undefined
+}
+
+type DiffOptions = {
+  /** Dotted paths never compared: a top-level key or a nested one. */
+  ignore?: ReadonlySet<string> | readonly string[]
+  /** Paths whose values never show (passwords): changed, with no values. */
+  hidden?: ReadonlySet<string> | readonly string[]
+}
+
+/** A row added to or removed from a list of rows, as one change on the list's path, rather than a field inside it. */
+declare function isWholeRow(change: HistoryChange): boolean
+
+/**
+ * The fields that differ between two copies of a record, nested paths first-class: records compare key by key, arrays
+ * of rows with an `id` compare row by row (an added or removed row is one change on the array's path), any other array
+ * as a whole. `before` undefined is a record just created; `after` undefined one removed.
+ */
+declare function diffSnapshots(before: unknown, after: unknown, options?: DiffOptions): HistoryChange[]
+
+/** What `historyEntries` reads of a resource: its audit stamps, the source's `ignore`, and the fields that hide values. */
+type HistoryResource = Pick<AnyResource, "audit" | "fields" | "properties">
+
+/** The paths `historyEntries` leaves out (`id`, `version`, the audit stamps, the source's `ignore`) and those it hides. */
+declare function historyPaths(resource: HistoryResource): {
+  ignore: Set<string>
+  hidden: Set<string>
+}
+
+type HistoryEntriesOptions = {
+  /** No older revision exists past the last one: its snapshot diffs against nothing, as a record just created. */
+  complete: boolean
+}
+
+/**
+ * Revisions newest first, as entries with their changes. A snapshot diffs against the next (older) revision's; the
+ * oldest one, while more pages remain, has nothing to diff against and is left out until they load.
+ */
+declare function historyEntries<T>(
+  resource: HistoryResource,
+  revisions: readonly Revision<T>[],
+  options: HistoryEntriesOptions,
+): HistoryEntry<T>[]
+
+/** What `readHistory` checks with and runs with. `row` is the record the permission is asked about, when it's loaded. */
+type ReadHistoryOptions<T> = RunOptions & {
+  row?: T | undefined
+  notAllowed?: string | undefined
+}
+
+/**
+ * One page of a record's revisions, newest first, after `check(ResourceAction.history, row)`. A refusal, or a resource
+ * with no `audit.history`, rejects with `AppActionRefusedError` and reads nothing.
+ */
+declare function readHistory<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id,
+  query: HistoryQuery,
+  options?: ReadHistoryOptions<T>,
+): Promise<Page<Revision<T>>>
+
+/**
+ * Reads the default JSON shape of one revision: `{ id, at, actor: { id, name } | "id", kind, reason, snapshot |
+ * changes: [{ path, before, after }] }`. A revision without a readable `at` is dropped.
+ */
+declare function revisionOf<T = unknown>(raw: unknown): Revision<T> | undefined
+
+type RestHistoryOptions<T, Id> = {
+  /** The record's revisions: `(id) => \`/api/orders/${id}/revisions\``. */
+  url: (id: Id) => string
+  /**
+   * One revision of the backend's shape as a `Revision`, or `undefined` to drop it. Default `revisionOf`, which reads
+   * `{ id, at, actor, kind, reason, snapshot | changes }`.
+   */
+  map?: (raw: unknown) => Revision<T> | undefined
+  /**
+   * The answer's revisions and paging. Default: an array, or `{ items | content | data | revisions, total |
+   * totalElements, hasMore, nextCursor }`.
+   */
+  read?: (raw: unknown) => Page<unknown>
+  /** The app's backend client: its `baseUrl`, headers and credentials, and its error reading. */
+  backend?: Backend
+  fetch?: typeof fetch
+  /** Sent with every read; `session.token()` goes as `Authorization: Bearer …` unless set here. */
+  headers?: (context: CallContext) => Record<string, string> | Promise<Record<string, string>>
+  /** Reads by cursor (`nextCursor`) rather than by page number. */
+  cursor?: boolean
+  /** Default 1. */
+  pageBase?: 0 | 1
+  params?: {
+    page?: string
+    size?: string
+    cursor?: string
+  }
+  /** Paths never compared, besides `id`, `version` and the audit stamps. */
+  ignore?: readonly string[]
+}
+
+/**
+ * A history source over HTTP: `GET url(id)?page=&size=` (or `?cursor=`), newest first. `map` translates any
+ * backend's revision (a revision log, a change-log table, a third-party service) into a `Revision`.
+ */
+declare function restHistory<T = unknown, Id = unknown>(options: RestHistoryOptions<T, Id>): HistorySource<T, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-resource-history -->
+
+```ts
+type ResourceHistoryOptions<T> = {
+  /** The record, for permission rules that read it. */
+  row?: T | undefined
+  /** Revisions per read. Default 20. */
+  size?: number
+  enabled?: boolean
+}
+
+type ResourceHistoryState<T> = {
+  /** Newest first, each with its changes. */
+  entries: HistoryEntry<T>[]
+  /** `check(ResourceAction.history, row)`, its reason in the `DataLayer`'s locale; nothing is read while refused. */
+  allowed: Allowed
+  hasMore: boolean
+  /** Does nothing while a page is loading or when there's none. */
+  loadMore(): void
+  isLoading: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+  refetch(): void
+}
+
+/**
+ * A record's revisions, newest first, read page by page from `audit.history` once the session may see them. Changes
+ * come from the backend, or from two consecutive snapshots.
+ */
+declare function useResourceHistory<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id,
+  options?: ResourceHistoryOptions<T>,
+): ResourceHistoryState<T>
 ```
 
 <!-- /reference -->
@@ -10623,6 +10964,16 @@ declare function resourceFeedKey<F>(
   },
 ): QueryKey
 
+/** One record's revisions in the session's scope; under the resource's key, so a save invalidates them too. */
+declare function resourceHistoryKey(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  id: string,
+  scope: SessionScope,
+  size: number,
+): QueryKey
+
 /** Every cached copy of one record, in any session's scope: a prefix to invalidate or update them all. */
 declare function resourceRecordKey(
   resource: {
@@ -11249,6 +11600,7 @@ The npm package is headless. The screens are registry items, copied into the pro
 | `resource-import`      | `ResourceImport`                                                   | The four import steps of a `defineImport`: file and sheet, columns, preview with errors, run with progress and cancel                                                                 |
 | `resource-upload`      | `ResourceUpload`                                                   | A `defineUpload` field: drop zone and picker, each file's progress with Cancel, Retry and Remove, stored and refused files                                                            |
 | `resource-conflict`    | `ResourceConflictDialog`, `ConflictAlert`, `ResourceConflictAlert` | An `EditConflict`: each differing field with yours, theirs and the original, keep mine, take theirs or merge; or one alert with Reload and Save anyway                                |
+| `resource-history`     | `ResourceHistory`, `ResourceHistoryDialog`                         | A record's revisions from `audit.history`, newest first, each opening to the fields it changed; Load more; the row action's dialog and the record page's History tab                  |
 | `resource-flow`        | `ResourceFlow`                                                     | A `defineFlow` wizard: progress list, one step's fields at a time, Back and Next                                                                                                      |
 | `resource-consent`     | `ConsentField`, `ConsentCheckbox`                                  | A `defineConsent` checkbox with the document's link inside the catalog's sentence                                                                                                     |
 | `resource-routes`      | `resourceRoute`, `resourceRoutes`, `tanstackRoutes`                | TanStack Router routes with real paths for each resource's screens                                                                                                                    |

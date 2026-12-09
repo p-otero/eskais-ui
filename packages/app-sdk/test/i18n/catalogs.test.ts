@@ -102,6 +102,16 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     [1, 0],
   ],
   "lines.moved": [[1, 2]],
+  "history.of": [["Acme"]],
+  "history.change": [["Estado", "Borrador", "Pagado"]],
+  "history.hidden": [["Contraseña"]],
+  "history.row": [["Líneas", "7"]],
+  "history.inRow": [["Cantidad", "Líneas #7"]],
+  "history.rowAdded": [["Líneas #7"]],
+  "history.rowRemoved": [["Líneas #7"]],
+  "history.changes": [[1], [1200]],
+  "history.reason": [["Error de tecleo"]],
+  "history.noEntry": [["r9"]],
   "workflow.notFrom": [["Recibir", "Enviado o Borrador", "Cancelado"]],
   "workflow.noPath": [["Enviado", "Borrador"]],
   bulkResult: [
@@ -187,6 +197,7 @@ const takesLocale = new Set([
   "upload.issues.count",
   "flow.progress",
   "flow.resumed",
+  "history.changes",
 ])
 
 function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {

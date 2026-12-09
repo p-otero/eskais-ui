@@ -67,6 +67,8 @@ type ResourceTableProps<T, Id, F> = {
   onRowEdit?: (row: T) => void
   /** Each row's actions as buttons in the row, not behind a menu: for a resource with no page per record. */
   inlineActions?: boolean
+  /** Each row's "View history", for a resource with `audit.history`. Default true. */
+  history?: boolean
   /** The bar of views, columns and export: `true` (default) the bar, `false` none, or a node of your own in its place. */
   toolbar?: ReactNode
   /** Shows "Export CSV" (`true`, the default), or a menu of `formats`: `{ formats: [FileFormat.csv, FileFormat.xlsx] }`. */
@@ -140,6 +142,7 @@ function ResourceTable<T, Id, F>({
   onRowOpen,
   onRowEdit,
   inlineActions = false,
+  history = true,
   toolbar = true,
   exporter = true,
   pageSize,
@@ -225,6 +228,7 @@ function ResourceTable<T, Id, F>({
           onOpen: openRow,
           onEdit: editRow,
           inline: inlineActions,
+          history,
         }),
       align: "end",
     })

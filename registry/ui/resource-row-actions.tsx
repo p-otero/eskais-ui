@@ -19,6 +19,7 @@ import {
 import { ResourceActionMenuItem } from "@/components/ui/resource-action-menu-item"
 import { actionOf, formOf, type ActionEntry } from "@/components/ui/resource-action-entry"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
+import { ResourceHistoryDialog } from "@/components/ui/resource-history"
 import { reasonOf } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
 
@@ -33,6 +34,8 @@ type ResourceRowActionsProps<T, Id, F> = {
   onEdit?: (row: T) => void
   /** Buttons in the row, in a group named "Actions for <title>", instead of a menu. */
   inline?: boolean
+  /** "View history" for a resource with `audit.history`, when the session may see it. Default true. */
+  history?: boolean
 }
 
 const singleStep = (keys: string | undefined) => (keys === undefined || /\s/u.test(keys.trim()) ? undefined : keys)
@@ -40,6 +43,7 @@ const singleStep = (keys: string | undefined) => (keys === undefined || /\s/u.te
 const openValue = "$open"
 const editValue = "$edit"
 const removeValue = "$remove"
+const historyValue = "$history"
 
 /**
  * A row's menu, named "Actions for <title>": open, edit, the actions for a row, and delete behind a destructive
@@ -52,14 +56,17 @@ function ResourceRowActions<T, Id, F>({
   onOpen,
   onEdit,
   inline = false,
+  history = true,
 }: ResourceRowActionsProps<T, Id, F>) {
   const { labels, session, i18n, errors, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
   const client = useQueryClient()
   const [running, setRunning] = useState<{ action: AnyAction; entry: ActionEntry } | null>(null)
   const [removing, setRemoving] = useState(false)
+  const [viewingHistory, setViewingHistory] = useState(false)
   const title = resource.title(row)
   const id = resource.idOf(row)
+  const canViewHistory = history && resource.check(ResourceAction.history, row, { session }) === true
   const canUpdate = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
   const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
   const target = { kind: ActionTargetKind.row, row } as const
@@ -70,6 +77,7 @@ function ResourceRowActions<T, Id, F>({
     if (value === openValue) onOpen?.(row)
     else if (value === editValue) onEdit?.(row)
     else if (value === removeValue) setRemoving(true)
+    else if (value === historyValue) setViewingHistory(true)
     else setRunning(rowActions.find(({ action }) => action.id === value) ?? null)
   }
   const runNow = (action: AnyAction) => () => runActionNow(client, action, target, { labels, session, i18n, errors })
@@ -89,6 +97,11 @@ function ResourceRowActions<T, Id, F>({
       }}
     />
   )
+  // Perf: a table has a menu per row, so the dialog mounts only once a row asks for it.
+  const historyDialog =
+    canViewHistory && viewingHistory ? (
+      <ResourceHistoryDialog resource={resource} row={row} open={viewingHistory} onOpenChange={setViewingHistory} />
+    ) : null
   if (inline)
     return (
       <fieldset
@@ -110,6 +123,17 @@ function ResourceRowActions<T, Id, F>({
         {rowActions.map(({ action, entry }) => (
           <ResourceActionButton key={action.id} action={action} target={target} {...formOf(entry)} />
         ))}
+        {canViewHistory ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setViewingHistory(true)
+            }}
+          >
+            {labels.history.view}
+          </Button>
+        ) : null}
         {canRemove === undefined ? (
           <Button
             variant="outline"
@@ -122,6 +146,7 @@ function ResourceRowActions<T, Id, F>({
           </Button>
         ) : null}
         {confirmRemove}
+        {historyDialog}
       </fieldset>
     )
   return (
@@ -150,6 +175,7 @@ function ResourceRowActions<T, Id, F>({
               {singleStep(action.options.shortcut) === undefined ? null : <DropdownMenuShortcut />}
             </ResourceActionMenuItem>
           ))}
+          {canViewHistory ? <DropdownMenuItem value={historyValue}>{labels.history.view}</DropdownMenuItem> : null}
           {canRemove === undefined ? (
             <>
               <DropdownMenuSeparator />
@@ -176,6 +202,7 @@ function ResourceRowActions<T, Id, F>({
         />
       ) : null}
       {confirmRemove}
+      {historyDialog}
     </>
   )
 }

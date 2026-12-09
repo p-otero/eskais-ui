@@ -1,0 +1,144 @@
+import { ColumnKind, FieldKind, FormStage, RelationKind } from "../core/constants.ts"
+import { dataLabelsEn, type DataLabels } from "../core/data-labels.ts"
+import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
+import { format, ListJoin, type Formatter } from "../i18n/fmt.ts"
+import { dataLabelsOf } from "../i18n/labels.ts"
+import type { AnyResource, Option, ResolvedColumn, ResolvedField } from "../resource/resource-types.ts"
+import { isWholeRow, RevisionKind, type HistoryChange, type HistoryEntry } from "./history.ts"
+
+/** Which value of a change: the one before the revision or the one after. */
+export const ChangeSide = { before: "before", after: "after" } as const
+export type ChangeSide = (typeof ChangeSide)[keyof typeof ChangeSide]
+
+export type HistoryWordsOptions = {
+  /** Default the resource's locale's, in its gender. */
+  labels?: DataLabels
+  /** Default `format` in the resource's locale. */
+  format?: Formatter
+  /** A related record's title when it's at hand (a block reads the query cache); the id otherwise. */
+  relationTitle?: (resource: AnyResource, id: unknown) => string | undefined
+}
+
+/** A history entry in words, with the resource's field labels and value formatting. */
+export type HistoryWords = {
+  /** The field's label; inside a row, with the row: "Quantity (Lines #7)". */
+  field(change: HistoryChange): string
+  value(change: HistoryChange, side: ChangeSide): string
+  /** "Status: Draft → Paid", "Added Lines #7", "Password: changed (hidden)". */
+  change(change: HistoryChange): string
+  kind(kind: RevisionKind): string
+  /** The actor's name, else its id, else "Someone". */
+  actor(entry: Pick<HistoryEntry, "actor">): string
+}
+
+type FieldNode = {
+  readonly key: string
+  readonly kind: FieldKind
+  readonly label: string
+  readonly options?: ResolvedField<never>["options"]
+  readonly fields?: readonly FieldNode[] | undefined
+}
+
+function collectFields(fields: readonly FieldNode[], prefix: string, found: Map<string, FieldNode>) {
+  for (const field of fields) {
+    const path = prefix === "" ? field.key : `${prefix}.${field.key}`
+    if (!found.has(path)) found.set(path, field)
+    if (field.fields) collectFields(field.fields, path, found)
+  }
+}
+
+const lastDot = (path: string) => path.lastIndexOf(".")
+
+const rowIdOf = (value: unknown) =>
+  isRecord(value) && (isString(value.id) || isNumber(value.id)) ? value.id : undefined
+
+/**
+ * Words a resource's history in its locale: `historyWords(resource.in(locale))`. Field labels are the resource's,
+ * enum values read through their `defineValues` or options, dates and numbers through `format`, and a related id
+ * through `relationTitle`.
+ */
+export function historyWords(resource: AnyResource, options: HistoryWordsOptions = {}): HistoryWords {
+  const labels = options.labels ?? (resource.locale ? dataLabelsOf(resource.locale, resource.gender) : dataLabelsEn)
+  const text = labels.history
+  const fmt = options.format ?? format(resource.locale ?? "en")
+  const fields = new Map<string, FieldNode>()
+  collectFields(resource.fields(FormStage.edit), "", fields)
+  collectFields(resource.fields(FormStage.create), "", fields)
+  const columns = new Map<string, ResolvedColumn<unknown>>(resource.columns().map((column) => [column.key, column]))
+  const relations = Object.values(resource.relations).flatMap((relation) =>
+    relation.kind === RelationKind.belongsTo || relation.kind === RelationKind.manyToMany ? [relation] : [],
+  )
+
+  const labelOf = (path: string): string => {
+    const known = fields.get(path)?.label ?? columns.get(path)?.label ?? resource.fieldLabel(path)
+    if (known !== undefined) return known
+    const at = lastDot(path)
+    return at === -1 ? path : (resource.fieldLabel(path.slice(at + 1)) ?? path.slice(at + 1))
+  }
+
+  const optionsOf = (path: string): readonly Option[] | undefined => {
+    const own = fields.get(path)?.options
+    return columns.get(path)?.options ?? (Array.isArray(own) ? own : undefined)
+  }
+
+  const kindOf = (path: string): string | undefined => columns.get(path)?.kind ?? fields.get(path)?.kind
+
+  const show = (path: string, value: unknown): string => {
+    if (value === undefined || value === null || value === "") return labels.notSet
+    if (Array.isArray(value))
+      return value.length === 0
+        ? labels.notSet
+        : fmt.list(
+            value.map((entry: unknown) => show(path, entry)),
+            ListJoin.unit,
+          )
+    const relation = relations.find((entry) => entry.key === path)
+    if (relation && (isString(value) || isNumber(value))) {
+      const target = relation.target().in(resource.locale)
+      return options.relationTitle?.(target, value) ?? String(value)
+    }
+    const option = optionsOf(path)?.find((entry) => entry.value === String(value))
+    if (option) return option.label
+    if (isBoolean(value)) return value ? labels.yes : labels.no
+    const kind = kindOf(path)
+    if ((isString(value) || isNumber(value) || value instanceof Date) && !Number.isNaN(new Date(value).getTime())) {
+      if (kind === ColumnKind.date || kind === FieldKind.date) return fmt.date(value)
+      if (kind === ColumnKind.datetime || kind === ColumnKind.relativeTime || kind === FieldKind.datetime)
+        return fmt.dateTime(value)
+    }
+    if (value instanceof Date) return fmt.dateTime(value)
+    if (isNumber(value)) return fmt.number(value)
+    if (isString(value)) return value
+    const id = rowIdOf(value)
+    if (id !== undefined) return text.row(labelOf(path), String(id))
+    return JSON.stringify(value)
+  }
+
+  const rowOf = (change: HistoryChange) => {
+    const id = change.rows?.at(-1)
+    if (id === undefined) return undefined
+    const whole = isWholeRow(change)
+    const container = whole ? change.path : change.path.slice(0, Math.max(0, lastDot(change.path)))
+    return { whole, label: text.row(labelOf(container), id) }
+  }
+
+  const field = (change: HistoryChange) => {
+    const row = rowOf(change)
+    if (row === undefined) return labelOf(change.path)
+    return row.whole ? row.label : text.inRow(labelOf(change.path), row.label)
+  }
+
+  return {
+    field,
+    value: (change, side) => (change.hidden ? "" : show(change.path, change[side])),
+    change(change) {
+      if (change.hidden) return text.hidden(field(change))
+      const row = rowOf(change)
+      if (row?.whole === true) return change.after === undefined ? text.rowRemoved(row.label) : text.rowAdded(row.label)
+      return text.change(field(change), show(change.path, change.before), show(change.path, change.after))
+    },
+    kind: (kind) =>
+      kind === RevisionKind.created ? text.created : kind === RevisionKind.removed ? text.removed : text.updated,
+    actor: (entry) => entry.actor?.name ?? entry.actor?.id ?? text.someone,
+  }
+}

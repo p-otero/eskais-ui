@@ -36,6 +36,7 @@ export const ResourceAction = {
   restore: "restore",
   export: "export",
   import: "import",
+  history: "history",
 } as const
 export type ResourceAction = (typeof ResourceAction)[keyof typeof ResourceAction]
 

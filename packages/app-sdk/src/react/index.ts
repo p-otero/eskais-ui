@@ -77,7 +77,12 @@ export { applyNewRows, heldRead, markOwnChange, newRowsOf } from "./new-rows.ts"
 export { runAction } from "./hooks/use-action.ts"
 export { useResourceCount, type ResourceCountOptions, type ResourceCountState } from "./hooks/use-resource-count.ts"
 export { useResourceFeed, type ResourceFeedOptions, type ResourceFeedState } from "./hooks/use-resource-feed.ts"
-export { resourceFeedKey } from "./keys.ts"
+export { resourceFeedKey, resourceHistoryKey } from "./keys.ts"
+export {
+  useResourceHistory,
+  type ResourceHistoryOptions,
+  type ResourceHistoryState,
+} from "./hooks/use-resource-history.ts"
 export { changeCachedRows, restoreCache, type CacheSnapshot } from "./optimistic.ts"
 export type { UpdateOptions } from "./hooks/use-resource.ts"
 export { usePollUntil, type PollState, type UsePollOptions } from "./hooks/use-poll-until.ts"

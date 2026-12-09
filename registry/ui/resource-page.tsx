@@ -47,6 +47,8 @@ type ResourcePageProps<T, Id, F> = {
   detail?: ResourceDetailMode | false
   /** Each row's actions as buttons in the row, not behind a menu: for a resource with no page per record. */
   inlineActions?: boolean
+  /** For a resource with `audit.history`: a "View history" row action and a History tab on the record page. Default true. */
+  history?: boolean
   baseFilter?: Partial<F>
   scopes?: ViewOptions<F>["scopes"]
   rowActions?: readonly AnyAction[]
@@ -130,6 +132,7 @@ function ResourcePage<T, Id, F>({
   rowActions: rowActionsProp,
   bulkActions: bulkActionsProp,
   inlineActions = false,
+  history = true,
   headerActions,
   importer,
   exporter = true,
@@ -199,7 +202,7 @@ function ResourcePage<T, Id, F>({
   if (match?.screen === ResourceScreen.detail && match.id !== undefined)
     return (
       <PageLayout>
-        <ResourceDetail resource={resource} id={resource.parseId(match.id)} actions={rowActions} />
+        <ResourceDetail resource={resource} id={resource.parseId(match.id)} actions={rowActions} history={history} />
       </PageLayout>
     )
 
@@ -277,6 +280,7 @@ function ResourcePage<T, Id, F>({
           exporter={exporter}
           toolbar={toolbar}
           inlineActions={inlineActions}
+          history={history}
           {...(refresh ? { refresh } : {})}
           {...(openRow === undefined ? {} : { onRowOpen: openRow })}
           {...(editRow ? { onRowEdit: editRow } : {})}

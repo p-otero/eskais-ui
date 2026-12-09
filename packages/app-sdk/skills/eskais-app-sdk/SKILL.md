@@ -79,14 +79,14 @@ Each command is safe at any point, including in an app that already has screens 
 
 | Step                                            | Command (npm; `pnpm dlx`, `bunx --bun`, `yarn dlx` the same) | Files it adds |
 | ----------------------------------------------- | ------------------------------------------------------------ | ------------- |
-| Sign-in against a backend that owns the session | `npx shadcn@latest add @eskais/nav-sign-in`                  | 34            |
-| The app shell (sidebar, ⌘K, dialogs)            | `npx shadcn@latest add @eskais/nav-shell`                    | 179           |
-| The first list with its forms and record page   | `npx shadcn@latest add @eskais/resource-page`                | 219           |
-| A form on its own                               | `npx shadcn@latest add @eskais/resource-form`                | 144           |
+| Sign-in against a backend that owns the session | `npx shadcn@latest add @eskais/nav-sign-in`                  | 35            |
+| The app shell (sidebar, ⌘K, dialogs)            | `npx shadcn@latest add @eskais/nav-shell`                    | 180           |
+| The first list with its forms and record page   | `npx shadcn@latest add @eskais/resource-page`                | 222           |
+| A form on its own                               | `npx shadcn@latest add @eskais/resource-form`                | 145           |
 
-Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library. The three first together add 246 files, since they share most of them.
+Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library. The three first together add 249 files, since they share most of them.
 
-**That size is expected; keep the files.** Every count includes the 10 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
+**That size is expected; keep the files.** Every count includes the 11 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
 
 What it brings:
 
@@ -169,6 +169,7 @@ export function App() {
 | Many rows at once, with per-row failures                            | `defineBulkAction`, `useBulkAction`                                     | `ResourceTable` selection bar                          | `references/actions-and-errors.md`    |
 | How errors read, show and retry                                     | `defineErrors`, `useErrorText`                                          | toasts, inline errors                                  | `references/actions-and-errors.md`    |
 | Edit conflicts                                                      | `concurrency`, `isEditConflict`                                         | `ResourceConflictDialog` (inside `ResourceForm`)       | `references/actions-and-errors.md`    |
+| Who changed a record, and what (the backend's audit)                | `audit.history`, `restHistory`, `useResourceHistory`                    | `ResourceHistory`, a row action and a detail tab       | `references/history.md`               |
 | Roles and per-record rules                                          | `definePermissions`, `usePermission`, `betterAuthSession`               | every block turns controls off with the reason         | `references/permissions-and-nav.md`   |
 | Sidebar, breadcrumb, ⌘K, shortcuts                                  | `defineNav`, `navItem`, `count`, `defineShortcuts`                      | `NavShell`, `NavBreadcrumb`, `NavCommand`, `NavScreen` | `references/permissions-and-nav.md`   |
 | Breadcrumb, document title or menu in a shell of your own           | `useNav`, `useDocumentTitle`, `nav.trail`                               | `NavBreadcrumb`, `NavCommand`                          | `references/permissions-and-nav.md`   |
@@ -273,6 +274,7 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 | `references/permissions-and-nav.md`   | sessions, `definePermissions`, Better Auth, routes, `defineNav`, URL state                                                             |
 | `references/forms-flows-drafts.md`    | forms, wizards, drafts, capabilities and consents                                                                                      |
 | `references/files.md`                 | import, export and upload                                                                                                              |
+| `references/history.md`               | a record's history from the backend's audit: the revision shape, mapping a revision log, a change-log table or a JSON API, the blocks  |
 | `references/async-and-live.md`        | jobs, live data, polling, leases and the shared clock                                                                                  |
 | `references/session-and-app-state.md` | backend-owned sessions, signing out, the idle timeout, settings, stores, dialogs                                                       |
 | `references/i18n-and-formatting.md`   | catalogs, `defineLocales` and the app's language, `msg`, next-intl and i18next, `LocaleProvider`, time zones, `useFormat`              |
