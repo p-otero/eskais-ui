@@ -15,12 +15,12 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK: `defineNotifications` keeps notifications as a read-only resource, with seen apart from read. Its acts are `defineAction`s with optimistic changes: `markSeen`, `markRead`, `markUnread`, `markAllRead` up to a time, `archive`, `unarchive` and `snooze`. Each kind's wording comes from the catalog (`notifications.<id>.kinds.<kind>`), and links are checked through the nav. `badge()` gives a nav item's count. `defineNotificationPreferences` is a `defineSettings` of toasts, muted kinds and the kinds each channel sends.
 - App SDK: `restNotifications` and `springNotifications` call a documented JSON contract, and `memoryNotifications` serves tests and demos. `useNotifications` gives the feed, the counts and every act in React, polled or pushed.
 - App SDK: `eventSourceLive({ url, events })` is a `defineLive` source over server-sent events. In `@eskais/app-sdk/next/server`, `eventStream(open, { signal })` answers a route with server-sent events and a heartbeat, and `notificationsHandler` serves the notifications contract.
-- App SDK: a list of choices from an enum (`z.array(z.enum([...]))`) is a group of checkboxes in `ResourceForm` and `NavSettings`, instead of free tags.
 
 ### Changed
 
+- App SDK: a list of choices from an enum (`z.array(z.enum([...]))`) is now a group of checkboxes in `ResourceForm` and `NavSettings`, instead of free tags.
 - App SDK: `backendProxy` marks a proxied `text/event-stream` answer `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`, so compression and proxies don't hold events back.
-- App SDK: `nav-notifications` uses APIs that 0.7.0 doesn't have, so it needs the next App SDK release.
+- App SDK 0.8.0: the blocks pin it.
 
 ## 0.2.30 (2026-12-09)
 

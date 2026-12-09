@@ -1,3 +1,4 @@
+import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import type { Catalog } from "./locale.ts"
 
 /** `locales/en.json`, for the language an app falls back to; a test keeps the two equal. */
@@ -382,41 +383,5 @@ export const catalogEn: Catalog = {
     reset: "Restore defaults",
     changed: "These settings were changed by someone else.",
   },
-  notificationsScreen: {
-    title: "Notifications",
-    bell: "Notifications, {count} new",
-    overflow: "{count}+",
-    inbox: "Inbox",
-    archived: "Archived",
-    empty: "You're all caught up.",
-    archivedEmpty: "Nothing archived.",
-    unread: "Unread",
-    open: "Open",
-    markSeen: "Mark as seen",
-    markRead: "Mark as read",
-    markUnread: "Mark as unread",
-    markAllRead: "Mark all as read",
-    archive: "Archive",
-    unarchive: "Move to inbox",
-    snooze: "Snooze",
-    laterToday: "Later today",
-    tomorrow: "Tomorrow",
-    nextWeek: "Next week",
-    more: "More for {title}",
-    mute: "Mute {kind}",
-    viewAll: "See all notifications",
-    loadMore: "Load more",
-    reconnecting: "Reconnecting…",
-    noLink: "This notification doesn't lead anywhere.",
-    cantMute: "This kind can't be muted here.",
-    all: "All",
-    kinds: "Kinds",
-    selected: "{count} selected",
-    preferences: {
-      toasts: "Show a toast when one arrives",
-      muted: "Muted",
-      notKinds: "Choose kinds from the list.",
-      notBoolean: "Choose on or off.",
-    },
-  },
+  notificationsScreen: notificationsScreenEn,
 }
