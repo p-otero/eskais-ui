@@ -30,6 +30,7 @@ function Layer({ children }: { children: ReactNode }) {
   return (
     <DataLayer client={client} router={memoryRouter("/invoices/new")} labels={dataLabelsEs} locale="es">
       {children}
+      <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
   )
 }
@@ -241,7 +242,6 @@ describe("ResourceUpload", () => {
     const view = render(
       <Layer>
         <ResourceForm resource={invoices} id={7} draft={false} />
-        <ToastStack labels={{ close: "Cerrar" }} />
       </Layer>,
     )
     await screen.findByRole("form")
@@ -267,7 +267,7 @@ describe("ResourceUpload", () => {
     await user.upload(input(), new File(["d"], "d.pdf", { type: "application/pdf" }))
     await within(pdfGroup()).findByRole("link", { name: /d\.pdf/u })
     await waitFor(() => expect(removed).toHaveLength(2))
-    view.unmount()
+    view.rerender(<Layer>{null}</Layer>)
     await waitFor(() =>
       expect(removed).toEqual(["https://files.test/a.pdf", "https://files.test/b.pdf", "https://files.test/d.pdf"]),
     )
