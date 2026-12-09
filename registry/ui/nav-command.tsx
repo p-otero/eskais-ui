@@ -178,13 +178,14 @@ function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: Nav
 
 function ManifestShortcut<Route>({ nav, entry }: { nav: Nav<Route>; entry: ShortcutDef }) {
   const text = useResolveText()
+  const { session } = useDataLayer()
   const group = text(entry.group)
-  useAppShortcut(entry.keys, () => nav.shortcuts().run(entry.id), {
+  useAppShortcut(entry.keys, () => nav.shortcuts().run(entry.id, { session }), {
     id: entry.id,
     tracker: appShortcuts,
     description: text(entry.label),
     ...(group === undefined || group === "" ? {} : { group }),
-    ...(entry.when ? { when: () => entry.when?.() === true } : {}),
+    ...(entry.when ? { when: () => entry.when?.(session) === true } : {}),
   })
   return null
 }

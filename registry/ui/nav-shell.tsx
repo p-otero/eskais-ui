@@ -101,7 +101,7 @@ function NavShell<Route>({
 }: NavShellProps<Route>) {
   const { labels: text, localeCode: locale, i18n } = useDataLayer()
   const state = useNav(nav)
-  useDocumentTitle(nav, state.location.pathname, documentTitle)
+  useDocumentTitle(nav, state.location.pathname, { enabled: documentTitle })
   const command = useNavCommand(nav, commands)
   const groups: ShellRouteGroup[] = []
   const routes: ShellRoute[] = []
@@ -113,7 +113,7 @@ function NavShell<Route>({
     id: id ?? item.id,
     label: resolveText(item.label, i18n),
     ...(item.shortLabel === undefined ? {} : { shortLabel: resolveText(item.shortLabel, i18n) }),
-    href: nav.router.href(item.to),
+    href: state.router.href(item.to),
     group,
     ...(isIcon(item.icon) ? { icon: item.icon } : {}),
     ...(item.mobile === undefined ? {} : { mobile: item.mobile }),

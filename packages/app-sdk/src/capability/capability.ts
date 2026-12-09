@@ -1,12 +1,13 @@
-import { refuse, firstRefusal, type Allowed } from "../core/refusal.ts"
-import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
+import { firstRefusal, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
+import { refusalIn, resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
 import { allows, type PermissionTarget, type RegisteredOperation } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 
 export type CapabilityOptions<S> = {
   id: string
-  requires: (subject: S) => boolean
-  /** For the tooltip and the agent's refusal. */
+  /** A refusal's reason may be a message; `false` refuses with `reason`. */
+  requires: (subject: S, session: Session | undefined) => boolean | Refusal | TextRefusal
+  /** For the tooltip and the agent's refusal, when `requires` answers `false`. */
   reason: Text
   /** Asked first; its refusal wins over the capability's. */
   permission?: RegisteredOperation
@@ -21,7 +22,12 @@ export type CapabilityCheckOptions = {
   notAllowed?: string | undefined
 }
 
-export type CapabilityState = { enabled: boolean; reason: string | undefined }
+export type CapabilityState = {
+  allowed: Allowed
+  /** @deprecated Read `allowed === true`. */
+  enabled: boolean
+  reason: string | undefined
+}
 
 export type Capability<S> = {
   readonly id: string
@@ -35,7 +41,9 @@ export type Capability<S> = {
 export type AnyCapability = Capability<any>
 
 export function capabilityState(answer: Allowed): CapabilityState {
-  return answer === true ? { enabled: true, reason: undefined } : { enabled: false, reason: answer.reason }
+  return answer === true
+    ? { allowed: true, enabled: true, reason: undefined }
+    : { allowed: answer, enabled: false, reason: answer.reason }
 }
 
 /** `defineAction`'s `capabilities` turn the action off with the reason, and an agent's call refuses with it. */
@@ -43,8 +51,10 @@ export function defineCapability<S = void>(options: CapabilityOptions<S>): Capab
   function check(subject: S, given: CapabilityCheckOptions = {}): Allowed {
     const permitted = allows(given.session, options.permission, given.target, given.notAllowed)
     if (permitted !== true) return permitted
-    if (options.requires(subject)) return true
-    return refuse(resolveText(options.reason, given.locale))
+    return toAllowed(
+      refusalIn(options.requires(subject, given.session), given.locale),
+      resolveText(options.reason, given.locale),
+    )
   }
   return { id: options.id, options, check, state: (subject, given) => capabilityState(check(subject, given)) }
 }
@@ -54,9 +64,10 @@ export function capabilitiesAllow(
   capabilities: readonly AnyCapability[] | undefined,
   subjects: readonly unknown[],
   locale: Locale | undefined,
+  session?: Session,
 ): Allowed {
   if (!capabilities || capabilities.length === 0) return true
   return firstRefusal(
-    ...subjects.flatMap((subject) => capabilities.map((capability) => capability.check(subject, { locale }))),
+    ...subjects.flatMap((subject) => capabilities.map((capability) => capability.check(subject, { locale, session }))),
   )
 }

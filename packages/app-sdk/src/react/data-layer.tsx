@@ -136,6 +136,11 @@ export function DataLayer({
   return <QueryClientProvider client={client ?? own}>{content}</QueryClientProvider>
 }
 
+/** `undefined` outside a `DataLayer`. */
+export function useOptionalDataLayer(): DataLayerValue | undefined {
+  return use(DataLayerContext) ?? undefined
+}
+
 export function useDataLayer(): DataLayerValue {
   const value = use(DataLayerContext)
   if (!value) throw new Error("App SDK hooks and components need a <DataLayer> above them.")

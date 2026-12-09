@@ -53,9 +53,9 @@ function NavBreadcrumb<Route>({ nav, className }: { nav: Nav<Route>; className?:
                   </BreadcrumbPage>
                 ) : (
                   <BreadcrumbLink
-                    href={nav.router.href(entry.to)}
+                    href={state.router.href(entry.to)}
                     onNavigate={() => {
-                      nav.router.navigate(entry.to)
+                      state.router.navigate(entry.to)
                     }}
                   >
                     <EntryLabel entry={entry} />

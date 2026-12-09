@@ -22,11 +22,12 @@ declare module "../../../src/index.ts" {
 
 expectTypeOf<RegisteredOperation>().toEqualTypeOf<"read" | "write" | "approve">()
 expectTypeOf<NonNullable<ActionOptions<unknown, void, void>["requires"]>>().toEqualTypeOf<
-  "read" | "write" | "approve"
+  "read" | "write" | "approve" | false
 >()
 expectTypeOf<NonNullable<ColumnDef<{ total: number }>["requires"]>>().toEqualTypeOf<"read" | "write" | "approve">()
 expectTypeOf<NonNullable<FieldDef<{ total: number }>["requires"]>>().toEqualTypeOf<"read" | "write" | "approve">()
 
 defineAction({ id: "orders.approve", requires: Op.approve, run: () => Promise.resolve() })
+defineAction({ id: "orders.ping", requires: false, run: () => Promise.resolve() })
 // @ts-expect-error -- "export" isn't one of the registered operations
 defineAction({ id: "orders.export", requires: "export", run: () => Promise.resolve() })

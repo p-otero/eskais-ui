@@ -255,7 +255,7 @@ function createResource<T, Id, F, Key extends string>(
       if (action === ResourceAction.restore && !softDelete)
         return { allowed: false, reason: "this resource has no soft delete" }
       return firstRefusal(
-        toAllowed(refusalIn(options.can?.(action, row), locale), notAllowed),
+        toAllowed(refusalIn(options.can?.(action, row, session), locale), notAllowed),
         toAllowed(session?.can(action, { resource: options.key, row }), notAllowed),
       )
     }

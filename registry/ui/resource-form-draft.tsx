@@ -1,6 +1,5 @@
 "use client"
 
-import { isStoredDraft } from "@eskais/app-sdk"
 import { useDataLayer, type useDraft } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 
@@ -19,9 +18,9 @@ function DraftControls({ draft, label }: { draft: ReturnType<typeof useDraft<Val
   useResourceDraftSync(draft.draft)
   const stored = draft.stored
   const restore = (): string | undefined => {
-    const found = draft.draft?.restore()
-    if (found === undefined || !isStoredDraft(found)) return labels.noDraft
-    form.reset(found.values, { keepDefaultValues: true })
+    const given = draft.draft
+    if (given === undefined || given.checkRestore() !== true) return labels.noDraft
+    form.reset(given.restore().values, { keepDefaultValues: true })
     return undefined
   }
   const discard = (): string | undefined => {

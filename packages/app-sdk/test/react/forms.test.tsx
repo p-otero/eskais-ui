@@ -85,7 +85,7 @@ describe("forms in React", () => {
         { id: "details", label: "Details" },
         { id: "review", label: "Review" },
       ],
-      onComplete: () => Promise.resolve(),
+      run: () => Promise.resolve(),
     })
     const router = memoryRouter("/customers/new")
     const first = renderHook(() => useFlow(flow), { wrapper: layer(router, true) })
@@ -111,9 +111,13 @@ describe("forms in React", () => {
       wrapper: layer(memoryRouter(), true),
       initialProps: { customer: noTaxId },
     })
-    expect(result.current).toEqual({ enabled: false, reason: "Add the customer's tax id first." })
+    expect(result.current).toEqual({
+      allowed: { allowed: false, reason: "Add the customer's tax id first." },
+      enabled: false,
+      reason: "Add the customer's tax id first.",
+    })
     rerender({ customer: { taxId: "B123" } })
-    expect(result.current).toEqual({ enabled: true, reason: undefined })
+    expect(result.current).toEqual({ allowed: true, enabled: true, reason: undefined })
   })
 
   test("RichText puts the element inside the sentence", () => {

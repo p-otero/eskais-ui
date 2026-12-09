@@ -274,8 +274,11 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   filters?: readonly FilterDef<F>[]
   searchable?: boolean
   defaultSort?: readonly SortSpec[]
-  /** A refusal's reason may be a message (`msg("…")`), worded in the `DataLayer`'s locale. */
-  can?: (action: ResourceAction, row?: T) => boolean | Refusal | TextRefusal
+  /**
+   * Asked with the session `check` was given, before the session's own `can`. A refusal's reason may be a message
+   * (`msg("…")`), worded in the `DataLayer`'s locale.
+   */
+  can?: (action: ResourceAction, row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
   actions?: readonly unknown[] | (() => readonly unknown[])
   routes?: ResourceRoutes<Id>
   detail?: DetailOptions<T>
