@@ -65,6 +65,23 @@ test("write keeps a partial line until the rest arrives, per source, and carries
   expect(lines[2]?.spans).toBeUndefined()
 })
 
+test("appended lines with escape codes read as plain text and runs, also when spread or serialized", () => {
+  const store = createLogStore({ schedule: now })
+  store.append([{ text: `${ESC}[31mred${ESC}[0m plain\u0007`, source: "api" }, `${ESC}]0;title\u0007${ESC}[1mbold`])
+  const [colored, titled] = store.lines()
+  const expected = {
+    id: 1,
+    text: "red plain",
+    spans: [{ text: "red", style: { fg: 1 } }, { text: " plain" }],
+    source: "api",
+  }
+  expect(colored).toEqual(expected)
+  expect({ ...colored }).toEqual(expected)
+  expect(JSON.parse(JSON.stringify(colored))).toEqual(expected)
+  expect(colored?.spans).toBe(colored?.spans)
+  expect(titled).toMatchObject({ text: "bold", spans: [{ text: "bold", style: { bold: true } }] })
+})
+
 test("clear empties the buffer and notifies at once", () => {
   const store = createLogStore({ schedule: () => {} })
   const listener = vi.fn()

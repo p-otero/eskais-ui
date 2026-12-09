@@ -139,29 +139,45 @@ async function readSkyPhoto<C>(
 
 const readerAnswer = { read: "read", failed: "failed", unsupported: "unsupported" } as const
 
-/** What the page sends a reader worker: one photo to read. */
-type ToReader = SkyPhotoWants & { photo: Blob; skyMask: Blob | undefined }
+/** What the page sends the reader worker: a photo to read under an `id`, or to stop reading the one under it. */
+type ToReader =
+  | (SkyPhotoWants & { type: "read"; id: number; photo: Blob; skyMask: Blob | undefined })
+  | { type: "cancel"; id: number }
 
-/** What a reader worker answers: the photo read, with its sky as a bitmap; why it failed; or that it can't read here. */
-type FromReader =
+/** What the reader answers for a read's `id`: the photo read, with its sky as a bitmap; why it failed; or that it can't read here. */
+type FromReader = { id: number } & (
   | { type: typeof readerAnswer.read; read: SkyPhotoRead<ImageBitmap> }
   | { type: typeof readerAnswer.failed; message: string }
   | { type: typeof readerAnswer.unsupported }
+)
 
 const answer = (message: FromReader, transfer: Transferable[] = []) => {
   self.postMessage(message, { transfer })
 }
 
-const workerPlace: ReadPlace<OffscreenCanvas> = {
-  canvas: (width, height) => {
-    const canvas = new OffscreenCanvas(width, height)
-    const context = canvas.getContext("2d", { willReadFrequently: true })
-    if (!context) throw new Error("The photo couldn't be read: no 2D canvas")
-    return { canvas, context }
-  },
-  png: (canvas) => canvas.convertToBlob({ type: "image/png" }),
-  pace: (steps) => Promise.resolve(finished(steps)),
-  pause: () => Promise.resolve(),
+const cancelled = new Set<number>()
+
+const readCancelled = () => new Error("The read was cancelled")
+
+function workerPlace(id: number): ReadPlace<OffscreenCanvas> {
+  const goOn = () => (cancelled.has(id) ? Promise.reject(readCancelled()) : Promise.resolve())
+  return {
+    canvas: (width, height) => {
+      const canvas = new OffscreenCanvas(width, height)
+      const context = canvas.getContext("2d", { willReadFrequently: true })
+      if (!context) throw new Error("The photo couldn't be read: no 2D canvas")
+      return { canvas, context }
+    },
+    png: async (canvas) => {
+      await goOn()
+      return canvas.convertToBlob({ type: "image/png" })
+    },
+    pace: async (steps) => {
+      await goOn()
+      return finished(steps)
+    },
+    pause: goOn,
+  }
 }
 
 const workerCanRead = () =>
@@ -170,29 +186,39 @@ const workerCanRead = () =>
   new OffscreenCanvas(1, 1).getContext("2d") !== null
 
 /**
- * Serves `readSkyPhoto` from inside a worker: reads each photo it is sent and answers with plain data, its buffers and
- * bitmap transferred. The worker entry, `sky-photo-worker.js`, only calls this.
+ * Serves `readSkyPhoto` from inside a worker: reads each photo it is sent and answers with plain data under the read's
+ * id, its buffers and bitmap transferred, and stops a read it is told to cancel at its next step. The worker entry,
+ * `sky-photo-worker.js`, only calls this.
  */
 function serveSkyPhotoReader() {
   self.addEventListener("message", (event: MessageEvent<ToReader>) => {
-    if (!workerCanRead()) {
-      answer({ type: readerAnswer.unsupported })
+    const message = event.data
+    if (message.type === "cancel") {
+      cancelled.add(message.id)
       return
     }
-    const { photo, skyMask, clouds, windows } = event.data
-    readSkyPhoto(photo, skyMask, { clouds, windows }, workerPlace).then(
-      (read) => {
-        const sky = read.sky.transferToImageBitmap()
-        answer({ type: readerAnswer.read, read: { ...read, sky } }, [
-          read.mask.alpha.buffer,
-          read.mask.skyline.buffer,
-          sky,
-        ])
-      },
-      (error: unknown) => {
-        answer({ type: readerAnswer.failed, message: error instanceof Error ? error.message : String(error) })
-      },
-    )
+    const { id, photo, skyMask, clouds, windows } = message
+    if (!workerCanRead()) {
+      answer({ id, type: readerAnswer.unsupported })
+      return
+    }
+    readSkyPhoto(photo, skyMask, { clouds, windows }, workerPlace(id))
+      .then(
+        (read) => {
+          if (cancelled.has(id)) return
+          const sky = read.sky.transferToImageBitmap()
+          answer({ id, type: readerAnswer.read, read: { ...read, sky } }, [
+            read.mask.alpha.buffer,
+            read.mask.skyline.buffer,
+            sky,
+          ])
+        },
+        (error: unknown) => {
+          if (cancelled.has(id)) return
+          answer({ id, type: readerAnswer.failed, message: error instanceof Error ? error.message : String(error) })
+        },
+      )
+      .finally(() => cancelled.delete(id))
   })
 }
 

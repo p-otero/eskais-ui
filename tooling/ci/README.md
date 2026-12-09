@@ -14,8 +14,8 @@ node tooling/ci/shards.mjs                  # the full matrix
 
 ## Full runs
 
-Everything runs on a push to `main`, the nightly run, `workflow_dispatch`, a `release-*` branch, a pull request with the
-`ci:full` label (add it and re-run the jobs: the plan reads the labels again), and when a change touches:
+Everything runs on the nightly run, `workflow_dispatch`, a `release-*` branch, a pull request with the `ci:full` label
+(add it and re-run the jobs: the plan reads the labels again), and when a change touches:
 
 - a global trigger (`globalTriggers` in `select.mjs`): the theme (`registry/styles/**`), `package.json` files and
   `bun.lock` (so every dependency, UI SDK's included), `tsconfig*.json`, the oxlint and formatter configs, the lint
@@ -27,6 +27,10 @@ Everything runs on a push to `main`, the nightly run, `workflow_dispatch`, a `re
   `scroll-area`, `field`, `dialog`…: `--globals` lists them);
 - a deleted or renamed file;
 - a file no rule covers.
+
+A push to `main` runs what it changed since the commit before it (`github.event.before`), as its pull request did: a
+merge doesn't run the browser and perf checks of components it didn't touch again. The nightly run still runs
+everything, and a push whose previous commit GitHub doesn't give runs everything too.
 
 ## Narrowed runs
 
