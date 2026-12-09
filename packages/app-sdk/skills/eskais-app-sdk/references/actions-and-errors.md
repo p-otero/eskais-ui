@@ -250,7 +250,7 @@ export function MarkPaidMenuItem({ order }: { order: Order }) {
 ```
 
 - `run()` rejects with a `forbidden` failure when refused, and with the classified error when it fails. Either way the state keeps `error` and `errorText`, worded in the `DataLayer`'s language.
-- `useActionDialog(action, { onSuccess })` is for an action inside a dialog of your own: the error stays in the dialog, and `submit(input)` never rejects.
+- `useActionDialog(action, target?, { onSuccess })` is for an action inside a dialog of your own: the error stays in the dialog, `submit(input)` never rejects, and `onSuccess(result, message)` gets the action's `success` message, as `useActionForm`'s does.
 - `useBulkAction(action, { selection })` gives `run(target)`, `failed` and `retryFailed()`.
 - `useActionForm(action, target, options)` is the form around an action with `input`: `submit(values)`, `fieldErrors` worded by code, `rootError`, the `message` after success, and a `partial` answer with `retry()`. The `ActionForm` block draws it; see `references/forms-flows-drafts.md`.
 

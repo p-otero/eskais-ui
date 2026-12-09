@@ -8,7 +8,7 @@ import { useIdleHold } from "@eskais/app-sdk/react"
 // Nothing times out while an upload, an export or an import is under way
 function UploadButton({ file }: { file: File }) {
   const [uploading, setUploading] = useState(false)
-  useIdleHold("upload", uploading)
+  useIdleHold("upload", { enabled: uploading })
   …
 }
 
@@ -37,7 +37,7 @@ import { z } from "zod"
 export const Density = { comfortable: "comfortable", compact: "compact" } as const
 
 export const preferences = defineSettings({
-  key: "preferences", // catalog: settings.preferences.title, .fields, .descriptions, .values
+  id: "preferences", // catalog: settings.preferences.title, .fields, .descriptions, .values
   schema: z.object({
     density: z.enum(Density),
     pageSize: z.number().int().min(10).max(100),

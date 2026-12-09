@@ -6,8 +6,26 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ## Unreleased
 
+### Added
+
+- App SDK: every definition keeps what it was given as `options` (`workflow.options`, `draft.options`, `errors.options`, `assignee.options`, `urlState.options`, `codec.options`) and names itself with `id`: `consent.id` (its document) and `defineSettings({ id })` with `settings.id`. `defineAssignee` is the factory's name, like every other `define…`.
+- App SDK: `nav.attach({ router, session })` binds a router and a session to a nav while attached, so a manifest shared with server code needs neither in its options, and `useNav` attaches the `DataLayer`'s router and session by itself (its state has the `router` in use). `nav.visibleItems`, `visibleGroups`, `check` and `checkNavigate` take `{ session }`.
+- App SDK uploads: `upload.partition(files)` (the files it takes, and why it refuses the others) and `upload.issueOf(file)` (why a prepared file is too large); `upload.prepare(file, { signal })`; an upload item's `status`; `onSuccess` on the queue and on `useUpload`.
+- App SDK: `draft.checkRestore()` says whether there's a draft to restore.
+- App SDK actions: `requires: false` asks the session nothing and leaves the check to `can`. A workflow's `move` and a `backendSession`'s `signIn` and `signOut` use it: a move is checked per transition when it runs, and signing in or out is never the app's permission to give.
+- App SDK: `tabChannel(name).onMessage(listener)` and `onTabMessage(channel, listener)`, which also reads a channel of your own that only has `subscribe`.
+- App SDK flows: `defineFlow({ run })` is the flow's effect once every step passed.
+- App SDK hooks: `useActionDialog(action, target, { onSuccess })`, whose `onSuccess(result, message)` gets the action's `success` message as `useActionForm`'s does; `useCapability(capability, subject, { target })`, whose state has `allowed`; `useDocumentTitle(nav, path, { enabled })`; `useIdleHold(name, { enabled, holds })`; `useWorkflow`'s `steps`; `useUrlState(defineUrlState(…))`; the `ResourceCountState` type of `useResourceCount`; `isIdleTimeout(value)`.
+- App SDK rules get the session: a nav item's `can` and a shortcut's `when` are called with it (`shortcuts.check(id, { session })`, `run(id, { session })`, `attach({ session })`), a resource's `can` gets the session `check` was given as its third argument, and a capability's `requires(subject, session)` may answer a refusal of its own instead of `false`. Each may word its refusal with a message.
+
 ### Changed
 
+- App SDK, deprecated and still working: `assignee` (use `defineAssignee`), `defineSettings({ key })` and `settings.key` (use `id`), `defineFlow({ onComplete })` (use `run`), `onDone` on the upload queue and `useUpload` (use `onSuccess`), an upload item's `state` (use `status`), `upload.check` and `upload.checkSize` (use `partition` and `issueOf`), `upload.prepare(file, signal)`, `TabChannel.subscribe` (use `onMessage`), `nav.withRouter` and `defineNav({ session })` (use `nav.attach`), `useDocumentTitle(nav, path, enabled)` and `useIdleHold(name, active, holds)` (pass `{ enabled }`), `useActionDialog`'s `target` option (pass it second), `useCapability`'s positional target (pass `{ target }`), `CapabilityState.enabled` (read `allowed`), `useWorkflow`'s `transitions` (use `steps`) and `useValues` (use `useLocalized`). The blocks and the samples use the new forms.
+- App SDK behaviour: `action.execute(target, input, { session })` runs `check` first and rejects a refusal with the tagged `AppActionRefusedError` (`[unavailable:<id>]`) without running; without a session it runs as before. Code that relied on `execute` running a call the session refuses passes no session, or checks first.
+- App SDK behaviour: a workflow's `move` (`<resource>.set<Field>`) no longer asks the session for its own id, which `definePermissions` refused unless granted by name: each transition's own permission and `when` decide when it runs, so `move.check` allows a row that isn't in a final state.
+- App SDK behaviour: `draft.restore()` returns the draft and throws the tagged refusal when there's none (it returned the refusal, `Allowed | StoredDraft`). Ask `draft.checkRestore()` first.
+- App SDK behaviour: `nav.setCollapsed(group, collapsed)` returns `Allowed` and refuses a group that doesn't exist or isn't `collapsible` (it folded any name).
+- App SDK: the blocks use forms that 0.6.0 doesn't have, so they need the next App SDK release.
 - `log-viewer`: a large burst of lines shows about 40% sooner. Lines added with `append` read their colour codes the first time something shows, searches or copies them, not as they arrive; the time formatter is made when the log mounts instead of with the first line; and following the end scrolls and reads the rows once per update instead of twice.
 
 ### Fixed

@@ -50,7 +50,7 @@ export const newCustomerFlow = defineFlow<NewCustomer>({
     { id: "billing", fields: ["countryId", "taxId"] },
     { id: "terms", consents: [termsOfService] },
   ],
-  onComplete: ({ taxId, ...values }, context) =>
+  run: ({ taxId, ...values }, context) =>
     customerService.create({ ...values, ...(taxId ? { taxId } : {}), status: CustomerStatus.active }, context),
 })
 

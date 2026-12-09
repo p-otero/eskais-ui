@@ -23,8 +23,13 @@ Every `define…` and `create…` result, and every hook, takes its context and 
 | Checks            | A method named `check` or `check<Thing>` is synchronous and answers `Allowed`: `true`, or a `Refusal` with its reason.                                                                                                                                                                                                                                                                                         |
 | Refusals          | An act that can't run rejects (or throws) the tagged `AppActionRefusedError` (`unavailableError`, `refusedError`), whose message ends in `[unavailable:<action>]` for `parseActionRefusal`: `useAction().run`, `job.cancel`, the saved views' `update`, `rename` and `setDefault` for an unknown id, a workflow's `move`.                                                                                      |
 | Failures          | A transport or service failure rejects with a `ServiceFailure` whose error has its `reason`; misuse and misconfiguration throw `TypeError` or `Error`.                                                                                                                                                                                                                                                         |
+| Definitions       | A definition keeps what its factory was given as `options` (`workflow.options`, `draft.options`, `errors.options`, `assignee.options`, `urlState.options`, `codec.options`) and names itself with `id` (`settings.id`, `consent.id`); `key` is a storage, cache or field key. Factories are `define…` (`defineAssignee`), runtime instances `create…`.                                                         |
+| Acts              | An act runs its own check: `action.execute(target, input, { session })` refuses what `check` refuses before it runs, `view.setPage` refuses a page out of range, `nav.setCollapsed` answers `Allowed`. One with a value throws the refusal: `draft.restore()` beside `draft.checkRestore()`.                                                                                                                   |
+| Predicates        | A rule in a definition gets its subject, then the session, and answers `boolean`, a `Refusal` or a refusal worded by a message: an action's and a resource's `can`, a nav item's `can`, a shortcut's `when`, a capability's `requires`.                                                                                                                                                                        |
+| Page effects      | A side effect on the page is `attach(context)`, one `AttachContext` (`{ router, session, target, ask }`), returning the detach: `nav.attach({ router, session })`, `draft.attach(…)`, `view.attach({ router })`.                                                                                                                                                                                               |
+| Hooks             | A hook takes `(definition, target?, options?)`, with booleans in options as `enabled`: `useActionDialog(action, target, { onSuccess })`, `useCapability(capability, subject, { target })`, `useDocumentTitle(nav, path, { enabled })`, `useIdleHold(name, { enabled })`. Listeners: `onSuccess` for a success, `on<Event>` for an event with a payload (`onTabMessage`), `subscribe` only for state.           |
 
-The positional forms these replace (`check(target, session, notAllowed)`, `sourceFor(session, reading)`, `canMove`, `views.save(label, context, extra)`, `read(backend, signal)`) still work and are `@deprecated`: a `Session` always has `can` and a context never does, so the two are told apart at run time. `test/api-conventions.test.ts` reads the built declarations and fails on a member that breaks a convention unless `test/api-conventions.allow.ts` lists it with why, and on an entry there that no longer breaks it.
+The positional forms these replace (`check(target, session, notAllowed)`, `sourceFor(session, reading)`, `canMove`, `views.save(label, context, extra)`, `read(backend, signal)`, `upload.prepare(file, signal)`, `useDocumentTitle(nav, path, enabled)`, `useIdleHold(name, active)`) and the old names (`assignee`, `settings.key`, `flow`'s `onComplete`, `onDone`, `upload.check`, `upload.checkSize`, `nav.withRouter`, `useValues`) still work and are `@deprecated`: a `Session` always has `can` and a context never does, so the two are told apart at run time. `test/api-conventions.test.ts` reads the built declarations and fails on a member that breaks a convention unless `test/api-conventions.allow.ts` lists it with why, and on an entry there that no longer breaks it.
 
 ## 1. Layers and rules
 
@@ -1798,6 +1803,9 @@ type QueryEncodeOptions<F> = {
 }
 
 type QueryCodec<F = Record<string, unknown>> = {
+  /** What `defineQueryCodec` was given. */
+  readonly options: QueryGrammar<F>
+  /** The same as `options`. */
   readonly grammar: QueryGrammar<F>
   /** With the prefix. */
   readonly names: QueryNames
@@ -2021,6 +2029,8 @@ type FeedbackOptions = {
 }
 
 type Errors = {
+  /** What `defineErrors` was given. */
+  readonly options: ErrorsOptions
   /** Adapters first, then `toServiceError`, then `codes`. */
   classify(raw: unknown): AppError
   /**
@@ -2207,7 +2217,7 @@ What listens already:
 
 - One timer waits for the next change (the warning, then the end) instead of ticking. Activity only notes the time, and doesn't count while the warning shows: then only `stay()` keeps the session.
 - `crossTab` (true by default; a string names the channel, for two apps on one origin) shares activity, `stay` and the end between the app's tabs through `tabChannel(name)`: a `BroadcastChannel`, or `localStorage`'s `storage` event where there is none. One tab running out ends every tab.
-- Named holds keep the session while something must finish: `sessionHolds.hold("upload")` returns the release, and `useIdleHold(name, active)` holds while mounted. While anything holds it, no tab times out. A name held twice needs two releases.
+- Named holds keep the session while something must finish: `sessionHolds.hold("upload")` returns the release, and `useIdleHold(name, { enabled })` holds while mounted. While anything holds it, no tab times out. A name held twice needs two releases.
 - Ending awaits `endSession`, then `onIdle`, then the `timeout.onIdle(listener)` listeners, in every tab that ends. `end(reason)` ends it at once, as running out would; `stay()` is refused once the session has ended.
 - `attach({ target })` listens for activity on `target` (the page's window by default); it's browser only, and `useIdleTimeout` calls it in an effect. The snapshot's `status` is `IdleStatus.active`, `warning` or `idle`.
 - `sessionHolds.getSnapshot()` lists the names held, once each.
@@ -2351,7 +2361,7 @@ type IdleTimeoutOptions = {
   /** Default pointer, key, wheel, touch and scroll. */
   events?: readonly string[]
   now?: () => number
-  channel?: TabChannel
+  channel?: TabChannelLike
 }
 
 type IdleSnapshot = {
@@ -2383,7 +2393,9 @@ type IdleTimeout = {
   attach(target: ListenerTarget): () => void
 }
 
-/** Ending awaits `endSession("idle")`, then `onIdle`. */
+/** A `createIdleTimeout` result, told from its options by how it was made. */
+declare const isIdleTimeout: (value: IdleTimeoutOptions | IdleTimeout) => value is IdleTimeout
+
 declare function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout
 
 /** `null` for each part the session doesn't have. */
@@ -2428,7 +2440,7 @@ type SharedSessionEndOptions = {
   onOtherTab: (reason: SessionEndReason) => void
   /** Separates apps on one origin. */
   name?: string
-  channel?: TabChannel
+  channel?: TabChannelLike
 }
 
 /**
@@ -2497,9 +2509,19 @@ declare function fromCasl<User>(ability: CaslAbilityLike, options: CaslSessionOp
 
 type TabChannel = {
   post(message: unknown): void
+  /** Each message another tab posts. Returns the remover. */
+  onMessage(listener: (message: unknown) => void): () => void
+  /** @deprecated Use `onMessage`. */
   subscribe(listener: (message: unknown) => void): () => void
   close(): void
 }
+
+/** A channel an option takes: one of your own needs `post`, `close` and `onMessage` (or the deprecated `subscribe`). */
+type TabChannelLike = Pick<TabChannel, "post" | "close"> &
+  (Pick<TabChannel, "onMessage"> | Pick<TabChannel, "subscribe">)
+
+/** Listens to another tab's messages on any channel an option takes. Returns the remover. */
+declare function onTabMessage(channel: TabChannelLike, listener: (message: unknown) => void): () => void
 
 /**
  * A `BroadcastChannel`, or `localStorage`'s `storage` event where there is none. On the server, or with neither,
@@ -2515,14 +2537,8 @@ declare function tabChannel(name: string): TabChannel
 <!-- reference /react use-shared-session-end -->
 
 ```ts
-/** `shareSessionEnd` while mounted, or a `backendSession`'s `attach`. */
-declare function useSharedSessionEnd(
-  source:
-    | {
-        attach(): () => void
-      }
-    | SharedSessionEndOptions,
-): void
+/** `shareSessionEnd` while mounted, given its options; or the `attach` of a `backendSession` (or of anything else). */
+declare function useSharedSessionEnd(source: Attachable | SharedSessionEndOptions): void
 ```
 
 <!-- /reference -->
@@ -2858,7 +2874,7 @@ type BackendSessionOptions<User, Input> = {
   /** For `attach`: a name separates apps on one origin. */
   crossTab?: {
     name?: string
-    channel?: TabChannel
+    channel?: TabChannelLike
   }
 }
 
@@ -3005,6 +3021,8 @@ declare function signInErrors(error: ServiceError, labels: DataLabels["session"]
 
 ```ts
 type NavState = NavSnapshot & {
+  /** The router the nav follows: its own, else the `DataLayer`'s. */
+  router: RouterAdapter
   location: RouterLocation
   current: NavItem | undefined
   trail: readonly TrailEntry[]
@@ -3015,9 +3033,21 @@ type NavState = NavSnapshot & {
   navigate(id: string): Allowed
 }
 
+/**
+ * Attaches the nav while mounted, with the `DataLayer`'s router and session when its options have none: a manifest
+ * shared with server code needs no `useRoutedNav`.
+ */
 declare function useNav<Route>(nav: Nav<Route>): NavState
 
-declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabled?: boolean): void
+type DocumentTitleOptions = {
+  /** Default true. */
+  enabled?: boolean
+}
+
+/** Sets `document.title` to the page's title in the `DataLayer`'s language. */
+declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, options?: DocumentTitleOptions): void
+/** @deprecated Pass `{ enabled }`. */
+declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabled: boolean): void
 
 /** For a `defineNav` without a `router`, as one shared with server code: binds it to the `DataLayer`'s router. */
 declare function useRoutedNav<Route>(nav: Nav<Route>): Nav<Route>
@@ -3033,12 +3063,21 @@ type UseUrlStateOptions<Values = Record<string, unknown>> = UrlStateOptions<Valu
   push?: boolean
 }
 
+type UrlStateHookOptions = {
+  /** Adds a history entry per change, so Back undoes it. Default false: a change replaces the entry. */
+  push?: boolean
+}
+
 type SetUrlState<Values> = (next: Partial<Values> | ((current: Values) => Partial<Values>)) => void
 
 /**
  * Reads the `DataLayer`'s router, so a server render of the same search params matches. A set merges into the values
- * and replaces the history entry unless `push`.
+ * and replaces the history entry unless `push`. Takes a `defineUrlState`, or the schema and its options.
  */
+declare function useUrlState<Values extends object>(
+  state: UrlState<Values>,
+  options?: UrlStateHookOptions,
+): readonly [Values, SetUrlState<Values>]
 declare function useUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,
   options?: UseUrlStateOptions<NoInfer<Values>>,
@@ -3094,6 +3133,7 @@ export const nav = defineNav({
 type ShortcutContext = {
   readonly router: RouterAdapter | undefined
   readonly event: KeyboardEvent | undefined
+  readonly session?: Session | undefined
 }
 
 type ShortcutDef = {
@@ -3102,8 +3142,8 @@ type ShortcutDef = {
   /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
   keys: string
   run: (context: ShortcutContext) => void
-  /** Checked on each press. */
-  when?: () => boolean | Refusal
+  /** Checked on each press, with the session the manifest was attached or asked with. */
+  when?: (session: Session | undefined) => boolean | Refusal | TextRefusal
   label: Text
   group?: Text
   /** Default true. */
@@ -3113,13 +3153,14 @@ type ShortcutDef = {
 type Shortcuts = {
   readonly entries: readonly ShortcutDef[]
   find(id: string): ShortcutDef | undefined
-  check(id: string): Allowed
+  /** The entry's `when`, asked with `context.session`. */
+  check(id: string, context?: CheckContext): Allowed
   run(id: string, context?: Partial<ShortcutContext>): Allowed
   conflicts(): ShortcutConflict[]
   /** `more` comes after this manifest's entries. */
   with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
   /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
-  attach(options?: { target?: EventTarget; router?: RouterAdapter }): () => void
+  attach(options?: { target?: EventTarget; router?: RouterAdapter; session?: Session | undefined }): () => void
 }
 
 /** Throws on two entries with one id; keys that collide are reported in the console in development. */
@@ -3185,8 +3226,8 @@ type NavItem = {
   match?: NavMatch | ((pathname: string) => boolean)
   children?: readonly NavItem[]
   badge?: NavBadge
-  /** Without permission the item doesn't show; a string asks the session's `can`. */
-  can?: ResourceAction | string | (() => boolean | Refusal)
+  /** Without permission the item doesn't show; a string asks the session's `can`, a function gets the session. */
+  can?: ResourceAction | string | ((session: Session | undefined) => boolean | Refusal | TextRefusal)
   shortcut?: string
   keywords?: readonly string[]
   mobile?:
@@ -3221,9 +3262,13 @@ type TrailEntry = {
 type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
 
 type NavOptions<Route = unknown> = {
-  /** Leave it out in a definition shared with server code; bind one with `nav.withRouter` or `useRoutedNav`. */
+  /**
+   * For a nav used outside React. Leave it out in a definition shared with server code: `nav.attach({ router })` binds
+   * one while attached, and `useNav` attaches the `DataLayer`'s.
+   */
   router?: RouterAdapter
   items: readonly (NavGroup | NavItem)[]
+  /** @deprecated Attach one with `nav.attach({ session })`, or pass it to a check as `{ session }`. */
   session?: Session
   preferences?: PreferencesStore
   title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
@@ -3241,20 +3286,26 @@ type NavSnapshot = {
 }
 
 type Nav<Route = unknown> = {
+  /** The attached router, else the options' one, else a memory router. */
   readonly router: RouterAdapter
+  /** The attached session, else the options' one. */
   readonly session: Session | undefined
   readonly options: NavOptions<Route>
   groups(): readonly NavGroup[]
-  visibleGroups(): readonly NavGroup[]
+  /** The groups with the items the session may open; the nav's session by default. */
+  visibleGroups(context?: CheckContext): readonly NavGroup[]
   items(): readonly NavItem[]
-  visibleItems(): readonly NavItem[]
+  /** The items the session may open; the nav's session by default. */
+  visibleItems(context?: CheckContext): readonly NavItem[]
   find(id: string): NavItem | undefined
-  check(item: NavItem): Allowed
+  /** The item's `can`; the nav's session by default. */
+  check(item: NavItem, context?: CheckContext): Allowed
   /** @deprecated Pass `{ session, notAllowed }`. */
   checkPath(pathname: string | undefined, session: Session | undefined, notAllowed?: string): Allowed
   /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
   checkPath(pathname?: string, context?: CheckContext): Allowed
-  checkNavigate(id: string): Allowed
+  /** Whether the session may open the page; the nav's session by default. */
+  checkNavigate(id: string, context?: CheckContext): Allowed
   /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
   navigate(
     id: string,
@@ -3274,10 +3325,15 @@ type Nav<Route = unknown> = {
   pin(id: string): Allowed
   unpin(id: string): Allowed
   isCollapsed(group: string): boolean
-  setCollapsed(group: string, collapsed: boolean): void
+  /** Refuses a group that doesn't exist or isn't `collapsible`. */
+  setCollapsed(group: string, collapsed: boolean): Allowed
   groupOf(id: string): NavGroup | undefined
-  attach(): () => void
-  /** With its own favorites and recents. */
+  /**
+   * Loads the favorites, recents and folded groups, and records each page `router` shows. While attached, the nav's
+   * `router` and `session` are the context's. Returns the detach.
+   */
+  attach(context?: AttachContext): () => void
+  /** @deprecated Use `nav.attach({ router })`, or `useNav`, which attaches the `DataLayer`'s router. */
   withRouter(router: RouterAdapter): Nav<Route>
   /**
    * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
@@ -3433,6 +3489,8 @@ type UrlStateOptions<Values = Record<string, unknown>> = {
 
 type UrlState<Values> = {
   readonly schema: StandardSchema<unknown, Values>
+  /** What `defineUrlState` was given beside the schema. */
+  readonly options: UrlStateOptions<Values>
   /** A param the schema rejects takes its default. */
   parse(search: SearchInput): Values
   /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
@@ -4932,8 +4990,11 @@ type ResourceOptions<T, Id, F, Key extends string = string> = {
   filters?: readonly FilterDef<F>[]
   searchable?: boolean
   defaultSort?: readonly SortSpec[]
-  /** A refusal's reason may be a message (`msg("…")`), worded in the `DataLayer`'s locale. */
-  can?: (action: ResourceAction, row?: T) => boolean | Refusal | TextRefusal
+  /**
+   * Asked with the session `check` was given, before the session's own `can`. A refusal's reason may be a message
+   * (`msg("…")`), worded in the `DataLayer`'s locale.
+   */
+  can?: (action: ResourceAction, row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
   actions?: readonly unknown[] | (() => readonly unknown[])
   routes?: ResourceRoutes<Id>
   detail?: DetailOptions<T>
@@ -5566,12 +5627,12 @@ declare function defineValues<const Enum extends Record<string, string>>(
 A nullable reference to a user, declared once: the filter's **Me** and **Unassigned** with the query's tokens, the form's `null`, the "Unassigned" cell and an "Assign to me" action, with the current user taken from the session.
 
 ```tsx
-import { assignee, defineResource, type Resource } from "@eskais/app-sdk"
+import { defineAssignee, defineResource, type Resource } from "@eskais/app-sdk"
 
 import { Op } from "./permissions"
 import { memberName, teamOptions } from "./team"
 
-export const orderAssignee = assignee<Order>()({
+export const orderAssignee = defineAssignee<Order>()({
   resource: (): Resource<Order, number> => orders,
   key: "assigneeId",
   parse: Number,
@@ -5635,6 +5696,8 @@ type AssigneeOptions<T, Key extends keyof T & string, UserId> = {
 }
 
 type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
+  /** What `defineAssignee` was given. */
+  readonly options: AssigneeOptions<T, Key, UserId>
   readonly resource: () => AnyResource
   readonly key: Key
   /** `<resource>.assignToMe`: refused without a signed-in user and when it's already theirs. */
@@ -5665,12 +5728,15 @@ type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
  * A nullable reference to a user, declared once: the filter's Me and Unassigned with the query's tokens, the form's
  * `null`, the "Unassigned" cell and an "Assign to me" action, with the current user from the session.
  */
-declare function assignee<T, F = Record<string, unknown>>(): <
+declare function defineAssignee<T, F = Record<string, unknown>>(): <
   const Key extends keyof T & keyof F & string,
   UserId = string,
 >(
   options: AssigneeOptions<T, Key, UserId>,
 ) => Assignee<T, F, Key, UserId>
+
+/** @deprecated Use `defineAssignee`. */
+declare const assignee: typeof defineAssignee
 ```
 
 <!-- /reference -->
@@ -5790,7 +5856,7 @@ function MarkPaid({ order }: { order: Order }) {
 
 - `run(input, { target, idempotencyKey })` rejects with a `forbidden` `ServiceFailure` when the session or `can` refuses, and with the classified failure when the action fails; either way the state keeps the error. A second press while a `Concurrency.block` action runs gets the same promise.
 - The state has `status` (`ActionStatus`), `pending`, `allowed`, `result`, `error` (an `AppError`), `errorText` in the `DataLayer`'s language, `feedback` (where the error belongs) and `reset()`.
-- `useActionDialog(action, { closeOnSuccess, onSuccess })` keeps the error inside the dialog instead of a toast, closes on success (by default) and refreshes what the action refreshes. Its `submit(input)` never rejects; the next submit of the same input keeps its idempotency key.
+- `useActionDialog(action, target?, { closeOnSuccess, onSuccess })` keeps the error inside the dialog instead of a toast, closes on success (by default) and refreshes what the action refreshes; `onSuccess(result, message)` gets the action's `success` message, as `useActionForm`'s does. Its `submit(input)` never rejects; the next submit of the same input keeps its idempotency key.
 - `useBulkAction(action, { selection })` runs a bulk action: the rows that failed stay selected, and `retryFailed()` runs them again, each with its own key.
 - `runAction(client, action, target, input, layer)` runs one outside a hook (the palette's commands, row menus), with its optimistic change; `invalidateAfter(client, action)` refreshes what it touches. `useErrorText()` words an `AppError` in the `DataLayer`'s language.
 
@@ -5895,8 +5961,8 @@ type ActionOptions<T, I, R> = {
    * action is asked with `undefined`.
    */
   visible?: (row: T | undefined, session: Session | undefined) => boolean
-  /** Asked of the session instead of the action's id. */
-  requires?: RegisteredOperation
+  /** Asked of the session instead of the action's id; `false` asks the session nothing and leaves it to `can`. */
+  requires?: RegisteredOperation | false
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
   capabilities?: readonly Capability<T>[]
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
@@ -5927,7 +5993,10 @@ type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run"> &
 
 type AnyAction = Action<any, any, any>
 
-type ActionRunOptions = RunOptions
+/** `notAllowed` words a refusal of `check` when the session gives none. */
+type ActionRunOptions = RunOptions & {
+  notAllowed?: string | undefined
+}
 
 type Action<T = unknown, I = void, R = unknown> = {
   readonly id: string
@@ -5959,6 +6028,7 @@ type Action<T = unknown, I = void, R = unknown> = {
    */
   visibleFor(target: ActionTarget<T>, context?: CheckContext): boolean
   parseInput(input: unknown): Promise<I>
+  /** Given a `session`, runs `check` first and rejects a refusal with the tagged `AppActionRefusedError`. */
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
   running(): boolean
   countOf(target: ActionTarget<T>): number | undefined
@@ -6036,7 +6106,7 @@ type ActionState<R> = {
    * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
    * holds the refusal for the UI. A second press while a `block` action runs gets the same promise.
    */
-  run(input?: unknown, options?: ActionSubmitOptions): Promise<R | undefined>
+  run(input?: unknown, options?: ActionSubmitOptions): Promise<R>
   status: ActionStatus
   pending: boolean
   allowed: Allowed
@@ -6060,10 +6130,12 @@ declare function useAction<T, I, R>(action: Action<T, I, R>, target?: ActionTarg
 
 ```ts
 type ActionDialogOptions<R> = {
+  /** @deprecated Pass the target as `useActionDialog(action, target, options)`. */
   target?: ActionTarget<unknown>
   /** Closes once it succeeds; `true` by default. A failure always keeps it open, with the error inside. */
   closeOnSuccess?: boolean
-  onSuccess?: (result: R | undefined) => void
+  /** The result and the action's `success` message for it, in the `DataLayer`'s language, as `useActionForm` gives. */
+  onSuccess?: (result: R, message: string | undefined) => void
 }
 
 type ActionDialogState<R> = Omit<ActionState<R>, "run"> & {
@@ -6078,6 +6150,11 @@ type ActionDialogState<R> = Omit<ActionState<R>, "run"> & {
 }
 
 /** The error stays in the dialog rather than a toast; on success it closes and the action's `invalidates` refresh. */
+declare function useActionDialog<T, I, R>(
+  action: Action<T, I, R>,
+  target?: ActionTarget<T>,
+  options?: Omit<ActionDialogOptions<R>, "target">,
+): ActionDialogState<R>
 declare function useActionDialog<T, I, R>(
   action: Action<T, I, R>,
   options?: ActionDialogOptions<R>,
@@ -6379,6 +6456,8 @@ type WorkflowStep<T> = {
 }
 
 type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
+  /** What `defineWorkflow` was given. */
+  readonly options: WorkflowOptions<T, any, any, V, Inputs>
   readonly resource: AnyResource
   readonly field: string
   readonly states: Values<V>
@@ -6433,6 +6512,8 @@ type WorkflowState<T, V extends string> = {
   label: string | undefined
   tone: ToneName | undefined
   /** The transitions that leave the state, each allowed or with why not, in the `DataLayer`'s locale. */
+  steps: readonly WorkflowStep<T>[]
+  /** @deprecated Use `steps`. */
   transitions: readonly WorkflowStep<T>[]
   /** Runs a transition by its name, refused first with the reason; no toast. */
   run(transition: string, input?: unknown): Promise<unknown>
@@ -6443,7 +6524,7 @@ declare function useWorkflow<T, V extends string, Inputs extends TransitionInput
   row: T | undefined,
 ): WorkflowState<T, V>
 
-/** The values in the `DataLayer`'s locale: `label`, `tone` and `options` for a badge, a select or a filter. */
+/** @deprecated Use `useLocalized(values)`. */
 declare function useValues<V extends string>(values: Values<V>): Values<V>
 ```
 
@@ -6885,7 +6966,7 @@ export function EditOrder({ id }: { id: number }) {
   - `FlushOn.pagehide`.
 - **Status:** the snapshot's `status` is `DraftStatus.idle`, `dirty`, `saving`, `saved` or `error`, with the failure in `error`.
 - **Attaching:** `attach({ router, session, target, ask })` does both from an effect: it guards the tab and the router, and listens for the `flushOn` events. It returns the detach.
-- **Restoring:** `load()` reads a stored draft, `restore()` hands it over once (or refuses with "there is no draft"), `discard()` forgets it. `ResourceForm` offers a stored one with its date, and exposes `restore` and `discard` to agents.
+- **Restoring:** `load()` reads a stored draft, `checkRestore()` says whether there's one, `restore()` hands it over once (and throws the tagged refusal, worded by the catalog's `noDraft`, when there's none), `discard()` forgets it. `ResourceForm` offers a stored one with its date, and exposes `restore` and `discard` to agents.
 
 <!-- reference . draft -->
 
@@ -6953,6 +7034,7 @@ type DraftSources = {
 }
 
 type Draft<V> = {
+  readonly options: DraftOptions
   key(): string
   getSnapshot(): DraftSnapshot
   subscribe(listener: () => void): () => void
@@ -6967,7 +7049,10 @@ type Draft<V> = {
   /** Saves the latest `change` when it differs from what's stored. */
   flush(): Promise<void>
   load(): Promise<StoredDraft<V> | undefined>
-  restore(): Allowed | StoredDraft<V>
+  /** Refuses when there's no draft loaded to restore. */
+  checkRestore(): Allowed
+  /** The loaded draft, which it forgets; throws the tagged refusal of `checkRestore` when there's none. */
+  restore(): StoredDraft<V>
   discard(): void
   /**
    * Asks before leaving unsaved changes (the tab, and in-app navigation through `router` when there's an `ask` or the
@@ -7037,13 +7122,13 @@ export const newCustomerFlow = defineFlow<NewCustomer>({
     { id: "billing", fields: ["countryId", "taxId"] },
     { id: "terms", consents: [terms] },
   ],
-  onComplete: (values, context) => customerService.create(values, context),
+  run: (values, context) => customerService.create(values, context),
 })
 ```
 
 - **Checking a step:** `fields` are checked against the flow's `schema` (or the step's own `schema`), then its `consents`, then `guard`. A guard answers `true` or nothing to go on, `false` to refuse with the catalog's `flow.refused`, or a refusal whose reason may be a message. One guard runs at a time, and `back` stops it.
 - **`skip(values)`** leaves a step out while it's true; `index` and `steps` count only the steps that apply.
-- **Moves** (`next`, `back`, `goTo`, `complete`) resolve to `true` or a `FlowRefusal` (`{ allowed: false, reason, kind, issues }`), never throw for a refused move. `goTo` jumps back at once and forward only through `next`, step by step. `complete` checks every step, parses the values with the schema (with the consent records) and runs `onComplete`; its error is thrown and the flow stays editable.
+- **Moves** (`next`, `back`, `goTo`, `complete`) resolve to `true` or a `FlowRefusal` (`{ allowed: false, reason, kind, issues }`), never throw for a refused move. `goTo` jumps back at once and forward only through `next`, step by step. `complete` checks every step, parses the values with the schema (with the consent records) and runs `run`; its error is thrown and the flow stays editable.
 - **Runs:** `flow.open({ locale, session, key })` makes a run with its own values and progress. `run.attach({ router, session, ask })` asks before leaving and saves on the `flushOn` events, from an effect; `run.close()` stops a running guard and detaches.
 - **Progress** is a draft under `flow:<id>`, or `flow:<id>:<key>` with `open({ key })`, so two people on one browser don't share it. `forget` lists fields never stored (a password). `resume()` resolves `true` when a previous visit kept progress, and `resumed` holds its date.
 - **Leaving** a begun flow asks first (`guard`, true by default), as a draft's `guard` does.
@@ -7096,23 +7181,21 @@ type FlowStepOptions<V> = {
   skip?: (values: Partial<V>) => boolean
 }
 
-type FlowOptions<V> = {
-  id: string
-  /** `fields` steps check their part of it; completing parses all of it. */
-  schema: StandardSchema<unknown, V>
-  steps: readonly FlowStepOptions<V>[]
-  initial?: Partial<V>
-  /** Where progress is kept so a reload resumes. Default `DraftPersist.memory`. */
-  persist?: DraftPersist | PreferencesStore
-  /** In ms. Default a week. */
-  ttl?: number
-  /** Fields never stored with the progress. */
-  forget?: readonly (keyof V & string)[]
-  /** Asks before leaving a begun flow, on closing the tab and on in-app navigation. Default true. */
-  guard?: boolean
-  flushOn?: readonly FlushOn[]
-  onComplete: (values: V, context: CallContext) => Promise<unknown>
-}
+/** The flow's effect once every step passed: it gets the parsed values. */
+type FlowEffect<V> = (values: V, context: CallContext) => Promise<unknown>
+
+type FlowOptions<V> = FlowOptionsBase<V> &
+  (
+    | {
+        run: FlowEffect<V>
+        onComplete?: undefined
+      }
+    | {
+        /** @deprecated Use `run`. */
+        onComplete: FlowEffect<V>
+        run?: undefined
+      }
+  )
 
 type FieldIssue = {
   path: string
@@ -7181,7 +7264,7 @@ type FlowRun<V> = {
   back(): FlowMove
   /** A step before the current one at once; one after it through `next`, step by step. */
   goTo(step: string): Promise<FlowMove>
-  /** Checks every step, parses the values and runs `onComplete`, whose error it throws. */
+  /** Checks every step, parses the values and runs `run`, whose error it throws. */
   complete(): Promise<FlowMove>
   /** True when a previous visit kept progress. */
   resume(): Promise<boolean>
@@ -7262,9 +7345,9 @@ export const issueInvoice = defineAction<Customer, void, { number: string }>({
 })
 
 function InvoiceButton({ customer }: { customer: Customer }) {
-  const { enabled, reason } = useCapability(invoiceable, customer)
+  const { allowed, reason } = useCapability(invoiceable, customer)
   return (
-    <Button disabled={!enabled} tooltip={reason}>
+    <Button disabled={allowed !== true} tooltip={reason}>
       Invoice
     </Button>
   )
@@ -7280,8 +7363,9 @@ function InvoiceButton({ customer }: { customer: Customer }) {
 ```ts
 type CapabilityOptions<S> = {
   id: string
-  requires: (subject: S) => boolean
-  /** For the tooltip and the agent's refusal. */
+  /** A refusal's reason may be a message; `false` refuses with `reason`. */
+  requires: (subject: S, session: Session | undefined) => boolean | Refusal | TextRefusal
+  /** For the tooltip and the agent's refusal, when `requires` answers `false`. */
   reason: Text
   /** Asked first; its refusal wins over the capability's. */
   permission?: RegisteredOperation
@@ -7297,6 +7381,8 @@ type CapabilityCheckOptions = {
 }
 
 type CapabilityState = {
+  allowed: Allowed
+  /** @deprecated Read `allowed === true`. */
   enabled: boolean
   reason: string | undefined
 }
@@ -7321,6 +7407,7 @@ declare function capabilitiesAllow(
   capabilities: readonly AnyCapability[] | undefined,
   subjects: readonly unknown[],
   locale: Locale | undefined,
+  session?: Session,
 ): Allowed
 ```
 
@@ -7329,8 +7416,19 @@ declare function capabilitiesAllow(
 <!-- reference /react use-capability -->
 
 ```ts
+type CapabilityHookOptions = {
+  /** What the capability's `permission` is asked about. */
+  target?: PermissionTarget | undefined
+}
+
 /** Asks the session for the capability's `permission` first; the reason is in the `DataLayer`'s locale. */
-declare function useCapability<S>(capability: Capability<S>, subject: S, target?: PermissionTarget): CapabilityState
+declare function useCapability<S>(
+  capability: Capability<S>,
+  subject: S,
+  options?: CapabilityHookOptions,
+): CapabilityState
+/** @deprecated Pass `{ target }`. */
+declare function useCapability<S>(capability: Capability<S>, subject: S, target: PermissionTarget): CapabilityState
 ```
 
 <!-- /reference -->
@@ -7394,6 +7492,8 @@ type ConsentCheckOptions = {
 }
 
 type Consent = {
+  /** The document's id: the same as `document`. */
+  readonly id: string
   readonly document: string
   readonly version: string
   readonly required: boolean
@@ -8740,6 +8840,8 @@ type UploadItem<Ref> = {
   readonly name: string
   readonly size: number
   readonly type: string
+  readonly status: JobState
+  /** @deprecated Use `status`. */
   readonly state: JobState
   readonly loaded: number
   readonly total: number
@@ -8774,6 +8876,9 @@ type UploadQueueOptions<Ref> = {
   existing?: () => number
   /** Passed to the transport with each file added from now on: the record the files belong to. */
   target?: unknown
+  /** Each file the transport accepted. */
+  onSuccess?: (item: UploadItem<Ref>) => void
+  /** @deprecated Use `onSuccess`. */
   onDone?: (item: UploadItem<Ref>) => void
 }
 
@@ -8983,17 +9088,33 @@ type Upload<Ref> = {
   readonly accept: readonly string[]
   readonly multiple: boolean
   readonly concurrency: number
-  /** The size is checked here only when there's no `transform`. */
+  /** The files it takes and why it refuses the others. The size is checked here only when there's no `transform`. */
+  partition(files: readonly File[], options?: UploadCheckOptions): UploadCheck
+  /** Why a prepared file is too large; `undefined` when it fits. */
+  issueOf(
+    file: Blob & {
+      name?: string
+    },
+    options?: UploadCheckOptions,
+  ): UploadIssue | undefined
+  /** @deprecated Use `partition`. */
   check(files: readonly File[], options?: UploadCheckOptions): UploadCheck
-  /** `undefined` when it fits. */
+  /** @deprecated Use `issueOf`. */
   checkSize(
     file: Blob & {
       name?: string
     },
     options?: UploadCheckOptions,
   ): UploadIssue | undefined
-  /** Runs `transform`, once. */
+  /** @deprecated Pass `{ signal }`. */
   prepare(file: File, signal: AbortSignal): Promise<File>
+  /** Runs `transform`, once. */
+  prepare(
+    file: File,
+    options?: {
+      signal?: AbortSignal | undefined
+    },
+  ): Promise<File>
   /** Runs the transport once, without retry. */
   send(file: File, context: UploadSendContext): Promise<Ref>
   describe(ref: Ref): UploadedFile
@@ -9026,7 +9147,7 @@ declare function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref>
 
 <!-- /reference -->
 
-`useUpload(upload, { existing, onDone })` gives a component the queue (`upload.open()`) with the `DataLayer`'s error policy, session and language. Unmounting closes it, which cancels what's still being sent. The `resource-upload` block (`ResourceUpload`) draws it, and `ResourceForm` uses it for every field with `upload`.
+`useUpload(upload, { existing, onSuccess })` gives a component the queue (`upload.open()`) with the `DataLayer`'s error policy, session and language. Unmounting closes it, which cancels what's still being sent. The `resource-upload` block (`ResourceUpload`) draws it, and `ResourceForm` uses it for every field with `upload`.
 
 <!-- reference /react use-upload -->
 
@@ -9035,6 +9156,8 @@ type UseUploadOptions<Ref> = {
   /** How many files the field already holds, toward `maxFiles`. */
   existing?: number
   /** Runs once a file is stored, with its reference. */
+  onSuccess?: (item: UploadItem<Ref>) => void
+  /** @deprecated Use `onSuccess`. */
   onDone?: (item: UploadItem<Ref>) => void
   /** Given to the transport with each file chosen from now on: the id of the record the file belongs to. */
   target?: unknown
@@ -9065,7 +9188,7 @@ import { z } from "zod"
 export const Density = { comfortable: "default", compact: "compact" } as const
 
 export const preferences = defineSettings({
-  key: "preferences",
+  id: "preferences",
   schema: z.object({
     density: z.enum(Density),
     pageSize: z.number().int().min(10).max(100),
@@ -9094,7 +9217,7 @@ Settings kept as one backend record with a version take `version: "version"`, th
 
 ```ts
 export const storeSettings = defineSettings({
-  key: "store",
+  id: "store",
   schema: z.object({ opening: clock, closing: clock }),
   defaults: { opening: "09:00", closing: "18:00" },
   scope: SettingsScope.app,
@@ -9140,14 +9263,20 @@ A store other than cookies reads as the defaults on the server. The `nav-setting
 <!-- reference . settings -->
 
 ```ts
-type SettingsTitled = {
-  readonly key: string
+type SettingsTitled = (
+  | {
+      readonly id: string
+    }
+  | {
+      readonly key: string
+    }
+) & {
   readonly options: {
     readonly label?: Text | undefined
   }
 }
 
-/** The settings' `label`, else the catalog's `settings.<key>.title`, else `settingsScreen.title`. */
+/** The settings' `label`, else the catalog's `settings.<id>.title`, else `settingsScreen.title`. */
 declare function settingsTitle(settings: SettingsTitled, locale: Locale | undefined): string
 
 /** Its label is `settingsTitle` in the `DataLayer`'s language. */
@@ -9164,15 +9293,13 @@ declare const SettingsScope: {
 }
 type SettingsScope = (typeof SettingsScope)[keyof typeof SettingsScope]
 
-/** Asked of the session's `can` with `{ resource: "settings", row: key }`. */
+/** Asked of the session's `can` with `{ resource: "settings", row: id }`. */
 declare const SettingsAction: {
   readonly update: "settings.update"
 }
 type SettingsAction = (typeof SettingsAction)[keyof typeof SettingsAction]
 
-type SettingsOptions<Values> = {
-  /** Stored under `settings.<key>`; worded by the catalog's `settings.<key>.fields`. */
-  key: string
+type SettingsOptions<Values> = SettingsIdentity & {
   /** Checks every write, and a stored value as it's read: a field that fails takes its default. */
   schema: StandardSchema<unknown, Values>
   defaults: Values
@@ -9182,9 +9309,9 @@ type SettingsOptions<Values> = {
   scope?: SettingsScope
   /** A change shows in the app's other tabs. Default true. */
   crossTab?: boolean
-  /** Default the catalog's `settings.<key>.title`. */
+  /** Default the catalog's `settings.<id>.title`. */
   label?: Text
-  channel?: TabChannel
+  channel?: TabChannelLike
   /**
    * The stored record's version field, for settings kept as one backend record: a write sends the version it read and
    * takes the one the store answers; a newer one on the server fails it as a `conflict`, which `reload` or
@@ -9220,6 +9347,8 @@ type SettingsWriteOptions = {
 }
 
 type Settings<Values> = {
+  readonly id: string
+  /** @deprecated Use `id`. */
   readonly key: string
   readonly options: SettingsOptions<Values>
   readonly scope: SettingsScope
@@ -9332,11 +9461,23 @@ type IdleTimeoutState = IdleSnapshot & {
   timeout: IdleTimeout
 }
 
-/** Ticks once a second, on the shared clock, only while the warning shows. A `createIdleTimeout` is used as given. */
+/**
+ * Ticks once a second, on the shared clock, only while the warning shows. Takes the options, or a `createIdleTimeout`
+ * result, which it uses as given.
+ */
 declare function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTimeoutState
 
-/** Holds the session under `name` while `active` (default true) and mounted; every idle timeout waits for it. */
-declare function useIdleHold(name: string, active?: boolean, holds?: SessionHolds): void
+type IdleHoldOptions = {
+  /** Default true. */
+  enabled?: boolean
+  /** Default the app's shared holds. */
+  holds?: SessionHolds
+}
+
+/** Holds the session under `name` while enabled and mounted; every idle timeout waits for it. */
+declare function useIdleHold(name: string, options?: IdleHoldOptions): void
+/** @deprecated Pass `{ enabled, holds }`. */
+declare function useIdleHold(name: string, active: boolean, holds?: SessionHolds): void
 ```
 
 <!-- /reference -->
@@ -9820,6 +9961,13 @@ type ResourceCountOptions<F = Record<string, unknown>> = {
     | undefined
 }
 
+type ResourceCountState = {
+  count: number | undefined
+  error: ServiceError | undefined
+  isFetching: boolean
+  refetch(): void
+}
+
 /**
  * How many records match `filter` and `search`: the service's `count`, else one row of `list` and its `total`. With
  * the service's `count` it shares the request of a `ResourceTable` showing the same filter, whose total it is. Polled
@@ -9830,12 +9978,7 @@ declare function useResourceCount<T, Id, F>(
   resource: Resource<T, Id, F>,
   filter: Partial<F>,
   options?: ResourceCountOptions<F>,
-): {
-  count: number | undefined
-  error: ServiceError | undefined
-  isFetching: boolean
-  refetch(): void
-}
+): ResourceCountState
 ```
 
 <!-- /reference -->
@@ -10543,12 +10686,18 @@ declare function nextPermissionSession<Ops extends Operations, Claims, User>(
   ) => PermissionSessionOptions<User, Claims> | undefined | Promise<PermissionSessionOptions<User, Claims> | undefined>,
 ): NextPermissionSession<User, Claims>
 
-type CookieSettings = {
-  readonly key: string
+type CookieSettings = (
+  | {
+      readonly id: string
+    }
+  | {
+      readonly key: string
+    }
+) & {
   fromCookies(cookies: CookieReader): unknown
 }
 
-/** Reads the request's cookies, by settings key; settings stored elsewhere than cookies read as their defaults. */
+/** Reads the request's cookies, by settings id; settings stored elsewhere than cookies read as their defaults. */
 declare function readSettings(...settings: readonly CookieSettings[]): Promise<Record<string, unknown>>
 
 /** JSON, so a server component can pass it down. */
@@ -10686,17 +10835,16 @@ Main props:
 
 `defineNav` doesn't need `NavShell`. A layout of the app's keeps the manifest and reads from it:
 
-- the breadcrumb: `NavBreadcrumb nav={routed}` (the `nav-breadcrumb` item needs only `breadcrumb`), or `nav.trail(pathname)`, each entry with its `label`, `to`, and the `record` or `screen` it stands for;
-- the document title: `useDocumentTitle(routed, pathname)`, or `nav.documentTitle(pathname, locale)`; `defineNav({ title })` words it from the trail;
-- the current page and the menu: `useNav(routed)` gives `location`, `current`, `trail`, `items` (only those the session may open) and `navigate(id)`;
+- the breadcrumb: `NavBreadcrumb nav={nav}` (the `nav-breadcrumb` item needs only `breadcrumb`), or `nav.trail(pathname)`, each entry with its `label`, `to`, and the `record` or `screen` it stands for;
+- the document title: `useDocumentTitle(nav, pathname)`, or `nav.documentTitle(pathname, locale)`; `defineNav({ title })` words it from the trail;
+- the current page and the menu: `useNav(nav)` attaches the nav to the `DataLayer`'s router and session while mounted and gives `router`, `location`, `current`, `trail`, `items` (only those the session may open) and `navigate(id)`; outside React, `nav.attach({ router, session })` does the same;
 - whether a path may open: `nav.checkPath(pathname, { session })`, or `NavGuard` around a page;
-- the palette and the shortcuts: `NavCommand nav={routed}` on its own.
+- the palette and the shortcuts: `NavCommand nav={nav}` on its own.
 
 ```tsx
-const routed = useRoutedNav(nav)
-const { location, current, items } = useNav(routed)
+const { location, current, items } = useNav(nav)
 const { i18n } = useLocale()
-useDocumentTitle(routed, location.pathname)
+useDocumentTitle(nav, location.pathname)
 // items.map((item) => <Link href={item.to}>{resolveText(item.label, i18n)}</Link>), with aria-current on `current`
 ```
 

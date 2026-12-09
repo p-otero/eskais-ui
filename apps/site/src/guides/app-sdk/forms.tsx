@@ -30,7 +30,7 @@ export function AppSdkForms() {
         <Code>defineFlow</Code> is a wizard over one schema. Each step checks only its own fields, then its async{" "}
         <Code>guard</Code>, which can refuse with a reason from the catalog; <Code>skip</Code> leaves a step out by the
         values. Back and Next keep every value, the progress is a draft (a reload resumes it, leaving a begun flow asks
-        first) and <Code>complete</Code> parses everything before <Code>onComplete</Code>.
+        first) and <Code>complete</Code> parses everything before <Code>run</Code>.
       </P>
       <Pre code={flowCode} />
       <P>

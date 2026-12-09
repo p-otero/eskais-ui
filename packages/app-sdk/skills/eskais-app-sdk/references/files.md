@@ -252,7 +252,7 @@ In an edit form, `ResourceForm` gives each upload the record's id as its `target
 
 A file field without `upload` holds the `File` itself, and `restService` refuses to put it in a JSON body (a validation error on the field). For a backend that takes the record and its files in one request (Spring's `@RequestPart` DTO plus a `MultipartFile`), give the service `body: BodyEncoding.multipart`: the record goes as a JSON part (`data`, or `dataPart`) and each file under its field's key.
 
-`useUpload(upload, { existing, onDone })` gives a component the queue (`add`, `cancel`, `retry`, `remove`, `items`) for a UI of your own; without React, `upload.open(options)` is the queue and `close()` ends it. Hold the idle timeout while files send with `useIdleHold("upload", busy)` (see `references/session-and-app-state.md`).
+`useUpload(upload, { existing, onSuccess })` gives a component the queue (`add`, `cancel`, `retry`, `remove`, `items`) for a UI of your own; without React, `upload.open(options)` is the queue and `close()` ends it. Hold the idle timeout while files send with `useIdleHold("upload", { enabled: busy })` (see `references/session-and-app-state.md`).
 
 ### An image `PUT` that answers with the record
 

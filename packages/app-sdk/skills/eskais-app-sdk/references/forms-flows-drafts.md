@@ -344,7 +344,7 @@ export const newCustomerFlow = defineFlow<NewCustomer>({
     { id: "billing", fields: ["countryId", "taxId"], skip: (values) => values.countryId === undefined },
     { id: "terms", consents: [termsOfService] },
   ],
-  onComplete: ({ terms: _terms, ...values }, context) =>
+  run: ({ terms: _terms, ...values }, context) =>
     customers.service.create({ ...values, status: CustomerStatus.active }, context),
 })
 
@@ -385,7 +385,7 @@ export function NewCustomerScreen({ userId }: { userId: string }) {
 
 - A guard answers `true` (or nothing) to go on, or a refusal whose reason is a `msg()`. One guard runs at a time.
 - `skip(values)` leaves a step out while it's true.
-- Moves (`next`, `back`, `goTo`, `complete`) resolve to `true` or a refusal; they never throw for a refused move. `complete` checks every step, then runs `onComplete`.
+- Moves (`next`, `back`, `goTo`, `complete`) resolve to `true` or a refusal; they never throw for a refused move. `complete` checks every step, then runs `run`.
 - `forget` lists fields that are never stored (a password, an id number). `progressKey` keeps two people's progress apart on one browser.
 - Step labels come from `flows.<flow>.steps.<step>` in the catalog, and descriptions from `flows.<flow>.descriptions.<step>`.
 - Agents get `next`, `back`, `goTo` and `complete`, which fail with the reason.
@@ -438,7 +438,7 @@ export function NoteEditor({ orderId }: { orderId: number }) {
 }
 ```
 
-`useDraft` returns the snapshot (`dirty`, `stored`, `status`, `error`) beside `draft`. `draft.load()` reads a stored draft, `restore()` hands it over once, and `discard()` forgets it. Outside React, `draft.attach({ router, session, ask })` guards and listens for `flushOn` from an effect and returns the detach; it replaces the deprecated `guard` and `watch`.
+`useDraft` returns the snapshot (`dirty`, `stored`, `status`, `error`) beside `draft`. `draft.load()` reads a stored draft, `checkRestore()` says whether there is one, `restore()` hands it over once (and throws the tagged refusal when there is none), and `discard()` forgets it. Outside React, `draft.attach({ router, session, ask })` guards and listens for `flushOn` from an effect and returns the detach; it replaces the deprecated `guard` and `watch`.
 
 ## Gated by state: `defineCapability`
 

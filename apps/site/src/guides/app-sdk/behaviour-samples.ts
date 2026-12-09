@@ -61,7 +61,7 @@ export const sendInvoice = defineAction<Invoice>({
 export const actionDialog = `import { useActionDialog } from "@eskais/app-sdk/react"
 
 function RefundDialog({ order }: { order: Order }) {
-  const refund = useActionDialog(refundOrder, { target: { kind: ActionTargetKind.row, row: order } })
+  const refund = useActionDialog(refundOrder, { kind: ActionTargetKind.row, row: order })
   return (
     <FormDialog
       open={refund.open}

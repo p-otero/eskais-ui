@@ -222,7 +222,7 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 6. **No loose semantic literals.** Compare with the constants (`ResourceAction.remove`, `ErrorReason.conflict`, `ActionTargetKind.row`), and declare your own enums as `as const` objects (`OrderStatus.paid`).
 7. **Destructive actions confirm.** Use `confirm: { tone: Tone.destructive, … }` on the action, or `destructive: true` on `useDialogs().confirm`. Both carry `data-agent-confirm`.
 8. **Writes don't retry unless declared.** Use `idempotency: { create: Idempotency.key }` for a create that must not run twice, and `Idempotency.idempotent` for a safe update.
-9. **Context goes last, in one object.** A check takes `{ session, notAllowed }` and answers `Allowed` (`resource.check(ResourceAction.update, row, { session })`, `action.check(target, { session })`, `nav.checkPath(path, { session })`); a run takes `{ session, signal }`. A refused act rejects with `AppActionRefusedError`.
+9. **Context goes last, in one object.** A check takes `{ session, notAllowed }` and answers `Allowed` (`resource.check(ResourceAction.update, row, { session })`, `action.check(target, { session })`, `nav.checkPath(path, { session })`); a run takes `{ session, signal }`, and `action.execute(target, input, { session })` checks first. A refused act rejects with `AppActionRefusedError`. A definition keeps `options` and names itself with `id`; a page effect is `attach({ router, session })`; a hook takes `(definition, target?, options?)`, with booleans as `{ enabled }`.
 10. **Check the signature.** UI SDK and App SDK move fast. Before using any export, read its block in `node_modules/@eskais/app-sdk/docs/api.md`, and read the block file you installed (`src/components/ui/resource-page.tsx`) for its props.
 
 ## Common mistakes
@@ -237,7 +237,7 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 | -----------------------------------------------------------------------  | ----------------------------------------------------------------------------------------------------------                   |
 | `statusLabels`, `statusTones` and `statusOptions` maps per screen        | `defineValues(OrderStatus, { messages, tones })` on the column, the filter and the badge                                     |
 | `order.status === OrderStatus.draft && <Button>Submit</Button>`          | `defineWorkflow` transitions and `ResourceStatus`; refusals say why                                                          |
-| `<option value="me">Me</option>` and `assignee?.name ?? "Unassigned"`    | `assignee<T>()({ key, resource })`: its `filter`, `column`, `fieldOptions` and `assignToMe`                                  |
+| `<option value="me">Me</option>` and `assignee?.name ?? "Unassigned"`    | `defineAssignee<T>()({ key, resource })`: its `filter`, `column`, `fieldOptions` and `assignToMe`                            |
 | `"Customers"` in a column or nav label                                   | `resources.customers.other` in the catalog; `navItem(customers)` names itself                                                |
 | `defineResource({ … })`                                                  | It's curried: `defineResource<Customer>()({ … })`                                                                            |
 | A `router` in a `defineNav` that Next.js loads on the server             | No router in the manifest; `useRoutedNav(nav)` in the browser                                                                |

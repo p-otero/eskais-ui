@@ -37,7 +37,7 @@ export const newCustomer = defineFlow<NewCustomer>({
     { id: "company", fields: ["taxId"], skip: (values) => values.kind !== "company" },
     { id: "terms", consents: [terms] },
   ],
-  onComplete: (values, context) => customers.service.create(values, context),
+  run: (values, context) => customers.service.create(values, context),
 })`
 
 export const flowScreen = `import { ResourceFlow } from "@/components/ui/resource-flow"

@@ -46,9 +46,9 @@ export const uploadHookCode = `import { useUpload } from "@eskais/app-sdk/react"
 function Attachments({ value, onChange }: { value: string[]; onChange(next: string[]): void }) {
   const upload = useUpload(attachments, {
     existing: value.length, // counts toward maxFiles
-    onDone: (item) => onChange([...value, item.ref!]),
+    onSuccess: (item) => onChange([...value, item.ref!]),
   })
-  // upload.items: { id, name, state: JobState, progress, message? }; upload.rejected: why a file was left out
+  // upload.items: { id, name, status: JobState, progress, message? }; upload.rejected: why a file was left out
   // upload.add(files), upload.cancel(id), upload.retry(id), upload.remove(id)
 }`
 

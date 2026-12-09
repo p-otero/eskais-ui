@@ -10,7 +10,7 @@ import { Backoffice } from "./app-sdk-backoffice"
 
 function Upload() {
   const [uploading, setUploading] = useState(false)
-  useIdleHold("upload", uploading)
+  useIdleHold("upload", { enabled: uploading })
   return (
     <Label className="pointer-coarse:min-h-(--control-height-touch)">
       <Switch checked={uploading} onCheckedChange={setUploading} />

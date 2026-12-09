@@ -51,7 +51,7 @@ export const flowExamples: readonly Example[] = [
     { id: "access", fields: ["role", "teams"] },
     { id: "review" },
   ],
-  onComplete: (values, context) => api.invite(values, context),
+  run: (values, context) => api.invite(values, context),
 })`,
   },
   {
@@ -66,7 +66,7 @@ export const flowExamples: readonly Example[] = [
     { id: "reason", fields: ["reason", "method"] },
     { id: "pickup", fields: ["address", "slot"], skip: (values) => values.method === ReturnMethod.dropOff },
   ],
-  onComplete: (values, context) => returns.service.create(values, context),
+  run: (values, context) => returns.service.create(values, context),
 })`,
   },
   {
@@ -82,7 +82,7 @@ export const flowExamples: readonly Example[] = [
     { id: "bank", fields: ["iban"] },
     { id: "terms", consents: [supplierTerms] },
   ],
-  onComplete: (values, context) => suppliers.service.create(values, context),
+  run: (values, context) => suppliers.service.create(values, context),
 })
 
 const flow = useFlow(supplierOnboarding, { key: session.user.id })`,

@@ -10,7 +10,7 @@ export const IdleMinutes = { one: "1", two: "2", five: "5" } as const
  * and a stored value the schema rejects takes its default. Their words live under `settings.preferences`.
  */
 export const preferences = defineSettings({
-  key: "preferences",
+  id: "preferences",
   schema: z.object({
     density: z.enum(Density),
     pageSize: z.number().int().min(5).max(50),
