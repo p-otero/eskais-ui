@@ -5,7 +5,7 @@ import en from "../../locales/en.json"
 import es from "../../locales/es.json"
 import {
   appLocale,
-  assignee,
+  defineAssignee,
   defineAction,
   defineErrors,
   defineJob,
@@ -80,7 +80,7 @@ describe("the app's language", () => {
     const locales = defineLocales({ locales: [english, spanish], default: "es", detect: false, onChange: changed })
     const { tasks, archive, status, workflow } = setup()
     const errors = defineErrors()
-    const owner = assignee<Task>()({ resource: () => tasks, key: "ownerId" })
+    const owner = defineAssignee<Task>()({ resource: () => tasks, key: "ownerId" })
 
     expect(locales.current()).toBe(spanish)
     expect(archive.label).toBe("Archivar")

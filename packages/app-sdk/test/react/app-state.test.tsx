@@ -63,7 +63,7 @@ const look = z.object({ density: z.enum(Density) })
 describe("useSettings", () => {
   test("renders the server's values first, then writes through to the store", async () => {
     const settings = defineSettings({
-      key: "look",
+      id: "look",
       schema: look,
       defaults: { density: Density.comfortable },
       storage: cookiePreferences(),
@@ -99,7 +99,7 @@ describe("useSettings", () => {
 
   test("set changes the values for every reader", async () => {
     const settings = defineSettings({
-      key: "look",
+      id: "look",
       schema: look,
       defaults: { density: Density.comfortable },
       storage: cookiePreferences(),

@@ -69,6 +69,9 @@ export type QueryEncodeOptions<F> = {
 }
 
 export type QueryCodec<F = Record<string, unknown>> = {
+  /** What `defineQueryCodec` was given. */
+  readonly options: QueryGrammar<F>
+  /** The same as `options`. */
   readonly grammar: QueryGrammar<F>
   /** With the prefix. */
   readonly names: QueryNames
@@ -210,6 +213,7 @@ export function defineQueryCodec<F = Record<string, unknown>>(grammar: QueryGram
     fixed.has(name) || byName.has(name) || keys.some((key) => paramName(key) === name)
 
   return {
+    options: grammar,
     grammar,
     names,
     paramName,

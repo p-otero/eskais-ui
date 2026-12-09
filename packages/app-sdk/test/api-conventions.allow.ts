@@ -9,9 +9,6 @@ export const allowedViolations: Readonly<Record<string, string>> = {
   "Assignee.resolve: context": "the session is the subject: whose rows are mine",
   "Import.check: check": "a validation pass that resolves with the preview, not a refusal",
   "useShowLocale(): locale": "registers the app's language: the locale is what it shows, not an override",
-  "Upload.check: check": "partitions files into accepted and rejected; the upload pass renames it",
-  "Upload.checkSize: check": "answers the issue of one file; the upload pass renames it",
-  "Upload.prepare: context": "positional signal; the upload pass moves it into a bag",
   "useSessionReset(): context": "internal to the DataLayer; leaves the public entry in the next major",
   "useSessionRevision(): context": "internal to the DataLayer; leaves the public entry in the next major",
   "Assignee.fieldOptions: locale": "locale pass: in(locale)",
@@ -29,6 +26,17 @@ export const allowedViolations: Readonly<Record<string, string>> = {
   "Permissions.for: locale": "locale pass: in(locale)",
   "usePermissionSession(): locale": "locale pass: in(locale)",
   "DialogQueue.attach: lifecycle": "a host token, not a context",
+  "Assignee.key: identity": "the row's field that holds the user, not the definition's name",
+  "Draft.key: identity": "the storage key the draft is saved under",
+  "JobRun.key: identity": "the run's key in this tab; `id` is the one the server gave it",
+  "MessageRef.key: identity": "a catalog key",
+  "PageSourceLike.key: identity": "the query key of a source's pages",
+  "ResolvedField.key: identity": "the field's path in the row",
+  "ResolvedRelation.key: identity": "the id field or foreign key the relation reads",
+  "ResolvedScope.key: identity": "the field that holds the parent's id",
+  "ResourceParent.key: identity": "the field that holds the parent's id",
+  "Resource.key: identity": "names catalogs, query keys and URLs",
+  "Values.definition: options": "`options(choice)` is already the method that lists the values as options",
 }
 
 /** Refusals that still reject as a forbidden `ServiceFailure`, by source file. */

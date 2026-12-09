@@ -1,1 +1,1 @@
-export { assignee, AssigneeToken, type Assignee, type AssigneeOptions } from "./assignee.ts"
+export { assignee, AssigneeToken, defineAssignee, type Assignee, type AssigneeOptions } from "./assignee.ts"

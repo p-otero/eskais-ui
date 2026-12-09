@@ -56,7 +56,7 @@ function Layer({ children, session }: { children: ReactNode; session?: Parameter
 }
 
 function settingsIn(storage: PreferencesStore = memoryPreferences(), scope: SettingsScope = SettingsScope.user) {
-  return defineSettings({ key: "preferences", schema, defaults, storage, scope, crossTab: false })
+  return defineSettings({ id: "preferences", schema, defaults, storage, scope, crossTab: false })
 }
 
 afterEach(cleanup)

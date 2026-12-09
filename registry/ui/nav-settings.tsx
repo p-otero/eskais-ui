@@ -74,7 +74,7 @@ function NavSettings<Values>({
   const title = settingsTitle(settings, i18n)
   const all = useMemo(() => schemaFields(settings.options.schema), [settings])
   const picked = chosen ? chosen.flatMap((key) => all.filter((field) => field.key === key)) : all
-  const shown = localized(picked, settings.key, i18n)
+  const shown = localized(picked, settings.id, i18n)
   const keys = shown.map((field) => field.key)
   const schema = fieldsSchema(settings.options.schema, keys)
   const current: unknown = state.values

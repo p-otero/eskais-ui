@@ -27,6 +27,8 @@ export type UrlStateOptions<Values = Record<string, unknown>> = {
 
 export type UrlState<Values> = {
   readonly schema: StandardSchema<unknown, Values>
+  /** What `defineUrlState` was given beside the schema. */
+  readonly options: UrlStateOptions<Values>
   /** A param the schema rejects takes its default. */
   parse(search: SearchInput): Values
   /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
@@ -140,5 +142,5 @@ export function defineUrlState<Values extends object>(
     return text === "" ? "" : `?${text}`
   }
 
-  return { schema: typed, parse, write, defaults }
+  return { schema: typed, options, parse, write, defaults }
 }

@@ -37,6 +37,8 @@ export type AssigneeOptions<T, Key extends keyof T & string, UserId> = {
 }
 
 export type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
+  /** What `defineAssignee` was given. */
+  readonly options: AssigneeOptions<T, Key, UserId>
   readonly resource: () => AnyResource
   readonly key: Key
   /** `<resource>.assignToMe`: refused without a signed-in user and when it's already theirs. */
@@ -77,11 +79,14 @@ const unassigned: Text = (_t, locale) => wordsOf(locale).unassigned
  * A nullable reference to a user, declared once: the filter's Me and Unassigned with the query's tokens, the form's
  * `null`, the "Unassigned" cell and an "Assign to me" action, with the current user from the session.
  */
-export function assignee<T, F = Record<string, unknown>>() {
+export function defineAssignee<T, F = Record<string, unknown>>() {
   return <const Key extends keyof T & keyof F & string, UserId = string>(
     options: AssigneeOptions<T, Key, UserId>,
   ): Assignee<T, F, Key, UserId> => assigneeOf<T, F, Key, UserId>(options)
 }
+
+/** @deprecated Use `defineAssignee`. */
+export const assignee = defineAssignee
 
 function assigneeOf<T, F, Key extends keyof T & keyof F & string, UserId>(
   options: AssigneeOptions<T, Key, UserId>,
@@ -154,6 +159,7 @@ function assigneeOf<T, F, Key extends keyof T & keyof F & string, UserId>(
   }
 
   return {
+    options,
     resource,
     key,
     get assignToMe() {
