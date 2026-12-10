@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 
@@ -81,6 +81,14 @@ async function prerenderSite(root: string, outDir: string, serverDir: string) {
   if (failures.length > 0) throw new Error(`Prerendering failed:\n${failures.join("\n")}`)
 }
 
+// Spec: shadcn's registry index resolves `@eskais/<name>` to `/r/<name>.json` on this site, which deploys only on a
+// release, so the path always serves the latest one.
+function publishRegistry(root: string, outDir: string) {
+  const registry = join(root, "../../public/r")
+  if (!existsSync(join(registry, "registry.json"))) throw new Error("public/r/registry.json is missing; run registry:build")
+  cpSync(registry, join(outDir, "r"), { recursive: true })
+}
+
 /** Builds the browser's code and the server's, then writes every route's page from both. */
 async function buildApp(builder: ViteBuilder) {
   const { client, ssr } = builder.environments
@@ -91,7 +99,9 @@ async function buildApp(builder: ViteBuilder) {
   await builder.build(ssr)
   const { root } = builder.config
   const serverDir = join(root, ssr.config.build.outDir)
-  await prerenderSite(root, join(root, client.config.build.outDir), serverDir)
+  const outDir = join(root, client.config.build.outDir)
+  await prerenderSite(root, outDir, serverDir)
+  publishRegistry(root, outDir)
   rmSync(serverDir, { recursive: true })
 }
 

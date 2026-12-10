@@ -1,7 +1,7 @@
 {
   "$schema": "https://ui.shadcn.com/schema/registry.json",
   "name": "eskais",
-  "homepage": "https://github.com/p-otero/eskais-ui",
+  "homepage": "https://ui.eskais.com",
   "items": [
     {
       "name": "utils",
