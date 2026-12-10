@@ -30,6 +30,7 @@ import { heldRead, markOwnChange } from "../new-rows.ts"
 import { changeCachedRows, restoreCache } from "../optimistic.ts"
 import { politeInterval, politeRead } from "../polling.ts"
 import { useNewRows } from "./use-new-rows.ts"
+import { useNewRowsCount } from "./use-new-rows-count.ts"
 
 const pageMeta = { serverData: "page" }
 const resourceMeta = { serverData: "resource" }
@@ -63,7 +64,10 @@ export type ResourceListState<T, F> = {
   isFetching: boolean
   error: ServiceError | undefined
   refetch(): void
-  /** Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`. */
+  /**
+   * Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`, and the rows
+   * `refresh.newRowsCount` counts.
+   */
   newRows: number
   /** The rows already shown keep their place. */
   showNewRows(): void
@@ -145,6 +149,12 @@ export function useResourceList<T, Id, F>(
     meta: pageMeta,
   })
   const held = useNewRows(queryKey)
+  const counted = useNewRowsCount(resource, queryKey, {
+    source: policy.newRowsCount,
+    filter: query.filter,
+    search: query.search,
+    interval: policy.interval,
+  })
   const setState = useCallback(
     (patch: Partial<ViewState<F>>) => {
       if (view) view.setState(patch)
@@ -162,8 +172,11 @@ export function useResourceList<T, Id, F>(
     isFetching: result.isFetching,
     error: toError(result.error),
     refetch: () => void refetch(),
-    newRows: held.count,
-    showNewRows: held.apply,
+    newRows: held.count + counted.count,
+    showNewRows: () => {
+      if (counted.count > 0) counted.show()
+      else held.apply()
+    },
   }
 }
 

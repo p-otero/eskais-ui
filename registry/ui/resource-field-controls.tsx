@@ -4,6 +4,7 @@ import {
   createUploadTracker,
   FieldKind,
   JsonType,
+  type AnyResource,
   type DataLabels,
   type ResolvedField,
   type UploadTracker,
@@ -16,7 +17,7 @@ import { ColorPicker } from "@/components/ui/color-picker"
 import { DateTimePicker, TimeInput } from "@/components/ui/date-time-picker"
 import { DurationInput } from "@/components/ui/duration-input"
 import { FileUpload } from "@/components/ui/file-input"
-import type { FormFieldState } from "@/components/ui/form"
+import { useFormWatch, type FormFieldState } from "@/components/ui/form"
 import { Label } from "@/components/ui/label"
 import { durationText } from "@/components/ui/resource-cell"
 import { ResourceUpload } from "@/components/ui/resource-upload"
@@ -73,6 +74,8 @@ type ResourceFormUploads = {
   onBusyChange?: (field: string, busy: boolean) => void
   /** The files the form sent that no save kept yet. */
   tracker?: UploadTracker
+  /** The form's resource, whose catalog words its upload fields. */
+  resource?: AnyResource
 }
 
 /** What a resource form tells its upload fields, and hears back from them. */
@@ -82,7 +85,11 @@ const ResourceFormUploadsContext = createContext<ResourceFormUploads>({})
  * The context for a form's upload fields, the props that hold its submit while any of them is sending, and the
  * tracker the form commits on save. `discardOnClose` removes unsaved files when the form closes.
  */
-function useResourceFormUploads(target: unknown, reason: string, discardOnClose = false) {
+function useResourceFormUploads(
+  target: unknown,
+  reason: string,
+  { discardOnClose = false, resource }: { discardOnClose?: boolean; resource?: AnyResource } = {},
+) {
   const [uploading, setUploading] = useState<ReadonlySet<string>>(() => new Set())
   const [tracker] = useState(createUploadTracker)
   useUploadDiscard(tracker, discardOnClose)
@@ -90,6 +97,7 @@ function useResourceFormUploads(target: unknown, reason: string, discardOnClose 
     () => ({
       target,
       tracker,
+      ...(resource === undefined ? {} : { resource }),
       onBusyChange: (key, busy) => {
         setUploading((current) => {
           if (current.has(key) === busy) return current
@@ -100,7 +108,7 @@ function useResourceFormUploads(target: unknown, reason: string, discardOnClose 
         })
       },
     }),
-    [target, tracker],
+    [target, tracker, resource],
   )
   const held = uploading.size > 0 ? { submitDisabled: true, submitDisabledReason: reason } : {}
   return { uploads, held, tracker }
@@ -174,14 +182,20 @@ function ChoicesControl<T>({ field, state, readOnly }: ControlProps<T>) {
   )
 }
 
+function WatchedAlt({ name, children }: { name: string; children: (alt: string | undefined) => ReactNode }) {
+  const value: unknown = useFormWatch(name)
+  return children(typeof value === "string" && value.trim() !== "" ? value : undefined)
+}
+
 function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
   const { labels, localeCode: locale } = useDataLayer()
   const uploads = use(ResourceFormUploadsContext)
   const image = field.kind === FieldKind.image
-  if (field.upload)
-    return (
+  if (field.upload) {
+    const upload = field.upload
+    const control = (alt: string | undefined) => (
       <ResourceUpload
-        upload={field.upload}
+        upload={upload}
         value={state.value}
         onValueChange={(next) => {
           state.onChange(next)
@@ -192,9 +206,13 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
         image={image}
         target={uploads.target}
         {...(uploads.tracker === undefined ? {} : { tracker: uploads.tracker })}
+        {...(uploads.resource === undefined ? {} : { resource: uploads.resource })}
+        {...(alt === undefined ? {} : { alt })}
         onBusyChange={(busy) => uploads.onBusyChange?.(field.key, busy)}
       />
     )
+    return field.altField === undefined ? control(undefined) : <WatchedAlt name={field.altField}>{control}</WatchedAlt>
+  }
   const files = filesOf(state.value)
   const stored = files.length === 0 && typeof state.value === "string" && state.value !== "" ? state.value : undefined
   return (

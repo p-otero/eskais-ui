@@ -443,6 +443,7 @@ export function CustomerPanel({ id }: { id: number }) {
   - a conflicting save opens the conflict dialog;
   - `draft` keeps unsaved changes.
 - `ResourceTable filter` is fixed (master–detail) and never shows; `ResourcePage baseFilter` does the same for a whole page.
+- `ResourceList plain` is a read-only list of records (`ul` and `li`, never a listbox): no views picker, no search, items that don't open, and each item's `actions` (a Revoke button) as its only controls. For a short list under a form, like pending invitations.
 - `ResourceCombobox create` (`true` or `CreateMode.form`) offers "Create “x”" for a missing record.
 
 ## Views
@@ -757,4 +758,4 @@ Filters the blocks draw besides selects and ranges:
 
 Write tokens and checkboxes to the backend's words with the codec: `tokenParam({ me: "me", unassigned: "none" })`, `flagParam({ on: "overdue" })`.
 
-`useResourceCount` with the service's `count` shares its request with the total of a `ResourceTable` that shows the same filter. A count that isn't the table's total ("new since") goes in `read: { key: "new", count: (filter, context) => … }`, never on the service.
+`useResourceCount` with the service's `count` shares its request with the total of a `ResourceTable` that shows the same filter. A count that isn't the table's total ("new since") goes in `read: { key: "new", count: (filter, context) => … }`, never on the service; for the list's "N new rows" notice, in `refresh.newRowsCount` (`references/async-and-live.md`).

@@ -22,6 +22,10 @@ type InvitationPanelOptions = {
   selectRole?: (role: string) => void
   /** Revokes an invitation, pending or the new link, once the confirmation is accepted. */
   onRevoke?: (id: string) => unknown
+  /** `false`: a person's press revokes at once. Default true. */
+  confirmRevoke?: boolean
+  /** A revoke can be undone: with `confirmRevoke` off, an agent's `revoke` runs at once too. */
+  undoable?: boolean
   roles?: readonly InvitationRole[]
   /** The role the role choice holds; `create(role)` overrides it. */
   role?: string | null
@@ -54,6 +58,8 @@ const invitationPanel = definePrimitive({
     submitFields: "callback",
     selectRole: "callback",
     onRevoke: "callback",
+    confirmRevoke: "value",
+    undoable: "value",
     roles: "value",
     role: "value",
     invitations: "value",
@@ -131,6 +137,18 @@ const invitationPanel = definePrimitive({
       )
     }
 
+    const runRevoke = (id: string) => {
+      const forgetIfNew = () => {
+        if (context.store.get().link?.id !== id) return
+        forgetLink()
+        context.store.set({ link: null, copied: false })
+      }
+      const result = context.options().onRevoke?.(id)
+      if (isThenable(result)) return Promise.resolve(result).then(forgetIfNew)
+      forgetIfNew()
+      return undefined
+    }
+
     const api = {
       /**
        * Asks `onCreate` for a new one-time link, with `role` (a role's value or label) or the role choice's. Resolves
@@ -199,7 +217,8 @@ const invitationPanel = definePrimitive({
       },
       /**
        * Asks to revoke an invitation by id, pending or the new link: it opens the confirmation, whose confirm button
-       * needs a person's approval for an agent.
+       * needs a person's approval for an agent. With `confirmRevoke` off, a person's press revokes at once, and so
+       * does an agent's call when the revoke can be undone; otherwise an agent's call still opens the confirmation.
        */
       revoke(id: unknown, event?: Event) {
         const call = { event }
@@ -208,22 +227,18 @@ const invitationPanel = definePrimitive({
           typeof id === "string" &&
           (link?.id === id || (context.options().invitations ?? []).some((invitation) => invitation.value === id))
         if (!known) return unavailable("revoke", `has no invitation with the id ${JSON.stringify(id)}`, call)
-        context.store.set({ revoking: id })
-        return true
+        const { confirmRevoke = true, undoable = false } = context.options()
+        if (confirmRevoke || (event === undefined && !undoable)) {
+          context.store.set({ revoking: id })
+          return true
+        }
+        return runRevoke(id) ?? true
       },
       /** Runs `onRevoke` for the invitation being confirmed; a revoked new link is forgotten. */
       confirmRevoke() {
         const id = context.store.get().revoking
         if (id === null) return undefined
-        const forgetIfNew = () => {
-          if (context.store.get().link?.id !== id) return
-          forgetLink()
-          context.store.set({ link: null, copied: false })
-        }
-        const result = context.options().onRevoke?.(id)
-        if (isThenable(result)) return Promise.resolve(result).then(forgetIfNew)
-        forgetIfNew()
-        return undefined
+        return runRevoke(id)
       },
       closeRevoke() {
         if (context.store.get().revoking !== null) context.store.set({ revoking: null })

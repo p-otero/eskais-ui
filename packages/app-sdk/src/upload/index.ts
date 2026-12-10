@@ -62,6 +62,7 @@ export {
   fileSizeText,
   uploadedFileOf,
   UploadIssueCode,
+  UploadLabel,
   type Upload,
   type UploadCheck,
   type UploadCheckOptions,

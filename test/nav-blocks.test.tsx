@@ -7,6 +7,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import { Button } from "@/components/ui/button"
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavCommand } from "@/components/ui/nav-command"
 import { NavShell } from "@/components/ui/nav-shell"
@@ -150,6 +151,49 @@ describe("ResourceList", () => {
     const first = office.customerService.rows().toSorted((a, b) => a.name.localeCompare(b.name, "es"))[0]!
     expect(await screen.findByText(first.name)).toBeTruthy()
     expect(screen.getAllByText(first.email).length).toBeGreaterThan(0)
+  })
+
+  test("plain is a read-only list of the records, whose only controls are each item's actions", async () => {
+    const office = backoffice({ count: 3 })
+    const revoked: string[] = []
+    render(
+      <Layer router={office.router} session={office.session}>
+        <ResourceList
+          resource={office.customers}
+          plain
+          item={(row) => ({
+            title: row.name,
+            description: row.email,
+            actions: (
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={`Revocar ${row.name}`}
+                onClick={() => revoked.push(row.name)}
+              >
+                Revocar
+              </Button>
+            ),
+          })}
+        />
+      </Layer>,
+    )
+    const names = office.customerService.rows().map((row) => row.name)
+    const list = await screen.findByRole("list", { name: "Clientes" })
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3)
+    expect(screen.queryByRole("listbox")).toBeNull()
+    expect(screen.queryByRole("searchbox")).toBeNull()
+    expect(screen.queryByRole("combobox")).toBeNull()
+    expect(
+      within(list)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(expect.arrayContaining(names.map((name) => `Revocar ${name}`)))
+    expect(within(list).getAllByRole("button")).toHaveLength(3)
+
+    const result = await agent.act({ steps: [{ ref: `Revocar ${names[0]!}`, action: "press" }] })
+    expect(result.ok, result.error?.message).toBe(true)
+    expect(revoked).toEqual([names[0]])
   })
 })
 

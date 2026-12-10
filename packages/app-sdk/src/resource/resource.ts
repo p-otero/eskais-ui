@@ -66,6 +66,7 @@ export function refreshPolicy(
     interval: overrides.interval ?? resource.refresh.interval,
     staleTime: overrides.staleTime ?? resource.refresh.staleTime,
     newRows: overrides.newRows ?? resource.refresh.newRows,
+    newRowsCount: overrides.newRowsCount ?? resource.refresh.newRowsCount,
   }
 }
 
@@ -342,6 +343,7 @@ function createResource<T, Id, F, Key extends string>(
       interval: options.refresh?.interval ?? false,
       staleTime: options.refresh?.staleTime ?? options.staleTime ?? 30_000,
       newRows: options.refresh?.newRows ?? NewRows.hold,
+      newRowsCount: options.refresh?.newRowsCount,
     },
     exportLimit: options.exportLimit ?? 10_000,
     shortcuts: options.shortcuts ?? {},

@@ -321,5 +321,7 @@ export function ProductImageField({ row, label }: { row: Product; label: string 
 When the contract words its own refusals and labels, keep the upload and say them:
 
 - `issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") }` on `defineUpload` replaces the catalog's sentence for that upload; a message gets `{ file, max }` ("Image must be {max} or smaller.").
-- `ResourceUpload labels={{ browse, drop, remove }}` names the picker and the remove button ("Remove image"), and `alt={() => product.name}` gives a stored image the record's name as its text alternative.
+- `labels: { [UploadLabel.browse]: msg("products.chooseImage"), [UploadLabel.remove]: msg("products.removeImage") }` on `defineUpload` words that upload's field everywhere, in forms too: `drop`, `browse`, `remove`, `retry` and `cancel`, a message getting `{ name }`, the file's. The catalog's `resources.<key>.dropFile`, `browseFiles` and `upload.*` word every upload field of that resource's forms.
+- `alt: (file) => msg("products.imageAlt")` on `defineUpload` is a stored image's text alternative. In a resource form, a field's `altField: "imageAlt"` reads it from another field of the record as it's typed, so the person writes the image's description beside it.
+- `ResourceUpload labels={{ browse, drop, remove, retry, cancel }}` and `alt="Wing nut M6"` (or `alt={(file) => …}`) do the same for one field outside a form.
 - A field of your own (a plain labelled file input) keeps the transport, the checks and the cache write through `useUpload(productImage, { target: row.id })`.

@@ -4892,6 +4892,11 @@ type FieldDef<T> = {
    * For `FieldKind.file` and `image`: the value is the stored reference (an array with `multiple`), never the bytes.
    */
   upload?: Upload<unknown>
+  /**
+   * For an `image` field with `upload`: the field that holds the image's text alternative (`imageAlt`). The form's
+   * preview reads it as it's typed; the upload's `alt`, then the file's name, without a value.
+   */
+  altField?: Path<T> | (string & {})
   /** For `FieldKind.rows`: a running total under the lines. */
   total?: LinesTotal
   /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
@@ -5061,6 +5066,33 @@ type RefreshPolicy = {
   staleTime?: number
   /** `NewRows.hold` (default) keeps unseen rows behind an "N new rows" banner; changed rows update either way. */
   newRows?: NewRows
+  /**
+   * Counts the new rows with a request of its own, like a `/tickets/new-count?since=` endpoint, while the list itself
+   * doesn't reload: the notice shows its count, and pressing it reads the list again.
+   */
+  newRowsCount?: NewRowsCount
+}
+
+/** What a `NewRowsCount` reads with. */
+type NewRowsCountContext = CountContext & {
+  /** When this browser last read the rows the list shows. */
+  since: Date
+  /** The list's filter: its scope, the view's and its own. */
+  filter: unknown
+}
+
+/** A count of the rows newer than the list's, from its own request. */
+type NewRowsCount = {
+  /** Names the count in the cache. */
+  key: string
+  count(context: NewRowsCountContext): Promise<number>
+  /**
+   * In ms, while the page is visible: the policy's `interval`, else 30 000. A rate-limited answer (429) keeps the last
+   * count and waits as long as its `Retry-After`.
+   */
+  interval?: number
+  /** The notice's text: a message gets `{count}`. The catalog's `newRows` by default. */
+  label?: Text
 }
 
 type ResolvedRefresh = {
@@ -5069,6 +5101,7 @@ type ResolvedRefresh = {
   readonly interval: number | false
   readonly staleTime: number
   readonly newRows: NewRows
+  readonly newRowsCount?: NewRowsCount | undefined
 }
 
 type ResourceOptions<T, Id, F, Key extends string = string> = {
@@ -5209,6 +5242,7 @@ type ResolvedField<T> = {
   groupDescription?: string
   requires?: string
   upload?: Upload<unknown>
+  altField?: string
   total?: LinesTotal
   layout?: LinesLayout
   transient?: boolean
@@ -9939,6 +9973,16 @@ declare const UploadIssueCode: {
 }
 type UploadIssueCode = (typeof UploadIssueCode)[keyof typeof UploadIssueCode]
 
+/** The words of an upload field that an upload may give its own: `defineUpload({ labels })`. */
+declare const UploadLabel: {
+  readonly drop: "drop"
+  readonly browse: "browse"
+  readonly remove: "remove"
+  readonly retry: "retry"
+  readonly cancel: "cancel"
+}
+type UploadLabel = (typeof UploadLabel)[keyof typeof UploadLabel]
+
 type UploadedFile = {
   name: string
   url?: string
@@ -9988,6 +10032,14 @@ type UploadOptions<Ref> = {
    * for "Image must be PNG, JPEG or WebP.". A message gets `{ file, max }`: the file's name and the size or count limit.
    */
   issues?: Readonly<Partial<Record<UploadIssueCode, Text>>>
+  /**
+   * This upload's own words over the catalog's `dropFile`, `browseFiles` and `upload.*`: `drop` beside the picker,
+   * `browse` its button (`msg("products.chooseImage")` for "Choose an image"), and a file's `remove`, `retry` and
+   * `cancel` buttons, whose message gets `{ name }`, the file's name.
+   */
+  labels?: Readonly<Partial<Record<UploadLabel, Text>>>
+  /** A stored image's text alternative, like the record's name or a caption it keeps; the file's name by default. */
+  alt?: (file: UploadedFile) => Text
 }
 
 /** `message` is in the language of the labels it was checked with. */
@@ -10048,6 +10100,24 @@ type Upload<Ref> = {
   /** Runs the transport once, without retry. */
   send(file: File, context: UploadSendContext): Promise<Ref>
   describe(ref: Ref): UploadedFile
+  /**
+   * This upload's own `labels` word, for the file `name`, in `locale` (the app's language by default); `undefined`
+   * when it has none, so the catalog's shows.
+   */
+  labelOf(
+    label: UploadLabel,
+    context?: {
+      name?: string
+      locale?: Locale
+    },
+  ): string | undefined
+  /** A stored file's text alternative from `alt`; `undefined` without one. */
+  altOf(
+    file: UploadedFile,
+    context?: {
+      locale?: Locale
+    },
+  ): string | undefined
   /**
    * Deletes a stored file through the transport's `remove`: `false` when it has none. For a file no record kept;
    * `createUploadTracker` decides when.
@@ -10830,7 +10900,10 @@ type ResourceListState<T, F> = {
   isFetching: boolean
   error: ServiceError | undefined
   refetch(): void
-  /** Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`. */
+  /**
+   * Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`, and the rows
+   * `refresh.newRowsCount` counts.
+   */
   newRows: number
   /** The rows already shown keep their place. */
   showNewRows(): void
@@ -10948,7 +11021,7 @@ type ResourceCountOptions<F = Record<string, unknown>> = {
    * `interval` polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last
    * count. No polling by default.
    */
-  refresh?: Omit<RefreshPolicy, "newRows"> | undefined
+  refresh?: Omit<RefreshPolicy, "newRows" | "newRowsCount"> | undefined
   /** @deprecated Use `refresh: { interval }`. */
   refetchInterval?: number | undefined
   /** Polls while the page is hidden too. Default false. */
@@ -12699,6 +12772,45 @@ declare function useNotifications<Kind extends string>(
   notifications: Notifications<Kind>,
   options?: NotificationsHookOptions<Kind>,
 ): NotificationsState<Kind>
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react use-new-rows-count -->
+
+```ts
+type NewRowsCountOptions = {
+  /** The count to poll; without one, `count` stays 0. */
+  source: NewRowsCount | undefined
+  /** The filter of the page the list shows. */
+  filter: unknown
+  search?: string | undefined
+  /** The list's own polling, the count's when it has no `interval`. */
+  interval?: number | false | undefined
+}
+
+type NewRowsCountState = {
+  /** Rows newer than the page the list shows, as the count's request says. */
+  count: number
+  /** The count's own `label` for a number of new rows; `undefined` without one, for the catalog's `newRows`. */
+  label: (count: number) => string | undefined
+  /** Reads the page again and shows every row, which starts the count over. */
+  show: () => void
+}
+
+/**
+ * Polls a resource's `refresh.newRowsCount` for the rows newer than the page cached under `pageKey`, while the page is
+ * visible. The first read waits one interval; a rate-limited answer keeps the last count until its `Retry-After`.
+ */
+declare function useNewRowsCount(
+  resource: {
+    readonly key: string
+  },
+  pageKey: QueryKey,
+  { source, filter, search, interval }: NewRowsCountOptions,
+): NewRowsCountState
 ```
 
 <!-- /reference -->

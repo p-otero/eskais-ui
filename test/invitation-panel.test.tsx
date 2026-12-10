@@ -12,6 +12,7 @@ import {
   type InvitationPanelText,
 } from "@/components/ui/invitation-panel"
 import { invitationPanel } from "@/components/ui/invitation-panel-primitive"
+import { ToastStack, createToaster } from "@/components/ui/toast"
 import { readAnnouncements, resetAnnouncer } from "@/lib/test-utils"
 
 import { axeViolations } from "./axe"
@@ -70,7 +71,10 @@ afterEach(() => {
 })
 
 type HarnessProps = Partial<
-  Pick<InvitationPanelProps, "onRevoke" | "invitations" | "status" | "error" | "onRetry" | "labels">
+  Pick<
+    InvitationPanelProps,
+    "onRevoke" | "invitations" | "status" | "error" | "onRetry" | "labels" | "confirmRevoke" | "undoRevoke"
+  >
 > & {
   onCreate?: (request: { role: string | undefined }) => InvitationLink | PromiseLike<InvitationLink>
   expiresIn?: number
@@ -450,4 +454,66 @@ test("text.createError can pick a message per failure", async () => {
   )
   fireEvent.click(screen.getByRole("button", { name: "Create invitation" }))
   expect((await screen.findByRole("alert")).textContent).toBe("Not allowed.")
+})
+
+test("confirmRevoke={false}: a person's press revokes at once, and an agent's press needs a person", async () => {
+  const onRevoke = vi.fn((_id: string) => Promise.resolve())
+  render(<Panel onRevoke={onRevoke} confirmRevoke={false} />)
+  const row = screen.getByRole("button", { name: /^Revoke Member invitation from Ana Ruiz/ })
+  expect(row.getAttribute("data-agent-confirm")).toBe("Revokes the invitation; its link stops working")
+  fireEvent.click(row)
+  expect(onRevoke).toHaveBeenCalledWith("inv-1")
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+
+  const name = screen.getByRole("button", { name: /^Revoke Admin invitation from Leo Park/ }).getAttribute("aria-label")
+  const press = { steps: [{ ref: name ?? "", action: "press" }] }
+  expect((await agent.act(press)).ok).toBe(false)
+  expect(onRevoke).toHaveBeenCalledTimes(1)
+  approve = true
+  const done = await agent.act(press)
+  expect(done.ok, done.error?.message).toBe(true)
+  expect(onRevoke).toHaveBeenLastCalledWith("inv-2")
+})
+
+test("confirmRevoke={false} without undo: an agent's revoke still opens the confirmation", async () => {
+  const onRevoke = vi.fn((_id: string) => Promise.resolve())
+  render(<Panel onRevoke={onRevoke} confirmRevoke={false} />)
+  const ask = await agent.act({ steps: [{ ref: "Invitations", action: "revoke", args: ["inv-2"] }] })
+  expect(ask.ok, ask.error?.message).toBe(true)
+  await screen.findByRole("alertdialog", { name: "Revoke this invitation?" })
+  expect(onRevoke).not.toHaveBeenCalled()
+})
+
+test("undoRevoke: a revoke shows an Undo toast, needs no approval and can be taken back", async () => {
+  const toaster = createToaster()
+  const onUndo = vi.fn()
+  const onRevoke = vi.fn((_id: string) => Promise.resolve())
+  render(
+    <>
+      <Panel
+        onRevoke={onRevoke}
+        confirmRevoke={false}
+        invitations={[{ ...pending[0]!, invitee: "leo@example.com" }]}
+        undoRevoke={{
+          onUndo,
+          title: (invitation) => `Invitation for ${invitation?.invitee ?? "the new link"} revoked`,
+          undo: "Undo",
+          toaster,
+        }}
+      />
+      <ToastStack toaster={toaster} />
+    </>,
+  )
+  const row = screen.getByRole("button", { name: "Revoke invitation for leo@example.com" })
+  expect(row.hasAttribute("data-agent-confirm")).toBe(false)
+  const done = await agent.act({ steps: [{ ref: "Invitations", action: "revoke", args: ["inv-1"] }] })
+  expect(done.ok, done.error?.message).toBe(true)
+  expect(onRevoke).toHaveBeenCalledWith("inv-1")
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+  expect(await screen.findByText("Invitation for leo@example.com revoked")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+  expect(onUndo).toHaveBeenCalledWith("inv-1")
+  act(() => {
+    toaster.dismiss()
+  })
 })
