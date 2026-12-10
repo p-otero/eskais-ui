@@ -256,10 +256,12 @@ async function checkStop(page) {
   check("and offers to try again", (await interrupted.getByRole("button", { name: "Try again" }).count()) === 1)
 }
 
-// Perf: a token's cost is the main thread's CPU time over the streamed tokens, not the wall clock, which a loaded runner
-// stretches with waits between tasks that aren't the page's; load only ever adds to it, so the least of a few passes counts.
+// Perf: a token's cost is main-thread CPU time, not the wall clock. CPU time itself varies about twice between runners
+// (CPU model, a busy sibling core, other checks), so it is read against a reference render timed in the same passes, on
+// the same CPU under the same load, and against a token at 4 KB; load only adds, so the least of each counts.
 const benchPasses = 3
 const benchTokens = 80
+const referenceRenders = 3
 
 async function checkStreamingCost(page) {
   const origin = new URL(page.url()).origin
@@ -275,22 +277,40 @@ async function checkStreamingCost(page) {
   })
   await page.goto(`${origin}/?demo=markdown-stream-bench`)
   await page.waitForFunction(() => typeof globalThis.streamBench === "function")
-  const fastest = async (sizeKB) => {
-    const passes = []
-    for (let pass = 0; pass < benchPasses; pass += 1) {
-      const run = await page.evaluate(([size, tokens]) => globalThis.streamBench(size, tokens), [sizeKB, benchTokens])
-      passes.push({ ...run, cpuPerToken: (marks.get("done") - marks.get("tokens")) / benchTokens })
+  const reference = async () => {
+    const renders = []
+    for (let render = 0; render < referenceRenders; render += 1) {
+      await page.evaluate(() => globalThis.referenceBench(1))
+      renders.push(marks.get("referenced") - marks.get("reference"))
     }
-    return {
-      msPerToken: Math.min(...passes.map((run) => run.cpuPerToken)),
-      blocksKept: passes.every((run) => run.blocksKept),
-    }
+    return Math.min(...renders)
   }
-  const small = await fastest(4)
-  const large = await fastest(160)
-  console.log(`     CPU ms per token: ${small.msPerToken.toFixed(2)} at 4 KB, ${large.msPerToken.toFixed(2)} at 160 KB`)
-  check("streaming a 160 KB reply keeps earlier blocks' elements", large.blocksKept && small.blocksKept)
-  check("a token at 160 KB costs at most 8 ms of CPU", large.msPerToken <= 8, `${large.msPerToken.toFixed(2)} ms`)
+  const stream = async (sizeKB) => {
+    const run = await page.evaluate(([size, tokens]) => globalThis.streamBench(size, tokens), [sizeKB, benchTokens])
+    return { ...run, cpuPerToken: (marks.get("done") - marks.get("tokens")) / benchTokens }
+  }
+  const passes = []
+  for (let pass = 0; pass < benchPasses; pass += 1) {
+    const render = await reference()
+    const small = await stream(4)
+    const large = await stream(160)
+    passes.push({ render, small, large })
+  }
+  const least = (read) => Math.min(...passes.map(read))
+  const small = least((pass) => pass.small.cpuPerToken)
+  const large = least((pass) => pass.large.cpuPerToken)
+  const render = least((pass) => pass.render)
+  const share = large / render
+  const growth = large / small
+  console.log(
+    `     CPU ms per token: ${small.toFixed(2)} at 4 KB, ${large.toFixed(2)} at 160 KB; reference render ${render.toFixed(1)} ms`,
+  )
+  check(
+    "streaming a 160 KB reply keeps earlier blocks' elements",
+    passes.every((pass) => pass.small.blocksKept && pass.large.blocksKept),
+  )
+  check("a token at 160 KB costs at most a fifth of the reference render", share <= 0.2, `${(share * 100).toFixed(1)}%`)
+  check("a token at 160 KB costs at most 8 times one at 4 KB", growth <= 8, `${growth.toFixed(1)} times`)
 }
 
 async function checkApproval(page) {
