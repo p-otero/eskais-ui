@@ -195,6 +195,8 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "notificationsScreen.selected": [[1], [3]],
   "notificationsScreen.removeTitle": [[1], [3]],
   "notificationsScreen.removeAllTitle": [["Archivadas"]],
+  "appearanceScreen.inherit": [["Oscuro"]],
+  "appearanceScreen.notOneOf": [["neon", "default, glass"]],
 }
 
 const takesLocale = new Set([

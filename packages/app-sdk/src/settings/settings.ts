@@ -71,7 +71,10 @@ export type SettingsSnapshot<Values> = {
   readonly conflict: SettingsConflict<Values> | undefined
 }
 
-export type SettingsWriteOptions = { session?: Session | undefined; notAllowed?: string }
+export type SettingsWriteOptions = {
+  session?: Session | undefined
+  notAllowed?: string
+}
 
 export type Settings<Values> = {
   readonly id: string
@@ -102,7 +105,7 @@ export type Settings<Values> = {
   reload(): Promise<Values>
   /** Sends the conflict's values again over the newer version; refused without a conflict. */
   saveAnyway(options?: SettingsWriteOptions): Promise<Allowed>
-  /** Browser only. Returns the cleanup. */
+  /** Browser only. Returns the cleanup. Attached twice, it reads the store and opens the tab channel once. */
   attach(): () => void
 }
 
@@ -135,6 +138,8 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
   let confirmed = defaults
   let queue: Promise<unknown> = Promise.resolve()
   let channel: TabChannelLike | undefined
+  let attached = 0
+  let detach: (() => void) | undefined
   const listeners = new Set<() => void>()
 
   const write = (next: Partial<SettingsSnapshot<Values>>) => {
@@ -143,7 +148,10 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
   }
 
   function read(raw: unknown): Values {
-    let given: Record<string, unknown> = { ...(isRecord(defaults) ? defaults : {}), ...(isRecord(raw) ? raw : {}) }
+    let given: Record<string, unknown> = {
+      ...(isRecord(defaults) ? defaults : {}),
+      ...(isRecord(raw) ? raw : {}),
+    }
     for (;;) {
       const result = synchronous(schema["~standard"].validate(given))
       if (result.issues === undefined) return result.value
@@ -171,20 +179,32 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     const stored = storage.get(storageKey)
     if (stored instanceof Promise) return
     confirmed = read(stored)
-    snapshot = { ...snapshot, values: confirmed, loaded: true, version: versionOf(stored) }
+    snapshot = {
+      ...snapshot,
+      values: confirmed,
+      loaded: true,
+      version: versionOf(stored),
+    }
   }
 
   function failed(failure: AppError, next: Values): Partial<SettingsSnapshot<Values>> {
     if (versionField === undefined || !isEditConflictError(failure, true)) return { error: failure }
     const current = failure.current === undefined ? undefined : read(failure.current)
     const newer = versionOf(failure.current)
-    return { error: failure, conflict: { mine: next, current }, ...(newer === undefined ? {} : { version: newer }) }
+    return {
+      error: failure,
+      conflict: { mine: next, current },
+      ...(newer === undefined ? {} : { version: newer }),
+    }
   }
 
   function check(given: SettingsWriteOptions = {}): Allowed {
     if (scope !== SettingsScope.app || !given.session) return true
     return toAllowed(
-      given.session.can(SettingsAction.update, { resource: "settings", row: id }),
+      given.session.can(SettingsAction.update, {
+        resource: "settings",
+        row: id,
+      }),
       given.notAllowed ?? "",
     )
   }
@@ -202,7 +222,12 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     const resolved = resolve(input, given)
     if (!isRecord(resolved) || !("next" in resolved)) return resolved
     const next = resolved.next
-    write({ values: next, saving: true, error: undefined, conflict: undefined })
+    write({
+      values: next,
+      saving: true,
+      error: undefined,
+      conflict: undefined,
+    })
     const stored = queue.then(() => storage.set(storageKey, stamped(next)))
     queue = stored.catch(() => undefined)
     try {
@@ -266,32 +291,51 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     set: apply,
     reset: (given) => apply(defaults, given),
     attach() {
-      let active = true
-      void Promise.resolve(storage.get(storageKey)).then(
-        (stored) => {
-          if (!active || snapshot.saving) return
-          confirmed = read(stored)
-          write({ values: confirmed, loaded: true, version: versionOf(stored) })
-        },
-        (error: unknown) => {
-          if (active) write({ loaded: true, error: classifyError(error, undefined) })
-        },
-      )
-      if (options.crossTab !== false) channel = options.channel ?? tabChannel(channelName(id))
-      const off =
-        channel &&
-        onTabMessage(channel, (message) => {
-          if (!isRecord(message) || snapshot.saving) return
-          confirmed = read(message.values)
-          const version = versionOf({ [versionField ?? ""]: message.version })
-          write({ values: confirmed, loaded: true, error: undefined, ...(version === undefined ? {} : { version }) })
-        })
+      attached += 1
+      if (attached === 1) detach = start()
+      let done = false
       return () => {
-        active = false
-        off?.()
-        if (!options.channel) channel?.close()
-        channel = undefined
+        if (done) return
+        done = true
+        attached -= 1
+        if (attached > 0) return
+        detach?.()
+        detach = undefined
       }
     },
+  }
+
+  function start() {
+    let active = true
+    void Promise.resolve(storage.get(storageKey)).then(
+      (stored) => {
+        if (!active || snapshot.saving) return
+        confirmed = read(stored)
+        write({ values: confirmed, loaded: true, version: versionOf(stored) })
+      },
+      (error: unknown) => {
+        if (active) write({ loaded: true, error: classifyError(error, undefined) })
+      },
+    )
+    if (options.crossTab !== false) channel = options.channel ?? tabChannel(channelName(id))
+    const off =
+      channel &&
+      onTabMessage(channel, (message) => {
+        if (!isRecord(message) || snapshot.saving) return
+        confirmed = read(message.values)
+        const version = versionOf({ [versionField ?? ""]: message.version })
+        write({
+          values: confirmed,
+          loaded: true,
+          error: undefined,
+          ...(version === undefined ? {} : { version }),
+        })
+      })
+    return () => {
+      active = false
+      off?.()
+      if (!options.channel) channel?.close()
+      channel = undefined
+    }
   }
 }

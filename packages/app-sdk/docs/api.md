@@ -1068,6 +1068,7 @@ type DataLabels = {
     changed: string
   }
   notificationsScreen: NotificationsScreenLabels
+  appearanceScreen: AppearanceScreenLabels
   /** The import button when it takes more than CSV. */
   importFile: string
   importUnreadable: string
@@ -11127,7 +11128,7 @@ type Settings<Values> = {
   reload(): Promise<Values>
   /** Sends the conflict's values again over the newer version; refused without a conflict. */
   saveAnyway(options?: SettingsWriteOptions): Promise<Allowed>
-  /** Browser only. Returns the cleanup. */
+  /** Browser only. Returns the cleanup. Attached twice, it reads the store and opens the tab channel once. */
   attach(): () => void
 }
 
@@ -12279,6 +12280,29 @@ declare function resourceScreen(resource: AnyResource, pathname: string): NextSc
 
 /** `undefined` when no resource of the manifest has that path. */
 declare function navScreen<Route>(nav: Nav<Route>, pathname: string): NextScreen | undefined
+
+type ReadAppearanceOptions = {
+  /** The organisation's look when the server reads it from elsewhere than cookies, such as the backend. */
+  organization?: unknown
+}
+
+type RequestAppearance<Theme extends string, Palette extends string> = {
+  /** The look in effect for this request. */
+  values: AppearanceValues<Theme, Palette>
+  /** Spread on `<html>`, so the first paint has the look. */
+  attributes: AppearanceAttributes
+  /** For `SettingsHydration`, so the browser's first render matches: the levels read here, by settings id. */
+  settings: Record<string, unknown>
+}
+
+/**
+ * The request's look, from the cookies of the levels kept in `cookiePreferences` (and `organization` when the server
+ * read it elsewhere): the attributes for `<html>` and the values for `SettingsHydration`.
+ */
+declare function readAppearance<Theme extends string, Palette extends string>(
+  appearance: AppearanceSettings<Theme, Palette>,
+  options?: ReadAppearanceOptions,
+): Promise<RequestAppearance<Theme, Palette>>
 
 type NextBackendOptions = Omit<BackendClientOptions, "baseUrl" | "credentials"> & {
   /** The backend's origin, with any path prefix: `https://api.example.com`. */
@@ -13657,6 +13681,208 @@ declare function useNewRowsCount(
   pageKey: QueryKey,
   { source, filter, search, interval }: NewRowsCountOptions,
 ): NewRowsCountState
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference . appearance -->
+
+```ts
+/** `system` follows the browser's `prefers-color-scheme`. */
+declare const AppearanceColorScheme: {
+  readonly system: "system"
+  readonly light: "light"
+  readonly dark: "dark"
+}
+type AppearanceColorScheme = (typeof AppearanceColorScheme)[keyof typeof AppearanceColorScheme]
+
+/** Eskais UI's themes, the `data-theme` on `<html>`; `default` leaves it off. */
+declare const AppearanceTheme: {
+  readonly default: "default"
+  readonly compact: "compact"
+  readonly glass: "glass"
+  readonly liquid: "liquid"
+}
+type AppearanceTheme = (typeof AppearanceTheme)[keyof typeof AppearanceTheme]
+
+/** Eskais UI's palettes, the `data-palette` on `<html>`; `default` leaves it off and keeps your own seeds. */
+declare const AppearancePalette: {
+  readonly default: "default"
+  readonly neutral: "neutral"
+  readonly blue: "blue"
+  readonly violet: "violet"
+  readonly green: "green"
+  readonly orange: "orange"
+}
+type AppearancePalette = (typeof AppearancePalette)[keyof typeof AppearancePalette]
+
+/** The `data-density` on `<html>`; `default` leaves it off. */
+declare const AppearanceDensity: {
+  readonly default: "default"
+  readonly compact: "compact"
+}
+type AppearanceDensity = (typeof AppearanceDensity)[keyof typeof AppearanceDensity]
+
+/** The `data-radius` on `<html>`; `default` leaves it off, so the corners derive from the theme's `--radius`. */
+declare const AppearanceRadius: {
+  readonly default: "default"
+  readonly none: "none"
+  readonly sm: "sm"
+  readonly md: "md"
+  readonly lg: "lg"
+  readonly full: "full"
+}
+type AppearanceRadius = (typeof AppearanceRadius)[keyof typeof AppearanceRadius]
+
+/** A person's field that follows the organisation's look, or the defaults without one. */
+declare const AppearanceChoice: {
+  readonly inherit: "inherit"
+}
+type AppearanceChoice = (typeof AppearanceChoice)[keyof typeof AppearanceChoice]
+
+declare const AppearanceField: {
+  readonly colorScheme: "colorScheme"
+  readonly theme: "theme"
+  readonly palette: "palette"
+  readonly density: "density"
+  readonly radius: "radius"
+}
+type AppearanceField = (typeof AppearanceField)[keyof typeof AppearanceField]
+
+type AppearanceValues<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  colorScheme: AppearanceColorScheme
+  theme: Theme
+  palette: Palette
+  density: AppearanceDensity
+  radius: AppearanceRadius
+}
+
+/** A person's appearance: each field a value, or `AppearanceChoice.inherit` to follow the organisation's. */
+type AppearanceChoices<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  [Field in keyof AppearanceValues<Theme, Palette>]: AppearanceValues<Theme, Palette>[Field] | AppearanceChoice
+}
+
+type AppearanceOrganizationOptions = {
+  /** Where the organisation's look is kept: the backend's, through `remotePreferences` or `servicePreferences`. */
+  storage: PreferencesStore
+  /** Default `<id>-organization`. */
+  id?: string
+  /** The stored record's version field, as `defineSettings`'s `version`. */
+  version?: string
+  label?: Text
+}
+
+type AppearanceOptions<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  /** Default `appearance`: stored under `settings.<id>`. */
+  id?: string
+  /** What a field shows until someone chooses: `system`, the first theme and palette, the default density and radius. */
+  defaults?: Partial<AppearanceValues<NoInfer<Theme>, NoInfer<Palette>>>
+  /** The `data-theme` values the app ships. Default every Eskais UI theme. */
+  themes?: readonly Theme[]
+  /** The `data-palette` values the app ships. Default every Eskais UI palette. */
+  palettes?: readonly Palette[]
+  /** Where the person's choice is kept. Default `localPreferences()`; `cookiePreferences()` lets a server render it. */
+  storage?: PreferencesStore
+  /**
+   * Without `organization`: `SettingsScope.app` makes the one look the organisation's, which only a session that may
+   * `SettingsAction.update` changes. Default `SettingsScope.user`.
+   */
+  scope?: SettingsScope
+  /** An organisation's look under the person's: it sets the defaults, and each field a person leaves to it follows it. */
+  organization?: AppearanceOrganizationOptions
+  /** The person's stored record's version field, as `defineSettings`'s `version`. */
+  version?: string
+  label?: Text
+  /** A change shows in the app's other tabs. Default true. */
+  crossTab?: boolean
+  channel?: TabChannelLike
+}
+
+/**
+ * What `attach` keeps in step with the look: the registry's `createAppearance(…)`, or anything with a `set` per
+ * field.
+ */
+type AppearanceTarget = {
+  readonly [Field in AppearanceField]: {
+    set(value: string): unknown
+  }
+}
+
+/** The attributes `<html>` carries for a look, as React props: spread them on the server-rendered `<html>`. */
+type AppearanceAttributes = {
+  className?: string
+  "data-color-scheme": AppearanceColorScheme
+  "data-theme"?: string
+  "data-palette"?: string
+  "data-density"?: string
+  "data-radius"?: string
+}
+
+type AppearanceLevels = {
+  /** The person's choice, as stored or read from cookies. */
+  user?: unknown
+  /** The organisation's look, as stored or read from cookies. */
+  organization?: unknown
+}
+
+type AppearanceChoiceLists<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  readonly [Field in keyof AppearanceValues<Theme, Palette>]: readonly AppearanceValues<Theme, Palette>[Field][]
+}
+
+type AppearanceSettings<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  readonly id: string
+  readonly options: AppearanceOptions<Theme, Palette>
+  /** The person's choice; undefined when the look is the organisation's alone (`scope: SettingsScope.app`). */
+  readonly user: Settings<AppearanceChoices<Theme, Palette>> | undefined
+  /** The organisation's look, app-scoped: changing it asks the session's `can(SettingsAction.update)`. */
+  readonly organization: Settings<AppearanceValues<Theme, Palette>> | undefined
+  readonly defaults: AppearanceValues<Theme, Palette>
+  /** Every value each field takes. */
+  readonly choices: AppearanceChoiceLists<Theme, Palette>
+  /** The look in effect: the person's choice over the organisation's over the defaults, previews included. */
+  getSnapshot(this: void): AppearanceValues<Theme, Palette>
+  subscribe(this: void, listener: () => void): () => void
+  /** The look the given levels make; a field missing or not one of its choices falls through to the next level. */
+  resolve(levels?: AppearanceLevels): AppearanceValues<Theme, Palette>
+  /** The look in effect from the request's cookies: the defaults for a level stored elsewhere. */
+  fromCookies(cookies: CookieReader): AppearanceValues<Theme, Palette>
+  /** What `<html>` carries for `values`, the look in effect by default. */
+  attributes(values?: AppearanceValues<Theme, Palette>): AppearanceAttributes
+  /**
+   * Shows unsaved values of one level (`SettingsScope.user` or `SettingsScope.app`) in the look until they're saved
+   * or `undefined` drops them.
+   */
+  preview(scope: SettingsScope, values: Readonly<Partial<Record<AppearanceField, string>>> | undefined): void
+  /** Reads the stores and follows other tabs; with a `target`, keeps it set to the look in effect. Browser only. */
+  attach(options?: { target?: AppearanceTarget }): () => void
+}
+
+/**
+ * An app's look as App SDK settings: the colour scheme, theme, palette, density and radius, checked against the lists
+ * the app ships and kept in its storage. With `organization`, the organisation's look sets the defaults and needs
+ * `SettingsAction.update` to change, and each field a person leaves `AppearanceChoice.inherit` follows it.
+ * `attach({ target: createAppearance(…) })` puts the look on `<html>`; `attributes` renders it from the server.
+ */
+declare function defineAppearance<
+  const Theme extends string = AppearanceTheme,
+  const Palette extends string = AppearancePalette,
+>(options?: AppearanceOptions<Theme, Palette>): AppearanceSettings<Theme, Palette>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-appearance -->
+
+```ts
+/**
+ * The look in effect, previews included, without a `DataLayer`. Under `SettingsHydration` the server's values render
+ * first, so the first render in the browser matches the server's `<html>`.
+ */
+declare function useAppearance<Theme extends string, Palette extends string>(
+  appearance: AppearanceSettings<Theme, Palette>,
+): AppearanceValues<Theme, Palette>
 ```
 
 <!-- /reference -->

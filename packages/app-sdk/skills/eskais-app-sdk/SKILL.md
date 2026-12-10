@@ -113,7 +113,7 @@ What it brings:
 - `zod`, for the schemas (any Standard Schema library works);
 - the blocks' source files, and this skill.
 
-Add more as needed: `resource-actions`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-notifications`, `nav-idle-timeout`, `nav-settings` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
+Add more as needed: `resource-actions`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-notifications`, `nav-idle-timeout`, `nav-settings`, `nav-appearance` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
 
 ### Next.js App Router
 
@@ -211,6 +211,7 @@ export function App() {
 | Sign out in every tab, a session the backend revoked                    | `shareSessionEnd`, `useSharedSessionEnd`, `expireSession`               |                                                        | `references/session-and-app-state.md` |
 | Sign-in when the backend owns the session (a cookie)                    | `backendSession`, `createBackend`, `nextSessionGuard`                   | `NavSignIn`, `NavSignOut`                              | `references/nextjs.md`, the recipe    |
 | User or app settings                                                    | `defineSettings`, `useSettings`                                         | `NavSettings`                                          | `references/session-and-app-state.md` |
+| Dark mode, theme, palette, density, corners: the person's and the org's | `defineAppearance`, `useAppearance`, `readAppearance`                   | `NavAppearance`, `NavAppearanceProvider`               | `references/session-and-app-state.md` |
 | An in-app notification inbox, unread badge, toasts                      | `defineNotifications`, `useNotifications`, `restNotifications`          | `NavNotifications`, `NotificationsPage`                | `references/notifications.md`         |
 | Confirm, alert or prompt from code                                      | `useDialogs`                                                            | `NavDialogs` (inside `NavShell`)                       | `references/session-and-app-state.md` |
 | Texts, languages, dates and money                                       | `defineLocale`, `msg`, `useFormat`, `plainDate`, `fromNextIntl`         |                                                        | `references/i18n-and-formatting.md`   |
@@ -304,6 +305,6 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 | `references/files.md`                 | import, export and upload                                                                                                              |
 | `references/history.md`               | a record's history from the backend's audit: the revision shape, mapping a revision log, a change-log table or a JSON API, the blocks  |
 | `references/async-and-live.md`        | jobs, live data, polling, leases and the shared clock                                                                                  |
-| `references/session-and-app-state.md` | backend-owned sessions, signing out, the idle timeout, settings, stores, dialogs                                                       |
+| `references/session-and-app-state.md` | backend-owned sessions, signing out, the idle timeout, settings, appearance, stores, dialogs                                           |
 | `references/i18n-and-formatting.md`   | catalogs, `defineLocales` and the app's language, `msg`, next-intl and i18next, `LocaleProvider`, time zones, `useFormat`              |
 | `references/nextjs.md`                | App Router: the shared definitions, handlers, the catch-all page, providers, and an external backend with a cookie session, end to end |

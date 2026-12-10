@@ -104,6 +104,7 @@ export { useUpload, type UploadState, type UseUploadOptions } from "./hooks/use-
 export { useIdleHold, useIdleTimeout, type IdleHoldOptions, type IdleTimeoutState } from "./hooks/use-idle-timeout.ts"
 export { SettingsValuesContext, useSettings, type SettingsState } from "./hooks/use-settings.ts"
 export { SettingsHydration, type SettingsHydrationProps } from "./settings-hydration.tsx"
+export { useAppearance } from "./hooks/use-appearance.ts"
 export {
   useUrlState,
   type SetUrlState,

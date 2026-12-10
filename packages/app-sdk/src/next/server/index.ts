@@ -21,6 +21,7 @@ export {
 } from "./handler.ts"
 export { navScreen, pathOfParams, resourceScreen, type NextScreen, type RouteParams } from "../screen.ts"
 export { readSettings, type CookieSettings } from "./settings.ts"
+export { readAppearance, type ReadAppearanceOptions, type RequestAppearance } from "./appearance.ts"
 export { restErrorResponse, springErrorResponse } from "./error-responses.ts"
 export {
   backendProxy,
