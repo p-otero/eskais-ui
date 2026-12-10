@@ -297,6 +297,14 @@
     "first": "line {line} is already the first",
     "last": "line {line} is already the last"
   },
+  "schedule": {
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "time": "Time",
+    "free": "{inColumn, select, yes {{column}, } other {}}{start} to {end}, free",
+    "unavailable": "{inColumn, select, yes {{column}, } other {}}{start} to {end}, unavailable",
+    "booking": "{title}, {inColumn, select, yes {{column}, } other {}}{start} to {end}"
+  },
   "history": {
     "title": "History",
     "view": "View history",
@@ -323,6 +331,46 @@
     "reason": "Reason: {reason}",
     "noEntry": "there's no entry {entry}",
     "noMore": "there are no older entries"
+  },
+  "thread": {
+    "title": "Conversation",
+    "of": "Conversation on {title}",
+    "empty": "No messages yet.",
+    "loadMore": "Show earlier messages",
+    "reply": "Reply",
+    "note": "Note",
+    "kind": "Message type",
+    "message": "Message",
+    "replyPlaceholder": "Write a reply…",
+    "notePlaceholder": "Write a note only your team sees…",
+    "sendReply": "Send reply",
+    "addNote": "Add note",
+    "internal": "Internal note",
+    "someone": "Someone",
+    "notAllowedRead": "You can't see this conversation",
+    "notAllowed": "You can't post this here",
+    "emptyMessage": "the message is empty",
+    "noMore": "there are no earlier messages"
+  },
+  "series": {
+    "frequency": "Repeats",
+    "never": "Doesn't repeat",
+    "daily": "Every day",
+    "weekly": "Every week",
+    "ends": "Ends",
+    "until": "On a date",
+    "count": "After a number of dates",
+    "untilDate": "Last date",
+    "times": "Number of dates",
+    "summary": "{count, plural, one {# date} other {# dates}}, the last on {last}",
+    "conflicts": "{count, plural, one {This date is already taken:} other {These # dates are already taken:}}",
+    "skip": "Save available dates only",
+    "created": "{count, number} saved; {skipped, plural, one {# date} other {# dates}} skipped",
+    "scope": {
+      "single": "This one only",
+      "following": "This and the following ones",
+      "all": "The whole series"
+    }
   },
   "workflow": {
     "to": "Move to {state}",
@@ -359,6 +407,12 @@
     "unsupported": "This app has no {code} translation.",
     "onServer": "On the server, each request decides its language; switch it in the browser."
   },
+  "refusals": {
+    "readOnly": "this resource is read-only",
+    "noSoftDelete": "this resource has no soft delete",
+    "noHistory": "this resource keeps no history",
+    "importFormats": "this import takes {formats} files"
+  },
   "handler": {
     "noPath": "No such path.",
     "noRecord": "No such record.",
@@ -380,6 +434,55 @@
     "reset": "Restore defaults",
     "changed": "These settings were changed by someone else."
   },
+  "appearanceScreen": {
+    "title": "Appearance",
+    "personal": "Your appearance",
+    "organization": "Organisation appearance",
+    "organizationDescription": "The look everyone in the organisation starts with. Each person can change theirs.",
+    "fields": {
+      "colorScheme": "Colour scheme",
+      "theme": "Theme",
+      "palette": "Palette",
+      "density": "Density",
+      "radius": "Corners"
+    },
+    "inherit": "Organisation default ({value})",
+    "discard": "Discard changes",
+    "notOneOf": "“{value}” isn't one of {choices}.",
+    "values": {
+      "colorScheme": {
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "theme": {
+        "default": "Default",
+        "compact": "Compact",
+        "glass": "Glass",
+        "liquid": "Liquid glass"
+      },
+      "palette": {
+        "default": "Default",
+        "neutral": "Neutral",
+        "blue": "Blue",
+        "violet": "Violet",
+        "green": "Green",
+        "orange": "Orange"
+      },
+      "density": {
+        "default": "Default",
+        "compact": "Compact"
+      },
+      "radius": {
+        "default": "Default",
+        "none": "Square",
+        "sm": "Small",
+        "md": "Medium",
+        "lg": "Large",
+        "full": "Round"
+      }
+    }
+  },
   "notificationsScreen": {
     "title": "Notifications",
     "bell": "Notifications, {count} new",
@@ -397,6 +500,12 @@
     "archive": "Archive",
     "unarchive": "Move to inbox",
     "snooze": "Snooze",
+    "remove": "Delete",
+    "removeAll": "Delete all",
+    "removeTitle": "{count, plural, one {Delete this notification?} other {Delete {count} notifications?}}",
+    "removeAllTitle": "Delete everything in {box}?",
+    "removeWarning": "They're deleted for good, on every device.",
+    "unsupported": "the backend doesn't support it",
     "laterToday": "Later today",
     "tomorrow": "Tomorrow",
     "nextWeek": "Next week",

@@ -3,9 +3,18 @@ import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
-import { consentLabelsOf, flowLabelsOf, historyLabelsOf, linesLabelsOf } from "./flow-messages.ts"
+import {
+  consentLabelsOf,
+  flowLabelsOf,
+  historyLabelsOf,
+  linesLabelsOf,
+  scheduleLabelsOf,
+  seriesLabelsOf,
+  threadLabelsOf,
+} from "./flow-messages.ts"
 import { assigneeLabelsOf, workflowLabelsOf } from "./workflow-messages.ts"
 import { notificationsLabelsOf } from "./notifications-messages.ts"
+import { appearanceLabelsOf } from "./appearance-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -317,7 +326,10 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     exportFile: t("exportFile"),
     upload: uploadOf(t),
     lines: linesLabelsOf(t),
+    schedule: scheduleLabelsOf(t),
     history: historyLabelsOf(t),
+    thread: threadLabelsOf(t),
+    series: seriesLabelsOf(t),
     workflow: workflowLabelsOf(t),
     assignee: assigneeLabelsOf(t),
     session: {
@@ -337,6 +349,12 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       label: t("language.label"),
       unsupported: (language) => t("language.unsupported", { code: language }),
       onServer: t("language.onServer"),
+    },
+    refusals: {
+      readOnly: t("refusals.readOnly"),
+      noSoftDelete: t("refusals.noSoftDelete"),
+      noHistory: t("refusals.noHistory"),
+      importFormats: (formats) => t("refusals.importFormats", { formats }),
     },
     handler: {
       noPath: t("handler.noPath"),
@@ -360,6 +378,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       changed: t("settingsScreen.changed"),
     },
     notificationsScreen: notificationsLabelsOf(t),
+    appearanceScreen: appearanceLabelsOf(t),
   }
 }
 

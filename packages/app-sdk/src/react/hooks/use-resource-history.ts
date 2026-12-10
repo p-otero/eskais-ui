@@ -93,9 +93,9 @@ export function useResourceHistory<T, Id, F>(
       historyEntries(
         resource,
         (pages ?? []).flatMap((page) => page.items),
-        { complete: !hasNextPage },
+        { complete: !hasNextPage, session },
       ),
-    [pages, resource, hasNextPage],
+    [pages, resource, hasNextPage, session],
   )
   return {
     entries,

@@ -86,6 +86,45 @@ export function JobsButton() {
 
 Put `NavJobs` in `NavShell actions`. It shows progress, Cancel, Download and Dismiss, and a toast when a run ends. `useJob(job)` gives `{ runs, latest, start, checkCancel, cancel, dismiss }` (a run's lifecycle is in `status`; `canCancel` and `state` are deprecated) and `useJobs(jobs, { onSettled })` lists every run, for a UI of your own. The label defaults to `jobs.<id>` in the catalog.
 
+### Job progress over a stream
+
+A backend that pushes a job's progress takes `stream` instead of waiting on polls. The readers get the run's `id` and answer its `JobStatus`, or `undefined` for another run's event. The `eventSourceHub` that live data shares (below) serves it, or `eventSourceJob({ url: (id) => … })` opens a connection per run.
+
+```ts
+// admin/export-stream.ts
+import { defineJob, eventSourceHub, isRecord, JobState, type JobStatus } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { callJson } from "./http"
+import { orders } from "./resources"
+
+const events = eventSourceHub({ url: "/api/events" })
+
+const status = z.union([
+  z.object({ state: z.enum([JobState.queued, JobState.running]), progress: z.object({ done: z.number() }).optional() }),
+  z.object({ state: z.literal(JobState.done), result: z.object({ rows: z.number() }) }),
+  z.object({ state: z.literal(JobState.failed), message: z.string().optional() }),
+])
+
+function readStatus(data: unknown, _event: MessageEvent<unknown>, id: string): JobStatus<{ rows: number }> | undefined {
+  if (!isRecord(data) || data.jobId !== id) return undefined
+  const parsed = status.safeParse(data)
+  return parsed.success ? parsed.data : undefined
+}
+
+export const recountOrders = defineJob<void, { rows: number }>({
+  id: "orders.recount",
+  start: (_input, { signal }) =>
+    callJson(z.object({ id: z.string() }), "/api/jobs/recount", { method: "POST", signal }),
+  status: (id, { signal }) => callJson(status, `/api/jobs/recount/${id}`, { signal }),
+  stream: events.job({ events: { "job.progress": readStatus, "job.finished": readStatus } }),
+  invalidates: [orders],
+})
+```
+
+- `status` is read once when the stream opens, for what happened before it. The first finished status ends the run once, closes its subscription and refreshes `invalidates`.
+- A stream that fails, or doesn't open within `timeout` (10 s), leaves the run to polling with `poll`, so a run never hangs. `cancel` closes it.
+
 ## Live data: `defineLive`
 
 A push source (an `EventSource`, a WebSocket, Firestore's `onSnapshot`) writes a resource's changes into the cache. Lists and records then follow the server without polling, and a list under `NewRows.hold` keeps new rows behind its "N new rows" button.
@@ -149,6 +188,37 @@ export function LiveBadge() {
 - A failure, or no `ready()` within `timeout` (20 s), reconnects with backoff, and at once when the browser is back online.
 - It's a separate define rather than a resource option, because a resource is imported on the server too.
 - Outside React, `ordersLive.open({ apply })` returns a `LiveRun` (`getSnapshot`, `subscribe`, `close`). `connect` and `LiveConnection` are its deprecated names.
+
+### Several resources on one stream: `eventSourceHub`
+
+For server-sent events, don't write the `EventSource` by hand: `eventSourceLive({ url, events })` reads each named event's JSON. When one stream carries events for several resources, share an `eventSourceHub` so they ride one connection (browsers allow few per origin over HTTP/1.1):
+
+```ts
+// admin/live-events.ts
+import { defineLive, eventSourceHub, LiveEventType, type LiveEvent } from "@eskais/app-sdk"
+
+import { customers, orders } from "./resources"
+import { customer, order, type Customer, type Order } from "./schemas"
+
+const events = eventSourceHub({ url: "/api/events", withCredentials: true })
+
+function orderChanged(data: unknown): LiveEvent<Order, number> {
+  const parsed = order.safeParse(data)
+  return parsed.success ? { type: LiveEventType.updated, row: parsed.data } : { type: LiveEventType.invalidate }
+}
+
+function customerChanged(data: unknown): LiveEvent<Customer, number> {
+  const parsed = customer.safeParse(data)
+  return parsed.success ? { type: LiveEventType.updated, row: parsed.data } : { type: LiveEventType.invalidate }
+}
+
+export const ordersLive = defineLive(orders, events.live({ events: { "order.updated": orderChanged } }))
+export const customersLive = defineLive(customers, events.live({ events: { "customer.updated": customerChanged } }))
+```
+
+- The connection opens with the first subscriber and closes with the last; one that joins an open stream is live at once.
+- A dropped stream fails every resource on it. Each reconnects with its own backoff, and the first one back opens the single new connection the others join.
+- A reader that throws invalidates only its own resource. `data` is the parsed JSON (the text when it isn't JSON).
 
 ## Poll until done: `usePollUntil`
 
@@ -217,7 +287,36 @@ export function NewOrdersNotice({ shown, onShow }: { shown: number; onShow: () =
 }
 ```
 
-A backend with its own "new items" endpoint ("3 new tickets since you looked") goes in `useResourceCount(resource, filter, { read: { key: "new", count: (filter, context) => … } })`, not on the service: the service's `count` is also the table's total. `NewRows.hold` is for a list that holds back rows it already read; a count endpoint is `useResourceCount`. For a poll of your own on TanStack Query, `politeRead(context, read)` and `politeInterval(ms)` from `@eskais/app-sdk/react` do the same; `rateLimitedUntil(error)` and `pollDelay(interval, until)` from `@eskais/app-sdk` are the parts without React.
+A backend with its own "new items" endpoint ("3 new tickets since you looked") goes in `refresh.newRowsCount`, not on the service: the service's `count` is also the table's total. `ResourceTable`, `ResourcePage` and `useResourceList` then show its count in the "N new rows" notice, and pressing it reads the list again:
+
+```ts
+import { createBackendClient, defineResource, msg, restService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const ticket = z.object({ id: z.number(), subject: z.string() })
+type Ticket = z.infer<typeof ticket>
+
+const backend = createBackendClient({ baseUrl: "/api" })
+
+export const tickets = defineResource<Ticket>()({
+  key: "tickets",
+  schema: ticket,
+  service: restService<Ticket, number>("/api/tickets"),
+  title: (row) => row.subject,
+  refresh: {
+    newRowsCount: {
+      key: "new-count",
+      interval: 30_000,
+      count: ({ since, signal }) =>
+        backend.get<number>("/tickets/new-count", { query: { since: since.toISOString() }, signal }),
+      // "{count, plural, one {# new ticket} other {# new tickets}}"
+      label: msg("tickets.newCount"),
+    },
+  },
+})
+```
+
+`since` is when the list last read its rows; the first count waits one interval, polls stop while the page is hidden, and a 429 keeps the last count until its `Retry-After`. Without `label`, the catalog's `newRows` (or `resources.<key>.newRows`) words it. For a count outside a list, `useResourceCount(resource, filter, { read: { key: "new", count: (filter, context) => … } })`. `NewRows.hold` is for a list that holds back rows it already read. For a poll of your own on TanStack Query, `politeRead(context, read)` and `politeInterval(ms)` from `@eskais/app-sdk/react` do the same; `rateLimitedUntil(error)` and `pollDelay(interval, until)` from `@eskais/app-sdk` are the parts without React.
 
 ## A server lock: `useLease`
 

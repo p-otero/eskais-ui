@@ -75,11 +75,7 @@ type FilterBarSearchProps = Omit<ComponentProps<typeof Input>, "aria-label" | "t
 
 function FilterBarSearch({ label, className, ...props }: FilterBarSearchProps) {
   return (
-    <InputGroup
-      render={<search />}
-      aria-label={label}
-      className={cn("w-full min-h-field-control sm:max-w-64 sm:flex-1", className)}
-    >
+    <InputGroup render={<search />} className={cn("w-full min-h-field-control sm:max-w-64 sm:flex-1", className)}>
       <SearchIcon />
       <ToolbarInput
         render={

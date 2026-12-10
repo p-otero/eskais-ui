@@ -81,7 +81,8 @@ export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   sortStyle?: (field: string, direction: SortDirection) => string
   /**
    * The list's query grammar (`defineQueryCodec`): each filter's name and value, the search, the sort syntax and
-   * aliases, and the page's params and first number. It replaces `pageBase`, `sortStyle` and the page, size, sort and
+   * aliases (a field and direction in two params with `SortSyntax.pair`), and the page's params and first number, or
+   * `offset` and `limit` with `PageStyle.offset`. It replaces `pageBase`, `sortStyle` and the page, size, sort and
    * search names in `params`; `filterParams` runs before it.
    */
   query?: QueryCodec<F>
@@ -304,7 +305,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
 
   function sortParams(params: URLSearchParams, sort: Query<F>["sort"]) {
     if (codec) {
-      for (const value of codec.encodeSort(sort)) params.append(codec.names.sort, value)
+      for (const [name, value] of codec.encodeSortParams(sort)) params.append(name, value)
       return
     }
     for (const spec of sort)
@@ -331,7 +332,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     if (isPagePosition(query.position))
       params.set(
         codec?.names.page ?? names.page,
-        codec ? codec.encodePage(query.position.page) : String(query.position.page - 1 + pageBase),
+        codec ? codec.encodePage(query.position.page, query.size) : String(query.position.page - 1 + pageBase),
       )
     else if (query.position.cursor !== null)
       params.set(

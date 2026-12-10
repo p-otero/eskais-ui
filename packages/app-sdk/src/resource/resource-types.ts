@@ -16,6 +16,7 @@ import type {
 } from "../core/constants.ts"
 import type {
   CheckContext,
+  CountContext,
   Page,
   PageSourceLike,
   Query,
@@ -36,6 +37,7 @@ import type { ResourceFormTexts } from "./resource-form-texts.ts"
 import type { AnyValues } from "../values/values.ts"
 import type { FieldCheck } from "../forms/field-checks.ts"
 import type { HistorySource } from "../history/history.ts"
+import type { SeriesFieldOptions } from "../recurrence/recurrence.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -113,8 +115,13 @@ export type FieldDef<T> = {
   values?: AnyValues
   multiple?: boolean
   options?: readonly OptionDef[] | (() => Promise<readonly Option[]>)
-  readOnly?: boolean | ((row: T | undefined) => boolean)
-  hidden?: boolean | ((values: Partial<T>) => boolean)
+  /** Shown but not editable: always, or as a function of the record (`undefined` in a create) and the form. */
+  readOnly?: boolean | ((row: T | undefined, context: ResourceFieldContext<T>) => boolean)
+  /**
+   * Left out of the form: always, or as a function of the form's values as they change, the record it edits
+   * (`undefined` in a create) and the session: `hidden: (values, { row, session }) => row?.paid === true`.
+   */
+  hidden?: boolean | ((values: Partial<T>, context: ResourceFieldContext<T>) => boolean)
   only?: FormStage
   render?: (field: unknown) => unknown
   colSpan?: 1 | 2
@@ -124,6 +131,11 @@ export type FieldDef<T> = {
    * For `FieldKind.file` and `image`: the value is the stored reference (an array with `multiple`), never the bytes.
    */
   upload?: Upload<unknown>
+  /**
+   * For an `image` field with `upload`: the field that holds the image's text alternative (`imageAlt`). The form's
+   * preview reads it as it's typed; the upload's `alt`, then the file's name, without a value.
+   */
+  altField?: Path<T> | (string & {})
   /** For `FieldKind.rows`: a running total under the lines. */
   total?: LinesTotal
   /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
@@ -135,6 +147,17 @@ export type FieldDef<T> = {
   transient?: boolean
   /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
   validate?: FieldCheck
+  /** For `FieldKind.recurrence`: the field with the first day, and how a retry skips the taken dates. */
+  series?: SeriesFieldOptions
+}
+
+/** What a resource field's `hidden` and `readOnly` are asked besides the form's values or the record. */
+export type ResourceFieldContext<T> = {
+  /** The record the form edits; `undefined` in a create. */
+  row: T | undefined
+  /** The form's values as they are now. */
+  values: Partial<T>
+  session: Session | undefined
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -221,6 +244,11 @@ export type DetailOptions<T> = {
   /** After the record's fields. */
   sections?: readonly DetailSectionDef<T>[]
   aside?: (row: T) => unknown
+  /**
+   * The record's page is its edit form, with its actions, delete, history and tabs around it, for a session that may
+   * update it; one that can't sees its values. Default false: the values, and an Edit button.
+   */
+  editable?: boolean
 }
 
 export type DetailTab<T> = { id: string; label: string; content: (row: T) => unknown }
@@ -229,6 +257,7 @@ export type ResolvedDetail<T> = {
   tabs: readonly DetailTab<T>[]
   sections: readonly DetailSection<T>[]
   aside?: (row: T) => unknown
+  editable: boolean
 }
 
 export type ResourceAudit<T, Id = unknown> = {
@@ -255,6 +284,33 @@ export type RefreshPolicy = {
   staleTime?: number
   /** `NewRows.hold` (default) keeps unseen rows behind an "N new rows" banner; changed rows update either way. */
   newRows?: NewRows
+  /**
+   * Counts the new rows with a request of its own, like a `/tickets/new-count?since=` endpoint, while the list itself
+   * doesn't reload: the notice shows its count, and pressing it reads the list again.
+   */
+  newRowsCount?: NewRowsCount
+}
+
+/** What a `NewRowsCount` reads with. */
+export type NewRowsCountContext = CountContext & {
+  /** When this browser last read the rows the list shows. */
+  since: Date
+  /** The list's filter: its scope, the view's and its own. */
+  filter: unknown
+}
+
+/** A count of the rows newer than the list's, from its own request. */
+export type NewRowsCount = {
+  /** Names the count in the cache. */
+  key: string
+  count(context: NewRowsCountContext): Promise<number>
+  /**
+   * In ms, while the page is visible: the policy's `interval`, else 30 000. A rate-limited answer (429) keeps the last
+   * count and waits as long as its `Retry-After`.
+   */
+  interval?: number
+  /** The notice's text: a message gets `{count}`. The catalog's `newRows` by default. */
+  label?: Text
 }
 
 export type ResolvedRefresh = {
@@ -263,6 +319,7 @@ export type ResolvedRefresh = {
   readonly interval: number | false
   readonly staleTime: number
   readonly newRows: NewRows
+  readonly newRowsCount?: NewRowsCount | undefined
 }
 
 export type ResourceOptions<T, Id, F, Key extends string = string> = {
@@ -386,13 +443,16 @@ export type ResolvedField<T> = {
   create?: boolean | CreateMode
   multiple: boolean
   options?: readonly Option[] | (() => Promise<readonly Option[]>)
-  readOnly: (row: T | undefined) => boolean
-  hidden: (values: Partial<T>) => boolean
+  /** Without `context`, the field's own function is asked with no session. */
+  readOnly: (row: T | undefined, context?: ResourceFieldContext<T>) => boolean
+  hidden: (values: Partial<T>, context?: ResourceFieldContext<T>) => boolean
   render?: (field: unknown) => unknown
   colSpan: 1 | 2
   min?: number
   max?: number
   valueType?: JsonType
+  /** An array's item type: a multiple choice over numbers gives back numbers. */
+  itemType?: JsonType
   relation?: ResolvedRelation
   /** For `FieldKind.rows` and `FieldKind.object`. */
   fields?: readonly ResolvedField<Record<string, unknown>>[]
@@ -400,10 +460,12 @@ export type ResolvedField<T> = {
   groupDescription?: string
   requires?: string
   upload?: Upload<unknown>
+  altField?: string
   total?: LinesTotal
   layout?: LinesLayout
   transient?: boolean
   validate?: FieldCheck
+  series?: SeriesFieldOptions
 }
 
 export type ResolvedFilter = {
@@ -478,6 +540,11 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   /** Relations the server didn't embed are read in batches. */
   listWith(query: Query<F>, context: RelationContext, paths?: readonly string[]): Promise<Page<T>>
   columns(): ResolvedColumn<T>[]
+  /**
+   * An `embeds` relation's fields as columns: its `columns`, or every field of its schema, kinds from the form's
+   * `fields` (`FieldKind.currency`) or the schema's types. Empty for any other relation.
+   */
+  embeddedColumns(relation: string): ResolvedColumn<unknown>[]
   /** Falls back to the schema's title. */
   fieldLabel(path: string): string | undefined
   fields(stage: FormStage): ResolvedField<T>[]

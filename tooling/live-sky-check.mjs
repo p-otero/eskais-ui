@@ -1,7 +1,9 @@
+import { summarizeTrace } from "./perf/trace.mjs"
 import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const frameP95BudgetMs = 12
 const readingTaskBudgetMs = 120
+const traceCategories = ["devtools.timeline", "disabled-by-default-devtools.timeline", "toplevel", "blink.user_timing"]
 
 function expect(condition, message) {
   if (!condition) throw new Error(message)
@@ -73,7 +75,7 @@ const framesOver = async (page, ms) => {
 }
 
 const quietAfterInputMs = 250
-const scrubAttempts = 5
+const scrubKeys = 8
 
 const paintsNow = (page) =>
   page.evaluate(() => Number(document.querySelector('[data-slot="live-sky-scene"]').dataset.staticPaints))
@@ -89,33 +91,30 @@ async function paintsSettled(page) {
   }
 }
 
-// Spec: a starved page can read the paints back more than the quiet time after the last key, when the repaint that
-// follows the scrub has rightly come, so the paints are read in the page as each key lands.
+// Spec: the sky holds static repaints until input has been quiet for 250 ms by its own clock, which a starved page or
+// worker can see further apart than the keys were pressed. So each repaint is read with what the sky had seen when it
+// painted: the inputs it had been told of, and how long they had been quiet.
 async function scrubbed(page, key) {
   await page.evaluate(() => {
-    if (!window.keysAt) {
-      addEventListener(
-        "keydown",
-        () =>
-          window.keysAt.push({
-            at: performance.now(),
-            paints: Number(document.querySelector('[data-slot="live-sky-scene"]').dataset.staticPaints),
-          }),
-        { capture: true },
-      )
-    }
-    window.keysAt = []
+    const sky = document.querySelector('[data-slot="live-sky-scene"]')
+    window.skyPaints = []
+    window.skyPaintWatch?.disconnect()
+    window.skyPaintWatch = new MutationObserver(() => {
+      const { staticPaints, paintInputs, paintQuiet } = sky.dataset
+      window.skyPaints.push({ paints: Number(staticPaints), inputs: Number(paintInputs), quietMs: Number(paintQuiet) })
+    })
+    window.skyPaintWatch.observe(sky, { attributes: true, attributeFilter: ["data-static-paints"] })
   })
-  for (let press = 0; press < 8; press++) {
+  const inputsBefore = await page.evaluate(() =>
+    Number(document.querySelector('[data-slot="live-sky-scene"]').dataset.paintInputs),
+  )
+  for (let press = 0; press < scrubKeys; press++) {
     // oxlint-disable-next-line no-await-in-loop -- keys land one after another, as a person scrubbing presses them
     await page.keyboard.press(key)
     // oxlint-disable-next-line no-await-in-loop -- the gap between presses is part of the scrub
     await page.waitForTimeout(40)
   }
-  return page.evaluate(() => ({
-    longestGap: Math.max(...window.keysAt.slice(1).map((pressed, index) => pressed.at - window.keysAt[index].at)),
-    paints: window.keysAt.at(-1).paints,
-  }))
+  return inputsBefore
 }
 
 const cebuBronzeFacade = { left: 0.17, right: 0.24, top: 0.55, bottom: 0.75 }
@@ -263,40 +262,30 @@ await withShowcaseDemo(
     await page.setViewportSize({ width: 1100, height: 300 })
     const staticPaints = () => scene(page).evaluate((element) => Number(element.dataset.staticPaints))
     await page.getByRole("slider", { name: "Rain" }).focus()
-    // Spec: the sky repaints once input has been quiet for 250 ms, so a scrub whose keys a starved page handled further
-    // apart than that is rightly repainted between them; only a scrub that reached the page as pressed is judged.
-    let settledPaints = 0
-    let whileScrubbing = 0
-    let longestGap = Number.POSITIVE_INFINITY
-    for (let attempt = 0; attempt < scrubAttempts && longestGap >= quietAfterInputMs; attempt++) {
-      // oxlint-disable-next-line no-await-in-loop -- each attempt starts once the last one's repaints have settled
-      settledPaints = await paintsSettled(page)
-      // Spec: a scrub that went right leaves the rain at its top, so the next one goes back left.
-      // oxlint-disable-next-line no-await-in-loop -- attempts run one after another
-      const scrub = await scrubbed(page, attempt % 2 === 0 ? "ArrowRight" : "ArrowLeft")
-      longestGap = scrub.longestGap
-      whileScrubbing = scrub.paints
-      if (longestGap >= quietAfterInputMs)
-        console.log(`Scrubbing the rain: the page took ${longestGap.toFixed(0)} ms between two keys, so again`)
-    }
-    expect(
-      longestGap < quietAfterInputMs,
-      `The page should handle scrubbed keys less than ${String(quietAfterInputMs)} ms apart in one of ${String(scrubAttempts)} tries`,
-    )
-    await page
-      .waitForFunction(
-        (before) => Number(document.querySelector('[data-slot="live-sky-scene"]').dataset.staticPaints) > before,
-        whileScrubbing,
+    const settledPaints = await paintsSettled(page)
+    const inputsBefore = await scrubbed(page, "ArrowRight")
+    const allKeysSeen = inputsBefore + scrubKeys
+    const repainted = await page
+      .waitForFunction((least) => window.skyPaints.some((paint) => paint.inputs >= least), allKeysSeen, {
+        timeout: 60_000,
+      })
+      .then(
+        () => true,
+        () => false,
       )
-      .catch(() => {})
-    await page.waitForTimeout(700)
-    const afterScrubbing = await staticPaints()
+    expect(repainted, `The sky should repaint once it has been told of all ${String(scrubKeys)} keys`)
+    const afterScrubbing = await paintsSettled(page)
+    const paints = await page.evaluate(() => window.skyPaints)
+    const whileScrubbing = paints.filter((paint) => paint.inputs < allKeysSeen)
     console.log(
-      `Scrubbing the rain: ${String(whileScrubbing - settledPaints)} static paints while keys came, ${String(afterScrubbing - whileScrubbing)} once they stopped`,
+      `Scrubbing the rain: ${String(whileScrubbing.length)} static paints while keys came, ${String(afterScrubbing - settledPaints - whileScrubbing.length)} once they stopped; quiet before each: ${paints.map((paint) => String(paint.quietMs)).join(", ")} ms`,
     )
-    expect(whileScrubbing === settledPaints, "Scrubbing the rain should only move the rain until the keys stop")
     expect(
-      afterScrubbing === whileScrubbing + 1,
+      paints.every((paint) => paint.quietMs >= quietAfterInputMs),
+      `Scrubbing the rain should only move the rain until input has been quiet ${String(quietAfterInputMs)} ms`,
+    )
+    expect(
+      afterScrubbing === settledPaints + whileScrubbing.length + 1,
       "The sky should be painted and lit again once, after the scrubbing stops",
     )
 
@@ -331,48 +320,30 @@ await withShowcaseDemo(
       "A simulated sky should refuse refresh with why",
     )
 
-    await page.addInitScript(() => {
-      window.longTasks = []
-      window.longFrames = []
-      new PerformanceObserver((list) => window.longTasks.push(...list.getEntries())).observe({ type: "longtask" })
-      new PerformanceObserver((list) => window.longFrames.push(...list.getEntries())).observe({
-        type: "long-animation-frame",
-      })
-    })
     await page.goto(page.url().replace(/\/(\?.*)?$/, "/?demo=live-sky&live=0&background=street&preset=downpour"))
     await page.locator('[data-slot="live-sky-scene"][data-background="street"]').first().waitFor()
-    const readingFrom = await page.evaluate(() => performance.now())
+    // Spec: a task's CPU time is the page's own work. Its wall time also counts the spells a loaded machine leaves the
+    // main thread unscheduled, which once held a task 199 ms with no script and no CPU in it.
+    const browser = page.context().browser()
+    await browser.startTracing(page, { categories: traceCategories })
+    const readingFrom = await page.evaluate(() => performance.mark("photo-read").startTime)
     await page.getByRole("radio", { name: "Photo" }).click()
     await photoShown(page)
-    const { longestWhileReading, blockingFrame } = await page.evaluate((from) => {
-      const frame = window.longFrames
-        .filter((entry) => entry.startTime + entry.duration >= from)
-        .toSorted((a, b) => b.blockingDuration - a.blockingDuration)[0]
-      return {
-        longestWhileReading: Math.max(
-          0,
-          ...window.longTasks.filter((task) => task.startTime >= from).map((task) => task.duration),
-        ),
-        blockingFrame: frame && [
-          `the most blocking frame took ${frame.duration.toFixed(0)} ms, ${frame.blockingDuration.toFixed(0)} ms of it blocking`,
-          `  task ${(frame.renderStart - frame.startTime).toFixed(0)} ms, animation callbacks ${(frame.styleAndLayoutStart - frame.renderStart).toFixed(0)} ms, style, layout and paint ${(frame.startTime + frame.duration - frame.styleAndLayoutStart).toFixed(0)} ms, ${String(frame.scripts.length)} scripts`,
-          ...frame.scripts
-            .toSorted((a, b) => b.duration - a.duration)
-            .slice(0, 5)
-            .map(
-              (script) =>
-                `${script.duration.toFixed(0)} ms in ${script.invoker} (${script.sourceFunctionName || "anonymous"} at ${script.sourceURL.split("/").pop()}:${String(script.sourceCharPosition)}), ${script.forcedStyleAndLayoutDuration.toFixed(0)} ms forced layout`,
-            ),
-        ],
-      }
-    }, readingFrom)
-    console.log(`Reading the photo: the longest task held the page ${longestWhileReading.toFixed(0)} ms`)
+    await page.evaluate(() => performance.mark("photo-shown"))
+    const trace = JSON.parse((await browser.stopTracing()).toString("utf8"))
+    const at = (name) => trace.traceEvents.find((event) => event.name === name && event.cat.includes("user_timing"))?.ts
+    expect(readingFrom >= 0 && at("photo-read") && at("photo-shown"), "The trace should hold the photo read's marks")
+    const { tasks, mainFound } = summarizeTrace(trace, [at("photo-read"), at("photo-shown")])
+    expect(mainFound, "The trace should hold the page's main thread")
+    const none = { cpuMs: 0, ms: 0 }
+    const longest = tasks.toSorted((a, b) => b.cpuMs - a.cpuMs)[0] ?? none
+    const slowest = tasks.toSorted((a, b) => b.ms - a.ms)[0] ?? none
+    console.log(
+      `Reading the photo: the busiest task took ${longest.cpuMs.toFixed(0)} ms of CPU; the longest, ${slowest.ms.toFixed(0)} ms of wall time and ${slowest.cpuMs.toFixed(0)} ms of CPU`,
+    )
     expect(
-      longestWhileReading < readingTaskBudgetMs,
-      [
-        `Reading a photo should leave the page frames, not hold it for ${longestWhileReading.toFixed(0)} ms`,
-        ...(blockingFrame ?? []),
-      ].join("\n  "),
+      longest.cpuMs < readingTaskBudgetMs,
+      `Reading a photo should leave the page frames, not hold it for ${longest.cpuMs.toFixed(0)} ms of CPU in one task`,
     )
     const overPhoto = await framesDrawn(page)
     console.log(`Downpour over the photo on software GL: ${String(overPhoto.length)} frames drawn`)

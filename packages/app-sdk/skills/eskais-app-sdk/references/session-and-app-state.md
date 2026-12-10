@@ -330,6 +330,123 @@ export function DensityToggle() {
 
 `NavSettings` draws the form from the schema with `ResourceForm`'s fields. Agents read `values()` and call `set({ … })`, which fails with the schema's or the permission's reason.
 
+## Appearance: `defineAppearance`
+
+The app's look as settings: colour scheme, theme, palette, density and radius, kept in the app's own store and checked against the themes and palettes it ships. Never write a theme toggle that sets `<html>` attributes or `localStorage` by hand.
+
+```ts
+// admin/appearance.ts
+import {
+  AppearanceColorScheme,
+  AppearancePalette,
+  AppearanceTheme,
+  cookiePreferences,
+  defineAppearance,
+  remotePreferences,
+} from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { callJson } from "./http"
+
+export const appearance = defineAppearance({
+  themes: [AppearanceTheme.default, AppearanceTheme.glass],
+  palettes: [AppearancePalette.neutral, AppearancePalette.blue],
+  defaults: { colorScheme: AppearanceColorScheme.system },
+  storage: cookiePreferences(),
+  organization: {
+    storage: remotePreferences({
+      get: () => callJson(z.unknown(), "/api/appearance", {}),
+      set: (_key, value) => callJson(z.unknown(), "/api/appearance", { method: "PUT", body: JSON.stringify(value) }),
+    }),
+  },
+})
+
+/** The organisation's look, for a server render: the same record the store reads. */
+export const organizationLook = () => callJson(z.unknown(), "/api/appearance", {})
+```
+
+- Two levels. `appearance.organization` is app-scoped: it sets everyone's defaults, and a write asks the session's `can(SettingsAction.update, { resource: "settings", row: "appearance-organization" })`. `appearance.user` is the person's: each field is a value or `AppearanceChoice.inherit`, which follows the organisation's (all of them start there). Without `organization`, the person's fields start at `defaults`; `scope: SettingsScope.app` makes the one look the organisation's (`user` is then undefined).
+- Both levels are plain `defineSettings`: `useSettings(appearance.user)`, `NavSettings`, `readSettings`, `version` and conflicts work as above.
+- `appearance.getSnapshot()` (`useAppearance(appearance)` in React) is the look in effect: the person's field, else the organisation's, else the default. A stored value the app no longer ships falls through.
+- `appearance.preview(SettingsScope.user, { theme: "glass" })` shows unsaved values until `preview(scope, undefined)`.
+- Constants: `AppearanceColorScheme`, `AppearanceTheme`, `AppearancePalette`, `AppearanceDensity`, `AppearanceRadius`, `AppearanceField`, `AppearanceChoice`.
+
+### Putting it on `<html>`
+
+The package doesn't touch the page. Add the `nav-appearance` block, which brings the registry's `createAppearance`, and render `NavAppearanceProvider` once, near the root:
+
+```tsx
+// admin/appearance-provider.tsx
+"use client"
+
+import type { ReactNode } from "react"
+
+import { NavAppearanceProvider } from "@/components/ui/nav-appearance"
+
+import { appearance } from "./appearance"
+
+export function AppearanceProvider({ children }: { children: ReactNode }) {
+  return <NavAppearanceProvider appearance={appearance}>{children}</NavAppearanceProvider>
+}
+```
+
+It calls `appearance.attach({ target: createAppearance(…) })`, so `.dark`, `data-color-scheme`, `data-theme`, `data-palette`, `data-density` and `data-radius` follow the look, previews and other tabs included. Any object with a `set(value)` per field is a target.
+
+### The screen
+
+```tsx
+// admin/appearance-screen.tsx
+"use client"
+
+import { useText } from "@eskais/app-sdk/react"
+
+import { NavAppearance } from "@/components/ui/nav-appearance"
+import { SettingsPage, SettingsSection } from "@/components/ui/settings-page"
+
+import { appearance } from "./appearance"
+
+export function AppearanceScreen() {
+  const t = useText()
+  return (
+    <SettingsPage>
+      <SettingsSection id="appearance" title={t("appearanceScreen.title")}>
+        <NavAppearance appearance={appearance} />
+      </SettingsSection>
+    </SettingsPage>
+  )
+}
+```
+
+`NavAppearance` needs the `DataLayer` (the session and the catalog) above it; `NavAppearanceProvider` doesn't.
+
+`NavAppearance` shows the organisation's form only to a session that may update it, and the person's with an "Organisation default (Glass)" choice per field. Choices preview on `<html>` at once; Save keeps them, Discard or leaving drops them. A failed save keeps the change with the error; a versioned one shows the conflict with Reload and Save anyway. Words come from the catalog's `appearanceScreen`; a theme or palette of your own is named by `settings.appearance.values.theme.<name>`. Agents use its group: `set({ theme: "glass" })`, `set({ density: "compact" }, "app")`.
+
+### No flash on a Next.js server
+
+With `cookiePreferences`, the server renders the look:
+
+```tsx
+// app/layout.tsx
+import { readAppearance } from "@eskais/app-sdk/next/server"
+import { SettingsHydration } from "@eskais/app-sdk/react"
+import type { ReactNode } from "react"
+
+import { appearance, organizationLook } from "@/admin/appearance"
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const look = await readAppearance(appearance, { organization: await organizationLook() })
+  return (
+    <html lang="en" {...look.attributes} suppressHydrationWarning>
+      <body>
+        <SettingsHydration values={look.settings}>{children}</SettingsHydration>
+      </body>
+    </html>
+  )
+}
+```
+
+`look.attributes` holds `className` and the `data-*` attributes; `look.settings` hands the levels it read to the browser's first render. Pass `organization` when the server reads the organisation's look from the backend rather than a cookie. A `localPreferences` store can't be read on the server: a server-rendered page then shows the defaults until the browser applies the choice, so use cookies there.
+
 ## Preference stores
 
 Small values by key: saved views, chosen columns, folded nav groups, drafts, settings and job ids. Every store has the same `get` and `set`, so any of them goes wherever one is asked for.

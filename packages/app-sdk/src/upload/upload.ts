@@ -30,6 +30,16 @@ export const UploadIssueCode = {
 } as const
 export type UploadIssueCode = (typeof UploadIssueCode)[keyof typeof UploadIssueCode]
 
+/** The words of an upload field that an upload may give its own: `defineUpload({ labels })`. */
+export const UploadLabel = {
+  drop: "drop",
+  browse: "browse",
+  remove: "remove",
+  retry: "retry",
+  cancel: "cancel",
+} as const
+export type UploadLabel = (typeof UploadLabel)[keyof typeof UploadLabel]
+
 export type UploadedFile = { name: string; url?: string; size?: number; type?: string }
 
 export type UploadOptions<Ref> = {
@@ -69,6 +79,14 @@ export type UploadOptions<Ref> = {
    * for "Image must be PNG, JPEG or WebP.". A message gets `{ file, max }`: the file's name and the size or count limit.
    */
   issues?: Readonly<Partial<Record<UploadIssueCode, Text>>>
+  /**
+   * This upload's own words over the catalog's `dropFile`, `browseFiles` and `upload.*`: `drop` beside the picker,
+   * `browse` its button (`msg("products.chooseImage")` for "Choose an image"), and a file's `remove`, `retry` and
+   * `cancel` buttons, whose message gets `{ name }`, the file's name.
+   */
+  labels?: Readonly<Partial<Record<UploadLabel, Text>>>
+  /** A stored image's text alternative, like the record's name or a caption it keeps; the file's name by default. */
+  alt?: (file: UploadedFile) => Text
 }
 
 /** `message` is in the language of the labels it was checked with. */
@@ -107,6 +125,13 @@ export type Upload<Ref> = {
   /** Runs the transport once, without retry. */
   send(file: File, context: UploadSendContext): Promise<Ref>
   describe(ref: Ref): UploadedFile
+  /**
+   * This upload's own `labels` word, for the file `name`, in `locale` (the app's language by default); `undefined`
+   * when it has none, so the catalog's shows.
+   */
+  labelOf(label: UploadLabel, context?: { name?: string; locale?: Locale }): string | undefined
+  /** A stored file's text alternative from `alt`; `undefined` without one. */
+  altOf(file: UploadedFile, context?: { locale?: Locale }): string | undefined
   /**
    * Deletes a stored file through the transport's `remove`: `false` when it has none. For a file no record kept;
    * `createUploadTracker` decides when.
@@ -278,6 +303,8 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
       return true
     },
     describe: (ref) => (options.describe ? options.describe(ref) : uploadedFileOf(ref)),
+    labelOf: (label, { name = "", locale } = {}) => ownIssue(options.labels?.[label], locale, { name }),
+    altOf: (file, { locale } = {}) => (options.alt ? resolveText(options.alt(file), locale) : undefined),
     open: (context) => createUploadQueue(upload, context),
     queue: (queueOptions) => createUploadQueue(upload, queueOptions),
   }

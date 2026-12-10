@@ -4,7 +4,9 @@ import {
   defineQueryCodec,
   flagParam,
   listParam,
+  PageStyle,
   QueryPreset,
+  restService,
   SortDirection,
   SortSyntax,
   tokenParam,
@@ -200,5 +202,111 @@ describe("defineQueryCodec", () => {
   test("a page or size that isn't a whole number takes the default", () => {
     const state = ticketsUrl.decode(new URLSearchParams("page=abc&size=-5"), { defaults })
     expect(state).toMatchObject({ page: 1, size: 20 })
+  })
+})
+
+describe("offset paging", () => {
+  const codec = defineQueryCodec({ page: { style: PageStyle.offset } })
+
+  test("writes `offset` and `limit` and reads them back as the same page", () => {
+    expect(codec.names).toMatchObject({ page: "offset", size: "limit" })
+    const params = codec.encode({ page: 3, size: 25 })
+    expect(urlOf(params)).toBe("offset=50&limit=25")
+    expect(codec.decode(params)).toMatchObject({ page: 3, size: 25 })
+    expect(urlOf(codec.encode({ page: 1, size: 25 }, { defaults: { page: 1, size: 25 } }))).toBe("")
+    expect(codec.decode(new URLSearchParams(""), { defaults: { page: 1, size: 10 } })).toMatchObject({
+      page: 1,
+      size: 10,
+    })
+  })
+
+  test("takes the size from the defaults when the state leaves it out", () => {
+    expect(urlOf(codec.encode({ page: 2 }, { defaults: { page: 1, size: 10 } }))).toBe("offset=10")
+    expect(codec.decode(new URLSearchParams("offset=10"), { defaults: { size: 10 } }).page).toBe(2)
+  })
+
+  test("an offset inside a page reads as that page, a negative one as the default", () => {
+    expect(codec.decode(new URLSearchParams("offset=30&limit=25")).page).toBe(2)
+    expect(codec.decode(new URLSearchParams("offset=-5&limit=25")).page).toBe(1)
+    expect(codec.encodePage(4, 20)).toBe("60")
+    expect(codec.decodePage("60", 20)).toBe(4)
+  })
+
+  test("its names are configurable and ignore `base`", () => {
+    const named = defineQueryCodec({ page: { style: PageStyle.offset, name: "skip", size: "take", base: 0 } })
+    expect(urlOf(named.encode({ page: 2, size: 50 }))).toBe("skip=50&take=50")
+    expect(named.decode(new URLSearchParams("skip=100&take=50"))).toMatchObject({ page: 3, size: 50 })
+  })
+})
+
+describe("the field and direction in two params", () => {
+  const codec = defineQueryCodec({ sort: { syntax: SortSyntax.pair } })
+  const byName = [{ field: "name", direction: asc }]
+
+  test("writes `sortField` and `sortOrder` and reads them back", () => {
+    expect(codec.names).toMatchObject({ sort: "sortField", order: "sortOrder" })
+    const params = codec.encode({ sort: [{ field: "name", direction: desc }] })
+    expect(urlOf(params)).toBe("sortField=name&sortOrder=desc")
+    expect(codec.decode(params).sort).toEqual([{ field: "name", direction: desc }])
+    expect(codec.decode(new URLSearchParams("sortField=name")).sort).toEqual(byName)
+  })
+
+  test("names, direction words and aliases are configurable; the words read in any case", () => {
+    const upper = defineQueryCodec({
+      sort: {
+        syntax: SortSyntax.pair,
+        name: "orderBy",
+        order: "dir",
+        directions: { asc: "ASC", desc: "DESC" },
+        aliases: { created: "createdAt" },
+      },
+    })
+    const params = upper.encode({ sort: [{ field: "createdAt", direction: desc }] })
+    expect(urlOf(params)).toBe("orderBy=created&dir=DESC")
+    expect(upper.decode(params).sort).toEqual([{ field: "createdAt", direction: desc }])
+    expect(upper.decode(new URLSearchParams("orderBy=name&dir=asc")).sort).toEqual(byName)
+    expect(upper.decode(new URLSearchParams("orderBy=name&dir=sideways")).sort).toEqual([])
+  })
+
+  test("sends the first column only, or a pair per column with `repeat`", () => {
+    const two = [
+      { field: "name", direction: asc },
+      { field: "price", direction: desc },
+    ]
+    expect(urlOf(codec.encode({ sort: two }))).toBe("sortField=name&sortOrder=asc")
+    const repeated = defineQueryCodec({ sort: { syntax: SortSyntax.pair, repeat: true } })
+    const params = repeated.encode({ sort: two })
+    expect(urlOf(params)).toBe("sortField=name&sortOrder=asc&sortField=price&sortOrder=desc")
+    expect(repeated.decode(params).sort).toEqual(two)
+  })
+
+  test("owns both params, and the other syntaxes have no direction param", () => {
+    expect(codec.owns("sortOrder")).toBe(true)
+    expect(codec.keyOf("sortOrder")).toBeUndefined()
+    expect(defineQueryCodec().names.order).toBeUndefined()
+    expect(defineQueryCodec().owns("sortOrder")).toBe(false)
+    expect(urlOf(defineQueryCodec().encodeSortParams(byName))).toBe("sort=name.asc")
+  })
+})
+
+describe("restService with offset paging and a two-param sort", () => {
+  test("sends both, and reads the total of a response that reports its offset", async () => {
+    const requests: string[] = []
+    const service = restService<{ id: number }, number>("/api/users", {
+      query: defineQueryCodec({
+        page: { style: PageStyle.offset },
+        sort: { syntax: SortSyntax.pair, directions: { asc: "ASC", desc: "DESC" } },
+      }),
+      fetch: (input) => {
+        requests.push(decodeURIComponent(String(input)))
+        return Promise.resolve(Response.json({ items: [{ id: 51 }], offset: 50, limit: 25, total: 120 }))
+      },
+    })
+    const page = await service.list(
+      { filter: {}, sort: [{ field: "name", direction: desc }], size: 25, position: { page: 3 } },
+      { signal: new AbortController().signal },
+    )
+    expect(requests).toEqual(["/api/users?sortField=name&sortOrder=DESC&limit=25&offset=50"])
+    expect(page).toMatchObject({ items: [{ id: 51 }], total: 120 })
   })
 })

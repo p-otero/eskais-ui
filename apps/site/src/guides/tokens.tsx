@@ -105,6 +105,12 @@ export default function Tokens() {
         cards and toasts. Dialogs and drawers take the floating shadow, border and radius but stay opaque reading
         surfaces in every theme.
       </P>
+      <P>
+        <Code>data-elevation="flat"</Code> on <Code>&lt;html&gt;</Code> or any element renders both levels flat: it
+        drops the surface and floating shadows, the backdrop blur and the glass sheen and rims, and makes translucent
+        fills opaque, also inside a glass or liquid scope. Borders stay. Draw a surface's depth only with these tokens,
+        so flat reaches it.
+      </P>
       <div className="grid grid-cols-2 gap-section max-sm:grid-cols-1">
         <div className="rounded-surface border bg-card p-inset-surface text-body-sm shadow-surface">shadow-surface</div>
         {/* oxlint-disable-next-line eskais/floating-elevation -- a sample of the token this section documents */}

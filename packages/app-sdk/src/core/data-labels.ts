@@ -10,6 +10,9 @@ import {
 } from "./flow-labels.ts"
 import { historyLabelsEn, historyLabelsEs, type HistoryLabels } from "./history-labels.ts"
 import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
+import { scheduleLabelsEn, scheduleLabelsEs, type ScheduleLabels } from "./schedule-labels.ts"
+import { seriesLabelsEn, seriesLabelsEs, type SeriesLabels } from "./series-labels.ts"
+import { threadLabelsEn, threadLabelsEs, type ThreadLabels } from "./thread-labels.ts"
 import {
   assigneeLabelsEn,
   assigneeLabelsEs,
@@ -19,6 +22,7 @@ import {
   type WorkflowLabels,
 } from "./workflow-labels.ts"
 import { notificationsLabelsEn, notificationsLabelsEs, type NotificationsScreenLabels } from "./notifications-labels.ts"
+import { appearanceLabelsEn, appearanceLabelsEs, type AppearanceScreenLabels } from "./appearance-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -286,6 +290,14 @@ export type DataLabels = {
     unsupported: (code: string) => string
     onServer: string
   }
+  /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
+  refusals: {
+    readOnly: string
+    noSoftDelete: string
+    noHistory: string
+    /** A file an import doesn't read: "this import takes csv, xlsx files". */
+    importFormats: (formats: string) => string
+  }
   settingsScreen: {
     title: string
     saved: string
@@ -294,6 +306,7 @@ export type DataLabels = {
     changed: string
   }
   notificationsScreen: NotificationsScreenLabels
+  appearanceScreen: AppearanceScreenLabels
   /** The import button when it takes more than CSV. */
   importFile: string
   importUnreadable: string
@@ -303,7 +316,10 @@ export type DataLabels = {
   exportFile: string
   upload: UploadLabels
   lines: LinesLabels
+  schedule: ScheduleLabels
   history: HistoryLabels
+  thread: ThreadLabels
+  series: SeriesLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
   work: WorkLabels
@@ -602,7 +618,10 @@ export const dataLabelsEn: DataLabels = {
     },
   },
   lines: linesLabelsEn,
+  schedule: scheduleLabelsEn,
   history: historyLabelsEn,
+  thread: threadLabelsEn,
+  series: seriesLabelsEn,
   workflow: workflowLabelsEn,
   assignee: assigneeLabelsEn,
   session: {
@@ -622,6 +641,12 @@ export const dataLabelsEn: DataLabels = {
     label: "Language",
     unsupported: (code) => `This app has no ${code} translation.`,
     onServer: "On the server, each request decides its language; switch it in the browser.",
+  },
+  refusals: {
+    readOnly: "this resource is read-only",
+    noSoftDelete: "this resource has no soft delete",
+    noHistory: "this resource keeps no history",
+    importFormats: (formats) => `this import takes ${formats} files`,
   },
   handler: {
     noPath: "No such path.",
@@ -645,6 +670,7 @@ export const dataLabelsEn: DataLabels = {
     reset: "Restore defaults",
   },
   notificationsScreen: notificationsLabelsEn,
+  appearanceScreen: appearanceLabelsEn,
 }
 
 const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
@@ -944,7 +970,10 @@ export const dataLabelsEs: DataLabels = {
     },
   },
   lines: linesLabelsEs,
+  schedule: scheduleLabelsEs,
   history: historyLabelsEs,
+  thread: threadLabelsEs,
+  series: seriesLabelsEs,
   workflow: workflowLabelsEs,
   assignee: assigneeLabelsEs,
   session: {
@@ -964,6 +993,12 @@ export const dataLabelsEs: DataLabels = {
     label: "Idioma",
     unsupported: (code) => `Esta aplicación no tiene traducción para ${code}.`,
     onServer: "En el servidor, cada petición decide su idioma; cámbialo en el navegador.",
+  },
+  refusals: {
+    readOnly: "este recurso es de solo lectura",
+    noSoftDelete: "este recurso no guarda lo eliminado para restaurarlo",
+    noHistory: "este recurso no guarda historial",
+    importFormats: (formats) => `esta importación admite archivos ${formats}`,
   },
   handler: {
     noPath: "Esa ruta no existe.",
@@ -987,4 +1022,5 @@ export const dataLabelsEs: DataLabels = {
     reset: "Restaurar los valores predeterminados",
   },
   notificationsScreen: notificationsLabelsEs,
+  appearanceScreen: appearanceLabelsEs,
 }

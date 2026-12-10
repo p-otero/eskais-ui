@@ -16,7 +16,7 @@ import {
   type View,
   type Locale,
 } from "@eskais/app-sdk"
-import { useHeldSource, useNewRows, useResourceLayer, useView } from "@eskais/app-sdk/react"
+import { useHeldSource, useNewRows, useNewRowsCount, useResourceLayer, useView } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
@@ -43,6 +43,7 @@ import {
   countedTarget,
   ResourceSelectionBar,
   ResourceTableToolbar,
+  SelectionBarVisibility,
   type ExporterOption,
 } from "@/components/ui/resource-table-toolbar"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
@@ -90,6 +91,11 @@ type ResourceTableProps<T, Id, F> = {
   filterUi?: ServerDataTableFilterUi
   /** A filter UI of your own in place of the built-in one, composed from `FilterSearch`, `FilterChips`, `FilterFields`. */
   filterToolbar?: ReactNode
+  /**
+   * The bar of bulk actions above the table: `SelectionBarVisibility.whenSelected` (default) while rows are selected,
+   * `SelectionBarVisibility.always` also with none, its actions off and "0 selected".
+   */
+  selectionBar?: SelectionBarVisibility
   /** Shows "Export CSV" (`true`, the default), or a menu of `formats`: `{ formats: [FileFormat.csv, FileFormat.xlsx] }`. */
   exporter?: ExporterOption
   pageSize?: number
@@ -167,6 +173,7 @@ function ResourceTable<T, Id, F>({
   toolbar = true,
   filterUi,
   filterToolbar,
+  selectionBar,
   exporter = true,
   pageSize,
   footer,
@@ -202,6 +209,12 @@ function ResourceTable<T, Id, F>({
   const client = useQueryClient()
   const key = pageKey(source, controllerState.request)
   const held = useNewRows(key)
+  const counted = useNewRowsCount(resource, key, {
+    source: policy.newRowsCount,
+    filter: controllerState.request.filter,
+    interval: policy.interval,
+  })
+  const newRows = held.count + counted.count
   const subscribeCache = useCallback((listener: () => void) => client.getQueryCache().subscribe(listener), [client])
   const readPage = () => client.getQueryData<PageResult<T>>(key)
   const page = useSyncExternalStore(subscribeCache, readPage, readPage)
@@ -281,8 +294,13 @@ function ResourceTable<T, Id, F>({
         rows={rows}
         total={total}
         actions={rowActions}
+        {...(selectionBar === undefined || !selectable ? {} : { visibility: selectionBar })}
       />
-      <ResourceNewRows count={held.count} label={labels.newRows(held.count, locale)} onShow={held.apply} />
+      <ResourceNewRows
+        count={newRows}
+        label={counted.label(newRows) ?? labels.newRows(newRows, locale)}
+        onShow={counted.count > 0 ? counted.show : held.apply}
+      />
       <ServerDataTable
         label={other}
         source={source}
@@ -348,5 +366,5 @@ function ResourceTable<T, Id, F>({
   )
 }
 
-export { ResourceTable }
+export { ResourceTable, SelectionBarVisibility }
 export type { ResourceTableProps }

@@ -56,6 +56,7 @@ type ServerDataTableLabels = {
   filters?: (label: string) => string
   /** The search field's placeholder: "Search Tasks…". Its accessible name stays the field's label. */
   searchPlaceholder?: (label: string) => string
+  /** `reset` also names the `"bar"` filter UI's reset button. */
   chips?: Partial<FilterChipsLabels>
   panel?: Partial<FilterPanelLabels>
   /** A row's selection checkbox: "Select Acme", from `getRowLabel`. */

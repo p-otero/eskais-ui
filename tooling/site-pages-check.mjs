@@ -66,6 +66,13 @@ function checkHead(path, document) {
   for (const rel of ["icon", "manifest", "apple-touch-icon"]) {
     if (!document.head.querySelector(`link[rel="${rel}"]`)) fail(path, `no ${rel} link`)
   }
+  const icons = [...document.head.querySelectorAll('link[rel="icon"]')]
+  if (icons[0]?.getAttribute("href") !== "/favicon.svg" || icons[0]?.getAttribute("type") !== "image/svg+xml") {
+    fail(path, "the first icon isn't /favicon.svg")
+  }
+  if (!icons.some((icon) => icon.getAttribute("href") === "/favicon.ico" && !icon.hasAttribute("type"))) {
+    fail(path, "no /favicon.ico fallback without a type")
+  }
   const data = [...document.querySelectorAll('script[type="application/ld+json"]')].map((script) =>
     JSON.parse(script.textContent),
   )

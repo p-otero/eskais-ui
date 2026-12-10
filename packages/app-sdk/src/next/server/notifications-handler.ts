@@ -24,7 +24,7 @@ export type NotificationsHandlerOptions<Kind extends string = string> = {
   heartbeat?: number | undefined
 }
 
-export type NotificationsHandler = { GET: RouteHandler; POST: RouteHandler }
+export type NotificationsHandler = { GET: RouteHandler; POST: RouteHandler; DELETE: RouteHandler }
 
 const said = (key: string, values?: MessageValues) => packageText(`handler.${key}`, values)
 
@@ -83,6 +83,10 @@ function idsOf(body: Record<string, unknown>): { ids: readonly string[] } {
   return { ids: ids.filter(isString) }
 }
 
+function storeActOrNotFound<Input>(run: ((input: Input, context: CallContext) => Promise<void>) | undefined) {
+  return run ?? (() => fail(ServiceErrorKind.notFound, said("noPath")))
+}
+
 function untilOf(body: Record<string, unknown>): { until: string } {
   const until = body.until
   if (!isString(until) || Number.isNaN(Date.parse(until))) return fail(ServiceErrorKind.validation, said("notJson"))
@@ -90,10 +94,9 @@ function untilOf(body: Record<string, unknown>): { until: string } {
 }
 
 /**
- * Route handlers for `app/api/notifications/[[...path]]/route.ts`, the contract `restNotifications` calls: the list
- * (cursor pages), `count`, one by id, `stream` (server-sent events with a heartbeat, closed with the request) and
- * the acts (`seen`, `read`, `unread`, `archive`, `unarchive`, `snooze`), which answer 204. Errors are RFC 9457
- * problems; a request without a session answers 401.
+ * Route handlers for `app/api/notifications/[[...path]]/route.ts`, the contract `restNotifications` calls: the list,
+ * `count`, one by id, `stream` (server-sent events with a heartbeat) and the acts, `DELETE` included, which answer 204
+ * (404 for one the store lacks). Errors are RFC 9457 problems; a request without a session answers 401.
  */
 export function notificationsHandler<Kind extends string = string>(
   options: NotificationsHandlerOptions<Kind>,
@@ -162,14 +165,26 @@ export function notificationsHandler<Kind extends string = string>(
       const [first, ...rest] = path
       if (rest.length > 0 || first === undefined) fail(ServiceErrorKind.notFound, said("noPath"))
       const body = await bodyOf(request)
-      if (first === NotificationPath.seen) await store.markSeen(untilOf(body), context)
+      if (first === NotificationPath.seen) await storeActOrNotFound(store.markSeen)(untilOf(body), context)
       else if (first === NotificationPath.read)
         await store.markRead(Array.isArray(body.ids) ? idsOf(body) : untilOf(body), context)
-      else if (first === NotificationPath.unread) await store.markUnread(idsOf(body), context)
-      else if (first === NotificationPath.archive) await store.archive(idsOf(body), context)
-      else if (first === NotificationPath.unarchive) await store.unarchive(idsOf(body), context)
-      else if (first === NotificationPath.snooze) await store.snooze({ ...idsOf(body), ...untilOf(body) }, context)
+      else if (first === NotificationPath.unread) await storeActOrNotFound(store.markUnread)(idsOf(body), context)
+      else if (first === NotificationPath.archive) await storeActOrNotFound(store.archive)(idsOf(body), context)
+      else if (first === NotificationPath.unarchive) await storeActOrNotFound(store.unarchive)(idsOf(body), context)
+      else if (first === NotificationPath.snooze)
+        await storeActOrNotFound(store.snooze)({ ...idsOf(body), ...untilOf(body) }, context)
       else fail(ServiceErrorKind.notFound, said("noPath"))
+      return new Response(null, { status: 204 })
+    }),
+    DELETE: handle(async (request, path, context) => {
+      if (path.length > 0) fail(ServiceErrorKind.notFound, said("noPath"))
+      const body = await bodyOf(request)
+      if (Array.isArray(body.ids)) await storeActOrNotFound(store.remove)(idsOf(body), context)
+      else
+        await storeActOrNotFound(store.removeAll)(
+          { ...untilOf(body), ...(body.archived === true ? { archived: true } : {}) },
+          context,
+        )
       return new Response(null, { status: 204 })
     }),
   }

@@ -74,11 +74,13 @@ export { usePermission, usePermissionSession } from "./hooks/use-permissions.ts"
 export { useSharedSessionEnd } from "./hooks/use-shared-session-end.ts"
 export { useDialogHost, useDialogs, type DialogHost } from "./hooks/use-dialogs.ts"
 export { useHeldSource, useNewRows, type NewRowsState } from "./hooks/use-new-rows.ts"
+export { useNewRowsCount, type NewRowsCountOptions, type NewRowsCountState } from "./hooks/use-new-rows-count.ts"
 export { applyNewRows, heldRead, markOwnChange, newRowsOf } from "./new-rows.ts"
 export { runAction } from "./hooks/use-action.ts"
 export { useResourceCount, type ResourceCountOptions, type ResourceCountState } from "./hooks/use-resource-count.ts"
 export { useResourceFeed, type ResourceFeedOptions, type ResourceFeedState } from "./hooks/use-resource-feed.ts"
-export { resourceFeedKey, resourceHistoryKey } from "./keys.ts"
+export { resourceFeedKey, resourceHistoryKey, threadKey } from "./keys.ts"
+export { useThread, type ThreadHookOptions, type ThreadState } from "./hooks/use-thread.ts"
 export {
   useResourceHistory,
   type ResourceHistoryOptions,
@@ -102,6 +104,7 @@ export { useUpload, type UploadState, type UseUploadOptions } from "./hooks/use-
 export { useIdleHold, useIdleTimeout, type IdleHoldOptions, type IdleTimeoutState } from "./hooks/use-idle-timeout.ts"
 export { SettingsValuesContext, useSettings, type SettingsState } from "./hooks/use-settings.ts"
 export { SettingsHydration, type SettingsHydrationProps } from "./settings-hydration.tsx"
+export { useAppearance } from "./hooks/use-appearance.ts"
 export {
   useUrlState,
   type SetUrlState,

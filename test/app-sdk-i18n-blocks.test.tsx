@@ -133,7 +133,7 @@ describe("blocks in a Locale", () => {
       steps: [{ ref: refOf("resource"), action: "create", args: [{ values: { sku: "C-3" } }] }],
     })
     expect(result.ok).toBe(false)
-    expect(result.error?.message).toContain("this resource is read-only")
+    expect(result.error?.message).toContain("este recurso es de solo lectura")
     expect(parseActionRefusal(result.error)).toMatchObject({ action: "create", kind: "unavailable" })
     expect(screen.queryByRole("button", { name: "Nueva línea" })).toBeNull()
   })

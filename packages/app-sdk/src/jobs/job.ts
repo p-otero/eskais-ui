@@ -1,14 +1,14 @@
 import { pollUntil, type PollOptions } from "../async/poll.ts"
 import { sessionPreferences } from "../preferences/stores.ts"
-import { isAbortFailure } from "../async/wait.ts"
+import { abortedFailure, isAbortFailure } from "../async/wait.ts"
 import { ErrorReason, JobState, Operation } from "../core/constants.ts"
-import { dataLabelsEn } from "../core/data-labels.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { unavailableError } from "../core/refusal.ts"
 import { appError } from "../errors/adapters.ts"
 import { classifyError, type AppError, type Errors } from "../errors/define-errors.ts"
+import { packageText } from "../i18n/app-locale.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
@@ -26,6 +26,22 @@ export type JobStatus<R = unknown> =
   | { state: typeof JobState.failed; error?: unknown; message?: string | undefined }
   | { state: typeof JobState.cancelled }
 
+export type JobStreamSink<R> = {
+  /** A run's status: progress while it's queued or running, and how it ended. */
+  status(status: JobStatus<R>): void
+  /** The stream is open. */
+  ready(): void
+  /** The run is polled for the rest of its life. */
+  fail(error: unknown): void
+}
+
+export type JobStream<R> = {
+  /** Returns how to close the stream. Runs once for every run it follows. */
+  subscribe(id: string, sink: JobStreamSink<R>, context: CallContext): (() => void) | void
+  /** How long the stream may take to open before the run is polled instead, in ms. Default 10 000. */
+  timeout?: number | undefined
+}
+
 export type JobOptions<I, R> = {
   /** Keys the stored running ids, and the `jobs.<id>` message the label defaults to. */
   id: string
@@ -36,6 +52,11 @@ export type JobOptions<I, R> = {
   cancel?: ((id: string, context: CallContext) => Promise<void>) | undefined
   /** Read once it's done, when `status` doesn't carry the result. */
   result?: ((id: string, context: CallContext) => Promise<R>) | undefined
+  /**
+   * Pushes the run's progress and end (`eventSourceHub().job`, `eventSourceJob`). `status` is read once when it opens,
+   * for what happened before; a stream that fails or doesn't open in time leaves the run to polling.
+   */
+  stream?: JobStream<R> | undefined
   /** Default every second, growing by 1.5 up to 10 s. */
   poll?: Omit<PollOptions, "signal"> | undefined
   /** Where running ids outlive a reload. Default this tab's `sessionStorage`. */
@@ -171,22 +192,94 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
     void forget(id)
   }
 
+  function progressed(key: string, status: JobStatus<R>) {
+    if (status.state === JobState.queued || status.state === JobState.running)
+      update(key, { ...at(status.state), progress: status.progress, message: status.message })
+  }
+
+  function streamed(
+    stream: JobStream<R>,
+    key: string,
+    id: string,
+    run: JobRunOptions,
+    signal: AbortSignal,
+  ): Promise<JobStatus<R> | undefined> {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) {
+        reject(abortedFailure(signal))
+        return
+      }
+      const own = new AbortController()
+      let ended = false
+      let subscribed = false
+      let caughtUp = false
+      let heard = 0
+      let close: (() => void) | void
+      const shut = () => {
+        try {
+          close?.()
+        } catch (error) {
+          queueMicrotask(() => {
+            throw error
+          })
+        }
+      }
+      const end = (outcome: () => void) => {
+        if (ended) return
+        ended = true
+        clearTimeout(timer)
+        signal.removeEventListener("abort", aborted)
+        own.abort()
+        if (subscribed) shut()
+        outcome()
+      }
+      const polled = () => end(() => resolve(undefined))
+      const aborted = () => end(() => reject(abortedFailure(signal)))
+      const take = (status: JobStatus<R>) => {
+        if (ended) return
+        heard += 1
+        if (finished.has(status.state)) end(() => resolve(status))
+        else progressed(key, status)
+      }
+      const timer = setTimeout(polled, stream.timeout ?? 10_000)
+      signal.addEventListener("abort", aborted, { once: true })
+      const sink: JobStreamSink<R> = {
+        status: take,
+        ready() {
+          if (ended || caughtUp) return
+          caughtUp = true
+          clearTimeout(timer)
+          const before = heard
+          call(run, own.signal, (context) => options.status(id, context)).then((status) => {
+            if (finished.has(status.state) || heard === before) take(status)
+          }, polled)
+        },
+        fail: polled,
+      }
+      try {
+        close = stream.subscribe(id, sink, { signal: own.signal, session: run.session })
+        subscribed = true
+        if (ended) shut()
+      } catch {
+        polled()
+      }
+    })
+  }
+
   async function follow(key: string, id: string, run: JobRunOptions) {
     const controller = new AbortController()
     followed.set(key, controller)
     const { signal } = controller
     try {
-      const status = await pollUntil(
-        () => call(run, signal, (context) => options.status(id, context)),
-        (read) => finished.has(read.state),
-        { interval: 1000, maxInterval: 10_000, ...options.poll, signal },
-        {
-          read(read) {
-            if (read.state === JobState.queued || read.state === JobState.running)
-              update(key, { ...at(read.state), progress: read.progress, message: read.message })
-          },
-        },
-      )
+      const pushed = options.stream ? await streamed(options.stream, key, id, run, signal) : undefined
+      const status =
+        pushed ??
+        (await pollUntil(
+          () => call(run, signal, (context) => options.status(id, context)),
+          (read) => finished.has(read.state),
+          { interval: 1000, maxInterval: 10_000, ...options.poll, signal },
+          { read: (read) => progressed(key, read) },
+        ))
       if (status.state === JobState.failed) {
         settle(key, id, { ...at(JobState.failed), error: failureOf(status, run.errors) })
         return
@@ -247,7 +340,7 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
       })
     },
     checkCancel(key, context = {}) {
-      return cancellable(key) ? true : refuse(context.notAllowed ?? dataLabelsEn.work.cantCancel)
+      return cancellable(key) ? true : refuse(context.notAllowed ?? packageText("work.cantCancel"))
     },
     canCancel: (key) => cancellable(key),
     async cancel(key, run = {}) {

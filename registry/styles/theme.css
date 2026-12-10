@@ -518,10 +518,16 @@
   --floating-radius: calc(var(--control-height-sm) / 2 + var(--gap-inline));
 }
 
+/* Spec: the fill's opacity is important, as under reduced transparency, so a page that tunes --glass-opacity in an
+   element's style still turns opaque. */
 [data-elevation="flat"],
 [data-elevation="flat"] [data-theme],
 [data-elevation="flat"] [data-material],
 [data-elevation="flat"][data-theme] {
+  --surface-shadow: 0 0 #0000;
+  --surface-backdrop: none;
+  --glass-opacity: 100% !important;
+  --glass-rim: 0 0 #0000;
   --floating-shadow: 0 0 #0000;
   --floating-backdrop: none;
   --floating-opacity: 100%;

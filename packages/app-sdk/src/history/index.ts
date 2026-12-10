@@ -10,6 +10,7 @@ export {
   type HistoryChange,
   type HistoryEntriesOptions,
   type HistoryEntry,
+  type HistoryPathsOptions,
   type HistoryQuery,
   type HistoryResource,
   type HistorySource,

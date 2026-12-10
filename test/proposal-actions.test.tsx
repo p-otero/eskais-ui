@@ -16,6 +16,15 @@ function renderActions(props: Partial<ProposalActionsProps> = {}) {
   return render(<ProposalActions taskId="T-011" mode="live" onApprove={vi.fn()} onReject={vi.fn()} {...props} />)
 }
 
+test("approve and reject are the same size", () => {
+  renderActions()
+  const approveButton = screen.getByRole("button", { name: "Approve proposal T-011" })
+  const rejectButton = screen.getByRole("button", { name: "Reject proposal T-011" })
+  expect(approveButton.className).toContain("h-control-sm")
+  expect(rejectButton.className).toContain("h-control-sm")
+  expect(rejectButton.className).not.toMatch(/(^|\s)h-control(\s|$)/)
+})
+
 test("approve stays pending, ignores a second press, then settles", async () => {
   const user = userEvent.setup({ delay: null })
   const work = Promise.withResolvers<void>()

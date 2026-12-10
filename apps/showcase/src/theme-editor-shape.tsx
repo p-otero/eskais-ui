@@ -19,7 +19,14 @@ const radiusOptions: { value: Exclude<Radius, "default">; label: string }[] = [
   { value: "full", label: "Full" },
 ]
 
-function ShapeControls({ appearance }: { appearance: Pick<AppearanceState, "density" | "radius"> }) {
+function ShapeControls({
+  appearance,
+  onRadiusPick,
+}: {
+  appearance: Pick<AppearanceState, "density" | "radius">
+  /** Runs on every press of a radius, the checked one too, which changes nothing but still counts as a choice. */
+  onRadiusPick?: (radius: Radius) => void
+}) {
   const density = usePreference(appearance.density).value
   const radius = usePreference(appearance.radius).value
   return (
@@ -45,7 +52,11 @@ function ShapeControls({ appearance }: { appearance: Pick<AppearanceState, "dens
           >
             <SegmentedControlIndicator />
             {radiusOptions.map((option) => (
-              <SegmentedControlItem key={option.value} value={option.value}>
+              <SegmentedControlItem
+                key={option.value}
+                value={option.value}
+                onClick={() => onRadiusPick?.(option.value)}
+              >
                 {option.label}
               </SegmentedControlItem>
             ))}

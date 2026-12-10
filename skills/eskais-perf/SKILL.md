@@ -50,7 +50,7 @@ Eskais components and hooks compile with `babel-plugin-react-compiler`. Keep you
 - Keep it on small chrome: popovers, menus, toasts, a sidebar, cards in the `glass` theme. `surface-floating` and `backdrop-floating` blur by default; `backdrop-surface` blurs only under `data-theme="glass"`.
 - A `backdrop-surface` inside another one doesn't blur again, so cards in a glass board column or panel cost one blur between them, not one each. Keep your own glass containers on `backdrop-surface` for that, rather than a `backdrop-blur-*` per item.
 - Never put `backdrop-floating`, `backdrop-surface` or your own `backdrop-blur-*` on a large surface that animates, scrolls over moving content or covers most of the viewport. Dialogs and drawers are opaque in every theme for this reason, and for contrast.
-- `data-elevation="flat"` on `<html>` or any ancestor drops the floating shadow, blur and translucency, also inside a glass scope: use it for a dense data screen or a low-end device.
+- `data-elevation="flat"` on `<html>` or any ancestor drops the shadow, blur, sheen and translucency of floating UI and in-page surfaces (cards, panels, settings sections), also inside a glass or liquid scope: use it for a dense data screen or a low-end device.
 
 ## Links
 

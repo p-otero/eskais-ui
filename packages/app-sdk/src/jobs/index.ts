@@ -9,4 +9,6 @@ export {
   type JobRunOptions,
   type JobSnapshot,
   type JobStatus,
+  type JobStream,
+  type JobStreamSink,
 } from "./job.ts"

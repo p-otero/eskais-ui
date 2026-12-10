@@ -297,6 +297,14 @@
     "first": "la línea {line} ya es la primera",
     "last": "la línea {line} ya es la última"
   },
+  "schedule": {
+    "previousDay": "Día anterior",
+    "nextDay": "Día siguiente",
+    "time": "Hora",
+    "free": "{inColumn, select, yes {{column}, } other {}}{start} a {end}, libre",
+    "unavailable": "{inColumn, select, yes {{column}, } other {}}{start} a {end}, no disponible",
+    "booking": "{title}, {inColumn, select, yes {{column}, } other {}}{start} a {end}"
+  },
   "history": {
     "title": "Historial",
     "view": "Ver historial",
@@ -323,6 +331,46 @@
     "reason": "Motivo: {reason}",
     "noEntry": "no hay ninguna entrada {entry}",
     "noMore": "no hay entradas más antiguas"
+  },
+  "thread": {
+    "title": "Conversación",
+    "of": "Conversación de {title}",
+    "empty": "Aún no hay mensajes.",
+    "loadMore": "Ver mensajes anteriores",
+    "reply": "Respuesta",
+    "note": "Nota",
+    "kind": "Tipo de mensaje",
+    "message": "Mensaje",
+    "replyPlaceholder": "Escribe una respuesta…",
+    "notePlaceholder": "Escribe una nota que solo ve tu equipo…",
+    "sendReply": "Enviar respuesta",
+    "addNote": "Añadir nota",
+    "internal": "Nota interna",
+    "someone": "Alguien",
+    "notAllowedRead": "No puedes ver esta conversación",
+    "notAllowed": "No puedes publicar esto aquí",
+    "emptyMessage": "el mensaje está vacío",
+    "noMore": "no hay mensajes anteriores"
+  },
+  "series": {
+    "frequency": "Se repite",
+    "never": "No se repite",
+    "daily": "Cada día",
+    "weekly": "Cada semana",
+    "ends": "Termina",
+    "until": "En una fecha",
+    "count": "Tras un número de fechas",
+    "untilDate": "Última fecha",
+    "times": "Número de fechas",
+    "summary": "{count, plural, one {# fecha} other {# fechas}}, la última el {last}",
+    "conflicts": "{count, plural, one {Esta fecha ya está ocupada:} other {Estas # fechas ya están ocupadas:}}",
+    "skip": "Guardar solo las fechas libres",
+    "created": "{count, plural, one {Se guardó #} other {Se guardaron #}}; {skipped, plural, one {se omitió # fecha} other {se omitieron # fechas}}",
+    "scope": {
+      "single": "Solo esta",
+      "following": "Esta y las siguientes",
+      "all": "Toda la serie"
+    }
   },
   "workflow": {
     "to": "Pasar a {state}",
@@ -359,6 +407,12 @@
     "unsupported": "Esta aplicación no tiene traducción para {code}.",
     "onServer": "En el servidor, cada petición decide su idioma; cámbialo en el navegador."
   },
+  "refusals": {
+    "readOnly": "este recurso es de solo lectura",
+    "noSoftDelete": "este recurso no guarda lo eliminado para restaurarlo",
+    "noHistory": "este recurso no guarda historial",
+    "importFormats": "esta importación admite archivos {formats}"
+  },
   "handler": {
     "noPath": "Esa ruta no existe.",
     "noRecord": "Ese registro no existe.",
@@ -380,6 +434,55 @@
     "reset": "Restaurar los valores predeterminados",
     "changed": "Otra persona ha cambiado estos ajustes."
   },
+  "appearanceScreen": {
+    "title": "Apariencia",
+    "personal": "Tu apariencia",
+    "organization": "Apariencia de la organización",
+    "organizationDescription": "El aspecto con el que empieza toda la organización. Cada persona puede cambiar el suyo.",
+    "fields": {
+      "colorScheme": "Esquema de color",
+      "theme": "Tema",
+      "palette": "Paleta",
+      "density": "Densidad",
+      "radius": "Esquinas"
+    },
+    "inherit": "Predeterminado de la organización ({value})",
+    "discard": "Descartar cambios",
+    "notOneOf": "«{value}» no es una de las opciones: {choices}.",
+    "values": {
+      "colorScheme": {
+        "system": "Sistema",
+        "light": "Claro",
+        "dark": "Oscuro"
+      },
+      "theme": {
+        "default": "Predeterminado",
+        "compact": "Compacto",
+        "glass": "Cristal",
+        "liquid": "Cristal líquido"
+      },
+      "palette": {
+        "default": "Predeterminada",
+        "neutral": "Neutra",
+        "blue": "Azul",
+        "violet": "Violeta",
+        "green": "Verde",
+        "orange": "Naranja"
+      },
+      "density": {
+        "default": "Predeterminada",
+        "compact": "Compacta"
+      },
+      "radius": {
+        "default": "Predeterminadas",
+        "none": "Rectas",
+        "sm": "Pequeñas",
+        "md": "Medianas",
+        "lg": "Grandes",
+        "full": "Redondas"
+      }
+    }
+  },
   "notificationsScreen": {
     "title": "Notificaciones",
     "bell": "Notificaciones, {count} {count, plural, one {nueva} other {nuevas}}",
@@ -397,6 +500,12 @@
     "archive": "Archivar",
     "unarchive": "Mover a recibidas",
     "snooze": "Posponer",
+    "remove": "Eliminar",
+    "removeAll": "Eliminar todas",
+    "removeTitle": "{count, plural, one {¿Eliminar esta notificación?} other {¿Eliminar {count} notificaciones?}}",
+    "removeAllTitle": "¿Eliminar todo lo de {box}?",
+    "removeWarning": "Se eliminan para siempre, en todos tus dispositivos.",
+    "unsupported": "el servidor no lo admite",
     "laterToday": "Más tarde",
     "tomorrow": "Mañana",
     "nextWeek": "La semana que viene",

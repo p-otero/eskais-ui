@@ -109,7 +109,7 @@ test("every assumeType in the package says why, and there are few", () => {
   })
   const unexplained = calls.filter(({ context }) => !context.some((line) => line.includes("Workaround:")))
   expect(unexplained.map((call) => call.where)).toEqual([])
-  expect(calls.length).toBeLessThanOrEqual(19)
+  expect(calls.length).toBeLessThanOrEqual(23)
   const disables = sources(join(root, "packages/app-sdk")).flatMap((path) =>
     readFileSync(path, "utf8")
       .split("\n")

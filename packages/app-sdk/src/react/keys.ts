@@ -42,6 +42,17 @@ export function resourceHistoryKey(
   return [...resource.queryKey, "history", id, scope, size]
 }
 
+/** One record's conversation in the session's scope; under the resource's key, so a save refreshes it too. */
+export function threadKey(
+  resource: { queryKey: readonly unknown[] },
+  thread: string,
+  id: string,
+  scope: SessionScope,
+  size: number,
+): QueryKey {
+  return [...resource.queryKey, "thread", thread, id, scope, size]
+}
+
 const signedOut = sessionScope(undefined)
 
 /** Every cached copy of one record, in any session's scope: a prefix to invalidate or update them all. */

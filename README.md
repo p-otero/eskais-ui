@@ -17,7 +17,7 @@ Agent-native React components on [Vercel UI SDK](https://ui-sdk.dev), shipped as
 - **Accessibility checked in CI.** axe and pixel contrast in Chrome, in the default and compact themes, light and dark, and every colour palette; 44px touch targets and no zoom-on-focus on phones.
 - **Installs clean.** CI adds every item to a fresh npm app and a fresh pnpm app, and every pinned dependency is at least 7 days old, for package managers that hold back young releases. Registry code imports nothing from Node or Bun, so it runs with npm, pnpm or Bun.
 - **React Compiler-clean and fast by default.** The showcase builds with `babel-plugin-react-compiler` and runs the browser checks on it; long lists and tables virtualize past 200 rows and stay reachable by keyboard, agents and find in page.
-- **One design system.** Spacing, type, elevation, tone and motion are role tokens; density, radius, glass, liquid glass and colour palettes are runtime attributes, not reinstalls.
+- **One design system.** Spacing, type, elevation, tone and motion are role tokens; density, radius, glass, liquid glass, flat elevation and colour palettes are runtime attributes, not reinstalls, and can differ per region of a page.
 - **More than components.** [App SDK](#app-sdk) turns declared resources into screens, and [`@eskais/mockup`](#mockups) sketches a screen from your own components before you build it.
 
 ## Quick start
@@ -27,12 +27,12 @@ Requires React 19, Tailwind CSS v4 and a `components.json` (from `shadcn init`).
 ```json
 {
   "registries": {
-    "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/v0.2.32/public/r/{name}.json"
+    "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/v0.2.33/public/r/{name}.json"
   }
 }
 ```
 
-`shadcn registry add "@eskais=<that URL>"` writes the same line.
+`shadcn registry add "@eskais=<that URL>"` writes the same line. To follow the latest release instead, use `https://ui.eskais.com/r/{name}.json`.
 
 Put `@layer ui-sdk;` first in your global CSS, above `@import "tailwindcss"`, then add the theme, a font and components:
 
@@ -46,7 +46,7 @@ With npm, set `@ui-sdk/react` and `@ui-sdk/core` in `package.json` back to the e
 
 ## Status
 
-Version **0.2.32**. Before 1.0 a minor version can break compatibility. UI SDK is in beta and pinned to an exact version (`0.1.0-beta.12`); see the [changelog](CHANGELOG.md) and [releases](https://github.com/p-otero/eskais-ui/releases). The URL above pins a release through `refs/tags/`; change the tag to upgrade.
+Version **0.2.33**. Before 1.0 a minor version can break compatibility. UI SDK is in beta and pinned to an exact version (`0.1.0-beta.12`); see the [changelog](CHANGELOG.md) and [releases](https://github.com/p-otero/eskais-ui/releases). The URL above pins a release through `refs/tags/`; change the tag to upgrade.
 
 ## Highlights
 
@@ -61,7 +61,7 @@ The [full catalog](https://ui.eskais.com/docs/components/) has 200+ components a
 
 ## App SDK
 
-[`@eskais/app-sdk`](packages/app-sdk) is a declarative layer over Eskais UI, the way UI SDK is a layer for accessibility. Describe your resources (schema, service, relations, permissions, actions) and navigation once; the `resource-*` and `nav-*` blocks render the lists, forms, records, sidebar, command palette and breadcrumbs.
+Describe a resource once and get its table, form and detail page, wired to your API. [`@eskais/app-sdk`](packages/app-sdk) takes your resources (schema, service, relations, permissions, actions) and navigation, and the `resource-*` and `nav-*` blocks render the lists, forms, records, sidebar, command palette, breadcrumbs, notifications and appearance settings.
 
 ```ts
 import { belongsTo, defineNav, defineResource, navItem, restService } from "@eskais/app-sdk"
@@ -86,7 +86,7 @@ npm install @eskais/app-sdk @tanstack/react-query zod   # pnpm add, bun add
 npx shadcn@latest add @eskais/resource-page @eskais/nav-shell @eskais/nav-screen   # pnpm dlx, bunx --bun
 ```
 
-The [App SDK guide](https://ui.eskais.com/docs/app-sdk/) covers screens, backends (REST, Spring Boot), sessions, actions, views, import and Next.js. The showcase has a whole back office built with it (`?demo=backoffice`).
+Your backend's shape stays yours: page or offset paging, any sort parameters, your own error bodies and messages, your own transport and session, and one server-sent events stream shared by every live resource and job. The [App SDK guide](https://ui.eskais.com/docs/app-sdk/) covers screens, backends (REST, Spring Boot), sessions, actions, views, import and Next.js. The showcase has a whole back office built with it (`?demo=backoffice`).
 
 ## Mockups
 

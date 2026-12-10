@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query"
+import { focusManager, QueryClient } from "@tanstack/react-query"
 import { act, renderHook } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -168,5 +168,95 @@ describe("refresh.interval", () => {
     expect(calls.count).toBe(2)
     await act(() => vi.advanceTimersByTimeAsync(1000))
     expect(calls.count).toBe(3)
+  })
+})
+
+function countedTickets() {
+  const service = memoryService(ticket, { rows: [{ id: 1, subject: "Printer" }] })
+  const asked: { since: Date; filter: unknown }[] = []
+  const answers: (() => Promise<number>)[] = []
+  let lists = 0
+  const tickets = defineResource<Ticket>()({
+    key: "counted-tickets",
+    label: { one: "Ticket", other: "Tickets" },
+    schema: ticket,
+    service: {
+      ...service,
+      list: (query, context) => {
+        lists += 1
+        return service.list(query, context)
+      },
+    },
+    title: (row) => row.subject,
+    refresh: {
+      newRowsCount: {
+        key: "new-count",
+        interval: 5000,
+        count: ({ since, filter }) => {
+          asked.push({ since, filter })
+          return answers.shift()?.() ?? Promise.resolve(0)
+        },
+      },
+    },
+  })
+  return { tickets, asked, answers, lists: () => lists }
+}
+
+describe("refresh.newRowsCount", () => {
+  test("a count of its own polls since the list's read, keeps it through a 429 and starts over on show", async () => {
+    const { tickets, asked, answers, lists } = countedTickets()
+    const { result } = renderHook(() => useResourceList(tickets, { filter: { subject: "Printer" } }), {
+      wrapper: layer(),
+    })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const readAt = Date.now()
+    expect(result.current.rows).toHaveLength(1)
+    expect(asked).toEqual([])
+    expect(result.current.newRows).toBe(0)
+
+    answers.push(
+      () => Promise.resolve(2),
+      () => Promise.reject(tooMany(8)),
+      () => Promise.resolve(3),
+    )
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(asked).toHaveLength(1)
+    expect(asked[0]?.since.getTime()).toBe(readAt)
+    expect(asked[0]?.filter).toEqual({ subject: "Printer" })
+    await act(() => vi.advanceTimersByTimeAsync(10))
+    expect(result.current.newRows).toBe(2)
+
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(asked).toHaveLength(2)
+    expect(result.current.newRows).toBe(2)
+    await act(() => vi.advanceTimersByTimeAsync(7000))
+    expect(asked).toHaveLength(2)
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+    expect(asked).toHaveLength(3)
+    await act(() => vi.advanceTimersByTimeAsync(10))
+    expect(result.current.newRows).toBe(3)
+
+    const listed = lists()
+    act(() => {
+      result.current.showNewRows()
+    })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(lists()).toBe(listed + 1)
+    expect(result.current.newRows).toBe(0)
+  })
+
+  test("the count waits while the page is hidden", async () => {
+    const { tickets, asked } = countedTickets()
+    renderHook(() => useResourceList(tickets), { wrapper: layer() })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    focusManager.setFocused(false)
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(15_000))
+      expect(asked).toEqual([])
+    } finally {
+      focusManager.setFocused(undefined)
+    }
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(asked.length).toBeGreaterThan(0)
   })
 })

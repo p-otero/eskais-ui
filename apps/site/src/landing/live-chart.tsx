@@ -20,7 +20,7 @@ const weeks = [
 
 const config = {
   week: { label: "Week" },
-  done: { label: "Done", color: "var(--series-positive)" },
+  done: { label: "Done", color: "var(--series-remaining)" },
   failed: { label: "Failed", color: "var(--series-negative)" },
   target: { label: "Target", color: "var(--series-target)" },
 } satisfies ChartConfig

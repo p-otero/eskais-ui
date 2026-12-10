@@ -5,22 +5,18 @@ const DELIMITER_SO_FAR = /^ {0,3}\|?[\s:|-]*$/
 const HTML_START = /^ {0,3}<[a-zA-Z/!?]/
 const UNFINISHED_ENTITY = /&#?[a-zA-Z0-9]{0,10}$/
 
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})[^\n]*/gm
+
 type FenceState = { open: string | null }
 
 function fenceAt(text: string, end: number): FenceState {
   let open: string | null = null
-  let lineStart = 0
-  while (lineStart < end) {
-    const newline = text.indexOf("\n", lineStart)
-    const lineEnd = newline < 0 || newline > end ? end : newline
-    const marks = FENCE.exec(text.slice(lineStart, lineEnd))?.[1]
-    if (marks) {
-      if (open === null) open = marks
-      else if (marks[0] === open[0] && marks.length >= open.length && text.slice(lineStart, lineEnd).trim() === marks)
-        open = null
-    }
-    if (newline < 0 || newline >= end) break
-    lineStart = newline + 1
+  const before = text.slice(0, end)
+  // Perf: one native scan for fence lines, not a slice and a test of every line of a reply that keeps growing.
+  for (const [line, marks] of before.matchAll(FENCE_LINE)) {
+    if (!marks) continue
+    if (open === null) open = marks
+    else if (marks[0] === open[0] && marks.length >= open.length && line.trim() === marks) open = null
   }
   return { open }
 }

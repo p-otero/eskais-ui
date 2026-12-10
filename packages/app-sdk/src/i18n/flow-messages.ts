@@ -1,6 +1,9 @@
 import type { ConsentLabels, FlowLabels } from "../core/flow-labels.ts"
 import type { HistoryLabels } from "../core/history-labels.ts"
 import type { LinesLabels } from "../core/lines-labels.ts"
+import type { ScheduleCellText, ScheduleLabels } from "../core/schedule-labels.ts"
+import type { SeriesLabels } from "../core/series-labels.ts"
+import type { ThreadLabels } from "../core/thread-labels.ts"
 import type { MessageValues } from "./format.ts"
 
 type Translate = (key: string, values?: MessageValues) => string
@@ -76,5 +79,71 @@ export function linesLabelsOf(t: Translate): LinesLabels {
     noLine: (line) => l("noLine", { line }),
     first: (line) => l("first", { line }),
     last: (line) => l("last", { line }),
+  }
+}
+
+const InColumn = { yes: "yes", no: "no" } as const
+
+const scheduleCell = ({ start, end, column }: ScheduleCellText) => ({
+  start,
+  end,
+  column: column ?? "",
+  inColumn: column === undefined ? InColumn.no : InColumn.yes,
+})
+
+export function scheduleLabelsOf(t: Translate): ScheduleLabels {
+  const s = (key: string, values?: MessageValues) => t(`schedule.${key}`, values)
+  const cell = scheduleCell
+  return {
+    previousDay: s("previousDay"),
+    nextDay: s("nextDay"),
+    time: s("time"),
+    free: (slot) => s("free", cell(slot)),
+    unavailable: (slot) => s("unavailable", cell(slot)),
+    booking: (booking) => s("booking", { ...cell(booking), title: booking.title }),
+  }
+}
+
+export function threadLabelsOf(t: Translate): ThreadLabels {
+  const m = (key: string, values?: MessageValues) => t(`thread.${key}`, values)
+  return {
+    title: m("title"),
+    of: (title) => m("of", { title }),
+    empty: m("empty"),
+    loadMore: m("loadMore"),
+    reply: m("reply"),
+    note: m("note"),
+    kind: m("kind"),
+    message: m("message"),
+    replyPlaceholder: m("replyPlaceholder"),
+    notePlaceholder: m("notePlaceholder"),
+    sendReply: m("sendReply"),
+    addNote: m("addNote"),
+    internal: m("internal"),
+    someone: m("someone"),
+    notAllowedRead: m("notAllowedRead"),
+    notAllowed: m("notAllowed"),
+    emptyMessage: m("emptyMessage"),
+    noMore: m("noMore"),
+  }
+}
+
+export function seriesLabelsOf(t: Translate): SeriesLabels {
+  const m = (key: string, values?: MessageValues) => t(`series.${key}`, values)
+  return {
+    frequency: m("frequency"),
+    never: m("never"),
+    daily: m("daily"),
+    weekly: m("weekly"),
+    ends: m("ends"),
+    until: m("until"),
+    count: m("count"),
+    untilDate: m("untilDate"),
+    times: m("times"),
+    summary: (count, last) => m("summary", { count, last }),
+    conflicts: (count) => m("conflicts", { count }),
+    skip: m("skip"),
+    created: (count, skipped) => m("created", { count, skipped }),
+    scope: { single: m("scope.single"), following: m("scope.following"), all: m("scope.all") },
   }
 }

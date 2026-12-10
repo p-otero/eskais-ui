@@ -5,9 +5,11 @@ import {
   ActionTargetKind,
   actionsOf,
   ColumnKind,
+  FormStage,
   permitted,
   RelationKind,
   ResourceAction,
+  ResourceTab,
   ServiceErrorKind,
   TargetKind,
   type AnyResource,
@@ -15,7 +17,16 @@ import {
   type Resource,
 } from "@eskais/app-sdk"
 import { useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import { isValidElement, useCallback, useState, useSyncExternalStore, type ReactNode } from "react"
+import {
+  isValidElement,
+  lazy,
+  Suspense,
+  useCallback,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode,
+} from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -28,7 +39,7 @@ import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import { reasonOf, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
-import { ResourceHistory } from "@/components/ui/resource-history"
+import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceRecord } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
@@ -37,6 +48,11 @@ import { useNow } from "@/components/ui/use-now"
 
 const noTabs: readonly never[] = []
 const noUnsubscribe = () => {}
+
+// Perf: the timeline loads when its tab opens, so a record page doesn't carry it.
+const ResourceHistory = lazy<ComponentType<{ resource: AnyResource; id: unknown; row: unknown }>>(() =>
+  import("@/components/ui/resource-history").then((module) => ({ default: module.ResourceHistory })),
+)
 
 function relatedTab<T>(
   id: string,
@@ -52,11 +68,19 @@ function relatedTab<T>(
   }
 }
 
-function historyTabOf<T, Id, F>(resource: Resource<T, Id, F>, id: Id, label: string): DetailTab<T> {
+function historyTabOf<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id,
+  labels: { title: string; loading: string },
+): DetailTab<T> {
   return {
-    id: historyTab,
-    label,
-    content: (row) => <ResourceHistory resource={resource} id={id} row={row} />,
+    id: ResourceTab.history,
+    label: labels.title,
+    content: (row) => (
+      <Suspense fallback={<LoadingState label={labels.loading} size="inline" />}>
+        <ResourceHistory resource={resource} id={id} row={row} />
+      </Suspense>
+    ),
   }
 }
 
@@ -90,12 +114,15 @@ type ResourceDetailProps<T, Id, F> = {
   /** After deleting it: back to the list by default. */
   onRemoved?: () => void
   headingLevel?: 1 | 2 | 3
-  /** A History tab, last, for a resource with `audit.history` the session may read. Default true. */
+  /** A History tab, last, on its own path, for a resource with `audit.history` the session may read. Default true. */
   history?: boolean
+  /**
+   * The record's edit form in place of its values, for a session that may update it; one that can't sees the values.
+   * The resource's `detail.editable` by default.
+   */
+  editable?: boolean
   className?: string
 }
-
-const historyTab = "$history"
 
 /**
  * A record's page. The resource's `detail` adds sections, a side column and tabs, before its `hasMany` tabs, each on
@@ -111,6 +138,7 @@ function ResourceDetail<T, Id, F>({
   onRemoved,
   headingLevel = 1,
   history = true,
+  editable,
   className,
 }: ResourceDetailProps<T, Id, F>) {
   const { labels, localeCode: locale, session, router, i18n, resource } = useResourceLayer(resourceProp)
@@ -164,19 +192,23 @@ function ResourceDetail<T, Id, F>({
     label: tab.label,
     content: (shown) => nodeOf(tab.content(shown)),
   }))
-  const routedTabs = [...ownTabs, ...relatedTabs]
+  const named = [...tabs, ...ownTabs, ...relatedTabs]
   const historyTabs: DetailTab<T>[] =
-    history && resource.check(ResourceAction.history, row, { session }) === true
-      ? [historyTabOf<T, Id, F>(resource, id, labels.history.title)]
+    history &&
+    !named.some((tab) => tab.id === ResourceTab.history) &&
+    resource.check(ResourceAction.history, row, { session }) === true
+      ? [historyTabOf<T, Id, F>(resource, id, { title: labels.history.title, loading: labels.loading })]
       : []
-  const allTabs = [...tabs, ...routedTabs, ...historyTabs]
+  const routedTabs = [...ownTabs, ...relatedTabs, ...historyTabs]
+  const allTabs = [...tabs, ...routedTabs]
   const routed = (tab: string) => routedTabs.some((entry) => entry.id === tab)
-  const currentTab = routedTab ?? ownTab ?? allTabs[0]?.id
+  const shownTab = routedTab !== undefined && routed(routedTab) ? routedTab : undefined
+  const currentTab = shownTab ?? ownTab ?? allTabs[0]?.id
   const chooseTab = (tab: string) => {
     if (router && routed(tab)) router.navigate(resource.paths.tab(id, tab), { replace: true })
     else {
       setOwnTab(tab)
-      if (router && routedTab !== undefined) router.navigate(resource.paths.detail(id), { replace: true })
+      if (router && shownTab !== undefined) router.navigate(resource.paths.detail(id), { replace: true })
     }
   }
   const title = resource.title(row)
@@ -189,6 +221,12 @@ function ResourceDetail<T, Id, F>({
         }
       : undefined)
   const canEdit = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
+  const asForm = (editable ?? resource.detail.editable) && canEdit === undefined
+  const formKeys = asForm ? new Set(resource.fields(FormStage.edit).map((field) => field.key)) : undefined
+  const ownSections = resource.detail.sections.filter((section) => section.content !== undefined)
+  const embedded = formKeys
+    ? Object.fromEntries(Object.entries(resource.relations).filter(([name]) => !formKeys.has(name)))
+    : resource.relations
   const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
   const target = { kind: ActionTargetKind.row, row } as const
   const own = actions.filter((action) => action.scopes.includes(ActionScope.row))
@@ -214,7 +252,7 @@ function ResourceDetail<T, Id, F>({
         actions={
           <div className="flex flex-wrap items-center gap-items">
             {status ? cell(status) : null}
-            {edit && canEdit === undefined ? (
+            {edit && canEdit === undefined && !asForm ? (
               <Button
                 variant="outline"
                 size="sm"
@@ -250,12 +288,19 @@ function ResourceDetail<T, Id, F>({
       />
       <div data-slot="resource-detail-body" className="@container min-w-0">
         <div className="flex min-w-0 flex-col gap-section @3xl:flex-row">
-          <ResourceRecord
-            resource={resource}
-            row={row}
-            sections={[...groups, ...resource.detail.sections]}
-            className="flex-1"
-          />
+          {asForm ? (
+            <div data-slot="resource-detail-form" className="flex min-w-0 flex-1 flex-col gap-group">
+              <ResourceForm resource={resource} id={id} />
+              {ownSections.length > 0 ? <ResourceRecord resource={resource} row={row} sections={ownSections} /> : null}
+            </div>
+          ) : (
+            <ResourceRecord
+              resource={resource}
+              row={row}
+              sections={[...groups, ...resource.detail.sections]}
+              className="flex-1"
+            />
+          )}
           {aside ? (
             <aside
               data-slot="resource-detail-aside"
@@ -267,7 +312,8 @@ function ResourceDetail<T, Id, F>({
         </div>
       </div>
       <ResourceEmbedded
-        relations={resource.relations}
+        resource={resource}
+        relations={embedded}
         row={row}
         titleOf={(name) => resource.fieldLabel(name) ?? name}
         labelOf={(path) => resource.fieldLabel(path)}

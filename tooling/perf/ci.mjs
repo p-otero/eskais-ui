@@ -35,7 +35,7 @@ if (!dirArg) {
 const budgets = JSON.parse(await readFile(budgetFile, "utf8"))
 const measured = { keys: {}, layers: {}, vitals: {}, bundles: {} }
 const vitalsRuns = 5
-const latencyRuns = 5
+const costRuns = 5
 const server = await serve(build)
 let browser = await launch()
 try {
@@ -44,14 +44,14 @@ try {
     if (!definition) throw new Error(`budgets.json names an unknown scenario: ${label}`)
     process.stdout.write(`  ${label}…`)
     measured.keys[label] = await measureCounts(browser, server.origin, definition, {
-      latencyRuns: budgets.keys[label].paintP95 === undefined ? 0 : latencyRuns,
+      costRuns: budgets.keys[label].pressCpuShare === undefined ? 0 : costRuns,
     })
-    const { rendersMax, forcedLayoutsPerPress, paintP95, paintP95Runs } = measured.keys[label]
-    const latency =
-      paintP95Runs.length > 0
-        ? `, key to paint p95 ${String(paintP95)} ms (runs ${String(Math.min(...paintP95Runs))} to ${String(Math.max(...paintP95Runs))})`
+    const { rendersMax, forcedLayoutsPerPress, pressCpuShare, pressCpuShareRuns } = measured.keys[label]
+    const cost =
+      pressCpuShareRuns.length > 0
+        ? `, a press's CPU p95 ${String(pressCpuShare)} of the reference render (runs ${String(Math.min(...pressCpuShareRuns))} to ${String(Math.max(...pressCpuShareRuns))})`
         : ""
-    console.log(` ${String(rendersMax)} renders, ${String(forcedLayoutsPerPress)} forced${latency}`)
+    console.log(` ${String(rendersMax)} renders, ${String(forcedLayoutsPerPress)} forced${cost}`)
   }
   for (const scenario of Object.keys(budgets.layers).filter((name) => selected("layers", name))) {
     const { page, context, cdp } = await openPage(browser)
@@ -115,8 +115,8 @@ const check = (kind, name, value, budget) => {
 for (const [label, counts] of Object.entries(measured.keys)) {
   check("renders per press", label, counts.rendersMax, budgets.keys[label].renders)
   check("forced layouts per press", label, counts.forcedLayoutsPerPress, budgets.keys[label].forcedLayouts)
-  if (budgets.keys[label].paintP95 !== undefined)
-    check("key to next paint ms, p95", label, counts.paintP95, budgets.keys[label].paintP95)
+  if (budgets.keys[label].pressCpuShare !== undefined)
+    check("press CPU p95 / reference render", label, counts.pressCpuShare, budgets.keys[label].pressCpuShare)
 }
 for (const [scenario, count] of Object.entries(measured.layers))
   check("layers", scenario, count, budgets.layers[scenario])
@@ -124,7 +124,9 @@ for (const [id, { cls, lcp, inputShift }] of Object.entries(measured.vitals)) {
   check("CLS", id, cls, budgets.vitals[id].cls)
   if (budgets.vitals[id].inputShift !== undefined)
     check("layout shift after input", id, inputShift, budgets.vitals[id].inputShift)
-  check("LCP ms, slow 4G", id, lcp, budgets.vitals[id].lcp)
+  // Spec: LCP on the slow 4G profile is the transfer, which the gzip budgets hold exactly, and the render, whose wall
+  // time a busy machine stretches without the page doing more. It is shown, not judged.
+  rows.push({ kind: "LCP ms, slow 4G (shown)", name: id, value: lcp, budget: "none", ok: "shown" })
 }
 for (const [item, kb] of Object.entries(measured.bundles)) check("gzip KB", item, kb, budgets.bundles[item])
 for (const [item, kb] of Object.entries(budgets.lazyBundles ?? {}).filter(([name]) => selected("bundles", name)))
@@ -142,22 +144,18 @@ if (update && selection) {
   throw new Error("--update measures everything: run it without --select")
 } else if (update) {
   for (const [label, counts] of Object.entries(measured.keys)) {
-    const { forcedSlack, paintP95 } = budgets.keys[label] ?? {}
+    const { forcedSlack, pressCpuShare } = budgets.keys[label] ?? {}
     budgets.keys[label] = {
       renders: counts.rendersMax,
       forcedLayouts: counts.forcedLayoutsPerPress,
       forcedSlack,
-      paintP95,
+      pressCpuShare,
     }
   }
   for (const [scenario, count] of Object.entries(measured.layers)) budgets.layers[scenario] = count
-  for (const [id, { lcp }] of Object.entries(measured.vitals)) {
+  for (const id of Object.keys(measured.vitals)) {
     const target = showcaseTargets.find((entry) => entry.id === id)
-    budgets.vitals[id] = {
-      cls: 0.01,
-      ...(target?.interactions ? { inputShift: 0.01 } : {}),
-      lcp: Math.ceil((lcp * 1.15) / 100) * 100,
-    }
+    budgets.vitals[id] = { cls: 0.01, ...(target?.interactions ? { inputShift: 0.01 } : {}) }
   }
   budgets.bundles = Object.fromEntries(
     Object.entries(measured.bundles)

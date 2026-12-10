@@ -50,7 +50,7 @@ export const products = defineResource<Product>()({
 ```
 
 - `fields` order and group them. A group's legend is `resources.<key>.groups.<group>`.
-- A field takes `as`, `readOnly`, `hidden` (a function of the values), `only` (create or edit), `colSpan` and `requires`, plus `upload` for a file (see `references/files.md`).
+- A field takes `as`, `readOnly`, `hidden`, `only` (create or edit), `colSpan` and `requires`, plus `upload` for a file (see `references/files.md`). `hidden(values, { row, session })` follows the form's values as they change, and gets the record it edits (`undefined` in a create) and the session: `{ key: "internalNote", hidden: (values, { row, session }) => row?.paid === true && !isManager(session) }`. `readOnly(row, { values, session })` gets the same. A field hidden for the record is left out of the submit's checks and of the read-only view.
 - An edit sends only the fields changed from the record as the form read it, with its version, so Save anyway over a newer version keeps what someone else changed in the other fields; Undo sends back only those fields. A service whose update replaces the record (`restService(base, { updateMethod: HttpMethod.put })`, `capabilities.replaces`) gets every field the form shows.
 - `belongsTo` relations become comboboxes searched on the server. `create: true` offers to create the missing record.
 - Labels and help come from `resources.<key>.fields` and `descriptions` in the catalog.
@@ -213,12 +213,76 @@ export function InviteMember() {
 - `validate(value, values)` runs on submit and when the field loses focus, and its message lands on the field: a string, or `msg(…)` in the app's language. `matches("password")` says the catalog's `issues.mismatch`; `matches("password", msg("members.repeatPassword"))` words it your way.
 - A resource field takes the same `transient` and `validate`: `fields: [{ key: "email" }, { key: "emailAgain", transient: true, validate: matches("email") }]` in `defineResource`, and `ResourceForm` checks it and leaves it out of the save.
 - An action field's `hidden` also gets the row the form acts on and the session: `refund: { hidden: (values, { row, session }) => row?.paid !== true }`. The row is `undefined` for a global or bulk action.
-- A `select` or `radio` over a number in the schema (`assigneeId: z.number()`) shows its options as text and gives the form back the number, in every form: no `Number(values.x)` of your own.
+- A `select` or `radio` over a number in the schema (`assigneeId: z.number()`) shows its options as text and gives the form back the number, in every form: no `Number(values.x)` of your own. A multiple choice over numbers (`watcherIds: z.array(z.number())` with `as: FieldKind.select` for a multi-select or `FieldKind.checkbox` for checkboxes) gives back numbers the same way.
 - A row action opens its form with those fields. To pick fields or bring your own for one table, pass `{ action, fields, form }` in `ResourceTable`'s or `ResourceRowActions`' `actions`, or `fields` and `form` to `ResourceActionButton` (its children stay the button's content).
 
 For your own markup, `useActionForm(action, target, { partial, values })` gives `fields` (the schema's with the action's over them), `submit(values)` (it never rejects: `FormOutcome.done`, `partial` or `failed`), `fieldErrors`, `rootError`, `message`, `partial`, `retry()` and `reset()`.
 
 For a form that isn't about a resource and runs no action (a filter panel, a local calculator), use Eskais UI's `Form` and `FormField` (see the forms reference of the `eskais-ui` skill). A password change or a contact message is an action: use `ActionForm`.
+
+## A recurring series: repeat, taken dates, this and following
+
+A booking, a shift or a class that repeats is one create with a `FieldKind.recurrence` field. Never write the frequency select, the 409 dates or the retry by hand:
+
+```tsx
+// admin/bookings.ts
+import {
+  ActionTargetKind,
+  defineAction,
+  defineResource,
+  FieldKind,
+  FormStage,
+  restService,
+  SeriesScope,
+  seriesScopeField,
+} from "@eskais/app-sdk"
+import { z } from "zod"
+
+const booking = z.object({
+  id: z.number(),
+  date: z.iso.date(),
+  seriesId: z.string().optional(),
+  repeat: z
+    .object({
+      frequency: z.enum(["daily", "weekly"]),
+      interval: z.number().int().positive().optional(),
+      until: z.iso.date().optional(),
+      count: z.number().int().positive().optional(),
+    })
+    .optional(),
+})
+type Booking = z.infer<typeof booking>
+
+export const bookings = defineResource<Booking>()({
+  key: "bookings",
+  schema: booking,
+  service: restService<Booking, number>("/api/bookings"),
+  fields: [
+    { key: "date", as: FieldKind.date },
+    { key: "repeat", as: FieldKind.recurrence, only: FormStage.create, series: { start: "date" } },
+  ],
+})
+
+const cancelInput = z.object({ scope: z.enum([SeriesScope.single, SeriesScope.following]).default(SeriesScope.single) })
+
+export const cancelBooking = defineAction<Booking, z.infer<typeof cancelInput>>({
+  id: "bookings.cancel",
+  resource: bookings,
+  input: cancelInput,
+  fields: { scope: seriesScopeField<Booking>({ inSeries: (row) => row.seriesId !== undefined }) },
+  run: async (target, input, { signal }) => {
+    const id = target.kind === ActionTargetKind.row ? target.row.id : undefined
+    await fetch(`/api/bookings/${String(id)}/cancel`, { method: "POST", body: JSON.stringify(input), signal })
+  },
+})
+```
+
+- The field is "Doesn't repeat / Every day / Every week", then a last date or a number of dates, and with `series.start` "6 dates, the last on 30 Dec 2026". It sends `repeat: { frequency, interval?, until? | count? }` (a `Recurrence`) with the create, nothing when it doesn't repeat.
+- A 409 whose body lists the taken dates (`{ conflicts: ["2026-12-08", { date, reason }] }`, or `conflictingDates`, `dates`) shows them in the form with "Save available dates only", which sends the body again with `skipConflicts: true`. Another flag is `series: { skip: "force" }`; another body, `series: { skip: (body) => ({ ...body, mode: "available" }) }`.
+- An answer of `{ items, skipped }` toasts "4 saved; 2 dates skipped"; one record saves as usual.
+- `seriesScopeField` asks "This one only / This and the following ones" (`scopes: [SeriesScope.single, SeriesScope.following, SeriesScope.all]` adds "The whole series") for a record of a series, and is left out for one that isn't, so the schema's default applies.
+- Outside these blocks: `seriesConflictsOf(error)` reads the dates from `ServiceError.cause`, `seriesCreatedOf(answer)` the envelope, `recurrenceDates(start, rule)` the days, `skipConflicts(body)` the retry's body. An action that books (not a create) uses `ActionForm partial` with `retry.input: { skipConflicts: true }` instead.
+- Words are the catalog's `series.*`, in English and Spanish.
 
 ## Lines and nested bodies: an order with its lines
 

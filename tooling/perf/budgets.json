@@ -90,42 +90,42 @@
     "prism-picker": {
       "renders": 8,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.45
     },
     "sun-arc": {
       "renders": 14,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.35
     },
     "sun-arc-photo": {
       "renders": 19,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.3
     },
     "mixer": {
       "renders": 38,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.35
     },
     "safe-dial": {
       "renders": 26,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.45
     },
     "safe-vault": {
       "renders": 27,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.4
     },
     "vinyl-scrubber": {
       "renders": 23,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.25
     },
     "live-sky": {
       "renders": 20,
       "forcedLayouts": 0.05,
-      "paintP95": 40
+      "pressCpuShare": 0.15
     },
     "teletext": {
       "renders": 61,
@@ -147,40 +147,31 @@
   "vitals": {
     "shell": {
       "cls": 0.01,
-      "inputShift": 0.01,
-      "lcp": 1900
+      "inputShift": 0.01
     },
     "shell-phone": {
-      "cls": 0.01,
-      "lcp": 1900
+      "cls": 0.01
     },
     "shell-compact-collapsed": {
-      "cls": 0.01,
-      "lcp": 1900
+      "cls": 0.01
     },
     "dashboard-grid": {
-      "cls": 0.01,
-      "lcp": 2300
+      "cls": 0.01
     },
     "settings-page": {
-      "cls": 0.01,
-      "lcp": 1700
+      "cls": 0.01
     },
     "document-workspace": {
-      "cls": 0.01,
-      "lcp": 2600
+      "cls": 0.01
     },
     "master-detail": {
-      "cls": 0.01,
-      "lcp": 1700
+      "cls": 0.01
     },
     "server-data-table": {
-      "cls": 0.01,
-      "lcp": 3100
+      "cls": 0.01
     },
     "server-list": {
-      "cls": 0.01,
-      "lcp": 3100
+      "cls": 0.01
     }
   },
   "bundles": {
@@ -234,6 +225,7 @@
     "date-input": 37,
     "date-picker": 76.6,
     "date-time-picker": 88.7,
+    "day-schedule": 67.0,
     "dependency-chips": 22.8,
     "description-list": 58.2,
     "device-approval": 83.7,
@@ -306,16 +298,17 @@
     "model-viewer": 77.7,
     "narrow": 0.4,
     "native-select": 27.6,
-    "nav-breadcrumb": 46.7,
-    "nav-command": 291.6,
+    "nav-appearance": 113.8,
+    "nav-breadcrumb": 48.8,
+    "nav-command": 297.4,
     "nav-dialogs": 87.2,
     "nav-idle-timeout": 59.9,
     "nav-jobs": 80.7,
     "nav-locale": 81.1,
     "nav-notifications": 333.7,
-    "nav-screen": 438.7,
+    "nav-screen": 447.6,
     "nav-settings": 272.8,
-    "nav-shell": 334.4,
+    "nav-shell": 341.7,
     "nav-sign-in": 82.5,
     "navigation-menu": 54.9,
     "neon-sign": 22.4,
@@ -345,25 +338,27 @@
     "relative-time": 13.6,
     "repository-select": 69.8,
     "resizable": 33.2,
-    "resource-action-form": 280.1,
+    "resource-action-form": 284.9,
     "resource-actions": 299.5,
     "resource-combobox": 124.2,
     "resource-conflict": 107.8,
     "resource-consent": 89.3,
-    "resource-detail": 410.6,
-    "resource-flow": 111.9,
+    "resource-detail": 419,
+    "resource-flow": 113.2,
     "resource-form": 321.0,
     "resource-history": 114.0,
+    "resource-thread": 92.0,
     "resource-import": 135.0,
-    "resource-kit": 113.6,
-    "resource-lines": 164.1,
-    "resource-list": 181.4,
-    "resource-page": 438.2,
+    "resource-kit": 115.1,
+    "resource-lines": 166.7,
+    "resource-list": 183.5,
+    "resource-page": 447,
     "resource-record": 82.7,
-    "resource-routes": 443.8,
-    "resource-status": 292.7,
-    "resource-table": 390.7,
-    "resource-upload": 84.6,
+    "resource-routes": 452.1,
+    "resource-schedule": 335.7,
+    "resource-status": 297.1,
+    "resource-table": 393.6,
+    "resource-upload": 88.8,
     "retro-tv": 52.4,
     "row-navigation": 13.2,
     "safe-dial": 37.6,

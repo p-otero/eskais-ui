@@ -23,6 +23,7 @@ import { InvitationNewLink } from "@/components/ui/invitation-panel-link"
 import { List, ListItem } from "@/components/ui/list-item"
 import { RelativeTime } from "@/components/ui/relative-time"
 import { Select } from "@/components/ui/select"
+import { toast } from "@/components/ui/toast"
 import { rejectionContent, type RejectionFallback } from "@/lib/rejection-content"
 import { formatInstant, type Instant } from "@/lib/time"
 import { cn } from "@/lib/utils"
@@ -137,11 +138,34 @@ type InvitationNoFieldsProps = {
   onCreate: CreateLink<undefined>
 }
 
+/** A toast after each revoke, whose Undo takes it back. */
+type InvitationUndoRevoke = {
+  /** Restores the invitation `onRevoke` revoked. */
+  onUndo: (id: string) => unknown
+  /** The toast's title, like "Invitation for leo@example.com revoked"; `undefined` for the new link. */
+  title: (invitation: Invitation | undefined) => string
+  /** The toast's button. */
+  undo: string
+  /** A queue from `createToaster()`; the shared one by default. */
+  toaster?: typeof toast
+}
+
 type InvitationPanelProps<Schema extends StandardSchemaV1 = StandardSchemaV1> = {
   /** Names the panel for screen readers and agents, like "Invitations". */
   "aria-label": string
   /** Revokes an invitation by id, after the confirmation; a returned Promise keeps it pending. */
   onRevoke: (id: string) => unknown
+  /**
+   * `false` revokes on a person's press, with no confirmation, for an invitation that costs nothing to send again,
+   * like an email invite. An agent's press still needs a person's approval (`text.revokeAgentConfirm`) and an agent's
+   * `revoke` still opens the confirmation, unless `undoRevoke` makes the revoke undoable. Default true.
+   */
+  confirmRevoke?: boolean
+  /**
+   * With `confirmRevoke={false}`: a toast after each revoke whose Undo calls `onUndo`. An undoable revoke isn't
+   * destructive, so an agent revokes without asking, and the person can take it back from the toast.
+   */
+  undoRevoke?: InvitationUndoRevoke
   /** The roles an invitation can grant; with them, the panel shows a role choice. */
   roles?: readonly InvitationRole[]
   defaultRole?: string
@@ -158,6 +182,9 @@ type InvitationPanelProps<Schema extends StandardSchemaV1 = StandardSchemaV1> = 
 } & (InvitationFieldsProps<Schema> | InvitationNoFieldsProps)
 
 const ignoreRefusal = () => undefined
+
+const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
+  typeof value === "object" && value !== null && "then" in value && typeof value.then === "function"
 
 const noInvitations: readonly Invitation[] = []
 
@@ -178,6 +205,8 @@ function InvitationPanel<Schema extends StandardSchemaV1>(props: InvitationPanel
   const {
     "aria-label": label,
     onRevoke,
+    confirmRevoke = true,
+    undoRevoke,
     roles,
     defaultRole,
     invitations = noInvitations,
@@ -190,6 +219,8 @@ function InvitationPanel<Schema extends StandardSchemaV1>(props: InvitationPanel
     className,
   } = props
   const labels = { ...invitationPanelLabels, ...overrides }
+  const undo = confirmRevoke ? undefined : undoRevoke
+  const pressConfirm = confirmRevoke || undo !== undefined ? undefined : text.revokeAgentConfirm
   const [role, setRole] = useState<string | null>(defaultRole ?? roles?.[0]?.value ?? null)
   const createRow = useRef<HTMLDivElement>(null)
   const roleLabel = (value: string | undefined) => roles?.find((candidate) => candidate.value === value)?.label ?? value
@@ -208,7 +239,23 @@ function InvitationPanel<Schema extends StandardSchemaV1>(props: InvitationPanel
         : Promise.reject(new Error("create goes through the invitee fields' form.")),
     submitFields: withFields === undefined ? undefined : () => createRow.current?.closest("form")?.requestSubmit(),
     selectRole: setRole,
-    onRevoke,
+    onRevoke: (id) => {
+      const result = onRevoke(id)
+      if (!undo) return result
+      const offerUndo = () => {
+        const shown = undo.toaster ?? toast
+        shown(undo.title(invitations.find((invitation) => invitation.id === id)), {
+          action: { label: undo.undo, onAction: () => undo.onUndo(id) },
+        })
+      }
+      if (!isPromiseLike(result)) {
+        offerUndo()
+        return result
+      }
+      return Promise.resolve(result).then(offerUndo)
+    },
+    confirmRevoke,
+    undoable: undo !== undefined,
     roles,
     role,
     invitations: agentInvitations,
@@ -294,12 +341,13 @@ function InvitationPanel<Schema extends StandardSchemaV1>(props: InvitationPanel
                   if (copied) copied.then(undefined, ignoreRefusal)
                 }}
                 onRevoke={(event) => {
-                  if (state.link) api.revoke(state.link.id, event)
+                  if (state.link) void api.revoke(state.link.id, event)
                 }}
                 onDismiss={() => api.dismiss()}
                 onExpire={() => {
                   api.expire()
                 }}
+                agentConfirm={pressConfirm}
                 locale={locale}
               />
             )}
@@ -347,6 +395,7 @@ function InvitationPanel<Schema extends StandardSchemaV1>(props: InvitationPanel
                             <Button
                               size="sm"
                               variant="outline"
+                              data-agent-confirm={pressConfirm}
                               aria-label={labels.revokeInvitation({
                                 role: roleName,
                                 createdBy: invitation.createdBy,
@@ -395,4 +444,5 @@ export type {
   InvitationPanelText,
   InvitationRequest,
   InvitationRole,
+  InvitationUndoRevoke,
 }

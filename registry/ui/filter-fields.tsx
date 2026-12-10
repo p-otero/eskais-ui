@@ -1,12 +1,14 @@
 "use client"
 
-import { useState, type FocusEvent } from "react"
+import { useState, type FocusEvent, type MouseEvent } from "react"
 
+import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { appliesAtOnce, FilterField, type FilterFieldLabels } from "@/components/ui/filter-field"
 import { useFilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import {
+  isActiveValue,
   searchFieldOf,
   type FilterField as FilterFieldDefinition,
   type FilterSchema,
@@ -25,6 +27,10 @@ type FilterFieldsProps<S extends FilterSchema> = {
   locale?: string
   schema?: S
   controller?: PageController<FilterValues<S>>
+  /** A button after the fields that clears them, shown while one of them is set. Default true. */
+  reset?: boolean
+  /** The reset button's text and name. */
+  resetLabel?: string
   /** Each field's wrapper. */
   className?: string
 }
@@ -33,15 +39,20 @@ type Typed = { key: string; from: string; value: unknown }
 
 const fieldClassName = "min-w-0 sm:max-w-64 sm:flex-1"
 
+const focusable = "input, button, [tabindex]:not([tabindex='-1'])"
+
 /**
  * Every filter as a labelled control, always visible, inside a `FilterScope`: a choice applies as it changes, a typed
- * text or number when Enter is pressed or focus leaves it, and the search after the controller's debounce.
+ * text or number when Enter is pressed or focus leaves it, and the search after the controller's debounce. While one
+ * of them is set, a reset button after them clears the fields it shows.
  */
 function FilterFields<S extends FilterSchema>({
   fields,
   labels,
   valueLabels,
   locale,
+  reset = true,
+  resetLabel = "Reset filters",
   className,
   ...props
 }: FilterFieldsProps<S>) {
@@ -65,7 +76,24 @@ function FilterFields<S extends FilterSchema>({
   const leave = (event: FocusEvent<HTMLElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget)) commit()
   }
-  return keys.map((key) => {
+  const searching = searchKey !== undefined && keys.includes(searchKey) && state.searchText !== ""
+  const filtered = searching || keys.some((key) => isActiveValue(values[key]))
+  const clear = (event: MouseEvent<HTMLElement>) => {
+    const button = event.currentTarget
+    setTyped(null)
+    if (searching) controller.setSearch("", { immediate: true })
+    controller.setFilter((previous) => {
+      const next = { ...previous }
+      for (const key of keys) delete next[key]
+      return next
+    })
+    // Spec: the button goes away with the filters, so focus moves to the first field rather than to the page.
+    if (button.ownerDocument.activeElement === button)
+      [...(button.parentElement?.querySelectorAll<HTMLElement>(focusable) ?? [])]
+        .find((element) => element !== button)
+        ?.focus()
+  }
+  const controls = keys.map((key) => {
     const field: FilterFieldDefinition | undefined = schema[key]
     if (!field) return null
     if (key === searchKey)
@@ -111,6 +139,16 @@ function FilterFields<S extends FilterSchema>({
       </div>
     )
   })
+  return (
+    <>
+      {controls}
+      {reset && filtered && (
+        <Button variant="ghost" render={(part) => <button {...part} data-slot="filter-fields-reset" />} onClick={clear}>
+          {resetLabel}
+        </Button>
+      )}
+    </>
+  )
 }
 
 export { FilterFields }

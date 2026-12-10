@@ -1,10 +1,21 @@
 "use client"
 
-import { isListSchema, RelationKind, schemaFields, valueAt, type DataLabels, type Relations } from "@eskais/app-sdk"
+import {
+  ColumnKind,
+  isListSchema,
+  RelationKind,
+  schemaFields,
+  valueAt,
+  type AnyResource,
+  type DataLabels,
+  type Relations,
+  type ResolvedColumn,
+  type StandardSchema,
+} from "@eskais/app-sdk"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm } from "@/components/ui/description-list"
-import { textOf } from "@/components/ui/resource-cell"
+import { renderCell } from "@/components/ui/resource-cell"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 type ResourceEmbeddedProps = {
@@ -16,18 +27,37 @@ type ResourceEmbeddedProps = {
   labelOf?: (path: string) => string | undefined
   labels: DataLabels
   locale: string | undefined
+  /**
+   * The record's resource: its fields show as its `embeddedColumns` do, formatted like a table's columns (currency,
+   * numbers, dates). Without it, as text.
+   */
+  resource?: AnyResource
+}
+
+function plainColumns(
+  name: string,
+  schema: StandardSchema,
+  labelOf: ((path: string) => string | undefined) | undefined,
+): ResolvedColumn<unknown>[] {
+  return schemaFields(schema).map((field) => ({
+    key: field.key,
+    label: labelOf?.(`${name}.${field.key}`) ?? field.label,
+    kind: ColumnKind.text,
+    hidden: false,
+    field: field.kind,
+  }))
 }
 
 /** A record's `embeds` on its page: a subdocument as a card of its fields, a list as a small table. */
-function ResourceEmbedded({ relations, row, titleOf, labelOf, labels, locale }: ResourceEmbeddedProps) {
+function ResourceEmbedded({ relations, row, titleOf, labelOf, labels, locale, resource }: ResourceEmbeddedProps) {
   const embedded = Object.entries(relations).flatMap(([name, relation]) =>
     relation.kind === RelationKind.embeds ? [{ name, schema: relation.schema }] : [],
   )
+  const options = { labels, locale }
   return embedded.map(({ name, schema }) => {
-    const fields = schemaFields(schema).map((field) => ({
-      ...field,
-      label: labelOf?.(`${name}.${field.key}`) ?? field.label,
-    }))
+    const columns = (resource ? resource.embeddedColumns(name) : plainColumns(name, schema, labelOf)).filter(
+      (column) => !column.hidden,
+    )
     const value = valueAt(row, name)
     const title = titleOf(name)
     const list: readonly unknown[] = Array.isArray(value) ? value : []
@@ -41,8 +71,10 @@ function ResourceEmbedded({ relations, row, titleOf, labelOf, labels, locale }: 
             <Table aria-label={title}>
               <TableHeader>
                 <TableRow>
-                  {fields.map((field) => (
-                    <TableHead key={field.key}>{field.label}</TableHead>
+                  {columns.map((column) => (
+                    <TableHead key={column.key} data-align={column.align} className="data-[align=end]:text-end">
+                      {column.label}
+                    </TableHead>
                   ))}
                 </TableRow>
               </TableHeader>
@@ -50,8 +82,10 @@ function ResourceEmbedded({ relations, row, titleOf, labelOf, labels, locale }: 
                 {list.map((entry, index) => (
                   // oxlint-disable-next-line react/no-array-index-key -- an embedded list's entries have no id; each is its place
                   <TableRow key={index}>
-                    {fields.map((field) => (
-                      <TableCell key={field.key}>{textOf(valueAt(entry, field.key), locale)}</TableCell>
+                    {columns.map((column) => (
+                      <TableCell key={column.key} data-align={column.align} className="data-[align=end]:text-end">
+                        {renderCell(column, entry, options)}
+                      </TableCell>
                     ))}
                   </TableRow>
                 ))}
@@ -59,10 +93,12 @@ function ResourceEmbedded({ relations, row, titleOf, labelOf, labels, locale }: 
             </Table>
           ) : (
             <DescriptionList layout="grid" labels={{ empty: labels.notSet }}>
-              {fields.map((field) => (
-                <DescriptionItem key={field.key}>
-                  <DescriptionTerm>{field.label}</DescriptionTerm>
-                  <DescriptionDetails>{textOf(valueAt(value, field.key), locale)}</DescriptionDetails>
+              {columns.map((column) => (
+                <DescriptionItem key={column.key}>
+                  <DescriptionTerm>{column.label}</DescriptionTerm>
+                  <DescriptionDetails>
+                    {value === undefined || value === null ? null : renderCell(column, value, options)}
+                  </DescriptionDetails>
                 </DescriptionItem>
               ))}
             </DescriptionList>

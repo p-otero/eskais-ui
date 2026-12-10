@@ -19,7 +19,7 @@ export type ResourceCountOptions<F = Record<string, unknown>> = {
    * `interval` polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last
    * count. No polling by default.
    */
-  refresh?: Omit<RefreshPolicy, "newRows"> | undefined
+  refresh?: Omit<RefreshPolicy, "newRows" | "newRowsCount"> | undefined
   /** @deprecated Use `refresh: { interval }`. */
   refetchInterval?: number | undefined
   /** Polls while the page is hidden too. Default false. */

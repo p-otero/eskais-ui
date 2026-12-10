@@ -77,7 +77,7 @@ function workerLink(
       events.ready(message.renderer)
     } else if (message.type === "unsupported") failed()
     else if (message.type === "frame") events.frame(message.milliseconds)
-    else if (message.type === "painted") events.painted(message.paints, message.background)
+    else if (message.type === "painted") events.painted(message.paint)
     else if (message.type === "mode") events.mode(message.mode)
     else events.still(message.bitmap)
   })
@@ -145,8 +145,10 @@ function createSkyEngine(stage: HTMLElement): SkyEngine {
       stage.dataset.thread = drawsIn
     },
     frame: (milliseconds) => input?.onFrame?.(milliseconds),
-    painted: (paints, background) => {
+    painted: ({ paints, background, inputs, quietMs }) => {
       stage.dataset.staticPaints = String(paints)
+      stage.dataset.paintInputs = String(inputs)
+      stage.dataset.paintQuiet = Number.isFinite(quietMs) ? String(Math.round(quietMs)) : "none"
       if (background) stage.dataset.background = background
     },
     mode: (next) => {

@@ -103,6 +103,12 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     [1, 0],
   ],
   "lines.moved": [[1, 2]],
+  "schedule.free": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
+  "schedule.unavailable": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
+  "schedule.booking": [
+    [{ title: "Revisión", start: "9:00", end: "10:00", column: "Sala A" }],
+    [{ title: "Revisión", start: "9:00", end: "10:00" }],
+  ],
   "history.of": [["Acme"]],
   "history.change": [["Estado", "Borrador", "Pagado"]],
   "history.hidden": [["Contraseña"]],
@@ -113,6 +119,16 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "history.changes": [[1], [1200]],
   "history.reason": [["Error de tecleo"]],
   "history.noEntry": [["r9"]],
+  "thread.of": [["#1042"]],
+  "series.summary": [
+    [1, "30 dic 2026"],
+    [1200, "30 dic 2026"],
+  ],
+  "series.conflicts": [[1], [1200]],
+  "series.created": [
+    [1, 1],
+    [1200, 2],
+  ],
   "workflow.notFrom": [["Recibir", "Enviado o Borrador", "Cancelado"]],
   "workflow.noPath": [["Enviado", "Borrador"]],
   bulkResult: [
@@ -125,6 +141,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "editConflict.noField": [["color"]],
   "editConflict.noSide": [["ours"]],
   "handler.keyChanged": [["projectId"]],
+  "refusals.importFormats": [["csv, xlsx"]],
   "handler.notAFilter": [["secret"]],
   "session.idleCountdown": [["0:42"]],
   "controls.filters.chip": [
@@ -176,6 +193,10 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "notificationsScreen.more": [["Factura pagada"]],
   "notificationsScreen.mute": [["Menciones"]],
   "notificationsScreen.selected": [[1], [3]],
+  "notificationsScreen.removeTitle": [[1], [3]],
+  "notificationsScreen.removeAllTitle": [["Archivadas"]],
+  "appearanceScreen.inherit": [["Oscuro"]],
+  "appearanceScreen.notOneOf": [["neon", "default, glass"]],
 }
 
 const takesLocale = new Set([
@@ -204,9 +225,13 @@ const takesLocale = new Set([
   "flow.progress",
   "flow.resumed",
   "history.changes",
+  "series.summary",
+  "series.conflicts",
+  "series.created",
   "notificationsScreen.bell",
   "notificationsScreen.overflow",
   "notificationsScreen.selected",
+  "notificationsScreen.removeTitle",
 ])
 
 function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {

@@ -1,6 +1,7 @@
 import {
   createSession,
   defineLocale,
+  defineNotificationPreferences,
   defineSettings,
   memoryPreferences,
   SettingsScope,
@@ -8,7 +9,7 @@ import {
 } from "@eskais/app-sdk"
 import es from "@eskais/app-sdk/locales/es.json"
 import { DataLayer } from "@eskais/app-sdk/react"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
@@ -131,5 +132,42 @@ describe("NavSettings", () => {
     expect(refused.ok).toBe(false)
     expect(parseActionRefusal(refused.error)).toMatchObject({ action: "set", kind: "unavailable" })
     expect(settings.getSnapshot().values.pageSize).toBe(50)
+  })
+})
+
+describe("NavSettings with notification preferences", () => {
+  test("a channel's kinds take their words once, from the catalog's values, for every channel", async () => {
+    const user = userEvent.setup({ delay: null })
+    const preferences = defineNotificationPreferences({
+      id: "alerts",
+      kinds: ["orderDue", "mention"],
+      channels: ["native", "sound"],
+      storage: memoryPreferences(),
+    })
+    const words = defineLocale("es", {
+      base: es,
+      messages: {
+        settings: {
+          alerts: {
+            title: "Avisos",
+            fields: { muted: "Silenciadas", native: "Aviso del sistema", sound: "Sonido" },
+            values: { orderDue: "Pedido vencido", mention: "Menciones" },
+          },
+        },
+      },
+    })
+    render(
+      <DataLayer locale={words}>
+        <NavSettings settings={preferences} />
+      </DataLayer>,
+    )
+    const sound = await screen.findByRole("group", { name: "Sonido" })
+    expect(within(sound).getByRole("checkbox", { name: "Pedido vencido" })).toBeTruthy()
+    const native = screen.getByRole("group", { name: "Aviso del sistema" })
+    expect(within(native).getByRole("checkbox", { name: "Menciones" })).toBeTruthy()
+    await user.click(within(sound).getByRole("checkbox", { name: "Menciones" }))
+    await user.click(screen.getByRole("button", { name: "Guardar" }))
+    await waitFor(() => expect(preferences.getSnapshot().values.sound).toEqual(["orderDue"]))
+    expect(preferences.getSnapshot().values.native).toEqual(["orderDue", "mention"])
   })
 })

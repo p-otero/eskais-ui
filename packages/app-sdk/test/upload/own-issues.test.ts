@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import { defineLocale, defineUpload, msg, UploadIssueCode, UploadTransportKind } from "../../src/index.ts"
+import { defineLocale, defineUpload, msg, UploadIssueCode, UploadLabel, UploadTransportKind } from "../../src/index.ts"
 
 const locale = defineLocale("en", {
   messages: {
@@ -48,5 +48,27 @@ describe("an upload's own sentences for a refused file", () => {
     )
     expect(rejected[0]?.code).toBe(UploadIssueCode.count)
     expect(rejected[0]?.message).not.toContain("products.")
+  })
+})
+
+describe("an upload's own words and text alternative", () => {
+  const labelled = defineUpload<string>({
+    labels: { [UploadLabel.browse]: "Choose an image", [UploadLabel.remove]: msg("products.removeImage") },
+    alt: (file) => msg("products.imageAlt", { name: file.name }),
+    transport: { kind: UploadTransportKind.custom, send: (file) => Promise.resolve(file.name) },
+  })
+  const words = defineLocale("en", {
+    messages: { products: { removeImage: "Remove image {name}", imageAlt: "Photo of {name}" } },
+  })
+
+  test("labelOf gives a message the file's name, and undefined where the upload has none", () => {
+    expect(labelled.labelOf(UploadLabel.browse, { locale: words })).toBe("Choose an image")
+    expect(labelled.labelOf(UploadLabel.remove, { name: "wing.png", locale: words })).toBe("Remove image wing.png")
+    expect(labelled.labelOf(UploadLabel.retry, { name: "wing.png", locale: words })).toBeUndefined()
+  })
+
+  test("altOf reads the upload's alt in the locale, and undefined without one", () => {
+    expect(labelled.altOf({ name: "wing.png" }, { locale: words })).toBe("Photo of wing.png")
+    expect(productImage.altOf({ name: "wing.png" }, { locale: words })).toBeUndefined()
   })
 })

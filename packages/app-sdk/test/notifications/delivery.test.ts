@@ -8,6 +8,7 @@ import {
   LiveEventType,
   memoryNotifications,
   isNotification,
+  NotificationAct,
   restNotifications,
   type EventSourceLike,
   type LiveSink,
@@ -181,8 +182,11 @@ describe("eventStream", () => {
   })
 })
 
-function server() {
-  const store = memoryNotifications({ rows: [row("n1", 1), row("n2", 2), row("n3", 3)] })
+function server(options: { supports?: readonly NotificationAct[]; storeSupports?: readonly NotificationAct[] } = {}) {
+  const store = memoryNotifications({
+    rows: [row("n1", 1), row("n2", 2), row("n3", 3)],
+    ...(options.storeSupports ? { supports: options.storeSupports } : {}),
+  })
   const session = createSession({ user: { name: "Ana" }, token: () => Promise.resolve("t-1") })
   let signedIn = true
   const handler = notificationsHandler({ store, session: () => (signedIn ? session : undefined), heartbeat: 0 })
@@ -192,9 +196,14 @@ function server() {
     seen.push(request)
     const rest = new URL(request.url).pathname.replace(/^\/api\/notifications\/?/u, "")
     const route = { params: Promise.resolve({ path: rest === "" ? undefined : rest.split("/") }) }
-    return request.method === HttpMethod.post ? handler.POST(request, route) : handler.GET(request, route)
+    if (request.method === HttpMethod.post) return handler.POST(request, route)
+    return request.method === HttpMethod.delete ? handler.DELETE(request, route) : handler.GET(request, route)
   }
-  const backend = restNotifications("/api/notifications", { fetch, stream: false })
+  const backend = restNotifications("/api/notifications", {
+    fetch,
+    stream: false,
+    ...(options.supports ? { supports: options.supports } : {}),
+  })
   return {
     store,
     backend,
@@ -231,15 +240,44 @@ describe("notificationsHandler with restNotifications", () => {
     )
     expect(next.items.map((entry) => entry.id)).toEqual(["n1"])
     expect(await backend.counts?.(context)).toEqual({ unseen: 3, unread: 3 })
-    await backend.markSeen({ until: row("n2", 2).at }, context)
+    await backend.markSeen!({ until: row("n2", 2).at }, context)
     await backend.markRead({ ids: ["n3"] }, context)
-    await backend.archive({ ids: ["n1"] }, context)
+    await backend.archive!({ ids: ["n1"] }, context)
     expect(await backend.counts?.(context)).toEqual({ unseen: 0, unread: 1 })
-    await backend.unarchive({ ids: ["n1"] }, context)
-    await backend.markUnread({ ids: ["n3"] }, context)
-    await backend.snooze({ ids: ["n3"], until: "2999-01-01T00:00:00.000Z" }, context)
+    await backend.unarchive!({ ids: ["n1"] }, context)
+    await backend.markUnread!({ ids: ["n3"] }, context)
+    await backend.snooze!({ ids: ["n3"], until: "2999-01-01T00:00:00.000Z" }, context)
     expect(store.rows().find((entry) => entry.id === "n3")?.snoozedUntil).toBe("2999-01-01T00:00:00.000Z")
     expect(await backend.service.count?.({ archived: false, read: false }, context)).toBe(2)
+  })
+
+  test("deletes by ids and everything in a box up to a time, only when the API lists them", async () => {
+    const plain = server()
+    expect(plain.backend.remove).toBeUndefined()
+    expect(plain.backend.markSeen).toBeTypeOf("function")
+    const { store, backend, seen, context } = server({
+      supports: [NotificationAct.remove, NotificationAct.removeAll, NotificationAct.archive],
+    })
+    expect(backend.markSeen).toBeUndefined()
+    expect(backend.snooze).toBeUndefined()
+    await backend.remove!({ ids: ["n1"] }, context)
+    expect(seen.at(-1)?.method).toBe(HttpMethod.delete)
+    expect(new URL(seen.at(-1)!.url).pathname).toBe("/api/notifications")
+    expect(store.rows().map((entry) => entry.id)).toEqual(["n3", "n2"])
+    await backend.archive!({ ids: ["n3"] }, context)
+    await backend.removeAll!({ until: row("n9", 9).at }, context)
+    expect(store.rows().map((entry) => entry.id)).toEqual(["n3"])
+    await backend.removeAll!({ until: row("n9", 9).at, archived: true }, context)
+    expect(store.rows()).toEqual([])
+  })
+
+  test("answers 404 for an act the store lacks", async () => {
+    const { backend, context } = server({
+      supports: [NotificationAct.remove, NotificationAct.archive],
+      storeSupports: [NotificationAct.markSeen],
+    })
+    await expect(backend.remove!({ ids: ["n1"] }, context)).rejects.toMatchObject({ error: { kind: "not-found" } })
+    await expect(backend.archive!({ ids: ["n1"] }, context)).rejects.toMatchObject({ error: { kind: "not-found" } })
   })
 
   test("refuses a request with no session and a body that isn't one, as problems", async () => {

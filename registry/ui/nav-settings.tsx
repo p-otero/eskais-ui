@@ -42,7 +42,7 @@ function localized(fields: readonly Field[], key: string, i18n: Locale | undefin
         : {
             options: options.map((option) => ({
               ...option,
-              label: text(`values.${field.key}.${option.value}`) ?? option.label,
+              label: text(`values.${field.key}.${option.value}`) ?? text(`values.${option.value}`) ?? option.label,
             })),
           }),
     }
@@ -58,7 +58,8 @@ type NavSettingsProps<Values> = {
 }
 
 /**
- * A settings screen from a `defineSettings` schema, worded by the catalog's `settings.<key>`. App-wide settings the
+ * A settings screen from a `defineSettings` schema, worded by the catalog's `settings.<key>`: an option by
+ * `values.<field>.<value>`, else `values.<value>` for every field that lists it. App-wide settings the
  * session may not change are read-only with why. Agents read `values()` and `set({ … })` through the settings'
  * group, and a refused value fails with why.
  */
@@ -147,7 +148,7 @@ function NavSettings<Values>({
       >
         <ResourceFields
           fields={shown}
-          context={{ row: undefined, values, disabled: denied !== undefined }}
+          context={{ row: undefined, disabled: denied !== undefined }}
           grid={layout === FormLayout.grid}
         />
         <FormRootError />

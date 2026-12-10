@@ -1,11 +1,14 @@
+import es from "@eskais/app-sdk/locales/es.json"
 import {
   dataLabelsEs,
   defineAction,
+  defineLocale,
   defineNav,
   definePermissions,
   defineResource,
   defineView,
   memoryRouter,
+  msg,
   navItem,
   type RouterAdapter,
   type Session,
@@ -251,6 +254,60 @@ describe("new rows", () => {
     expect(names()[0]).toContain("Aaron Nuevo")
     expect(screen.queryByRole("button", { name: "Mostrar 1 fila nueva" })).toBeNull()
     expect(view.selection.has(String(picked.id))).toBe(true)
+  })
+
+  test("a count of its own, in the app's words, shows the notice and an agent's press reads the list again", async () => {
+    const office = backoffice({ count: 4 })
+    const { customers } = audited(office)
+    const spanish = defineLocale("es", {
+      base: es,
+      messages: { customers: { newCount: "{count, plural, one {# cliente nuevo} other {# clientes nuevos}}" } },
+    })
+    const sinces: Date[] = []
+    render(
+      <DataLayer
+        client={new QueryClient()}
+        router={memoryRouter("/customers")}
+        session={sessionOf(Role.manager)}
+        locale={spanish}
+      >
+        <ResourceTable
+          resource={customers}
+          refresh={{
+            newRowsCount: {
+              key: "new-customers",
+              interval: 40,
+              label: msg("customers.newCount"),
+              count: async ({ since }) => {
+                sinces.push(since)
+                const rows = await office.customerService.list(
+                  { filter: {}, sort: [], size: 100, position: { page: 1 } },
+                  { signal: new AbortController().signal },
+                )
+                return rows.items.filter((row) => Date.parse(row.createdAt) > since.getTime()).length
+              },
+            },
+          }}
+        />
+      </DataLayer>,
+    )
+    const table = await screen.findByRole("table", { name: "Clientes" })
+    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(5))
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    await office.customerService.create(
+      { name: "Aaron Nuevo", email: "aaron@nuevo.test", countryId: 34, status: CustomerStatus.active },
+      { signal: new AbortController().signal },
+    )
+    expect(await screen.findByRole("button", { name: "1 cliente nuevo" })).toBeTruthy()
+    expect(within(table).getAllByRole("row")).toHaveLength(5)
+
+    const shown = await agent.act({ steps: [{ ref: "1 cliente nuevo", action: "press" }] })
+    expect(shown.ok, shown.error?.message).toBe(true)
+    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(6))
+    expect(screen.queryByRole("button", { name: "1 cliente nuevo" })).toBeNull()
+    const read = sinces.length
+    await waitFor(() => expect(sinces.length).toBeGreaterThan(read))
+    expect(sinces.at(-1)!.getTime()).toBeGreaterThan(sinces[0]!.getTime())
   })
 })
 
