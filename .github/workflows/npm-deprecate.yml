@@ -1,0 +1,44 @@
+name: npm deprecate
+
+# Marks published versions of one of our packages as deprecated, or clears the mark with an empty message.
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package
+        type: choice
+        options: ["@eskais/app-sdk", "@eskais/mockup"]
+      range:
+        description: Versions, as a semver range (">=0.4.0 <0.8.1")
+        required: true
+      message:
+        description: Why, shown on install; empty clears it
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm
+  cancel-in-progress: false
+
+jobs:
+  deprecate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      # Security: the inputs reach the command through the environment, never interpolated into the script.
+      - name: Deprecate
+        run: |
+          npm deprecate "$PACKAGE@$RANGE" "$MESSAGE"
+          npm view "$PACKAGE" versions deprecated --json
+        env:
+          PACKAGE: ${{ inputs.package }}
+          RANGE: ${{ inputs.range }}
+          MESSAGE: ${{ inputs.message }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
