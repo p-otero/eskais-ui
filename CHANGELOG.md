@@ -33,6 +33,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK: a resource field's `hidden` gets `(values, { row, session })` and its `readOnly` `(row, { values, session })`: the record the form edits (`undefined` in a create) and who is signed in. `ResourceForm` (inline, dialog, drawer) asks them, leaves a field hidden for the record out of the submit's checks and out of its read-only view. A function that takes only the values or the row works as before.
 - App SDK: `detail: { editable: true }` on a resource, or `<ResourceDetail editable>`, makes the record's page its edit form, with its actions, delete, conflict alert, history and tabs around it; a session that can't update the record sees its values.
 - App SDK: `embeds(schema, { columns })` and `resource.embeddedColumns(name)`: an embedded record or list on the record's page formats its fields as a table's columns do (`ColumnKind.currency` with `currency`, numbers, dates, value labels), from the relation's `columns` or with the kind its form field (`FieldKind.currency`) or its schema type gives. `ResourceEmbedded` takes `resource` for them.
+- `FilterFields` (and `ServerDataTable filterUi="bar"`) ends with a reset button while one of the fields it shows is set: it clears them, search included, and leaves focus on the first field. `resetLabel` names it ("Reset filters" by default; the table passes `labels.chips.reset`, so `ResourceTable` words it from the App SDK catalog), and `reset={false}` leaves it out.
+- `ResourceTable selectionBar={SelectionBarVisibility.always}` (and `ResourcePage selectionBar`) keeps the bar of bulk actions with no row selected: "0 selected", with Clear selection, the bulk actions and Delete off. The default, `SelectionBarVisibility.whenSelected`, still shows it only while rows are selected.
+- App SDK: `ResolvedField.itemType`, an array field's item type from the schema.
 
 ### Changed
 
@@ -61,6 +64,8 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `nav-sign-in`, `nav-dialogs`, `nav-jobs`, `nav-idle-timeout`, `nav-locale`, `nav-settings`, `resource-consent`, `resource-flow`, `resource-upload`, `resource-lines` and `resource-action-form` list `@tanstack/react-query`, which `DataLayer` needs, so adding one of them first builds.
 - The `eskais-ui` skill and `test-utils` say that a `FieldError` that appears later is also announced through UI SDK's polite live region, and how tests skip that copy, rather than swapping it for a `FieldDescription`.
 - `resource-form`: a field's `hidden` was asked with the values the form started with, so a field that depends on another (shown once a switch is on) never appeared or went away as you typed; `ResourceForm`, `ActionForm` and `NavSettings` now follow the form's values, re-rendering a field only when its answer changes.
+- A multiple choice over numbers in the schema (a `select` or `checkbox` field over `z.array(z.number())`) gave the form strings: `ResourceForm`, `ActionForm` and `ActionFormDialog` now show the record's numbers as chosen and give back numbers. A `select` field over an array is a multi-select; it rendered a single one.
+- `FilterSearch` and `FilterBarSearch` named their `<search>` landmark with the input's label, so a lookup by that label found two elements; the landmark is now unnamed and the input keeps the name.
 
 ## 0.2.32 (2026-12-10)
 

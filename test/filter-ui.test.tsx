@@ -9,8 +9,9 @@ import { FilterField } from "@/components/ui/filter-field"
 import { FilterFields } from "@/components/ui/filter-fields"
 import { FilterPanel, FilterPanelTrigger } from "@/components/ui/filter-panel"
 import { FilterScope } from "@/components/ui/filter-scope"
+import { FilterSearch } from "@/components/ui/filter-search"
 import { createDataClient, DataProvider } from "@/components/ui/server-data"
-import { ServerDataTable } from "@/components/ui/server-data-table"
+import { ServerDataTable, type ServerDataTableLabels } from "@/components/ui/server-data-table"
 import { usePageController } from "@/components/ui/use-server-data"
 import type { FilterField as FilterFieldDefinition } from "@/lib/filter-schema"
 
@@ -334,13 +335,68 @@ describe("FilterFields", () => {
     await user.type(value, "8{Enter}")
     await waitFor(() => expect(current().points).toEqual({ op: "eq", value: 8 }))
   })
+
+  test("a reset button shows while a field it shows is set, clears them and leaves focus on the first", async () => {
+    const user = userEvent.setup({ delay: null })
+    render(
+      <Scope filter={{ archived: true, status: ["open"] }}>
+        <FilterFields fields={["q", "archived", "points"]} />
+      </Scope>,
+    )
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "task")
+    await user.click(screen.getByRole("button", { name: "Reset filters" }))
+    expect(current()).toEqual({ status: ["open"] })
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Search" }).value).toBe("")
+    expect(screen.queryByRole("button", { name: "Reset filters" })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search" }))
+  })
+
+  test("an agent finds the reset button by its label and presses it", async () => {
+    render(
+      <Scope filter={{ priority: "high" }}>
+        <FilterFields resetLabel="Clear the filters" />
+      </Scope>,
+    )
+    const entries = agent.snapshot().filter((entry) => !entry.offPage)
+    expect(entries.map((entry) => entry.label)).toContain("Clear the filters")
+    const result = await agent.act({ steps: [{ ref: "Clear the filters", action: "press" }] })
+    expect(result.ok, result.error?.message).toBe(true)
+    expect(current()).toEqual({})
+    expect(screen.queryByRole("button", { name: "Clear the filters" })).toBeNull()
+  })
+
+  test("reset={false} leaves the button out", () => {
+    render(
+      <Scope filter={{ priority: "high" }}>
+        <FilterFields reset={false} />
+      </Scope>,
+    )
+    expect(screen.queryByRole("button", { name: "Reset filters" })).toBeNull()
+  })
+})
+
+describe("FilterSearch", () => {
+  test("the search landmark leaves the name to its input, so a label finds the input alone", () => {
+    const { container } = render(
+      <Scope>
+        <FilterSearch />
+      </Scope>,
+    )
+    expect(container.querySelector("search")?.hasAttribute("aria-label")).toBe(false)
+    expect(screen.getAllByLabelText("Search")).toEqual([screen.getByRole("searchbox", { name: "Search" })])
+    const named = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.label === "Search")
+      .map((entry) => entry.component)
+    expect(named).toEqual(["input"])
+  })
 })
 
 describe("ServerDataTable filter UIs", () => {
   const labels = { errorTitle: "Couldn't load", retry: "Retry", emptyTitle: "Nothing" }
   const columns = [{ id: "id", header: "Task", cell: (task: { id: string }) => task.id }]
 
-  function renderTable(filterUi: "chips" | "panel") {
+  function renderTable(filterUi: "chips" | "panel" | "bar", more: Partial<ServerDataTableLabels> = {}) {
     const client = createDataClient({ retryDelay: 0 })
     return render(
       <DataProvider client={client}>
@@ -351,7 +407,7 @@ describe("ServerDataTable filter UIs", () => {
           filters={schema}
           filterUi={filterUi}
           pageSize={5}
-          labels={labels}
+          labels={{ ...labels, ...more }}
         />
       </DataProvider>,
     )
@@ -380,5 +436,19 @@ describe("ServerDataTable filter UIs", () => {
       within(panel).getByRole("button", { name: "Close" }).click()
     })
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filters 1" }))
+  })
+
+  test("bar: a reset button named by the chips' reset label once a filter applies", async () => {
+    renderTable("bar", { chips: { reset: "Quitar filtros" } })
+    expect(screen.queryByRole("button", { name: "Quitar filtros" })).toBeNull()
+    const result = await agent.act({
+      steps: [{ ref: "Tasks filters", action: "filter", args: ["Priority", "Urgent"] }],
+    })
+    expect(result.ok, result.error?.message).toBe(true)
+    const reset = await screen.findByRole("button", { name: "Quitar filtros" })
+    act(() => {
+      reset.click()
+    })
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Quitar filtros" })).toBeNull())
   })
 })

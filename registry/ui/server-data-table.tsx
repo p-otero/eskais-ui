@@ -307,7 +307,11 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
         <FilterChips labels={labels.chips} locale={locale} />
       </>
     ) : ui === "bar" ? (
-      <FilterFields locale={locale} labels={labels.panel?.field ?? labels.chips?.field} />
+      <FilterFields
+        locale={locale}
+        labels={labels.panel?.field ?? labels.chips?.field}
+        resetLabel={labels.chips?.reset}
+      />
     ) : ui === "panel" ? (
       <>
         {search}

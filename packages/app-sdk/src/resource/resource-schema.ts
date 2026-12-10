@@ -99,6 +99,7 @@ export function schemaFields(
       ...(property.minimum === undefined ? {} : { min: property.minimum }),
       ...(property.maximum === undefined ? {} : { max: property.maximum }),
       ...(property.type === undefined ? {} : { valueType: property.type }),
+      ...(property.items?.type === undefined ? {} : { itemType: property.items.type }),
     }
   })
 }

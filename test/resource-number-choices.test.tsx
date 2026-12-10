@@ -95,3 +95,65 @@ describe("a select or radio over numbers", () => {
     await waitFor(() => expect(sent).toEqual([{ assigneeId: 7 }]))
   })
 })
+
+describe("a multiple choice over numbers", () => {
+  const ticket = z.object({
+    id: z.number(),
+    watcherIds: z.array(z.number()).meta({ title: "Seguidores" }),
+    levelIds: z.array(z.number().int()).meta({ title: "Niveles" }),
+  })
+  type Ticket = z.infer<typeof ticket>
+
+  function desk() {
+    const service = memoryService(ticket, { rows: [{ id: 1, watcherIds: [7], levelIds: [2] }] })
+    const tickets = defineResource<Ticket>()({
+      key: "tickets",
+      schema: ticket,
+      service,
+      title: (row) => String(row.id),
+      fields: [
+        { key: "watcherIds", as: FieldKind.select, options: people },
+        { key: "levelIds", as: FieldKind.checkbox, options: levels },
+      ],
+    })
+    return { service, tickets }
+  }
+
+  test("a multi-select and a checkbox group show the record's numbers and save numbers", async () => {
+    const { service, tickets } = desk()
+    render(
+      <Layer>
+        <ResourceForm resource={tickets} id={1} draft={false} />
+      </Layer>,
+    )
+    const low = await screen.findByRole("checkbox", { name: "Baja" })
+    expect(low.getAttribute("aria-checked")).toBe("true")
+    fireEvent.click(screen.getByRole("checkbox", { name: "Alta" }))
+    const result = await agent.act({ steps: [{ ref: "Seguidores", action: "setValue", args: [["Ana", "Bea"]] }] })
+    expect(result.ok, result.error?.message).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    await waitFor(() => expect(service.rows()[0]).toMatchObject({ watcherIds: [7, 12], levelIds: [1, 2] }))
+  })
+
+  test("an action's input gets the numbers too", async () => {
+    const sent: unknown[] = []
+    const notify = defineAction<unknown, { levelIds: number[] }>({
+      id: "tickets.notify",
+      label: "Avisar",
+      input: z.object({ levelIds: z.array(z.number()).meta({ title: "Niveles" }) }),
+      fields: { levelIds: { as: FieldKind.checkbox, options: levels } },
+      run: (_target, input) => {
+        sent.push(input)
+        return Promise.resolve()
+      },
+    })
+    render(
+      <Layer>
+        <ActionForm action={notify} defaults={{ levelIds: [] }} />
+      </Layer>,
+    )
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Baja" }))
+    fireEvent.click(screen.getByRole("button", { name: "Avisar" }))
+    await waitFor(() => expect(sent).toEqual([{ levelIds: [2] }]))
+  })
+})

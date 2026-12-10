@@ -3,7 +3,6 @@
 import {
   checkField,
   FieldKind,
-  JsonType,
   valueAt,
   type DataLabels,
   type Option,
@@ -17,13 +16,19 @@ import { useWatch } from "react-hook-form"
 import { Checkbox, CheckboxIndicator } from "@/components/ui/checkbox"
 import { DatePicker } from "@/components/ui/date-picker"
 import { FieldSet } from "@/components/ui/field"
-import { FormField, useFormInstance, type FormControlAdapter, type FormFieldState } from "@/components/ui/form"
+import { FormField, useFormInstance, type FormFieldState } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
-import { dateLabels, kindControl, timeControl } from "@/components/ui/resource-field-controls"
+import {
+  choosesNumbers,
+  dateLabels,
+  kindControl,
+  numberChoice,
+  timeControl,
+} from "@/components/ui/resource-field-controls"
 import { useCanRead } from "@/components/ui/resource-kit"
 import { ResourceLines } from "@/components/ui/resource-lines"
 import { Select } from "@/components/ui/select"
@@ -47,21 +52,6 @@ type FieldContext<T> = {
 }
 
 const checkType = "check"
-
-const asOption = (value: unknown) => (typeof value === "number" ? String(value) : value)
-const asNumber = (value: unknown) =>
-  typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : value
-
-const numberChoice: FormControlAdapter = {
-  value: "value",
-  change: "onValueChange",
-  toControl: (value) => (Array.isArray(value) ? value.map(asOption) : asOption(value)),
-  fromControl: (value) => (Array.isArray(value) ? value.map(asNumber) : asNumber(value)),
-}
-
-const choosesNumbers = <T,>(field: ResolvedField<T>) =>
-  (field.kind === FieldKind.select || field.kind === FieldKind.radio) &&
-  (field.valueType === JsonType.number || field.valueType === JsonType.integer)
 
 type BlurProps = { onBlur?: (event: FocusEvent) => void }
 
@@ -140,7 +130,14 @@ function controlFor<T>(
     case FieldKind.time:
       return timeControl(readOnly)
     case FieldKind.select:
-      return <Select options={options} placeholder={placeholder} disabled={readOnly} />
+      return (
+        <Select
+          options={options}
+          multiple={field.multiple || undefined}
+          placeholder={placeholder}
+          disabled={readOnly}
+        />
+      )
     case FieldKind.radio:
       return (
         <RadioGroup disabled={readOnly} className="flex flex-wrap gap-items">

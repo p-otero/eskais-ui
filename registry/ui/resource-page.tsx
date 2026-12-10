@@ -31,7 +31,7 @@ import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { isScreen, reasonOf, useResolveText } from "@/components/ui/resource-kit"
 import { ResourceList } from "@/components/ui/resource-list"
-import { ResourceTable } from "@/components/ui/resource-table"
+import { ResourceTable, type SelectionBarVisibility } from "@/components/ui/resource-table"
 import type { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/server-data-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
 
@@ -74,6 +74,8 @@ type ResourcePageProps<T, Id, F> = {
   filterUi?: ServerDataTableFilterUi
   /** A filter UI of your own in place of the built-in one. */
   filterToolbar?: ReactNode
+  /** The table's bar of bulk actions: `SelectionBarVisibility.always` keeps it, its actions off, with no row selected. */
+  selectionBar?: SelectionBarVisibility
   /** The table footer's status: `ServerDataTableFooter.range` (default) or `ServerDataTableFooter.page`, "Page 2 of 16". */
   footer?: ServerDataTableFooter
   /**
@@ -161,6 +163,7 @@ function ResourcePage<T, Id, F>({
   toolbar = true,
   filterUi,
   filterToolbar,
+  selectionBar,
   footer,
   narrow: narrowLayout = NarrowLayout.cards,
   afterCreate = AfterCreate.list,
@@ -314,6 +317,7 @@ function ResourcePage<T, Id, F>({
           edit={form !== false}
           {...(filterUi === undefined ? {} : { filterUi })}
           {...(filterToolbar === undefined ? {} : { filterToolbar })}
+          {...(selectionBar === undefined ? {} : { selectionBar })}
           {...(footer === undefined ? {} : { footer })}
           {...(refresh ? { refresh } : {})}
           {...(openRow === undefined ? {} : { onRowOpen: openRow })}

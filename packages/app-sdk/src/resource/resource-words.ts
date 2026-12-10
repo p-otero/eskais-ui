@@ -265,6 +265,7 @@ export function resourceWords<T, Id, F, Key extends string>({
         ...(property?.minimum === undefined ? {} : { min: property.minimum }),
         ...(property?.maximum === undefined ? {} : { max: property.maximum }),
         ...(property?.type === undefined ? {} : { valueType: property.type }),
+        ...(property?.items?.type === undefined ? {} : { itemType: property.items.type }),
         ...(groupLabel === undefined
           ? {}
           : { group: groupLabel, ...(groupDescription === undefined ? {} : { groupDescription }) }),
