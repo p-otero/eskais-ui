@@ -1,181 +1,146 @@
-import { ArrowRightIcon, BotIcon } from "lucide-react"
-import { useState } from "react"
+import { CopyIcon } from "lucide-react"
+import { useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ButtonLink } from "@/components/ui/button-link"
 import { CodeBlock } from "@/components/ui/code-block"
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Hero } from "@/components/ui/hero"
-import { Meter, MeterLabel, MeterTrack, MeterValue } from "@/components/ui/meter"
-import { Select } from "@/components/ui/select"
-import { StageTrack } from "@/components/ui/stage-track"
+import { Link } from "@/components/ui/link"
+import { ProposalActions } from "@/components/ui/proposal-actions"
 import { StatusPill } from "@/components/ui/status-pill"
-import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
-import { TaskCard } from "@/components/ui/task-card"
-import type { TaskView } from "@/lib/agent-task-types"
+import { ThemedImage } from "@/components/ui/themed-image"
 
-import { GENERATED_AT, sampleStages, sampleTasks } from "../examples/fixtures"
+import tsxDark from "../guides/mockups/tsx-dark.webp"
+import tsxLight from "../guides/mockups/tsx-light.webp"
 import { usePackageManager } from "../hooks/use-package-manager"
 import { shadcnAdd } from "../package-manager"
-import { followTo } from "../router"
-import { PreviewScope } from "./preview-scope"
+import { followTo, linkTo } from "../router"
+import { copySetupPrompt } from "./quick-start"
+
+const Decision = { approved: "approved", rejected: "rejected" } as const
+type Decision = (typeof Decision)[keyof typeof Decision]
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const proposal = sampleTasks.find((task) => task.id === "T-011") ?? sampleTasks[0]!
-
-const reviewers = [
-  { value: "anyone", label: "Anyone on the team" },
-  { value: "owner", label: "The code owner" },
-  { value: "two", label: "Two reviewers" },
-]
-
-function Review() {
-  const [task, setTask] = useState<TaskView>(proposal)
-  const decide = (status: TaskView["status"]) =>
-    setTask((current) => ({ ...current, status, decisionNeeded: undefined }))
+function ProposalPreview() {
+  const [decision, setDecision] = useState<Decision>()
   return (
-    <div className="flex flex-col gap-items">
-      <TaskCard
-        task={task}
-        mode="live"
-        now={GENERATED_AT}
-        locale="en-US"
-        timeZone="UTC"
-        stages={sampleStages}
-        onApproveProposal={async () => {
-          await wait(700)
-          decide("todo")
-        }}
-        onRejectProposal={async () => {
-          await wait(500)
-          decide("cancelled")
-        }}
-      />
-      <p
-        className="flex min-h-control-sm flex-wrap items-center gap-inline text-caption text-muted-foreground"
-        aria-live="polite"
-      >
-        {task.status === "proposed"
-          ? "Approve or reject the agent's proposal. An agent pressing the same button waits for you too."
-          : `Moved to ${task.status === "todo" ? "To do" : "Cancelled"}.`}
-        {task.status !== "proposed" && (
-          <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setTask(proposal)}>
-            Reset the demo
-          </Button>
-        )}
-      </p>
-    </div>
-  )
-}
-
-function Health() {
-  return (
-    <div className="flex flex-col gap-group">
-      <StageTrack aria-label="Release stage" stages={sampleStages} current="staging" />
-      <Meter value={72} tone="success">
-        <MeterLabel>Checks passing</MeterLabel>
-        <MeterValue />
-        <MeterTrack />
-      </Meter>
-      <Meter value={91} tone="warning">
-        <MeterLabel>Build minutes used</MeterLabel>
-        <MeterValue />
-        <MeterTrack />
-      </Meter>
-    </div>
-  )
-}
-
-function Policy() {
-  return (
-    <div className="flex flex-col gap-group">
-      <Field>
-        <Switch defaultChecked />
-        <FieldLabel>Agents may open pull requests</FieldLabel>
-      </Field>
-      <Field>
-        <Switch />
-        <FieldLabel>Agents may merge without review</FieldLabel>
-      </Field>
-      <Field>
-        <FieldLabel>Who approves a merge</FieldLabel>
-        <Select options={reviewers} defaultValue="owner" />
-        <FieldDescription>Agents read this setting by its label, like a person does.</FieldDescription>
-      </Field>
-    </div>
-  )
-}
-
-function Workspace() {
-  return (
-    <PreviewScope>
-      <section
-        aria-label="Live workspace"
-        className="flex flex-col gap-group rounded-surface border bg-card p-inset-surface shadow-surface"
-      >
-        <header className="flex items-center justify-between gap-items">
-          <span className="flex items-center gap-inline text-title-sm">
-            <BotIcon className="size-5 text-muted-foreground" />
-            Release 2.4
-          </span>
-          <StatusPill tone="info" dot pulse>
-            Agent working
+    <div className="flex h-control items-center gap-items" aria-live="polite">
+      {decision === undefined ? (
+        <ProposalActions
+          taskId="T-011"
+          mode="live"
+          onApprove={async () => {
+            await wait(500)
+            setDecision(Decision.approved)
+          }}
+          onReject={async () => {
+            await wait(300)
+            setDecision(Decision.rejected)
+          }}
+        />
+      ) : (
+        <>
+          <StatusPill tone={decision === Decision.approved ? "success" : "neutral"} dot>
+            Proposal {decision}
           </StatusPill>
-        </header>
-        <Tabs defaultValue="review" className="flex flex-col gap-group">
-          <TabsList aria-label="Workspace view" className="w-fit">
-            <TabsIndicator />
-            <TabsTab value="review">Review</TabsTab>
-            <TabsTab value="health">Health</TabsTab>
-            <TabsTab value="policy">Policy</TabsTab>
-          </TabsList>
-          <TabsPanel value="review" keepMounted>
-            <Review />
-          </TabsPanel>
-          <TabsPanel value="health">
-            <Health />
-          </TabsPanel>
-          <TabsPanel value="policy">
-            <Policy />
-          </TabsPanel>
-        </Tabs>
-      </section>
-    </PreviewScope>
+          <Button size="sm" variant="ghost" onClick={() => setDecision(undefined)}>
+            Undo
+          </Button>
+        </>
+      )}
+    </div>
   )
 }
+
+function MockupPreview() {
+  return (
+    <ThemedImage
+      src={tsxLight}
+      srcDark={tsxDark}
+      alt="A mockup of an API keys screen, built from the project's own components."
+      width={1200}
+      height={458}
+      decoding="async"
+      className="h-auto w-44 rounded-control border bg-card"
+    />
+  )
+}
+
+const contents: { path: string; title: string; text: string; preview?: ReactNode }[] = [
+  {
+    path: "/docs/components",
+    title: "Components",
+    text: "Each control is a UI SDK part an agent can name. Try this proposal's buttons.",
+    preview: <ProposalPreview />,
+  },
+  {
+    path: "/docs/app-sdk",
+    title: "App SDK",
+    text: "Turn a resource into a table, a form and a detail page that read and write your data.",
+  },
+  {
+    path: "/docs/mockups",
+    title: "Mockups",
+    text: "Sketch a screen with your own components and review it before it's built.",
+    preview: <MockupPreview />,
+  },
+]
 
 function SiteHero() {
   const manager = usePackageManager()
   return (
-    <Hero
-      decoration="none"
-      eyebrow="Built on Vercel UI SDK · installed with shadcn"
-      title="React components people"
-      titleMuted="and their agents can operate."
-      titleBreak={false}
-      description="Eskais UI is an accessible, themeable registry where every control is a UI SDK part: keyboard, focus and ARIA built in, and an agent can read the page and act on it, with a person approving anything that can't be undone. App SDK turns your data into whole screens."
-      actions={
-        <>
-          <ButtonLink size="lg" className="group" {...followTo("/docs/installation")}>
-            Get started
-            <ArrowRightIcon className="transition-transform rtl:-scale-x-100 duration-micro ease-standard group-hover:translate-x-0.5" />
-          </ButtonLink>
-          <ButtonLink size="lg" variant="outline" {...followTo("/docs/components")}>
-            Browse components
-          </ButtonLink>
+    <section aria-labelledby="hero-title" className="flex flex-col gap-group pt-section">
+      <h1
+        id="hero-title"
+        className="max-w-6xl text-5xl leading-none font-normal tracking-tighter text-balance md:text-7xl xl:text-8xl"
+      >
+        React components that people and their agents operate together.
+      </h1>
+      <div className="grid grid-cols-12 gap-section border-t pt-group max-lg:grid-cols-1">
+        <div className="col-span-5 flex flex-col gap-group max-lg:col-span-1">
+          <p className="text-body text-pretty text-muted-foreground md:text-lg/7">
+            Copied into your repo with shadcn. Restyled by token. One screen for your team and your agent.
+          </p>
+          <div className="flex flex-wrap gap-items">
+            <Button size="lg" onClick={copySetupPrompt}>
+              <CopyIcon />
+              Copy setup prompt
+            </Button>
+            <ButtonLink size="lg" variant="outline" {...followTo("/docs/components")}>
+              Browse components
+            </ButtonLink>
+          </div>
           <CodeBlock
             code={shadcnAdd(manager, "@eskais/agent-task-board")}
             language="bash"
             wrap
             aria-label="Install command"
-            className="w-full max-w-md basis-full text-start"
+            className="w-full max-w-md text-start"
           />
-        </>
-      }
-      aside={<Workspace />}
-    />
+        </div>
+        <ol className="col-span-7 flex flex-col max-lg:col-span-1">
+          {contents.map((entry, index) => (
+            <li
+              key={entry.path}
+              className="grid min-h-20 grid-cols-12 items-center gap-x-group gap-y-items border-b py-items first:pt-0 max-sm:grid-cols-6"
+            >
+              <span className="col-span-1 font-mono text-caption text-muted-foreground tabular-nums">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div className="col-span-6 flex flex-col gap-inline max-sm:col-span-5">
+                <Link {...linkTo(entry.path)} variant="plain" className="w-fit text-2xl tracking-tight hover:underline">
+                  {entry.title}
+                </Link>
+                <p className="text-body-sm text-muted-foreground">{entry.text}</p>
+              </div>
+              <div className="col-span-5 flex justify-end max-sm:col-span-5 max-sm:col-start-2 max-sm:justify-start">
+                {entry.preview}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
   )
 }
 

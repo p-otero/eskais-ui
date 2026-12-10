@@ -12,6 +12,7 @@ const appearance = createAppearance<Theme, Palette>({
   colorScheme: "system",
   themes,
   palette: "neutral",
+  radius: "none",
   palettes,
   storage: {
     colorScheme: createLocalStorage(storageKeys.colorScheme),
