@@ -14,6 +14,7 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { NavSignIn, NavSignOut } from "@/components/ui/nav-sign-in"
+import { ignoreAnnouncer, isAnnouncer, resetAnnouncer } from "@/lib/test-utils"
 
 import { avery, benchBackend, type BenchUser } from "../packages/app-sdk/test/backend/session-backend"
 import { axeViolations } from "./axe"
@@ -56,6 +57,21 @@ describe("NavSignIn", () => {
     expect(document.activeElement).toBe(field)
     expect(server.calls).toEqual([])
     expect(await axeViolations(document.body)).toEqual([])
+  })
+
+  test("a backend field error is written once, in the field's error, outside UI SDK's live regions", async () => {
+    const { session } = setup()
+    render(<NavSignIn session={session} />, { wrapper: Layer })
+    fireEvent.change(emailField(), { target: { value: "nobody@tasks.example" } })
+    fireEvent.click(submit())
+    const message = "No hay ninguna cuenta con este correo."
+    const shown = await screen.findByText(message, { ignore: ignoreAnnouncer })
+    expect(shown.getAttribute("data-slot")).toBe("field-error")
+    expect(emailField().getAttribute("aria-describedby")).toContain(shown.id)
+    expect(screen.getAllByText(message, { ignore: "script, style" }).filter((node) => !isAnnouncer(node))).toEqual([
+      shown,
+    ])
+    resetAnnouncer()
   })
 
   test("the backend's unknown email shows on the field, and a good one goes to `next`", async () => {

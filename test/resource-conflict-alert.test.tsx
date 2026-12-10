@@ -122,7 +122,7 @@ describe("ResourceForm with ConflictMode.alert", () => {
     expect(service.rows()[0]).toMatchObject({ name: "Silla", price: 120 })
   })
 
-  test("Save anyway sends the edit over the newer version, with the resource's success sentence", async () => {
+  test("Save anyway sends the changed fields over the newer version, keeping the other person's change", async () => {
     const { service, products } = shop(ConflictMode.alert)
     render(
       <Layer>
@@ -133,8 +133,8 @@ describe("ResourceForm with ConflictMode.alert", () => {
     const overwrite = within(alert).getByRole("button", { name: "Guardar igualmente" })
     expect(overwrite.getAttribute("data-agent-confirm")).toBe("Guardar igualmente")
     fireEvent.click(overwrite)
-    expect(await screen.findByText("Producto Silla nórdica guardado a 89 €")).toBeTruthy()
-    expect(service.rows()[0]).toMatchObject({ name: "Silla nórdica", price: 89 })
+    expect(await screen.findByText("Producto Silla nórdica guardado a 120 €")).toBeTruthy()
+    expect(service.rows()[0]).toMatchObject({ name: "Silla nórdica", price: 120 })
   })
 
   test("the conflict prop picks the alert over the resource's dialog, without Save anyway unless asked", async () => {

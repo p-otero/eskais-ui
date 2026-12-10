@@ -51,6 +51,7 @@ export const products = defineResource<Product>()({
 
 - `fields` order and group them. A group's legend is `resources.<key>.groups.<group>`.
 - A field takes `as`, `readOnly`, `hidden` (a function of the values), `only` (create or edit), `colSpan` and `requires`, plus `upload` for a file (see `references/files.md`).
+- An edit sends only the fields changed from the record as the form read it, with its version, so Save anyway over a newer version keeps what someone else changed in the other fields; Undo sends back only those fields. A service whose update replaces the record (`restService(base, { updateMethod: HttpMethod.put })`, `capabilities.replaces`) gets every field the form shows.
 - `belongsTo` relations become comboboxes searched on the server. `create: true` offers to create the missing record.
 - Labels and help come from `resources.<key>.fields` and `descriptions` in the catalog.
 
@@ -211,6 +212,8 @@ export function InviteMember() {
 - `transient: true` is a field only in the form: shown and checked, never sent, and the input schema never sees it. A key the schema lacks goes right after the declared key before it.
 - `validate(value, values)` runs on submit and when the field loses focus, and its message lands on the field: a string, or `msg(…)` in the app's language. `matches("password")` says the catalog's `issues.mismatch`; `matches("password", msg("members.repeatPassword"))` words it your way.
 - A resource field takes the same `transient` and `validate`: `fields: [{ key: "email" }, { key: "emailAgain", transient: true, validate: matches("email") }]` in `defineResource`, and `ResourceForm` checks it and leaves it out of the save.
+- An action field's `hidden` also gets the row the form acts on and the session: `refund: { hidden: (values, { row, session }) => row?.paid !== true }`. The row is `undefined` for a global or bulk action.
+- A `select` or `radio` over a number in the schema (`assigneeId: z.number()`) shows its options as text and gives the form back the number, in every form: no `Number(values.x)` of your own.
 - A row action opens its form with those fields. To pick fields or bring your own for one table, pass `{ action, fields, form }` in `ResourceTable`'s or `ResourceRowActions`' `actions`, or `fields` and `form` to `ResourceActionButton` (its children stay the button's content).
 
 For your own markup, `useActionForm(action, target, { partial, values })` gives `fields` (the schema's with the action's over them), `submit(values)` (it never rejects: `FormOutcome.done`, `partial` or `failed`), `fieldErrors`, `rootError`, `message`, `partial`, `retry()` and `reset()`.

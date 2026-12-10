@@ -7,6 +7,7 @@ export {
   useSession,
   type DataLayerProps,
   type DataLayerValue,
+  type SessionAccount,
 } from "./data-layer.tsx"
 export {
   resourceCountKey,

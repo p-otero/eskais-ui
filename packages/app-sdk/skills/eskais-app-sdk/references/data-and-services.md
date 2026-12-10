@@ -366,7 +366,7 @@ export const customerApi = springService<Customer, number>("/api/customers", {
 - the table, which becomes a card list on narrow screens (`narrow={NarrowLayout.table}` keeps the table, scrolling sideways), with its bar of views, columns and export (`toolbar`: `false` hides it, a node replaces it);
 - search, filters and saved views in the URL;
 - row and bulk actions;
-- create and edit forms.
+- create and edit forms. A saved create goes back to the list; `afterCreate={AfterCreate.detail}` (or `AfterCreate.edit`, from `@/components/ui/resource-page`) opens the new record instead, and `onCreated(row)` runs after it.
 
 ```tsx
 // admin/customers-screen.tsx

@@ -3,6 +3,7 @@ import { isFunction } from "../core/guards.ts"
 import type { FieldCheck } from "../forms/field-checks.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyResource, FieldDef, Option, ResolvedField } from "../resource/resource-types.ts"
+import type { Session } from "../session/session.ts"
 import { schemaFields } from "../resource/resource-schema.ts"
 
 type Values = Record<string, unknown>
@@ -12,11 +13,16 @@ type Values = Record<string, unknown>
  * (`as: FieldKind.password`), options loaded from the server, a field only in the form (`transient`) and a rule over
  * the form (`validate`).
  */
-export type ActionFieldDef = Pick<
+export type ActionFieldDef<T = unknown> = Pick<
   FieldDef<Values>,
-  "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "hidden" | "readOnly" | "colSpan"
+  "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "readOnly" | "colSpan"
 > & {
   description?: Text
+  /**
+   * Left out of the form: always, or as a function of the form's values, the row the action runs on (`undefined` for a
+   * global or bulk action) and the session: `hidden: (values, { row }) => row?.paid === true`.
+   */
+  hidden?: boolean | ((values: Partial<Values>, context: ActionFieldContext<T>) => boolean)
   multiple?: boolean
   /** Only in the form, never sent: a repeated password. The input schema never sees it. */
   transient?: boolean
@@ -24,16 +30,21 @@ export type ActionFieldDef = Pick<
   validate?: FieldCheck
 }
 
-export type ActionFields = Readonly<Record<string, ActionFieldDef>>
+export type ActionFields<T = unknown> = Readonly<Record<string, ActionFieldDef<T>>>
 
-type FieldSource = {
+/** What an action field's `hidden` is asked besides the form's values. */
+export type ActionFieldContext<T> = { row: T | undefined; session: Session | undefined }
+
+type FieldSource<T> = {
   readonly locale: Locale | undefined
   readonly options: {
     readonly input?: unknown
-    readonly fields?: ActionFields | undefined
+    readonly fields?: ActionFields<T> | undefined
     readonly resource?: AnyResource | undefined
   }
 }
+
+const noContext = { row: undefined, session: undefined }
 
 const always = () => true
 const never = () => false
@@ -51,8 +62,8 @@ function blank(key: string): ResolvedField<Values> {
   }
 }
 
-function optionsOf(
-  def: ActionFieldDef,
+function optionsOf<T>(
+  def: ActionFieldDef<T>,
   base: ResolvedField<Values>,
   locale: Locale | undefined,
 ): ResolvedField<Values>["options"] {
@@ -70,14 +81,24 @@ function optionsOf(
   return given.map((option: Option) => ({ value: option.value, label: label(option.value, option.label) }))
 }
 
-function kindOf(def: ActionFieldDef, base: ResolvedField<Values>) {
+function kindOf<T>(def: ActionFieldDef<T>, base: ResolvedField<Values>) {
   if (def.as !== undefined) return def.as
   if (def.values) return def.values.list.length <= 4 ? FieldKind.radio : FieldKind.select
   if (def.options !== undefined && base.kind === FieldKind.text) return FieldKind.select
   return base.kind
 }
 
-function merged(def: ActionFieldDef, base: ResolvedField<Values>, locale: Locale | undefined): ResolvedField<Values> {
+function hiddenOf<T>(hidden: ActionFieldDef<T>["hidden"], context: ActionFieldContext<T>) {
+  if (!isFunction(hidden)) return hidden === true ? always : never
+  return (values: Partial<Values>) => hidden(values, context)
+}
+
+function merged<T>(
+  def: ActionFieldDef<T>,
+  base: ResolvedField<Values>,
+  locale: Locale | undefined,
+  context: ActionFieldContext<T>,
+): ResolvedField<Values> {
   const options = optionsOf(def, base, locale)
   const description = resolveText(def.description, locale) ?? base.description
   const placeholder = resolveText(def.placeholder, locale)
@@ -89,7 +110,7 @@ function merged(def: ActionFieldDef, base: ResolvedField<Values>, locale: Locale
     multiple: def.multiple ?? base.multiple,
     colSpan: def.colSpan ?? base.colSpan,
     ...(readOnly === undefined ? {} : { readOnly: isFunction(readOnly) ? readOnly : readOnly ? always : never }),
-    ...(hidden === undefined ? {} : { hidden: isFunction(hidden) ? hidden : hidden ? always : never }),
+    ...(hidden === undefined ? {} : { hidden: hiddenOf(hidden, context) }),
     ...(description === undefined ? {} : { description }),
     ...(placeholder === undefined ? {} : { placeholder }),
     ...(options === undefined ? {} : { options }),
@@ -100,9 +121,13 @@ function merged(def: ActionFieldDef, base: ResolvedField<Values>, locale: Locale
 
 /**
  * An action's form fields: its input schema's, with its resource's labels, and its `fields` over them. A declared key
- * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it.
+ * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it. A field's `hidden`
+ * is asked with `context`: the row the form acts on and the session.
  */
-export function actionFields(action: FieldSource): ResolvedField<Values>[] {
+export function actionFields<T>(
+  action: FieldSource<T>,
+  context: ActionFieldContext<T> = noContext,
+): ResolvedField<Values>[] {
   const { locale, options } = action
   const resource = options.resource?.in(locale)
   const fromSchema = schemaFields(options.input, options.resource?.options.introspect).map((field) => ({
@@ -116,10 +141,10 @@ export function actionFields(action: FieldSource): ResolvedField<Values>[] {
     const at = fields.findIndex((field) => field.key === key)
     if (at === -1) {
       const after = previous === undefined ? -1 : fields.findIndex((field) => field.key === previous)
-      const made = merged(def, blank(key), locale)
+      const made = merged(def, blank(key), locale, context)
       if (after === -1) fields.push(made)
       else fields.splice(after + 1, 0, made)
-    } else fields[at] = merged(def, fields[at]!, locale)
+    } else fields[at] = merged(def, fields[at]!, locale, context)
     previous = key
   }
   return fields

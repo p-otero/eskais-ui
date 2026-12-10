@@ -14,6 +14,8 @@ Part of the `eskais-ui` skill.
 
 UI SDK announces toasts through two visually hidden live regions it appends to `<body>`: `role="status"` (polite) and `role="alert"` (assertive), both marked `data-ui-sdk-announcer`. They stay for the page's life and keep the last text they announced, so after a toast closes `getByRole("alert")` and `getByText("Saved")` can still find its copy there.
 
+A `FieldError` that appears or changes while the person stays where they are (a server's error after a save, a sign-in refusal) is announced the same way, so its text is in the page twice: in the error and in the polite region. That is on purpose, since a screen reader doesn't read an error that appears beside a field without focus moving. Keep `FieldError`, never swap it for a red `FieldDescription` (which drops `aria-invalid` and the announcement), and pass `{ ignore: ignoreAnnouncer }` to the text query.
+
 - Find a toast by its part, not by text on the whole page: `[data-slot="toast"]`, or `within(screen.getByRole("region", { name: "Notifications" }))` while a toast is showing (the region is only a landmark then).
 - Each toast is a `group` named by its title, never a `listitem`: `getByRole("region", { name: "Notifications" }).getByRole("group", { name: "Ticket updated." })` in Playwright, and `getAllByRole("listitem")` on the page counts only your own lists. The stack's list has `role="none"`.
 - `npx shadcn add @eskais/test-utils` adds the helpers to `lib/test-utils.ts`. It needs `@testing-library/dom` (a dev dependency).

@@ -94,7 +94,7 @@ export type ActionOptions<T, I, R> = {
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
   /** Its input's fields as the form shows them, by path, over what the schema says: options, a masked input. */
-  fields?: ActionFields
+  fields?: ActionFields<T>
   confirm?: boolean | ActionConfirmDef<T>
   /**
    * A refusal's reason may be a message, worded in the `DataLayer`'s locale. `session` is the signed-in person's, so a

@@ -35,6 +35,8 @@ import { backoffice, CustomerStatus, type Customer } from "./fixtures/backoffice
 
 const agent = createAgent({ allow: () => true })
 
+const rowTarget = (row: Customer): ActionTarget<Customer> => ({ kind: ActionTargetKind.row, row })
+
 afterEach(cleanup)
 
 const spanish = defineLocale("es", {
@@ -344,5 +346,33 @@ describe("row-dependent actions", () => {
     fireEvent.input(within(dialog).getByRole("textbox", { name: /Texto/u }), { target: { value: "Llamar" } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Anotar" }))
     await waitFor(() => expect(sent).toEqual([{ body: "Llamar" }]))
+  })
+
+  test("a field's hidden sees the row the form acts on", async () => {
+    const office = backoffice({ count: 12 })
+    const note = defineAction<Customer, { body: string; internal?: boolean | undefined }>({
+      id: "customers.note",
+      label: "Anotar",
+      resource: office.customers,
+      input: z.object({ body: z.string().min(1).meta({ title: "Texto" }), internal: z.boolean().optional() }),
+      fields: { internal: { hidden: (_values, { row }) => row?.status === CustomerStatus.blocked } },
+      run: () => Promise.resolve(),
+    })
+    const rows = office.customerService.rows()
+    const blocked = rows.find((row) => row.status === CustomerStatus.blocked)!
+    const active = rows.find((row) => row.status !== CustomerStatus.blocked)!
+    const { rerender } = render(
+      <Layer>
+        <ActionForm key="blocked" action={note} target={rowTarget(blocked)} defaults={{ body: "", internal: false }} />
+      </Layer>,
+    )
+    await screen.findByRole("textbox", { name: /Texto/u })
+    expect(screen.queryByRole("switch")).toBeNull()
+    rerender(
+      <Layer>
+        <ActionForm key="active" action={note} target={rowTarget(active)} defaults={{ body: "", internal: false }} />
+      </Layer>,
+    )
+    expect(await screen.findByRole("switch")).toBeTruthy()
   })
 })

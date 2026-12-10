@@ -15,6 +15,8 @@ import type { Locale } from "../i18n/locale.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
+import type { SessionReadOptions } from "../backend/backend-session.ts"
+import { assumeType } from "../core/assume.ts"
 import { useAppLocales, useShowLocale, useSwitchedLocale } from "./hooks/use-app-locale.ts"
 import { useSessionReset } from "./hooks/use-session-reset.ts"
 import { useSessionRevision } from "./hooks/use-session-revision.ts"
@@ -160,8 +162,17 @@ export function useDataLayer(): DataLayerValue {
   return value
 }
 
-export function useSession(): Session | undefined {
-  return useDataLayer().session
+/** An account whose user type `useSession` takes: `backendSession<User>()`, or any that reads a `User`. */
+export type SessionAccount<User> = { read(options?: SessionReadOptions): Promise<User | null> }
+
+/**
+ * The `DataLayer`'s session. Its `user` is typed by the account it came from (`useSession(account)`, the
+ * `backendSession<User>()` the app signs in with) or by `useSession<User>()`; `unknown` without either.
+ */
+export function useSession<User = unknown>(account?: SessionAccount<User>): Session<User> | undefined {
+  void account
+  // Workaround: the DataLayer holds one session of the app's user type, which its context can't carry as a type.
+  return assumeType<Session<User> | undefined>(useDataLayer().session)
 }
 
 type Worded = { gender: string | undefined; key?: string }

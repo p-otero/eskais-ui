@@ -150,8 +150,10 @@ describe("ResourceForm over real backend shapes", () => {
       fireEvent.input(name, { target: { value: "Silla nórdica" } })
       fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
       const dialog = await screen.findByRole("dialog", { name: "Silla ha cambiado mientras editabas" })
-      const priceChoice = within(dialog).getByRole("radiogroup", { name: "Conservar en Precio" })
-      expect(within(priceChoice).getByText("120")).toBeTruthy()
+      expect(within(dialog).getByRole("radiogroup", { name: "Conservar en Nombre" })).toBeTruthy()
+      expect(within(dialog).queryAllByRole("radiogroup", { name: "Conservar en Precio" })).toHaveLength(
+        style === ErrorFormat.rest ? 0 : 1,
+      )
       fireEvent.click(within(dialog).getByRole("button", { name: "Guardar combinado" }))
       await waitFor(() => expect(server.row).toMatchObject({ name: "Silla nórdica", price: 120, version: 3 }))
     })
