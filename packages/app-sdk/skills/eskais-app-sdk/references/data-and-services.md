@@ -758,3 +758,29 @@ Filters the blocks draw besides selects and ranges:
 Write tokens and checkboxes to the backend's words with the codec: `tokenParam({ me: "me", unassigned: "none" })`, `flagParam({ on: "overdue" })`.
 
 `useResourceCount` with the service's `count` shares its request with the total of a `ResourceTable` that shows the same filter. A count that isn't the table's total ("new since") goes in `read: { key: "new", count: (filter, context) => … }`, never on the service.
+
+## A conversation on a record: replies and internal notes
+
+A ticket's (or a claim's, an order's) replies and notes are a `defineThread` under the record's resource, drawn by `ResourceThread` (`npx shadcn@latest add @eskais/resource-thread`). Never write the message list, the Reply/Note switch, the Cmd/Ctrl+Enter handler or the `{ message, ticket }` wrapper by hand, and never use the `Conversation` block for it: that one is a chat log with an AI agent.
+
+```tsx
+// admin/ticket-messages.ts
+import { defineThread, msg, restThread, ThreadMessageKind } from "@eskais/app-sdk"
+
+import { tickets } from "./resources"
+
+export const ticketMessages = defineThread(tickets, {
+  id: "messages",
+  source: restThread({ url: (id) => `/api/tickets/${String(id)}/messages`, recordKey: "ticket" }),
+  can: { [ThreadMessageKind.note]: (_ticket, session) => (session?.user ? true : { allowed: false, reason: msg("tickets.staffOnly") }) },
+})
+
+// app/tickets/[id]/ticket-screen.tsx
+<ResourceThread thread={ticketMessages} id={ticket.id} row={ticket} />
+```
+
+- `restThread` reads `GET url?page=&size=` newest first (an array, or `{ items | messages, total, hasMore, nextCursor }`) and posts `POST url` with `{ kind, body }`. Messages may be `{ id, kind | internal | visibility, body | text, at | createdAt, author: { id, name, role } }`; `map` reads any other shape, `body: (input) => …` sends another.
+- A post that answers `{ message, ticket }` (the ticket's status changed with the reply) updates the ticket everywhere: its page, the lists. `recordKey` names where the record is; default `record`.
+- Reading needs the ticket's `ResourceAction.get`, posting the kind's `can` or the ticket's `ResourceAction.update`. A kind the session can't post is off; `kinds: [ThreadMessageKind.reply]` offers replies only.
+- A 422 `{ errors: [{ field: "body", message }] }` shows under the text, which stays. Agents `reply(text)`, `note(text)` and `loadMore()`.
+- Your own layout: `useThread(thread, id, { row })` gives `messages` (oldest first), `can(kind)`, `post({ kind, body })`, `loadMore()`; `ResourceThreadComposer` is the composer alone. Words are the catalog's `thread.*`.

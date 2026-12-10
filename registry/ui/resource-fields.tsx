@@ -16,6 +16,7 @@ import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { dateLabels, kindControl, timeControl } from "@/components/ui/resource-field-controls"
 import { useCanRead } from "@/components/ui/resource-kit"
 import { ResourceLines } from "@/components/ui/resource-lines"
+import { RecurrenceControl } from "@/components/ui/resource-recurrence"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
@@ -180,6 +181,16 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
         readOnly={readOnly}
         total={field.total}
         layout={field.layout}
+      />
+    )
+  if (field.kind === FieldKind.recurrence && !render)
+    return (
+      <FormField
+        name={field.key}
+        label={field.label}
+        description={field.description}
+        className={cn("sm:col-span-2", span)}
+        render={(state) => <RecurrenceControl field={field} state={state} readOnly={readOnly} />}
       />
     )
   const own = render ? undefined : kindControl(field, readOnly)

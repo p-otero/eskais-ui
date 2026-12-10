@@ -289,6 +289,7 @@ declare const FieldKind: {
   readonly resource: "resource"
   readonly rows: "rows"
   readonly object: "object"
+  readonly recurrence: "recurrence"
 }
 type FieldKind = (typeof FieldKind)[keyof typeof FieldKind]
 
@@ -1063,6 +1064,8 @@ type DataLabels = {
   upload: UploadLabels
   lines: LinesLabels
   history: HistoryLabels
+  thread: ThreadLabels
+  series: SeriesLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
   work: WorkLabels
@@ -1311,6 +1314,76 @@ declare function refusedError(action: string, why?: string): AppActionRefusedErr
 
 declare function failedError(action: string, why: string, cause?: unknown): Error
 
+type SeriesLabels = {
+  /** The recurrence field's frequency select, and its choices. */
+  frequency: string
+  never: string
+  daily: string
+  weekly: string
+  /** How the series ends, and its two ends. */
+  ends: string
+  until: string
+  count: string
+  /** The end day's and the number of dates' fields. */
+  untilDate: string
+  times: string
+  /** Under the field: "6 dates, the last on 30 Dec 2026". */
+  summary: (count: number, last: string, locale?: string) => string
+  /** Over the taken dates a create was refused for. */
+  conflicts: (count: number, locale?: string) => string
+  /** Retries without them. */
+  skip: string
+  /** After a series create: "4 saved; 2 dates skipped". */
+  created: (count: number, skipped: number, locale?: string) => string
+  /** `SeriesScope`'s words, for an act on one record of a series. */
+  scope: {
+    single: string
+    following: string
+    all: string
+  }
+}
+
+declare const seriesLabelsEn: SeriesLabels
+
+declare const seriesLabelsEs: SeriesLabels
+
+type ThreadLabels = {
+  /** The conversation's name. */
+  title: string
+  /** Its name beside a record: "Conversation on Order 1042". */
+  of: (title: string) => string
+  empty: string
+  /** Reads older messages. */
+  loadMore: string
+  /** The composer's kinds, and the switch between them. */
+  reply: string
+  note: string
+  kind: string
+  /** Names the text field. */
+  message: string
+  replyPlaceholder: string
+  notePlaceholder: string
+  /** The submit button, per kind. */
+  sendReply: string
+  addNote: string
+  /** Marks a note in the conversation. */
+  internal: string
+  /** A message with no author. */
+  someone: string
+  /** Why the session can't read the conversation, when its rule refused with no reason. */
+  notAllowedRead: string
+  /** Why the session can't post a kind, when its rule refused with no reason. */
+  notAllowed: string
+  /** Why a post can't run. */
+  emptyMessage: string
+  /** Why `loadMore` can't run. */
+  noMore: string
+}
+
+declare const threadLabelsEn: ThreadLabels
+
+declare const threadLabelsEs: ThreadLabels
+
 type WorkflowLabels = {
   /** A transition's default label: "Move to Shipped". */
   to: (state: string) => string
@@ -1557,6 +1630,24 @@ type ReadService<T, Id = string, F = Record<string, unknown>> = {
 declare function readOnlyService<T, Id = string, F = Record<string, unknown>>(
   service: ReadService<T, Id, F>,
 ): ResourceService<T, Id, F>
+
+/** How a feed under one record (its revisions, its messages) reaches the backend. */
+type RestFeedOptions = {
+  /** The app's backend client: its `baseUrl`, headers and credentials, and its error reading. */
+  backend?: Backend
+  fetch?: typeof fetch
+  /** Sent with every call; `session.token()` goes as `Authorization: Bearer …` unless set here. */
+  headers?: (context: CallContext) => Record<string, string> | Promise<Record<string, string>>
+  /** Reads by cursor (`nextCursor`) rather than by page number. */
+  cursor?: boolean
+  /** Default 1. */
+  pageBase?: 0 | 1
+  params?: {
+    page?: string
+    size?: string
+    cursor?: string
+  }
+}
 
 declare const HttpMethod: {
   readonly get: "GET"
@@ -4903,6 +4994,8 @@ type FieldDef<T> = {
   transient?: boolean
   /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
   validate?: FieldCheck
+  /** For `FieldKind.recurrence`: the field with the first day, and how a retry skips the taken dates. */
+  series?: SeriesFieldOptions
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -5213,6 +5306,7 @@ type ResolvedField<T> = {
   layout?: LinesLayout
   transient?: boolean
   validate?: FieldCheck
+  series?: SeriesFieldOptions
 }
 
 type ResolvedFilter = {
@@ -6050,7 +6144,7 @@ declare function readHistory<T, Id, F>(
  */
 declare function revisionOf<T = unknown>(raw: unknown): Revision<T> | undefined
 
-type RestHistoryOptions<T, Id> = {
+type RestHistoryOptions<T, Id> = RestFeedOptions & {
   /** The record's revisions: `(id) => \`/api/orders/${id}/revisions\``. */
   url: (id: Id) => string
   /**
@@ -6063,20 +6157,6 @@ type RestHistoryOptions<T, Id> = {
    * totalElements, hasMore, nextCursor }`.
    */
   read?: (raw: unknown) => Page<unknown>
-  /** The app's backend client: its `baseUrl`, headers and credentials, and its error reading. */
-  backend?: Backend
-  fetch?: typeof fetch
-  /** Sent with every read; `session.token()` goes as `Authorization: Bearer …` unless set here. */
-  headers?: (context: CallContext) => Record<string, string> | Promise<Record<string, string>>
-  /** Reads by cursor (`nextCursor`) rather than by page number. */
-  cursor?: boolean
-  /** Default 1. */
-  pageBase?: 0 | 1
-  params?: {
-    page?: string
-    size?: string
-    cursor?: string
-  }
   /** Paths never compared, besides `id`, `version` and the audit stamps. */
   ignore?: readonly string[]
 }
@@ -6124,6 +6204,220 @@ declare function useResourceHistory<T, Id, F>(
   id: Id,
   options?: ResourceHistoryOptions<T>,
 ): ResourceHistoryState<T>
+```
+
+<!-- /reference -->
+
+### 8.9 Conversations on a record: `defineThread`
+
+A support ticket, an order or a claim often carries a conversation: public replies the requester sees and internal notes only the team sees, each with its author and time. `defineThread` declares it under the record's resource, and `ResourceThread` draws it with its composer. The `Conversation` block is a chat log for an AI agent; use this one for people writing on a record.
+
+```tsx
+import { defineThread, restThread, ThreadMessageKind } from "@eskais/app-sdk"
+
+export const ticketMessages = defineThread(tickets, {
+  id: "messages",
+  // GET /api/tickets/7/messages?page=&size=, newest first; POST /api/tickets/7/messages { kind, body }
+  source: restThread({ url: (id) => `/api/tickets/${String(id)}/messages`, recordKey: "ticket" }),
+  can: { note: (_ticket, session) => (session?.user?.role === "agent" ? true : { allowed: false, reason: msg("tickets.notesAreInternal") }) },
+})
+
+<ResourceThread thread={ticketMessages} id={ticket.id} row={ticket} />
+```
+
+- A source is any `{ list(id, query, context), post(id, input, context) }`. `list` answers a `Page<ThreadMessage>` newest first, by page or, with `cursor: true`, by cursor; `post` answers `{ message, record? }`. `restThread` reads `GET url(id)` and posts `POST url(id)` with `{ kind, body }` (`body` changes it), through the app's `backend` when given. A post may answer the message alone or `{ message, <recordKey> }`: the record a reply changed (a ticket that went from Pending to Open), which `useThread` writes into every cached copy before it refreshes the resource's lists.
+- `threadMessageOf` reads the usual message shapes: `{ id, kind | type | internal: true | visibility: "internal", body | text | content, at | createdAt, author: { id, name, role } | "id", authorName, authorRole | authorType }`, with `agent` read as `ThreadAuthorRole.staff` and `requester` or `contact` as `customer`. `map` reads any other, `read` any other page.
+- `thread.checkRead(row, { session })` is the record's `check(ResourceAction.get)`. `thread.check(kind, row, { session })` is the kind's `can` rule, or the record's `check(ResourceAction.update)` without one; a kind left out of `kinds` is refused. `thread.post(id, { kind, body }, { session, row })` checks first and trims; a refusal or an empty message rejects with `AppActionRefusedError` and sends nothing.
+- `useThread(thread, id, { row, size })` is the conversation oldest first, `allowed`, `can(kind)`, `hasMore`, `loadMore()` and `post(input)`, with `isPosting`. A failed post rejects with the `ServiceFailure`, its field errors under `body` (or `text`, `content`, `message`).
+- `ResourceThread thread id row` draws the messages (notes marked "Internal note"), "Show earlier messages", and a composer that switches between Reply and Note, sends with Cmd/Ctrl+Enter, keeps the text on a failure and shows the server's field error under it. `composer={false}` leaves the composer out and `ResourceThreadComposer` draws it on its own. Agents use the conversation's group: `reply(text)`, `note(text)` and `loadMore()`. Its words are the catalog's `thread.*`.
+
+<!-- reference . thread -->
+
+```ts
+type RestThreadOptions<Id> = RestFeedOptions & {
+  /** The record's messages, read with `GET` and posted with `POST`: `(id) => \`/api/tickets/${id}/messages\``. */
+  url: (id: Id) => string
+  /** One message of the backend's shape, or `undefined` to drop it. Default `threadMessageOf`. */
+  map?: (raw: unknown) => ThreadMessage | undefined
+  /**
+   * The answer's messages and paging. Default: an array, or `{ items | content | data | messages, total |
+   * totalElements, hasMore, nextCursor }`.
+   */
+  read?: (raw: unknown) => Page<unknown>
+  /** The body a post sends. Default `{ kind, body }`. */
+  body?: (input: ThreadPost) => unknown
+  /** Where a post's answer holds the changed record beside `message`: `ticket`. Default `record`. */
+  recordKey?: string
+}
+
+/**
+ * A conversation over HTTP: `GET url(id)?page=&size=` (or `?cursor=`), newest first, and `POST url(id)`, answered by
+ * the message or by `{ message, record }`.
+ */
+declare function restThread<P = unknown, Id = unknown>(options: RestThreadOptions<Id>): ThreadSource<P, Id>
+
+/** A public `reply` the record's requester sees, or an internal `note` only the team sees. */
+declare const ThreadMessageKind: {
+  readonly reply: "reply"
+  readonly note: "note"
+}
+type ThreadMessageKind = (typeof ThreadMessageKind)[keyof typeof ThreadMessageKind]
+
+/** Who wrote a message: the record's `customer`, the `staff` that handles it, or the `system`. */
+declare const ThreadAuthorRole: {
+  readonly customer: "customer"
+  readonly staff: "staff"
+  readonly system: "system"
+}
+type ThreadAuthorRole = (typeof ThreadAuthorRole)[keyof typeof ThreadAuthorRole]
+
+type ThreadAuthor = {
+  id: string
+  name?: string | undefined
+  role?: ThreadAuthorRole | undefined
+}
+
+/** One message of a record's conversation. */
+type ThreadMessage = {
+  id: string
+  kind: ThreadMessageKind
+  body: string
+  /** A `Date`, epoch milliseconds or an ISO string. */
+  at: DateInput
+  author?: ThreadAuthor | undefined
+}
+
+/** What the composer sends. */
+type ThreadPost = {
+  kind: ThreadMessageKind
+  body: string
+}
+
+/** What a post answers: the message, and the record when the post changed it (a reply that reopens a ticket). */
+type ThreadPosted<P> = {
+  message: ThreadMessage
+  record?: P | undefined
+}
+
+/** How much of a conversation to read: a page or a cursor, newest first. */
+type ThreadQuery = Pick<Query, "size" | "position">
+
+/**
+ * Where a record's messages live: `restThread(…)`, or any object with `list` (newest first, page by page) and
+ * `post`. A post that fails with field errors (`body`) shows them under the composer.
+ */
+type ThreadSource<P = unknown, Id = unknown> = {
+  list(id: Id, query: ThreadQuery, context: CallContext): Promise<Page<ThreadMessage>>
+  post(id: Id, input: ThreadPost, context: CallContext): Promise<ThreadPosted<P>>
+  /** How the source pages: by page number (default) or by cursor. */
+  cursor?: boolean | undefined
+}
+
+/** Who may post a kind of message on a record: the record, then the session. */
+type ThreadRule<P> = (row: P | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
+
+type ThreadOptions<P, Id> = {
+  /** Names the thread: its cache key under the record's, and its catalog texts' `threads.<id>`. */
+  id: string
+  source: ThreadSource<P, Id>
+  /** The kinds the composer offers, in its order. Default both, `reply` first. */
+  kinds?: readonly ThreadMessageKind[]
+  /** Per kind; a kind without a rule asks the record's `check(ResourceAction.update)`. */
+  can?: Partial<Readonly<Record<ThreadMessageKind, ThreadRule<P>>>>
+}
+
+/** What a read or a post checks with: the record the rule reads, when it's loaded. */
+type ThreadRunOptions<P> = RunOptions & {
+  row?: P | undefined
+  notAllowed?: string | undefined
+}
+
+type Thread<P, Id, F> = {
+  readonly id: string
+  readonly options: ThreadOptions<P, Id>
+  /** The record's resource: reading asks its `check(ResourceAction.get)`. */
+  readonly resource: Resource<P, Id, F>
+  readonly kinds: readonly ThreadMessageKind[]
+  /** May the session read the conversation: the record's `check(ResourceAction.get, row)`. */
+  checkRead(row: P | undefined, context?: CheckContext): Allowed
+  /** May the session post `kind` on the record: the kind's rule, else the record's `check(ResourceAction.update)`. */
+  check(kind: ThreadMessageKind, row: P | undefined, context?: CheckContext): Allowed
+  /** One page of messages, newest first, after `checkRead`; a refusal rejects with `AppActionRefusedError`. */
+  read(id: Id, query: ThreadQuery, options?: ThreadRunOptions<P>): Promise<Page<ThreadMessage>>
+  /**
+   * Posts after `check(input.kind)`. A refusal, or a body with no text, rejects with `AppActionRefusedError` and
+   * sends nothing.
+   */
+  post(id: Id, input: ThreadPost, options?: ThreadRunOptions<P>): Promise<ThreadPosted<P>>
+}
+
+/**
+ * A conversation under a resource's records: public replies and internal notes, read newest first and posted to the
+ * record's own endpoint. The post may answer the record too, and the cached record follows.
+ */
+declare function defineThread<P, Id, F>(resource: Resource<P, Id, F>, options: ThreadOptions<P, Id>): Thread<P, Id, F>
+
+/**
+ * Reads the default JSON shape of one message: `{ id, kind | type | internal: true | visibility: "internal", body |
+ * text | content, at | createdAt, author: { id, name, role } | "id", authorName, authorRole | authorType }`. Roles
+ * besides `customer`, `staff` and `system`: `agent` is `staff`, `requester` and `contact` are `customer`. A message
+ * without an id, a text or a readable time is dropped.
+ */
+declare function threadMessageOf(raw: unknown): ThreadMessage | undefined
+
+/**
+ * Reads a post's answer: `{ message, <record> }` (the record under `recordKey`, default `record`), or the message
+ * alone. `undefined` when no message is readable.
+ */
+declare function threadPostedOf<P>(
+  raw: unknown,
+  options?: {
+    map?: (raw: unknown) => ThreadMessage | undefined
+    recordKey?: string
+  },
+): ThreadPosted<P> | undefined
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-thread -->
+
+```ts
+type ThreadHookOptions<P> = {
+  /** The record, for permission rules that read it. */
+  row?: P | undefined
+  /** Messages per read. Default 30. */
+  size?: number
+  enabled?: boolean
+}
+
+type ThreadState<P> = {
+  /** Oldest first, as a conversation reads. */
+  messages: ThreadMessage[]
+  /** `thread.checkRead(row)`, its reason in the `DataLayer`'s locale; nothing is read while refused. */
+  allowed: Allowed
+  /** `thread.check(kind, row)` for each of the thread's kinds. */
+  can(kind: ThreadMessageKind): Allowed
+  hasMore: boolean
+  /** Reads older messages; does nothing while a page is loading or when there's none. */
+  loadMore(): void
+  isLoading: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+  refetch(): void
+  /**
+   * Posts through `thread.post`, then adds the message to the conversation and, when the answer holds the record,
+   * updates it in every cached copy and refreshes the resource's lists. Rejects as `thread.post` does.
+   */
+  post(input: ThreadPost): Promise<ThreadPosted<P>>
+  isPosting: boolean
+}
+
+/**
+ * A record's conversation, read page by page from the thread's source once the session may see the record, and its
+ * composer's post.
+ */
+declare function useThread<P, Id, F>(thread: Thread<P, Id, F>, id: Id, options?: ThreadHookOptions<P>): ThreadState<P>
 ```
 
 <!-- /reference -->
@@ -8074,6 +8368,165 @@ declare function linesTotal<Line>(lines: readonly Line[], amount: (line: Line) =
 
 /** `quantity × unitCost`, read as numbers from any line. */
 declare function quantityTimes(price: string, quantity?: string): (line: Readonly<Record<string, unknown>>) => number
+```
+
+<!-- /reference -->
+
+### 11.6 Recurring series: `FieldKind.recurrence`
+
+A booking, a shift or a class may repeat. The create form gets a `FieldKind.recurrence` field, the body carries the `Recurrence`, and the server makes the series. When some dates are taken it answers 409 with them, and the person can save the free ones only.
+
+```tsx
+import { defineAction, FieldKind, seriesScopeField, SeriesScope } from "@eskais/app-sdk"
+
+const booking = z.object({
+  id: z.number(),
+  date: z.iso.date(),
+  repeat: z
+    .object({
+      frequency: z.enum(["daily", "weekly"]),
+      interval: z.number().int().positive().optional(),
+      until: z.iso.date().optional(),
+      count: z.number().int().positive().optional(),
+    })
+    .optional(),
+  seriesId: z.string().optional(),
+})
+
+export const bookings = defineResource<Booking>()({
+  key: "bookings",
+  schema: booking,
+  service: restService("/api/bookings"),
+  fields: [
+    { key: "date", as: FieldKind.date },
+    { key: "repeat", as: FieldKind.recurrence, only: FormStage.create, series: { start: "date" } },
+  ],
+})
+
+export const cancelBooking = defineAction<Booking>()({
+  id: "cancel",
+  resource: bookings,
+  input: z.object({ scope: z.enum([SeriesScope.single, SeriesScope.following]).default(SeriesScope.single) }),
+  fields: { scope: seriesScopeField<Booking>({ inSeries: (row) => row.seriesId !== undefined }) },
+  run: (target, input, context) => cancel(target, input.scope, context),
+})
+```
+
+- A `Recurrence` is `{ frequency, interval?, until? | count? }`: `RecurrenceFrequency.daily` or `weekly`, every `interval` days or weeks from the record's own day, up to `until` (a `YYYY-MM-DD` day, inclusive) or for `count` dates in all. `recurrenceOf(raw)` keeps one with a frequency and an end; `recurrenceDates(start, rule, { limit })` lists its days (at most `recurrenceLimit`, 366).
+- In `ResourceForm`, the field is `RecurrenceField`: Doesn't repeat, Every day or Every week, then a last date or a number of dates. With `series.start` naming the first day's field, it says "6 dates, the last on 30 Dec 2026". A record that doesn't repeat sends no value.
+- A create the server refuses with 409 and the taken dates in its body (`ServiceError.cause`) as `conflicts` (or `conflictingDates`, `dates`), each a day, an ISO date-time or `{ date | start, reason }`, shows them in `SeriesConflictAlert`; `seriesConflictsOf(error)` reads them anywhere else. Its "Save available dates only" sends the body again with `skipConflicts(body, series.skip)`: `skipConflicts: true` by default, another flag name, or a function of the body.
+- A series create may answer `{ items, skipped }` (`seriesCreatedOf`): the form toasts "4 saved; 2 dates skipped" and calls `onSaved` with the first record. One record saves as any other.
+- An act on one record of a series ("Cancel", "Move") asks how far it reaches with `seriesScopeField({ inSeries, scopes })`: radios of `SeriesScope.single`, `following` (and `all` when listed), worded from the catalog's `series.scope.*`, and left out for a record not in a series, so the input schema's default applies. `seriesScopes` is the same `defineValues` for a column or a filter.
+- The words are the catalog's `series.*`.
+
+<!-- reference . recurrence -->
+
+```ts
+/** How often a series repeats. */
+declare const RecurrenceFrequency: {
+  readonly daily: "daily"
+  readonly weekly: "weekly"
+}
+type RecurrenceFrequency = (typeof RecurrenceFrequency)[keyof typeof RecurrenceFrequency]
+
+/** How a series ends: on a day (`until`) or after a number of dates (`count`). */
+declare const RecurrenceEnd: {
+  readonly until: "until"
+  readonly count: "count"
+}
+type RecurrenceEnd = (typeof RecurrenceEnd)[keyof typeof RecurrenceEnd]
+
+/**
+ * A repeating record, as a `FieldKind.recurrence` field holds it and the create body sends it: every `interval`
+ * days or weeks from the record's own day, until a day (inclusive) or for `count` dates in all.
+ */
+type Recurrence = {
+  frequency: RecurrenceFrequency
+  /** Default 1. */
+  interval?: number | undefined
+  until?: PlainDate | undefined
+  count?: number | undefined
+}
+
+/** A series reads at most this many dates. */
+declare const recurrenceLimit = 366
+
+/** A recurrence with a frequency and one end, or `undefined`: no series. */
+declare function recurrenceOf(raw: unknown): Recurrence | undefined
+
+/**
+ * The days of a series from `start` (a day, or an ISO date-time's day), the first included: by `count`, or up to
+ * `until`, never more than `limit` (default `recurrenceLimit`). Empty for no recurrence or no readable start.
+ */
+declare function recurrenceDates(
+  start: unknown,
+  rule: unknown,
+  options?: {
+    limit?: number
+  },
+): PlainDate[]
+
+/** A date of a series the server can't take, and why when it says. */
+type SeriesConflict = {
+  date: PlainDate
+  reason?: string | undefined
+}
+
+/**
+ * The taken dates of a series a create was refused for: a conflict (409) whose body (`ServiceError.cause`) holds
+ * `conflicts` (or `conflictingDates`, `dates`) as days, ISO date-times or `{ date | start, reason }`. `undefined` for
+ * any other failure.
+ */
+declare function seriesConflictsOf(error: unknown): SeriesConflict[] | undefined
+
+/** What a series create answers: the records it made, and the dates it skipped. */
+type SeriesCreated<T> = {
+  items: T[]
+  skipped: PlainDate[]
+}
+
+/**
+ * Reads a series create's answer, `{ items, skipped }` (or `created` for `items`); `undefined` for an answer that
+ * is one record.
+ */
+declare function seriesCreatedOf<T>(raw: unknown): SeriesCreated<T> | undefined
+
+/** How a create retries without its taken dates: the flag to send (default `skipConflicts: true`), or a function. */
+type SeriesSkip = string | ((body: Record<string, unknown>) => Record<string, unknown>)
+
+/** A `FieldKind.recurrence` field's series: the field holding its first day, and how a retry skips taken dates. */
+type SeriesFieldOptions = {
+  /** The field with the series' first day, for the dates the form shows. */
+  start?: string
+  skip?: SeriesSkip
+}
+
+/** The create body again, asking the server to leave the taken dates out. */
+declare function skipConflicts(body: Record<string, unknown>, skip?: SeriesSkip): Record<string, unknown>
+
+/** Which records of a series an act reaches: this one, this and the ones after it, or the whole series. */
+declare const SeriesScope: {
+  readonly single: "single"
+  readonly following: "following"
+  readonly all: "all"
+}
+type SeriesScope = (typeof SeriesScope)[keyof typeof SeriesScope]
+
+/** The scopes worded from the catalog's `series.scope.*`. */
+declare const seriesScopes: import("../index.ts").Values<"all" | "following" | "single">
+
+type SeriesScopeFieldOptions<T> = {
+  /** Shown only for a record that belongs to a series. */
+  inSeries: (row: T) => boolean
+  /** The scopes offered, in their order. Default `single` and `following`. */
+  scopes?: readonly SeriesScope[]
+}
+
+/**
+ * An action's input field that asks how far an act on one record of a series reaches ("This one only", "This and
+ * following"), as radios, left out for a record not in a series: `fields: { scope: seriesScopeField({ inSeries }) }`.
+ */
+declare function seriesScopeField<T>(options: SeriesScopeFieldOptions<T>): ActionFieldDef<T>
 ```
 
 <!-- /reference -->
@@ -11129,6 +11582,17 @@ declare function resourceHistoryKey(
   resource: {
     queryKey: readonly unknown[]
   },
+  id: string,
+  scope: SessionScope,
+  size: number,
+): QueryKey
+
+/** One record's conversation in the session's scope; under the resource's key, so a save refreshes it too. */
+declare function threadKey(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  thread: string,
   id: string,
   scope: SessionScope,
   size: number,

@@ -12331,7 +12331,7 @@
       "type": "registry:ui",
       "title": "Resource Form",
       "description": "Create or edit an App SDK resource's record inline, in a dialog or in a drawer: fields from the resource and its schema (text, email, number, select, radio, switch, date, tags, a ResourceCombobox for references), validation with the schema, the server's field errors on their fields, a draft that warns before changes are lost and can come back, and a toast with Undo after an edit.",
-      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`, or with the field's `upload`, a `ResourceUpload` that sends it and keeps the stored reference). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are lines in a `ResourceLines` table saved with the record (each line checked with its schema, the server's `lines[2].quantity` errors on their cells, a field's `total` under them), and an embedded subdocument its fields. A combobox whose resource the session can't read is off. A save over a newer version (the resource's `concurrency`) opens `ResourceConflictDialog`. The resource's `form` (or the catalog's `resources.<key>.submit.create`/`.edit` and `.success.create`/`.edit`) words the submit button and the sentence after a save: \"Create project\", \"Invite sent to {email}\". A server's field error is worded for its field first (`resources.<key>.errors.<field>.<code>`, with the error's `params`). With `conflict={ConflictMode.alert}` (or the resource's `concurrency.mode`), a stale save shows `ResourceConflictAlert` with Reload and, with `saveAnyway`, Save anyway. An edit the session may not make shows `ResourceRecord` with the reason instead of the form; `refused=\"form\"` keeps the form with its fields off.",
+      "docs": "`<ResourceForm resource={customers} />` creates; `id={7}` loads and edits (a skeleton while it loads, \"doesn't exist\" or \"can't see\" states). `mode={ResourceFormMode.dialog}` with `trigger`, or `open`/`onOpenChange`; `ResourceFormMode.drawer` likewise. `fields={[\"name\", \"email\"]}` picks or overrides fields; `layout=\"grid\"` uses two columns. `draft={false}` turns the draft off, `draft={{ persist: DraftPersist.local }}` keeps it in this browser. Agents `restore` and `discard` the draft through its group. Every field kind has its control: `datetime` (an ISO instant shown in local time), `time`, `duration` (seconds, or ISO text when the schema keeps text), `color`, and `file`/`image` (a picked file goes into the values as a `File`, or with the field's `upload`, a `ResourceUpload` that sends it and keeps the stored reference). A `FieldKind.resource` field with `create` creates the missing record in a quick-create form; `ResourceQuickCreate` gives the same to a combobox outside a form. Relations: a `belongsTo` field is a combobox that creates the missing record, a `manyToMany` one a multiple combobox, an inline `hasMany` and an embedded list are lines in a `ResourceLines` table saved with the record (each line checked with its schema, the server's `lines[2].quantity` errors on their cells, a field's `total` under them), and an embedded subdocument its fields. A combobox whose resource the session can't read is off. A `FieldKind.recurrence` field is `RecurrenceField`: Doesn't repeat, Every day or Every week, ending on a last date or after a number of dates, its `Recurrence` sent with the create body; with `series: { start: \"date\" }` it counts the dates from that field. A create the server refuses with a 409 whose body lists `conflicts` shows them in `SeriesConflictAlert`, whose \"Save available dates only\" sends the body again with `skipConflicts: true` (or the field's `series.skip`); an answer of `{ items, skipped }` toasts how many were saved and skipped. A save over a newer version (the resource's `concurrency`) opens `ResourceConflictDialog`. The resource's `form` (or the catalog's `resources.<key>.submit.create`/`.edit` and `.success.create`/`.edit`) words the submit button and the sentence after a save: \"Create project\", \"Invite sent to {email}\". A server's field error is worded for its field first (`resources.<key>.errors.<field>.<code>`, with the error's `params`). With `conflict={ConflictMode.alert}` (or the resource's `concurrency.mode`), a stale save shows `ResourceConflictAlert` with Reload and, with `saveAnyway`, Save anyway. An edit the session may not make shows `ResourceRecord` with the reason instead of the form; `refused=\"form\"` keeps the form with its fields off.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -12359,6 +12359,7 @@
         "@eskais/number-input",
         "@eskais/select",
         "@eskais/radio-group",
+        "@eskais/segmented-control",
         "@eskais/label",
         "@eskais/switch",
         "@eskais/checkbox",
@@ -12388,6 +12389,10 @@
         },
         {
           "path": "registry/ui/resource-form-save.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-recurrence.tsx",
           "type": "registry:ui"
         },
         {
@@ -12507,6 +12512,42 @@
         },
         {
           "path": "registry/ui/resource-history.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-thread",
+      "type": "registry:ui",
+      "title": "Resource Thread",
+      "description": "A record's conversation from an App SDK defineThread: public replies and internal notes, oldest first, with who and when, Show earlier messages, and a composer that switches between Reply and Note, sends with Cmd/Ctrl+Enter, keeps the text on failure and shows the server's field error. A post that answers the record (a reply that reopens a ticket) updates it everywhere. Agents read the messages, reply, note and load more.",
+      "docs": "`const ticketMessages = defineThread(tickets, { id: \"messages\", source: restThread({ url: (id) => `/api/tickets/${id}/messages`, recordKey: \"ticket\" }) })` from `@eskais/app-sdk`, then `<ResourceThread thread={ticketMessages} id={ticket.id} row={ticket} />`. The source reads `GET url?page=&size=` newest first and posts `POST url` with `{ kind, body }`, answered by the message or by `{ message, <recordKey> }`; any `{ list, post }` works. Reading asks the record's `check(ResourceAction.get)`, posting the kind's `can` rule or `check(ResourceAction.update)`, and a kind the session can't post is off with the reason. `kinds: [ThreadMessageKind.reply]` offers replies only; `composer={false}` leaves the composer out, and `ResourceThreadComposer` draws it on its own. Words come from the catalog's `thread.*`. Agents use the conversation's group: `reply(text)`, `note(text)` and `loadMore()`, refused with why (\"note isn't available: the message is empty.\").",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.9.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/action-refusal",
+        "@eskais/badge",
+        "@eskais/button",
+        "@eskais/empty",
+        "@eskais/field",
+        "@eskais/states",
+        "@eskais/relative-time",
+        "@eskais/segmented-control",
+        "@eskais/textarea",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-thread-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-thread.tsx",
           "type": "registry:ui"
         }
       ]

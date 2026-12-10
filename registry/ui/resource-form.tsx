@@ -4,6 +4,7 @@ import {
   checkFields,
   ConflictMode,
   ErrorReason,
+  FieldKind,
   FormStage,
   type EditConflict,
   permitted,
@@ -17,6 +18,7 @@ import {
   FormLayout,
   type Resource,
   type ResourceInputs,
+  type SeriesCreated,
   type Version,
 } from "@eskais/app-sdk"
 import { useDraft, useEditConflict, useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
@@ -39,6 +41,7 @@ import { ResourceFormUploadsContext, useResourceFormUploads } from "@/components
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { reasonOf } from "@/components/ui/resource-kit"
 import { ResourceRecord } from "@/components/ui/resource-record"
+import { useSeriesCreate } from "@/components/ui/resource-recurrence"
 import { toast } from "@/components/ui/toast"
 import { useResourceChildren } from "@/components/ui/resource-form-children"
 import { DraftControls } from "@/components/ui/resource-form-draft"
@@ -155,7 +158,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   refused = RefusedEdit.view,
   className,
 }: ResourceFormProps<T, Id, F, Create>) {
-  const { labels, resource, i18n, session, errors } = useResourceLayer(resourceProp)
+  const { labels, resource, i18n, session, errors, localeCode } = useResourceLayer(resourceProp)
   const stage = id === undefined ? FormStage.create : FormStage.edit
   const record = useResource(resource, id)
   const rows: Resource<T, Id, F> = resource
@@ -175,7 +178,9 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   const one = resource.label(1)
   const shown = permitted(pickFields(resource.fields(stage), chosen, i18n), session, resource)
   const keys = shown.map((field) => field.key)
+  const series = stage === FormStage.create ? shown.find((field) => field.kind === FieldKind.recurrence) : undefined
   const children = useResourceChildren(shown, id)
+  const seriesCreate = useSeriesCreate(series)
   const schema = formFieldsSchema(formSchemaOf(resource, stage, keys) ?? passThrough, shown)
   const words: ServerWords = {
     failed: labels.failed,
@@ -237,7 +242,17 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
     onSaved?.(saved)
   }
 
+  const finishSeries = (created: SeriesCreated<T>) => {
+    tracker.commit()
+    draft.draft?.discard()
+    toast.success(labels.series.created(created.items.length, created.skipped.length, localeCode))
+    setFormKey((key) => key + 1)
+    const first = created.items[0]
+    if (first !== undefined) onSaved?.(first)
+  }
+
   const submit = async (values: Values, helpers: { form: { getValues: () => Values } }) => {
+    const skip = seriesCreate.takeSkip()
     const checked = checkFields(shown, { ...helpers.form.getValues(), ...values }, i18n)
     if (Object.keys(checked).length > 0) throw new FormServerError("", checked)
     const unshown = Object.fromEntries(
@@ -246,7 +261,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
     await children.check(values)
     const own = sentValues(values, shown, children.keys)
     const body = stage === FormStage.create ? { ...unshown, ...own } : replaces ? own : changedValues(own, read.values)
-    const input = resource.inputOf(body)
+    const input = resource.inputOf(seriesCreate.body(body, skip))
     const saved = await save(
       id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: read.version }),
       words,
@@ -259,8 +274,11 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
         setConflict({ error, values })
         return new FormServerError(labels.errors[ErrorReason.editConflict])
       },
+      seriesCreate.failed,
     )
-    await finish(saved, values, Object.keys(body))
+    const created = seriesCreate.created(saved)
+    if (created) finishSeries(created)
+    else await finish(saved, values, Object.keys(body))
   }
 
   const conflictDialog =
@@ -291,6 +309,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
         context={{ row, values: resource.inputOf(defaultValues), disabled: allowed !== undefined }}
         grid={layout === FormLayout.grid}
       />
+      {seriesCreate.alert}
       {conflictMode === ConflictMode.alert ? (
         <ResourceConflictAlert resource={resource} conflict={staleSave} saveAnyway={saveAnyway} />
       ) : null}

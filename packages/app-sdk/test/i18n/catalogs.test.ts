@@ -113,6 +113,16 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "history.changes": [[1], [1200]],
   "history.reason": [["Error de tecleo"]],
   "history.noEntry": [["r9"]],
+  "thread.of": [["#1042"]],
+  "series.summary": [
+    [1, "30 dic 2026"],
+    [1200, "30 dic 2026"],
+  ],
+  "series.conflicts": [[1], [1200]],
+  "series.created": [
+    [1, 1],
+    [1200, 2],
+  ],
   "workflow.notFrom": [["Recibir", "Enviado o Borrador", "Cancelado"]],
   "workflow.noPath": [["Enviado", "Borrador"]],
   bulkResult: [
@@ -204,6 +214,9 @@ const takesLocale = new Set([
   "flow.progress",
   "flow.resumed",
   "history.changes",
+  "series.summary",
+  "series.conflicts",
+  "series.created",
   "notificationsScreen.bell",
   "notificationsScreen.overflow",
   "notificationsScreen.selected",

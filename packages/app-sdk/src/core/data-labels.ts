@@ -10,6 +10,8 @@ import {
 } from "./flow-labels.ts"
 import { historyLabelsEn, historyLabelsEs, type HistoryLabels } from "./history-labels.ts"
 import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
+import { seriesLabelsEn, seriesLabelsEs, type SeriesLabels } from "./series-labels.ts"
+import { threadLabelsEn, threadLabelsEs, type ThreadLabels } from "./thread-labels.ts"
 import {
   assigneeLabelsEn,
   assigneeLabelsEs,
@@ -304,6 +306,8 @@ export type DataLabels = {
   upload: UploadLabels
   lines: LinesLabels
   history: HistoryLabels
+  thread: ThreadLabels
+  series: SeriesLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
   work: WorkLabels
@@ -603,6 +607,8 @@ export const dataLabelsEn: DataLabels = {
   },
   lines: linesLabelsEn,
   history: historyLabelsEn,
+  thread: threadLabelsEn,
+  series: seriesLabelsEn,
   workflow: workflowLabelsEn,
   assignee: assigneeLabelsEn,
   session: {
@@ -945,6 +951,8 @@ export const dataLabelsEs: DataLabels = {
   },
   lines: linesLabelsEs,
   history: historyLabelsEs,
+  thread: threadLabelsEs,
+  series: seriesLabelsEs,
   workflow: workflowLabelsEs,
   assignee: assigneeLabelsEs,
   session: {
