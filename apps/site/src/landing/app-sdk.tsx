@@ -10,7 +10,7 @@ import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/
 
 import { InstallTabs } from "../docs/install-tabs"
 import { guides } from "../guides/meta"
-import { shadcnAdd } from "../package-manager"
+import { shadcnAddWithRegistry } from "../package-manager"
 import { followTo, linkTo } from "../router"
 import { Deferred } from "./deferred"
 import { LandingSection } from "./landing-section"
@@ -154,7 +154,7 @@ function AppSdk() {
             wrap
             aria-label="Package manager for App SDK"
             command={(manager) =>
-              `${manager.install} @eskais/app-sdk @tanstack/react-query zod\n${shadcnAdd(manager.name, "@eskais/resource-page @eskais/nav-shell @eskais/nav-screen")}`
+              `${manager.install} @eskais/app-sdk @tanstack/react-query zod\n${shadcnAddWithRegistry(manager.name, "@eskais/resource-page @eskais/nav-shell @eskais/nav-screen")}`
             }
           />
           <div className="flex flex-wrap gap-items">

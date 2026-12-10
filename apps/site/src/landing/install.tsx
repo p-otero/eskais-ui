@@ -3,9 +3,8 @@ import { Link } from "@/components/ui/link"
 import { Step, Steps } from "@/components/ui/steps"
 
 import { InstallTabs } from "../docs/install-tabs"
-import { registryUrl } from "../release"
 import { linkTo } from "../router"
-import { shadcnAdd } from "../package-manager"
+import { shadcnAdd, shadcnRegistryAdd } from "../package-manager"
 
 const stylesheet = `@layer ui-sdk;
 @import "tailwindcss";`
@@ -27,11 +26,7 @@ function Install() {
           title="Add the registry"
           description="Writes the @eskais namespace into the components.json of shadcn init. The URL pins a release tag, so installs repeat."
         >
-          <InstallTabs
-            wrap
-            command={(manager) => `${manager.dlx} shadcn@latest registry add "@eskais=${registryUrl}"`}
-            className="flex-1"
-          />
+          <InstallTabs wrap command={(manager) => shadcnRegistryAdd(manager.name)} className="flex-1" />
         </Step>
         <Step
           title="Declare the UI SDK layer"

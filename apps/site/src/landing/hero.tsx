@@ -3,7 +3,6 @@ import { useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ButtonLink } from "@/components/ui/button-link"
-import { CodeBlock } from "@/components/ui/code-block"
 import { Label } from "@/components/ui/label"
 import { Link } from "@/components/ui/link"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
@@ -15,9 +14,6 @@ import { ThemedImage } from "@/components/ui/themed-image"
 
 import tsxDark from "../guides/mockups/tsx-dark-480.webp"
 import tsxLight from "../guides/mockups/tsx-light-480.webp"
-import { usePackageManager } from "../hooks/use-package-manager"
-import { shadcnAdd } from "../package-manager"
-import { registryUrl } from "../release"
 import { followTo, linkTo } from "../router"
 import { PreviewScope } from "./preview-scope"
 import { copySetupPrompt } from "./quick-start"
@@ -137,7 +133,6 @@ const contents: { anchor: string; path: string; title: string; text: string; pre
 ]
 
 function SiteHero() {
-  const manager = usePackageManager()
   return (
     <section aria-labelledby="hero-title" className="flex flex-col gap-group pt-section">
       <h1 id="hero-title" data-slot="landing-hero-title" className="max-w-6xl text-balance">
@@ -158,13 +153,14 @@ function SiteHero() {
               Browse components
             </ButtonLink>
           </div>
-          <CodeBlock
-            code={shadcnAdd(manager, registryUrl.replace("{name}", "agent-task-board"))}
-            language="bash"
-            wrap
-            aria-label="Install command"
-            className="w-full max-w-md text-start narrow:hidden"
-          />
+          <Link
+            {...linkTo("/docs/installation")}
+            variant="plain"
+            className="inline-flex w-fit items-center gap-inline text-body-sm text-foreground underline decoration-border hover:decoration-foreground"
+          >
+            Install by hand
+            <ArrowRightIcon className="size-3.5 rtl:-scale-x-100" />
+          </Link>
         </div>
         <ol className="col-span-7 flex flex-col max-lg:col-span-1">
           {contents.map((entry, index) => (

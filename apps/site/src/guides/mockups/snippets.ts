@@ -1,7 +1,8 @@
+import { shadcnRegistryAdd } from "../../package-manager"
 import { version } from "../../release"
 
 const quickstart = `npx shadcn@latest init -t vite -n app -b base -p nova --no-monorepo
-cd app && npx shadcn@latest registry add "@eskais=https://raw.githubusercontent.com/p-otero/eskais-ui/main/public/r/{name}.json"
+cd app && ${shadcnRegistryAdd("npm")}
 npx shadcn@latest add @eskais/theme @eskais/card @eskais/button --overwrite -y && npm install -D -E @eskais/mockup@${version}
 # write .mockups/hello/screen.tsx (below), then:
 npx eskais-mockup validate hello`
@@ -41,7 +42,8 @@ npx eskais-mockup --version # pnpm exec, yarn or bunx
 npx eskais-mockup inspect
 npx eskais-mockup validate team`
 
-const sourceCommands = `npx shadcn@latest add @eskais/eskais-mockup-cli
+const sourceCommands = `${shadcnRegistryAdd("npm")}
+npx shadcn@latest add @eskais/eskais-mockup-cli
 bun .agents/tools/eskais-mockup/cli.ts validate team`
 
 const checkoutCommands = `# from your project; <eskais-ui checkout> is the path to your checkout of eskais-ui
