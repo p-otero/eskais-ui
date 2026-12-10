@@ -11,9 +11,16 @@ export {
   type LiveSink,
   type LiveSnapshot,
 } from "./live.ts"
+export { eventSourceLive, type EventSourceLiveOptions } from "./event-source-live.ts"
 export {
-  eventSourceLive,
+  eventSourceHub,
+  eventSourceJob,
+  type EventSourceHub,
+  type EventSourceHubJobOptions,
+  type EventSourceHubLiveOptions,
+  type EventSourceHubOptions,
+  type EventSourceJobOptions,
+  type EventSourceJobReader,
   type EventSourceLike,
-  type EventSourceLiveOptions,
   type EventSourceReader,
-} from "./event-source-live.ts"
+} from "./event-source-hub.ts"

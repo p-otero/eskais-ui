@@ -8918,6 +8918,16 @@ function LiveOrders() {
 - It's a separate `define…` rather than a `defineResource` option because a resource is imported on the server too, and the source lives only as long as the components that use it.
 - `live.open({ apply, session, errors })` keeps the source open outside React and returns a `LiveRun` (`getSnapshot`, `subscribe`, `close`); `useLive` opens one per source and closes it after its last component.
 - `applyLiveEvents(client, resource, events)` writes events into a `QueryClient` from code of your own.
+- **Server-sent events:** `eventSourceLive({ url, events })` reads each named event's JSON into live events. A backend that publishes several resources on one stream shares an `eventSourceHub({ url })`: each resource's `hub.live({ events })` reads its own event names over one connection, opened with the first subscriber and closed with the last. A dropped stream fails every resource; the first to resubscribe opens the one new connection and the others join it. A reader that throws invalidates only its resource.
+
+```ts
+import { defineLive, eventSourceHub } from "@eskais/app-sdk"
+
+const events = eventSourceHub({ url: "/api/events" })
+
+export const queuesLive = defineLive(queues, events.live({ events: { "queue.updated": readQueueEvent } }))
+export const agentsLive = defineLive(agents, events.live({ events: { "agent.updated": readAgentEvent } }))
+```
 
 <!-- reference . live -->
 
@@ -8928,11 +8938,75 @@ type EventSourceReader<T, Id> = (
   event: MessageEvent<unknown>,
 ) => LiveEvent<T, Id> | readonly LiveEvent<T, Id>[] | undefined
 
+/** What one named event says about the run `id`: its status, or nothing when it's about another run. */
+type EventSourceJobReader<R> = (data: unknown, event: MessageEvent<unknown>, id: string) => JobStatus<R> | undefined
+
 /** The part of `EventSource` it uses; tests pass their own. */
 type EventSourceLike = {
   addEventListener(type: string, listener: (event: MessageEvent<unknown>) => void): void
   close(): void
 }
+
+type EventSourceHubOptions = {
+  /** A function reads it on each connection: a token in the query, a path with the user's id. */
+  url: string | (() => string)
+  /** Sends cookies to another origin. */
+  withCredentials?: boolean | undefined
+  /** Default the browser's `EventSource`. */
+  open?:
+    | ((
+        url: string,
+        init: {
+          withCredentials: boolean
+        },
+      ) => EventSourceLike)
+    | undefined
+}
+
+type EventSourceHubLiveOptions<T, Id> = {
+  /**
+   * Each server-sent event by its `event:` name (`message` for one without), and the live events it gives. `data` is
+   * the parsed JSON, or the text when it isn't JSON. An event with no reader here is ignored.
+   */
+  events: Readonly<Record<string, EventSourceReader<T, Id>>>
+  retry?: RetryOptions | undefined
+  timeout?: number | undefined
+  coalesce?: number | undefined
+}
+
+type EventSourceHubJobOptions<R> = {
+  /** Each server-sent event by its `event:` name, and the run's status it gives. A reader that throws fails the stream. */
+  events: Readonly<Record<string, EventSourceJobReader<R>>>
+  /** How long the stream may take to open before the run is polled instead, in ms. Default 10 000. */
+  timeout?: number | undefined
+}
+
+type EventSourceHub = {
+  /** A `defineLive` source for one resource on the shared stream. */
+  live<T, Id>(options: EventSourceHubLiveOptions<T, Id>): LiveOptions<T, Id>
+  /** A `defineJob` `stream` on the shared stream. */
+  job<R>(options: EventSourceHubJobOptions<R>): JobStream<R>
+}
+
+/**
+ * One server-sent events connection for many resources and jobs. It opens on the first subscriber and closes with the
+ * last; a subscriber that joins an open stream is ready at once. A dropped stream is closed (the browser's own reconnect
+ * with it) and fails every subscriber: each subscribes again with its own backoff, and the first one back opens the one
+ * new connection the others join.
+ */
+declare function eventSourceHub(options: EventSourceHubOptions): EventSourceHub
+
+type EventSourceJobOptions<R> = EventSourceHubJobOptions<R> & {
+  /** The run's own stream. */
+  url: (id: string) => string
+  /** Sends cookies to another origin. */
+  withCredentials?: boolean | undefined
+  /** Default the browser's `EventSource`. */
+  open?: EventSourceHubOptions["open"]
+}
+
+/** A `defineJob` `stream` with a connection of its own for each run. */
+declare function eventSourceJob<R>(options: EventSourceJobOptions<R>): JobStream<R>
 
 type EventSourceLiveOptions<T, Id> = {
   /** A function reads it on each connection: a token in the query, a path with the user's id. */
@@ -8961,7 +9035,8 @@ type EventSourceLiveOptions<T, Id> = {
 /**
  * A `defineLive` source over server-sent events: ready once the stream opens, each named event read into live events,
  * and a dropped stream failed so `defineLive` subscribes again with its backoff (the browser's own reconnect is
- * closed first). A reader that throws invalidates the resource instead.
+ * closed first). A reader that throws invalidates the resource instead. It's an `eventSourceHub` with one resource:
+ * for several resources on one stream, share a hub.
  */
 declare function eventSourceLive<T, Id>(options: EventSourceLiveOptions<T, Id>): LiveOptions<T, Id>
 
@@ -9116,6 +9191,7 @@ function ExportButton({ ids }: { ids: readonly number[] }) {
 - `getSnapshot()` holds `{ runs }`, the same object until a run changes; a run's `status` is its `JobState`.
 - A run that ends `done` refreshes the job's `invalidates`. `useJobs(jobs, { onSettled })` lists every run oldest first and calls `onSettled` once per run that ends while it shows; both hooks are empty on the server and while hydrating.
 - The label defaults to `jobs.<id>` in the locale. The `nav-jobs` block's `NavJobs` lists runs with progress, Cancel, Download and Dismiss.
+- **A stream:** `stream` pushes progress and the end instead of polling: `hub.job({ events })` on a shared `eventSourceHub`, `eventSourceJob({ url: (id) => …, events })` for a connection per run, or a `JobStream` of your own. Each reader gets the run's `id` and answers its `JobStatus`, or `undefined` for another run's event. `status` is read once when the stream opens, for what happened before it; the first finished status ends the run once and closes the stream. A stream that fails, or doesn't open within `timeout` (10 s), leaves the run to polling; `cancel` closes it.
 
 <!-- reference . jobs -->
 
@@ -9145,6 +9221,22 @@ type JobStatus<R = unknown> =
       state: typeof JobState.cancelled
     }
 
+type JobStreamSink<R> = {
+  /** A run's status: progress while it's queued or running, and how it ended. */
+  status(status: JobStatus<R>): void
+  /** The stream is open. */
+  ready(): void
+  /** The run is polled for the rest of its life. */
+  fail(error: unknown): void
+}
+
+type JobStream<R> = {
+  /** Returns how to close the stream. Runs once for every run it follows. */
+  subscribe(id: string, sink: JobStreamSink<R>, context: CallContext): (() => void) | void
+  /** How long the stream may take to open before the run is polled instead, in ms. Default 10 000. */
+  timeout?: number | undefined
+}
+
 type JobOptions<I, R> = {
   /** Keys the stored running ids, and the `jobs.<id>` message the label defaults to. */
   id: string
@@ -9163,6 +9255,11 @@ type JobOptions<I, R> = {
   cancel?: ((id: string, context: CallContext) => Promise<void>) | undefined
   /** Read once it's done, when `status` doesn't carry the result. */
   result?: ((id: string, context: CallContext) => Promise<R>) | undefined
+  /**
+   * Pushes the run's progress and end (`eventSourceHub().job`, `eventSourceJob`). `status` is read once when it opens,
+   * for what happened before; a stream that fails or doesn't open in time leaves the run to polling.
+   */
+  stream?: JobStream<R> | undefined
   /** Default every second, growing by 1.5 up to 10 s. */
   poll?: Omit<PollOptions, "signal"> | undefined
   /** Where running ids outlive a reload. Default this tab's `sessionStorage`. */
