@@ -130,7 +130,18 @@ function workOf(t: (key: string, values?: MessageValues) => string): WorkLabels 
   }
 }
 
-function build(locale: Locale, gender: string): DataLabels {
+function scopedTo(locale: Locale, resource: string | undefined): Locale {
+  if (resource === undefined) return locale
+  const own = (key: string) => `resources.${resource}.${key}`
+  return {
+    ...locale,
+    has: (key) => locale.has(own(key)) || locale.has(key),
+    t: (key, values) => (locale.has(own(key)) ? locale.t(own(key), values) : locale.t(key, values)),
+  }
+}
+
+function build(given: Locale, gender: string, resource: string | undefined): DataLabels {
+  const locale = scopedTo(given, resource)
   const { t, code } = locale
   const lower = (text: string) => text.toLocaleLowerCase(code)
   const one = (text: string) => ({ one: lower(text), One: text, gender })
@@ -151,6 +162,8 @@ function build(locale: Locale, gender: string): DataLabels {
     listTool: (name) => t("listTool", other(name)),
     removeRecords: (name) => t("removeRecords", other(name)),
     rowActions: (title) => t("rowActions", { title, gender }),
+    selectRow: (title) => t("selectRow", { title, gender }),
+    selectPage: t("selectPage"),
     quickCreate: (name) => t("quickCreate", one(name)),
     createOption: (text) => t("createOption", { text, gender }),
     creatingOption: (text) => t("creatingOption", { text, gender }),
@@ -227,7 +240,7 @@ function build(locale: Locale, gender: string): DataLabels {
     line: t("line"),
     errorColumn: t("errorColumn"),
     exportTooLarge: (count, limit) => t("exportTooLarge", { count, limit }),
-    confirmRemove: (target) => t("confirmRemove", { target, gender }),
+    confirmRemove: (target, count = 1) => t("confirmRemove", { target, count, gender }),
     confirmRemoveDescription: t("confirmRemoveDescription"),
     removeAgentConfirm: (target) => t("removeAgentConfirm", { target, gender }),
     removed: (count, name) => t("removed", { count, ...other(name) }),
@@ -354,18 +367,20 @@ const built = new WeakMap<Locale, Map<string, DataLabels>>()
 
 /**
  * Messages about a resource get its `gender`; `{one}` and `{other}` are its name in lower case, `{One}` and `{Other}`
- * as written.
+ * as written. Given the resource's key, a text under `resources.<key>` in the catalog words it for that resource
+ * (`resources.tasks.notFound`, `resources.tasks.editConflict.changed`), with the same values.
  */
-export function dataLabelsOf(locale: Locale, gender: string = NoGender): DataLabels {
+export function dataLabelsOf(locale: Locale, gender: string = NoGender, resource?: string): DataLabels {
   let byGender = built.get(locale)
   if (!byGender) {
     byGender = new Map()
     built.set(locale, byGender)
   }
-  const known = byGender.get(gender)
+  const cacheKey = resource === undefined ? gender : `${gender}|${resource}`
+  const known = byGender.get(cacheKey)
   if (known) return known
-  const labels = build(locale, gender)
-  byGender.set(gender, labels)
+  const labels = build(locale, gender, resource)
+  byGender.set(cacheKey, labels)
   return labels
 }
 

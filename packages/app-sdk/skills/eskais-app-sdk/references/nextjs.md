@@ -555,6 +555,8 @@ export const errors = defineErrors({ reauthenticate: account.reauthenticate })
 
 The sign-in screen takes these. In `admin/providers.tsx`, give the `defineErrors` you already pass (`admin/errors.ts`) the same `reauthenticate: account.reauthenticate`. A 401 from any call (an expired cookie, a sign-out in another tab) then runs `endSession("expired")` and loads `/sign-in?next=<the page>`. Put `<NavSignOut session={account} />` in `NavShell`'s actions: it flushes drafts, deletes the session and opens the sign-in page. For your own client calls, `createBackendClient()` hits the same-origin proxy with the cookie.
 
+**7. Now define the first resource.** Sign-in isn't the data layer: in the same step, declare the resource of the first screen people open after signing in (`restService` against the backend, as in "A real backend" in the skill) and render it with `ResourcePage` or `ResourceTable`. A session over screens that still `fetch` + `useState` their records isn't done; `eskais-mockup inspect` prints `warning App SDK is installed but no resource is defined` until a resource exists.
+
 ### Next 16's `proxy.ts`
 
 Next 16 renamed `middleware.ts` to `proxy.ts`. Neither is part of this recipe: the rewrites (or `backendProxy`) forward `/api/*`, and the guards live in the pages (`resourcePage`'s and `navPage`'s `signIn`, `requireSession`), which ask the backend whether the session is still good. A `proxy.ts` sees only that a cookie exists, so keep it, if you have one, to an optimistic redirect or headers, never as the only guard.

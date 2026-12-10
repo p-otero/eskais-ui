@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { afterAll, describe, expect, test } from "vitest"
 
-import { componentDetail, detailText, extractCva, extractType, indexText, readExports } from "../src/inspect"
+import { componentDetail, detailText, extractCva, extractType, indexJson, indexText, readExports } from "../src/inspect"
 import type { MockupProject } from "../src/project"
 
 const source = `import { cva } from "class-variance-authority"
@@ -107,6 +107,7 @@ describe("a project's aliases", () => {
   writeFileSync(join(ui, "card.tsx"), "function Card() {\n  return null\n}\n\nexport { Card }\n")
   writeFileSync(join(root, "theme.css"), '@import "./palette.css";\n[data-theme="compact"] { --radius: 4px; }\n')
   writeFileSync(join(root, "palette.css"), '[data-theme="glass"] { --glass-blur: 1rem; }\n')
+  writeFileSync(join(root, "tsconfig.json"), "{}\n")
   const project: MockupProject = {
     root,
     css: join(root, "theme.css"),
@@ -135,7 +136,7 @@ describe("a project's aliases", () => {
 
   test("the compact index lists the files, their exports and the themes the css imports", () => {
     const index = indexText(project, root).split("\n")
-    expect(index.slice(0, 7)).toEqual([
+    expect(index.slice(0, 8)).toEqual([
       "project .",
       "css theme.css",
       "tailwind 4.3.5  react 19.3.1",
@@ -143,6 +144,7 @@ describe("a project's aliases", () => {
       "providers none",
       "themes compact, default, glass",
       "wrapper none",
+      "app-sdk none",
     ])
     expect(index).toContain("  button Button, buttonVariants")
     expect(index).toContain("  card Card")
@@ -166,5 +168,79 @@ describe("a project's aliases", () => {
 
   test("an unknown name is an environment error", () => {
     expect(() => componentDetail(project, "Nope")).toThrowError(/exports Nope/)
+  })
+})
+
+describe("App SDK state", () => {
+  const root = mkdtempSync(join(tmpdir(), "mockup-app-sdk-"))
+  const write = (path: string, text: string) => {
+    const file = join(root, ...path.split("/"))
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, text)
+  }
+  write("tsconfig.json", JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }))
+  write("node_modules/@eskais/app-sdk/package.json", JSON.stringify({ name: "@eskais/app-sdk", version: "0.8.0" }))
+  write("src/app/globals.css", "")
+  write(
+    "src/app/layout.tsx",
+    'import { Providers } from "@/components/providers"\n\nexport default function Layout({ children }) {\n  return <Providers>{children}</Providers>\n}\n',
+  )
+  write(
+    "src/components/providers.tsx",
+    'import { DataLayer } from "@eskais/app-sdk/react"\n\nexport function Providers({ children }) {\n  return (\n    <QueryClientProvider>\n      <DataLayer>{children}</DataLayer>\n    </QueryClientProvider>\n  )\n}\n',
+  )
+  write("src/components/tasks.tsx", 'export function Tasks() {\n  void fetch("/api/tasks")\n  return null\n}\n')
+  write("src/app/api/tasks/route.ts", 'export async function GET() {\n  return fetch("/api/upstream")\n}\n')
+  const project: MockupProject = {
+    root,
+    css: join(root, "src", "app", "globals.css"),
+    tsconfig: join(root, "tsconfig.json"),
+    entry: join(root, "src", "app", "layout.tsx"),
+    aliases: [{ name: "components", specifier: "@/components", dir: join(root, "src", "components") }],
+    pathPrefixes: ["@/"],
+    imports: null,
+    registries: {},
+    style: null,
+    iconLibrary: null,
+    dependencies: new Set(["react", "@eskais/app-sdk"]),
+    resolution: { bases: [root], stores: [] },
+    runtime: {
+      tailwindNode: "",
+      tailwindOxide: "",
+      react: "",
+      reactServer: "",
+      tailwindPackage: null,
+      tailwindVersion: "4.3.5",
+      reactVersion: "19.3.1",
+    },
+  }
+
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+  test("providers come from the provider modules the entry imports, DataLayer included", () => {
+    expect(indexText(project, root).split("\n")).toContain("providers DataLayer, QueryClientProvider")
+  })
+
+  test("App SDK without a resource and a raw fetch to the API are warnings", () => {
+    const index = indexText(project, root).split("\n")
+    expect(index).toContain("app-sdk 0.8.0  resources 0  data-layer src/components/providers.tsx")
+    expect(index.some((line) => line.startsWith("warning App SDK is installed but no resource is defined"))).toBe(true)
+    expect(
+      index.some((line) =>
+        line.startsWith('warning raw fetch("/api…") outside a resource in src/components/tasks.tsx:'),
+      ),
+    ).toBe(true)
+    expect(index.join("\n")).not.toContain("route.ts")
+  })
+
+  test("a resource clears the warning and is listed by name", () => {
+    write(
+      "src/lib/resources.ts",
+      'import { defineResource } from "@eskais/app-sdk"\n\nexport const tasks = defineResource<Task>()({ key: "tasks" })\n',
+    )
+    const json = indexJson(project, root)
+    expect(json.appSdk.resources).toEqual(["tasks"])
+    expect(json.appSdk.resourceCount).toBe(1)
+    expect(json.warnings.some((warning) => warning.includes("no resource"))).toBe(false)
   })
 })

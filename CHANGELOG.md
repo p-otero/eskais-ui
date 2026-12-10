@@ -4,6 +4,54 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `eskais-mockup inspect` prints the App SDK state, `app-sdk <version>  resources <count>  data-layer <files>` (or `app-sdk none`), with a `warning` line for App SDK installed with no `defineResource` or no `DataLayer`, and for a raw `fetch("/api…")` outside a resource (route handlers aside). `--json` has them as `appSdk` and `warnings`.
+- `ServerDataTable filterUi="bar"` (`ServerDataTableFilterUi.bar`) and `FilterFields` (in `filter-panel`): every filter always visible above the table, each a labelled control (search, selects, checkboxes, dates, numbers); a choice applies as it changes, a typed text or number on Enter or when focus leaves it. `ResourceTable` and `ResourcePage` take `filterUi` too, so a resource's declared filters (`FilterKind.checkbox`, `tokens`, `allLabel`) show as that row, kept in the view and the URL like the chips.
+- `ResourceTable filterToolbar` and `ResourcePage filterToolbar`: a filter UI of your own in place of the built-in one, inside the table's filter scope. Passing one to `ResourceTable` used to have no slot.
+- `ResourcePage footer`, passed to its table: `ServerDataTableFooter.page` says "Page 1 of 3".
+- `ResourceTable edit={false}` leaves Edit out of each row's actions.
+- `ServerDataTable labels.selectRow` and `labels.selectAll` name the selection checkboxes; `ResourceTable` passes App SDK's new `selectRow` ("Select Acme") and `selectPage` labels, in English and Spanish.
+- App SDK: `ColumnDef.currency` gives a `ColumnKind.currency` column its ISO 4217 code, and `defineLocale(code, { currency })` (and the `fromNextIntl`, `fromI18next`, `fromIntl` adapters) the locale's, which `useFormat().currency` also uses. A currency column with neither still shows euros.
+- App SDK: a "select all that match" `ActionTarget` carries `count` when the list knows it, so a bulk action's confirmation and success message get `{count}` there too; `ResourceTable`'s selection bar and its agent tools pass it.
+- App SDK: any of the package's own texts under `resources.<key>` in the catalog words it for that resource's blocks, with the same values: `resources.tasks.notFound: "Task not found."`, `confirmRemove: "Delete task?"`, `editConflict.changed`. `useLabels(resource)`, `useResourceLayer` and `dataLabelsOf(locale, gender, resourceKey)` read them; `ResourceMessages` types them.
+- App SDK: an action's `confirm.cancelLabel` names the button that backs out ("Keep order"); `ResourceActionButton` and `ActionFormDialog` show it.
+- App SDK: `fmt.duration`'s `largestUnit`, and `TimeLeft`'s and `formatTimeSpan`'s, keep a span in that unit: `"hour"` reads "49h 30m left" where it said "2d 1h".
+- `nav-screen`: `NavNotFound` takes `title`, `description` and `resource` (a record's page, worded by the catalog's `notFound`); `NavForbidden` takes `title`.
+- `resource-conflict`: `ResourceConflictAlert` takes `title` and `description`, and `ConflictAlert` takes `description`.
+- App SDK: `LocaleState.current()` is the language a `setLocale` just switched to, before the next render shows it.
+- The App SDK skill lists where to change each block's sentence, and points a `YYYY-MM-DD` date at `useFormat().day`.
+- `ResourcePage`: `afterCreate` (`AfterCreate.list`, the default, `AfterCreate.detail` or `AfterCreate.edit`) opens the new record once a create is saved, and `onCreated(row)` runs after it.
+- App SDK: an action field's `hidden` also gets `{ row, session }`, the row the form acts on and who is signed in, so `ActionForm`, `ActionFormDialog` and a row's action form can leave a field out for one row. `actionFields(action, { row, session })` takes them.
+- App SDK: `useSession(account)` types the session's `user` from a `backendSession<User>()` (or `useSession<User>()`); `useSession()` keeps `unknown`.
+- App SDK: `capabilities.replaces` says a service's update replaces the whole record; `restService` and `springService` set it with `updateMethod: HttpMethod.put`.
+
+### Changed
+
+- App SDK 0.9.0: the blocks pin it.
+- Setup prompt: a release-age hold on one of Eskais UI's own packages proposes excluding them all at once (`"@eskais/*"` for pnpm, `@eskais/mockup` and `@eskais/app-sdk` for Bun), since the first App SDK block meets the same hold on `@eskais/app-sdk`; still only after the user agrees.
+- Setup prompt: a project with no oxlint config gets `.oxlintrc.json` extending `./eskais-ui.oxlintrc.json` and a `lint` script (`lint:ui` beside another linter's), instead of leaving the installed rules unwired; the report includes its output.
+- Setup prompt: in a Next.js project, `@eskais/font-geist` replaces the `next/font/google` Geist that `shadcn init` adds, which the prompt now removes.
+- Setup prompt and skill install commands add `eskais-app-sdk` with the other skills, so `skills-lock.json` pins it.
+- `eskais-app-sdk` skill: "Done means a resource" makes the data-layer rule a check: a screen over data without a resource isn't reported done, the move is never left for a follow-up, sign-in alone isn't the data layer, installed blocks are used in the step, and `inspect` shows no warning. A stalled `shadcn add` is diagnosed (`shadcn view`, the dependencies installed by hand) and retried once, never replaced by hand-written code. The Next.js cookie-session recipe ends with defining the first resource. The `eskais-ui` skill points to these checks.
+- `ServerDataTable` keeps its pager on a single page, with Previous and Next off ("Page 1 of 1"), instead of hiding it; an empty list or a failed load still shows none.
+- `ResourcePage form={false}` leaves Edit out of the rows' actions too.
+- `ResourceTable selection={…}` passed explicitly makes rows selectable even without a bulk action or Delete.
+- App SDK: the bulk delete confirmation's `confirmRemove` gets `{count}`.
+- `resource-form`: an edit sends only the fields changed from the record as the form read it, with the version it read, so Save anyway over a newer version no longer overwrites someone else's change to another field; a service that `replaces` still gets every shown field. Undo sends back only the fields the save changed, with the saved version.
+
+### Fixed
+
+- `eskais-mockup inspect` listed `providers none` for an app whose entry wraps a `Providers` component: it now reads the provider modules the entry imports (`./providers`, `@/components/providers`), and lists `DataLayer` and `Appearance` too.
+- App SDK: `useText()` called in the event handler that ran `setLocale` worded its text in the previous language, so a toast after a switch spoke the old one.
+- App SDK catalogs: `notFound`, `forbidden` and `forbiddenPage` end with a full stop in English and Spanish, like the other sentences.
+- `resource-form`: Undo after an edit of a versioned resource re-sent the whole previous row without a version, which a backend that requires one refused (428).
+- A `select` or `radio` field over a number in the schema (a numeric id, a level) gave the form a string; `ResourceForm`, `ActionForm` and `ActionFormDialog` now show the record's number as chosen and give back the number.
+- `nav-sign-in`, `nav-dialogs`, `nav-jobs`, `nav-idle-timeout`, `nav-locale`, `nav-settings`, `resource-consent`, `resource-flow`, `resource-upload`, `resource-lines` and `resource-action-form` list `@tanstack/react-query`, which `DataLayer` needs, so adding one of them first builds.
+- The `eskais-ui` skill and `test-utils` say that a `FieldError` that appears later is also announced through UI SDK's polite live region, and how tests skip that copy, rather than swapping it for a `FieldDescription`.
+
 ## 0.2.32 (2026-12-10)
 
 ### Fixed

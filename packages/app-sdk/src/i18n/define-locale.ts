@@ -14,6 +14,8 @@ export type Locale = {
   readonly has: (key: string) => boolean
   /** `UTC` when left out. */
   readonly timeZone?: string | undefined
+  /** The ISO 4217 code money shows in when a column or a call names none: `USD`. */
+  readonly currency?: string | undefined
 }
 
 export type Catalog = { readonly [key: string]: string | Catalog }
@@ -42,29 +44,35 @@ export type LocaleOptions = {
   messages?: MessagesInput
   /** `UTC` when neither this nor `base` has one. */
   timeZone?: string
+  /** The ISO 4217 code money shows in (`ColumnKind.currency`, `useFormat().currency`); `base`'s when left out. */
+  currency?: string
 }
 
-function createLocale(
-  code: string,
-  messages: unknown,
-  from: Locale | Catalog | undefined,
-  zone: string | undefined,
-): Locale {
+type Where = { timeZone?: string | undefined; currency?: string | undefined }
+
+function createLocale(code: string, messages: unknown, from: Locale | Catalog | undefined, where: Where): Locale {
   const own = flatten(messages, "", new Map())
   for (const message of own.values()) checkMessage(message)
-  const base = from === undefined ? undefined : isLocale(from) ? from : createLocale(code, from, undefined, zone)
-  const timeZone = zone ?? base?.timeZone
+  const base = from === undefined ? undefined : isLocale(from) ? from : createLocale(code, from, undefined, where)
+  const timeZone = where.timeZone ?? base?.timeZone
+  const currency = where.currency ?? base?.currency
   const has = (key: string) => own.has(key) || base?.has(key) === true
   const t: Translate = (key, values) => {
     const message = own.get(key)
     if (message !== undefined) return formatMessage(message, values, code, timeZone)
     return base ? base.t(key, values) : key
   }
-  return Object.freeze({ code, t, has, ...(timeZone === undefined ? {} : { timeZone }) })
+  return Object.freeze({
+    code,
+    t,
+    has,
+    ...(timeZone === undefined ? {} : { timeZone }),
+    ...(currency === undefined ? {} : { currency }),
+  })
 }
 
 function defineLocaleLoose(code: string, options: LocaleOptions = {}): Locale {
-  return createLocale(code, options.messages, options.base, options.timeZone)
+  return createLocale(code, options.messages, options.base, options)
 }
 
 function defineLocaleStrict<const Resources extends readonly AnyResource[]>(
@@ -74,9 +82,10 @@ function defineLocaleStrict<const Resources extends readonly AnyResource[]>(
     messages: StrictMessages<Resources>
     base?: Locale | Catalog
     timeZone?: string
+    currency?: string
   },
 ): Locale {
-  return createLocale(code, options.messages, options.base, options.timeZone)
+  return createLocale(code, options.messages, options.base, options)
 }
 
 /**

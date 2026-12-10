@@ -124,6 +124,7 @@ export function resourceWords<T, Id, F, Key extends string>({
         const inheritedKind = inherited.kind(tones !== undefined)
         const align = column.align ?? inherited.align
         const relatedOptions = inherited.options
+        const currency = column.currency ?? texts.locale?.currency
         return {
           key: column.key,
           label: texts.text(column.label) ?? texts.field(column.key) ?? relatedLabel ?? property?.title ?? column.key,
@@ -154,6 +155,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ...(field === undefined ? {} : { field }),
           ...(column.requires === undefined ? {} : { requires: column.requires }),
           ...(column.link === true ? { link: true } : {}),
+          ...(currency === undefined ? {} : { currency }),
         }
       })
     }

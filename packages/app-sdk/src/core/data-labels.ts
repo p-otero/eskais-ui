@@ -121,6 +121,10 @@ export type DataLabels = {
   listTool: (other: string) => string
   removeRecords: (other: string) => string
   rowActions: (title: string) => string
+  /** A row's selection checkbox: "Select Acme". */
+  selectRow: (title: string) => string
+  /** The header checkbox that selects every row on the page. */
+  selectPage: string
   /** "Quick create country": the group agents create a record through from a combobox. */
   quickCreate: (one: string) => string
   createOption: (text: string) => string
@@ -197,7 +201,8 @@ export type DataLabels = {
   line: string
   errorColumn: string
   exportTooLarge: (count: number, limit: number, locale?: string) => string
-  confirmRemove: (target: string) => string
+  /** `count` is how many records it deletes: 1 for one record. */
+  confirmRemove: (target: string, count?: number) => string
   confirmRemoveDescription: string
   removeAgentConfirm: (target: string) => string
   removed: (count: number, other: string, locale?: string) => string
@@ -356,16 +361,18 @@ export const dataLabelsEn: DataLabels = {
   listTool: (other) => `${other} list`,
   removeRecords: (other) => `Remove ${other.toLocaleLowerCase()}`,
   rowActions: (title) => `Actions for ${title}`,
+  selectRow: (title) => `Select ${title}`,
+  selectPage: "Select all rows on this page",
   quickCreate: (one) => `Quick create ${one.toLocaleLowerCase()}`,
   createOption: (text) => `Create “${text}”`,
   creatingOption: (text) => `Creating “${text}”…`,
   empty: (other) => `No ${other.toLocaleLowerCase()}`,
   errorTitle: (other) => `Couldn't load ${other.toLocaleLowerCase()}`,
-  notFound: (one) => `This ${one.toLocaleLowerCase()} doesn't exist`,
-  forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}`,
+  notFound: (one) => `This ${one.toLocaleLowerCase()} doesn't exist.`,
+  forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}.`,
   notAllowed: "You don't have permission",
   actionNotOffered: "This action doesn't apply to this record",
-  forbiddenPage: "You don't have access to this page",
+  forbiddenPage: "You don't have access to this page.",
   notFoundPage: "Page not found",
   newRows: (value, locale) => `Show ${count(value, locale)} new ${value === 1 ? "row" : "rows"}`,
   confirm: "Confirm",
@@ -689,16 +696,18 @@ export const dataLabelsEs: DataLabels = {
   listTool: (other) => `Lista de ${other.toLocaleLowerCase()}`,
   removeRecords: (other) => `Borrar ${other.toLocaleLowerCase()}`,
   rowActions: (title) => `Acciones de ${title}`,
+  selectRow: (title) => `Seleccionar ${title}`,
+  selectPage: "Seleccionar todas las filas de esta página",
   quickCreate: (one) => `Alta rápida de ${one.toLocaleLowerCase()}`,
   createOption: (text) => `Crear «${text}»`,
   creatingOption: (text) => `Creando «${text}»…`,
   empty: (other) => `No hay ${other.toLocaleLowerCase()}`,
   errorTitle: (other) => `No se han podido cargar los ${other.toLocaleLowerCase()}`,
-  notFound: (one) => `Este ${one.toLocaleLowerCase()} no existe`,
-  forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}`,
+  notFound: (one) => `Este ${one.toLocaleLowerCase()} no existe.`,
+  forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}.`,
   notAllowed: "No tienes permiso",
   actionNotOffered: "Esta acción no se aplica a este registro",
-  forbiddenPage: "No tienes acceso a esta página",
+  forbiddenPage: "No tienes acceso a esta página.",
   notFoundPage: "Página no encontrada",
   newRows: (value, locale) => `Mostrar ${count(value, locale)} ${value === 1 ? "fila nueva" : "filas nuevas"}`,
   confirm: "Confirmar",

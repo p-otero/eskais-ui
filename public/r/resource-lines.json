@@ -6,9 +6,10 @@
   "dependencies": [
     "@ui-sdk/core@0.1.0-beta.12",
     "@ui-sdk/react@0.1.0-beta.12",
-    "@eskais/app-sdk@0.8.1",
+    "@eskais/app-sdk@0.9.0",
     "react-hook-form@7.91.0",
-    "lucide-react"
+    "lucide-react",
+    "@tanstack/react-query@5.107.1"
   ],
   "registryDependencies": [
     "@eskais/action-refusal",

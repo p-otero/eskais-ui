@@ -16,6 +16,6 @@
       "type": "registry:lib"
     }
   ],
-  "docs": "For tests only. UI SDK announces through two hidden live regions in <body> (`role=\"status\"` and `role=\"alert\"`, marked `data-ui-sdk-announcer`) that keep the last text they announced, so `getByRole(\"alert\")` and `getByText` can find them after a toast has closed. Find toasts with `getToast(text)` or `[data-slot=\"toast\"]`, query inside `within(screen.getByRole(\"region\", { name: \"Notifications\" }))`, pass `{ ignore: ignoreAnnouncer }` to text queries, and call `resetAnnouncer()` in `afterEach`.",
+  "docs": "For tests only. UI SDK announces through two hidden live regions in <body> (`role=\"status\"` and `role=\"alert\"`, marked `data-ui-sdk-announcer`) that keep the last text they announced (a toast, or a field error that appeared later), so `getByRole(\"alert\")` and `getByText` can find that text twice, or after a toast has closed. Find toasts with `getToast(text)` or `[data-slot=\"toast\"]`, query inside `within(screen.getByRole(\"region\", { name: \"Notifications\" }))`, pass `{ ignore: ignoreAnnouncer }` to text queries, and call `resetAnnouncer()` in `afterEach`.",
   "type": "registry:lib"
 }

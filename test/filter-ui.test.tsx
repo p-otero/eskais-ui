@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { FilterChips } from "@/components/ui/filter-chips"
 import { FilterField } from "@/components/ui/filter-field"
+import { FilterFields } from "@/components/ui/filter-fields"
 import { FilterPanel, FilterPanelTrigger } from "@/components/ui/filter-panel"
 import { FilterScope } from "@/components/ui/filter-scope"
 import { createDataClient, DataProvider } from "@/components/ui/server-data"
@@ -309,6 +310,29 @@ describe("FilterPanel", () => {
     await user.click(within(sheet).getByRole("button", { name: "Apply filters" }))
     expect(current().status).toEqual(["done"])
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Filters" })).toBeNull())
+  })
+})
+
+describe("FilterFields", () => {
+  test("a choice applies as it changes; a typed number on Enter or when focus leaves it", async () => {
+    const user = userEvent.setup({ delay: null })
+    render(
+      <Scope>
+        <FilterFields fields={["archived", "points"]} />
+        <button type="button">Elsewhere</button>
+      </Scope>,
+    )
+    await user.click(screen.getByRole("combobox", { name: "Archived" }))
+    await user.click(await screen.findByRole("option", { name: "Active" }))
+    expect(current()).toEqual({ archived: false })
+    const value = screen.getByRole("textbox", { name: "Value" })
+    await user.type(value, "5")
+    expect(current().points).toBeUndefined()
+    await user.click(screen.getByRole("button", { name: "Elsewhere" }))
+    await waitFor(() => expect(current().points).toEqual({ op: "eq", value: 5 }))
+    await user.clear(value)
+    await user.type(value, "8{Enter}")
+    await waitFor(() => expect(current().points).toEqual({ op: "eq", value: 8 }))
   })
 })
 

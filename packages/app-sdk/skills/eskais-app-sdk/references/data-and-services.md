@@ -366,7 +366,7 @@ export const customerApi = springService<Customer, number>("/api/customers", {
 - the table, which becomes a card list on narrow screens (`narrow={NarrowLayout.table}` keeps the table, scrolling sideways), with its bar of views, columns and export (`toolbar`: `false` hides it, a node replaces it);
 - search, filters and saved views in the URL;
 - row and bulk actions;
-- create and edit forms.
+- create and edit forms. A saved create goes back to the list; `afterCreate={AfterCreate.detail}` (or `AfterCreate.edit`, from `@/components/ui/resource-page`) opens the new record instead, and `onCreated(row)` runs after it.
 
 ```tsx
 // admin/customers-screen.tsx
@@ -745,7 +745,7 @@ export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
 - `NavScreen` and `navPage` serve those nested paths once `projects` is in the manifest; the scoped resource needs no nav item. Link to a task from elsewhere with `tasks.paths.record(row)`, which nests it under its own project.
 - Without a nested collection, a `hasMany` tab on the parent's page still works: its table is fixed to the parent and its form starts with the parent's id.
 
-A column with `link: true` shows its value as a link to the row's page. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>".
+A column with `link: true` shows its value as a link to the row's page. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>". `edit={false}` on `ResourceTable` leaves Edit out (`ResourcePage form={false}` does too). `filterUi={ServerDataTableFilterUi.bar}` on either shows every declared filter (checkbox, tokens, `allLabel` included) as a labelled control above the table, kept in the view and the URL like the chips; `filterToolbar` puts a filter UI of your own in its place, and `footer={ServerDataTableFooter.page}` says "Page 1 of 3". A currency column shows `currency: "USD"` on the column, or the locale's (`defineLocale(code, { currency: "USD" })`).
 
 Filters the blocks draw besides selects and ranges:
 

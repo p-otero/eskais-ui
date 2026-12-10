@@ -114,5 +114,36 @@ function sentValues<T>(values: Values, fields: readonly ResolvedField<T>[], skip
   )
 }
 
-export { emptyValue, formFieldsSchema, isBlank, passThrough, pickFields, sentValues, withoutBlankObjects }
+function isPlain(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value)) return false
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((entry, index) => sameValue(entry, b[index]))
+  if (isPlain(a) && isPlain(b))
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => sameValue(a[key], b[key]))
+  return false
+}
+
+/** The values that differ from the record as the form read it. */
+function changedValues(values: Values, read: Values): Values {
+  return Object.fromEntries(Object.entries(values).filter(([key, value]) => !sameValue(value, read[key])))
+}
+
+export {
+  changedValues,
+  emptyValue,
+  formFieldsSchema,
+  isBlank,
+  passThrough,
+  pickFields,
+  sameValue,
+  sentValues,
+  withoutBlankObjects,
+}
 export type { Values }

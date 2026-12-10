@@ -211,7 +211,7 @@ function cellContent<T>(column: ResolvedColumn<T>, row: T, options: CellOptions)
       return typeof value === "number"
         ? numberFormat(options.locale, {
             style: "currency",
-            currency: options.currency ?? "EUR",
+            currency: column.currency ?? options.currency ?? "EUR",
           }).format(value)
         : label
     case ColumnKind.number:

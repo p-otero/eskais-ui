@@ -26,6 +26,8 @@ export type DurationOptions = {
   maxUnits?: number
   /** The smallest unit it shows; what's below it is dropped, never rounded up. Default `DurationUnit.second`. */
   smallestUnit?: DurationUnit
+  /** The largest unit it shows; what's above it counts in it: `DurationUnit.hour` prints two days as "48h". */
+  largestUnit?: DurationUnit
 }
 
 export type FormatOptions = {
@@ -150,7 +152,8 @@ function durationFormat(DurationFormat: DurationFormatConstructor, code: string,
 
 function durationParts(milliseconds: number, options: DurationOptions) {
   const smallest = durationUnits.findIndex(([unit]) => unit === (options.smallestUnit ?? DurationUnit.second))
-  const kept = durationUnits.slice(0, smallest + 1)
+  const largest = durationUnits.findIndex(([unit]) => unit === (options.largestUnit ?? DurationUnit.day))
+  const kept = durationUnits.slice(Math.min(largest, smallest), smallest + 1)
   let rest = Math.abs(milliseconds)
   const parts: (readonly [DurationUnit, number, keyof DurationRecord])[] = []
   for (const [unit, length, key] of kept) {

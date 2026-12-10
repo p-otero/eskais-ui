@@ -12,10 +12,14 @@ import {
 } from "@/components/ui/data-table"
 import { DataState } from "@/components/ui/data-state"
 import { FilterChips } from "@/components/ui/filter-chips"
+import { FilterFields } from "@/components/ui/filter-fields"
 import { countActiveFilters, FilterPanel, FilterPanelTrigger } from "@/components/ui/filter-panel"
 import { FilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import {
+  selectionLabelsOf,
+  ServerDataTableFilterUi,
+  ServerDataTableFooter,
   ServerTableNavigation,
   ServerTablePageSize,
   serverDataTableLabels,
@@ -54,11 +58,6 @@ type ServerTableUrlState<S extends FilterSchema = FilterSchema> = {
   codec?: PageCodecLike<FilterValues<S>>
 }
 
-type ServerDataTableFilterUi = "search" | "chips" | "panel" | "none"
-
-const ServerDataTableFooter = { range: "range", page: "page" } as const
-type ServerDataTableFooter = (typeof ServerDataTableFooter)[keyof typeof ServerDataTableFooter]
-
 type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   DataTableProps<T>,
   | "getRowLabel"
@@ -80,8 +79,8 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   filters?: S
   /**
    * The built-in filter UI: `"search"` (default when the schema has a text field), `"chips"` (search and
-   * `FilterChips`) or `"panel"` (search and a `FilterPanel` beside the table, a sheet on narrow screens).
-   * Ignored with `toolbar`.
+   * `FilterChips`), `"panel"` (search and a `FilterPanel` beside the table, a sheet on narrow screens) or `"bar"`
+   * (every filter always visible above the table, each a labelled control: `FilterFields`). Ignored with `toolbar`.
    */
   filterUi?: ServerDataTableFilterUi
   /** Filter UIs of your own, composed from the parts; they find the schema and controller from the table. */
@@ -177,6 +176,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   ...tableProps
 }: ServerDataTableProps<T, S>) {
   const labels = { ...serverDataTableLabels, ...labelOverrides }
+  const selectionLabels = selectionLabelsOf(labels)
   const locale = useLocale(localeProp)
   // Workaround: without `filters` the schema is empty, which TypeScript can't confirm is an `S` for a generic `S`.
   const schema = filters ?? assumeType<S>({})
@@ -288,6 +288,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       loadingRows={tableProps.loadingRows ?? Math.min(state.size, 25)}
       busy={view.fetching && !view.polling && !loading}
       empty={empty}
+      {...(selectionLabels === undefined ? {} : { labels: selectionLabels })}
       renderPagination={() => null}
       tableClassName={tableClassName}
     />
@@ -305,6 +306,8 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
         {search}
         <FilterChips labels={labels.chips} locale={locale} />
       </>
+    ) : ui === "bar" ? (
+      <FilterFields locale={locale} labels={labels.panel?.field ?? labels.chips?.field} />
     ) : ui === "panel" ? (
       <>
         {search}
@@ -327,7 +330,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
           controller={controller}
           label={labels.filters(label)}
           searchPlaceholder={labels.searchPlaceholder(label)}
-          className="flex flex-wrap items-center gap-items"
+          className={cn("flex flex-wrap gap-items", ui === "bar" ? "items-end" : "items-center")}
         >
           {filterContent}
         </FilterScope>
@@ -371,6 +374,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
                 page={index}
                 pageCount={pageCount}
                 onPageChange={goToPage}
+                empty={view.status === "error" || (view.status === "success" && view.items.length === 0)}
                 hasMore={more.hasMore}
                 loadingMore={more.loadingMore}
                 onLoadMore={more.loadMore}
@@ -396,5 +400,5 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   )
 }
 
-export { ServerDataTable, ServerDataTableFooter }
-export type { ServerDataTableFilterUi, ServerDataTableLabels, ServerDataTableProps, ServerTableUrlState }
+export { ServerDataTable, ServerDataTableFilterUi, ServerDataTableFooter }
+export type { ServerDataTableLabels, ServerDataTableProps, ServerTableUrlState }

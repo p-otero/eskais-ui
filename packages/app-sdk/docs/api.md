@@ -667,6 +667,8 @@ type ResourceCapabilities = SourceCapabilities & {
   readOnly?: boolean
   restore?: boolean
   versioned?: boolean
+  /** `update` replaces the whole record (a `PUT`), so a form sends every field it shows, not only the changed ones. */
+  replaces?: boolean
   bulkByQuery?: boolean
 }
 
@@ -873,6 +875,10 @@ type DataLabels = {
   listTool: (other: string) => string
   removeRecords: (other: string) => string
   rowActions: (title: string) => string
+  /** A row's selection checkbox: "Select Acme". */
+  selectRow: (title: string) => string
+  /** The header checkbox that selects every row on the page. */
+  selectPage: string
   /** "Quick create country": the group agents create a record through from a combobox. */
   quickCreate: (one: string) => string
   createOption: (text: string) => string
@@ -949,7 +955,8 @@ type DataLabels = {
   line: string
   errorColumn: string
   exportTooLarge: (count: number, limit: number, locale?: string) => string
-  confirmRemove: (target: string) => string
+  /** `count` is how many records it deletes: 1 for one record. */
+  confirmRemove: (target: string, count?: number) => string
   confirmRemoveDescription: string
   removeAgentConfirm: (target: string) => string
   removed: (count: number, other: string, locale?: string) => string
@@ -3655,6 +3662,17 @@ A resource's key and field names are its message keys, under `resources.<key>`:
 | `success.create`, `success.edit` | the sentence after a save, with `{title}` and the record's plain fields           |
 | `errors.<field>.<code>`          | a backend code worded for that field, with `{field}` and the error's `params`     |
 
+Any generic text of the catalog under `resources.<key>` words it for that resource's blocks, with the same values. When a block's sentence isn't the one the app needs, set it there rather than writing the screen by hand:
+
+| Key under `resources.<key>`                                     | Words                                                                   |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `notFound`, `forbidden`                                         | a record that doesn't exist or the session can't see: "Task not found." |
+| `confirmRemove`, `confirmRemoveDescription`, `remove`, `cancel` | the delete confirmation: "Delete task?" (`{target}`, `{count}`)         |
+| `editConflict.changed`, `editConflict.changedDescription`       | the alert over a stale save (`ResourceConflictAlert`)                   |
+| `editConflict.title`, `editConflict.description`                | the conflict dialog (`ResourceConflictDialog`)                          |
+
+`useLabels(resource)` and the blocks read them; a `labels` object given to the `DataLayer` replaces the catalog, and these with it.
+
 The resource's `form: { submit, success }` declares the submit button and the sentence by stage in the definition instead (`success: { create: msg("invites.sent") }` gets `{title}` and the plain fields too). `resource.submitLabel(stage)` and `resource.successText(stage, row)` read them, `undefined` when neither says; `ResourceForm` falls back to "Save" and "{title} saved".
 
 A string in the definition still wins. Any text of a `define…` (labels, confirmations, toasts, a `can`'s reason, nav groups and items, scopes and presets) is a `Text`: a string, `msg("key", values)`, or a function `(t, locale) => string`, worded when it shows, in the app's language.
@@ -3671,7 +3689,7 @@ export const remindOrder = defineAction<Order, void, Reminder>({
 })
 ```
 
-`resolveText(text)` and `refusalIn(answer)` word a `Text` or a refusal yourself, in the app's language (a second argument overrides it); `dataLabelsOf(locale, gender)` gives every generic label in one language.
+`resolveText(text)` and `refusalIn(answer)` word a `Text` or a refusal yourself, in the app's language (a second argument overrides it); `dataLabelsOf(locale, gender, resourceKey)` gives every generic label in one language, the resource's own first.
 
 ### 7.3 Your app's i18n library
 
@@ -3794,6 +3812,8 @@ type AdapterOptions = {
   base?: Locale
   /** The IANA zone dates show in; `UTC` without one. */
   timeZone?: string
+  /** The ISO 4217 code money shows in when a column or a call names none. */
+  currency?: string
 }
 
 type NextIntlValue = string | number | boolean | Date | null | undefined
@@ -3863,6 +3883,8 @@ type Locale = {
   readonly has: (key: string) => boolean
   /** `UTC` when left out. */
   readonly timeZone?: string | undefined
+  /** The ISO 4217 code money shows in when a column or a call names none: `USD`. */
+  readonly currency?: string | undefined
 }
 
 type Catalog = {
@@ -3877,6 +3899,8 @@ type LocaleOptions = {
   messages?: MessagesInput
   /** `UTC` when neither this nor `base` has one. */
   timeZone?: string
+  /** The ISO 4217 code money shows in (`ColumnKind.currency`, `useFormat().currency`); `base`'s when left out. */
+  currency?: string
 }
 
 /**
@@ -3992,6 +4016,8 @@ type DurationOptions = {
   maxUnits?: number
   /** The smallest unit it shows; what's below it is dropped, never rounded up. Default `DurationUnit.second`. */
   smallestUnit?: DurationUnit
+  /** The largest unit it shows; what's above it counts in it: `DurationUnit.hour` prints two days as "48h". */
+  largestUnit?: DurationUnit
 }
 
 type FormatOptions = {
@@ -4054,9 +4080,10 @@ declare function checkMessage(message: string): void
 
 /**
  * Messages about a resource get its `gender`; `{one}` and `{other}` are its name in lower case, `{One}` and `{Other}`
- * as written.
+ * as written. Given the resource's key, a text under `resources.<key>` in the catalog words it for that resource
+ * (`resources.tasks.notFound`, `resources.tasks.editConflict.changed`), with the same values.
  */
-declare function dataLabelsOf(locale: Locale, gender?: string): DataLabels
+declare function dataLabelsOf(locale: Locale, gender?: string, resource?: string): DataLabels
 
 /** Resolved with the app's language, or the locale it's given. */
 type MessageRef = {
@@ -4128,28 +4155,11 @@ type Messages = Words<Omit<DataLabels, "issues" | "errors">> & {
   }
 }
 
-/** Under `resources.<key>`. */
-type ResourceMessages = {
-  readonly one?: string
-  readonly other?: string
-  readonly gender?: string
-  /** When "New {one}" doesn't fit. */
-  readonly create?: string
-  readonly fields?: Readonly<Record<string, unknown>>
-  readonly descriptions?: Readonly<Record<string, string>>
-  readonly values?: Readonly<Record<string, Readonly<Record<string, string>>>>
-  readonly groups?: Readonly<Record<string, string>>
-  /** By the action id after `<key>.`. */
-  readonly actions?: Readonly<Record<string, string>>
-  readonly tabs?: Readonly<Record<string, string>>
-  readonly sections?: Readonly<Record<string, string>>
-  /** The form's submit button by stage: `create`, `edit`. */
-  readonly submit?: Readonly<Record<string, string>>
-  /** The sentence after a save by stage, with `{title}` and the record's plain fields. */
-  readonly success?: Readonly<Record<string, string>>
-  /** A backend code worded for one field, by field path and code, with `{field}` and the error's `params`. */
-  readonly errors?: Readonly<Record<string, Readonly<Record<string, string>>>>
-}
+/**
+ * Under `resources.<key>`. Any of the package's own texts there words it for this resource's blocks, with the same
+ * values: `notFound: "Task not found."`, `editConflict: { changed: "…" }`, `confirmRemove: "Delete task?"`.
+ */
+type ResourceMessages = DeepPartial<Omit<Messages, keyof ResourceOwnMessages>> & ResourceOwnMessages
 
 type MessagesInput = DeepPartial<Messages> & {
   readonly resources?: Readonly<Record<string, ResourceMessages>>
@@ -4273,6 +4283,8 @@ type LocaleState = {
   code: string
   /** Always a `Locale`: given only a code, the package's English words it and the code formats numbers and dates. */
   i18n: Locale
+  /** `i18n`, or the language `setLocale` just switched to while the next render is pending: for an event handler. */
+  current(): Locale
   timeZone: string | undefined
   /** The languages the app ships, for a switcher; the current one alone when it gave none. */
   locales: readonly Locale[]
@@ -4320,7 +4332,7 @@ declare function useLocales(): LocalesState
 
 /**
  * The app's own words in the nearest language: `t("orders.title")`, `t(msg("orders.count", { count }))`. A key no
- * catalog has prints as the key.
+ * catalog has prints as the key. Called in an event handler right after `setLocale`, it speaks the new language.
  */
 declare function useText(): (key: string | MessageRef, values?: MessageValues) => string
 ```
@@ -4540,7 +4552,8 @@ function TicketStatus({ ticket }: { ticket: Ticket }) {
 
 - `save(change, version?)` updates with the version the record was read at (the cached copy's by default); a newer one on the server becomes `conflict` and resolves `undefined`, and any other failure rejects.
 - `reload()` writes the server's record into every cached copy and calls `onReload(row)`, where a form resets; `saveAnyway()` sends `conflict.mine` with the server's version and calls `onSaved(row)`; it rejects, saying why, when there's no conflict. `hold(error)` takes the conflict a write made elsewhere rejected with.
-- `ConflictAlert` (in `resource-conflict`) is the alert on its own, for settings or anything else with a version.
+- `ConflictAlert` (in `resource-conflict`) is the alert on its own, for settings or anything else with a version: `title`, and `description` over the catalog's.
+- The alert's words are the catalog's `editConflict.changed` and `changedDescription`. Word them for one resource under `resources.<key>.editConflict` ("Someone else saved this task first."), or for one screen with `ResourceConflictAlert`'s `title` and `description`.
 
 <!-- reference /react use-edit-conflict -->
 
@@ -4844,6 +4857,8 @@ type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   requires?: RegisteredOperation
   /** The value links to the row's own page (`paths.record`), followed on press, named by the value. */
   link?: boolean
+  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
+  currency?: string
 }
 
 type FieldDef<T> = {
@@ -5166,6 +5181,7 @@ type ResolvedColumn<T> = {
   relationPath?: string
   requires?: string
   link?: boolean
+  currency?: string
 }
 
 type ResolvedField<T> = {
@@ -6141,12 +6157,12 @@ export const markOrderPaid = defineAction<Order>({
 ```
 
 - `id` is stable: the agents' tool name and, past the resource's key, the catalog's `resources.<resource>.actions.<id>` that `label` defaults to.
-- `label`, and a `confirm`'s `title`, `description` and `confirmLabel`, may be a function of the row that returns a string or a message: `label: (row) => (row?.active ? msg("members.deactivate") : msg("members.activate"))`. The row menu, inline buttons and the record page word it for each row; `action.labelFor(row)` reads it and `action.confirmFor(target)` words the confirmation for a target's row. A bulk or global target calls it with `undefined`, so read the row with `?.`. It gets the locale it's worded in as its second argument, `(row, locale) => …`. Strings and messages work as before; a `Text` function still runs, but its first argument is typed as the row now, so write it as `msg("…")` or `(_row, locale) => locale.t("…")`.
+- `label`, and a `confirm`'s `title`, `description`, `confirmLabel` and `cancelLabel`, may be a function of the row that returns a string or a message: `label: (row) => (row?.active ? msg("members.deactivate") : msg("members.activate"))`. The row menu, inline buttons and the record page word it for each row; `action.labelFor(row)` reads it and `action.confirmFor(target)` words the confirmation for a target's row. A bulk or global target calls it with `undefined`, so read the row with `?.`. It gets the locale it's worded in as its second argument, `(row, locale) => …`. Strings and messages work as before; a `Text` function still runs, but its first argument is typed as the row now, so write it as `msg("…")` or `(_row, locale) => locale.t("…")`.
 - `visible(row, session)` says whether the action applies to a row at all: where it's false the action isn't shown (menus, inline buttons, `ResourceActionButton`), and an agent's call on that row is refused with the catalog's `actionNotOffered`. `can` is for an action that applies but can't run now: it stays shown, off, with its reason. `action.visibleFor(target, { session })` asks it for a target (one row at least; a global action with `undefined`), and `action.check` refuses a row it isn't shown for.
 - `scope` says where it shows: `ActionScope.row`, `bulk` or `global`. Default `row` with a `resource`, `global` without.
 - `run(target, input, context)` gets an `ActionTarget`: `ActionTargetKind.none`, one `row`, the selected `rows`, or a `query` (every row matching a filter, minus `except`) when the person selected all of them. `context` carries the signal, the session and the submit's `idempotencyKey`.
 - `input` is a Standard Schema for what the action asks (a reason, a date): the blocks draw a form for it and `action.parseInput` checks it.
-- `confirm: true`, or `{ title, description, tone, confirmLabel }`, asks first. `tone: Tone.destructive` makes the action `destructive`: a red button that carries `data-agent-confirm`, so an agent shows a person before pressing it. A `msg(…)` in the confirmation gets `{ count }`, the rows it runs on, as `success` does: `title: msg("tickets.closeTitle")` with `"Close {count, plural, one {# ticket} other {# tickets}}?"`. `action.confirmFor(target)` words it for a target; `action.confirm` is the same without a count.
+- `confirm: true`, or `{ title, description, tone, confirmLabel, cancelLabel }`, asks first; `cancelLabel` names the button that backs out ("Keep order"), the catalog's `cancel` by default. `tone: Tone.destructive` makes the action `destructive`: a red button that carries `data-agent-confirm`, so an agent shows a person before pressing it. A `msg(…)` in the confirmation gets `{ count }`, the rows it runs on, as `success` does: `title: msg("tickets.closeTitle")` with `"Close {count, plural, one {# ticket} other {# tickets}}?"`. `action.confirmFor(target)` words it for a target; `action.confirm` is the same without a count.
 - Permissions: the session's permission comes first (`requires` names an operation instead of the action's id), then `capabilities` ([Drafts, flows, capabilities and consent](#11-drafts-flows-capabilities-and-consent)), then `can(row, session)`. `session` is the signed-in person's, so a rule can name a record's owner: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }` (a rule every block asks reads better in `definePermissions`, [5.3](#53-definepermissions)). The first refusal's reason turns the control off and makes an agent's step fail with it. `action.check(target, { session })` asks the same from your code.
 - `optimistic(row, input)` shows the change in every cached copy of the target rows (pages, feeds, the record) while `run` goes, after stopping reloads in flight, and if it fails puts back the copies that still show it (other rows, other changes and newer reads stay) and reloads the resource; the error toast says it was undone. It needs a `resource`.
 - `undo(target, result, context)` offers Undo in the success toast. After `run` or `undo`, the action's resource, the resources showing it through a relation and `invalidates` refresh.
@@ -6239,11 +6255,16 @@ function MarkPaid({ order }: { order: Order }) {
  * (`as: FieldKind.password`), options loaded from the server, a field only in the form (`transient`) and a rule over
  * the form (`validate`).
  */
-type ActionFieldDef = Pick<
+type ActionFieldDef<T = unknown> = Pick<
   FieldDef<Values>,
-  "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "hidden" | "readOnly" | "colSpan"
+  "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "readOnly" | "colSpan"
 > & {
   description?: Text
+  /**
+   * Left out of the form: always, or as a function of the form's values, the row the action runs on (`undefined` for a
+   * global or bulk action) and the session: `hidden: (values, { row }) => row?.paid === true`.
+   */
+  hidden?: boolean | ((values: Partial<Values>, context: ActionFieldContext<T>) => boolean)
   multiple?: boolean
   /** Only in the form, never sent: a repeated password. The input schema never sees it. */
   transient?: boolean
@@ -6251,13 +6272,20 @@ type ActionFieldDef = Pick<
   validate?: FieldCheck
 }
 
-type ActionFields = Readonly<Record<string, ActionFieldDef>>
+type ActionFields<T = unknown> = Readonly<Record<string, ActionFieldDef<T>>>
+
+/** What an action field's `hidden` is asked besides the form's values. */
+type ActionFieldContext<T> = {
+  row: T | undefined
+  session: Session | undefined
+}
 
 /**
  * An action's form fields: its input schema's, with its resource's labels, and its `fields` over them. A declared key
- * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it.
+ * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it. A field's `hidden`
+ * is asked with `context`: the row the form acts on and the session.
  */
-declare function actionFields(action: FieldSource): ResolvedField<Values>[]
+declare function actionFields<T>(action: FieldSource<T>, context?: ActionFieldContext<T>): ResolvedField<Values>[]
 
 type ActionTarget<T> =
   | {
@@ -6276,6 +6304,8 @@ type ActionTarget<T> =
       filter: unknown
       search?: string | undefined
       except: readonly unknown[]
+      /** How many rows match, when the list knows: a confirmation or success message gets it as `{count}`. */
+      count?: number | undefined
     }
 
 type ActionConfirm = {
@@ -6283,6 +6313,7 @@ type ActionConfirm = {
   description?: string
   tone?: ToneName
   confirmLabel?: string
+  cancelLabel?: string
 }
 
 /**
@@ -6297,6 +6328,8 @@ type ActionConfirmDef<T = unknown> = {
   description?: ActionText<T>
   tone?: ToneName
   confirmLabel?: ActionText<T>
+  /** The button that backs out: "Keep order". The catalog's `cancel` by default. */
+  cancelLabel?: ActionText<T>
 }
 
 /**
@@ -6319,7 +6352,7 @@ type ActionOptions<T, I, R> = {
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
   /** Its input's fields as the form shows them, by path, over what the schema says: options, a masked input. */
-  fields?: ActionFields
+  fields?: ActionFields<T>
   confirm?: boolean | ActionConfirmDef<T>
   /**
    * A refusal's reason may be a message, worded in the `DataLayer`'s locale. `session` is the signed-in person's, so a
@@ -10743,23 +10776,27 @@ declare function DataLayer({
 
 declare function useDataLayer(): DataLayerValue
 
-declare function useSession(): Session | undefined
+/** An account whose user type `useSession` takes: `backendSession<User>()`, or any that reads a `User`. */
+type SessionAccount<User> = {
+  read(options?: SessionReadOptions): Promise<User | null>
+}
 
-/** Given a resource, `{gender, select, …}` messages agree with it. */
-declare function useLabels(
-  resource?: Localizable<{
-    gender: string | undefined
-  }>,
-): DataLabels
+/**
+ * The `DataLayer`'s session. Its `user` is typed by the account it came from (`useSession(account)`, the
+ * `backendSession<User>()` the app signs in with) or by `useSession<User>()`; `unknown` without either.
+ */
+declare function useSession<User = unknown>(account?: SessionAccount<User>): Session<User> | undefined
+
+/**
+ * Given a resource, `{gender, select, …}` messages agree with it, and a text under `resources.<key>` in the catalog
+ * (`resources.tasks.notFound`) words it for that resource.
+ */
+declare function useLabels(resource?: Localizable<Worded>): DataLabels
 
 declare function useLocalized<Value extends Localizable<Value>>(value: Value): Value
 
 /** The `DataLayer` for a block about one resource: the resource in its locale, and the texts in its gender. */
-declare function useResourceLayer<
-  Value extends Localizable<Value> & {
-    gender: string | undefined
-  },
->(
+declare function useResourceLayer<Value extends Localizable<Value> & Worded>(
   resource: Value,
 ): DataLayerValue & {
   resource: Value
@@ -11876,7 +11913,7 @@ Main props:
 - `NavShell` takes `Shell`'s props (but its routes, groups and palette, which come from `nav`), plus `actions`, `commands` (global actions for the palette), `account`, and `documentTitle` (`false` where the framework titles pages, as Next.js metadata does). It registers the manifest's shortcuts and renders `NavDialogs`. Agents `navigate`, `pin` and `unpin` by item id and read `pages` through the "Pages" group.
 - `NavCommand` is the palette for an app without `NavShell`: `nav`, `actions`, `trigger`, `shortcut`, `title`, `placeholder`, and `shortcuts` (registers the pages' and actions' keys; true by default, leave it off beside a `NavShell`). An action that confirms or takes input opens its dialog.
 - `NavBreadcrumb`: `nav`, `className`.
-- `NavScreen`: `nav`, `form` (`ResourceFormMode.page` by default), `fallback` for a path no resource has (`NavNotFound`, the catalog's `notFoundPage` heading, by default), `forbidden(reason)` for a screen the session may not open (`NavForbidden` by default), and `lists`, a list screen of your own by resource key. `NavGuard` wraps a page of your own (`/settings`) with the same check.
+- `NavScreen`: `nav`, `form` (`ResourceFormMode.page` by default), `fallback` for a path no resource has (`NavNotFound`, the catalog's `notFoundPage` heading, by default), `forbidden(reason)` for a screen the session may not open (`NavForbidden` by default), and `lists`, a list screen of your own by resource key. `NavGuard` wraps a page of your own (`/settings`) with the same check. `NavNotFound` takes `title` and `description`, or `resource` for a record's page (the catalog's `notFound`, or `resources.<key>.notFound`); `NavForbidden` takes `title` and `reason`.
 - `NavJobs`: `jobs` (keep the array stable), `notify` (a toast when a run ends; true by default). Agents cancel or dismiss a run by its label.
 - `NavIdleTimeout` takes `IdleTimeoutOptions` (`after`, `warnFor`, `crossTab`, `onIdle`…) or `timeout`, a `createIdleTimeout` of yours. "Sign out" carries `data-agent-confirm`.
 - `NavNotifications`: `notifications`, `href` (the page, linked at the foot), `toasts` (true by default), `size`. Opening it marks what it shows seen. Agents `open`, `markRead`, `markAllRead`, `archive`, `snooze`, `runAction` and `mute` by id or title; a destructive kind action needs a person. `NotificationsPage`: `notifications`, `size`.

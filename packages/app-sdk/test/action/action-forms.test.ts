@@ -100,6 +100,34 @@ describe("an action's fields", () => {
     })
     expect(level).toMatchObject({ kind: FieldKind.select, options: [{ value: "1", label: "Activar" }] })
   })
+
+  test("hidden is asked with the values, the row the form acts on and the session", () => {
+    type Booking = { id: number; paid: boolean }
+    const cancel = defineAction<Booking, { reason: string; refund: boolean }>({
+      id: "bookings.cancel",
+      input: z.object({ reason: z.string(), refund: z.boolean() }),
+      fields: {
+        refund: { hidden: (values, { row, session }) => row?.paid !== true || session?.user === undefined },
+        reason: { hidden: (values) => values.refund === true },
+      },
+      run: async () => {},
+    })
+    const session = createSession({ user: { id: "u1" } })
+    const refundOf = (row: Booking | undefined) =>
+      actionFields(cancel, { row, session }).find((field) => field.key === "refund")!
+    expect(refundOf({ id: 1, paid: true }).hidden({})).toBe(false)
+    expect(refundOf({ id: 2, paid: false }).hidden({})).toBe(true)
+    expect(
+      actionFields(cancel)
+        .find((field) => field.key === "refund")!
+        .hidden({}),
+    ).toBe(true)
+    const reason = actionFields(cancel, { row: { id: 1, paid: true }, session }).find(
+      (field) => field.key === "reason",
+    )!
+    expect(reason.hidden({ refund: true })).toBe(true)
+    expect(reason.hidden({ refund: false })).toBe(false)
+  })
 })
 
 describe("form checks", () => {

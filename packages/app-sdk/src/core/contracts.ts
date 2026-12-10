@@ -109,6 +109,8 @@ export type ResourceCapabilities = SourceCapabilities & {
   readOnly?: boolean
   restore?: boolean
   versioned?: boolean
+  /** `update` replaces the whole record (a `PUT`), so a form sends every field it shows, not only the changed ones. */
+  replaces?: boolean
   bulkByQuery?: boolean
 }
 

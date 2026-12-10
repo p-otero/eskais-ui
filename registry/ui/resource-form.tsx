@@ -43,6 +43,7 @@ import { toast } from "@/components/ui/toast"
 import { useResourceChildren } from "@/components/ui/resource-form-children"
 import { DraftControls } from "@/components/ui/resource-form-draft"
 import {
+  changedValues,
   emptyValue,
   formFieldsSchema,
   passThrough,
@@ -170,9 +171,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   const [formKey, setFormKey] = useState(0)
   const { uploads, held, tracker } = useResourceFormUploads(id, labels.upload.busy, draftOption === false)
   const [conflict, setConflict] = useState<{ error: EditConflict<T>; values: Values }>()
-  const [readFor, setReadFor] = useState<{ formKey: number; version: Version | undefined }>()
-  if (record.row !== undefined && readFor?.formKey !== formKey) setReadFor({ formKey, version: record.version })
-  const readVersion = readFor?.formKey === formKey ? readFor.version : record.version
+  const [readFor, setReadFor] = useState<{ formKey: number; version: Version | undefined; values: Values }>()
   const one = resource.label(1)
   const shown = permitted(pickFields(resource.fields(stage), chosen, i18n), session, resource)
   const keys = shown.map((field) => field.key)
@@ -185,12 +184,12 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       errors.fieldTexts(failure, i18n, (path) => fieldLabel(shown, path), { resource: resource.key }),
   }
   const conflictMode = conflictProp ?? resource.options.concurrency?.mode ?? ConflictMode.dialog
-  const conflictValues = useRef<Values>({})
+  const conflictValues = useRef<{ values: Values; sent: readonly string[] }>({ values: {}, sent: [] })
   const staleSave = useEditConflict(rows, id, {
     onReload: () => {
       setFormKey((key) => key + 1)
     },
-    onSaved: (saved) => void finish(saved, conflictValues.current),
+    onSaved: (saved) => void finish(saved, conflictValues.current.values, conflictValues.current.sent),
   })
   const row = record.row
   const title =
@@ -211,15 +210,25 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       return [field.key, fromRow ?? fromDefaults ?? emptyValue(field)]
     }),
   )
+  if (row !== undefined && readFor?.formKey !== formKey)
+    setReadFor({ formKey, version: record.version, values: defaultValues })
+  const read = readFor?.formKey === formKey ? readFor : { version: record.version, values: defaultValues }
+  const replaces = resource.service.capabilities.replaces === true
 
-  const finish = async (saved: T, values: Values) => {
+  const finish = async (saved: T, values: Values, sent: readonly string[] = []) => {
     tracker.commit()
     await save(() => children.save(resource.idOf(saved), values), words)
     draft.draft?.discard()
-    const previous = row
+    const reverted = Object.fromEntries(sent.map((key) => [key, read.values[key]]))
     const undo =
-      stage === FormStage.edit && previous !== undefined && id !== undefined
-        ? { action: { label: labels.undo, onAction: () => void mutations.update(id, previous) } }
+      stage === FormStage.edit && id !== undefined && sent.length > 0
+        ? {
+            action: {
+              label: labels.undo,
+              onAction: () =>
+                void mutations.update(id, resource.inputOf(reverted), { version: resource.versionOf(saved) }),
+            },
+          }
         : {}
     const fallback =
       stage === FormStage.create ? labels.created(resource.title(saved)) : labels.saved(resource.title(saved))
@@ -236,13 +245,14 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
     )
     await children.check(values)
     const own = sentValues(values, shown, children.keys)
-    const input = resource.inputOf(stage === FormStage.create ? { ...unshown, ...own } : own)
+    const body = stage === FormStage.create ? { ...unshown, ...own } : replaces ? own : changedValues(own, read.values)
+    const input = resource.inputOf(body)
     const saved = await save(
-      id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: readVersion }),
+      id === undefined ? () => mutations.create(input) : () => mutations.update(id, input, { version: read.version }),
       words,
       (error) => {
         if (conflictMode === ConflictMode.alert) {
-          conflictValues.current = values
+          conflictValues.current = { values, sent: Object.keys(body) }
           staleSave.hold(error)
           return new FormServerError()
         }
@@ -250,7 +260,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
         return new FormServerError(labels.errors[ErrorReason.editConflict])
       },
     )
-    await finish(saved, values)
+    await finish(saved, values, Object.keys(body))
   }
 
   const conflictDialog =
@@ -263,7 +273,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
         onResolved={(settled, saved) => {
           const values = conflict?.values ?? {}
           setConflict(undefined)
-          if (saved) void finish(settled, values)
+          if (saved) void finish(settled, values, Object.keys(conflict?.error.mine ?? {}))
           else setFormKey((key) => key + 1)
         }}
         onDismiss={() => {

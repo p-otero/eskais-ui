@@ -7,13 +7,15 @@ import { refuse, type Allowed } from "../core/refusal.ts"
 import { localeOfCode, packageText } from "../i18n/app-locale.ts"
 import type { AppLocales } from "../i18n/define-locales.ts"
 import { isMessageRef, resolveText, type Locale, type MessageRef, type MessageValues } from "../i18n/locale.ts"
-import { useAppLocales, useShowLocale } from "./hooks/use-app-locale.ts"
+import { useAppLocales, useShowLocale, useSwitchedLocale } from "./hooks/use-app-locale.ts"
 
 export type LocaleState = {
   /** A BCP 47 code. */
   code: string
   /** Always a `Locale`: given only a code, the package's English words it and the code formats numbers and dates. */
   i18n: Locale
+  /** `i18n`, or the language `setLocale` just switched to while the next render is pending: for an event handler. */
+  current(): Locale
   timeZone: string | undefined
   /** The languages the app ships, for a switcher; the current one alone when it gave none. */
   locales: readonly Locale[]
@@ -75,25 +77,31 @@ export function LocaleProvider({ locale, locales, timeZone, onLocaleChange, chil
     [store, record, i18n],
   )
   useShowLocale(i18n)
+  const { current, switched } = useSwitchedLocale(i18n)
   const setLocale = useCallback(
     (next: string): Allowed => {
       if (next === code) return true
       if (store) {
         const answer = store.set(next)
-        if (answer === true) onLocaleChange?.(next)
+        if (answer === true) {
+          switched(store.current())
+          onLocaleChange?.(next)
+        }
         return answer
       }
-      if (record?.[next] === undefined) return refuse(packageText("language.unsupported", { code: next }, i18n))
+      const chosenLocale = record?.[next]
+      if (chosenLocale === undefined) return refuse(packageText("language.unsupported", { code: next }, i18n))
       setChosen({ from: locale, code: next })
+      switched(chosenLocale)
       document.documentElement.lang = next
       onLocaleChange?.(next)
       return true
     },
-    [code, i18n, locale, onLocaleChange, record, store],
+    [code, i18n, locale, onLocaleChange, record, store, switched],
   )
   const value = useMemo<LocaleState>(
-    () => ({ code, i18n, timeZone: zone, locales: available, setLocale }),
-    [code, i18n, zone, available, setLocale],
+    () => ({ code, i18n, current, timeZone: zone, locales: available, setLocale }),
+    [code, i18n, current, zone, available, setLocale],
   )
   return <LocaleContext value={value}>{children}</LocaleContext>
 }
@@ -121,13 +129,15 @@ export function useLocales(): LocalesState {
 
 /**
  * The app's own words in the nearest language: `t("orders.title")`, `t(msg("orders.count", { count }))`. A key no
- * catalog has prints as the key.
+ * catalog has prints as the key. Called in an event handler right after `setLocale`, it speaks the new language.
  */
 export function useText(): (key: string | MessageRef, values?: MessageValues) => string {
-  const { i18n } = useLocale()
+  const { current } = useLocale()
   return useCallback(
-    (key: string | MessageRef, values?: MessageValues) =>
-      isMessageRef(key) ? resolveText(key, i18n) : i18n.t(key, values),
-    [i18n],
+    (key: string | MessageRef, values?: MessageValues) => {
+      const words = current()
+      return isMessageRef(key) ? resolveText(key, words) : words.t(key, values)
+    },
+    [current],
   )
 }

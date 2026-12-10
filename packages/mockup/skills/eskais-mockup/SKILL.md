@@ -54,7 +54,7 @@ Use the first level that can express the design, and never skip one:
 
 ## The loop
 
-1. **`mockup inspect`** prints the project, stylesheet, Tailwind and React versions, themes, providers and the exports of every aliased file. Add `--json` to any `inspect` for JSON. Read this instead of opening component sources.
+1. **`mockup inspect`** prints the project, stylesheet, Tailwind and React versions, themes, providers (from the entry and the provider modules it imports), the App SDK state (`app-sdk <version>  resources <count>  data-layer <files>`, or `app-sdk none`) and the exports of every aliased file. A `warning` line is work to do before a screen over data is done: App SDK installed with no `defineResource`, no `DataLayer`, or a raw `fetch("/api…")` outside a resource. Add `--json` to any `inspect` for JSON. Read this instead of opening component sources.
 2. **Write** `.mockups/<name>/screen.tsx`, `fixtures.ts`, optional `parts/*.tsx`, optional `gaps.ts` and an optional shared `.mockups/wrapper.tsx`.
 3. **`mockup validate <name>`** builds the page, checks types (with the referenced tsconfig that sets `jsx` when the root one only lists `references`), server-renders it, and prints every problem as `file:line:col rule message`, then a four-line summary:
 

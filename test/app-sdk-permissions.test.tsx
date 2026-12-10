@@ -207,7 +207,7 @@ describe("route guards", () => {
         </NavGuard>
       </Layer>,
     )
-    const headings = await screen.findAllByRole("heading", { name: "No tienes acceso a esta página" })
+    const headings = await screen.findAllByRole("heading", { name: "No tienes acceso a esta página." })
     expect(headings).toHaveLength(2)
     expect(screen.getAllByText("No tienes permiso")).toHaveLength(2)
     expect(screen.queryByText("Ajustes de la cuenta")).toBeNull()

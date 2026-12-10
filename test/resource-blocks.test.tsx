@@ -243,7 +243,7 @@ describe("ResourceForm", () => {
         <ResourceForm resource={office.customers} id={999} />
       </Layer>,
     )
-    expect(await screen.findByText("Este cliente no existe")).toBeTruthy()
+    expect(await screen.findByText("Este cliente no existe.")).toBeTruthy()
   })
 })
 
