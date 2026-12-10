@@ -1,4 +1,9 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useSyncExternalStore } from "react"
+
+import { radii } from "@/lib/appearance-state"
+import { isOneOf } from "@/lib/narrow"
+
+import { appearance } from "../appearance"
 
 const HeroVariant = { a: "a", b: "b" } as const
 
@@ -15,4 +20,18 @@ function useHeroVariant() {
   return useSyncExternalStore(subscribeToNothing, readVariant, () => null)
 }
 
-export { HeroVariant, useHeroVariant }
+function useRadiusParam() {
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get("radius")
+    if (isOneOf(radii, value)) appearance.radius.set(value)
+  }, [])
+}
+
+const readRadius = () => appearance.radius.get().value
+
+function usePageRadius() {
+  const radius = useSyncExternalStore(appearance.radius.subscribe, readRadius, () => "default")
+  return radius === "default" ? undefined : radius
+}
+
+export { HeroVariant, useHeroVariant, usePageRadius, useRadiusParam }

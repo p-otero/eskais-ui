@@ -8,6 +8,7 @@ import { ToastStack } from "@/components/ui/toast"
 import { AgentApproval } from "./agent"
 import { appearance } from "./appearance"
 import { SiteTopbar } from "./header"
+import { useRadiusParam } from "./hooks/use-hero-variant"
 import { usePageHead } from "./hooks/use-page-head"
 import { isDocs, loadDocs, loadLanding, loadNotFound, loadViewport } from "./preload"
 import { useRoute } from "./router"
@@ -30,6 +31,7 @@ function Page({ route }: { route: string }) {
 function App() {
   const route = useRoute()
   usePageHead(route)
+  useRadiusParam()
   return (
     <Appearance appearance={appearance} script={false}>
       <SkipLink>Skip to content</SkipLink>

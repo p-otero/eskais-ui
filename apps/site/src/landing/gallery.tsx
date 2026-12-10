@@ -208,7 +208,7 @@ function Index({ group }: { group: Group }) {
                 <Link
                   {...linkTo(routeOf(name))}
                   variant="plain"
-                  className="flex min-h-6 items-center rounded-full border bg-card px-inset-chip py-inset-chip text-body-sm hover:border-input-strong hover:underline"
+                  className="flex min-h-6 items-center rounded-control border bg-card px-inset-chip py-inset-chip text-body-sm hover:border-input-strong hover:underline"
                 >
                   {titleOf(name)}
                 </Link>
