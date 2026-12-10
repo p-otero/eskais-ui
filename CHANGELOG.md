@@ -4,6 +4,14 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Changed
+
+- Docs site landing: the gallery's appearance switcher is a compact one-row bar that sticks below the site header while you scroll through the tiles and stops at the grid's end; each tile's example sits on a muted stage instead of a bordered box; and with Glass picked, the tiles float over a soft tinted backdrop so the glass reads on the plain page.
+- Docs site: a new Instruments category holds Sun Arc, Sky Photo, Prism Picker, Mixer, Safe Dial, Safe Vault, Vinyl Scrubber and Retro TV, which were under Forms and Data, in the sidebar, the components index and the gallery.
+- Docs site landing: "04 Start" puts the setup prompt and the install steps in one section with two tabs, "With your agent" (Copy setup prompt, the prompt's first lines, the full prompt with its step count, the example prompt) and "By hand". The hero's "Install by hand" link opens the second tab (`#install`).
+
 ## 0.2.33 (2026-12-10)
 
 ### Added

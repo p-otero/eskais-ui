@@ -11,16 +11,11 @@ const stylesheet = `@layer ui-sdk;
 
 function Install() {
   return (
-    <section aria-labelledby="install-title" className="flex flex-col gap-group">
-      <header className="flex max-w-2xl flex-col gap-items">
-        <h3 id="install-title" className="text-title">
-          Or install by hand, in three steps.
-        </h3>
-        <p className="text-body text-pretty text-muted-foreground">
-          shadcn copies each component into your project, so you own the code. Pick your package manager once; every
-          install command on the site follows it.
-        </p>
-      </header>
+    <div className="flex flex-col gap-group">
+      <p className="max-w-2xl text-body text-pretty text-muted-foreground">
+        Three steps. shadcn copies each component into your project, so you own the code. Pick your package manager
+        once; every install command on the site follows it.
+      </p>
       <Steps aria-label="Install steps">
         <Step
           title="Add the registry"
@@ -70,9 +65,9 @@ function Install() {
         >
           mockups
         </Link>{" "}
-        of your own components. The setup prompt above does all of it.
+        of your own components. The setup prompt does all of it.
       </p>
-    </section>
+    </div>
   )
 }
 

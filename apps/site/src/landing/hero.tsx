@@ -16,7 +16,7 @@ import tsxDark from "../guides/mockups/tsx-dark-480.webp"
 import tsxLight from "../guides/mockups/tsx-light-480.webp"
 import { followTo, linkTo } from "../router"
 import { PreviewScope } from "./preview-scope"
-import { copySetupPrompt } from "./quick-start"
+import { copySetupPrompt, installHash } from "./quick-start"
 import { sectionNumber } from "./landing-section"
 
 const radii = [
@@ -162,7 +162,7 @@ function SiteHero() {
             </ButtonLink>
           </div>
           <Link
-            {...linkTo("/docs/installation")}
+            href={installHash}
             variant="plain"
             className="inline-flex w-fit items-center gap-inline text-body-sm text-foreground underline decoration-border hover:decoration-foreground"
           >
