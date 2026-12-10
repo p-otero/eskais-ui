@@ -141,8 +141,16 @@ function SiteHero() {
       <div className="grid grid-cols-12 gap-section border-t border-input-strong pt-group max-lg:grid-cols-1">
         <div className="col-span-5 flex flex-col gap-group max-lg:col-span-1">
           <p className="text-body text-pretty text-muted-foreground md:text-lg/7">
-            Accessible React components you add with shadcn and own. Agents use them by name; anything destructive waits
-            for a person.
+            Accessible React components on{" "}
+            <Link
+              href="https://ui-sdk.dev"
+              external
+              variant="plain"
+              className="text-foreground underline decoration-border hover:decoration-foreground"
+            >
+              Vercel UI SDK
+            </Link>
+            , added with shadcn and yours to change. Agents use them by name; anything destructive waits for a person.
           </p>
           <div className="flex flex-wrap gap-items narrow:flex-col">
             <Button size="lg" onClick={copySetupPrompt} className="narrow:w-full">
