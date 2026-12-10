@@ -4,7 +4,7 @@ import type { FieldCheck } from "../forms/field-checks.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyResource, FieldDef, Option, ResolvedField } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
-import { schemaFields } from "../resource/resource-schema.ts"
+import { fieldReadOnly, schemaFields } from "../resource/resource-schema.ts"
 
 type Values = Record<string, unknown>
 
@@ -109,7 +109,7 @@ function merged<T>(
     kind: kindOf(def, base),
     multiple: def.multiple ?? base.multiple,
     colSpan: def.colSpan ?? base.colSpan,
-    ...(readOnly === undefined ? {} : { readOnly: isFunction(readOnly) ? readOnly : readOnly ? always : never }),
+    ...(readOnly === undefined ? {} : { readOnly: fieldReadOnly(readOnly) }),
     ...(hidden === undefined ? {} : { hidden: hiddenOf(hidden, context) }),
     ...(description === undefined ? {} : { description }),
     ...(placeholder === undefined ? {} : { placeholder }),

@@ -147,7 +147,7 @@ function NavSettings<Values>({
       >
         <ResourceFields
           fields={shown}
-          context={{ row: undefined, values, disabled: denied !== undefined }}
+          context={{ row: undefined, disabled: denied !== undefined }}
           grid={layout === FormLayout.grid}
         />
         <FormRootError />

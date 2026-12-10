@@ -4,6 +4,7 @@ import {
   type FieldDef,
   type Locale,
   type ResolvedField,
+  type Session,
   type StandardSchema,
   withoutTransientSchema,
 } from "@eskais/app-sdk"
@@ -130,6 +131,11 @@ function sameValue(a: unknown, b: unknown): boolean {
   return false
 }
 
+/** The keys of the fields a record shows read-only: those its `hidden` leaves in for `row`. */
+function shownKeys<T>(fields: readonly ResolvedField<T>[], row: T, session: Session | undefined): string[] {
+  return fields.filter((field) => !field.hidden(row, { row, values: row, session })).map((field) => field.key)
+}
+
 /** The values that differ from the record as the form read it. */
 function changedValues(values: Values, read: Values): Values {
   return Object.fromEntries(Object.entries(values).filter(([key, value]) => !sameValue(value, read[key])))
@@ -144,6 +150,7 @@ export {
   pickFields,
   sameValue,
   sentValues,
+  shownKeys,
   withoutBlankObjects,
 }
 export type { Values }

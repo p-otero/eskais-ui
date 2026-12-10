@@ -113,8 +113,13 @@ export type FieldDef<T> = {
   values?: AnyValues
   multiple?: boolean
   options?: readonly OptionDef[] | (() => Promise<readonly Option[]>)
-  readOnly?: boolean | ((row: T | undefined) => boolean)
-  hidden?: boolean | ((values: Partial<T>) => boolean)
+  /** Shown but not editable: always, or as a function of the record (`undefined` in a create) and the form. */
+  readOnly?: boolean | ((row: T | undefined, context: ResourceFieldContext<T>) => boolean)
+  /**
+   * Left out of the form: always, or as a function of the form's values as they change, the record it edits
+   * (`undefined` in a create) and the session: `hidden: (values, { row, session }) => row?.paid === true`.
+   */
+  hidden?: boolean | ((values: Partial<T>, context: ResourceFieldContext<T>) => boolean)
   only?: FormStage
   render?: (field: unknown) => unknown
   colSpan?: 1 | 2
@@ -135,6 +140,15 @@ export type FieldDef<T> = {
   transient?: boolean
   /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
   validate?: FieldCheck
+}
+
+/** What a resource field's `hidden` and `readOnly` are asked besides the form's values or the record. */
+export type ResourceFieldContext<T> = {
+  /** The record the form edits; `undefined` in a create. */
+  row: T | undefined
+  /** The form's values as they are now. */
+  values: Partial<T>
+  session: Session | undefined
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -221,6 +235,11 @@ export type DetailOptions<T> = {
   /** After the record's fields. */
   sections?: readonly DetailSectionDef<T>[]
   aside?: (row: T) => unknown
+  /**
+   * The record's page is its edit form, with its actions, delete, history and tabs around it, for a session that may
+   * update it; one that can't sees its values. Default false: the values, and an Edit button.
+   */
+  editable?: boolean
 }
 
 export type DetailTab<T> = { id: string; label: string; content: (row: T) => unknown }
@@ -229,6 +248,7 @@ export type ResolvedDetail<T> = {
   tabs: readonly DetailTab<T>[]
   sections: readonly DetailSection<T>[]
   aside?: (row: T) => unknown
+  editable: boolean
 }
 
 export type ResourceAudit<T, Id = unknown> = {
@@ -386,8 +406,9 @@ export type ResolvedField<T> = {
   create?: boolean | CreateMode
   multiple: boolean
   options?: readonly Option[] | (() => Promise<readonly Option[]>)
-  readOnly: (row: T | undefined) => boolean
-  hidden: (values: Partial<T>) => boolean
+  /** Without `context`, the field's own function is asked with no session. */
+  readOnly: (row: T | undefined, context?: ResourceFieldContext<T>) => boolean
+  hidden: (values: Partial<T>, context?: ResourceFieldContext<T>) => boolean
   render?: (field: unknown) => unknown
   colSpan: 1 | 2
   min?: number
@@ -478,6 +499,11 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   /** Relations the server didn't embed are read in batches. */
   listWith(query: Query<F>, context: RelationContext, paths?: readonly string[]): Promise<Page<T>>
   columns(): ResolvedColumn<T>[]
+  /**
+   * An `embeds` relation's fields as columns: its `columns`, or every field of its schema, kinds from the form's
+   * `fields` (`FieldKind.currency`) or the schema's types. Empty for any other relation.
+   */
+  embeddedColumns(relation: string): ResolvedColumn<unknown>[]
   /** Falls back to the schema's title. */
   fieldLabel(path: string): string | undefined
   fields(stage: FormStage): ResolvedField<T>[]

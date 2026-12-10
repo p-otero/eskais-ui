@@ -50,7 +50,7 @@ export const products = defineResource<Product>()({
 ```
 
 - `fields` order and group them. A group's legend is `resources.<key>.groups.<group>`.
-- A field takes `as`, `readOnly`, `hidden` (a function of the values), `only` (create or edit), `colSpan` and `requires`, plus `upload` for a file (see `references/files.md`).
+- A field takes `as`, `readOnly`, `hidden`, `only` (create or edit), `colSpan` and `requires`, plus `upload` for a file (see `references/files.md`). `hidden(values, { row, session })` follows the form's values as they change, and gets the record it edits (`undefined` in a create) and the session: `{ key: "internalNote", hidden: (values, { row, session }) => row?.paid === true && !isManager(session) }`. `readOnly(row, { values, session })` gets the same. A field hidden for the record is left out of the submit's checks and of the read-only view.
 - An edit sends only the fields changed from the record as the form read it, with its version, so Save anyway over a newer version keeps what someone else changed in the other fields; Undo sends back only those fields. A service whose update replaces the record (`restService(base, { updateMethod: HttpMethod.put })`, `capabilities.replaces`) gets every field the form shows.
 - `belongsTo` relations become comboboxes searched on the server. `create: true` offers to create the missing record.
 - Labels and help come from `resources.<key>.fields` and `descriptions` in the catalog.

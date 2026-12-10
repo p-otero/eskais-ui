@@ -12338,6 +12338,7 @@
         "@eskais/app-sdk@0.9.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
+        "react-hook-form@7.91.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -12769,7 +12770,7 @@
       "type": "registry:ui",
       "title": "Resource Detail",
       "description": "An App SDK record's page: its title and status, edit, its own actions and delete behind a destructive confirmation, its properties in DescriptionLists by section, tabs, and when it was created and changed; a missing record and a forbidden one get states of their own.",
-      "docs": "`<ResourceDetail resource={customers} id={id} actions={[blockCustomer]} sections={[{ id: \"main\", fields: [\"email\", \"status\"] }]} tabs={[{ id: \"orders\", label: \"Orders\", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} /> }]} />`. Each `hasMany` (not inline) is a tab on a real path, `/orders/12/lines`, with a table of its records and New, whose form starts with the parent's id. A `belongsTo` shows as a link to the related record with a preview on hover.",
+      "docs": "`<ResourceDetail resource={customers} id={id} actions={[blockCustomer]} sections={[{ id: \"main\", fields: [\"email\", \"status\"] }]} tabs={[{ id: \"orders\", label: \"Orders\", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} /> }]} />`. Each `hasMany` (not inline) is a tab on a real path, `/orders/12/lines`, with a table of its records and New, whose form starts with the parent's id. A `belongsTo` shows as a link to the related record with a preview on hover. An `embeds` list is a table whose columns format their values as the resource's `embeddedColumns` say (`embeds(schema, { columns: [{ key: \"price\", as: ColumnKind.currency }] })`). `editable` (or the resource's `detail.editable`) makes the page the record's edit form, with its actions, delete and tabs around it, for a session that may update it; one that can't sees the values.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",

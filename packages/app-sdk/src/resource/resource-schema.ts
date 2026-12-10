@@ -1,4 +1,5 @@
 import { ColumnKind, FieldKind, JsonFormat, JsonType } from "../core/constants.ts"
+import { isFunction } from "../core/guards.ts"
 import type { FieldDef, FieldGroup, Option, ResolvedField } from "./resource-types.ts"
 import { zodIntrospect, type Introspect, type SchemaProperty } from "./schema.ts"
 
@@ -16,6 +17,20 @@ export function columnKindOf(property: SchemaProperty, tones: boolean): ColumnKi
   if (property.format === JsonFormat.date) return ColumnKind.date
   if (property.format === JsonFormat.dateTime) return ColumnKind.datetime
   return ColumnKind.text
+}
+
+const fieldColumns = new Map<FieldKind, ColumnKind>([
+  [FieldKind.number, ColumnKind.number],
+  [FieldKind.currency, ColumnKind.currency],
+  [FieldKind.date, ColumnKind.date],
+  [FieldKind.datetime, ColumnKind.datetime],
+  [FieldKind.switch, ColumnKind.boolean],
+  [FieldKind.tags, ColumnKind.tags],
+])
+
+/** The column that shows what a field of `kind` holds, for the kinds whose value a column formats. */
+export function columnKindOfField(kind: FieldKind | undefined): ColumnKind | undefined {
+  return kind === undefined ? undefined : fieldColumns.get(kind)
 }
 
 const formatKinds = new Map<string, FieldKind>([
@@ -50,6 +65,19 @@ export function isGroup<T>(entry: FieldDef<T> | FieldGroup<T>): entry is FieldGr
 
 const always = () => true
 const never = () => false
+
+/** A field's `hidden` as resolved: asked with the context it's given, or with no record or session. */
+export function fieldHidden<T>(hidden: FieldDef<T>["hidden"]): ResolvedField<T>["hidden"] {
+  if (!isFunction(hidden)) return hidden === true ? always : never
+  return (values, context) => hidden(values, context ?? { row: undefined, values, session: undefined })
+}
+
+/** A field's `readOnly` as resolved; `fixed` (the schema's `readOnly`) makes it read-only either way. */
+export function fieldReadOnly<T>(readOnly: FieldDef<T>["readOnly"], fixed = false): ResolvedField<T>["readOnly"] {
+  if (isFunction(readOnly))
+    return (row, context) => readOnly(row, context ?? { row, values: row ?? {}, session: undefined })
+  return readOnly === true || fixed ? always : never
+}
 
 export function schemaFields(
   schema: unknown,

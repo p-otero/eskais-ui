@@ -4,7 +4,7 @@ import { toServiceError } from "../core/errors.ts"
 import { isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
 import { assumeType } from "../core/assume.ts"
-import type { AnyResource, Resource } from "./resource-types.ts"
+import type { AnyResource, ColumnDef, Resource } from "./resource-types.ts"
 import type { InferOutput, StandardSchema } from "./schema.ts"
 
 export type BelongsTo<Row = unknown> = {
@@ -43,7 +43,28 @@ export type ManyToMany<Row = unknown> = {
   readonly denied?: RelationDenied
 }
 
-export type Embeds<Output = unknown> = {
+/** One entry of an embedded list, or the embedded record itself. */
+export type EmbeddedRow<Output> = Output extends readonly (infer Entry)[] ? Entry : Output
+
+/**
+ * How the record's page shows one of an embedded record's fields, as a table column does: `as`
+ * (`ColumnKind.currency`, `number`, `date`…), `currency`, labels and tones.
+ */
+export type EmbeddedColumn<Row = unknown> = Pick<
+  ColumnDef<Row, string>,
+  "label" | "as" | "align" | "tones" | "valueLabels" | "values" | "empty" | "cell" | "hidden"
+> & {
+  key: string
+  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
+  currency?: string
+}
+
+export type EmbedsOptions<Output = unknown> = {
+  /** The columns the record's page shows, in their order; every field of the schema, as its type reads, by default. */
+  readonly columns?: readonly EmbeddedColumn<EmbeddedRow<Output>>[]
+}
+
+export type Embeds<Output = unknown> = EmbedsOptions<Output> & {
   readonly kind: typeof RelationKind.embeds
   /** A list schema (`z.array(line)`) stores a list. */
   readonly schema: StandardSchema<unknown, Output>
@@ -105,9 +126,16 @@ export function manyToMany<Row>(
   return { kind: RelationKind.manyToMany, target, ...options }
 }
 
-export function embeds<Schema extends StandardSchema>(schema: Schema): Embeds<InferOutput<Schema>> {
+/**
+ * A subdocument, or a list of them, stored in the record. `columns` format them on the record's page as a table's
+ * columns: `embeds(z.array(line), { columns: [{ key: "price", as: ColumnKind.currency }] })`.
+ */
+export function embeds<Schema extends StandardSchema>(
+  schema: Schema,
+  options: EmbedsOptions<InferOutput<Schema>> = {},
+): Embeds<InferOutput<Schema>> {
   // Workaround: `InferOutput` reads the output type back from the same schema the relation keeps.
-  return assumeType<Embeds<InferOutput<Schema>>>({ kind: RelationKind.embeds, schema })
+  return assumeType<Embeds<InferOutput<Schema>>>({ kind: RelationKind.embeds, schema, ...options })
 }
 
 /** For `Query.include`: `customer.name` reaches `customer`. */

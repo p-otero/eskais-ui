@@ -367,6 +367,7 @@ function createResource<T, Id, F, Key extends string>(
     sourceFor,
     listWith,
     columns: base.columns,
+    embeddedColumns: base.embeddedColumns,
     fieldLabel: base.fieldLabel,
     fields: base.fields,
     filters: base.filters,
