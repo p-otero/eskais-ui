@@ -193,6 +193,8 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "notificationsScreen.more": [["Factura pagada"]],
   "notificationsScreen.mute": [["Menciones"]],
   "notificationsScreen.selected": [[1], [3]],
+  "notificationsScreen.removeTitle": [[1], [3]],
+  "notificationsScreen.removeAllTitle": [["Archivadas"]],
 }
 
 const takesLocale = new Set([
@@ -227,6 +229,7 @@ const takesLocale = new Set([
   "notificationsScreen.bell",
   "notificationsScreen.overflow",
   "notificationsScreen.selected",
+  "notificationsScreen.removeTitle",
 ])
 
 function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {

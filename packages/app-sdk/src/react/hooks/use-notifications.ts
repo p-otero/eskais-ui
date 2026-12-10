@@ -1,30 +1,31 @@
 "use client"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useEffectEvent, useMemo, useRef } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import type { Action } from "../../action/action.ts"
 import { Granularity, LiveStatus } from "../../async/constants.ts"
-import { isPageHidden } from "../../async/wait.ts"
 import { ActionTargetKind } from "../../core/constants.ts"
 import { isFunction, isString } from "../../core/guards.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
-import { unavailableError, type Allowed } from "../../core/refusal.ts"
+import { isRefusal, unavailableError, type Allowed } from "../../core/refusal.ts"
 import { defineLive } from "../../live/live.ts"
 import {
   NotificationSyncType,
   SnoozePreset,
   type Notification,
+  type NotificationArrival,
   type NotificationCounts,
   type NotificationFilter,
 } from "../../notifications/notification-types.ts"
-import type { Notifications } from "../../notifications/notifications.ts"
+import { NotificationAct, type Notifications } from "../../notifications/notifications.ts"
 import { snoozeUntil } from "../../notifications/snooze.ts"
 import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { changeCachedRows, restoreCache } from "../optimistic.ts"
 import { politeInterval, politeRead } from "../polling.ts"
 import { useLive } from "./use-live.ts"
+import { useNotificationArrivals } from "./use-notification-arrivals.ts"
 import { useNow } from "./use-now.ts"
 import { invalidateResource } from "./use-resource.ts"
 import { useResourceFeed } from "./use-resource-feed.ts"
@@ -36,10 +37,15 @@ export type NotificationsHookOptions<Kind extends string> = {
   /** Default 20. */
   size?: number | undefined
   /**
-   * The ones that arrived since the last read, unseen and not muted, once across the app's tabs: only a visible tab
-   * gets them, and it tells the others. The first read arrives nothing.
+   * The ones that arrived since the last read, unseen and not muted, once across the app's tabs: a visible tab gets
+   * them and tells the others. The first read arrives nothing. `shouldToast` tells which of them toast.
    */
-  onArrive?: ((arrived: readonly Notification<Kind>[]) => void) | undefined
+  onArrive?: ((arrived: readonly Notification<Kind>[], context: NotificationArrival) => void) | undefined
+  /**
+   * Hidden tabs get them too, still once across the tabs: for a system notification while the person is elsewhere.
+   * Only what a hidden tab hears reaches it: a live stream pushes, polling waits until the tab shows. Default false.
+   */
+  arriveWhileHidden?: boolean | undefined
 }
 
 /** One id or several. */
@@ -67,12 +73,21 @@ export type NotificationsState<Kind extends string> = {
   markUnread(ids: NotificationIdsInput): Promise<true>
   /** Up to the newest shown, so one arriving meanwhile stays unread. */
   markAllRead(): Promise<true>
+  /** Deletes them for good; they leave the list at once. */
+  remove(ids: NotificationIdsInput): Promise<true>
+  /** Deletes every one in this list's box (the inbox or the archived ones) up to the newest shown. */
+  removeAll(): Promise<true>
+  /** Whether the backend has the act; an act it lacks rejects with why. */
+  supports(act: NotificationAct): boolean
   archive(ids: NotificationIdsInput): Promise<true>
   unarchive(ids: NotificationIdsInput): Promise<true>
   /** Until a time (ISO text, a `Date`) or a `SnoozePreset`. */
   snooze(ids: NotificationIdsInput, until: string | Date | SnoozePreset): Promise<true>
   checkOpen(notification: Notification<Kind>): Allowed
-  /** Marks it read and goes to its path with the `DataLayer`'s router; rejects with why `checkOpen` refuses. */
+  /**
+   * Marks it read and goes to its path with the `DataLayer`'s router, or through the definition's `open`; rejects with
+   * why `checkOpen` refuses, and with the error of a failed `open`.
+   */
   open(notification: Notification<Kind>): Promise<true>
   pathOf(notification: Notification<Kind>): string | undefined
   refetch(): void
@@ -137,30 +152,24 @@ export function useNotifications<Kind extends string>(
   })
 
   const now = useNow(Granularity.minute)
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(
     () =>
-      feed.rows.filter((row) =>
-        filter.archived === true
-          ? definition.isArchived(row)
-          : !definition.isArchived(row) && (now === undefined || !definition.isSnoozed(row, now)),
+      feed.rows.filter(
+        (row) =>
+          !removed.has(row.id) &&
+          (filter.archived === true
+            ? definition.isArchived(row)
+            : !definition.isArchived(row) && (now === undefined || !definition.isSnoozed(row, now))),
       ),
-    [feed.rows, filter.archived, definition, now],
+    [feed.rows, filter.archived, definition, now, removed],
   )
-
-  const known = useRef<Set<string> | undefined>(undefined)
-  const seenUntil = useRef<string | undefined>(undefined)
-  const listens = options.onArrive !== undefined
-  const arrive = useEffectEvent((arrived: readonly Notification<Kind>[]) => options.onArrive?.(arrived))
 
   useEffect(() => {
     if (!enabled) return undefined
     const detach = notifications.attach()
     const stop = notifications.onSync((sync) => {
-      if (sync.type === NotificationSyncType.arrived) {
-        for (const id of sync.ids ?? []) known.current?.add(id)
-        return
-      }
-      void invalidateResource(client, resource)
+      if (sync.type === NotificationSyncType.changed) void invalidateResource(client, resource)
     })
     return () => {
       stop()
@@ -168,26 +177,7 @@ export function useNotifications<Kind extends string>(
     }
   }, [notifications, client, resource, enabled])
 
-  useEffect(() => {
-    if (!listens || feed.isLoading || feed.error !== undefined) return
-    if (known.current === undefined) {
-      known.current = new Set(feed.rows.map((row) => row.id))
-      return
-    }
-    const seen = known.current
-    const fresh = feed.rows.filter(
-      (row) =>
-        !seen.has(row.id) &&
-        definition.isUnseen(row) &&
-        (seenUntil.current === undefined || row.at > seenUntil.current),
-    )
-    for (const row of feed.rows) seen.add(row.id)
-    if (fresh.length === 0 || isPageHidden()) return
-    const shown = fresh.filter((row) => definition.shouldToast(row))
-    if (shown.length === 0) return
-    notifications.announce({ type: NotificationSyncType.arrived, ids: shown.map((row) => row.id) })
-    arrive(shown)
-  }, [listens, feed.rows, feed.isLoading, feed.error, definition, notifications])
+  const sawUntil = useNotificationArrivals(notifications, definition, feed, options)
 
   const run = { session, errors }
 
@@ -217,6 +207,11 @@ export function useNotifications<Kind extends string>(
     return true
   }
 
+  function offered(act: NotificationAct) {
+    const allowed = definition.checkAct(act)
+    if (isRefusal(allowed)) throw unavailableError(act, allowed.reason)
+  }
+
   function find(action: string, ids: NotificationIdsInput) {
     return listOf(ids).map((id) => {
       const row = feed.rows.find((entry) => entry.id === id)
@@ -229,11 +224,13 @@ export function useNotifications<Kind extends string>(
   const unreadOf = (list: readonly Notification<Kind>[]) => list.filter(definition.isUnread).length
 
   function rowAct(
+    act: NotificationAct,
     action: Action<Notification<Kind>, void, void>,
     pending: (row: Notification<Kind>) => boolean,
     direction: 1 | -1,
   ) {
     return (ids: NotificationIdsInput): Promise<true> => {
+      offered(act)
       const targets = find(action.id, ids).filter(pending)
       if (targets.length === 0) return Promise.resolve(true)
       const shift = direction * unreadOf(targets)
@@ -248,24 +245,55 @@ export function useNotifications<Kind extends string>(
     }
   }
 
-  const markRead = rowAct(actions.markRead, definition.isUnread, -1)
-  const archive = rowAct(actions.archive, (row) => !definition.isArchived(row), -1)
+  const markRead = rowAct(NotificationAct.markRead, actions.markRead, definition.isUnread, -1)
+  const archive = rowAct(NotificationAct.archive, actions.archive, (row) => !definition.isArchived(row), -1)
+
+  async function removing(targets: readonly Notification<Kind>[], call: () => Promise<unknown>): Promise<true> {
+    const ids = targets.map((row) => row.id)
+    const without = (current: ReadonlySet<string>, add: boolean) => {
+      const next = new Set(current)
+      for (const id of ids)
+        if (add) next.add(id)
+        else next.delete(id)
+      return next
+    }
+    setRemoved((current) => without(current, true))
+    const before = client.getQueryData<NotificationCounts>(countsKey)
+    if (before)
+      client.setQueryData<NotificationCounts>(countsKey, {
+        unread: clamp(before.unread - unreadOf(targets.filter((row) => !definition.isArchived(row)))),
+        unseen: clamp(before.unseen - unseenOf(targets.filter((row) => !definition.isArchived(row)))),
+      })
+    try {
+      await call()
+    } catch (error) {
+      setRemoved((current) => without(current, false))
+      client.setQueryData(countsKey, before)
+      throw error
+    }
+    notifications.announce({ type: NotificationSyncType.changed })
+    await invalidateResource(client, resource)
+    setRemoved((current) => without(current, false))
+    return true
+  }
 
   const newestShown = () =>
     rows.reduce<string | undefined>((max, row) => (max === undefined || row.at > max ? row.at : max), undefined)
 
   function untilAct(
+    act: NotificationAct,
     action: Action<Notification<Kind>, { until: string }, void>,
     reads: boolean,
     patch: (row: Notification<Kind>) => Notification<Kind>,
   ) {
     const pending = reads ? definition.isUnread : definition.isUnseen
     return (): Promise<true> => {
+      offered(act)
       const until = newestShown()
       if (until === undefined) return Promise.resolve(true)
       const targets = feed.rows.filter((row) => row.at <= until && pending(row))
       if (targets.length === 0) return Promise.resolve(true)
-      if (!reads) seenUntil.current = until
+      if (!reads) sawUntil(until)
       const unseen = unseenOf(targets)
       const unread = reads ? unreadOf(targets) : 0
       return perform(
@@ -288,17 +316,40 @@ export function useNotifications<Kind extends string>(
     unread: counts.data?.unread,
     liveStatus: notifications.live === undefined ? undefined : live.status,
     liveErrorText: live.errorText,
-    markSeen: untilAct(actions.markSeen, false, (row) => ({ ...row, seenAt: row.seenAt ?? stamp() })),
+    markSeen: untilAct(NotificationAct.markSeen, actions.markSeen, false, (row) => ({
+      ...row,
+      seenAt: row.seenAt ?? stamp(),
+    })),
     markRead,
-    markUnread: rowAct(actions.markUnread, (row) => !definition.isUnread(row), 1),
-    markAllRead: untilAct(actions.markAllRead, true, (row) => ({
+    markUnread: rowAct(NotificationAct.markUnread, actions.markUnread, (row) => !definition.isUnread(row), 1),
+    markAllRead: untilAct(NotificationAct.markAllRead, actions.markAllRead, true, (row) => ({
       ...row,
       readAt: row.readAt ?? stamp(),
       seenAt: row.seenAt ?? stamp(),
     })),
     archive,
-    unarchive: rowAct(actions.unarchive, definition.isArchived, 1),
+    unarchive: rowAct(NotificationAct.unarchive, actions.unarchive, definition.isArchived, 1),
+    remove(ids) {
+      offered(NotificationAct.remove)
+      const targets = find(actions.remove.id, ids)
+      if (targets.length === 0) return Promise.resolve(true)
+      return removing(targets, () =>
+        actions.remove.execute({ kind: ActionTargetKind.rows, rows: targets }, undefined, run),
+      )
+    },
+    removeAll() {
+      offered(NotificationAct.removeAll)
+      const until = newestShown()
+      if (until === undefined) return Promise.resolve(true)
+      const targets = rows.filter((row) => row.at <= until)
+      const archived = filter.archived === true
+      return removing(targets, () =>
+        actions.removeAll.execute({ kind: ActionTargetKind.none }, { until, ...(archived ? { archived } : {}) }, run),
+      )
+    },
+    supports: (act) => definition.supports(act),
     snooze(ids, when) {
+      offered(NotificationAct.snooze)
       const until = untilOf(when)
       const targets = find(actions.snooze.id, ids).filter((row) => row.snoozedUntil !== until)
       if (targets.length === 0) return Promise.resolve(true)
@@ -321,8 +372,9 @@ export function useNotifications<Kind extends string>(
         await markRead(notification.id)
       else if (definition.isUnread(notification))
         await actions.markRead.execute({ kind: ActionTargetKind.row, row: notification }, undefined, run)
-      const nav = notifications.options.nav
-      ;(layer.router ?? (isFunction(nav) ? nav() : nav)?.router)?.navigate(path)
+      const given = notifications.options.nav
+      const nav = isFunction(given) ? given() : given
+      await definition.goTo(notification, { router: layer.router ?? nav?.router, nav, path })
       return true
     },
     pathOf: (notification) => definition.pathOf(notification),

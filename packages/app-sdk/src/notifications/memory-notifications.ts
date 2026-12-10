@@ -4,12 +4,14 @@ import { isPagePosition, type CallContext } from "../core/contracts.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isString } from "../core/guards.ts"
 import type { LiveEvent, LiveSink } from "../live/live.ts"
+import { NotificationAct } from "./notification-actions.ts"
 import {
   NotificationEvent,
   type Notification,
   type NotificationCounts,
   type NotificationFilter,
   type NotificationIds,
+  type NotificationRemoveAll,
   type NotificationStreamEvent,
   type NotificationUntil,
   type NotificationsBackend,
@@ -21,6 +23,8 @@ export type MemoryNotificationsOptions<Kind extends string> = {
   latency?: number | undefined
   /** Default `Date.now`. */
   now?: (() => number) | undefined
+  /** The acts it has besides `markRead`, to stand in for a backend that lacks some: every one by default. */
+  supports?: readonly NotificationAct[] | undefined
 }
 
 export type MemoryNotifications<Kind extends string = string> = NotificationsBackend<Kind> & {
@@ -35,7 +39,7 @@ const unset = (value: string | null | undefined) => value === undefined || value
 
 /**
  * A notifications backend in memory, for demos, tests and a prototype before the API exists: filters, cursor pages,
- * counts, every act, and live pushes of what `push` adds and the acts change.
+ * counts, every act (or those `supports` lists), and live pushes of what `push` adds and the acts change.
  */
 export function memoryNotifications<Kind extends string = string>(
   options: MemoryNotificationsOptions<Kind> = {},
@@ -82,6 +86,16 @@ export function memoryNotifications<Kind extends string = string>(
     )
   }
 
+  function drop(picked: (row: Notification<Kind>) => boolean) {
+    const gone = rows.filter(picked).map((row) => row.id)
+    if (gone.length === 0) return
+    rows = rows.filter((row) => !picked(row))
+    emit(
+      gone.map((id) => ({ type: LiveEventType.removed, id })),
+      { event: NotificationEvent.changed, data: { ids: gone } },
+    )
+  }
+
   const byIds = (input: NotificationIds) => (row: Notification<Kind>) => input.ids.includes(row.id)
   const upTo = (input: NotificationUntil) => (row: Notification<Kind>) => row.at <= input.until
 
@@ -93,7 +107,47 @@ export function memoryNotifications<Kind extends string = string>(
     }
   }
 
+  const acts = {
+    async markSeen(input: NotificationUntil, context: CallContext) {
+      await pause(context)
+      change(
+        (row) => upTo(input)(row) && unset(row.seenAt),
+        (row) => ({ ...row, seenAt: iso() }),
+        NotificationEvent.changed,
+      )
+    },
+    async markUnread(input: NotificationIds, context: CallContext) {
+      await pause(context)
+      change(byIds(input), (row) => ({ ...row, readAt: null }), NotificationEvent.changed)
+    },
+    async archive(input: NotificationIds, context: CallContext) {
+      await pause(context)
+      change(byIds(input), (row) => ({ ...row, archivedAt: row.archivedAt ?? iso() }), NotificationEvent.changed)
+    },
+    async unarchive(input: NotificationIds, context: CallContext) {
+      await pause(context)
+      change(byIds(input), (row) => ({ ...row, archivedAt: null }), NotificationEvent.changed)
+    },
+    async snooze(input: NotificationIds & NotificationUntil, context: CallContext) {
+      await pause(context)
+      change(byIds(input), (row) => ({ ...row, snoozedUntil: input.until }), NotificationEvent.changed)
+    },
+    async remove(input: NotificationIds, context: CallContext) {
+      await pause(context)
+      drop(byIds(input))
+    },
+    async removeAll(input: NotificationRemoveAll, context: CallContext) {
+      await pause(context)
+      drop((row) => upTo(input)(row) && matches(row, { archived: input.archived === true }))
+    },
+  }
+  const supported = options.supports
+  const offered = Object.fromEntries(
+    Object.entries(acts).filter(([act]) => supported === undefined || supported.some((entry) => entry === act)),
+  )
+
   return {
+    ...offered,
     service: {
       capabilities: { position: PagePositionKind.cursor, total: TotalKind.none },
       async list(query, context) {
@@ -124,14 +178,6 @@ export function memoryNotifications<Kind extends string = string>(
       await pause(context)
       return counts()
     },
-    async markSeen(input, context) {
-      await pause(context)
-      change(
-        (row) => upTo(input)(row) && unset(row.seenAt),
-        (row) => ({ ...row, seenAt: iso() }),
-        NotificationEvent.changed,
-      )
-    },
     async markRead(input, context) {
       await pause(context)
       const picked = "ids" in input ? byIds(input) : upTo(input)
@@ -140,22 +186,6 @@ export function memoryNotifications<Kind extends string = string>(
         (row) => ({ ...row, readAt: iso(), seenAt: row.seenAt ?? iso() }),
         NotificationEvent.changed,
       )
-    },
-    async markUnread(input, context) {
-      await pause(context)
-      change(byIds(input), (row) => ({ ...row, readAt: null }), NotificationEvent.changed)
-    },
-    async archive(input, context) {
-      await pause(context)
-      change(byIds(input), (row) => ({ ...row, archivedAt: row.archivedAt ?? iso() }), NotificationEvent.changed)
-    },
-    async unarchive(input, context) {
-      await pause(context)
-      change(byIds(input), (row) => ({ ...row, archivedAt: null }), NotificationEvent.changed)
-    },
-    async snooze(input, context) {
-      await pause(context)
-      change(byIds(input), (row) => ({ ...row, snoozedUntil: input.until }), NotificationEvent.changed)
     },
     live: {
       subscribe(sink) {

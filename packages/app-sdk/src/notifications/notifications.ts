@@ -1,6 +1,6 @@
-import { defineAction, type Action, type AnyAction } from "../action/action.ts"
-import { ActionScope, ActionTargetKind, Operation, ResourceAction, SortDirection } from "../core/constants.ts"
-import { callWith, type AttachContext, type CallContext, type RunOptions } from "../core/contracts.ts"
+import type { AnyAction } from "../action/action.ts"
+import { ActionTargetKind, Operation, ResourceAction, SortDirection } from "../core/constants.ts"
+import { callWith, type AttachContext, type RunOptions } from "../core/contracts.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { refuse, unavailableError, type Allowed } from "../core/refusal.ts"
 import { followAppLocale, packageText, perLocale } from "../i18n/app-locale.ts"
@@ -18,28 +18,25 @@ import {
   type NotificationCheckContext,
   type NotificationCounts,
   type NotificationFilter,
-  type NotificationIds,
   type NotificationKind,
   type NotificationKinds,
+  type NotificationOpenContext,
   type NotificationOpenOptions,
   type NotificationSync,
-  type NotificationUntil,
   type NotificationsBackend,
 } from "./notification-types.ts"
+import {
+  countBoth,
+  countFilter,
+  defineActions,
+  NotificationAct,
+  supportsAct,
+  unsupportedReason,
+  type NotificationActions,
+} from "./notification-actions.ts"
 
-/** The acts on notifications, each a `defineAction` whose id is `<notifications id>.<act>`. */
-export const NotificationAct = {
-  markSeen: "markSeen",
-  markRead: "markRead",
-  markUnread: "markUnread",
-  markAllRead: "markAllRead",
-  archive: "archive",
-  unarchive: "unarchive",
-  snooze: "snooze",
-} as const
-export type NotificationAct = (typeof NotificationAct)[keyof typeof NotificationAct]
+export { NotificationAct, type NotificationActions } from "./notification-actions.ts"
 
-/** What decides which toasts show: the person's `defineNotificationPreferences`, or anything with the same values. */
 /** What it reads and writes of `defineNotificationPreferences`: any `Settings` with `toasts` and `muted`. */
 export type NotificationMutes = {
   getSnapshot(): { readonly values: { readonly toasts: boolean; readonly muted: readonly string[] } }
@@ -66,19 +63,14 @@ export type NotificationsOptions<Kind extends string> = {
   channel?: TabChannelLike | undefined
   /** Default the catalog's `notifications.<id>.title`, else `notificationsScreen.title`. */
   label?: Text | undefined
+  /**
+   * Goes to an opened notification in place of `router.navigate(path)`: to reveal a record with filters first. It runs
+   * after the check and the read; a rejection fails `open` like a failed act.
+   */
+  open?: ((notification: Notification<Kind>, context: NotificationOpenContext) => void | Promise<void>) | undefined
 }
 
 type Row<Kind extends string> = Notification<Kind>
-
-export type NotificationActions<Kind extends string> = {
-  readonly markSeen: Action<Row<Kind>, NotificationUntil, void>
-  readonly markRead: Action<Row<Kind>, void, void>
-  readonly markUnread: Action<Row<Kind>, void, void>
-  readonly markAllRead: Action<Row<Kind>, NotificationUntil, void>
-  readonly archive: Action<Row<Kind>, void, void>
-  readonly unarchive: Action<Row<Kind>, void, void>
-  readonly snooze: Action<Row<Kind>, NotificationUntil, void>
-}
 
 export type Notifications<Kind extends string = string> = {
   readonly id: string
@@ -89,6 +81,10 @@ export type Notifications<Kind extends string = string> = {
   readonly live: Live<Row<Kind>, string, NotificationFilter<Kind>> | undefined
   readonly kinds: readonly Kind[]
   readonly actions: NotificationActions<Kind>
+  /** Whether the backend has the act: `markRead` and `markAllRead` always. */
+  supports(act: NotificationAct): boolean
+  /** Refuses an act the backend lacks, with why. */
+  checkAct(act: NotificationAct): Allowed
   /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
   /** A copy worded in `locale`, cached. */
@@ -111,24 +107,34 @@ export type Notifications<Kind extends string = string> = {
   pathOf(notification: Row<Kind>): string | undefined
   /** Refuses one with no link, and one the nav's `checkPath` (or the record's `get`) refuses for the session. */
   checkOpen(notification: Row<Kind>, context?: NotificationCheckContext): Allowed
-  /** Marks it read and goes to its path; rejects a refusal of `checkOpen`. Resolves with the path. */
+  /**
+   * Marks it read and goes to its path (through the definition's `open` when it has one); rejects a refusal of
+   * `checkOpen`. Resolves with the path.
+   */
   open(notification: Row<Kind>, options?: NotificationOpenOptions): Promise<string>
   isMuted(kind: string): boolean
   /** Refuses without `preferences`, and a kind it doesn't define. */
   checkMute(kind: string): Allowed
   /** Adds the kind to `preferences`' muted ones; true when it already is, and rejects a refusal of `checkMute`. */
   mute(kind: string): Promise<true>
+  /**
+   * Whether `preferences` sends a kind through a channel of its own (`sound`, `native`): listed there and not muted.
+   * True for every kind without preferences or that channel.
+   */
+  delivers(channel: string, kind: string): boolean
   /** Not muted, its kind toasts, and toasts are on. */
   shouldToast(notification: Row<Kind>): boolean
   isUnread(notification: Row<Kind>): boolean
+  /** Unread and not seen; without the backend's `markSeen`, unread. */
   isUnseen(notification: Row<Kind>): boolean
   isArchived(notification: Row<Kind>): boolean
   /** Snoozed until a time after `now`. */
   isSnoozed(notification: Row<Kind>, now?: number): boolean
   /** In the inbox: not archived and not snoozed. */
   inInbox(notification: Row<Kind>, now?: number): boolean
+  /** `unseen` is `unread` without the backend's `markSeen`. */
   counts(options?: RunOptions): Promise<NotificationCounts>
-  /** The filter a count asks the service with. */
+  /** The filter a count asks the service with; `unseen` asks for the unread without the backend's `markSeen`. */
   countFilter(count: NotificationCount): NotificationFilter<Kind>
   /** A nav item's badge: the unread count by default, polled as the resource refreshes. */
   badge(options?: { count?: NotificationCount; tone?: ToneName; refresh?: number }): NavCount
@@ -138,116 +144,16 @@ export type Notifications<Kind extends string = string> = {
   onSync(listener: (sync: NotificationSync) => void): () => void
   /** Tells the other tabs, while attached. */
   announce(sync: NotificationSync): void
+  /** Goes where an opened notification leads: the definition's `open`, else `router.navigate(path)`. */
+  goTo(notification: Row<Kind>, context: NotificationOpenContext): Promise<void>
 }
 
-const isoNow = () => new Date().toISOString()
-
-const idsOf = <Kind extends string>(rows: readonly Row<Kind>[]): NotificationIds => ({ ids: rows.map((row) => row.id) })
-
-function rowsOfTarget<Kind extends string>(target: { kind: string; row?: Row<Kind>; rows?: readonly Row<Kind>[] }) {
-  if (target.kind === ActionTargetKind.row && target.row) return [target.row]
-  if (target.kind === ActionTargetKind.rows && target.rows) return target.rows
-  return []
-}
-
-function isSyncType(value: unknown): value is NotificationSyncType {
-  return value === NotificationSyncType.changed || value === NotificationSyncType.arrived
-}
-
-const actText =
-  (act: NotificationAct) =>
-  (_row: unknown, locale: Locale): string =>
-    packageText(`notificationsScreen.${act}`, undefined, locale)
+const syncTypes = new Set<unknown>(Object.values(NotificationSyncType))
+const isSyncType = (value: unknown): value is NotificationSyncType => syncTypes.has(value)
 
 function shownValues<Kind extends string>(notification: Row<Kind>) {
   const name = notification.actor?.name
   return { ...notification.values, ...(name === undefined ? {} : { actor: name }) }
-}
-
-function defineActions<Kind extends string>(
-  id: string,
-  resource: AnyResource,
-  backend: NotificationsBackend<Kind>,
-): NotificationActions<Kind> {
-  const rowAct = (
-    act: NotificationAct,
-    run: (ids: NotificationIds, context: CallContext) => Promise<void>,
-    optimistic: (row: Row<Kind>) => Row<Kind>,
-  ) =>
-    defineAction<Row<Kind>, void, void>({
-      id: `${id}.${act}`,
-      label: actText(act),
-      resource,
-      requires: false,
-      scope: [ActionScope.row, ActionScope.bulk],
-      success: false,
-      optimistic,
-      run: (target, _input, context) => run(idsOf(rowsOfTarget(target)), context),
-    })
-  const global = (act: NotificationAct, run: (input: NotificationUntil, context: CallContext) => Promise<void>) =>
-    defineAction<Row<Kind>, NotificationUntil, void>({
-      id: `${id}.${act}`,
-      label: actText(act),
-      resource,
-      requires: false,
-      scope: ActionScope.global,
-      success: false,
-      run: (_target, input, context) => run(input, context),
-    })
-  return {
-    markSeen: global(NotificationAct.markSeen, (input, context) => backend.markSeen(input, context)),
-    markRead: rowAct(
-      NotificationAct.markRead,
-      (ids, context) => backend.markRead(ids, context),
-      (row) => ({ ...row, readAt: row.readAt ?? isoNow(), seenAt: row.seenAt ?? isoNow() }),
-    ),
-    markUnread: rowAct(
-      NotificationAct.markUnread,
-      (ids, context) => backend.markUnread(ids, context),
-      (row) => ({ ...row, readAt: null }),
-    ),
-    markAllRead: global(NotificationAct.markAllRead, (input, context) => backend.markRead(input, context)),
-    archive: rowAct(
-      NotificationAct.archive,
-      (ids, context) => backend.archive(ids, context),
-      (row) => ({ ...row, archivedAt: row.archivedAt ?? isoNow() }),
-    ),
-    unarchive: rowAct(
-      NotificationAct.unarchive,
-      (ids, context) => backend.unarchive(ids, context),
-      (row) => ({ ...row, archivedAt: null }),
-    ),
-    snooze: defineAction<Row<Kind>, NotificationUntil, void>({
-      id: `${id}.${NotificationAct.snooze}`,
-      label: actText(NotificationAct.snooze),
-      resource,
-      requires: false,
-      scope: [ActionScope.row, ActionScope.bulk],
-      success: false,
-      optimistic: (row, input) => ({ ...row, snoozedUntil: input.until }),
-      run: (target, input, context) => backend.snooze({ ...idsOf(rowsOfTarget(target)), until: input.until }, context),
-    }),
-  }
-}
-
-async function countBoth<Kind extends string>(
-  backend: NotificationsBackend<Kind>,
-  filterOf: (count: NotificationCount) => NotificationFilter<Kind>,
-  context: CallContext,
-): Promise<NotificationCounts> {
-  if (backend.counts) return backend.counts(context)
-  const one = async (count: NotificationCount) => {
-    const filter = filterOf(count)
-    if (backend.service.count) return backend.service.count(filter, context)
-    const page = await backend.service.list({ filter, sort: [], size: 1, position: { page: 1 } }, context)
-    return page.total ?? page.items.length
-  }
-  const [unseen, unread] = await Promise.all([one(NotificationCount.unseen), one(NotificationCount.unread)])
-  return { unseen, unread }
-}
-
-function countFilter<Kind extends string>(count: NotificationCount): NotificationFilter<Kind> {
-  return count === NotificationCount.unseen ? { archived: false, unseen: true } : { archived: false, read: false }
 }
 
 const channelName = (id: string) => `app-sdk-notifications:${id}`
@@ -281,7 +187,9 @@ export function defineNotifications<const Kind extends string>(
     const given = isFunction(options.resources) ? options.resources() : options.resources
     return given ?? navOf()?.resources() ?? []
   }
-  const filterOf = (count: NotificationCount) => countFilter<Kind>(count)
+  const seen = backend.markSeen !== undefined
+  const filterOf = (count: NotificationCount) => countFilter<Kind>(count, seen)
+  const supports = (act: NotificationAct) => supportsAct(backend, act)
 
   const listeners = new Set<(sync: NotificationSync) => void>()
   let channel: TabChannelLike | undefined
@@ -320,7 +228,7 @@ export function defineNotifications<const Kind extends string>(
   const isMuted = (kind: string) => options.preferences?.getSnapshot().values.muted.includes(kind) ?? false
   const isUnread = (notification: Row<Kind>) => notification.readAt === undefined || notification.readAt === null
   const isUnseen = (notification: Row<Kind>) =>
-    isUnread(notification) && (notification.seenAt === undefined || notification.seenAt === null)
+    isUnread(notification) && (!seen || notification.seenAt === undefined || notification.seenAt === null)
   const isArchived = (notification: Row<Kind>) =>
     notification.archivedAt !== undefined && notification.archivedAt !== null
   const isSnoozed = (notification: Row<Kind>, now = Date.now()) =>
@@ -328,6 +236,7 @@ export function defineNotifications<const Kind extends string>(
 
   function texts(locale: Locale | undefined) {
     const kindLabel = (kind: Kind) => lookup(locale, `notifications.${id}.kinds.${kind}.label`) ?? kind
+    const checkAct = (act: NotificationAct): Allowed => (supports(act) ? true : refuse(unsupportedReason(locale)))
     const checkMute = (kind: string): Allowed =>
       options.preferences && kinds.some((known) => known === kind)
         ? true
@@ -356,6 +265,7 @@ export function defineNotifications<const Kind extends string>(
         lookup(locale, `notifications.${id}.kinds.${notification.kind}.body`, shownValues(notification)) ??
         notification.body,
       checkOpen,
+      checkAct,
       checkMute,
       async mute(kind: string): Promise<true> {
         const allowed = checkMute(kind)
@@ -372,10 +282,16 @@ export function defineNotifications<const Kind extends string>(
         const path = pathOf(notification) ?? ""
         if (isUnread(notification))
           await actions.markRead.execute({ kind: ActionTargetKind.row, row: notification }, undefined, run)
-        ;(run.router ?? (run.nav ?? navOf())?.router)?.navigate(path)
+        const nav = run.nav ?? navOf()
+        await goTo(notification, { router: run.router ?? nav?.router, nav, path })
         return path
       },
     }
+  }
+
+  async function goTo(notification: Row<Kind>, context: NotificationOpenContext) {
+    if (options.open) await options.open(notification, context)
+    else context.router?.navigate(context.path)
   }
 
   const localized = new WeakMap<Locale, Notifications<Kind>>()
@@ -387,6 +303,7 @@ export function defineNotifications<const Kind extends string>(
     live,
     kinds,
     actions,
+    supports,
     ...texts(undefined),
     in(locale) {
       if (!locale) return base
@@ -407,6 +324,14 @@ export function defineNotifications<const Kind extends string>(
     targetOf,
     pathOf,
     isMuted,
+    delivers(through, kind) {
+      if (isMuted(kind)) return false
+      const values: unknown = options.preferences?.getSnapshot().values
+      const listed = isRecord(values) ? values[through] : undefined
+      if (!Array.isArray(listed)) return true
+      const list: readonly unknown[] = listed
+      return list.includes(kind)
+    },
     shouldToast(notification) {
       const values = options.preferences?.getSnapshot().values
       return kindOf(notification)?.toast !== false && !isMuted(notification.kind) && values?.toasts !== false
@@ -416,7 +341,12 @@ export function defineNotifications<const Kind extends string>(
     isArchived,
     isSnoozed,
     inInbox: (notification, now) => !isArchived(notification) && !isSnoozed(notification, now),
-    counts: (run = {}) => callWith(run, Operation.query, (context) => countBoth(backend, filterOf, context)),
+    counts: (run = {}) =>
+      callWith(run, Operation.query, async (context) => {
+        const both = await countBoth(backend, filterOf, context)
+        return seen ? both : { unseen: both.unread, unread: both.unread }
+      }),
+    goTo,
     countFilter: filterOf,
     badge(given = {}) {
       const interval = resource.refresh.interval
@@ -434,7 +364,9 @@ export function defineNotifications<const Kind extends string>(
         stopListening = onTabMessage(channel, (message) => {
           if (!isRecord(message) || message.notifications !== id || !isSyncType(message.type)) return
           const ids = Array.isArray(message.ids) ? message.ids.filter(isString) : undefined
-          for (const listener of listeners) listener({ type: message.type, ...(ids ? { ids } : {}) })
+          const token = isString(message.token) ? message.token : undefined
+          for (const listener of listeners)
+            listener({ type: message.type, ...(ids ? { ids } : {}), ...(token === undefined ? {} : { token }) })
         })
       }
       let detached = false

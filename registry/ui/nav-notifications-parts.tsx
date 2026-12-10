@@ -1,12 +1,20 @@
 "use client"
 
-import { ActionTargetKind, SnoozePreset, type AnyAction, type Notification, type Notifications } from "@eskais/app-sdk"
+import {
+  ActionTargetKind,
+  NotificationAct,
+  SnoozePreset,
+  type AnyAction,
+  type Notification,
+  type Notifications,
+} from "@eskais/app-sdk"
 import { useDataLayer, useFormat, useResource, type NotificationsState } from "@eskais/app-sdk/react"
 import { BellIcon, EllipsisIcon } from "lucide-react"
-import { isValidElement } from "react"
+import { isValidElement, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox, CheckboxIndicator } from "@/components/ui/checkbox"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,6 +47,70 @@ function pressed(run: () => Promise<unknown>): Promise<void> {
   )
 }
 
+type RemoveConfirmProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  onConfirm: () => Promise<unknown>
+}
+
+/** The confirmation before a delete, which an agent can't pass without a person's approval. */
+function RemoveConfirm({ open, onOpenChange, title, onConfirm }: RemoveConfirmProps) {
+  const { labels } = useDataLayer()
+  const words = labels.notificationsScreen
+  return (
+    <ConfirmDialog
+      tone="destructive"
+      agentConfirm={words.removeWarning}
+      title={title}
+      description={words.removeWarning}
+      confirmLabel={words.remove}
+      labels={{ cancel: labels.cancel }}
+      open={open}
+      onOpenChange={onOpenChange}
+      onConfirm={async () => {
+        await onConfirm()
+      }}
+    />
+  )
+}
+
+type RemoveAllProps<Kind extends string> = {
+  inbox: NotificationsState<Kind>
+  /** The box's name, for the confirmation: "Delete everything in Archived?". */
+  box: string
+  className?: string
+}
+
+/** Delete all, behind a confirmation; nothing when the backend can't. */
+function RemoveAllButton<Kind extends string>({ inbox, box, className }: RemoveAllProps<Kind>) {
+  const { labels } = useDataLayer()
+  const words = labels.notificationsScreen
+  const [open, setOpen] = useState(false)
+  if (!inbox.supports(NotificationAct.removeAll)) return null
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={inbox.rows.length === 0}
+        className={className}
+        onClick={() => {
+          setOpen(true)
+        }}
+      >
+        {words.removeAll}
+      </Button>
+      <RemoveConfirm
+        open={open}
+        onOpenChange={setOpen}
+        title={words.removeAllTitle(box)}
+        onConfirm={() => inbox.removeAll()}
+      />
+    </>
+  )
+}
+
 type NotificationSelection = {
   selected: ReadonlySet<string>
   onChange: (id: string, selected: boolean) => void
@@ -52,6 +124,8 @@ type RowProps<Kind extends string> = {
   selection?: NotificationSelection
   /** After it opened one: the popover closes. */
   onOpened?: () => void
+  /** Its menu's Delete: the list asks first. */
+  onRemove?: (id: string) => void
 }
 
 function KindActions<Kind extends string>({
@@ -86,26 +160,37 @@ function RowMenu<Kind extends string>({
   inbox,
   notification,
   title,
-}: Pick<RowProps<Kind>, "notifications" | "inbox" | "notification"> & { title: string }) {
+  onRemove,
+}: Pick<RowProps<Kind>, "notifications" | "inbox" | "notification" | "onRemove"> & { title: string }) {
   const { labels } = useDataLayer()
   const words = labels.notificationsScreen
   const id = notification.id
   const unread = notifications.isUnread(notification)
   const archived = notifications.isArchived(notification)
+  const has = (act: NotificationAct) => inbox.supports(act)
+  const reads = unread || has(NotificationAct.markUnread)
+  const files = has(archived ? NotificationAct.unarchive : NotificationAct.archive)
+  const snoozes = !archived && has(NotificationAct.snooze)
   const mutable = notifications.checkMute(notification.kind) === true
+  const remove = has(NotificationAct.remove) ? onRemove : undefined
+  if (!reads && !files && !snoozes && !mutable && !remove) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger variant="ghost" size="icon" aria-label={words.more(title)} className="size-control-sm">
         <EllipsisIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => (unread ? inbox.markRead(id) : inbox.markUnread(id))}>
-          {unread ? words.markRead : words.markUnread}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => (archived ? inbox.unarchive(id) : inbox.archive(id))}>
-          {archived ? words.unarchive : words.archive}
-        </DropdownMenuItem>
-        {archived ? null : (
+        {reads ? (
+          <DropdownMenuItem onSelect={() => (unread ? inbox.markRead(id) : inbox.markUnread(id))}>
+            {unread ? words.markRead : words.markUnread}
+          </DropdownMenuItem>
+        ) : null}
+        {files ? (
+          <DropdownMenuItem onSelect={() => (archived ? inbox.unarchive(id) : inbox.archive(id))}>
+            {archived ? words.unarchive : words.archive}
+          </DropdownMenuItem>
+        ) : null}
+        {snoozes ? (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>{words.snooze}</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
@@ -116,12 +201,25 @@ function RowMenu<Kind extends string>({
               ))}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-        )}
+        ) : null}
         {mutable ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => notifications.mute(notification.kind)}>
               {words.mute(notifications.kindLabel(notification.kind))}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+        {remove ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              destructive
+              onSelect={() => {
+                remove(id)
+              }}
+            >
+              {words.remove}
             </DropdownMenuItem>
           </>
         ) : null}
@@ -137,6 +235,7 @@ function NotificationRow<Kind extends string>({
   notification,
   selection,
   onOpened,
+  onRemove,
 }: RowProps<Kind>) {
   const { labels } = useDataLayer()
   const fmt = useFormat()
@@ -205,7 +304,13 @@ function NotificationRow<Kind extends string>({
       </div>
       <div className="flex shrink-0 items-center gap-inline">
         {unread ? <StatusDot tone={Tone.info} label={words.unread} /> : null}
-        <RowMenu notifications={notifications} inbox={inbox} notification={notification} title={title} />
+        <RowMenu
+          notifications={notifications}
+          inbox={inbox}
+          notification={notification}
+          title={title}
+          {...(onRemove ? { onRemove } : {})}
+        />
       </div>
     </li>
   )
@@ -216,8 +321,44 @@ type ListProps<Kind extends string> = Omit<RowProps<Kind>, "notification"> & {
   empty: string
 }
 
-/** The rows newest first, what it says with none, and Load more while there are older ones. */
-function NotificationList<Kind extends string>({ notifications, inbox, empty, selection, onOpened }: ListProps<Kind>) {
+/**
+ * The rows newest first, what it says with none, and Load more while there are older ones. A row's Delete asks here,
+ * so the confirmation outlives the row it takes away.
+ */
+function NotificationList<Kind extends string>(props: ListProps<Kind>) {
+  const { labels, localeCode } = useDataLayer()
+  const [removing, setRemoving] = useState<string | undefined>(undefined)
+  const [confirming, setConfirming] = useState(false)
+  const { inbox } = props
+  return (
+    <>
+      <ListRows
+        {...props}
+        onRemove={(id) => {
+          setRemoving(id)
+          setConfirming(true)
+        }}
+      />
+      {inbox.supports(NotificationAct.remove) ? (
+        <RemoveConfirm
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={labels.notificationsScreen.removeTitle(1, localeCode)}
+          onConfirm={() => (removing === undefined ? Promise.resolve() : inbox.remove(removing))}
+        />
+      ) : null}
+    </>
+  )
+}
+
+function ListRows<Kind extends string>({
+  notifications,
+  inbox,
+  empty,
+  selection,
+  onOpened,
+  onRemove,
+}: ListProps<Kind>) {
   const { labels } = useDataLayer()
   if (inbox.rows.length === 0)
     return inbox.isLoading ? null : (
@@ -234,6 +375,7 @@ function NotificationList<Kind extends string>({ notifications, inbox, empty, se
             notification={notification}
             {...(selection ? { selection } : {})}
             {...(onOpened ? { onOpened } : {})}
+            {...(onRemove ? { onRemove } : {})}
           />
         ))}
       </ul>
@@ -252,5 +394,5 @@ function NotificationList<Kind extends string>({ notifications, inbox, empty, se
   )
 }
 
-export { NotificationList, NotificationRow, pressed, presets }
+export { NotificationList, NotificationRow, pressed, presets, RemoveAllButton, RemoveConfirm }
 export type { NotificationSelection }

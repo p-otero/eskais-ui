@@ -13250,7 +13250,7 @@
       "type": "registry:ui",
       "title": "Nav Notifications",
       "description": "An in-app notification inbox from App SDK's defineNotifications: a bell with the unseen count, a popover with Inbox and Archived, each notification with its tone, time, unread dot, its kind's actions on the linked record and a menu to read, archive, snooze or mute it, toasts once across tabs, and an optional page with filters and bulk actions. Agents read and act on notifications through a group of their own.",
-      "docs": "`const notifications = defineNotifications({ id: \"inbox\", kinds, backend: restNotifications(\"/api/notifications\"), nav })` from `@eskais/app-sdk`, then `<NavNotifications notifications={notifications} href=\"/notifications\" />` in `NavShell`'s `actions`, and `<NotificationsPage notifications={notifications} />` on that page. Opening the bell marks what it shows seen; opening a notification marks it read and goes to its link. Wording comes from the catalog's `notifications.<id>.kinds.<kind>`, the texts from `notificationsScreen`. A kind's `actions` (`defineAction`s of the linked resource) run on the linked record with their confirms. Agents use the inbox's group: `open`, `markRead`, `markAllRead`, `archive`, `snooze(\"n1\", \"tomorrow\")`, `runAction(\"n1\", \"invoices.remind\")` and `mute(kind)`, each failing with why; a destructive kind action needs a person. `toasts={false}` drops the toasts.",
+      "docs": "`const notifications = defineNotifications({ id: \"inbox\", kinds, backend: restNotifications(\"/api/notifications\"), nav })` from `@eskais/app-sdk`, then `<NavNotifications notifications={notifications} href=\"/notifications\" />` in `NavShell`'s `actions`, and `<NotificationsPage notifications={notifications} />` on that page. Opening the bell marks what it shows seen; opening a notification marks it read and goes to its link. Wording comes from the catalog's `notifications.<id>.kinds.<kind>`, the texts from `notificationsScreen`. A kind's `actions` (`defineAction`s of the linked resource) run on the linked record with their confirms. Agents use the inbox's group: `open`, `markRead`, `markAllRead`, `archive`, `snooze(\"n1\", \"tomorrow\")`, `runAction(\"n1\", \"invoices.remind\")` and `mute(kind)`, each failing with why; a destructive kind action needs a person. What the backend lacks (`archive`, `snooze`, `remove`…) doesn't show, and its agent action fails with why; Delete and Delete all ask first, with `data-agent-confirm`. `onArrive(arrived, { hidden, focused, preferences, delivers })` runs once per batch across tabs, before the toasts, for a sound or a system notification. `toasts={false}` drops the toasts.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -13264,6 +13264,7 @@
         "@eskais/action-refusal",
         "@eskais/button",
         "@eskais/checkbox",
+        "@eskais/confirm-dialog",
         "@eskais/dropdown-menu",
         "@eskais/label",
         "@eskais/link",
