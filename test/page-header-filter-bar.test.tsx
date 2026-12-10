@@ -165,6 +165,7 @@ test("a labelled filter keeps its control height in a column and the bar aligns 
   const search = container.querySelector("search")
   expect(search?.className).toContain("min-h-field-control")
   expect(search?.className).toContain("sm:flex-1")
+  expect(search?.hasAttribute("aria-label")).toBe(false)
   expect(screen.getByRole("searchbox", { name: "Search repositories" })).toBeTruthy()
   expect(await axeViolations(container)).toEqual([])
 })

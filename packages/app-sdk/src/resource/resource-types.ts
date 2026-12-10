@@ -393,6 +393,8 @@ export type ResolvedField<T> = {
   min?: number
   max?: number
   valueType?: JsonType
+  /** An array's item type: a multiple choice over numbers gives back numbers. */
+  itemType?: JsonType
   relation?: ResolvedRelation
   /** For `FieldKind.rows` and `FieldKind.object`. */
   fields?: readonly ResolvedField<Record<string, unknown>>[]

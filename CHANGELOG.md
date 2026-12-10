@@ -27,6 +27,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK: an action field's `hidden` also gets `{ row, session }`, the row the form acts on and who is signed in, so `ActionForm`, `ActionFormDialog` and a row's action form can leave a field out for one row. `actionFields(action, { row, session })` takes them.
 - App SDK: `useSession(account)` types the session's `user` from a `backendSession<User>()` (or `useSession<User>()`); `useSession()` keeps `unknown`.
 - App SDK: `capabilities.replaces` says a service's update replaces the whole record; `restService` and `springService` set it with `updateMethod: HttpMethod.put`.
+- `FilterFields` (and `ServerDataTable filterUi="bar"`) ends with a reset button while one of the fields it shows is set: it clears them, search included, and leaves focus on the first field. `resetLabel` names it ("Reset filters" by default; the table passes `labels.chips.reset`, so `ResourceTable` words it from the App SDK catalog), and `reset={false}` leaves it out.
+- `ResourceTable selectionBar={SelectionBarVisibility.always}` (and `ResourcePage selectionBar`) keeps the bar of bulk actions with no row selected: "0 selected", with Clear selection, the bulk actions and Delete off. The default, `SelectionBarVisibility.whenSelected`, still shows it only while rows are selected.
+- App SDK: `ResolvedField.itemType`, an array field's item type from the schema.
 
 ### Changed
 
@@ -49,6 +52,8 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK catalogs: `notFound`, `forbidden` and `forbiddenPage` end with a full stop in English and Spanish, like the other sentences.
 - `resource-form`: Undo after an edit of a versioned resource re-sent the whole previous row without a version, which a backend that requires one refused (428).
 - A `select` or `radio` field over a number in the schema (a numeric id, a level) gave the form a string; `ResourceForm`, `ActionForm` and `ActionFormDialog` now show the record's number as chosen and give back the number.
+- A multiple choice over numbers in the schema (a `select` or `checkbox` field over `z.array(z.number())`) gave the form strings: `ResourceForm`, `ActionForm` and `ActionFormDialog` now show the record's numbers as chosen and give back numbers. A `select` field over an array is a multi-select; it rendered a single one.
+- `FilterSearch` and `FilterBarSearch` named their `<search>` landmark with the input's label, so a lookup by that label found two elements; the landmark is now unnamed and the input keeps the name.
 - `nav-sign-in`, `nav-dialogs`, `nav-jobs`, `nav-idle-timeout`, `nav-locale`, `nav-settings`, `resource-consent`, `resource-flow`, `resource-upload`, `resource-lines` and `resource-action-form` list `@tanstack/react-query`, which `DataLayer` needs, so adding one of them first builds.
 - The `eskais-ui` skill and `test-utils` say that a `FieldError` that appears later is also announced through UI SDK's polite live region, and how tests skip that copy, rather than swapping it for a `FieldDescription`.
 

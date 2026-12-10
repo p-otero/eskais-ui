@@ -39,7 +39,6 @@ function FilterSearch<S extends FilterSchema>({ label, placeholder, className, .
   return (
     <InputGroup
       render={<search />}
-      aria-label={name}
       data-slot="filter-search"
       className={cn("w-full min-h-field-control sm:max-w-72 sm:flex-1", className)}
     >

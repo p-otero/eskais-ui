@@ -19,8 +19,9 @@ import {
   type View,
   type ViewSnapshot,
   isBulkResult,
+  type AnyAction,
 } from "@eskais/app-sdk"
-import { useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
+import { useLocalized, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ChevronDownIcon, Columns3Icon, DownloadIcon } from "lucide-react"
 import { useState } from "react"
@@ -223,6 +224,15 @@ function ResourceTableToolbar<T, Id, F>({
   )
 }
 
+function OffAction({ action: given }: { action: AnyAction }) {
+  const action = useLocalized(given)
+  return (
+    <Button variant={action.destructive ? "destructive" : "outline"} size="sm" disabled>
+      {action.labelFor(undefined)}
+    </Button>
+  )
+}
+
 type SelectionBarProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   view: View<T, F, Id>
@@ -230,7 +240,15 @@ type SelectionBarProps<T, Id, F> = {
   rows: readonly T[]
   total: number | undefined
   actions: readonly ActionEntry[]
+  visibility?: SelectionBarVisibility
 }
+
+/**
+ * When a `ResourceTable`'s selection bar shows: `whenSelected` (default) while rows are selected, or `always`, with
+ * "0 selected" and its actions off while none are.
+ */
+const SelectionBarVisibility = { whenSelected: "whenSelected", always: "always" } as const
+type SelectionBarVisibility = (typeof SelectionBarVisibility)[keyof typeof SelectionBarVisibility]
 
 function ResourceSelectionBar<T, Id, F>({
   resource: resourceProp,
@@ -239,11 +257,13 @@ function ResourceSelectionBar<T, Id, F>({
   rows,
   total,
   actions,
+  visibility = SelectionBarVisibility.whenSelected,
 }: SelectionBarProps<T, Id, F>) {
   const { labels, session, localeCode: locale, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
   const count = view.selection.count(total)
-  if (count === 0) return null
+  const none = count === 0
+  if (none && visibility !== SelectionBarVisibility.always) return null
   const other = resource.label(2)
   const allOnPage = rows.length > 0 && rows.every((row) => view.selection.has(resource.idKey(resource.idOf(row))))
   const byQuery = snapshot.selection.kind === SelectionKind.query
@@ -277,29 +297,34 @@ function ResourceSelectionBar<T, Id, F>({
       <Button
         variant="ghost"
         size="sm"
+        disabled={none}
         onClick={() => {
           view.selection.clear()
         }}
       >
         {labels.clearSelection}
       </Button>
-      {bulk.map((item) => (
-        <ResourceActionButton
-          key={actionOf(item).id}
-          action={actionOf(item)}
-          target={target}
-          {...formOf(item)}
-          onDone={(result) => {
-            if (!isBulkResult(result) || result.failed.length === 0) {
-              view.selection.clear()
-              return
-            }
-            const failed = new Set(result.failed.map((entry) => entry.row))
-            const ids = rows.filter((row) => failed.has(row)).map((row) => resource.idKey(resource.idOf(row)))
-            view.selection.select(ids)
-          }}
-        />
-      ))}
+      {bulk.map((item) =>
+        none ? (
+          <OffAction key={actionOf(item).id} action={actionOf(item)} />
+        ) : (
+          <ResourceActionButton
+            key={actionOf(item).id}
+            action={actionOf(item)}
+            target={target}
+            {...formOf(item)}
+            onDone={(result) => {
+              if (!isBulkResult(result) || result.failed.length === 0) {
+                view.selection.clear()
+                return
+              }
+              const failed = new Set(result.failed.map((entry) => entry.row))
+              const ids = rows.filter((row) => failed.has(row)).map((row) => resource.idKey(resource.idOf(row)))
+              view.selection.select(ids)
+            }}
+          />
+        ),
+      )}
       {canRemove === undefined ? (
         <ConfirmDialog
           tone="destructive"
@@ -309,6 +334,7 @@ function ResourceSelectionBar<T, Id, F>({
           confirmLabel={labels.remove}
           labels={{ cancel: labels.cancel }}
           trigger={labels.remove}
+          triggerDisabled={none}
           onConfirm={async () => {
             await mutations.remove(removalOf(resource, view.selection.target()))
             view.selection.clear()
@@ -320,5 +346,5 @@ function ResourceSelectionBar<T, Id, F>({
   )
 }
 
-export { countedTarget, ResourceSelectionBar, ResourceTableToolbar }
+export { countedTarget, ResourceSelectionBar, ResourceTableToolbar, SelectionBarVisibility }
 export type { ExporterOption }
