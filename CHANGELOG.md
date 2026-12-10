@@ -8,7 +8,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
-- Docs site, landing: "What an agent sees" has a "Let an agent try" button that runs the site's agent bridge against the live TaskCard: the readout lights each step in turn as the agent reads the card's controls by name (`agent.snapshot()`), calls `approveProposal` on the card's proposals group (`agent.act()`), waits on the real `data-agent-confirm` approval prompt for the person, and shows the new status or the step's refusal. Reset the demo goes back to the start, also while the prompt is open. The run's code loads on the press, so nothing above the fold gets heavier.
+- Docs site, landing: "What an agent sees" has a "Run the agent" button that runs the site's agent bridge against the live TaskCard: the readout lights each step in turn as the agent reads the card's controls by name (`agent.snapshot()`), calls `approveProposal` on the card's proposals group (`agent.act()`), waits on the real `data-agent-confirm` approval prompt for the person, and shows the new status or the step's refusal. Reset the demo goes back to the start, also while the prompt is open. The run's code loads on the press, so nothing above the fold gets heavier.
 - Docs site, landing: "Recently added" is one line, "New in v<version>", linking each new component's docs and the release's changelog. The features grid keeps the four tiles that argue for the system (Forms in 49 lines, Tone, StageTrack + ListItem, the Markdown editor); the agent tile, which the agent view replaces, Icons, Charts, the dialog tile and the agent chat demo (in the Conversation docs) are gone. The page is about 1,650px shorter at 1440×900.
 
 ## 0.2.33 (2026-12-10)

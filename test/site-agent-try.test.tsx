@@ -17,7 +17,7 @@ async function startRun() {
     </>,
   )
   const readBefore = row("Read")?.textContent
-  await user.click(screen.getByRole("button", { name: "Let an agent try" }))
+  await user.click(screen.getByRole("button", { name: "Run the agent" }))
   const prompt = await screen.findByRole("alertdialog", { name: "An agent needs your approval" }, { timeout: 5000 })
   return { user, prompt, readBefore }
 }
@@ -40,7 +40,7 @@ test("the agent reads the card, calls approveProposal, and waits for the person,
 
   await user.click(screen.getByRole("button", { name: "Reset the demo" }))
   expect(screen.getByText("waits for a person")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Let an agent try" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Run the agent" })).toBeTruthy()
 })
 
 test("denying the prompt fails the step with the bridge's reason, and the card stays proposed", async () => {

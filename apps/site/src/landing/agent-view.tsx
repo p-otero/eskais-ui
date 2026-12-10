@@ -186,7 +186,7 @@ function LiveCard({
   onReject: Decide
 }) {
   return (
-    <div className="relative isolate flex flex-col justify-center gap-group px-section py-section">
+    <div className="relative isolate flex flex-col gap-group px-section py-section">
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-grid-lines" />
       <div className="flex items-center justify-between font-mono text-caption tracking-meta text-muted-foreground uppercase">
         <span>TaskCard · live</span>
@@ -303,9 +303,8 @@ function AgentView() {
                 Reset the demo
               </Button>
             ) : (
-              // oxlint-disable-next-line eskais/action-label -- the landing's invitation, named as the section describes it
               <Button size="sm" onClick={() => void start()}>
-                Let an agent try
+                Run the agent
               </Button>
             )}
           </div>
