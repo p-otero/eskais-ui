@@ -102,9 +102,9 @@ const groups: readonly Group[] = [
     ],
   },
   {
-    id: "media",
-    label: "Media and 3D",
-    categories: ["3D", "Signs"],
+    id: "instruments",
+    label: "Instruments, signs and 3D",
+    categories: ["Instruments", "3D", "Signs"],
     live: [
       { name: "model-viewer", stage: "min-h-120" },
       { name: "neon-sign", stage: "min-h-74" },
@@ -176,9 +176,9 @@ function LiveTile({
         </CardTitle>
       </CardHeader>
       <CardContent className="relative z-10 flex flex-1 flex-col">
-        <Deferred className={cn("relative flex-1 rounded-surface border bg-background", stage)}>
+        <Deferred className={cn("relative flex-1 rounded-surface bg-muted", stage)}>
           {Demo && (
-            <ScrollArea className="absolute inset-0">
+            <ScrollArea className="absolute! inset-0">
               <ScrollAreaViewport className="flex px-group py-group">
                 <div className="m-auto flex w-full min-w-0 justify-center">
                   <Demo />
@@ -222,6 +222,13 @@ function Index({ group }: { group: Group }) {
   )
 }
 
+const switcherClassName = "sticky top-(--topbar-height) z-sticky border-b bg-background"
+
+const gridClassName = cn(
+  "grid grid-cols-3 gap-items pt-group max-lg:grid-cols-2 max-md:grid-cols-1",
+  "data-backdrop:mt-group data-backdrop:rounded-surface data-backdrop:bg-linear-to-br data-backdrop:from-info-border data-backdrop:via-violet-soft data-backdrop:to-success-border data-backdrop:p-group",
+)
+
 const total = categories.reduce((sum, category) => sum + category.items.length, 0)
 
 function Gallery() {
@@ -233,7 +240,6 @@ function Gallery() {
       title={`${String(total)} components. Restyle them here.`}
       description="Every tile is the component's own example, loaded as it scrolls into view. Style, density, radius and palette are attributes on any element: the switcher sets them on this grid."
     >
-      <PreviewSwitcher />
       <Tabs value={selected} onValueChange={(next) => next && setSelected(next)} className="flex flex-col gap-group">
         <TabsList aria-label="Component categories" className="max-w-full self-start">
           <TabsIndicator />
@@ -247,11 +253,14 @@ function Gallery() {
           <TabsPanel key={group.id} value={group.id} keepMounted className="flex flex-col gap-section">
             <h3 className="sr-only">{group.label}</h3>
             {group.id === selected && group.live.length > 0 && (
-              <PreviewScope className="grid grid-cols-3 gap-items max-lg:grid-cols-2 max-md:grid-cols-1">
-                {group.live.map((demo) => (
-                  <LiveTile key={demo.name} name={demo.name} demo={demos[demo.name]} stage={demo.stage} />
-                ))}
-              </PreviewScope>
+              <div className="flex flex-col">
+                <PreviewSwitcher className={switcherClassName} />
+                <PreviewScope backdrop className={gridClassName}>
+                  {group.live.map((demo) => (
+                    <LiveTile key={demo.name} name={demo.name} demo={demos[demo.name]} stage={demo.stage} />
+                  ))}
+                </PreviewScope>
+              </div>
             )}
             <Index group={group} />
           </TabsPanel>
