@@ -17,6 +17,8 @@ const flatSelector = [
 const depthTokens = [
   "--surface-shadow",
   "--surface-backdrop",
+  "--control-shadow",
+  "--control-thumb-shadow",
   "--glass-opacity",
   "--glass-rim",
   "--glass-sheen",
@@ -59,10 +61,12 @@ const flat = Object.fromEntries(
     .declarations.map(({ name, value }) => [name, value]),
 )
 
-test("flat elevation drops the shadow, backdrop, sheen, rim and translucency of surfaces and floating UI", () => {
+test("flat elevation drops the shadow, backdrop, sheen, rim and translucency of surfaces, controls and floating UI", () => {
   expect(flat).toEqual({
     "--surface-shadow": "0 0 #0000",
     "--surface-backdrop": "none",
+    "--control-shadow": "0 0 #0000",
+    "--control-thumb-shadow": "0 0 #0000",
     "--glass-opacity": "100% !important",
     "--glass-rim": "0 0 #0000",
     "--glass-sheen": "none",
@@ -95,5 +99,35 @@ test("every theme adds depth on a selector the flat rule outranks, so flat reach
   for (const { file, name, selector } of declared) {
     expect(flat, `${file} ${selector} ${name}`).toHaveProperty(name)
     expect(specificity(selector), `${file} ${selector}`).toBeLessThanOrEqual(1)
+  }
+})
+
+const root = Object.fromEntries(
+  rules(theme)
+    .find(({ selector }) => selector === ":where(:root)")!
+    .declarations.map(({ name, value }) => [name, value]),
+)
+
+test("control shadows default to the Tailwind presets they replace, so nothing changes outside flat", () => {
+  expect(root["--control-shadow"]).toBe("0 1px 2px 0 rgb(0 0 0 / 0.05)")
+  expect(root["--control-thumb-shadow"]).toBe("0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)")
+  expect(theme).toContain("--shadow-control: var(--control-shadow);")
+  expect(theme).toContain("--shadow-control-thumb: var(--control-thumb-shadow);")
+})
+
+test("no control keeps a fixed Tailwind shadow preset that flat elevation can't reach", () => {
+  const controls = [
+    "checkbox",
+    "color-picker",
+    "field",
+    "file-input",
+    "radio-group",
+    "segmented-control",
+    "slider",
+    "switch",
+    "tree",
+  ]
+  for (const name of controls) {
+    expect(readFileSync(`registry/ui/${name}.tsx`, "utf8"), name).not.toMatch(/\bshadow-(?:xs|sm)\b/)
   }
 })

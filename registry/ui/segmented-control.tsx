@@ -54,7 +54,7 @@ function SegmentedControlIndicator({ className, ...props }: ComponentProps<typeo
     <SegmentedControlIndicatorPrimitive
       className={cnState(
         // oxlint-disable-next-line shadcn/no-arbitrary-values, eskais/no-layout-transition -- moves by translate; the size follows the item under it, one absolute box with no children to lay out
-        "absolute top-0 left-0 -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) translate-x-(--segmented-control-indicator-left) translate-y-(--segmented-control-indicator-top) rounded-control bg-primary shadow-sm glass-control transition-[translate,width,height] duration-panel ease-standard motion-reduce:transition-none",
+        "absolute top-0 left-0 -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) translate-x-(--segmented-control-indicator-left) translate-y-(--segmented-control-indicator-top) rounded-control bg-primary shadow-control-thumb glass-control transition-[translate,width,height] duration-panel ease-standard motion-reduce:transition-none",
         className,
       )}
       {...props}

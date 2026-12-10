@@ -216,7 +216,7 @@ function ColorPickerAreaCanvas({ className, ...props }: ComponentProps<typeof Co
 }
 
 const thumbClassName =
-  "touch-target size-4 rounded-full border-2 border-background bg-(--color-picker-color) shadow-sm ring-1 ring-foreground/50 outline-none focus-visible:ring-3 focus-visible:ring-ring data-disabled:cursor-not-allowed"
+  "touch-target size-4 rounded-full border-2 border-background bg-(--color-picker-color) shadow-control-thumb ring-1 ring-foreground/50 outline-none focus-visible:ring-3 focus-visible:ring-ring data-disabled:cursor-not-allowed"
 
 function ColorPickerAreaThumb({
   className,

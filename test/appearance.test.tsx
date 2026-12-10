@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs"
+
 import { act, render } from "@testing-library/react"
 import { createCookieStorage, createLocalStorage } from "@ui-sdk/core"
 import { renderToString } from "react-dom/server"
-import { afterEach, expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 
-import { Appearance, appearanceScript, createAppearance } from "@/components/ui/appearance"
+import { Appearance, appearanceScript, createAppearance, withoutTransitions } from "@/components/ui/appearance"
 
 type Listener = (event: { matches: boolean }) => void
 const listeners = new Set<Listener>()
@@ -35,6 +37,7 @@ afterEach(() => {
   html.removeAttribute("data-color-scheme")
   html.removeAttribute("data-density")
   html.removeAttribute("data-radius")
+  html.removeAttribute("data-appearance-switching")
   localStorage.clear()
 })
 
@@ -123,6 +126,7 @@ test("density and radius are kept between visits, and a value that isn't a step 
   expect(html.getAttribute("data-radius")).toBe("none")
   localStorage.setItem("test-radius", "huge")
   html.removeAttribute("data-radius")
+  html.removeAttribute("data-appearance-switching")
   createAppearance({ storage }).apply()
   expect(html.hasAttribute("data-radius")).toBe(false)
 })
@@ -184,4 +188,58 @@ test("<Appearance> renders the script in the server's HTML, and leaves it out wi
   expect(renderToString(<Appearance appearance={appearance} script={false} />)).not.toContain("appearance-script")
   const { container } = render(<Appearance appearance={appearance} />)
   expect(container.querySelector("script")).toBeNull()
+})
+
+test("a change turns transitions off on <html> until the next frame, once the new look is computed", () => {
+  const frames: FrameRequestCallback[] = []
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback))
+  const computed = vi.spyOn(window, "getComputedStyle")
+  const appearance = createAppearance()
+  const stop = appearance.connect()
+  expect(html.hasAttribute("data-appearance-switching")).toBe(false)
+  expect(frames).toHaveLength(0)
+  const observer = new MutationObserver(() => {})
+  observer.observe(html, { attributeFilter: ["data-appearance-switching", "data-theme"] })
+  appearance.theme.set("compact")
+  const order = observer.takeRecords().map((record) => record.attributeName)
+  expect(order.slice(0, 2)).toEqual(["data-appearance-switching", "data-theme"])
+  expect(html.hasAttribute("data-appearance-switching")).toBe(true)
+  expect(computed).toHaveBeenCalledWith(html)
+  appearance.colorScheme.set("dark")
+  expect(dark()).toBe(true)
+  expect(frames).toHaveLength(2)
+  for (const callback of frames.splice(0)) callback(0)
+  expect(html.hasAttribute("data-appearance-switching")).toBe(false)
+  observer.disconnect()
+  stop()
+  frame.mockRestore()
+  computed.mockRestore()
+})
+
+test("withoutTransitions clears the attribute in the next frame even when the change throws", () => {
+  const frames: FrameRequestCallback[] = []
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback))
+  let during = false
+  withoutTransitions(() => {
+    during = html.hasAttribute("data-appearance-switching")
+  })
+  expect(during).toBe(true)
+  for (const callback of frames.splice(0)) callback(0)
+  expect(html.hasAttribute("data-appearance-switching")).toBe(false)
+  expect(() =>
+    withoutTransitions(() => {
+      throw new Error("refused")
+    }),
+  ).toThrow("refused")
+  for (const callback of frames.splice(0)) callback(0)
+  expect(html.hasAttribute("data-appearance-switching")).toBe(false)
+  frame.mockRestore()
+})
+
+test("the theme turns every transition off under data-appearance-switching, in the base layer", () => {
+  const css = readFileSync("registry/styles/theme.css", "utf8")
+  const base = css.slice(css.indexOf("@layer base {"))
+  expect(base).toMatch(
+    /\[data-appearance-switching\],\s*\[data-appearance-switching\] \*,\s*\[data-appearance-switching\] ::before,\s*\[data-appearance-switching\] ::after \{\s*transition: none !important;\s*\}/,
+  )
 })
