@@ -42,6 +42,7 @@ function ColorSchemeToggle() {
       size="icon"
       aria-label="Dark mode"
       pressed={dark}
+      className="data-pressed:bg-transparent data-pressed:text-foreground data-pressed:hover:bg-accent data-pressed:hover:text-accent-foreground"
       onPressedChange={(pressed) => appearance.colorScheme.set(pressed ? "dark" : "light")}
     >
       <MoonIcon className="hidden dark:block" />

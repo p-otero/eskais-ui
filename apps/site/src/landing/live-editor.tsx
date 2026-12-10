@@ -27,9 +27,16 @@ export default function LiveEditor() {
         onValueChange={(next) => next && setView(next)}
         className="w-fit"
       >
-        <SegmentedControlIndicator />
-        <SegmentedControlItem value="edit">Edit</SegmentedControlItem>
-        <SegmentedControlItem value="rendered">MarkdownView</SegmentedControlItem>
+        <SegmentedControlIndicator className="bg-background" />
+        <SegmentedControlItem value="edit" className="data-checked:text-foreground data-checked:hover:text-foreground">
+          Edit
+        </SegmentedControlItem>
+        <SegmentedControlItem
+          value="rendered"
+          className="data-checked:text-foreground data-checked:hover:text-foreground"
+        >
+          MarkdownView
+        </SegmentedControlItem>
       </SegmentedControl>
       {view === "edit" ? (
         <MarkdownEditor label="Launch checklist" value={markdown} onChange={setMarkdown} className="min-h-0 flex-1" />

@@ -1,12 +1,12 @@
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { SectionHeading } from "@/components/ui/section-heading"
 import { TaskCard } from "@/components/ui/task-card"
 import { agentTaskBoardLabels } from "@/lib/agent-task-board-labels"
 import type { TaskView } from "@/lib/agent-task-types"
 
 import { GENERATED_AT, sampleStages, sampleTasks } from "../examples/fixtures"
+import { LandingSection } from "./landing-section"
 
 const proposal = sampleTasks.find((task) => task.id === "T-011") ?? sampleTasks[0]!
 const labels = agentTaskBoardLabels.proposals
@@ -46,10 +46,10 @@ function layersFor(task: TaskView): Layer[] {
     },
     {
       name: "Refuse",
-      source: "@/lib/action-refusal",
+      source: "agent-task-proposals",
       lines: [
-        { term: "voice-input.start", value: "start isn't available while listening." },
-        { term: "approveProposal", value: "approveProposal was refused by the app." },
+        { term: 'approveProposal("T-012")', value: `No proposal "T-012". Proposals: ${proposal.id}.` },
+        { term: "if the app cancels", value: "approveProposal was refused by the app." },
       ],
     },
   ]
@@ -90,13 +90,11 @@ function AgentView() {
   const decide = (status: TaskView["status"]) =>
     setTask((current) => ({ ...current, status, decisionNeeded: undefined }))
   return (
-    <section aria-labelledby="agent-view-title" className="flex flex-col gap-section py-section">
-      <SectionHeading
-        headingId="agent-view-title"
-        eyebrow="What an agent sees"
-        title="UI SDK names every control. Eskais says what an agent may do with it."
-        description="UI SDK's bridge gives an agent each control's role and name. On top of it, Eskais primitives declare their own agent actions, refuse with a reason when an action can't run, and hold destructive presses for a person."
-      />
+    <LandingSection
+      id="agent-view"
+      title="Every control tells an agent what it can do, and what needs you."
+      description="An agent reads each control by its role and name, runs the actions a component declares, gets a reason when one can't run, and waits for a person before anything destructive."
+    >
       <div className="grid grid-cols-2 border max-lg:grid-cols-1">
         <LiveCard task={task} onDecide={decide} />
         <div className="flex flex-col border-s max-lg:border-s-0 max-lg:border-t">
@@ -130,7 +128,7 @@ function AgentView() {
           )}
         </div>
       </div>
-    </section>
+    </LandingSection>
   )
 }
 

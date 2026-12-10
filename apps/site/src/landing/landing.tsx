@@ -6,7 +6,6 @@ import { Features } from "./bento"
 import { Footer } from "./footer"
 import { Gallery } from "./gallery"
 import { SiteHero } from "./hero"
-import { Install } from "./install"
 import { Mockup } from "./mockup"
 import { PreviewProvider } from "./preview-scope"
 import { QuickStart } from "./quick-start"
@@ -24,7 +23,6 @@ function Landing() {
         <AppSdk />
         <Mockup />
         <QuickStart />
-        <Install />
       </PageLayout>
       <Footer />
     </PreviewProvider>

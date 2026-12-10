@@ -59,6 +59,40 @@
 @source "../../showcase/src/theme-editor.tsx";
 
 :root {
+  --type-hero-size: 6rem;
+  --type-hero-leading: 1;
+  --type-section-size: 2.5rem;
+  --type-section-leading: 1.1;
+}
+@media (width < 80rem) {
+  :root {
+    --type-hero-size: 4.5rem;
+  }
+}
+@media (width <= 47.5rem) {
+  :root {
+    --type-hero-size: 2.5rem;
+    --type-hero-leading: 1.05;
+    --type-section-size: 2rem;
+  }
+}
+
+@layer components {
+  [data-slot="landing-hero-title"] {
+    font-size: var(--type-hero-size);
+    line-height: var(--type-hero-leading);
+    font-weight: 400;
+    letter-spacing: -0.035em;
+  }
+  [data-slot="landing-section-title"] {
+    font-size: var(--type-section-size);
+    line-height: var(--type-section-leading);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+  }
+}
+
+:root {
   --site-header: calc(var(--floating-offset) * 2 + var(--control-height) + var(--gap-inline) * 2 + 2px);
 }
 

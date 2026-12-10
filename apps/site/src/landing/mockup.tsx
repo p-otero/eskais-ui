@@ -2,12 +2,12 @@ import { ArrowRightIcon } from "lucide-react"
 
 import { ButtonLink } from "@/components/ui/button-link"
 import { CodeBlock } from "@/components/ui/code-block"
-import { SectionHeading } from "@/components/ui/section-heading"
 
 import tsxDark from "../guides/mockups/tsx-dark.webp"
 import tsxLight from "../guides/mockups/tsx-light.webp"
 import { version } from "../release"
 import { followTo } from "../router"
+import { LandingSection } from "./landing-section"
 
 const brief = `Mock up an API keys screen: a page header with an action; Active and Revoked tabs with counts; a six-column table with scope badges and a row menu; a create-key dialog with required-name validation, scope checkboxes, an expiry select and a show-once key with Copy; a revoke confirmation dialog that moves rows between tabs; an empty state; light and dark from prefers-color-scheme.`
 
@@ -29,22 +29,15 @@ const captures = [
 
 function Mockup() {
   return (
-    <section aria-labelledby="mockup-title" className="flex flex-col gap-section py-section">
-      <SectionHeading
-        headingId="mockup-title"
-        eyebrow="Mockups"
-        title="Ask for a screen, review it before anyone builds it."
-        description="The mockup CLI builds a screen your agent writes as TSX, with your project's own components and fixture data, into one offline page, and checks it. What the project can't build yet is listed, not faked."
-      />
+    <LandingSection
+      id="mockups"
+      number={3}
+      title="Ask for a screen, review it before anyone builds it."
+      description="The mockup CLI builds a screen your agent writes as TSX, with your project's own components and fixture data, into one offline page, and checks it. What the project can't build yet is listed, not faked."
+    >
       <div className="grid grid-cols-5 gap-section max-lg:grid-cols-1">
         <div className="col-span-2 flex flex-col gap-group max-lg:col-span-1">
-          <CodeBlock
-            code={brief}
-            language="plaintext"
-            title="Brief, as the benchmark summarises it"
-            wrap
-            labels={{ copy: "Copy brief" }}
-          />
+          <CodeBlock code={brief} language="plaintext" title="Brief" wrap labels={{ copy: "Copy brief" }} />
           <CodeBlock code={commands} language="bash" title="Terminal" wrap />
           <ButtonLink variant="outline" className="group self-start" {...followTo("/docs/mockups")}>
             How mockups work
@@ -64,13 +57,13 @@ function Mockup() {
                 className="h-auto w-full rounded-surface border bg-card"
               />
               <figcaption className="text-caption text-muted-foreground">
-                {capture.scheme}: the page the CLI built from that brief, captured in the 2026-11-17 benchmark.
+                {capture.scheme}: built by the CLI from the brief on the left.
               </figcaption>
             </figure>
           ))}
         </div>
       </div>
-    </section>
+    </LandingSection>
   )
 }
 

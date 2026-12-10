@@ -1,8 +1,14 @@
+import { CopyIcon } from "lucide-react"
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
 import { CodeBlock } from "@/components/ui/code-block"
-import { SectionHeading } from "@/components/ui/section-heading"
+import { Collapsible, CollapsibleIcon, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { toast } from "@/components/ui/toast"
 
 import { registryUrl, releaseTag, skillsCliVersion, uiSdkVersion, version } from "../release"
+import { Install } from "./install"
+import { LandingSection } from "./landing-section"
 
 const setupPrompt = `Set up Eskais UI ${releaseTag} in this React project (React 19+, Tailwind CSS v4): components and theme, lint rules, agent skills and the mockup CLI. Everything runs on Node 22.12 or newer, with npm, pnpm or Bun, and every command works the same in bash and PowerShell.
 
@@ -43,24 +49,56 @@ const copySetupPrompt = () =>
     () => toast.error("Couldn't copy the prompt"),
   )
 
-function QuickStart() {
+const promptOpening = setupPrompt.split("\n\n").slice(0, 2).join("\n\n")
+
+function SetupPrompt() {
+  const [open, setOpen] = useState(false)
   return (
-    <section aria-labelledby="quick-start-title" className="flex flex-col gap-section py-section">
-      <SectionHeading
-        headingId="quick-start-title"
-        eyebrow="Quick start"
-        title="Set up everything with one prompt."
-        description="Paste it into your coding agent: it adds the registry, theme, lint rules, agent skills and mockup CLI, pinned to this release."
-      />
-      <div className="flex flex-col gap-group">
+    <Collapsible open={open} onOpenChange={setOpen} className="gap-items">
+      {!open && (
+        <div className="relative">
+          <CodeBlock code={promptOpening} language="plaintext" title="Setup prompt" wrap copyable={false} />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-linear-to-t from-background"
+          />
+        </div>
+      )}
+      <CollapsiblePanel>
         <CodeBlock
           code={setupPrompt}
           language="plaintext"
           title="Setup prompt"
           wrap
-          maxHeight="24rem"
           labels={{ copy: "Copy setup prompt" }}
         />
+      </CollapsiblePanel>
+      <div className="flex flex-wrap gap-items">
+        <CollapsibleTrigger className="border">
+          {open ? "Show less" : "Show the full prompt"}
+          <CollapsibleIcon />
+        </CollapsibleTrigger>
+        {!open && (
+          <Button variant="ghost" onClick={copySetupPrompt}>
+            <CopyIcon />
+            Copy setup prompt
+          </Button>
+        )}
+      </div>
+    </Collapsible>
+  )
+}
+
+function QuickStart() {
+  return (
+    <LandingSection
+      id="start"
+      number={4}
+      title="Set up everything with one prompt."
+      description="Paste it into your coding agent: it adds the registry, theme, lint rules, agent skills and mockup CLI, pinned to this release."
+    >
+      <div className="flex flex-col gap-group">
+        <SetupPrompt />
         <p className="text-body text-muted-foreground">Then ask your agent to build something:</p>
         <CodeBlock
           code={buildPrompt}
@@ -70,7 +108,8 @@ function QuickStart() {
           labels={{ copy: "Copy example prompt" }}
         />
       </div>
-    </section>
+      <Install />
+    </LandingSection>
   )
 }
 

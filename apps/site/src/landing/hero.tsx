@@ -1,84 +1,134 @@
-import { CopyIcon } from "lucide-react"
+import { ArrowRightIcon, CopyIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ButtonLink } from "@/components/ui/button-link"
 import { CodeBlock } from "@/components/ui/code-block"
+import { Label } from "@/components/ui/label"
 import { Link } from "@/components/ui/link"
-import { ProposalActions } from "@/components/ui/proposal-actions"
-import { StatusPill } from "@/components/ui/status-pill"
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
+import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@/components/ui/slider"
+import { StatusPill, type StatusTone } from "@/components/ui/status-pill"
+import { Switch } from "@/components/ui/switch"
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { ThemedImage } from "@/components/ui/themed-image"
 
-import tsxDark from "../guides/mockups/tsx-dark.webp"
-import tsxLight from "../guides/mockups/tsx-light.webp"
+import tsxDark from "../guides/mockups/tsx-dark-480.webp"
+import tsxLight from "../guides/mockups/tsx-light-480.webp"
 import { usePackageManager } from "../hooks/use-package-manager"
 import { shadcnAdd } from "../package-manager"
+import { registryUrl } from "../release"
 import { followTo, linkTo } from "../router"
+import { PreviewScope } from "./preview-scope"
 import { copySetupPrompt } from "./quick-start"
+import { sectionNumber } from "./landing-section"
 
-const Decision = { approved: "approved", rejected: "rejected" } as const
-type Decision = (typeof Decision)[keyof typeof Decision]
+const radii = [
+  { value: "none", label: "None" },
+  { value: "md", label: "Md" },
+  { value: "full", label: "Full" },
+] as const
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+type Radius = (typeof radii)[number]["value"]
 
-function ProposalPreview() {
-  const [decision, setDecision] = useState<Decision>()
+function ControlsPreview() {
+  const [radius, setRadius] = useState<Radius>("md")
   return (
-    <div className="flex h-control items-center gap-items" aria-live="polite">
-      {decision === undefined ? (
-        <ProposalActions
-          taskId="T-011"
-          mode="live"
-          onApprove={async () => {
-            await wait(500)
-            setDecision(Decision.approved)
-          }}
-          onReject={async () => {
-            await wait(300)
-            setDecision(Decision.rejected)
-          }}
-        />
-      ) : (
-        <>
-          <StatusPill tone={decision === Decision.approved ? "success" : "neutral"} dot>
-            Proposal {decision}
-          </StatusPill>
-          <Button size="sm" variant="ghost" onClick={() => setDecision(undefined)}>
-            Undo
-          </Button>
-        </>
-      )}
-    </div>
+    <PreviewScope data-radius={radius} className="flex flex-wrap items-center gap-x-group gap-y-items">
+      <SegmentedControl<Radius>
+        aria-label="Corner radius of these controls"
+        value={radius}
+        onValueChange={(next) => next && setRadius(next)}
+      >
+        <SegmentedControlIndicator className="bg-background" />
+        {radii.map((option) => (
+          <SegmentedControlItem
+            key={option.value}
+            value={option.value}
+            className="data-checked:text-foreground data-checked:hover:text-foreground"
+          >
+            {option.label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      <Label className="gap-inline">
+        <Switch />
+        Notify
+      </Label>
+      <Slider defaultValue={40} className="w-24">
+        <SliderControl>
+          <SliderTrack>
+            <SliderIndicator />
+            <SliderThumb aria-label="Volume" />
+          </SliderTrack>
+        </SliderControl>
+      </Slider>
+    </PreviewScope>
   )
 }
 
+const customers: { name: string; status: string; tone: StatusTone; date: string; label: string }[] = [
+  { name: "Northwind", status: "Active", tone: "success", date: "2026-11-28", label: "Nov 28" },
+  { name: "Contoso", status: "Trial", tone: "info", date: "2026-11-21", label: "Nov 21" },
+  { name: "Fabrikam", status: "Paused", tone: "neutral", date: "2026-11-09", label: "Nov 9" },
+]
+
+function TablePreview() {
+  return (
+    <Table aria-label="Customers, from a resource" className="text-body-sm">
+      <TableBody>
+        {customers.map((customer) => (
+          <TableRow key={customer.name}>
+            <TableCell className="font-medium">{customer.name}</TableCell>
+            <TableCell>
+              <StatusPill tone={customer.tone} dot>
+                {customer.status}
+              </StatusPill>
+            </TableCell>
+            <TableCell className="text-end text-muted-foreground tabular-nums">
+              <time dateTime={customer.date}>{customer.label}</time>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+// Perf: the hidden scheme's image is lazy and display: none, so the browser fetches only the one the page shows.
 function MockupPreview() {
   return (
     <ThemedImage
       src={tsxLight}
       srcDark={tsxDark}
       alt="A mockup of an API keys screen, built from the project's own components."
-      width={1200}
-      height={458}
+      width={480}
+      height={183}
+      loading="lazy"
       decoding="async"
+      fetchPriority="low"
       className="h-auto w-44 rounded-control border bg-card"
     />
   )
 }
 
-const contents: { path: string; title: string; text: string; preview?: ReactNode }[] = [
+const contents: { anchor: string; path: string; title: string; text: string; preview: ReactNode }[] = [
   {
+    anchor: "#components",
     path: "/docs/components",
     title: "Components",
-    text: "Each control is a UI SDK part an agent can name. Try this proposal's buttons.",
-    preview: <ProposalPreview />,
+    text: "Each control is a UI SDK part an agent can name. These three restyle by token.",
+    preview: <ControlsPreview />,
   },
   {
+    anchor: "#app-sdk",
     path: "/docs/app-sdk",
     title: "App SDK",
     text: "Turn a resource into a table, a form and a detail page that read and write your data.",
+    preview: <TablePreview />,
   },
   {
+    anchor: "#mockups",
     path: "/docs/mockups",
     title: "Mockups",
     text: "Sketch a screen with your own components and review it before it's built.",
@@ -90,50 +140,59 @@ function SiteHero() {
   const manager = usePackageManager()
   return (
     <section aria-labelledby="hero-title" className="flex flex-col gap-group pt-section">
-      <h1
-        id="hero-title"
-        className="max-w-6xl text-5xl leading-none font-normal tracking-tighter text-balance md:text-7xl xl:text-8xl"
-      >
+      <h1 id="hero-title" data-slot="landing-hero-title" className="max-w-6xl text-balance">
         React components that people and their agents operate together.
       </h1>
-      <div className="grid grid-cols-12 gap-section border-t pt-group max-lg:grid-cols-1">
+      <div className="grid grid-cols-12 gap-section border-t border-input-strong pt-group max-lg:grid-cols-1">
         <div className="col-span-5 flex flex-col gap-group max-lg:col-span-1">
           <p className="text-body text-pretty text-muted-foreground md:text-lg/7">
-            Copied into your repo with shadcn. Restyled by token. One screen for your team and your agent.
+            Accessible React components you add with shadcn and own. Agents use them by name; anything destructive waits
+            for a person.
           </p>
-          <div className="flex flex-wrap gap-items">
-            <Button size="lg" onClick={copySetupPrompt}>
+          <div className="flex flex-wrap gap-items narrow:flex-col">
+            <Button size="lg" onClick={copySetupPrompt} className="narrow:w-full">
               <CopyIcon />
               Copy setup prompt
             </Button>
-            <ButtonLink size="lg" variant="outline" {...followTo("/docs/components")}>
+            <ButtonLink size="lg" variant="outline" className="narrow:w-full" {...followTo("/docs/components")}>
               Browse components
             </ButtonLink>
           </div>
           <CodeBlock
-            code={shadcnAdd(manager, "@eskais/agent-task-board")}
+            code={shadcnAdd(manager, registryUrl.replace("{name}", "agent-task-board"))}
             language="bash"
             wrap
             aria-label="Install command"
-            className="w-full max-w-md text-start"
+            className="w-full max-w-md text-start narrow:hidden"
           />
         </div>
         <ol className="col-span-7 flex flex-col max-lg:col-span-1">
           {contents.map((entry, index) => (
             <li
               key={entry.path}
-              className="grid min-h-20 grid-cols-12 items-center gap-x-group gap-y-items border-b py-items first:pt-0 max-sm:grid-cols-6"
+              className="grid min-h-20 grid-cols-12 items-start gap-x-group gap-y-items border-b py-group first:pt-0 narrow:grid-cols-1"
             >
-              <span className="col-span-1 font-mono text-caption text-muted-foreground tabular-nums">
-                {String(index + 1).padStart(2, "0")}
+              <span className="col-span-1 flex h-8 items-center font-mono text-caption text-muted-foreground tabular-nums narrow:h-auto">
+                {sectionNumber(index + 1)}
               </span>
-              <div className="col-span-6 flex flex-col gap-inline max-sm:col-span-5">
-                <Link {...linkTo(entry.path)} variant="plain" className="w-fit text-2xl tracking-tight hover:underline">
-                  {entry.title}
-                </Link>
+              <div className="col-span-5 flex flex-col gap-inline narrow:col-span-1">
+                <div className="flex flex-wrap items-baseline gap-x-group">
+                  <Link href={entry.anchor} variant="plain" className="w-fit text-2xl tracking-tight hover:underline">
+                    {entry.title}
+                  </Link>
+                  <Link
+                    {...linkTo(entry.path)}
+                    variant="plain"
+                    className="inline-flex items-center gap-inline text-body-sm text-muted-foreground underline decoration-border hover:text-foreground hover:decoration-foreground"
+                    aria-label={`${entry.title} docs`}
+                  >
+                    Docs
+                    <ArrowRightIcon className="size-3.5 rtl:-scale-x-100" />
+                  </Link>
+                </div>
                 <p className="text-body-sm text-muted-foreground">{entry.text}</p>
               </div>
-              <div className="col-span-5 flex justify-end max-sm:col-span-5 max-sm:col-start-2 max-sm:justify-start">
+              <div className="col-span-6 flex min-w-0 justify-end self-center narrow:col-span-1 narrow:justify-start">
                 {entry.preview}
               </div>
             </li>

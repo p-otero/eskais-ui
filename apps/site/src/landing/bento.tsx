@@ -23,7 +23,6 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Form, FormActions, FormField } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { IconTile, List, ListItem } from "@/components/ui/list-item"
-import { SectionHeading } from "@/components/ui/section-heading"
 import { Select } from "@/components/ui/select"
 import { StageTrack, type Stage } from "@/components/ui/stage-track"
 import { StatusDot } from "@/components/ui/status-pill"
@@ -34,6 +33,7 @@ import { cn } from "@/lib/utils"
 import { agent } from "../agent"
 import { followTo } from "../router"
 import { Deferred } from "./deferred"
+import { LandingSection } from "./landing-section"
 import { PreviewScope } from "./preview-scope"
 
 const LiveEditor = lazy(() => import("./live-editor"))
@@ -208,7 +208,7 @@ function EditorCard() {
       description="CodeMirror 6 with a Typora-like preview: marks show only while the caret is inside them. The value stays plain Markdown."
       span={3}
     >
-      <Deferred className="h-76">
+      <Deferred className="h-90">
         <LiveEditor />
       </Deferred>
     </BentoTile>
@@ -332,12 +332,7 @@ function IconsCard() {
 
 function Features() {
   return (
-    <section aria-labelledby="features-title" className="flex flex-col gap-section py-section">
-      <SectionHeading
-        headingId="features-title"
-        eyebrow="Live, not screenshots"
-        title="Every tile below is the registry, running."
-      />
+    <LandingSection id="features" title="Details you'd otherwise build yourself.">
       <PreviewScope>
         <Bento columns={6}>
           <AgentCard />
@@ -349,7 +344,7 @@ function Features() {
           <ChartCard />
         </Bento>
       </PreviewScope>
-    </section>
+    </LandingSection>
   )
 }
 

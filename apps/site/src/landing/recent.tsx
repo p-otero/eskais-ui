@@ -12,10 +12,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { SectionHeading } from "@/components/ui/section-heading"
 
 import { linkTo } from "../router"
 import { Deferred } from "./deferred"
+import { LandingSection } from "./landing-section"
 import { PreviewScope } from "./preview-scope"
 
 const AgentChatDemo = lazy(() => import("./agent-chat-demo"))
@@ -95,8 +95,7 @@ const links = [
 
 function Recent() {
   return (
-    <section aria-labelledby="recent-title" className="flex flex-col gap-section py-section">
-      <SectionHeading headingId="recent-title" eyebrow="Recently added" title="Chat, terminals and app chrome." />
+    <LandingSection id="recent" title="Recently added: chat, terminals and app chrome.">
       <PreviewScope>
         <Bento columns={6}>
           <AgentChatTile />
@@ -113,7 +112,7 @@ function Recent() {
           ))}
         </Bento>
       </PreviewScope>
-    </section>
+    </LandingSection>
   )
 }
 
