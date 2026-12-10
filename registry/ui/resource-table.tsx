@@ -16,7 +16,7 @@ import {
   type View,
   type Locale,
 } from "@eskais/app-sdk"
-import { useHeldSource, useNewRows, useResourceLayer, useView } from "@eskais/app-sdk/react"
+import { useHeldSource, useNewRows, useNewRowsCount, useResourceLayer, useView } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
@@ -209,6 +209,12 @@ function ResourceTable<T, Id, F>({
   const client = useQueryClient()
   const key = pageKey(source, controllerState.request)
   const held = useNewRows(key)
+  const counted = useNewRowsCount(resource, key, {
+    source: policy.newRowsCount,
+    filter: controllerState.request.filter,
+    interval: policy.interval,
+  })
+  const newRows = held.count + counted.count
   const subscribeCache = useCallback((listener: () => void) => client.getQueryCache().subscribe(listener), [client])
   const readPage = () => client.getQueryData<PageResult<T>>(key)
   const page = useSyncExternalStore(subscribeCache, readPage, readPage)
@@ -290,7 +296,11 @@ function ResourceTable<T, Id, F>({
         actions={rowActions}
         {...(selectionBar === undefined || !selectable ? {} : { visibility: selectionBar })}
       />
-      <ResourceNewRows count={held.count} label={labels.newRows(held.count, locale)} onShow={held.apply} />
+      <ResourceNewRows
+        count={newRows}
+        label={counted.label(newRows) ?? labels.newRows(newRows, locale)}
+        onShow={counted.count > 0 ? counted.show : held.apply}
+      />
       <ServerDataTable
         label={other}
         source={source}

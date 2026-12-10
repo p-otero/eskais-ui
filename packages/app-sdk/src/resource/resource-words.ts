@@ -249,6 +249,7 @@ export function resourceWords<T, Id, F, Key extends string>({
         required: property?.required ?? false,
         multiple: field.multiple ?? property?.type === JsonType.array,
         ...(field.upload ? { upload: field.upload } : {}),
+        ...(field.altField === undefined ? {} : { altField: field.altField }),
         readOnly: fieldReadOnly(readOnly, property?.readOnly === true),
         hidden: fieldHidden(hidden),
         colSpan: field.colSpan ?? 1,

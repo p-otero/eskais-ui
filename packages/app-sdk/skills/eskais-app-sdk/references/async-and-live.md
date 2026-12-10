@@ -217,7 +217,36 @@ export function NewOrdersNotice({ shown, onShow }: { shown: number; onShow: () =
 }
 ```
 
-A backend with its own "new items" endpoint ("3 new tickets since you looked") goes in `useResourceCount(resource, filter, { read: { key: "new", count: (filter, context) => … } })`, not on the service: the service's `count` is also the table's total. `NewRows.hold` is for a list that holds back rows it already read; a count endpoint is `useResourceCount`. For a poll of your own on TanStack Query, `politeRead(context, read)` and `politeInterval(ms)` from `@eskais/app-sdk/react` do the same; `rateLimitedUntil(error)` and `pollDelay(interval, until)` from `@eskais/app-sdk` are the parts without React.
+A backend with its own "new items" endpoint ("3 new tickets since you looked") goes in `refresh.newRowsCount`, not on the service: the service's `count` is also the table's total. `ResourceTable`, `ResourcePage` and `useResourceList` then show its count in the "N new rows" notice, and pressing it reads the list again:
+
+```ts
+import { createBackendClient, defineResource, msg, restService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const ticket = z.object({ id: z.number(), subject: z.string() })
+type Ticket = z.infer<typeof ticket>
+
+const backend = createBackendClient({ baseUrl: "/api" })
+
+export const tickets = defineResource<Ticket>()({
+  key: "tickets",
+  schema: ticket,
+  service: restService<Ticket, number>("/api/tickets"),
+  title: (row) => row.subject,
+  refresh: {
+    newRowsCount: {
+      key: "new-count",
+      interval: 30_000,
+      count: ({ since, signal }) =>
+        backend.get<number>("/tickets/new-count", { query: { since: since.toISOString() }, signal }),
+      // "{count, plural, one {# new ticket} other {# new tickets}}"
+      label: msg("tickets.newCount"),
+    },
+  },
+})
+```
+
+`since` is when the list last read its rows; the first count waits one interval, polls stop while the page is hidden, and a 429 keeps the last count until its `Retry-After`. Without `label`, the catalog's `newRows` (or `resources.<key>.newRows`) words it. For a count outside a list, `useResourceCount(resource, filter, { read: { key: "new", count: (filter, context) => … } })`. `NewRows.hold` is for a list that holds back rows it already read. For a poll of your own on TanStack Query, `politeRead(context, read)` and `politeInterval(ms)` from `@eskais/app-sdk/react` do the same; `rateLimitedUntil(error)` and `pollDelay(interval, until)` from `@eskais/app-sdk` are the parts without React.
 
 ## A server lock: `useLease`
 

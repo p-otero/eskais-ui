@@ -43,6 +43,8 @@ export {
   type Option,
   type OptionDef,
   type Path,
+  type NewRowsCount,
+  type NewRowsCountContext,
   type RefreshPolicy,
   type ResolvedColumn,
   type ResolvedDetail,

@@ -1,7 +1,15 @@
 "use client"
 
-import { JobState, type Upload, type UploadedFile, type UploadItem, type UploadTracker } from "@eskais/app-sdk"
-import { useDataLayer, useUpload } from "@eskais/app-sdk/react"
+import {
+  JobState,
+  UploadLabel,
+  type AnyResource,
+  type Upload,
+  type UploadedFile,
+  type UploadItem,
+  type UploadTracker,
+} from "@eskais/app-sdk"
+import { useDataLayer, useLabels, useUpload } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { RotateCcwIcon, UploadIcon, XIcon } from "lucide-react"
 import { useRef } from "react"
@@ -31,10 +39,15 @@ type ResourceUploadProps<Ref> = {
   image?: boolean
   /** Given to the transport with each file: the id of the record it belongs to (`PUT /api/products/7/image`). */
   target?: unknown
-  /** This field's own words over the catalog's: "Choose an image", "Remove image". */
+  /** This field's own words over the upload's `labels` and the catalog's: "Choose an image", "Remove image". */
   labels?: Partial<ResourceUploadLabels>
-  /** A stored file's text alternative, like the record's name; the file's name by default. */
-  alt?: (file: UploadedFile) => string
+  /**
+   * The resource whose catalog words the field (`resources.<key>.dropFile`, `resources.<key>.upload.remove`); the
+   * upload's `resource` by default.
+   */
+  resource?: AnyResource
+  /** A stored file's text alternative, like the record's name; the upload's `alt`, then the file's name, by default. */
+  alt?: string | ((file: UploadedFile) => string)
   /** `true` while a file waits or is being sent: a form holds its submit until then. */
   onBusyChange?: (busy: boolean) => void
   /**
@@ -50,8 +63,12 @@ type ResourceUploadLabels = {
   drop: string
   /** The picker's button. */
   browse: string
-  /** A stored file's remove button. */
+  /** A file's remove button, stored or failed. */
   remove: (name: string) => string
+  /** A failed file's retry button. */
+  retry: (name: string) => string
+  /** The cancel button of a file being sent. */
+  cancel: (name: string) => string
 }
 
 function storedOf<Ref>(value: unknown, multiple: boolean): Ref[] {
@@ -76,14 +93,26 @@ function ResourceUpload<Ref>({
   image = false,
   target,
   labels: ownLabels,
+  resource,
   alt,
   onBusyChange,
   tracker,
   className,
 }: ResourceUploadProps<Ref>) {
   const multiple = multipleProp ?? upload.multiple
-  const { labels, localeCode: locale, session } = useDataLayer()
+  const { localeCode: locale, session, i18n } = useDataLayer()
+  const labels = useLabels(resource ?? upload.options.resource?.())
   const text = labels.upload
+  const own = (word: UploadLabel, name = "") => upload.labelOf(word, { name, locale: i18n })
+  const words: ResourceUploadLabels = {
+    drop: ownLabels?.drop ?? own(UploadLabel.drop) ?? labels.dropFile,
+    browse: ownLabels?.browse ?? own(UploadLabel.browse) ?? labels.browseFiles,
+    remove: (name) => ownLabels?.remove?.(name) ?? own(UploadLabel.remove, name) ?? text.remove(name),
+    retry: (name) => ownLabels?.retry?.(name) ?? own(UploadLabel.retry, name) ?? text.retry(name),
+    cancel: (name) => ownLabels?.cancel?.(name) ?? own(UploadLabel.cancel, name) ?? text.cancel(name),
+  }
+  const altOf = (file: UploadedFile) =>
+    typeof alt === "string" ? alt : (alt?.(file) ?? upload.altOf(file, { locale: i18n }) ?? file.name)
   const stored = storedOf<Ref>(value, multiple)
   const committed = useRef<{ from: unknown; next: Ref[] } | undefined>(undefined)
   const current = () => {
@@ -166,7 +195,7 @@ function ResourceUpload<Ref>({
                   name: entry.file.name,
                   kind: image || entry.file.type?.startsWith("image/") === true ? "image" : "file",
                   src: entry.file.url ?? "",
-                  alt: alt?.(entry.file) ?? entry.file.name,
+                  alt: altOf(entry.file),
                   ...(entry.file.url === undefined ? {} : { href: entry.file.url }),
                   ...(entry.file.size === undefined ? {} : { size: entry.file.size }),
                   ...(entry.file.type === undefined ? {} : { mimeType: entry.file.type }),
@@ -176,7 +205,7 @@ function ResourceUpload<Ref>({
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={(ownLabels?.remove ?? text.remove)(entry.file.name)}
+                  aria-label={words.remove(entry.file.name)}
                   onClick={() => handle.remove(entry.id)}
                 >
                   <XIcon />
@@ -226,7 +255,7 @@ function ResourceUpload<Ref>({
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={text.retry(item.name)}
+                      aria-label={words.retry(item.name)}
                       disabled={disabled}
                       onClick={() => handle.retry(item.id)}
                     >
@@ -235,7 +264,7 @@ function ResourceUpload<Ref>({
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={text.remove(item.name)}
+                      aria-label={words.remove(item.name)}
                       disabled={disabled}
                       onClick={() => handle.remove(item.id)}
                     >
@@ -246,7 +275,7 @@ function ResourceUpload<Ref>({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={text.cancel(item.name)}
+                    aria-label={words.cancel(item.name)}
                     onClick={() => handle.cancel(item.id)}
                   >
                     <XIcon />
@@ -268,8 +297,8 @@ function ResourceUpload<Ref>({
       >
         <FileInputDropzone data-invalid={state.rejected.length > 0 ? "" : undefined}>
           <UploadIcon aria-hidden className="size-5" />
-          <span className="text-body font-medium text-foreground">{ownLabels?.drop ?? labels.dropFile}</span>
-          <FileInputTrigger>{ownLabels?.browse ?? labels.browseFiles}</FileInputTrigger>
+          <span className="text-body font-medium text-foreground">{words.drop}</span>
+          <FileInputTrigger>{words.browse}</FileInputTrigger>
         </FileInputDropzone>
       </FileInput>
       <output

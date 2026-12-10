@@ -1,9 +1,13 @@
+import en from "@eskais/app-sdk/locales/en.json"
 import {
   dataLabelsEs,
+  defineLocale,
   defineResource,
   defineUpload,
+  FieldKind,
   memoryRouter,
   memoryService,
+  msg,
   UploadTransportKind,
   type UploadSendContext,
 } from "@eskais/app-sdk"
@@ -215,6 +219,68 @@ describe("ResourceUpload", () => {
     expect(within(group).getByRole("button", { name: "Quitar imagen" })).toBeTruthy()
     expect(within(group).getByText("Elegir imagen")).toBeTruthy()
     expect(within(group).getByText("Arrastra una imagen")).toBeTruthy()
+  })
+
+  test("an upload's own words and alt, a resource's catalog, and the alt a form's field holds", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
+    const english = defineLocale("en", {
+      base: en,
+      messages: {
+        products: { chooseImage: "Choose an image", retryImage: "Send {name} again" },
+        resources: { products: { one: "product", other: "products", upload: { remove: "Remove image {name}" } } },
+      },
+    })
+    const product = z.object({
+      id: z.number(),
+      name: z.string().meta({ title: "Name" }),
+      imageAlt: z.string().meta({ title: "Image description" }),
+      image: z.string().meta({ title: "Image" }),
+    })
+    type Product = z.infer<typeof product>
+    const productImage = defineUpload<string>({
+      accept: ["image/png"],
+      maxFiles: 1,
+      labels: { browse: msg("products.chooseImage"), retry: msg("products.retryImage") },
+      alt: (file) => `Photo ${file.name}`,
+      transport: { kind: UploadTransportKind.custom, send: () => Promise.reject(new Error("offline")) },
+    })
+    const products = defineResource<Product>()({
+      key: "products",
+      schema: product,
+      service: memoryService(product, {
+        rows: [{ id: 1, name: "Wing nut", imageAlt: "Wing nut M6", image: "https://files.test/wing.png" }],
+      }),
+      title: (row) => row.name,
+      fields: [
+        { key: "name" },
+        { key: "imageAlt" },
+        { key: "image", as: FieldKind.image, upload: productImage, altField: "imageAlt" },
+      ],
+    })
+    render(
+      <DataLayer client={new QueryClient()} router={memoryRouter("/products/1/edit")} locale={english}>
+        <ResourceForm resource={products} id={1} />
+      </DataLayer>,
+    )
+    const group = await screen.findByRole("group", { name: "Image uploads" })
+    expect(within(group).getByRole("img", { name: "Wing nut M6" })).toBeTruthy()
+    expect(within(group).getByRole("button", { name: "Remove image wing.png" })).toBeTruthy()
+    expect(within(group).getByText("Choose an image")).toBeTruthy()
+    const altInput = screen.getByRole("textbox", { name: /Image description/u })
+    await user.clear(altInput)
+    await user.type(altInput, "Zinc wing nut")
+    expect(within(group).getByRole("img", { name: "Zinc wing nut" })).toBeTruthy()
+    await user.clear(altInput)
+    expect(within(group).getByRole("img", { name: "Photo wing.png" })).toBeTruthy()
+
+    await user.upload(
+      group.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(["png"], "new.png", { type: "image/png" }),
+    )
+    expect(await within(group).findByRole("button", { name: "Send new.png again" })).toBeTruthy()
+    expect(within(group).getByRole("button", { name: "Remove image new.png" })).toBeTruthy()
+    const names = agent.snapshot().map((entry) => entry.label)
+    expect(names).toContain("Image uploads")
   })
 
   test("a form removes the files it sent and didn't save: replaced, taken out, or left when it closes", async () => {

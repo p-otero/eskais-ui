@@ -20,6 +20,10 @@ type ResourceListItem = {
   meta?: ReactNode
   status?: ReactNode
   avatar?: ReactNode
+  /** At the end of the row, like a time. */
+  trailing?: ReactNode
+  /** Buttons for the row, like a Revoke; they're the row's only controls when it doesn't open. */
+  actions?: ReactNode
 }
 
 type ResourceListProps<T, Id, F> = {
@@ -27,11 +31,15 @@ type ResourceListProps<T, Id, F> = {
   view?: View<T, F, Id>
   filter?: Partial<F>
   item?: (row: T) => ResourceListItem
-  /** Opening a row: the record's page by default. */
   /** Opening an item: the record's page by default; `false` for a resource with no page per record. */
   onItemOpen?: ((row: T) => void) | false
   /** Shows a compact picker of saved views and presets above the cards. Default true. */
   views?: boolean
+  /**
+   * A read-only list of the records, `ul` and `li`: no views picker, no search and items that don't open, for a short
+   * list like the pending invitations under a form. Each item's `actions` stay its controls.
+   */
+  plain?: boolean
   className?: string
 }
 
@@ -42,9 +50,11 @@ function ResourceList<T, Id, F>({
   filter,
   item,
   onItemOpen,
-  views = true,
+  views: viewsProp = true,
+  plain = false,
   className,
 }: ResourceListProps<T, Id, F>) {
+  const views = viewsProp && !plain
   const { labels, localeCode: locale, session, router, resource } = useResourceLayer(resourceProp)
   const { view } = useView(resource, viewProp)
   const snapshot = view.getSnapshot()
@@ -65,7 +75,7 @@ function ResourceList<T, Id, F>({
   const now = useNow()
   const other = resource.label(2)
   const open =
-    onItemOpen === false
+    plain || onItemOpen === false
       ? undefined
       : (onItemOpen ??
         (router
@@ -98,7 +108,7 @@ function ResourceList<T, Id, F>({
       <ServerList
         aria-label={other}
         source={source}
-        filters={schema}
+        {...(plain ? {} : { filters: schema })}
         controller={controller}
         itemText={(row) => [resource.title(row), resource.description(row) ?? ""].join(" ").trim()}
         renderItem={(row) => {
@@ -112,6 +122,8 @@ function ResourceList<T, Id, F>({
               meta={shown.meta}
               status={shown.status}
               leading={shown.avatar}
+              trailing={shown.trailing}
+              actions={shown.actions}
               {...(open
                 ? {
                     onSelect: () => {

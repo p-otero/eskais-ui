@@ -16,6 +16,7 @@ import type {
 } from "../core/constants.ts"
 import type {
   CheckContext,
+  CountContext,
   Page,
   PageSourceLike,
   Query,
@@ -129,6 +130,11 @@ export type FieldDef<T> = {
    * For `FieldKind.file` and `image`: the value is the stored reference (an array with `multiple`), never the bytes.
    */
   upload?: Upload<unknown>
+  /**
+   * For an `image` field with `upload`: the field that holds the image's text alternative (`imageAlt`). The form's
+   * preview reads it as it's typed; the upload's `alt`, then the file's name, without a value.
+   */
+  altField?: Path<T> | (string & {})
   /** For `FieldKind.rows`: a running total under the lines. */
   total?: LinesTotal
   /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
@@ -275,6 +281,33 @@ export type RefreshPolicy = {
   staleTime?: number
   /** `NewRows.hold` (default) keeps unseen rows behind an "N new rows" banner; changed rows update either way. */
   newRows?: NewRows
+  /**
+   * Counts the new rows with a request of its own, like a `/tickets/new-count?since=` endpoint, while the list itself
+   * doesn't reload: the notice shows its count, and pressing it reads the list again.
+   */
+  newRowsCount?: NewRowsCount
+}
+
+/** What a `NewRowsCount` reads with. */
+export type NewRowsCountContext = CountContext & {
+  /** When this browser last read the rows the list shows. */
+  since: Date
+  /** The list's filter: its scope, the view's and its own. */
+  filter: unknown
+}
+
+/** A count of the rows newer than the list's, from its own request. */
+export type NewRowsCount = {
+  /** Names the count in the cache. */
+  key: string
+  count(context: NewRowsCountContext): Promise<number>
+  /**
+   * In ms, while the page is visible: the policy's `interval`, else 30 000. A rate-limited answer (429) keeps the last
+   * count and waits as long as its `Retry-After`.
+   */
+  interval?: number
+  /** The notice's text: a message gets `{count}`. The catalog's `newRows` by default. */
+  label?: Text
 }
 
 export type ResolvedRefresh = {
@@ -283,6 +316,7 @@ export type ResolvedRefresh = {
   readonly interval: number | false
   readonly staleTime: number
   readonly newRows: NewRows
+  readonly newRowsCount?: NewRowsCount | undefined
 }
 
 export type ResourceOptions<T, Id, F, Key extends string = string> = {
@@ -423,6 +457,7 @@ export type ResolvedField<T> = {
   groupDescription?: string
   requires?: string
   upload?: Upload<unknown>
+  altField?: string
   total?: LinesTotal
   layout?: LinesLayout
   transient?: boolean

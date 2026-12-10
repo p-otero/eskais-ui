@@ -170,7 +170,10 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
         },
   )
   const [formKey, setFormKey] = useState(0)
-  const { uploads, held, tracker } = useResourceFormUploads(id, labels.upload.busy, draftOption === false)
+  const { uploads, held, tracker } = useResourceFormUploads(id, labels.upload.busy, {
+    discardOnClose: draftOption === false,
+    resource,
+  })
   const [conflict, setConflict] = useState<{ error: EditConflict<T>; values: Values }>()
   const [readFor, setReadFor] = useState<{ formKey: number; version: Version | undefined; values: Values }>()
   const one = resource.label(1)

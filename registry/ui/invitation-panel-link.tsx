@@ -19,6 +19,7 @@ function InvitationNewLink({
   onRevoke,
   onDismiss,
   onExpire,
+  agentConfirm,
   locale,
 }: {
   locale: string | undefined
@@ -29,6 +30,8 @@ function InvitationNewLink({
   labels: InvitationPanelLabels
   onCopy: (event: Event) => void
   onRevoke: (event: Event) => void
+  /** On the revoke button when a press revokes at once. */
+  agentConfirm: string | undefined
   onDismiss: () => void
   onExpire: () => void
 }) {
@@ -88,6 +91,7 @@ function InvitationNewLink({
             <Button
               size="sm"
               variant="outline"
+              data-agent-confirm={agentConfirm}
               aria-label={labels.revokeNewLink}
               onClick={(event) => {
                 onRevoke(event.nativeEvent)

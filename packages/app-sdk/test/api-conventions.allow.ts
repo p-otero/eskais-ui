@@ -30,6 +30,7 @@ export const allowedViolations: Readonly<Record<string, string>> = {
   "Draft.key: identity": "the storage key the draft is saved under",
   "JobRun.key: identity": "the run's key in this tab; `id` is the one the server gave it",
   "MessageRef.key: identity": "a catalog key",
+  "NewRowsCount.key: identity": "the count's name in the query cache, beside the list's page",
   "PageSourceLike.key: identity": "the query key of a source's pages",
   "ResolvedField.key: identity": "the field's path in the row",
   "ResolvedRelation.key: identity": "the id field or foreign key the relation reads",
