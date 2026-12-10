@@ -12402,7 +12402,10 @@ type ResourceHandlerOptions = {
   session?: () => Session | undefined | Promise<Session | undefined>
   /** A request without a signed-in `session` answers 401 `unauthorized`, which signs the browser out. */
   requireSignIn?: boolean
-  /** Default: the service's `maxPageSize`, or 100. */
+  /**
+   * Default: the service's `maxPageSize`, or 100. A larger size is served at this one from the same row: with
+   * `PageStyle.offset`, `offset=500&limit=500` lists rows 500 to 599 under a cap of 100.
+   */
   maxPageSize?: number
   /** How errors go back: RFC 9457 problems by default (`ErrorFormat.auto`), or the `rest` or `spring` preset. */
   errorFormat?: ErrorFormat
@@ -12432,7 +12435,8 @@ declare function problemResponse(error: ServiceError): Response
 
 /**
  * Reads params as `restService` writes them: filters by their declared kind, `q`, `sort`, `size`, `page`. With a
- * `codec`, as that grammar writes them.
+ * `codec`, as that grammar writes them. The size is capped at `maxPageSize` first; with `PageStyle.offset`, the page is
+ * the one of that size that holds the offset.
  */
 declare function queryOfSearch(
   resource: AnyResource,

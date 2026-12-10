@@ -4,6 +4,16 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `filter-schema`: `createUrlCodec`'s `grammar` (and `ServerDataTable urlState={{ adapter, grammar }}`) reads and writes offset paging and a two-param sort, in the shape of App SDK's query grammar. `page: { style: UrlPageStyle.offset }` writes `offset=50&limit=25` (names configurable) and reads an offset inside a page as that page. `sort: { syntax: UrlSortSyntax.pair }` writes `sortField=name&sortOrder=asc`, the first column only unless `repeat` writes a pair per column, with `name`, `order` and `directions` (`{ asc: "ASC", desc: "DESC" }`, read in any case). `UrlSortSyntax`, `UrlGrammarPreset` and `UrlPageStyle` are `as const` objects in `url-grammar`; the strings still work.
+
+### Fixed
+
+- App SDK: `resourceHandler` serves an offset request above `maxPageSize` from the requested row. `offset=500&limit=500` under a cap of 100 answered rows 100 to 199, the page of 500 that holds the offset read at the capped size; it now answers rows 500 to 599. An offset that isn't a multiple of the served size reads the two pages around it and keeps the size's rows from the offset, and `queryOfSearch` gives the page of the capped size that holds the offset.
+
 ## 0.2.33 (2026-12-10)
 
 ### Added

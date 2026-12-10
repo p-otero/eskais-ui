@@ -6,8 +6,8 @@ import {
   SortDirection,
   TargetKind,
 } from "../../core/constants.ts"
-import type { QueryCodec } from "../../codec/query-codec.ts"
-import type { Page, Query, SortSpec } from "../../core/contracts.ts"
+import { PageStyle, type QueryCodec } from "../../codec/query-codec.ts"
+import { isPagePosition, type CallContext, type Page, type Query, type SortSpec } from "../../core/contracts.ts"
 import { ServiceFailure, isServiceError, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isOneOf, isRecord, valuesOf } from "../../core/guards.ts"
 import { ErrorFormat } from "../../errors/formats.ts"
@@ -43,7 +43,10 @@ export type ResourceHandlerOptions = {
   session?: () => Session | undefined | Promise<Session | undefined>
   /** A request without a signed-in `session` answers 401 `unauthorized`, which signs the browser out. */
   requireSignIn?: boolean
-  /** Default: the service's `maxPageSize`, or 100. */
+  /**
+   * Default: the service's `maxPageSize`, or 100. A larger size is served at this one from the same row: with
+   * `PageStyle.offset`, `offset=500&limit=500` lists rows 500 to 599 under a cap of 100.
+   */
   maxPageSize?: number
   /** How errors go back: RFC 9457 problems by default (`ErrorFormat.auto`), or the `rest` or `spring` preset. */
   errorFormat?: ErrorFormat
@@ -160,19 +163,40 @@ function queryOfCodec(
   ]
   const read = codec.decode(params, { keys, decode: (key, values) => byKind(kinds.get(key), values) })
   const include = (params.get("include") ?? "").split(",").filter((name) => name !== "")
+  const size = Math.min(read.size, maxPageSize)
+  const offset = offsetOf(params, codec)
   return {
     ...(include.length > 0 ? { include } : {}),
     filter: resource.filterOf(read.filter),
     search: read.search === "" ? undefined : read.search,
     sort: read.sort,
-    size: Math.min(read.size, maxPageSize),
-    position: { page: read.page },
+    size,
+    position: { page: offset === undefined ? read.page : Math.floor(offset / size) + 1 },
   }
+}
+
+function offsetOf(params: URLSearchParams, codec: QueryCodec<unknown> | undefined) {
+  if (codec?.grammar.page?.style !== PageStyle.offset) return undefined
+  const value = Number(params.get(codec.names.page) ?? "")
+  return Number.isInteger(value) && value > 0 ? value : 0
+}
+
+async function listFromOffset(service: AnyService, query: Query<unknown>, skip: number, context: CallContext) {
+  const first: Page<unknown> = await service.list(query, context)
+  if (skip === 0 || !isPagePosition(query.position)) return first
+  const more = first.items.length === query.size && first.hasMore !== false
+  const next: Page<unknown> | undefined = more
+    ? await service.list({ ...query, position: { page: query.position.page + 1 } }, context)
+    : undefined
+  const items = [...first.items, ...(next?.items ?? [])].slice(skip, skip + query.size)
+  const hasMore = next?.hasMore ?? (first.hasMore === undefined ? undefined : false)
+  return { ...first, items, ...(hasMore === undefined ? {} : { hasMore }) }
 }
 
 /**
  * Reads params as `restService` writes them: filters by their declared kind, `q`, `sort`, `size`, `page`. With a
- * `codec`, as that grammar writes them.
+ * `codec`, as that grammar writes them. The size is capped at `maxPageSize` first; with `PageStyle.offset`, the page is
+ * the one of that size that holds the offset.
  */
 export function queryOfSearch(
   resource: AnyResource,
@@ -360,8 +384,11 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
         const allowed = filterable(fixed)
         const refused = Object.keys(filter).find((key) => !allowed.has(key))
         if (refused !== undefined) fail(ServiceErrorKind.validation, said("notAFilter", { key: refused }))
-        const page: Page<unknown> = await service.list(
+        const skip = (offsetOf(params, options.query) ?? 0) % query.size
+        const page: Page<unknown> = await listFromOffset(
+          service,
           { ...query, filter: { ...filter, ...fixed } },
+          skip,
           ctx(request, session),
         )
         // Security: a row rule in `can` hides rows the list query returned; the service's total still counts them.

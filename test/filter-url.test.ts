@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest"
 import { arraySource } from "@/lib/array-source"
 import { defineFilters, type FilterValues } from "@/lib/filter-schema"
 import { createUrlCodec, type PageUrlState } from "@/lib/filter-url"
+import { UrlPageStyle, UrlSortSyntax } from "@/lib/url-grammar"
 
 const schema = defineFilters({
   q: { kind: "text", label: "Search" },
@@ -200,5 +201,119 @@ describe("grammar", () => {
     expect(grammarCodec.decode(new URLSearchParams("sort=-a b,name")).sort).toEqual([
       { field: "name", direction: "asc" },
     ])
+  })
+
+  describe("offset paging", () => {
+    const offsetCodec = createUrlCodec(tickets, {
+      defaults: { size: 20 },
+      grammar: { page: { style: UrlPageStyle.offset } },
+    })
+
+    test("round-trips a page as `offset` and `limit`", () => {
+      const original = ticketState({ status: "open" }, { page: 3, size: 25 })
+      const params = offsetCodec.encode(original)
+      expect(params.toString()).toBe("status=open&offset=50&limit=25")
+      expect(offsetCodec.decode(params)).toEqual(original)
+      expect(offsetCodec.encode(ticketState({})).toString()).toBe("")
+      expect(offsetCodec.owns("offset")).toBe(true)
+      expect(offsetCodec.owns("page")).toBe(false)
+    })
+
+    test("an offset inside a page reads as that page, and a bad one as the first", () => {
+      expect(offsetCodec.decode(new URLSearchParams("offset=30&limit=25"))).toMatchObject({ page: 2, size: 25 })
+      expect(offsetCodec.decode(new URLSearchParams("offset=19"))).toMatchObject({ page: 1, size: 20 })
+      expect(offsetCodec.decode(new URLSearchParams("offset=20"))).toMatchObject({ page: 2, size: 20 })
+      expect(offsetCodec.decode(new URLSearchParams("offset=-5")).page).toBe(1)
+      expect(offsetCodec.decode(new URLSearchParams("offset=2.5")).page).toBe(1)
+    })
+
+    test("takes its own names", () => {
+      const named = createUrlCodec(tickets, {
+        grammar: { page: { style: UrlPageStyle.offset, name: "skip", size: "take" } },
+      })
+      const original = ticketState({}, { page: 2, size: 10 })
+      const params = named.encode(original)
+      expect(params.toString()).toBe("skip=10&take=10")
+      expect(named.decode(params)).toEqual(original)
+    })
+  })
+
+  describe("pair sort", () => {
+    const columns = [
+      { field: "name", direction: "asc" },
+      { field: "slaDueAt", direction: "desc" },
+    ] as const
+
+    test("writes the first column only by default", () => {
+      const pairCodec = createUrlCodec(tickets, {
+        defaults: { size: 20 },
+        grammar: { sort: { syntax: UrlSortSyntax.pair, aliases: { sla: "slaDueAt" } } },
+      })
+      const params = pairCodec.encode(ticketState({}, { sort: columns }))
+      expect(params.toString()).toBe("sortField=name&sortOrder=asc")
+      expect(pairCodec.decode(params)).toEqual(ticketState({}, { sort: [columns[0]] }))
+      const one = ticketState({}, { sort: [{ field: "slaDueAt", direction: "desc" }] })
+      expect(pairCodec.encode(one).toString()).toBe("sortField=sla&sortOrder=desc")
+      expect(pairCodec.decode(pairCodec.encode(one))).toEqual(one)
+      expect(pairCodec.owns("sortOrder")).toBe(true)
+    })
+
+    test("repeats a pair per column with `repeat`", () => {
+      const pairCodec = createUrlCodec(tickets, {
+        defaults: { size: 20 },
+        grammar: { sort: { syntax: UrlSortSyntax.pair, repeat: true, aliases: { sla: "slaDueAt" } } },
+      })
+      const original = ticketState({}, { sort: columns, page: 2 })
+      const params = pairCodec.encode(original)
+      expect(params.toString()).toBe("sortField=name&sortOrder=asc&sortField=sla&sortOrder=desc&page=2")
+      expect(pairCodec.decode(params)).toEqual(original)
+    })
+
+    test("reads its direction words in any case, under its own names", () => {
+      const pairCodec = createUrlCodec(tickets, {
+        defaults: { size: 20, sort: [{ field: "name", direction: "asc" }] },
+        grammar: {
+          sort: {
+            syntax: UrlSortSyntax.pair,
+            name: "orderBy",
+            order: "dir",
+            repeat: true,
+            directions: { asc: "Ascending", desc: "Descending" },
+          },
+        },
+      })
+      const original = ticketState({}, { sort: [{ field: "price", direction: "desc" }] })
+      const params = pairCodec.encode(original)
+      expect(params.toString()).toBe("orderBy=price&dir=Descending")
+      expect(pairCodec.decode(params)).toEqual(original)
+      const mixed = "orderBy=a&dir=DESCENDING&orderBy=b&dir=ascending&orderBy=c&dir=up&orderBy=d"
+      expect(pairCodec.decode(new URLSearchParams(mixed)).sort).toEqual([
+        { field: "a", direction: "desc" },
+        { field: "b", direction: "asc" },
+        { field: "d", direction: "asc" },
+      ])
+      expect(pairCodec.decode(new URLSearchParams("orderBy=a&dir=DESC")).sort).toEqual([
+        { field: "a", direction: "desc" },
+      ])
+      expect(pairCodec.decode(new URLSearchParams("orderBy=a b&dir=asc")).sort).toEqual([])
+      expect(pairCodec.decode(new URLSearchParams()).sort).toEqual([{ field: "name", direction: "asc" }])
+      const cleared = pairCodec.encode(ticketState({}))
+      expect(cleared.toString()).toBe("orderBy=")
+      expect(pairCodec.decode(cleared).sort).toEqual([])
+    })
+
+    test("works with offset paging, as a backend that takes both", () => {
+      const both = createUrlCodec(tickets, {
+        defaults: { size: 20 },
+        grammar: {
+          page: { style: UrlPageStyle.offset },
+          sort: { syntax: UrlSortSyntax.pair, directions: { asc: "ASC", desc: "DESC" } },
+        },
+      })
+      const original = ticketState({ search: "x" }, { sort: [columns[1]], page: 4, size: 10 })
+      const params = both.encode(original)
+      expect(params.toString()).toBe("search=x&sortField=slaDueAt&sortOrder=DESC&offset=30&limit=10")
+      expect(both.decode(params)).toEqual(original)
+    })
   })
 })

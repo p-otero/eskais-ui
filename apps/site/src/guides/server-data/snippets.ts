@@ -119,3 +119,22 @@ const login = useServerQuery([...auth.key, "login", attempt], ({ signal }) => ap
 
 // With your own status: leave polls out of what it announces.
 <DataState status={page.status} data={page.items} fetching={page.fetching && !page.polling}>{renderRows}</DataState>`
+
+export const urlGrammarCode = `import { UrlPageStyle, UrlSortSyntax } from "@/lib/url-grammar"
+import { historyUrlState } from "@/lib/url-state"
+
+// ?status=open&sortField=dueAt&sortOrder=DESC&offset=50&limit=25
+<ServerDataTable
+  label="Tasks"
+  source={tasks}
+  columns={columns}
+  filters={taskFilters}
+  urlState={{
+    adapter: historyUrlState(),
+    grammar: {
+      page: { style: UrlPageStyle.offset },
+      sort: { syntax: UrlSortSyntax.pair, directions: { asc: "ASC", desc: "DESC" } },
+    },
+  }}
+  labels={labels}
+/>`

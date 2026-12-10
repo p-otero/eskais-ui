@@ -11,6 +11,7 @@ import { arraySource } from "@/lib/array-source"
 import { defineFilters, toFilterAst, type FilterValues } from "@/lib/filter-schema"
 import { matchesFilter } from "@/lib/filter-ast"
 import type { PageSource } from "@/lib/page-source"
+import { UrlPageStyle, UrlSortSyntax } from "@/lib/url-grammar"
 import { memoryUrlState } from "@/lib/url-state"
 
 import { axeViolations } from "./axe"
@@ -204,6 +205,27 @@ describe("ServerDataTable", () => {
     await user.click(screen.getByRole("button", { name: "Sort by Points" }))
     await waitFor(() => expect(adapter.read().get("sort")).toBe("pts"))
     expect(adapter.read().get("state")).toBe("done")
+  })
+
+  test("reads and writes offset paging and a two-param sort", async () => {
+    const user = userEvent.setup({ delay: null })
+    const adapter = memoryUrlState("offset=4&limit=3&sortField=points&sortOrder=DESC")
+    renderTable({
+      source: source(),
+      urlState: {
+        adapter,
+        grammar: {
+          page: { style: UrlPageStyle.offset },
+          sort: { syntax: UrlSortSyntax.pair, directions: { asc: "ASC", desc: "DESC" } },
+        },
+      },
+    })
+    await waitFor(() => expect(titles()).toEqual(["Task D", "Task C", "Task B"]))
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    await waitFor(() => expect(titles()).toEqual(["Task A"]))
+    expect(adapter.read().get("offset")).toBe("6")
+    await user.click(screen.getByRole("button", { name: "Sort by Title" }))
+    await waitFor(() => expect(adapter.read().toString()).toBe("sortField=title&sortOrder=ASC"))
   })
 
   test("previous and next without a total; page size changes go back to page 1", async () => {
