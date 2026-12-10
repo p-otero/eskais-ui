@@ -74,7 +74,7 @@ export function NotificationsShell({ children }: { children: ReactNode }) {
 
 - `NotificationsPage` goes on `/notifications`. It has Inbox and Archived, an unread filter, a kind filter, and a selection to mark read, archive or delete together.
 - `{ id: "notifications", label: "Notifications", to: "/notifications", badge: notifications.badge() }` puts the unread count on a nav item.
-- `NavSettings settings={notificationPreferences}` is the preferences screen: the toasts switch, the muted kinds, and the kinds each channel sends.
+- `NavSettings settings={notificationPreferences}` is the preferences screen: the toasts switch, and with `channels` a table of kinds by channel with Muted last (without channels, the muted kinds as one group).
 - Toasts come once across the app's tabs, in the visible one. They leave out muted kinds and kinds with `toast: false`.
 
 For a bell of your own, use `useNotifications(notifications, { onArrive })`. It gives `rows`, `unseen`, `unread`, `liveStatus`, `supports(act)` and every act (`markSeen`, `markRead`, `markAllRead`, `archive`, `snooze`, `remove`, `removeAll`, `open`), each shown at once and put back if it fails. `onArrive` gets the unmuted arrivals, kinds without toasts included: `shouldToast` tells which toast.
@@ -88,7 +88,7 @@ Only `markRead` is required. `markSeen`, `markUnread`, `archive`, `unarchive`, `
 - Without `markSeen`, nothing is ever seen: the badge and `unseen` count the unread, and opening the bell marks nothing.
 - `restNotifications(base, { supports })` lists what the API has; the default is the acts before `remove` (`markSeen`, `markUnread`, `archive`, `unarchive`, `snooze`). `memoryNotifications({ supports })` stands in for a backend like yours.
 
-Preferences with channels are a matrix of kinds by channel: `{ native: Kind[], sound: Kind[] }`, every kind on by default. `NavSettings` shows one group of kinds per channel; word them once with the catalog's `settings.<id>.fields.<channel>` and `settings.<id>.values.<kind>`. `NavNotifications onArrive` gets each batch once across the app's tabs, before its toasts, hidden tabs included (which show no toast), with `hidden`, `focused`, the preferences' values and `delivers(channel, kind)`:
+Preferences with channels are a matrix of kinds by channel: `{ native: Kind[], sound: Kind[] }`, every kind on by default. `NavSettings` shows it as a table: a row per kind, a column per channel and Muted last, each box named by its kind and channel ("Mentions — Sound", or `notificationLabels.cell`; a Muted box takes the catalog's `notificationsScreen.mute`), and on a narrow screen each kind as its own group. Word it once with the catalog's `settings.<id>.fields.<channel>` and `settings.<id>.values.<kind>`. Agents press a box by its name, or call the matrix's `cells()` and `setCell(kind, column, on)` with a value or a label; Save keeps the change. `NavNotifications onArrive` gets each batch once across the app's tabs, before its toasts, hidden tabs included (which show no toast), with `hidden`, `focused`, the preferences' values and `delivers(channel, kind)`:
 
 ```tsx
 // admin/alerts.tsx
@@ -104,6 +104,7 @@ import {
 } from "@eskais/app-sdk"
 
 import { NavNotifications, type NavNotificationsArrival } from "@/components/ui/nav-notifications"
+import { NavSettings } from "@/components/ui/nav-settings"
 
 export const AlertKind = { orderDue: "orderDue", mention: "mention" } as const
 export const AlertChannel = { native: "native", sound: "sound" } as const
@@ -145,6 +146,12 @@ function deliver(arrived: readonly InboxNotification[], context: NavNotification
 
 export function AlertsBell() {
   return <NavNotifications notifications={alerts} href="/alerts" onArrive={deliver} />
+}
+
+export function AlertSettings() {
+  return (
+    <NavSettings settings={alertPreferences} notificationLabels={{ cell: (kind, channel) => `${channel}: ${kind}` }} />
+  )
 }
 ```
 
