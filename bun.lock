@@ -194,7 +194,7 @@
     },
     "packages/app-sdk": {
       "name": "@eskais/app-sdk",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "bin": {
         "app-sdk": "dist/cli/cli.js",
       },

@@ -23,7 +23,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Fixed
 
-- App SDK: `resourceHandler` serves an offset request above `maxPageSize` from the requested row. `offset=500&limit=500` under a cap of 100 answered rows 100 to 199, the page of 500 that holds the offset read at the capped size; it now answers rows 500 to 599. An offset that isn't a multiple of the served size reads the two pages around it and keeps the size's rows from the offset, and `queryOfSearch` gives the page of the capped size that holds the offset.
+- App SDK 0.9.1: `resourceHandler` serves an offset request above `maxPageSize` from the requested row. `offset=500&limit=500` under a cap of 100 answered rows 100 to 199, the page of 500 that holds the offset read at the capped size; it now answers rows 500 to 599. An offset that isn't a multiple of the served size reads the two pages around it and keeps the size's rows from the offset, and `queryOfSearch` gives the page of the capped size that holds the offset.
 - `data-elevation="flat"` now flattens controls too: it sets `--control-shadow` and `--control-thumb-shadow` to none, so fields, checkboxes, radios, switches, slider and segmented-control thumbs and the colour picker lose their shadow with the surfaces and floating UI.
 
 ## 0.2.33 (2026-12-10)
