@@ -41,6 +41,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `ResourceTable selection={…}` passed explicitly makes rows selectable even without a bulk action or Delete.
 - App SDK: the bulk delete confirmation's `confirmRemove` gets `{count}`.
 - `resource-form`: an edit sends only the fields changed from the record as the form read it, with the version it read, so Save anyway over a newer version no longer overwrites someone else's change to another field; a service that `replaces` still gets every shown field. Undo sends back only the fields the save changed, with the saved version.
+- `markdown-view`, `conversation-markdown`: a streamed reply costs about the same per token however long it grows. Blocks before the change keep their headings and link references along with their text, so a token no longer walks the whole parse tree for them, compares the text before it character by character or scans every line for code fences. Per token, the main thread's CPU time grew 4.9 times from a 4 KB reply to a 160 KB one and now grows 1.9 to 3.1 times; the agent-chat check holds it at 5 (it allowed 8).
 
 ### Fixed
 
