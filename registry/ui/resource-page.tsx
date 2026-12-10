@@ -38,6 +38,10 @@ import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
 const NarrowLayout = { cards: "cards", table: "table" } as const
 type NarrowLayout = (typeof NarrowLayout)[keyof typeof NarrowLayout]
 
+/** Where a create goes once it's saved: back to the list (the default), or the new record's page or edit form. */
+const AfterCreate = { list: "list", detail: "detail", edit: "edit" } as const
+type AfterCreate = (typeof AfterCreate)[keyof typeof AfterCreate]
+
 type ResourcePageProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   view?: View<T, F, Id> | ViewOptions<F>
@@ -70,6 +74,13 @@ type ResourcePageProps<T, Id, F> = {
    * which scrolls sideways inside its own area.
    */
   narrow?: NarrowLayout
+  /**
+   * Where a saved create goes: `AfterCreate.list` (default) back to the list, `AfterCreate.detail` the new record's
+   * page, `AfterCreate.edit` its edit form. Needs a router in the `DataLayer` for the last two.
+   */
+  afterCreate?: AfterCreate
+  /** Called with the new record once a create is saved, after `afterCreate`. */
+  onCreated?: (row: T) => void
 }
 
 const narrowQuery = "(width <= 47.5rem)"
@@ -142,6 +153,8 @@ function ResourcePage<T, Id, F>({
   refresh,
   toolbar = true,
   narrow: narrowLayout = NarrowLayout.cards,
+  afterCreate = AfterCreate.list,
+  onCreated,
 }: ResourcePageProps<T, Id, F>) {
   const { labels, session, router, resource } = useResourceLayer(resourceProp)
   const ownActions = actionsOf(resource)
@@ -173,6 +186,13 @@ function ResourcePage<T, Id, F>({
     reasonOf(resource.check(ResourceAction.create, undefined, { session, notAllowed: labels.notAllowed })) === undefined
   const actions = [...rowActions, ...bulkActions.filter((action) => !rowActions.includes(action))]
   const toList = () => router?.navigate(resource.paths.list())
+  const created = (row: T) => {
+    setCreating(false)
+    if (afterCreate === AfterCreate.detail && router) router.navigate(resource.paths.detail(resource.idOf(row)))
+    else if (afterCreate === AfterCreate.edit && router) router.navigate(resource.paths.edit(resource.idOf(row)))
+    else if (match?.screen === ResourceScreen.create) toList()
+    onCreated?.(row)
+  }
   const { create: OwnCreate, edit: OwnEdit, detail: OwnDetail } = resource.screens
 
   if (match?.screen === ResourceScreen.create && isScreen<Record<never, never>>(OwnCreate)) return <OwnCreate />
@@ -185,7 +205,7 @@ function ResourcePage<T, Id, F>({
       <PageLayout
         header={<PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} eyebrow={other} />}
       >
-        <ResourceForm resource={resource} onSaved={toList} onCancel={toList} />
+        <ResourceForm resource={resource} onSaved={created} onCancel={toList} />
       </PageLayout>
     )
   if (match?.screen === ResourceScreen.edit && match.id !== undefined)
@@ -293,9 +313,7 @@ function ResourcePage<T, Id, F>({
             mode={overlay}
             open={creating}
             onOpenChange={setCreating}
-            onSaved={() => {
-              setCreating(false)
-            }}
+            onSaved={created}
           />
           {editing === null ? null : (
             <ResourceForm
@@ -324,5 +342,5 @@ function ResourcePage<T, Id, F>({
   )
 }
 
-export { NarrowLayout, ResourcePage }
+export { AfterCreate, NarrowLayout, ResourcePage }
 export type { ResourcePageProps }

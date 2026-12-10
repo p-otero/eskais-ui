@@ -4,6 +4,26 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `ResourcePage`: `afterCreate` (`AfterCreate.list`, the default, `AfterCreate.detail` or `AfterCreate.edit`) opens the new record once a create is saved, and `onCreated(row)` runs after it.
+- App SDK: an action field's `hidden` also gets `{ row, session }`, the row the form acts on and who is signed in, so `ActionForm`, `ActionFormDialog` and a row's action form can leave a field out for one row. `actionFields(action, { row, session })` takes them.
+- App SDK: `useSession(account)` types the session's `user` from a `backendSession<User>()` (or `useSession<User>()`); `useSession()` keeps `unknown`.
+- App SDK: `capabilities.replaces` says a service's update replaces the whole record; `restService` and `springService` set it with `updateMethod: HttpMethod.put`.
+
+### Changed
+
+- `resource-form`: an edit sends only the fields changed from the record as the form read it, with the version it read, so Save anyway over a newer version no longer overwrites someone else's change to another field; a service that `replaces` still gets every shown field. Undo sends back only the fields the save changed, with the saved version.
+
+### Fixed
+
+- `resource-form`: Undo after an edit of a versioned resource re-sent the whole previous row without a version, which a backend that requires one refused (428).
+- A `select` or `radio` field over a number in the schema (a numeric id, a level) gave the form a string; `ResourceForm`, `ActionForm` and `ActionFormDialog` now show the record's number as chosen and give back the number.
+- `nav-sign-in`, `nav-dialogs`, `nav-jobs`, `nav-idle-timeout`, `nav-locale`, `nav-settings`, `resource-consent`, `resource-flow`, `resource-upload`, `resource-lines` and `resource-action-form` list `@tanstack/react-query`, which `DataLayer` needs, so adding one of them first builds.
+- The `eskais-ui` skill and `test-utils` say that a `FieldError` that appears later is also announced through UI SDK's polite live region, and how tests skip that copy, rather than swapping it for a `FieldDescription`.
+
 ## 0.2.32 (2026-12-10)
 
 ### Fixed

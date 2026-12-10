@@ -96,8 +96,14 @@ function rowOf(target: ActionTarget<unknown>) {
   return target.kind === ActionTargetKind.row ? target.row : undefined
 }
 
-function useInputFields(action: AnyAction, picked: readonly string[] | undefined): ResolvedField<Values>[] {
-  const all = useMemo(() => actionFields(action), [action])
+function useInputFields(
+  action: AnyAction,
+  picked: readonly string[] | undefined,
+  target: ActionTarget<unknown>,
+): ResolvedField<Values>[] {
+  const { session } = useDataLayer()
+  const row = rowOf(target)
+  const all = useMemo(() => actionFields(action, { row, session }), [action, row, session])
   return picked === undefined ? all : all.filter((field) => picked.includes(field.key))
 }
 
@@ -200,7 +206,7 @@ function ActionForm({
 }: ActionFormProps) {
   const { labels } = useDataLayer()
   const action = useLocalized(actionProp)
-  const fields = useInputFields(action, picked)
+  const fields = useInputFields(action, picked, target)
   const form = useActionForm(action, target, {
     label: (path) => fields.find((field) => field.key === path)?.label,
     ...(partial ? { partial } : {}),
@@ -292,7 +298,7 @@ function ActionFormDialog({
     ((_result: unknown, message: string | undefined) => {
       if (message !== undefined) toast.success(message)
     })
-  const fields = useInputFields(action, picked)
+  const fields = useInputFields(action, picked, target)
   const form = useActionForm(action, target, {
     label: (path) => fields.find((field) => field.key === path)?.label,
     ...(partial ? { partial } : {}),

@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event"
 import { expect, test } from "vitest"
 
 import { Alert, AlertTitle } from "@/components/ui/alert"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { ToastStack, createToaster } from "@/components/ui/toast"
 import {
   getToast,
@@ -96,4 +98,26 @@ test("resetAnnouncer removes the live regions and UI SDK makes new ones", async 
   })
   await waitFor(() => expect(readAnnouncements().polite).toContain("Second"))
   expect(screen.queryByText(/First/, { ignore: "script, style" })?.closest("[data-slot=toast]")).toBeTruthy()
+})
+
+function ServerCheckedField({ error }: { error?: string }) {
+  return (
+    <Field name="email" invalid={error === undefined ? undefined : true}>
+      <FieldLabel>Email</FieldLabel>
+      <Input />
+      <FieldError>{error}</FieldError>
+    </Field>
+  )
+}
+
+test("a field error that appears later is copied to the polite live region, which ignoreAnnouncer skips", async () => {
+  const { rerender } = render(<ServerCheckedField />)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  rerender(<ServerCheckedField error="Taken." />)
+  await waitFor(() => expect(readAnnouncements().polite).toBe("Taken."))
+  expect(screen.getAllByText("Taken.", withLiveRegions)).toHaveLength(2)
+  const shown = screen.getByText("Taken.", { ignore: ignoreAnnouncer })
+  expect(shown.getAttribute("data-slot")).toBe("field-error")
+  expect(screen.getByRole("textbox", { name: "Email" }).getAttribute("aria-describedby")).toContain(shown.id)
+  resetAnnouncer()
 })

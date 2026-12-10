@@ -667,6 +667,8 @@ type ResourceCapabilities = SourceCapabilities & {
   readOnly?: boolean
   restore?: boolean
   versioned?: boolean
+  /** `update` replaces the whole record (a `PUT`), so a form sends every field it shows, not only the changed ones. */
+  replaces?: boolean
   bulkByQuery?: boolean
 }
 
@@ -6239,11 +6241,16 @@ function MarkPaid({ order }: { order: Order }) {
  * (`as: FieldKind.password`), options loaded from the server, a field only in the form (`transient`) and a rule over
  * the form (`validate`).
  */
-type ActionFieldDef = Pick<
+type ActionFieldDef<T = unknown> = Pick<
   FieldDef<Values>,
-  "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "hidden" | "readOnly" | "colSpan"
+  "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "readOnly" | "colSpan"
 > & {
   description?: Text
+  /**
+   * Left out of the form: always, or as a function of the form's values, the row the action runs on (`undefined` for a
+   * global or bulk action) and the session: `hidden: (values, { row }) => row?.paid === true`.
+   */
+  hidden?: boolean | ((values: Partial<Values>, context: ActionFieldContext<T>) => boolean)
   multiple?: boolean
   /** Only in the form, never sent: a repeated password. The input schema never sees it. */
   transient?: boolean
@@ -6251,13 +6258,20 @@ type ActionFieldDef = Pick<
   validate?: FieldCheck
 }
 
-type ActionFields = Readonly<Record<string, ActionFieldDef>>
+type ActionFields<T = unknown> = Readonly<Record<string, ActionFieldDef<T>>>
+
+/** What an action field's `hidden` is asked besides the form's values. */
+type ActionFieldContext<T> = {
+  row: T | undefined
+  session: Session | undefined
+}
 
 /**
  * An action's form fields: its input schema's, with its resource's labels, and its `fields` over them. A declared key
- * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it.
+ * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it. A field's `hidden`
+ * is asked with `context`: the row the form acts on and the session.
  */
-declare function actionFields(action: FieldSource): ResolvedField<Values>[]
+declare function actionFields<T>(action: FieldSource<T>, context?: ActionFieldContext<T>): ResolvedField<Values>[]
 
 type ActionTarget<T> =
   | {
@@ -6319,7 +6333,7 @@ type ActionOptions<T, I, R> = {
   scope?: ActionScope | readonly ActionScope[]
   input?: StandardSchema<unknown, I>
   /** Its input's fields as the form shows them, by path, over what the schema says: options, a masked input. */
-  fields?: ActionFields
+  fields?: ActionFields<T>
   confirm?: boolean | ActionConfirmDef<T>
   /**
    * A refusal's reason may be a message, worded in the `DataLayer`'s locale. `session` is the signed-in person's, so a
@@ -10743,7 +10757,16 @@ declare function DataLayer({
 
 declare function useDataLayer(): DataLayerValue
 
-declare function useSession(): Session | undefined
+/** An account whose user type `useSession` takes: `backendSession<User>()`, or any that reads a `User`. */
+type SessionAccount<User> = {
+  read(options?: SessionReadOptions): Promise<User | null>
+}
+
+/**
+ * The `DataLayer`'s session. Its `user` is typed by the account it came from (`useSession(account)`, the
+ * `backendSession<User>()` the app signs in with) or by `useSession<User>()`; `unknown` without either.
+ */
+declare function useSession<User = unknown>(account?: SessionAccount<User>): Session<User> | undefined
 
 /** Given a resource, `{gender, select, …}` messages agree with it. */
 declare function useLabels(

@@ -1,13 +1,13 @@
 "use client"
 
-import { checkField, FieldKind, type DataLabels, type Option, type ResolvedField } from "@eskais/app-sdk"
+import { checkField, FieldKind, JsonType, type DataLabels, type Option, type ResolvedField } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
 import { cloneElement, isValidElement, type FocusEvent, type ReactElement, type ReactNode } from "react"
 
 import { Checkbox, CheckboxIndicator } from "@/components/ui/checkbox"
 import { DatePicker } from "@/components/ui/date-picker"
 import { FieldSet } from "@/components/ui/field"
-import { FormField, useFormInstance, type FormFieldState } from "@/components/ui/form"
+import { FormField, useFormInstance, type FormControlAdapter, type FormFieldState } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
@@ -26,6 +26,21 @@ import { cn } from "@/lib/utils"
 type FieldContext<T> = { row: T | undefined; values: Partial<T>; disabled?: boolean }
 
 const checkType = "check"
+
+const asOption = (value: unknown) => (typeof value === "number" ? String(value) : value)
+const asNumber = (value: unknown) =>
+  typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : value
+
+const numberChoice: FormControlAdapter = {
+  value: "value",
+  change: "onValueChange",
+  toControl: (value) => (Array.isArray(value) ? value.map(asOption) : asOption(value)),
+  fromControl: (value) => (Array.isArray(value) ? value.map(asNumber) : asNumber(value)),
+}
+
+const choosesNumbers = <T,>(field: ResolvedField<T>) =>
+  (field.kind === FieldKind.select || field.kind === FieldKind.radio) &&
+  (field.valueType === JsonType.number || field.valueType === JsonType.integer)
 
 type BlurProps = { onBlur?: (event: FocusEvent) => void }
 
@@ -183,7 +198,13 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
       />
     )
   return (
-    <FormField name={field.key} label={field.label} description={field.description} className={span}>
+    <FormField
+      name={field.key}
+      label={field.label}
+      description={field.description}
+      className={span}
+      {...(choosesNumbers(field) ? { bind: numberChoice } : {})}
+    >
       {withBlur(controlFor(field, readOnly, labels, options), onBlur)}
     </FormField>
   )

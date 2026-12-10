@@ -128,6 +128,7 @@ export const account = backendSession<User>({
 - `signInErrors(error, labels.session, otherwise)` words a failure: `required`, `unknown_email` and `invalid_credentials` from the catalog's `session`, other field errors as the backend wrote them.
 - `createBackendClient({ baseUrl, headers, errors })` is the fetch under it, for your own calls: it joins the path, sends and reads JSON, and rejects with a `ServiceFailure` read from RFC 9457, `{ message, code, errors }` or Spring bodies.
 - UI: the `nav-sign-in` block (`NavSignIn` for the page, `NavSignOut` for the shell). `AuthPage` alone is presentation only: no fields, submit or validation.
+- In a client component, `useSession(account)` (from `@eskais/app-sdk/react`) gives the `DataLayer`'s session with `user` typed as `User | null`; `useSession<User>()` does the same without the account. Never cast `useSession().user`.
 
 ## Signing out: `endSession`
 

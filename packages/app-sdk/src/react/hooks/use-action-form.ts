@@ -116,7 +116,8 @@ export function useActionForm<T, I, R>(
   const { partial, label, values, onSuccess } = options
   const fixed = target ?? noTarget
   const resource = action.options.resource?.key
-  const fields = useMemo(() => actionFields(action), [action])
+  const row = fixed.kind === ActionTargetKind.row ? fixed.row : undefined
+  const fields = useMemo(() => actionFields(action, { row, session }), [action, row, session])
 
   const settle = useCallback(
     (answer: ActionAnswer<R>): ActionFormSubmit<R> | undefined => {

@@ -79,18 +79,16 @@ describe("ResourceConflictDialog", () => {
     )
     const dialog = await editAfterSomeoneElse(service)
     const nameChoice = within(dialog).getByRole("radiogroup", { name: "Conservar en Nombre" })
-    const priceChoice = within(dialog).getByRole("radiogroup", { name: "Conservar en Precio" })
+    expect(within(dialog).queryByRole("radiogroup", { name: "Conservar en Precio" })).toBeNull()
     expect(within(nameChoice).getByText("Silla nórdica")).toBeTruthy()
     expect(checked(nameChoice)).toEqual(["true", "false"])
-    expect(within(priceChoice).getByText("120")).toBeTruthy()
-    expect(checked(priceChoice)).toEqual(["false", "true"])
-    expect(within(dialog).getByText(/Original: 89/u)).toBeTruthy()
+    expect(within(dialog).getByText(/Original: Silla/u)).toBeTruthy()
     fireEvent.click(within(dialog).getByRole("button", { name: "Guardar combinado" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(service.rows()[0]).toMatchObject({ name: "Silla nórdica", price: 120 })
   })
 
-  test("keep mine saves yours over the newer version", async () => {
+  test("keep mine saves your changes over the newer version and leaves the fields you didn't touch", async () => {
     const { service, products } = shop()
     render(
       <Layer>
@@ -100,7 +98,7 @@ describe("ResourceConflictDialog", () => {
     const dialog = await editAfterSomeoneElse(service)
     fireEvent.click(within(dialog).getByRole("button", { name: "Mantener lo mío" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(service.rows()[0]).toMatchObject({ name: "Silla nórdica", price: 89 })
+    expect(service.rows()[0]).toMatchObject({ name: "Silla nórdica", price: 120 })
   })
 
   test("take theirs drops the edit and shows the server's record in the form", async () => {
@@ -130,13 +128,13 @@ describe("ResourceConflictDialog", () => {
     expect(unknown.ok).toBe(false)
     expect(parseActionRefusal(unknown.error)).toMatchObject({ action: "choose", kind: "unavailable" })
     expect(unknown.error?.message).toContain('Ningún campo llamado "color" difiere')
-    const side = await agent.act({ steps: [{ ref: conflict, action: "choose", args: ["price", "ours"] }] })
+    const side = await agent.act({ steps: [{ ref: conflict, action: "choose", args: ["name", "ours"] }] })
     expect(side.error?.message).toContain('El lado es "mine" o "theirs", no "ours"')
-    const chosen = await agent.act({ steps: [{ ref: conflict, action: "choose", args: ["price", "mine"] }] })
+    const chosen = await agent.act({ steps: [{ ref: conflict, action: "choose", args: ["name", "mine"] }] })
     expect(chosen.ok).toBe(true)
     const merged = await agent.act({ steps: [{ ref: conflict, action: "merge" }] })
     expect(merged.ok).toBe(true)
-    await waitFor(() => expect(service.rows()[0]).toMatchObject({ name: "Silla nórdica", price: 89 }))
+    await waitFor(() => expect(service.rows()[0]).toMatchObject({ name: "Silla nórdica", price: 120 }))
     const gone = await agent.act({ steps: [{ ref: conflict, action: "keepMine" }] })
     expect(gone.ok).toBe(false)
   })

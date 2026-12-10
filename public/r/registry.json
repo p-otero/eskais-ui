@@ -111,7 +111,7 @@
       "type": "registry:lib",
       "title": "Test utils",
       "description": "Testing Library helpers that skip UI SDK's live regions: getToast, queryToast, queryToasts, queryAlerts, queryStatuses, isAnnouncer, ignoreAnnouncer, readAnnouncements and resetAnnouncer.",
-      "docs": "For tests only. UI SDK announces through two hidden live regions in <body> (`role=\"status\"` and `role=\"alert\"`, marked `data-ui-sdk-announcer`) that keep the last text they announced, so `getByRole(\"alert\")` and `getByText` can find them after a toast has closed. Find toasts with `getToast(text)` or `[data-slot=\"toast\"]`, query inside `within(screen.getByRole(\"region\", { name: \"Notifications\" }))`, pass `{ ignore: ignoreAnnouncer }` to text queries, and call `resetAnnouncer()` in `afterEach`.",
+      "docs": "For tests only. UI SDK announces through two hidden live regions in <body> (`role=\"status\"` and `role=\"alert\"`, marked `data-ui-sdk-announcer`) that keep the last text they announced (a toast, or a field error that appeared later), so `getByRole(\"alert\")` and `getByText` can find that text twice, or after a toast has closed. Find toasts with `getToast(text)` or `[data-slot=\"toast\"]`, query inside `within(screen.getByRole(\"region\", { name: \"Notifications\" }))`, pass `{ ignore: ignoreAnnouncer }` to text queries, and call `resetAnnouncer()` in `afterEach`.",
       "devDependencies": [
         "@testing-library/dom@10.4.2"
       ],
@@ -12289,7 +12289,8 @@
         "@ui-sdk/react@0.1.0-beta.12",
         "@eskais/app-sdk@0.8.1",
         "react-hook-form@7.91.0",
-        "lucide-react"
+        "lucide-react",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/action-refusal",
@@ -12509,7 +12510,8 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.8.1"
+        "@eskais/app-sdk@0.8.1",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/form",
@@ -12533,7 +12535,8 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.8.1"
+        "@eskais/app-sdk@0.8.1",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/narrow",
@@ -12571,7 +12574,8 @@
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
         "@eskais/app-sdk@0.8.1",
-        "@standard-schema/spec@1.1.0"
+        "@standard-schema/spec@1.1.0",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/resource-kit",
@@ -12850,7 +12854,8 @@
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
         "@eskais/app-sdk@0.8.1",
-        "lucide-react"
+        "lucide-react",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/action-refusal",
@@ -12975,7 +12980,8 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.8.1"
+        "@eskais/app-sdk@0.8.1",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -13001,7 +13007,8 @@
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
         "@eskais/app-sdk@0.8.1",
-        "lucide-react"
+        "lucide-react",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -13034,7 +13041,8 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.8.1"
+        "@eskais/app-sdk@0.8.1",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -13058,7 +13066,8 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.8.1"
+        "@eskais/app-sdk@0.8.1",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/auth-page",
@@ -13084,7 +13093,8 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.8.1"
+        "@eskais/app-sdk@0.8.1",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -13171,7 +13181,8 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.8.1"
+        "@eskais/app-sdk@0.8.1",
+        "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/utils",

@@ -367,6 +367,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       total: options.total ?? TotalKind.exact,
       ...(options.maxPageSize === undefined ? {} : { maxPageSize: options.maxPageSize }),
       ...(options.version ? { versioned: true } : {}),
+      ...(options.updateMethod === HttpMethod.put ? { replaces: true } : {}),
       ...(options.bulkByQuery === true ? { bulkByQuery: true } : {}),
       ...(options.restore === true ? { restore: true } : {}),
       ...(isRecord(options.batch) && options.batch.size !== undefined ? { batchSize: options.batch.size } : {}),
