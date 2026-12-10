@@ -38,6 +38,10 @@ import { modelScan } from "@/components/ui/model-scan-primitive"
 import { nativeSelect } from "@/components/ui/native-select-primitive"
 import { mixer } from "@/components/ui/mixer-primitive"
 import { neonSign } from "@/components/ui/neon-sign-primitive"
+import {
+  notificationMatrixAgent,
+  type NotificationMatrixHandle,
+} from "@/components/ui/nav-notification-matrix-primitive"
 import { pairingCode } from "@/components/ui/pairing-code-primitive"
 import { prismPicker } from "@/components/ui/prism-picker-primitive"
 import { safeDial } from "@/components/ui/safe-dial-primitive"
@@ -530,6 +534,43 @@ test("mixer: a refused change, a locked channel, room the locks don't leave or a
   mounted(mount(mixer, { channels, values, locked: ["b", "c"], commit, commitLock }, `<root aria-label="Held"></root>`))
   await failsWith("Held", "setChannel", "every other channel is locked", ["a", 40])
   expect(commit).toHaveBeenCalledOnce()
+})
+
+test("notification matrix: an unknown kind or column, a value that isn't on or off, or locked preferences fail the step", async () => {
+  const set = vi.fn()
+  const handle = (locked: string | undefined): NotificationMatrixHandle => ({
+    kinds: [
+      { value: "mention", label: "Mentions" },
+      { value: "orderDue", label: "Order due" },
+    ],
+    columns: [
+      { value: "sound", label: "Sound" },
+      { value: "muted", label: "Muted" },
+    ],
+    rows: () => [],
+    isOn: (kind, column) => kind === "mention" && column === "sound",
+    locked: () => locked,
+    set,
+  })
+  mounted(mount(notificationMatrixAgent, { handle: handle(undefined) }, `<root aria-label="Delivery"></root>`))
+  await failsWith("Delivery", "setCell", 'has no kind "Digest"; the kinds are "mention", "orderDue"', [
+    "Digest",
+    "Sound",
+  ])
+  await failsWith("Delivery", "setCell", 'has no column "Email"; the columns are "sound", "muted"', [
+    "Mentions",
+    "Email",
+  ])
+  await failsWith("Delivery", "setCell", 'takes true or false to check or clear the box, not "yes"', [
+    "Mentions",
+    "Sound",
+    "yes",
+  ])
+  mounted(mount(notificationMatrixAgent, { handle: handle("Only admins.") }, `<root aria-label="Held"></root>`))
+  await failsWith("Held", "setCell", "setCell isn't available: Only admins.", ["Order due", "Sound"])
+  const already = await agent.act({ steps: [{ ref: "Held", action: "setCell", args: ["mention", "sound", true] }] })
+  expect(already.ok, already.error?.message).toBe(true)
+  expect(set).not.toHaveBeenCalled()
 })
 
 test("safe dial: a refused code, a wrong count, a number off the dial or a disabled dial fail the step", async () => {

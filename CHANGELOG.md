@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Changed
+
+- `nav-settings`: a `defineNotificationPreferences` with `channels` shows as `NavNotificationMatrix`, a table of kinds by channel, in place of one group of checkboxes per channel: a row per kind with its row header, a column per channel and Muted last, and a checkbox in each cell named by its kind and channel ("Mentions — Sound"; a Muted box takes the catalog's `notificationsScreen.mute`). On a narrow screen each kind stacks into its own group, each box with its channel beside it. `NavSettings notificationLabels` changes the words the catalog doesn't give (`cell`, `mute`, `kinds`, `table`). Agents press a box by its name, or call the matrix's `cells()` and `setCell(kind, column, on)` with a value or a label; an unknown kind or column fails with the ones it has. Preferences without channels keep the muted kinds as one group.
+
 ## 0.2.33 (2026-12-10)
 
 ### Added

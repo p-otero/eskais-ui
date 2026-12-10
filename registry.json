@@ -13230,8 +13230,8 @@
       "name": "nav-settings",
       "type": "registry:ui",
       "title": "Nav Settings",
-      "description": "A settings screen drawn from an App SDK defineSettings schema with the resource form's fields: the catalog words each field and value, saving shows at once and rolls back with the error if the store fails, and agents read and set the values through it.",
-      "docs": "`<NavSettings settings={preferences} />` on a page the nav reaches with `settingsItem(preferences, { to: \"/settings\" })`. Labels come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`). App-wide settings (`scope: SettingsScope.app`) the session may not change show read-only with why. Agents use the settings' group: `values()` and `set({ pageSize: 50 })`, which fails with the schema's or the permission's reason. Restore defaults carries `data-agent-confirm`. Settings saved as one backend record with `version` (`defineSettings({ version: \"version\" })`) show `ConflictAlert` when someone else saved first: Reload reads them again and Save anyway sends yours over the newer version.",
+      "description": "A settings screen drawn from an App SDK defineSettings schema with the resource form's fields: the catalog words each field and value, saving shows at once and rolls back with the error if the store fails, and agents read and set the values through it. Notification preferences with channels show as a table of kinds by channel, with a muted column.",
+      "docs": "`<NavSettings settings={preferences} />` on a page the nav reaches with `settingsItem(preferences, { to: \"/settings\" })`. Labels come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`). App-wide settings (`scope: SettingsScope.app`) the session may not change show read-only with why. Agents use the settings' group: `values()` and `set({ pageSize: 50 })`, which fails with the schema's or the permission's reason. Restore defaults carries `data-agent-confirm`. A `defineNotificationPreferences` with `channels` shows as `NavNotificationMatrix`: a row per kind, a column per channel and Muted last, each box named \"Mentions — Sound\" (`notificationLabels.cell` changes it) and each kind its own group on a narrow screen; agents press a box by name or call the matrix's `setCell(kind, column, on)`. Settings saved as one backend record with `version` (`defineSettings({ version: \"version\" })`) show `ConflictAlert` when someone else saved first: Reload reads them again and Save anyway sends yours over the newer version.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -13242,7 +13242,9 @@
         "@eskais/utils",
         "@eskais/alert",
         "@eskais/button",
+        "@eskais/checkbox",
         "@eskais/form",
+        "@eskais/label",
         "@eskais/toast",
         "@eskais/action-refusal",
         "@eskais/resource-kit",
@@ -13251,6 +13253,14 @@
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
+        {
+          "path": "registry/ui/nav-notification-matrix-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-notification-matrix.tsx",
+          "type": "registry:ui"
+        },
         {
           "path": "registry/ui/nav-settings-primitive.ts",
           "type": "registry:ui"

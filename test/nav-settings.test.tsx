@@ -6,16 +6,19 @@ import {
   memoryPreferences,
   SettingsScope,
   type PreferencesStore,
+  type Settings,
 } from "@eskais/app-sdk"
 import es from "@eskais/app-sdk/locales/es.json"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { checkServer } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { notificationMatrixAgent } from "@/components/ui/nav-notification-matrix-primitive"
 import { NavSettings } from "@/components/ui/nav-settings"
 import { ToastStack } from "@/components/ui/toast"
 import { parseActionRefusal } from "@/lib/action-refusal"
@@ -135,39 +138,144 @@ describe("NavSettings", () => {
   })
 })
 
+const AlertKind = { orderDue: "orderDue", mention: "mention" } as const
+const AlertChannel = { native: "native", sound: "sound" } as const
+
+const alertWords = defineLocale("es", {
+  base: es,
+  messages: {
+    settings: {
+      alerts: {
+        title: "Avisos",
+        fields: { toasts: "Mostrar un aviso", muted: "Silenciadas", native: "Aviso del sistema", sound: "Sonido" },
+        values: { orderDue: "Pedido vencido", mention: "Menciones" },
+      },
+    },
+  },
+})
+
+function alertPreferences(storage: PreferencesStore = memoryPreferences()) {
+  return defineNotificationPreferences({
+    id: "alerts",
+    kinds: [AlertKind.orderDue, AlertKind.mention],
+    channels: [AlertChannel.native, AlertChannel.sound],
+    storage,
+  })
+}
+
+function Alerts({ settings }: { settings: Settings<unknown> }) {
+  return (
+    <DataLayer locale={alertWords}>
+      <NavSettings settings={settings} />
+    </DataLayer>
+  )
+}
+
+const checked = (name: string) => screen.getByRole("checkbox", { name }).getAttribute("aria-checked")
+
 describe("NavSettings with notification preferences", () => {
-  test("a channel's kinds take their words once, from the catalog's values, for every channel", async () => {
+  test("shows the kinds by channel as a table, with headers and a box named by kind and channel", async () => {
+    render(<Alerts settings={alertPreferences()} />)
+    const table = await screen.findByRole("table", { name: es.notificationsScreen.kinds })
+    const headers = within(table)
+      .getAllByRole("columnheader")
+      .map((header) => header.textContent)
+    expect(headers).toEqual([es.notificationsScreen.kinds, "Aviso del sistema", "Sonido", "Silenciadas"])
+    expect(
+      within(table)
+        .getAllByRole("rowheader")
+        .map((header) => header.textContent),
+    ).toEqual(["Pedido vencido", "Menciones"])
+    const row = within(table).getByRole("row", { name: /Menciones/u })
+    expect(
+      within(row)
+        .getAllByRole("checkbox")
+        .map((box) => box.getAttribute("aria-label")),
+    ).toEqual(["Menciones — Aviso del sistema", "Menciones — Sonido", "Silenciar Menciones"])
+    expect(checked("Pedido vencido — Sonido")).toBe("true")
+    expect(checked("Silenciar Pedido vencido")).toBe("false")
+    expect(screen.queryByRole("group", { name: "Sonido" })).toBeNull()
+    expect(screen.getByRole("switch", { name: "Mostrar un aviso" })).toBeTruthy()
+    expect(await axeViolations(screen.getByRole("form", { name: "Avisos" }))).toEqual([])
+  })
+
+  test("a press or Space on a box changes that kind in that column, and Save keeps it", async () => {
     const user = userEvent.setup({ delay: null })
+    const storage = memoryPreferences()
+    render(<Alerts settings={alertPreferences(storage)} />)
+    await user.click(await screen.findByRole("checkbox", { name: "Menciones — Sonido" }))
+    screen.getByRole("checkbox", { name: "Silenciar Pedido vencido" }).focus()
+    await user.keyboard(" ")
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: "Menciones — Aviso del sistema" }))
+    expect(screen.getByRole("row", { name: /Pedido vencido/u }).hasAttribute("data-muted")).toBe(true)
+    await user.click(screen.getByRole("button", { name: "Guardar" }))
+    await waitFor(() =>
+      expect(storage.get("settings.alerts")).toEqual({
+        toasts: true,
+        muted: [AlertKind.orderDue],
+        native: [AlertKind.orderDue, AlertKind.mention],
+        sound: [AlertKind.orderDue],
+      }),
+    )
+  })
+
+  test("agents set a box by its name or through the matrix, by value or label, and an unknown kind fails with why", async () => {
+    const preferences = alertPreferences()
+    render(<Alerts settings={preferences} />)
+    await screen.findByRole("table")
+    const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
+    const labels = entries.map((entry) => entry.label)
+    for (const label of ["Pedido vencido — Sonido", "Menciones — Aviso del sistema", "Silenciar Menciones"])
+      expect(labels).toContain(label)
+    const matrix = entries.find((entry) => entry.component === "notification-matrix")
+    expect(matrix?.actions).toEqual(expect.arrayContaining(["cells", "setCell"]))
+    const ref = matrix!.ref
+
+    const byName = await agent.act({ steps: [{ ref: "Pedido vencido — Sonido", action: "setChecked", args: [false] }] })
+    expect(byName.ok, byName.error?.message).toBe(true)
+    const byAction = await agent.act({
+      steps: [
+        { ref, action: "setCell", args: ["Menciones", "Aviso del sistema", false] },
+        { ref, action: "setCell", args: [AlertKind.mention, "muted"] },
+      ],
+    })
+    expect(byAction.ok, byAction.error?.message).toBe(true)
+    expect(checked("Pedido vencido — Sonido")).toBe("false")
+    expect(checked("Menciones — Aviso del sistema")).toBe("false")
+    expect(checked("Silenciar Menciones")).toBe("true")
+    expect((await agent.act({ steps: [{ ref, action: "cells" }] })).ok).toBe(true)
+
+    const unknown = await agent.act({ steps: [{ ref, action: "setCell", args: ["Pedidos", "Sonido"] }] })
+    expect(unknown.ok).toBe(false)
+    expect(parseActionRefusal(unknown.error)).toMatchObject({ action: "setCell", kind: "unavailable" })
+    expect(unknown.error?.message).toContain('the kinds are "orderDue", "mention"')
+
+    const saved = await agent.act({ steps: [{ ref: "Guardar", action: "press" }] })
+    expect(saved.ok, saved.error?.message).toBe(true)
+    await waitFor(() =>
+      expect(preferences.getSnapshot().values).toMatchObject({
+        muted: [AlertKind.mention],
+        native: [AlertKind.orderDue],
+        sound: [AlertKind.mention],
+      }),
+    )
+  })
+
+  test("preferences without channels keep the muted kinds as one group", async () => {
     const preferences = defineNotificationPreferences({
       id: "alerts",
-      kinds: ["orderDue", "mention"],
-      channels: ["native", "sound"],
+      kinds: [AlertKind.orderDue, AlertKind.mention],
       storage: memoryPreferences(),
     })
-    const words = defineLocale("es", {
-      base: es,
-      messages: {
-        settings: {
-          alerts: {
-            title: "Avisos",
-            fields: { muted: "Silenciadas", native: "Aviso del sistema", sound: "Sonido" },
-            values: { orderDue: "Pedido vencido", mention: "Menciones" },
-          },
-        },
-      },
-    })
-    render(
-      <DataLayer locale={words}>
-        <NavSettings settings={preferences} />
-      </DataLayer>,
-    )
-    const sound = await screen.findByRole("group", { name: "Sonido" })
-    expect(within(sound).getByRole("checkbox", { name: "Pedido vencido" })).toBeTruthy()
-    const native = screen.getByRole("group", { name: "Aviso del sistema" })
-    expect(within(native).getByRole("checkbox", { name: "Menciones" })).toBeTruthy()
-    await user.click(within(sound).getByRole("checkbox", { name: "Menciones" }))
-    await user.click(screen.getByRole("button", { name: "Guardar" }))
-    await waitFor(() => expect(preferences.getSnapshot().values.sound).toEqual(["orderDue"]))
-    expect(preferences.getSnapshot().values.native).toEqual(["orderDue", "mention"])
+    render(<Alerts settings={preferences} />)
+    const muted = await screen.findByRole("group", { name: "Silenciadas" })
+    expect(within(muted).getByRole("checkbox", { name: "Menciones" })).toBeTruthy()
+    expect(screen.queryByRole("table")).toBeNull()
   })
+})
+
+test("the matrix primitive renders the same on the server", () => {
+  checkServer(notificationMatrixAgent, {}, `<root aria-label="Tipos"></root>`)
 })
