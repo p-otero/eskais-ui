@@ -161,6 +161,8 @@ const metaDescriptions: Record<string, string> = {
   alert: "A React alert with shared tones, a trailing action slot, long text that wraps and an opt-in live role.",
   calendar:
     "An accessible React calendar: full keyboard support, single, multiple or range selection, several months, limits, locale and time zone.",
+  "day-schedule":
+    "An accessible React day schedule: time slots by room or person, bookings by start and end, keyboard grid, agent actions and locale times.",
   "date-picker":
     "A React date picker: type a date in the locale's format or pick one or a range from a calendar, with ISO values.",
   "date-input":
@@ -278,6 +280,8 @@ const metaDescriptions: Record<string, string> = {
     "A React CSV and Excel import for an App SDK resource: columns paired with fields, rows checked with its schema, batches with progress.",
   "resource-lines":
     "React order lines for an App SDK form: add, remove and reorder from the keyboard, a running total, and each line's server errors.",
+  "resource-schedule":
+    "A React day schedule over an App SDK resource: a day's bookings by room, and a press on a free slot opens the create form with its times.",
   "resource-upload":
     "A React file field for an App SDK upload: each file sent as it's chosen, with progress, Cancel and Retry, keeping the stored reference.",
   "nav-shell":

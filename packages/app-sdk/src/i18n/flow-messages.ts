@@ -1,6 +1,7 @@
 import type { ConsentLabels, FlowLabels } from "../core/flow-labels.ts"
 import type { HistoryLabels } from "../core/history-labels.ts"
 import type { LinesLabels } from "../core/lines-labels.ts"
+import type { ScheduleCellText, ScheduleLabels } from "../core/schedule-labels.ts"
 import type { MessageValues } from "./format.ts"
 
 type Translate = (key: string, values?: MessageValues) => string
@@ -76,5 +77,27 @@ export function linesLabelsOf(t: Translate): LinesLabels {
     noLine: (line) => l("noLine", { line }),
     first: (line) => l("first", { line }),
     last: (line) => l("last", { line }),
+  }
+}
+
+const InColumn = { yes: "yes", no: "no" } as const
+
+const scheduleCell = ({ start, end, column }: ScheduleCellText) => ({
+  start,
+  end,
+  column: column ?? "",
+  inColumn: column === undefined ? InColumn.no : InColumn.yes,
+})
+
+export function scheduleLabelsOf(t: Translate): ScheduleLabels {
+  const s = (key: string, values?: MessageValues) => t(`schedule.${key}`, values)
+  const cell = scheduleCell
+  return {
+    previousDay: s("previousDay"),
+    nextDay: s("nextDay"),
+    time: s("time"),
+    free: (slot) => s("free", cell(slot)),
+    unavailable: (slot) => s("unavailable", cell(slot)),
+    booking: (booking) => s("booking", { ...cell(booking), title: booking.title }),
   }
 }

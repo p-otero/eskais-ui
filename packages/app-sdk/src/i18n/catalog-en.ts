@@ -302,6 +302,14 @@ export const catalogEn: Catalog = {
     first: "line {line} is already the first",
     last: "line {line} is already the last",
   },
+  schedule: {
+    previousDay: "Previous day",
+    nextDay: "Next day",
+    time: "Time",
+    free: "{inColumn, select, yes {{column}, } other {}}{start} to {end}, free",
+    unavailable: "{inColumn, select, yes {{column}, } other {}}{start} to {end}, unavailable",
+    booking: "{title}, {inColumn, select, yes {{column}, } other {}}{start} to {end}",
+  },
   history: {
     title: "History",
     view: "View history",

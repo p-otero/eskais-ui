@@ -4135,6 +4135,52 @@
       ]
     },
     {
+      "name": "day-schedule",
+      "type": "registry:ui",
+      "title": "Day Schedule",
+      "description": "One day as rows of time slots (start and end hour, slot minutes), with bookings placed by their start and end, side by side by column (rooms, people) and lane where they overlap. A roving grid with arrows, Home/End and Enter, right to left and compact density; a press on a free slot selects it and asks to create a booking, on a booking it opens it. Agents select slots, create and open bookings and move between days, refused with why. Time helpers for minutes of day, slots, overlaps, instants in a time zone and Intl formatting.",
+      "docs": "`<DaySchedule label=\"Bookings\" day=\"2026-12-10\" onDayChange={setDay} columns={[{ id: \"a\", label: \"Room A\" }]} bookings={[{ id: \"1\", title: \"Team sync\", start: \"09:00\", end: \"10:00\", column: \"a\" }]} onCreate={(slot) => …} onOpen={(booking) => …} />`. A booking's `start` and `end` are minutes, `\"09:30\"` or instants (ISO strings or `Date`s) read on `timeZone`'s clock and cut at the day's edges. Pass `locale` (and `timeZone`) when the page also renders on a server. `isSlotDisabled` keeps slots (like past ones) from being taken; `labels` changes the words, `renderBooking` what a booking shows, and a row is `--control-height` tall (set it on `[data-slot=day-schedule-grid]` for another height). Agents call `selectSlot(\"09:30\", \"Room A\")`, `book(\"09:30 Room A\")`, `openBooking(\"Team sync\")`, `previousDay()`, `nextDay()` and `goToDay(\"2026-12-24\")`. `day-schedule-time` exports `parseTime`, `timeText`, `minutesOfDay`, `spanOnDay`, `slotTimes`, `overlaps`, `isInside`, `addDays`, `instantOf`, `formatTime` and `formatDay`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/action-refusal",
+        "@eskais/narrow",
+        "@eskais/tone",
+        "@eskais/button"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/day-schedule-time.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/day-schedule-layout.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/day-schedule-labels.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/day-schedule-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/day-schedule-grid.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/day-schedule.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "date-picker",
       "type": "registry:ui",
       "title": "Date Picker",
@@ -12322,6 +12368,33 @@
         },
         {
           "path": "registry/ui/resource-lines.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-schedule",
+      "type": "registry:ui",
+      "title": "Resource Schedule",
+      "description": "A resource's records of one day on a DaySchedule: read through useResourceOptions with a date filter, placed by their start and end fields (instants or times of day) and side by side by a column field like a room. A press on a free slot opens the resource's create form with that slot's start, end and column; a press on a booking opens its edit form; saving refreshes the day. Words from the DataLayer's language.",
+      "docs": "`<ResourceSchedule resource={bookings} day={day} onDayChange={setDay} start=\"startsAt\" end=\"endsAt\" column=\"placeId\" columns={useResourceOptions(places).options} />`. The day's rows come from `filter(day)`, by default `{ [start]: { from: day, to: day } }` (a `FilterKind.dateRange`). A slot fills a datetime field with the instant on `timeZone`'s clock (the DataLayer's, else the browser's) and a `FieldKind.time` field with `\"09:30\"`; a resource field gets the column's id through its resource's `parseId`. `defaults(slot)` replaces those values, `onOpen(row)` the edit form, `tone(row)` colours a booking. Without the create permission a press only selects the slot. Agents use the schedule's actions; `book` opens the form for the agent to fill.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.9.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/day-schedule",
+        "@eskais/resource-form",
+        "@eskais/states",
+        "@eskais/tone",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-schedule.tsx",
           "type": "registry:ui"
         }
       ]

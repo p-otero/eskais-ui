@@ -103,6 +103,12 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     [1, 0],
   ],
   "lines.moved": [[1, 2]],
+  "schedule.free": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
+  "schedule.unavailable": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
+  "schedule.booking": [
+    [{ title: "Revisión", start: "9:00", end: "10:00", column: "Sala A" }],
+    [{ title: "Revisión", start: "9:00", end: "10:00" }],
+  ],
   "history.of": [["Acme"]],
   "history.change": [["Estado", "Borrador", "Pagado"]],
   "history.hidden": [["Contraseña"]],

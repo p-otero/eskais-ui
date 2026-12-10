@@ -297,6 +297,14 @@
     "first": "la línea {line} ya es la primera",
     "last": "la línea {line} ya es la última"
   },
+  "schedule": {
+    "previousDay": "Día anterior",
+    "nextDay": "Día siguiente",
+    "time": "Hora",
+    "free": "{inColumn, select, yes {{column}, } other {}}{start} a {end}, libre",
+    "unavailable": "{inColumn, select, yes {{column}, } other {}}{start} a {end}, no disponible",
+    "booking": "{title}, {inColumn, select, yes {{column}, } other {}}{start} a {end}"
+  },
   "history": {
     "title": "Historial",
     "view": "Ver historial",
