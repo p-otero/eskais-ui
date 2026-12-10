@@ -4,10 +4,12 @@ import {
   ActionTargetKind,
   isRefusal,
   LiveStatus,
+  NotificationAct,
   NotificationBox,
   SnoozePreset,
   unavailableError,
   type Notification,
+  type NotificationArrival,
   type Notifications,
 } from "@eskais/app-sdk"
 import { useDataLayer, useLocalized, useNotifications, type NotificationsState } from "@eskais/app-sdk/react"
@@ -23,7 +25,7 @@ import {
   navNotifications,
   type NavNotificationsHandle,
 } from "@/components/ui/nav-notifications-primitive"
-import { NotificationList, pressed, presets } from "@/components/ui/nav-notifications-parts"
+import { NotificationList, pressed, presets, RemoveAllButton } from "@/components/ui/nav-notifications-parts"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { runActionNow } from "@/components/ui/resource-actions"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
@@ -35,6 +37,14 @@ import { cn } from "@/lib/utils"
 
 const { Root: NotificationsRoot } = createParts(navNotifications, { root: "span" })
 
+/** What `onArrive` gets with each batch: where the page is, and the person's preferences. */
+type NavNotificationsArrival = NotificationArrival & {
+  /** The values of the definition's `preferences`, when it has them. */
+  preferences: Readonly<Record<string, unknown>> | undefined
+  /** Whether the preferences send a kind through a channel (`sound`, `native`); true without them. */
+  delivers(channel: string, kind: string): boolean
+}
+
 type NavNotificationsProps<Kind extends string> = {
   /** The inbox, as `defineNotifications` made it. */
   notifications: Notifications<Kind>
@@ -42,6 +52,11 @@ type NavNotificationsProps<Kind extends string> = {
   href?: string
   /** Toasts what arrives, once across the app's tabs and in the visible one; true by default. */
   toasts?: boolean
+  /**
+   * Each batch that arrives, once across the app's tabs and before its toasts: for a sound or a system notification.
+   * Hidden tabs get them too, which show no toast.
+   */
+  onArrive?: (arrived: readonly Notification<Kind>[], context: NavNotificationsArrival) => void
   /** How many it reads at a time. Default 20. */
   size?: number
   className?: string
@@ -106,6 +121,10 @@ function useAgentHandle<Kind extends string>(
         const allowed = inbox.checkOpen(notification)
         return allowed === true ? undefined : allowed.reason
       }
+      const act =
+        action === NotificationAgentAction.archive || action === NotificationAgentAction.snooze ? action : undefined
+      const offered = act === undefined ? true : notifications.checkAct(act)
+      if (offered !== true) return offered.reason
       if (action === NotificationAgentAction.snooze && untilOf(extra) === undefined)
         return `snooze until ${presets.join(", ")} or an ISO time`
       if (action === NotificationAgentAction.runAction) {
@@ -144,14 +163,15 @@ function useAgentHandle<Kind extends string>(
 
 /**
  * A bell with the unseen count that opens the inbox: Inbox and Archived tabs, each notification with its kind's
- * actions and a menu to read, archive, snooze or mute it, and Mark all as read. Opening the popover marks them seen.
- * Agents read the notifications and open, read, archive, snooze, mute or run a kind's action through the
- * `nav-notifications` group.
+ * actions and a menu to read, archive, snooze, mute or delete it, Mark all as read and Delete all. Opening the popover
+ * marks them seen. What the backend can't do doesn't show. Agents read the notifications and open, read, archive,
+ * snooze, mute or run a kind's action through the `nav-notifications` group.
  */
 function NavNotifications<Kind extends string>({
   notifications,
   href,
   toasts = true,
+  onArrive,
   size,
   className,
 }: NavNotificationsProps<Kind>) {
@@ -160,19 +180,24 @@ function NavNotifications<Kind extends string>({
   const words = labels.notificationsScreen
   const [open, setOpen] = useState(false)
   const [box, setBox] = useState<NotificationBox>(NotificationBox.inbox)
+  const arrive = (arrived: readonly Notification<Kind>[], where: NotificationArrival) => {
+    onArrive?.(arrived, {
+      ...where,
+      preferences: notifications.options.preferences?.getSnapshot().values,
+      delivers: (channel, kind) => notifications.delivers(channel, kind),
+    })
+    if (!toasts || where.hidden) return
+    for (const notification of arrived) if (definition.shouldToast(notification)) toastFor(definition, notification)
+  }
   const inbox = useNotifications(notifications, {
     ...(size === undefined ? {} : { size }),
-    ...(toasts
-      ? {
-          onArrive: (arrived: readonly Notification<Kind>[]) => {
-            for (const notification of arrived) toastFor(definition, notification)
-          },
-        }
-      : {}),
+    ...(toasts || onArrive ? { onArrive: arrive } : {}),
+    ...(onArrive ? { arriveWhileHidden: true } : {}),
   })
+  const archives = inbox.supports(NotificationAct.archive)
   const archived = useNotifications(notifications, {
     filter: { archived: true },
-    enabled: open && box === NotificationBox.archived,
+    enabled: open && box === NotificationBox.archived && archives,
     ...(size === undefined ? {} : { size }),
   })
   const handle = useAgentHandle(definition, inbox)
@@ -180,6 +205,7 @@ function NavNotifications<Kind extends string>({
   const name = unseen === 0 ? definition.label : words.bell(unseen, localeCode)
   const badge =
     unseen > BADGE_LIMIT ? words.overflow(BADGE_LIMIT, localeCode) : new Intl.NumberFormat(localeCode).format(unseen)
+  const shown = archives ? box : NotificationBox.inbox
   const reconnecting = inbox.liveStatus === LiveStatus.error || inbox.liveStatus === LiveStatus.connecting
   const close = () => {
     setOpen(false)
@@ -191,7 +217,7 @@ function NavNotifications<Kind extends string>({
         open={open}
         onOpenChange={(next) => {
           setOpen(next)
-          if (next) void pressed(() => inbox.markSeen())
+          if (next && inbox.supports(NotificationAct.markSeen)) void pressed(() => inbox.markSeen())
         }}
       >
         <PopoverTrigger
@@ -219,14 +245,21 @@ function NavNotifications<Kind extends string>({
         >
           <div className="flex items-center justify-between gap-items">
             <PopoverTitle>{definition.label}</PopoverTitle>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={(inbox.unread ?? 0) === 0}
-              onClick={() => pressed(() => inbox.markAllRead())}
-            >
-              {words.markAllRead}
-            </Button>
+            <div className="flex items-center gap-inline">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={(inbox.unread ?? 0) === 0}
+                onClick={() => pressed(() => inbox.markAllRead())}
+              >
+                {words.markAllRead}
+              </Button>
+              {shown === NotificationBox.archived ? (
+                <RemoveAllButton inbox={archived} box={words.archived} />
+              ) : (
+                <RemoveAllButton inbox={inbox} box={words.inbox} />
+              )}
+            </div>
           </div>
           {reconnecting && inbox.liveStatus !== undefined ? (
             <output className="flex">
@@ -236,19 +269,21 @@ function NavNotifications<Kind extends string>({
             </output>
           ) : null}
           <Tabs
-            value={box}
+            value={shown}
             onValueChange={(next) => {
               if (isBox(next)) setBox(next)
             }}
             className="flex flex-col gap-items"
           >
-            <TabsList aria-label={definition.label} scrollable={false}>
-              <TabsTab value={NotificationBox.inbox}>{words.inbox}</TabsTab>
-              <TabsTab value={NotificationBox.archived}>{words.archived}</TabsTab>
-            </TabsList>
+            {archives ? (
+              <TabsList aria-label={definition.label} scrollable={false}>
+                <TabsTab value={NotificationBox.inbox}>{words.inbox}</TabsTab>
+                <TabsTab value={NotificationBox.archived}>{words.archived}</TabsTab>
+              </TabsList>
+            ) : null}
             {[
               { value: NotificationBox.inbox, state: inbox, empty: words.empty },
-              { value: NotificationBox.archived, state: archived, empty: words.archivedEmpty },
+              ...(archives ? [{ value: NotificationBox.archived, state: archived, empty: words.archivedEmpty }] : []),
             ].map((panel) => (
               <TabsPanel key={panel.value} value={panel.value}>
                 <ScrollArea className="flex max-h-96 min-h-0 flex-col">
@@ -283,4 +318,4 @@ function NavNotifications<Kind extends string>({
 }
 
 export { NavNotifications }
-export type { NavNotificationsProps }
+export type { NavNotificationsArrival, NavNotificationsProps }

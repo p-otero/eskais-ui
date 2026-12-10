@@ -12472,13 +12472,13 @@ type NotificationsHandlerOptions<Kind extends string = string> = {
 type NotificationsHandler = {
   GET: RouteHandler
   POST: RouteHandler
+  DELETE: RouteHandler
 }
 
 /**
- * Route handlers for `app/api/notifications/[[...path]]/route.ts`, the contract `restNotifications` calls: the list
- * (cursor pages), `count`, one by id, `stream` (server-sent events with a heartbeat, closed with the request) and
- * the acts (`seen`, `read`, `unread`, `archive`, `unarchive`, `snooze`), which answer 204. Errors are RFC 9457
- * problems; a request without a session answers 401.
+ * Route handlers for `app/api/notifications/[[...path]]/route.ts`, the contract `restNotifications` calls: the list,
+ * `count`, one by id, `stream` (server-sent events with a heartbeat) and the acts, `DELETE` included, which answer 204
+ * (404 for one the store lacks). Errors are RFC 9457 problems; a request without a session answers 401.
  */
 declare function notificationsHandler<Kind extends string = string>(
   options: NotificationsHandlerOptions<Kind>,
@@ -13056,6 +13056,8 @@ type MemoryNotificationsOptions<Kind extends string> = {
   latency?: number | undefined
   /** Default `Date.now`. */
   now?: (() => number) | undefined
+  /** The acts it has besides `markRead`, to stand in for a backend that lacks some: every one by default. */
+  supports?: readonly NotificationAct[] | undefined
 }
 
 type MemoryNotifications<Kind extends string = string> = NotificationsBackend<Kind> & {
@@ -13068,11 +13070,37 @@ type MemoryNotifications<Kind extends string = string> = NotificationsBackend<Ki
 
 /**
  * A notifications backend in memory, for demos, tests and a prototype before the API exists: filters, cursor pages,
- * counts, every act, and live pushes of what `push` adds and the acts change.
+ * counts, every act (or those `supports` lists), and live pushes of what `push` adds and the acts change.
  */
 declare function memoryNotifications<Kind extends string = string>(
   options?: MemoryNotificationsOptions<Kind>,
 ): MemoryNotifications<Kind>
+
+/** The acts on notifications, each a `defineAction` whose id is `<notifications id>.<act>`. */
+declare const NotificationAct: {
+  readonly markSeen: "markSeen"
+  readonly markRead: "markRead"
+  readonly markUnread: "markUnread"
+  readonly markAllRead: "markAllRead"
+  readonly archive: "archive"
+  readonly unarchive: "unarchive"
+  readonly snooze: "snooze"
+  readonly remove: "remove"
+  readonly removeAll: "removeAll"
+}
+type NotificationAct = (typeof NotificationAct)[keyof typeof NotificationAct]
+
+type NotificationActions<Kind extends string> = {
+  readonly markSeen: Action<Row<Kind>, NotificationUntil, void>
+  readonly markRead: Action<Row<Kind>, void, void>
+  readonly markUnread: Action<Row<Kind>, void, void>
+  readonly markAllRead: Action<Row<Kind>, NotificationUntil, void>
+  readonly archive: Action<Row<Kind>, void, void>
+  readonly unarchive: Action<Row<Kind>, void, void>
+  readonly snooze: Action<Row<Kind>, NotificationUntil, void>
+  readonly remove: Action<Row<Kind>, void, void>
+  readonly removeAll: Action<Row<Kind>, NotificationRemoveAll, void>
+}
 
 /** Toasts on or off, the kinds muted everywhere, and per channel (`email`, `push`) the kinds it delivers. */
 type NotificationPreferenceValues<Kind extends string = string, Channel extends string = never> = {
@@ -13140,10 +13168,11 @@ declare const SnoozePreset: {
 }
 type SnoozePreset = (typeof SnoozePreset)[keyof typeof SnoozePreset]
 
-/** What a tab tells the app's other tabs. */
+/** What a tab tells the app's other tabs: a change, the ones it delivered, or a hidden tab's bid to deliver them. */
 declare const NotificationSyncType: {
   readonly changed: "changed"
   readonly arrived: "arrived"
+  readonly claimed: "claimed"
 }
 type NotificationSyncType = (typeof NotificationSyncType)[keyof typeof NotificationSyncType]
 
@@ -13236,6 +13265,11 @@ type NotificationUntil = {
   until: string
 }
 
+/** Every one in a box up to `until`: the inbox (snoozed ones stay) by default, the archived ones with `archived`. */
+type NotificationRemoveAll = NotificationUntil & {
+  archived?: boolean | undefined
+}
+
 /**
  * What a notifications backend does. `restNotifications` and `springNotifications` write one for an HTTP API, and
  * `memoryNotifications` one in memory. The server scopes every call to the signed-in user and honours their mutes.
@@ -13245,17 +13279,24 @@ type NotificationsBackend<Kind extends string = string> = NotificationActs<Kind>
   live?: LiveOptions<Notification<Kind>, string> | undefined
 }
 
-/** The reads and acts a backend and a server store share. */
+/**
+ * The reads and acts a backend and a server store share. Only `markRead` is required: the bell and the page leave out
+ * what a backend lacks, and its act refuses with why. Without `markSeen` nothing is ever seen, so the badge and
+ * `unseen` count the unread ones.
+ */
 type NotificationActs<Kind extends string = string> = {
   service: ReadService<Notification<Kind>, string, NotificationFilter<Kind>>
   /** Both counts in one call; two `service.count` calls by default. */
   counts?: ((context: CallContext) => Promise<NotificationCounts>) | undefined
-  markSeen(input: NotificationUntil, context: CallContext): Promise<void>
   markRead(input: NotificationIds | NotificationUntil, context: CallContext): Promise<void>
-  markUnread(input: NotificationIds, context: CallContext): Promise<void>
-  archive(input: NotificationIds, context: CallContext): Promise<void>
-  unarchive(input: NotificationIds, context: CallContext): Promise<void>
-  snooze(input: NotificationIds & NotificationUntil, context: CallContext): Promise<void>
+  markSeen?: ((input: NotificationUntil, context: CallContext) => Promise<void>) | undefined
+  markUnread?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  archive?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  unarchive?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  snooze?: ((input: NotificationIds & NotificationUntil, context: CallContext) => Promise<void>) | undefined
+  /** Deletes them for good. */
+  remove?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  removeAll?: ((input: NotificationRemoveAll, context: CallContext) => Promise<void>) | undefined
 }
 
 /** What `checkOpen` asks with: the nav whose `checkPath` decides, over the definition's own. */
@@ -13269,10 +13310,26 @@ type NotificationOpenOptions = RunOptions &
     router?: RouterAdapter | undefined
   }
 
-/** What one tab tells the others: something changed (read, seen, archived), or which ones it already toasted. */
+/** What the definition's own `open` gets in place of the navigation: the router, the nav and where it leads. */
+type NotificationOpenContext = {
+  router: RouterAdapter | undefined
+  nav: Nav | undefined
+  /** `pathOf(notification)`, already checked against the nav. */
+  path: string
+}
+
+/** What one tab tells the others: something changed (read, seen, archived), which ones it delivered, or a bid. */
 type NotificationSync = {
   type: NotificationSyncType
   ids?: readonly string[] | undefined
+  /** A hidden tab's bid to deliver `ids`: the lowest delivers. */
+  token?: string | undefined
+}
+
+/** Where a batch arrived: a hidden tab, or a visible one behind another window, calls for a system notification. */
+type NotificationArrival = {
+  hidden: boolean
+  focused: boolean
 }
 
 /** One server-sent event of a notification stream: its `event:` name and its JSON `data`. */
@@ -13283,24 +13340,12 @@ type NotificationStreamEvent = {
 
 /**
  * What `notificationsHandler` serves on the server: the backend's acts, with the request's session in each context,
- * and `stream` for `GET <base>/stream`.
+ * and `stream` for `GET <base>/stream`. A route whose act the store lacks answers 404.
  */
 type NotificationStore<Kind extends string = string> = NotificationActs<Kind> & {
   /** Sends each change for the context's session; returns the stop. Without it the stream only beats. */
   stream?: ((send: (event: NotificationStreamEvent) => void, context: CallContext) => () => void) | undefined
 }
-
-/** The acts on notifications, each a `defineAction` whose id is `<notifications id>.<act>`. */
-declare const NotificationAct: {
-  readonly markSeen: "markSeen"
-  readonly markRead: "markRead"
-  readonly markUnread: "markUnread"
-  readonly markAllRead: "markAllRead"
-  readonly archive: "archive"
-  readonly unarchive: "unarchive"
-  readonly snooze: "snooze"
-}
-type NotificationAct = (typeof NotificationAct)[keyof typeof NotificationAct]
 
 /** What it reads and writes of `defineNotificationPreferences`: any `Settings` with `toasts` and `muted`. */
 type NotificationMutes = {
@@ -13333,16 +13378,11 @@ type NotificationsOptions<Kind extends string> = {
   channel?: TabChannelLike | undefined
   /** Default the catalog's `notifications.<id>.title`, else `notificationsScreen.title`. */
   label?: Text | undefined
-}
-
-type NotificationActions<Kind extends string> = {
-  readonly markSeen: Action<Row<Kind>, NotificationUntil, void>
-  readonly markRead: Action<Row<Kind>, void, void>
-  readonly markUnread: Action<Row<Kind>, void, void>
-  readonly markAllRead: Action<Row<Kind>, NotificationUntil, void>
-  readonly archive: Action<Row<Kind>, void, void>
-  readonly unarchive: Action<Row<Kind>, void, void>
-  readonly snooze: Action<Row<Kind>, NotificationUntil, void>
+  /**
+   * Goes to an opened notification in place of `router.navigate(path)`: to reveal a record with filters first. It runs
+   * after the check and the read; a rejection fails `open` like a failed act.
+   */
+  open?: ((notification: Notification<Kind>, context: NotificationOpenContext) => void | Promise<void>) | undefined
 }
 
 type Notifications<Kind extends string = string> = {
@@ -13354,6 +13394,10 @@ type Notifications<Kind extends string = string> = {
   readonly live: Live<Row<Kind>, string, NotificationFilter<Kind>> | undefined
   readonly kinds: readonly Kind[]
   readonly actions: NotificationActions<Kind>
+  /** Whether the backend has the act: `markRead` and `markAllRead` always. */
+  supports(act: NotificationAct): boolean
+  /** Refuses an act the backend lacks, with why. */
+  checkAct(act: NotificationAct): Allowed
   /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
   /** A copy worded in `locale`, cached. */
@@ -13381,24 +13425,34 @@ type Notifications<Kind extends string = string> = {
   pathOf(notification: Row<Kind>): string | undefined
   /** Refuses one with no link, and one the nav's `checkPath` (or the record's `get`) refuses for the session. */
   checkOpen(notification: Row<Kind>, context?: NotificationCheckContext): Allowed
-  /** Marks it read and goes to its path; rejects a refusal of `checkOpen`. Resolves with the path. */
+  /**
+   * Marks it read and goes to its path (through the definition's `open` when it has one); rejects a refusal of
+   * `checkOpen`. Resolves with the path.
+   */
   open(notification: Row<Kind>, options?: NotificationOpenOptions): Promise<string>
   isMuted(kind: string): boolean
   /** Refuses without `preferences`, and a kind it doesn't define. */
   checkMute(kind: string): Allowed
   /** Adds the kind to `preferences`' muted ones; true when it already is, and rejects a refusal of `checkMute`. */
   mute(kind: string): Promise<true>
+  /**
+   * Whether `preferences` sends a kind through a channel of its own (`sound`, `native`): listed there and not muted.
+   * True for every kind without preferences or that channel.
+   */
+  delivers(channel: string, kind: string): boolean
   /** Not muted, its kind toasts, and toasts are on. */
   shouldToast(notification: Row<Kind>): boolean
   isUnread(notification: Row<Kind>): boolean
+  /** Unread and not seen; without the backend's `markSeen`, unread. */
   isUnseen(notification: Row<Kind>): boolean
   isArchived(notification: Row<Kind>): boolean
   /** Snoozed until a time after `now`. */
   isSnoozed(notification: Row<Kind>, now?: number): boolean
   /** In the inbox: not archived and not snoozed. */
   inInbox(notification: Row<Kind>, now?: number): boolean
+  /** `unseen` is `unread` without the backend's `markSeen`. */
   counts(options?: RunOptions): Promise<NotificationCounts>
-  /** The filter a count asks the service with. */
+  /** The filter a count asks the service with; `unseen` asks for the unread without the backend's `markSeen`. */
   countFilter(count: NotificationCount): NotificationFilter<Kind>
   /** A nav item's badge: the unread count by default, polled as the resource refreshes. */
   badge(options?: { count?: NotificationCount; tone?: ToneName; refresh?: number }): NavCount
@@ -13408,6 +13462,8 @@ type Notifications<Kind extends string = string> = {
   onSync(listener: (sync: NotificationSync) => void): () => void
   /** Tells the other tabs, while attached. */
   announce(sync: NotificationSync): void
+  /** Goes where an opened notification leads: the definition's `open`, else `router.navigate(path)`. */
+  goTo(notification: Row<Kind>, context: NotificationOpenContext): Promise<void>
 }
 
 /**
@@ -13430,6 +13486,8 @@ type NotificationPaths = {
   unarchive?: string
   snooze?: string
   stream?: string
+  /** `DELETE` with `{ ids }` or `{ until, archived? }`; `<base>` itself by default. */
+  remove?: string
 }
 
 type RestNotificationsOptions = {
@@ -13447,16 +13505,20 @@ type RestNotificationsOptions = {
   openStream?: EventSourceLiveOptions<Notification, string>["open"]
   /** How the stream subscribes again after it drops. */
   retry?: RetryOptions | undefined
+  /**
+   * The acts the API has besides `markRead`: `markSeen`, `markUnread`, `archive`, `unarchive` and `snooze` by
+   * default. List `remove` and `removeAll` when it answers `DELETE`.
+   */
+  supports?: readonly NotificationAct[] | undefined
 }
 
 /** Whether a value read from JSON has a notification's `id`, `kind` and `at`. */
 declare function isNotification<Kind extends string = string>(value: unknown): value is Notification<Kind>
 
 /**
- * A REST notifications backend at `base`: `GET <base>` (cursor pages), `GET <base>/count` (`{ unseen, unread }`),
- * `POST <base>/seen`, `/read`, `/unread`, `/archive`, `/unarchive`, `/snooze` (204), and `GET <base>/stream`
- * (server-sent `notification` and `changed`). The API reference has the JSON; the server scopes every call to the
- * signed-in user and leaves out the kinds they muted.
+ * A REST notifications backend at `base`: `GET <base>` (cursor pages) and `/count`, `POST <base>/seen`, `/read`,
+ * `/unread`, `/archive`, `/unarchive`, `/snooze`, `DELETE <base>` (those `supports` lists) and `GET <base>/stream`.
+ * The API reference has the JSON; the server scopes every call to the signed-in user and leaves out muted kinds.
  */
 declare function restNotifications<Kind extends string = string>(
   base: string,
@@ -13491,10 +13553,15 @@ type NotificationsHookOptions<Kind extends string> = {
   /** Default 20. */
   size?: number | undefined
   /**
-   * The ones that arrived since the last read, unseen and not muted, once across the app's tabs: only a visible tab
-   * gets them, and it tells the others. The first read arrives nothing.
+   * The ones that arrived since the last read, unseen and not muted, once across the app's tabs: a visible tab gets
+   * them and tells the others. The first read arrives nothing. `shouldToast` tells which of them toast.
    */
-  onArrive?: ((arrived: readonly Notification<Kind>[]) => void) | undefined
+  onArrive?: ((arrived: readonly Notification<Kind>[], context: NotificationArrival) => void) | undefined
+  /**
+   * Hidden tabs get them too, still once across the tabs: for a system notification while the person is elsewhere.
+   * Only what a hidden tab hears reaches it: a live stream pushes, polling waits until the tab shows. Default false.
+   */
+  arriveWhileHidden?: boolean | undefined
 }
 
 /** One id or several. */
@@ -13522,12 +13589,21 @@ type NotificationsState<Kind extends string> = {
   markUnread(ids: NotificationIdsInput): Promise<true>
   /** Up to the newest shown, so one arriving meanwhile stays unread. */
   markAllRead(): Promise<true>
+  /** Deletes them for good; they leave the list at once. */
+  remove(ids: NotificationIdsInput): Promise<true>
+  /** Deletes every one in this list's box (the inbox or the archived ones) up to the newest shown. */
+  removeAll(): Promise<true>
+  /** Whether the backend has the act; an act it lacks rejects with why. */
+  supports(act: NotificationAct): boolean
   archive(ids: NotificationIdsInput): Promise<true>
   unarchive(ids: NotificationIdsInput): Promise<true>
   /** Until a time (ISO text, a `Date`) or a `SnoozePreset`. */
   snooze(ids: NotificationIdsInput, until: string | Date | SnoozePreset): Promise<true>
   checkOpen(notification: Notification<Kind>): Allowed
-  /** Marks it read and goes to its path with the `DataLayer`'s router; rejects with why `checkOpen` refuses. */
+  /**
+   * Marks it read and goes to its path with the `DataLayer`'s router, or through the definition's `open`; rejects with
+   * why `checkOpen` refuses, and with the error of a failed `open`.
+   */
   open(notification: Notification<Kind>): Promise<true>
   pathOf(notification: Notification<Kind>): string | undefined
   refetch(): void

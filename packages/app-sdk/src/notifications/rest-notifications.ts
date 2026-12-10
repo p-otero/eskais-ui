@@ -8,6 +8,7 @@ import { eventSourceLive, type EventSourceLiveOptions } from "../live/event-sour
 import type { LiveEvent } from "../live/live.ts"
 import { HttpMethod, restService } from "../services/rest-service.ts"
 import { springService } from "../services/spring-service.ts"
+import { NotificationAct } from "./notification-actions.ts"
 import {
   NotificationEvent,
   type Notification,
@@ -26,6 +27,8 @@ export type NotificationPaths = {
   unarchive?: string
   snooze?: string
   stream?: string
+  /** `DELETE` with `{ ids }` or `{ until, archived? }`; `<base>` itself by default. */
+  remove?: string
 }
 
 export type RestNotificationsOptions = {
@@ -43,7 +46,20 @@ export type RestNotificationsOptions = {
   openStream?: EventSourceLiveOptions<Notification, string>["open"]
   /** How the stream subscribes again after it drops. */
   retry?: RetryOptions | undefined
+  /**
+   * The acts the API has besides `markRead`: `markSeen`, `markUnread`, `archive`, `unarchive` and `snooze` by
+   * default. List `remove` and `removeAll` when it answers `DELETE`.
+   */
+  supports?: readonly NotificationAct[] | undefined
 }
+
+const defaultActs: readonly NotificationAct[] = [
+  NotificationAct.markSeen,
+  NotificationAct.markUnread,
+  NotificationAct.archive,
+  NotificationAct.unarchive,
+  NotificationAct.snooze,
+]
 
 /** Whether a value read from JSON has a notification's `id`, `kind` and `at`. */
 export function isNotification<Kind extends string = string>(value: unknown): value is Notification<Kind> {
@@ -102,6 +118,11 @@ function notificationsBackend<Kind extends string>(
     await call(HttpMethod.post, pathOf(name), context, input)
   }
   const counts = async (context: CallContext) => countsOf(await call(HttpMethod.get, pathOf("count"), context))
+  const supported = options.supports ?? defaultActs
+  const has = (act: NotificationAct) => supported.includes(act)
+  const remove = async (input: object, context: CallContext) => {
+    await call(HttpMethod.delete, paths.remove ?? root, context, input)
+  }
 
   return {
     service: {
@@ -114,12 +135,14 @@ function notificationsBackend<Kind extends string>(
       },
     },
     counts,
-    markSeen: post("seen"),
     markRead: post("read"),
-    markUnread: post("unread"),
-    archive: post("archive"),
-    unarchive: post("unarchive"),
-    snooze: post("snooze"),
+    ...(has(NotificationAct.markSeen) ? { markSeen: post("seen") } : {}),
+    ...(has(NotificationAct.markUnread) ? { markUnread: post("unread") } : {}),
+    ...(has(NotificationAct.archive) ? { archive: post("archive") } : {}),
+    ...(has(NotificationAct.unarchive) ? { unarchive: post("unarchive") } : {}),
+    ...(has(NotificationAct.snooze) ? { snooze: post("snooze") } : {}),
+    ...(has(NotificationAct.remove) ? { remove: remove } : {}),
+    ...(has(NotificationAct.removeAll) ? { removeAll: remove } : {}),
     ...(options.stream === false
       ? {}
       : {
@@ -138,10 +161,9 @@ function notificationsBackend<Kind extends string>(
 }
 
 /**
- * A REST notifications backend at `base`: `GET <base>` (cursor pages), `GET <base>/count` (`{ unseen, unread }`),
- * `POST <base>/seen`, `/read`, `/unread`, `/archive`, `/unarchive`, `/snooze` (204), and `GET <base>/stream`
- * (server-sent `notification` and `changed`). The API reference has the JSON; the server scopes every call to the
- * signed-in user and leaves out the kinds they muted.
+ * A REST notifications backend at `base`: `GET <base>` (cursor pages) and `/count`, `POST <base>/seen`, `/read`,
+ * `/unread`, `/archive`, `/unarchive`, `/snooze`, `DELETE <base>` (those `supports` lists) and `GET <base>/stream`.
+ * The API reference has the JSON; the server scopes every call to the signed-in user and leaves out muted kinds.
  */
 export function restNotifications<Kind extends string = string>(
   base: string,

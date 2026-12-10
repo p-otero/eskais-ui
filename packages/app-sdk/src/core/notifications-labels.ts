@@ -18,6 +18,16 @@ export type NotificationsScreenLabels = {
   archive: string
   unarchive: string
   snooze: string
+  remove: string
+  removeAll: string
+  /** The delete confirmation's title: "Delete this notification?", "Delete 3 notifications?". */
+  removeTitle: (count: number, locale?: string) => string
+  /** "Delete everything in Archived?". */
+  removeAllTitle: (box: string) => string
+  /** What the delete confirmation warns, and what an agent shows a person before confirming. */
+  removeWarning: string
+  /** Why an act the backend lacks refuses: "archive isn't available: the backend doesn't support it". */
+  unsupported: string
   laterToday: string
   tomorrow: string
   nextWeek: string
@@ -60,6 +70,13 @@ export const notificationsLabelsEn: NotificationsScreenLabels = {
   archive: "Archive",
   unarchive: "Move to inbox",
   snooze: "Snooze",
+  remove: "Delete",
+  removeAll: "Delete all",
+  removeTitle: (value, locale) =>
+    value === 1 ? "Delete this notification?" : `Delete ${count(value, locale)} notifications?`,
+  removeAllTitle: (box) => `Delete everything in ${box}?`,
+  removeWarning: "They're deleted for good, on every device.",
+  unsupported: "the backend doesn't support it",
   laterToday: "Later today",
   tomorrow: "Tomorrow",
   nextWeek: "Next week",
@@ -98,6 +115,13 @@ export const notificationsLabelsEs: NotificationsScreenLabels = {
   archive: "Archivar",
   unarchive: "Mover a recibidas",
   snooze: "Posponer",
+  remove: "Eliminar",
+  removeAll: "Eliminar todas",
+  removeTitle: (value, locale) =>
+    value === 1 ? "¿Eliminar esta notificación?" : `¿Eliminar ${count(value, locale)} notificaciones?`,
+  removeAllTitle: (box) => `¿Eliminar todo lo de ${box}?`,
+  removeWarning: "Se eliminan para siempre, en todos tus dispositivos.",
+  unsupported: "el servidor no lo admite",
   laterToday: "Más tarde",
   tomorrow: "Mañana",
   nextWeek: "La semana que viene",

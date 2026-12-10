@@ -22,8 +22,8 @@ export type NotificationEvent = (typeof NotificationEvent)[keyof typeof Notifica
 export const SnoozePreset = { laterToday: "laterToday", tomorrow: "tomorrow", nextWeek: "nextWeek" } as const
 export type SnoozePreset = (typeof SnoozePreset)[keyof typeof SnoozePreset]
 
-/** What a tab tells the app's other tabs. */
-export const NotificationSyncType = { changed: "changed", arrived: "arrived" } as const
+/** What a tab tells the app's other tabs: a change, the ones it delivered, or a hidden tab's bid to deliver them. */
+export const NotificationSyncType = { changed: "changed", arrived: "arrived", claimed: "claimed" } as const
 export type NotificationSyncType = (typeof NotificationSyncType)[keyof typeof NotificationSyncType]
 
 /** Where a notification leads: a record of a resource (by its key), or a path. */
@@ -85,6 +85,8 @@ export type NotificationKinds<Kind extends string> = { readonly [K in Kind]: Not
 /** The ids a notification act changes, or everything up to `until` (the newest one shown). */
 export type NotificationIds = { ids: readonly string[] }
 export type NotificationUntil = { until: string }
+/** Every one in a box up to `until`: the inbox (snoozed ones stay) by default, the archived ones with `archived`. */
+export type NotificationRemoveAll = NotificationUntil & { archived?: boolean | undefined }
 
 /**
  * What a notifications backend does. `restNotifications` and `springNotifications` write one for an HTTP API, and
@@ -95,17 +97,24 @@ export type NotificationsBackend<Kind extends string = string> = NotificationAct
   live?: LiveOptions<Notification<Kind>, string> | undefined
 }
 
-/** The reads and acts a backend and a server store share. */
+/**
+ * The reads and acts a backend and a server store share. Only `markRead` is required: the bell and the page leave out
+ * what a backend lacks, and its act refuses with why. Without `markSeen` nothing is ever seen, so the badge and
+ * `unseen` count the unread ones.
+ */
 export type NotificationActs<Kind extends string = string> = {
   service: ReadService<Notification<Kind>, string, NotificationFilter<Kind>>
   /** Both counts in one call; two `service.count` calls by default. */
   counts?: ((context: CallContext) => Promise<NotificationCounts>) | undefined
-  markSeen(input: NotificationUntil, context: CallContext): Promise<void>
   markRead(input: NotificationIds | NotificationUntil, context: CallContext): Promise<void>
-  markUnread(input: NotificationIds, context: CallContext): Promise<void>
-  archive(input: NotificationIds, context: CallContext): Promise<void>
-  unarchive(input: NotificationIds, context: CallContext): Promise<void>
-  snooze(input: NotificationIds & NotificationUntil, context: CallContext): Promise<void>
+  markSeen?: ((input: NotificationUntil, context: CallContext) => Promise<void>) | undefined
+  markUnread?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  archive?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  unarchive?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  snooze?: ((input: NotificationIds & NotificationUntil, context: CallContext) => Promise<void>) | undefined
+  /** Deletes them for good. */
+  remove?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  removeAll?: ((input: NotificationRemoveAll, context: CallContext) => Promise<void>) | undefined
 }
 
 /** What `checkOpen` asks with: the nav whose `checkPath` decides, over the definition's own. */
@@ -117,18 +126,31 @@ export type NotificationOpenOptions = RunOptions &
     router?: RouterAdapter | undefined
   }
 
-/** What one tab tells the others: something changed (read, seen, archived), or which ones it already toasted. */
+/** What the definition's own `open` gets in place of the navigation: the router, the nav and where it leads. */
+export type NotificationOpenContext = {
+  router: RouterAdapter | undefined
+  nav: Nav | undefined
+  /** `pathOf(notification)`, already checked against the nav. */
+  path: string
+}
+
+/** What one tab tells the others: something changed (read, seen, archived), which ones it delivered, or a bid. */
 export type NotificationSync = {
   type: NotificationSyncType
   ids?: readonly string[] | undefined
+  /** A hidden tab's bid to deliver `ids`: the lowest delivers. */
+  token?: string | undefined
 }
+
+/** Where a batch arrived: a hidden tab, or a visible one behind another window, calls for a system notification. */
+export type NotificationArrival = { hidden: boolean; focused: boolean }
 
 /** One server-sent event of a notification stream: its `event:` name and its JSON `data`. */
 export type NotificationStreamEvent = { event: NotificationEvent; data: unknown }
 
 /**
  * What `notificationsHandler` serves on the server: the backend's acts, with the request's session in each context,
- * and `stream` for `GET <base>/stream`.
+ * and `stream` for `GET <base>/stream`. A route whose act the store lacks answers 404.
  */
 export type NotificationStore<Kind extends string = string> = NotificationActs<Kind> & {
   /** Sends each change for the context's session; returns the stop. Without it the stream only beats. */

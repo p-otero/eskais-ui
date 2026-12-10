@@ -14,6 +14,7 @@ import {
   memoryPreferences,
   memoryRouter,
   navItem,
+  NotificationAct,
   NotificationCount,
   ResourceAction,
   schemaFields,
@@ -82,6 +83,8 @@ function preferencesFor() {
 }
 
 const call = { signal: new AbortController().signal }
+
+const valuesOfAct = () => Object.values(NotificationAct)
 
 const words = {
   notifications: {
@@ -249,7 +252,109 @@ describe("defineNotifications", () => {
   })
 })
 
+const partial = () =>
+  defineNotifications({
+    id: "inbox",
+    kinds,
+    backend: memoryNotifications<NotificationKind>({ rows: rows(), supports: [NotificationAct.archive] }),
+  })
+
+describe("a backend with fewer acts", () => {
+  test("says which acts it has, and each one it lacks refuses with why, from code and from an agent", async () => {
+    const notifications = partial()
+    const [paid] = rows()
+    expect(valuesOfAct().filter((act) => notifications.supports(act))).toEqual([
+      NotificationAct.markRead,
+      NotificationAct.markAllRead,
+      NotificationAct.archive,
+    ])
+    expect(notifications.checkAct(NotificationAct.snooze)).toEqual({
+      allowed: false,
+      reason: "the backend doesn't support it",
+    })
+    expect(notifications.in(defineLocale("es", { base: es })).checkAct(NotificationAct.remove)).toEqual({
+      allowed: false,
+      reason: "el servidor no lo admite",
+    })
+    await expect(
+      notifications.actions.unarchive.execute({ kind: ActionTargetKind.row, row: paid! }, undefined),
+    ).rejects.toThrow("unarchive isn't available: the backend doesn't support it. [unavailable:unarchive]")
+    const session = createSession({ user: { name: "Ana" } })
+    expect(notifications.actions.snooze.check({ kind: ActionTargetKind.row, row: paid! }, { session })).toEqual({
+      allowed: false,
+      reason: "the backend doesn't support it",
+    })
+    expect(notifications.actions.archive.check({ kind: ActionTargetKind.row, row: paid! }, { session })).toBe(true)
+  })
+
+  test("without markSeen, unseen is unread: the counts, the badge's filter and each row", async () => {
+    const notifications = partial()
+    const [, mention] = rows()
+    expect(await notifications.counts()).toEqual({ unseen: 2, unread: 2 })
+    expect(notifications.countFilter(NotificationCount.unseen)).toEqual({ archived: false, read: false })
+    expect(notifications.isUnseen(mention!)).toBe(true)
+    expect(setup().notifications.isUnseen(mention!)).toBe(false)
+  })
+
+  test("remove asks a person first: it is destructive, with a confirmation worded for the count", () => {
+    const { notifications } = setup()
+    const [paid, mention] = rows()
+    expect(notifications.actions.remove.destructive).toBe(true)
+    const confirm = notifications.actions.remove.confirmFor({ kind: ActionTargetKind.rows, rows: [paid!, mention!] })
+    expect(confirm?.title).toBe("Delete 2 notifications?")
+  })
+})
+
+describe("open through the definition", () => {
+  test("checks and reads first, then hands the router, the nav and the path to the definition's open", async () => {
+    const backend = memoryNotifications<NotificationKind>({ rows: rows() })
+    const { customers } = backoffice({ count: 5 })
+    const router = memoryRouter("/")
+    const nav = defineNav({ router, items: [navItem(customers)] })
+    const opened = vi.fn((_row: Notification<NotificationKind>, context: { path: string }) => {
+      router.navigate(`${context.path}?status=open`)
+    })
+    const notifications = defineNotifications({ id: "inbox", kinds, backend, nav, open: opened })
+    const [paid, , digest] = rows()
+    expect(await notifications.open(paid!)).toBe("/customers/3")
+    expect(opened).toHaveBeenCalledWith(paid, { router, nav, path: "/customers/3" })
+    expect(router.location().search).toContain("status=open")
+    expect(backend.rows().find((row) => row.id === "n1")?.readAt).toBeTruthy()
+    await expect(notifications.open(digest!)).rejects.toThrow("[unavailable:open]")
+    expect(opened).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe("defineNotificationPreferences", () => {
+  test("channels make a matrix of kinds by channel, read back as lists to decide each arrival", async () => {
+    const preferences = defineNotificationPreferences({
+      id: "alerts",
+      kinds,
+      channels: ["native", "sound"],
+      storage: memoryPreferences(),
+    })
+    expect(preferences.getSnapshot().values).toEqual({
+      toasts: true,
+      muted: [],
+      native: [NotificationKind.invoicePaid, NotificationKind.mention, NotificationKind.digest],
+      sound: [NotificationKind.invoicePaid, NotificationKind.mention, NotificationKind.digest],
+    })
+    expect(await preferences.set({ sound: [NotificationKind.mention] })).toBe(true)
+    const values = preferences.getSnapshot().values
+    const delivery = (kind: NotificationKind) => ({
+      native: values.native.includes(kind),
+      sound: values.sound.includes(kind),
+    })
+    expect(delivery(NotificationKind.mention)).toEqual({ native: true, sound: true })
+    expect(delivery(NotificationKind.digest)).toEqual({ native: true, sound: false })
+    expect(schemaFields(preferences.options.schema).map((field) => field.key)).toEqual([
+      "toasts",
+      "muted",
+      "native",
+      "sound",
+    ])
+  })
+
   test("is a defineSettings: toasts, muted kinds and the kinds of each channel, all of them by default", async () => {
     const preferences = preferencesFor()
     expect(preferences.getSnapshot().values).toEqual({
