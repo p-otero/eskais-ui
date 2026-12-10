@@ -51,6 +51,7 @@ export type ActionConfirm = {
   description?: string
   tone?: ToneName
   confirmLabel?: string
+  cancelLabel?: string
 }
 
 /**
@@ -65,6 +66,8 @@ export type ActionConfirmDef<T = unknown> = {
   description?: ActionText<T>
   tone?: ToneName
   confirmLabel?: ActionText<T>
+  /** The button that backs out: "Keep order". The catalog's `cancel` by default. */
+  cancelLabel?: ActionText<T>
 }
 
 /**

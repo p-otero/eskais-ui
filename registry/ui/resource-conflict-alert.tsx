@@ -10,6 +10,8 @@ import { toast } from "@/components/ui/toast"
 type ConflictAlertProps = {
   /** What changed: "This product was changed by someone else." */
   title: string
+  /** What Reload does: the catalog's `editConflict.changedDescription` by default. */
+  description?: string
   onReload: () => void
   /** Offers Save anyway, which overwrites the other change: agents need a person's approval for it. */
   onSaveAnyway?: () => unknown
@@ -21,14 +23,14 @@ type ConflictAlertProps = {
  * A save that found a newer version, as one alert: Reload drops the edit and shows the server's record, and Save
  * anyway, when offered, sends the edit again over it.
  */
-function ConflictAlert({ title, onReload, onSaveAnyway, pending = false, className }: ConflictAlertProps) {
+function ConflictAlert({ title, description, onReload, onSaveAnyway, pending = false, className }: ConflictAlertProps) {
   const { labels } = useDataLayer()
   const text = labels.editConflict
   return (
     <Alert tone="warning" live data-slot="conflict-alert" className={className}>
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="flex flex-col gap-items">
-        <span>{text.changedDescription}</span>
+        <span>{description ?? text.changedDescription}</span>
         <span className="flex flex-wrap items-center gap-items">
           <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onReload}>
             {text.reload}
@@ -57,14 +59,23 @@ type ResourceConflictAlertProps<T, Id, F> = {
   conflict: EditConflictState<T>
   /** Offers Save anyway; the resource's `concurrency.saveAnyway` by default. */
   saveAnyway?: boolean
+  /** The catalog's `resources.<key>.editConflict.changed`, else `editConflict.changed` with the resource's name. */
+  title?: string
+  /** The catalog's `resources.<key>.editConflict.changedDescription`, else `editConflict.changedDescription`. */
+  description?: string
   className?: string
 }
 
-/** `ConflictAlert` for a record's versioned write, worded with the resource's name. */
+/**
+ * `ConflictAlert` for a record's versioned write, worded with the resource's name; `resources.<key>.editConflict` in
+ * the catalog words it for one resource.
+ */
 function ResourceConflictAlert<T, Id, F>({
   resource: resourceProp,
   conflict,
   saveAnyway,
+  title,
+  description,
   className,
 }: ResourceConflictAlertProps<T, Id, F>) {
   const { labels, resource, errors, i18n } = useResourceLayer(resourceProp)
@@ -76,7 +87,8 @@ function ResourceConflictAlert<T, Id, F>({
     })
   return (
     <ConflictAlert
-      title={labels.editConflict.changed(resource.label(1))}
+      title={title ?? labels.editConflict.changed(resource.label(1))}
+      description={description ?? labels.editConflict.changedDescription}
       onReload={conflict.reload}
       {...(offered ? { onSaveAnyway: overwrite } : {})}
       pending={conflict.pending}

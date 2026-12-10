@@ -201,7 +201,8 @@ export type DataLabels = {
   line: string
   errorColumn: string
   exportTooLarge: (count: number, limit: number, locale?: string) => string
-  confirmRemove: (target: string) => string
+  /** `count` is how many records it deletes: 1 for one record. */
+  confirmRemove: (target: string, count?: number) => string
   confirmRemoveDescription: string
   removeAgentConfirm: (target: string) => string
   removed: (count: number, other: string, locale?: string) => string
@@ -367,11 +368,11 @@ export const dataLabelsEn: DataLabels = {
   creatingOption: (text) => `Creating “${text}”…`,
   empty: (other) => `No ${other.toLocaleLowerCase()}`,
   errorTitle: (other) => `Couldn't load ${other.toLocaleLowerCase()}`,
-  notFound: (one) => `This ${one.toLocaleLowerCase()} doesn't exist`,
-  forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}`,
+  notFound: (one) => `This ${one.toLocaleLowerCase()} doesn't exist.`,
+  forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}.`,
   notAllowed: "You don't have permission",
   actionNotOffered: "This action doesn't apply to this record",
-  forbiddenPage: "You don't have access to this page",
+  forbiddenPage: "You don't have access to this page.",
   notFoundPage: "Page not found",
   newRows: (value, locale) => `Show ${count(value, locale)} new ${value === 1 ? "row" : "rows"}`,
   confirm: "Confirm",
@@ -702,11 +703,11 @@ export const dataLabelsEs: DataLabels = {
   creatingOption: (text) => `Creando «${text}»…`,
   empty: (other) => `No hay ${other.toLocaleLowerCase()}`,
   errorTitle: (other) => `No se han podido cargar los ${other.toLocaleLowerCase()}`,
-  notFound: (one) => `Este ${one.toLocaleLowerCase()} no existe`,
-  forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}`,
+  notFound: (one) => `Este ${one.toLocaleLowerCase()} no existe.`,
+  forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}.`,
   notAllowed: "No tienes permiso",
   actionNotOffered: "Esta acción no se aplica a este registro",
-  forbiddenPage: "No tienes acceso a esta página",
+  forbiddenPage: "No tienes acceso a esta página.",
   notFoundPage: "Página no encontrada",
   newRows: (value, locale) => `Mostrar ${count(value, locale)} ${value === 1 ? "fila nueva" : "filas nuevas"}`,
   confirm: "Confirmar",

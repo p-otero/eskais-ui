@@ -104,7 +104,7 @@ export const cancelOrders = defineBulkAction<Order>({
   Pass `context` (signal, session, idempotency key) to the service.
 
 - `input` is a Standard Schema. The blocks draw a form for it, and agents pass it as `input`.
-- `confirm: { tone: Tone.destructive }` makes it a red button that carries `data-agent-confirm`. A `msg(…)` in its `title`, `description` or `confirmLabel` gets `{ count }`, the number of rows it runs on: "Close {count, plural, one {# ticket} other {# tickets}}?" (`action.confirmFor(target)` words it from your own code).
+- `confirm: { tone: Tone.destructive }` makes it a red button that carries `data-agent-confirm`. `confirmLabel` and `cancelLabel` name its buttons ("Cancel order", "Keep order"; the catalog's `cancel` by default). A `msg(…)` in its `title`, `description`, `confirmLabel` or `cancelLabel` gets `{ count }`, the number of rows it runs on: "Close {count, plural, one {# ticket} other {# tickets}}?" (`action.confirmFor(target)` words it from your own code).
 - `can(row, session)` runs after the session's permission (`requires: Op.approve` names an operation, otherwise the action's id is asked) and after `capabilities`. The first refusal's reason turns the control off and fails an agent's step.
 - **A label that depends on the row.** `label`, and a `confirm`'s `title`, `description` and `confirmLabel`, may be a function of the row: `label: (row) => (row?.active ? msg("members.deactivate") : msg("members.activate"))`. Menus, inline buttons and the record page word it per row (`action.labelFor(row)`); a bulk or global target passes `undefined`, so read it with `?.`.
 - **An action that doesn't apply to a row** takes `visible: (row, session) => boolean`: where it's false it isn't shown at all, and an agent's call on that row is refused with the catalog's `actionNotOffered`. Keep `can` for an action that applies but can't run now: it stays shown, off, with its reason. `action.visibleFor(target, { session })` asks it from your code.
@@ -386,6 +386,7 @@ export function OrderStatusSelect({ order }: { order: Order }) {
 
 - `save(change)` sends the version of the cached record; a newer one is held as `conflict`, and any other failure rejects.
 - `reload()` puts the server's record in every cached copy; `saveAnyway()` sends the change again over the new version.
+- To change the alert's text ("This order was changed by someone else."), set `resources.orders.editConflict.changed` and `changedDescription` in the catalog, or pass `title` and `description` to `ResourceConflictAlert`.
 - Settings saved as one record with a version take `defineSettings({ version: "version" })`; `NavSettings` shows the same alert (see `references/session-and-app-state.md`).
 
 From your own code:

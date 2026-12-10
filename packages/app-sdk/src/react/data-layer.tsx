@@ -15,7 +15,7 @@ import type { Locale } from "../i18n/locale.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
-import { useAppLocales, useShowLocale } from "./hooks/use-app-locale.ts"
+import { useAppLocales, useShowLocale, useSwitchedLocale } from "./hooks/use-app-locale.ts"
 import { useSessionReset } from "./hooks/use-session-reset.ts"
 import { useSessionRevision } from "./hooks/use-session-revision.ts"
 import { LocaleContext, type LocaleState } from "./locale.tsx"
@@ -122,12 +122,23 @@ export function DataLayer({
     (next: string) => refuse(packageText("language.unsupported", { code: next }, i18n)),
     [i18n],
   )
-  const setLocale = locales?.set ?? parent?.setLocale ?? noLocaleSwitch
+  const latest = useSwitchedLocale(i18n)
+  const switchOwn = latest.switched
+  const setOwn = useCallback(
+    (next: string) => {
+      const answer = locales ? locales.set(next) : noLocaleSwitch(next)
+      if (answer === true && locales) switchOwn(locales.current())
+      return answer
+    },
+    [locales, noLocaleSwitch, switchOwn],
+  )
+  const setLocale = locales ? setOwn : (parent?.setLocale ?? noLocaleSwitch)
+  const current = parent && !ownsLocale ? parent.current : latest.current
   const inherited = parent?.locales
   const available = useMemo(() => (locales ? locales.available() : (inherited ?? [i18n])), [locales, inherited, i18n])
   const localeState = useMemo<LocaleState>(
-    () => ({ code, i18n, timeZone: zone, locales: available, setLocale }),
-    [code, i18n, zone, available, setLocale],
+    () => ({ code, i18n, current, timeZone: zone, locales: available, setLocale }),
+    [code, i18n, current, zone, available, setLocale],
   )
   const content = (
     <DataLayerContext value={value}>
@@ -153,18 +164,23 @@ export function useSession(): Session | undefined {
   return useDataLayer().session
 }
 
-function gendered(layer: DataLayerValue, gender: string | undefined): DataLabels {
+type Worded = { gender: string | undefined; key?: string }
+
+function gendered(layer: DataLayerValue, { gender, key }: Worded): DataLabels {
   const { labels, i18n } = layer
-  if (gender === undefined || labels !== dataLabelsOf(i18n)) return labels
-  return dataLabelsOf(i18n, gender)
+  if ((gender === undefined && key === undefined) || labels !== dataLabelsOf(i18n)) return labels
+  return dataLabelsOf(i18n, gender, key)
 }
 
 type Localizable<Value> = { in(locale: Locale | undefined): Value }
 
-/** Given a resource, `{gender, select, …}` messages agree with it. */
-export function useLabels(resource?: Localizable<{ gender: string | undefined }>): DataLabels {
+/**
+ * Given a resource, `{gender, select, …}` messages agree with it, and a text under `resources.<key>` in the catalog
+ * (`resources.tasks.notFound`) words it for that resource.
+ */
+export function useLabels(resource?: Localizable<Worded>): DataLabels {
   const layer = useDataLayer()
-  return resource ? gendered(layer, resource.in(layer.i18n).gender) : layer.labels
+  return resource ? gendered(layer, resource.in(layer.i18n)) : layer.labels
 }
 
 export function useLocalized<Value extends Localizable<Value>>(value: Value): Value {
@@ -172,10 +188,10 @@ export function useLocalized<Value extends Localizable<Value>>(value: Value): Va
 }
 
 /** The `DataLayer` for a block about one resource: the resource in its locale, and the texts in its gender. */
-export function useResourceLayer<Value extends Localizable<Value> & { gender: string | undefined }>(
+export function useResourceLayer<Value extends Localizable<Value> & Worded>(
   resource: Value,
 ): DataLayerValue & { resource: Value } {
   const layer = useDataLayer()
   const localized = resource.in(layer.i18n)
-  return { ...layer, labels: gendered(layer, localized.gender), resource: localized }
+  return { ...layer, labels: gendered(layer, localized), resource: localized }
 }

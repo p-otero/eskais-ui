@@ -119,6 +119,8 @@ interface FormatTimeSpanOptions {
   maxUnits?: number
   /** The smallest unit it shows; what's below it is dropped, never rounded up. Default `second`. */
   smallestUnit?: TimeSpanUnit
+  /** The largest unit it shows; what's above it counts in it: `hour` prints two days as "48h". Default `day`. */
+  largestUnit?: TimeSpanUnit
 }
 
 type DurationRecord = Partial<Record<"days" | "hours" | "minutes" | "seconds", number>>
@@ -142,8 +144,13 @@ function durationFormatConstructor() {
   return isDurationFormatConstructor(candidate) ? candidate : undefined
 }
 
-function spanParts(milliseconds: number, { maxUnits = 2, smallestUnit = "second" }: FormatTimeSpanOptions) {
-  const kept = spanUnits.slice(0, spanUnits.findIndex(([unit]) => unit === smallestUnit) + 1)
+function spanParts(
+  milliseconds: number,
+  { maxUnits = 2, smallestUnit = "second", largestUnit = "day" }: FormatTimeSpanOptions,
+) {
+  const from = spanUnits.findIndex(([unit]) => unit === largestUnit)
+  const to = spanUnits.findIndex(([unit]) => unit === smallestUnit)
+  const kept = spanUnits.slice(Math.min(from, to), to + 1)
   let rest = Math.abs(milliseconds)
   const parts: [TimeSpanUnit, number, keyof DurationRecord][] = []
   for (const [unit, size, key] of kept) {

@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
+import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { appLocale, defineLocale, defineLocales, msg } from "../../src/index.ts"
@@ -135,6 +136,50 @@ describe("LocaleProvider", () => {
     )
     await user.click(screen.getByRole("button", { name: "fr" }))
     expect(refused).toEqual({ allowed: false, reason: "This app has no fr translation." })
+  })
+
+  test("text worded in the handler that switched the language speaks the new one", async () => {
+    const user = userEvent.setup()
+    const said: string[] = []
+    function SwitchAndSay() {
+      const { setLocale } = useLocale()
+      const t = useText()
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setLocale("es")
+            said.push(t("bookings.title"), t(msg("bookings.count", { count: 1 })))
+          }}
+        >
+          switch
+        </button>
+      )
+    }
+    const appLocales = defineLocales({ locales: [en, es], default: "en", detect: false })
+    async function saysSpanishAfterSwitching(tree: ReactNode) {
+      said.length = 0
+      appLocales.set("en")
+      render(tree)
+      await user.click(screen.getByRole("button", { name: "switch" }))
+      expect(said).toEqual(["Reservas", "1 reserva"])
+      cleanup()
+    }
+    await saysSpanishAfterSwitching(
+      <LocaleProvider locale="en" locales={locales}>
+        <SwitchAndSay />
+      </LocaleProvider>,
+    )
+    await saysSpanishAfterSwitching(
+      <LocaleProvider locale="en" locales={appLocales}>
+        <SwitchAndSay />
+      </LocaleProvider>,
+    )
+    await saysSpanishAfterSwitching(
+      <DataLayer locale="en" locales={appLocales}>
+        <SwitchAndSay />
+      </DataLayer>,
+    )
   })
 
   test("a DataLayer without a locale takes the provider's, and a code alone formats but shows keys", () => {

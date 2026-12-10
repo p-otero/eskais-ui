@@ -304,7 +304,7 @@ function ResourceSelectionBar<T, Id, F>({
         <ConfirmDialog
           tone="destructive"
           agentConfirm={labels.removeAgentConfirm(labels.selected(shown, locale))}
-          title={labels.confirmRemove(labels.selected(shown, locale))}
+          title={labels.confirmRemove(labels.selected(shown, locale), shown)}
           description={labels.confirmRemoveDescription}
           confirmLabel={labels.remove}
           labels={{ cancel: labels.cancel }}

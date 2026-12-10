@@ -16,6 +16,13 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `ServerDataTable labels.selectRow` and `labels.selectAll` name the selection checkboxes; `ResourceTable` passes App SDK's new `selectRow` ("Select Acme") and `selectPage` labels, in English and Spanish.
 - App SDK: `ColumnDef.currency` gives a `ColumnKind.currency` column its ISO 4217 code, and `defineLocale(code, { currency })` (and the `fromNextIntl`, `fromI18next`, `fromIntl` adapters) the locale's, which `useFormat().currency` also uses. A currency column with neither still shows euros.
 - App SDK: a "select all that match" `ActionTarget` carries `count` when the list knows it, so a bulk action's confirmation and success message get `{count}` there too; `ResourceTable`'s selection bar and its agent tools pass it.
+- App SDK: any of the package's own texts under `resources.<key>` in the catalog words it for that resource's blocks, with the same values: `resources.tasks.notFound: "Task not found."`, `confirmRemove: "Delete task?"`, `editConflict.changed`. `useLabels(resource)`, `useResourceLayer` and `dataLabelsOf(locale, gender, resourceKey)` read them; `ResourceMessages` types them.
+- App SDK: an action's `confirm.cancelLabel` names the button that backs out ("Keep order"); `ResourceActionButton` and `ActionFormDialog` show it.
+- App SDK: `fmt.duration`'s `largestUnit`, and `TimeLeft`'s and `formatTimeSpan`'s, keep a span in that unit: `"hour"` reads "49h 30m left" where it said "2d 1h".
+- `nav-screen`: `NavNotFound` takes `title`, `description` and `resource` (a record's page, worded by the catalog's `notFound`); `NavForbidden` takes `title`.
+- `resource-conflict`: `ResourceConflictAlert` takes `title` and `description`, and `ConflictAlert` takes `description`.
+- App SDK: `LocaleState.current()` is the language a `setLocale` just switched to, before the next render shows it.
+- The App SDK skill lists where to change each block's sentence, and points a `YYYY-MM-DD` date at `useFormat().day`.
 
 ### Changed
 
@@ -27,10 +34,13 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `ServerDataTable` keeps its pager on a single page, with Previous and Next off ("Page 1 of 1"), instead of hiding it; an empty list or a failed load still shows none.
 - `ResourcePage form={false}` leaves Edit out of the rows' actions too.
 - `ResourceTable selection={…}` passed explicitly makes rows selectable even without a bulk action or Delete.
+- App SDK: the bulk delete confirmation's `confirmRemove` gets `{count}`.
 
 ### Fixed
 
 - `eskais-mockup inspect` listed `providers none` for an app whose entry wraps a `Providers` component: it now reads the provider modules the entry imports (`./providers`, `@/components/providers`), and lists `DataLayer` and `Appearance` too.
+- App SDK: `useText()` called in the event handler that ran `setLocale` worded its text in the previous language, so a toast after a switch spoke the old one.
+- App SDK catalogs: `notFound`, `forbidden` and `forbiddenPage` end with a full stop in English and Spanish, like the other sentences.
 
 ## 0.2.32 (2026-12-10)
 

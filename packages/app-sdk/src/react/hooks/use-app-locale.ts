@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { requestedLocale, showLocale } from "../../i18n/app-locale.ts"
 import type { AppLocales } from "../../i18n/define-locales.ts"
@@ -8,6 +8,25 @@ import type { Locale } from "../../i18n/locale.ts"
 
 const noSubscription = () => () => {}
 const none = () => undefined
+
+/**
+ * The rendered language, or the one a `setLocale` just switched to before the next render shows it: text worded in the
+ * same event handler (a toast) speaks the new language.
+ */
+export function useSwitchedLocale(rendered: Locale): { current: () => Locale; switched: (to: Locale) => void } {
+  const pending = useRef<{ from: Locale; to: Locale } | undefined>(undefined)
+  const current = useCallback(() => {
+    const switching = pending.current
+    return switching?.from === rendered ? switching.to : rendered
+  }, [rendered])
+  const switched = useCallback(
+    (to: Locale) => {
+      pending.current = { from: rendered, to }
+    },
+    [rendered],
+  )
+  return { current, switched }
+}
 
 /** Makes `locale` the app's language in the browser while mounted; `undefined` registers nothing. */
 export function useShowLocale(locale: Locale | undefined): void {

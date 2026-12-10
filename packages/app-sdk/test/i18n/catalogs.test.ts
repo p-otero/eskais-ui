@@ -248,7 +248,7 @@ describe("the shipped catalogs", () => {
     expect(mismatches("es", dataLabelsEs, dataLabelsOf(locale))).toEqual([])
     const feminine = dataLabelsOf(locale, Gender.feminine)
     expect(feminine.create("Línea")).toBe("Nueva línea")
-    expect(feminine.notFound("Línea")).toBe("Esta línea no existe")
+    expect(feminine.notFound("Línea")).toBe("Esta línea no existe.")
     expect(feminine.removed(2, "Líneas")).toBe("2 líneas eliminadas")
     expect(feminine.created("L-7")).toBe("L-7 creada")
   })

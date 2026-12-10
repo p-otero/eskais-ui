@@ -337,7 +337,7 @@ function ResourceActionButton({
         title={confirm.title ?? label}
         description={confirm.description}
         confirmLabel={confirm.confirmLabel ?? label}
-        labels={{ cancel: labels.cancel }}
+        labels={{ cancel: confirm.cancelLabel ?? labels.cancel }}
         trigger={trigger}
         triggerVariant={variant}
         triggerDisabled={reason !== undefined}

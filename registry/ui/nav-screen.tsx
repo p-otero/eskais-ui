@@ -1,7 +1,7 @@
 "use client"
 
-import { ResourceFormMode, ResourceScreen, isRefusal, type Nav } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { ResourceFormMode, ResourceScreen, isRefusal, type AnyResource, type Nav } from "@eskais/app-sdk"
+import { useDataLayer, useLabels } from "@eskais/app-sdk/react"
 import { Fragment, useCallback, useSyncExternalStore, type ReactNode } from "react"
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -25,31 +25,43 @@ type NavScreenProps<Route> = {
 }
 
 type NavForbiddenProps = {
+  /** The heading: the catalog's `forbiddenPage` by default. */
+  title?: ReactNode
   /** Why, from the permissions: the rule's reason, or the catalog's "not allowed". */
-  reason?: string
+  reason?: ReactNode
   /** 1 by default, where it stands for the page; 2 under a page header of its own. */
   headingLevel?: 1 | 2
   className?: string
 }
 
 /** The page a route guard shows instead of a screen the session may not open, in the `DataLayer`'s language. */
-function NavForbidden({ reason, headingLevel = 1, className }: NavForbiddenProps) {
+function NavForbidden({ title, reason, headingLevel = 1, className }: NavForbiddenProps) {
   const { labels } = useDataLayer()
+  const heading = title ?? labels.forbiddenPage
   return (
     <Empty size="page" data-slot="nav-forbidden" className={className}>
       <EmptyHeader>
         <EmptyTitle
-          render={(props) =>
-            headingLevel === 1 ? <h1 {...props}>{labels.forbiddenPage}</h1> : <h2 {...props}>{labels.forbiddenPage}</h2>
-          }
+          render={(props) => (headingLevel === 1 ? <h1 {...props}>{heading}</h1> : <h2 {...props}>{heading}</h2>)}
         />
-        {reason === undefined || reason === "" ? null : <EmptyDescription>{reason}</EmptyDescription>}
+        {reason === undefined || reason === null || reason === "" ? null : (
+          <EmptyDescription>{reason}</EmptyDescription>
+        )}
       </EmptyHeader>
     </Empty>
   )
 }
 
 type NavNotFoundProps = {
+  /**
+   * A record's page (a Next.js `tasks/[id]/not-found.tsx`): the heading is the catalog's `notFound` for it, "This task
+   * doesn't exist.", or its own `resources.<key>.notFound`.
+   */
+  resource?: AnyResource
+  /** The heading over the catalog's: "Task not found.". */
+  title?: ReactNode
+  /** A sentence under it, like where to go instead. */
+  description?: ReactNode
   /** 1 by default, where it stands for the page; 2 under a page header of its own. */
   headingLevel?: 1 | 2
   className?: string
@@ -59,16 +71,17 @@ type NavNotFoundProps = {
  * The page of a path no screen has, in the `DataLayer`'s language: `NavScreen`'s fallback, and the body of a Next.js
  * `not-found.tsx` inside the app's shell.
  */
-function NavNotFound({ headingLevel = 1, className }: NavNotFoundProps) {
-  const { labels } = useDataLayer()
+function NavNotFound({ resource, title, description, headingLevel = 1, className }: NavNotFoundProps) {
+  const { i18n } = useDataLayer()
+  const labels = useLabels(resource)
+  const heading = title ?? (resource ? labels.notFound(resource.in(i18n).label(1)) : labels.notFoundPage)
   return (
     <Empty size="page" data-slot="nav-not-found" className={className}>
       <EmptyHeader>
         <EmptyTitle
-          render={(props) =>
-            headingLevel === 1 ? <h1 {...props}>{labels.notFoundPage}</h1> : <h2 {...props}>{labels.notFoundPage}</h2>
-          }
+          render={(props) => (headingLevel === 1 ? <h1 {...props}>{heading}</h1> : <h2 {...props}>{heading}</h2>)}
         />
+        {description === undefined || description === null ? null : <EmptyDescription>{description}</EmptyDescription>}
       </EmptyHeader>
     </Empty>
   )
