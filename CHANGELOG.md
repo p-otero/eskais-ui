@@ -30,6 +30,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
+- App SDK 0.9.0: the blocks pin it.
 - Setup prompt: a release-age hold on one of Eskais UI's own packages proposes excluding them all at once (`"@eskais/*"` for pnpm, `@eskais/mockup` and `@eskais/app-sdk` for Bun), since the first App SDK block meets the same hold on `@eskais/app-sdk`; still only after the user agrees.
 - Setup prompt: a project with no oxlint config gets `.oxlintrc.json` extending `./eskais-ui.oxlintrc.json` and a `lint` script (`lint:ui` beside another linter's), instead of leaving the installed rules unwired; the report includes its output.
 - Setup prompt: in a Next.js project, `@eskais/font-geist` replaces the `next/font/google` Geist that `shadcn init` adds, which the prompt now removes.
