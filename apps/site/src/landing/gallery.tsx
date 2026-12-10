@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
 import { categories, type CategoryName } from "../content/categories"
+import { findItem } from "../registry"
 import { linkTo } from "../router"
 import { Deferred } from "./deferred"
 import { LandingSection } from "./landing-section"
@@ -229,7 +230,9 @@ const gridClassName = cn(
   "data-backdrop:mt-group data-backdrop:rounded-surface data-backdrop:bg-linear-to-br data-backdrop:from-info-border data-backdrop:via-violet-soft data-backdrop:to-success-border data-backdrop:p-group",
 )
 
-const total = categories.reduce((sum, category) => sum + category.items.length, 0)
+const shown = categories.flatMap((category) => category.items).map((name) => findItem(name)?.type)
+const componentCount = shown.filter((type) => type === "registry:ui").length
+const blockCount = shown.filter((type) => type === "registry:block").length
 
 function Gallery() {
   const [selected, setSelected] = useState(groups[0]!.id)
@@ -237,7 +240,7 @@ function Gallery() {
     <LandingSection
       id="components"
       number={1}
-      title={`${String(total)} components. Restyle them here.`}
+      title={`${String(componentCount)} components and ${String(blockCount)} blocks. Restyle them here.`}
       description="Every tile is the component's own example, loaded as it scrolls into view. Style, density, radius and palette are attributes on any element: the switcher sets them on this grid."
     >
       <Tabs value={selected} onValueChange={(next) => next && setSelected(next)} className="flex flex-col gap-group">
