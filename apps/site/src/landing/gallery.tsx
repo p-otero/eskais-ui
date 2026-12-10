@@ -12,89 +12,126 @@ import { linkTo } from "../router"
 import { Deferred } from "./deferred"
 import { PreviewScope, PreviewSwitcher } from "./preview-scope"
 
+type LiveDemo = { name: string; stage: string }
+
 type Group = {
   id: string
   label: string
   categories: readonly CategoryName[]
-  live: readonly string[]
-  wide?: readonly string[]
-  stage: string
+  live: readonly LiveDemo[]
 }
 
+// Perf: each stage is as tall as its demo once loaded (capped, then it scrolls), so the tile keeps its size.
 const groups: readonly Group[] = [
   {
     id: "forms",
     label: "Forms",
     categories: ["Forms"],
-    live: ["combobox", "date-picker", "otp-input", "slider", "color-picker", "token-input"],
-    stage: "h-80",
+    live: [
+      { name: "combobox", stage: "h-24" },
+      { name: "date-picker", stage: "h-41" },
+      { name: "otp-input", stage: "h-24" },
+      { name: "slider", stage: "h-23" },
+      { name: "color-picker", stage: "h-67" },
+      { name: "token-input", stage: "h-35" },
+    ],
   },
   {
     id: "overlays",
     label: "Overlays",
     categories: ["Overlays"],
-    live: ["dialog", "confirm-button", "drawer", "popover", "dropdown-menu", "command"],
-    stage: "h-48",
+    live: [
+      { name: "dialog", stage: "h-17" },
+      { name: "confirm-button", stage: "h-35" },
+      { name: "drawer", stage: "h-28" },
+      { name: "popover", stage: "h-17" },
+      { name: "dropdown-menu", stage: "h-17" },
+      { name: "command", stage: "h-17" },
+    ],
   },
   {
     id: "navigation",
     label: "Navigation and layout",
     categories: ["Navigation", "Layout", "Foundations"],
-    live: ["tabs", "navigation-menu", "menubar", "breadcrumb", "pagination", "accordion"],
-    stage: "h-56",
+    live: [
+      { name: "tabs", stage: "h-24" },
+      { name: "navigation-menu", stage: "h-17" },
+      { name: "menubar", stage: "h-18" },
+      { name: "breadcrumb", stage: "h-13" },
+      { name: "pagination", stage: "h-28" },
+      { name: "accordion", stage: "h-50" },
+    ],
   },
   {
     id: "data",
     label: "Data and feedback",
     categories: ["Data", "Server data", "Feedback"],
-    live: ["data-table", "chart", "tree", "stat", "alert", "meter"],
-    stage: "h-80",
+    live: [
+      { name: "data-table", stage: "h-78" },
+      { name: "chart", stage: "h-79" },
+      { name: "tree", stage: "h-98" },
+      { name: "stat", stage: "h-115" },
+      { name: "alert", stage: "h-105" },
+      { name: "meter", stage: "h-60" },
+    ],
   },
   {
     id: "agents",
     label: "Agents",
     categories: ["Agent tasks"],
-    live: ["conversation-list", "memory-card", "kill-switch", "activity-log", "attempt-timeline"],
-    wide: ["activity-log"],
-    stage: "h-80",
+    live: [
+      { name: "conversation-list", stage: "h-46" },
+      { name: "memory-card", stage: "h-116" },
+      { name: "kill-switch", stage: "h-38" },
+      { name: "activity-log", stage: "h-64" },
+      { name: "attempt-timeline", stage: "h-120" },
+    ],
   },
   {
     id: "code",
     label: "Code, git and diff",
     categories: ["Editor", "Diff", "Git"],
-    live: ["code-block", "log-viewer", "terminal", "text-diff", "commit-history", "git-tree"],
-    stage: "h-80",
+    live: [
+      { name: "code-block", stage: "h-100" },
+      { name: "log-viewer", stage: "h-104" },
+      { name: "terminal", stage: "h-90" },
+      { name: "text-diff", stage: "h-54" },
+      { name: "commit-history", stage: "h-78" },
+      { name: "git-tree", stage: "h-110" },
+    ],
   },
   {
     id: "media",
     label: "Media and 3D",
     categories: ["3D", "Signs"],
-    live: ["model-viewer", "neon-sign", "teletext", "vinyl-scrubber", "safe-dial", "led-matrix"],
-    wide: ["model-viewer", "led-matrix"],
-    stage: "h-96",
+    live: [
+      { name: "model-viewer", stage: "h-120" },
+      { name: "neon-sign", stage: "h-74" },
+      { name: "teletext", stage: "h-65" },
+      { name: "vinyl-scrubber", stage: "h-104" },
+      { name: "safe-dial", stage: "h-106" },
+      { name: "led-matrix", stage: "h-29" },
+    ],
   },
   {
     id: "accounts",
     label: "Accounts",
     categories: ["Accounts"],
-    live: ["pairing-code", "secret-fingerprint", "connected-account", "device-code-prompt"],
-    wide: ["pairing-code", "connected-account"],
-    stage: "h-96",
+    live: [
+      { name: "pairing-code", stage: "h-120" },
+      { name: "secret-fingerprint", stage: "h-27" },
+      { name: "connected-account", stage: "h-120" },
+      { name: "device-code-prompt", stage: "h-90" },
+    ],
   },
-  {
-    id: "blocks",
-    label: "Blocks and App SDK",
-    categories: ["Blocks", "App SDK"],
-    live: [],
-    stage: "h-80",
-  },
+  { id: "blocks", label: "Blocks and App SDK", categories: ["Blocks", "App SDK"], live: [] },
 ]
 
 // Perf: the examples' imports, with the files each one preloads, load with the first tile that nears the viewport.
 const demos = Object.fromEntries(
   groups
     .flatMap((group) => group.live)
-    .map((name) => [
+    .map(({ name }) => [
       name,
       lazy(async () => {
         const { loaders } = await import("./gallery-demos")
@@ -119,15 +156,13 @@ function LiveTile({
   name,
   demo: Demo,
   stage,
-  wide,
 }: {
   name: string
   demo?: LazyExoticComponent<ComponentType>
   stage: string
-  wide: boolean
 }) {
   return (
-    <Card data-slot="gallery-tile" className={cn("relative min-w-0 gap-group", wide && "lg:col-span-2")}>
+    <Card data-slot="gallery-tile" className="relative mb-items min-w-0 break-inside-avoid gap-group">
       <CardHeader>
         <CardTitle headingLevel={4}>
           <Link
@@ -212,15 +247,9 @@ function Gallery() {
           <TabsPanel key={group.id} value={group.id} keepMounted className="flex flex-col gap-section">
             <h3 className="sr-only">{group.label}</h3>
             {group.id === selected && group.live.length > 0 && (
-              <PreviewScope className="grid grid-cols-3 gap-items max-lg:grid-cols-2 max-md:grid-cols-1">
-                {group.live.map((name) => (
-                  <LiveTile
-                    key={name}
-                    name={name}
-                    demo={demos[name]}
-                    stage={group.stage}
-                    wide={group.wide?.some((wide) => wide === name) ?? false}
-                  />
+              <PreviewScope className="columns-3 gap-items max-lg:columns-2 max-md:columns-1">
+                {group.live.map((demo) => (
+                  <LiveTile key={demo.name} name={demo.name} demo={demos[demo.name]} stage={demo.stage} />
                 ))}
               </PreviewScope>
             )}

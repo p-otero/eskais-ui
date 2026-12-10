@@ -3,6 +3,7 @@ import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ButtonLink } from "@/components/ui/button-link"
+import { CodeBlock } from "@/components/ui/code-block"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Hero } from "@/components/ui/hero"
 import { Meter, MeterLabel, MeterTrack, MeterValue } from "@/components/ui/meter"
@@ -169,9 +170,15 @@ function SiteHero() {
           <ButtonLink size="lg" variant="outline" {...followTo("/docs/components")}>
             Browse components
           </ButtonLink>
+          <CodeBlock
+            code={shadcnAdd(manager, "@eskais/agent-task-board")}
+            language="bash"
+            wrap
+            aria-label="Install command"
+            className="w-full max-w-md basis-full text-start"
+          />
         </>
       }
-      install={shadcnAdd(manager, "@eskais/agent-task-board")}
       aside={<Workspace />}
     />
   )
