@@ -119,6 +119,15 @@ function SeedColor({
   )
 }
 
+const noSavedRadius = () => null
+const readSavedRadius = (appearance: Pick<AppearanceState, "radius">) => appearance.radius.storage?.get() ?? null
+function subscribeToSavedRadius(appearance: Pick<AppearanceState, "radius">, listener: () => void) {
+  const stops = [appearance.radius.subscribe(listener), appearance.radius.storage?.subscribe(listener)]
+  return () => {
+    for (const stop of stops) stop?.()
+  }
+}
+
 function ThemeEditor<Theme extends string, Palette extends string>({
   appearance,
   palettes,
@@ -133,13 +142,18 @@ function ThemeEditor<Theme extends string, Palette extends string>({
   const { value: radius } = usePreference(appearance.radius)
   const { value: theme } = usePreference(appearance.theme)
   const overrides = useSyncExternalStore(store.subscribe, store.get, store.getInitial)
+  const savedRadius = useSyncExternalStore(
+    (listener) => subscribeToSavedRadius(appearance, listener),
+    () => readSavedRadius(appearance),
+    noSavedRadius,
+  )
   const [{ seeds, primary, text, link }, setMeasured] = useThemeMeasurements(appearance, store)
 
   const { glass, ...colours } = overrides
   const customised = Object.keys(colours).length > 0
   const snippet = themeSnippet(seeds, {
     density,
-    radius,
+    radius: savedRadius === null && appearance.radius.defaultValue !== "default" ? null : radius,
     glass: theme === "glass" ? (glass ?? themeGlassItemStrength) : undefined,
   })
   const override = (next: Overrides) => {
@@ -151,6 +165,7 @@ function ThemeEditor<Theme extends string, Palette extends string>({
     appearance.palette.set(appearance.palette.defaultValue)
     appearance.density.set(appearance.density.defaultValue)
     appearance.radius.set(appearance.radius.defaultValue)
+    appearance.radius.storage?.remove()
     appearance.theme.set(appearance.theme.defaultValue)
     setMeasured(measure())
   }

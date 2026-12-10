@@ -31,6 +31,20 @@ const favicon = square({
   style: "<style>path{fill:#000;stroke:#000}@media(prefers-color-scheme:dark){path{fill:#fff;stroke:#fff}}</style>",
 })
 
+// Spec: an ICO entry may hold a PNG as is; a 32px fallback for browsers without SVG favicons.
+function ico(png, size) {
+  const header = Buffer.alloc(22)
+  header.writeUInt16LE(1, 2)
+  header.writeUInt16LE(1, 4)
+  header.writeUInt8(size, 6)
+  header.writeUInt8(size, 7)
+  header.writeUInt16LE(1, 10)
+  header.writeUInt16LE(32, 12)
+  header.writeUInt32LE(png.length, 14)
+  header.writeUInt32LE(header.length, 18)
+  return Buffer.concat([header, png])
+}
+
 async function rasterize(page, svg, size) {
   await page.setViewportSize({ width: size, height: size })
   await page.setContent(
@@ -46,7 +60,8 @@ await writeFile(resolve(out, "favicon.svg"), `${favicon}\n`)
 const browser = await chromium.launch({ channel: "chrome" })
 try {
   const page = await browser.newPage({ deviceScaleFactor: 1 })
-  await writeFile(resolve(out, "favicon-32.png"), await rasterize(page, square({ padding: 0.04, color: "#000" }), 32))
+  const small = await rasterize(page, square({ padding: 0.04, color: "#000" }), 32)
+  await writeFile(resolve(out, "favicon.ico"), ico(small, 32))
   // Spec: iOS fills a transparent touch icon with black and rounds the corners itself, so it gets an opaque tile.
   await writeFile(
     resolve(out, "apple-touch-icon.png"),
@@ -61,4 +76,4 @@ try {
 } finally {
   await browser.close()
 }
-console.log(`Wrote favicon.svg and the PNG icons to ${out}`)
+console.log(`Wrote favicon.svg, favicon.ico and the PNG icons to ${out}`)
