@@ -8,6 +8,7 @@ import {
   ServiceErrorKind,
 } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
+import { packageText } from "../i18n/app-locale.ts"
 import type { Locale } from "../i18n/locale.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
 import { isNumber, isObject, isRecord, isString } from "../core/guards.ts"
@@ -200,6 +201,7 @@ export function invalidRowsText(invalid: readonly ImportRow<unknown>[]) {
 
 export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: ImportOptions<T> = {}): Import<T, Id, F> {
   const formats = options.formats ?? [FileFormat.csv, FileFormat.xlsx]
+  const wrongFormat = () => packageText("refusals.importFormats", { formats: formats.join(", ") })
   const mode = options.mode ?? ImportMode.create
   const chunk = Math.max(1, options.chunk ?? 100)
   const fields = (locale?: Locale) => {
@@ -243,16 +245,15 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
     formats,
     mode,
     checkFormat(format) {
-      return formats.includes(format) ? true : refuse(`this import takes ${formats.join(", ")} files`)
+      return formats.includes(format) ? true : refuse(wrongFormat())
     },
     fields,
     read: (text) => parseCsv(text),
     async readFile(file, reading) {
       const named = fileFormatOf(file)
-      if (named !== undefined && !formats.includes(named))
-        throw new FileReadError(`this import takes ${formats.join(", ")} files`)
+      if (named !== undefined && !formats.includes(named)) throw new FileReadError(wrongFormat())
       const read = await readImportFile(file, reading)
-      if (!formats.includes(read.format)) throw new FileReadError(`this import takes ${formats.join(", ")} files`)
+      if (!formats.includes(read.format)) throw new FileReadError(wrongFormat())
       return read
     },
     accept: formats.flatMap((format) => acceptOf[format]),

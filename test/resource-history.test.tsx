@@ -1,6 +1,8 @@
+import es from "@eskais/app-sdk/locales/es.json"
 import {
   createSession,
   dataLabelsEs,
+  defineLocale,
   defineResource,
   defineValues,
   FieldKind,
@@ -13,14 +15,16 @@ import {
   type HistoryQuery,
   type HistorySource,
   type Revision,
+  type RouterAdapter,
   type Session,
 } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { checkServer, mount } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
+import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
@@ -103,14 +107,23 @@ function Layer({
   children,
   session,
   path = "/historyOrders",
+  router = memoryRouter(path),
+  client,
 }: {
   children: ReactNode
   session?: Session
   path?: string
+  router?: RouterAdapter
+  client?: QueryClient
 }) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter(path)} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer
+      client={client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      router={router}
+      session={session}
+      labels={dataLabelsEs}
+      locale="es"
+    >
       {children}
     </DataLayer>
   )
@@ -259,6 +272,96 @@ describe("the resource blocks offer the history", () => {
     )
     await screen.findByRole("heading", { name: "P-1" })
     expect(screen.queryByRole("tab", { name: "Historial" })).toBeNull()
+  })
+
+  test("the History tab has its own path: it opens there, and back and links reach it", async () => {
+    const router = memoryRouter("/historyOrders/1")
+    render(
+      <Layer router={router}>
+        <ResourceDetail
+          resource={ordersWith(historySource())}
+          id={1}
+          tabs={[{ id: "notes", label: "Notas", content: () => <p>Sin notas</p> }]}
+        />
+      </Layer>,
+    )
+    fireEvent.click(await screen.findByRole("tab", { name: "Historial" }))
+    expect(router.location().pathname).toBe("/historyOrders/1/history")
+    expect(await screen.findByRole("group", { name: "Historial de P-1" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("tab", { name: "Notas" }))
+    expect(router.location().pathname).toBe("/historyOrders/1")
+    expect(await screen.findByText("Sin notas")).toBeTruthy()
+    act(() => {
+      router.navigate("/historyOrders/1/history")
+    })
+    expect(await screen.findByRole("tab", { name: "Historial", selected: true })).toBeTruthy()
+    cleanup()
+    render(
+      <Layer path="/historyOrders/1/history">
+        <ResourceDetail resource={ordersWith(historySource())} id={1} />
+      </Layer>,
+    )
+    expect(await screen.findByRole("tab", { name: "Historial", selected: true })).toBeTruthy()
+    expect(await screen.findByRole("group", { name: "Historial de P-1" })).toBeTruthy()
+  })
+
+  test("the record page on the history path renders on the server and hydrates, the timeline on the client", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const orders = ordersWith(historySource())
+    const page = () => (
+      <Layer path="/historyOrders/1/history" client={client}>
+        <ResourceDetail resource={orders} id={1} />
+      </Layer>
+    )
+    render(page())
+    await screen.findByRole("group", { name: "Historial de P-1" })
+    cleanup()
+    const html = renderToString(page())
+    expect(html).toContain('aria-selected="true"')
+    const container = document.createElement("div")
+    container.innerHTML = html
+    document.body.append(container)
+    const errors: unknown[] = []
+    const root = await act(() =>
+      hydrateRoot(container, page(), {
+        onRecoverableError: (error) => {
+          errors.push(error)
+        },
+      }),
+    )
+    expect(await within(container).findByRole("group", { name: "Historial de P-1" })).toBeTruthy()
+    expect(errors).toEqual([])
+    act(() => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
+  test("a refused session on the history path gets the record's first tab", async () => {
+    const session = createSession({
+      user: null,
+      can: (use) => (use === ResourceAction.history ? refuse("no") : true),
+    })
+    render(
+      <Layer path="/historyOrders/1/history" session={session}>
+        <ResourceDetail
+          resource={ordersWith(historySource())}
+          id={1}
+          tabs={[{ id: "notes", label: "Notas", content: () => <p>Sin notas</p> }]}
+        />
+      </Layer>,
+    )
+    expect(await screen.findByRole("tab", { name: "Notas", selected: true })).toBeTruthy()
+    expect(screen.queryByRole("tab", { name: "Historial" })).toBeNull()
+  })
+
+  test("a resource without history says so in the app's language", async () => {
+    render(
+      <DataLayer client={new QueryClient()} locale={defineLocale("es", { base: es })}>
+        <ResourceHistory resource={ordersWith(undefined)} id={1} row={current} />
+      </DataLayer>,
+    )
+    expect(await screen.findByText("este recurso no guarda historial")).toBeTruthy()
   })
 
   test("renders on the server without reading", () => {

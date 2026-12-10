@@ -8,13 +8,17 @@ import {
   defineAssignee,
   defineAction,
   defineErrors,
+  defineImport,
   defineJob,
   defineLocale,
   defineLocales,
   defineResource,
   defineValues,
   defineWorkflow,
+  FileFormat,
   memoryService,
+  readOnlyService,
+  ResourceAction,
   msg,
   resolveText,
   ServiceErrorKind,
@@ -149,6 +153,38 @@ describe("the app's language", () => {
     expect(resolveText(msg("save"))).toBe(es.save)
     request = undefined
     expect(resolveText(msg("save"))).toBe(en.save)
+  })
+
+  test("a resource's and an import's refusals speak the request's language", () => {
+    const note = z.object({ id: z.number(), text: z.string() })
+    const notes = defineResource<z.infer<typeof note>>()({
+      key: "localeNotes",
+      schema: note,
+      service: readOnlyService(memoryService(note, { rows: [] })),
+    })
+    const csvOnly = defineImport(notes, { formats: [FileFormat.csv] })
+    expect(notes.check(ResourceAction.create)).toEqual({ allowed: false, reason: "this resource is read-only" })
+    stop = appLocale.resolveWith(() => spanish)
+    expect(notes.check(ResourceAction.create)).toEqual({ allowed: false, reason: "este recurso es de solo lectura" })
+    expect(notes.check(ResourceAction.restore)).toEqual({
+      allowed: false,
+      reason: "este recurso es de solo lectura",
+    })
+    expect(notes.check(ResourceAction.history)).toEqual({ allowed: false, reason: "este recurso no guarda historial" })
+    expect(csvOnly.checkFormat(FileFormat.xlsx)).toEqual({
+      allowed: false,
+      reason: "esta importación admite archivos csv",
+    })
+    expect(
+      defineJob({
+        id: "localeJob",
+        start: () => Promise.resolve("r"),
+        status: () => Promise.reject(new Error()),
+      }).checkCancel("missing"),
+    ).toEqual({
+      allowed: false,
+      reason: es.work.cantCancel,
+    })
   })
 
   test("the package's English catalog is locales/en.json", () => {

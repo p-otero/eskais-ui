@@ -8,6 +8,7 @@ import {
   permitted,
   RelationKind,
   ResourceAction,
+  ResourceTab,
   ServiceErrorKind,
   TargetKind,
   type AnyResource,
@@ -15,7 +16,16 @@ import {
   type Resource,
 } from "@eskais/app-sdk"
 import { useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import { isValidElement, useCallback, useState, useSyncExternalStore, type ReactNode } from "react"
+import {
+  isValidElement,
+  lazy,
+  Suspense,
+  useCallback,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode,
+} from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -28,7 +38,6 @@ import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import { reasonOf, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
-import { ResourceHistory } from "@/components/ui/resource-history"
 import { ResourceRecord } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
@@ -37,6 +46,11 @@ import { useNow } from "@/components/ui/use-now"
 
 const noTabs: readonly never[] = []
 const noUnsubscribe = () => {}
+
+// Perf: the timeline loads when its tab opens, so a record page doesn't carry it.
+const ResourceHistory = lazy<ComponentType<{ resource: AnyResource; id: unknown; row: unknown }>>(() =>
+  import("@/components/ui/resource-history").then((module) => ({ default: module.ResourceHistory })),
+)
 
 function relatedTab<T>(
   id: string,
@@ -52,11 +66,19 @@ function relatedTab<T>(
   }
 }
 
-function historyTabOf<T, Id, F>(resource: Resource<T, Id, F>, id: Id, label: string): DetailTab<T> {
+function historyTabOf<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id,
+  labels: { title: string; loading: string },
+): DetailTab<T> {
   return {
-    id: historyTab,
-    label,
-    content: (row) => <ResourceHistory resource={resource} id={id} row={row} />,
+    id: ResourceTab.history,
+    label: labels.title,
+    content: (row) => (
+      <Suspense fallback={<LoadingState label={labels.loading} size="inline" />}>
+        <ResourceHistory resource={resource} id={id} row={row} />
+      </Suspense>
+    ),
   }
 }
 
@@ -90,12 +112,10 @@ type ResourceDetailProps<T, Id, F> = {
   /** After deleting it: back to the list by default. */
   onRemoved?: () => void
   headingLevel?: 1 | 2 | 3
-  /** A History tab, last, for a resource with `audit.history` the session may read. Default true. */
+  /** A History tab, last, on its own path, for a resource with `audit.history` the session may read. Default true. */
   history?: boolean
   className?: string
 }
-
-const historyTab = "$history"
 
 /**
  * A record's page. The resource's `detail` adds sections, a side column and tabs, before its `hasMany` tabs, each on
@@ -164,19 +184,23 @@ function ResourceDetail<T, Id, F>({
     label: tab.label,
     content: (shown) => nodeOf(tab.content(shown)),
   }))
-  const routedTabs = [...ownTabs, ...relatedTabs]
+  const named = [...tabs, ...ownTabs, ...relatedTabs]
   const historyTabs: DetailTab<T>[] =
-    history && resource.check(ResourceAction.history, row, { session }) === true
-      ? [historyTabOf<T, Id, F>(resource, id, labels.history.title)]
+    history &&
+    !named.some((tab) => tab.id === ResourceTab.history) &&
+    resource.check(ResourceAction.history, row, { session }) === true
+      ? [historyTabOf<T, Id, F>(resource, id, { title: labels.history.title, loading: labels.loading })]
       : []
-  const allTabs = [...tabs, ...routedTabs, ...historyTabs]
+  const routedTabs = [...ownTabs, ...relatedTabs, ...historyTabs]
+  const allTabs = [...tabs, ...routedTabs]
   const routed = (tab: string) => routedTabs.some((entry) => entry.id === tab)
-  const currentTab = routedTab ?? ownTab ?? allTabs[0]?.id
+  const shownTab = routedTab !== undefined && routed(routedTab) ? routedTab : undefined
+  const currentTab = shownTab ?? ownTab ?? allTabs[0]?.id
   const chooseTab = (tab: string) => {
     if (router && routed(tab)) router.navigate(resource.paths.tab(id, tab), { replace: true })
     else {
       setOwnTab(tab)
-      if (router && routedTab !== undefined) router.navigate(resource.paths.detail(id), { replace: true })
+      if (router && shownTab !== undefined) router.navigate(resource.paths.detail(id), { replace: true })
     }
   }
   const title = resource.title(row)

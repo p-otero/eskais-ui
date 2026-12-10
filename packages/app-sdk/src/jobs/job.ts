@@ -2,13 +2,13 @@ import { pollUntil, type PollOptions } from "../async/poll.ts"
 import { sessionPreferences } from "../preferences/stores.ts"
 import { isAbortFailure } from "../async/wait.ts"
 import { ErrorReason, JobState, Operation } from "../core/constants.ts"
-import { dataLabelsEn } from "../core/data-labels.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { unavailableError } from "../core/refusal.ts"
 import { appError } from "../errors/adapters.ts"
 import { classifyError, type AppError, type Errors } from "../errors/define-errors.ts"
+import { packageText } from "../i18n/app-locale.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
@@ -247,7 +247,7 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
       })
     },
     checkCancel(key, context = {}) {
-      return cancellable(key) ? true : refuse(context.notAllowed ?? dataLabelsEn.work.cantCancel)
+      return cancellable(key) ? true : refuse(context.notAllowed ?? packageText("work.cantCancel"))
     },
     canCancel: (key) => cancellable(key),
     async cancel(key, run = {}) {
