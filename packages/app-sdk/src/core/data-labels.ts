@@ -11,6 +11,8 @@ import {
 import { historyLabelsEn, historyLabelsEs, type HistoryLabels } from "./history-labels.ts"
 import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
 import { scheduleLabelsEn, scheduleLabelsEs, type ScheduleLabels } from "./schedule-labels.ts"
+import { seriesLabelsEn, seriesLabelsEs, type SeriesLabels } from "./series-labels.ts"
+import { threadLabelsEn, threadLabelsEs, type ThreadLabels } from "./thread-labels.ts"
 import {
   assigneeLabelsEn,
   assigneeLabelsEs,
@@ -314,6 +316,8 @@ export type DataLabels = {
   lines: LinesLabels
   schedule: ScheduleLabels
   history: HistoryLabels
+  thread: ThreadLabels
+  series: SeriesLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
   work: WorkLabels
@@ -614,6 +618,8 @@ export const dataLabelsEn: DataLabels = {
   lines: linesLabelsEn,
   schedule: scheduleLabelsEn,
   history: historyLabelsEn,
+  thread: threadLabelsEn,
+  series: seriesLabelsEn,
   workflow: workflowLabelsEn,
   assignee: assigneeLabelsEn,
   session: {
@@ -963,6 +969,8 @@ export const dataLabelsEs: DataLabels = {
   lines: linesLabelsEs,
   schedule: scheduleLabelsEs,
   history: historyLabelsEs,
+  thread: threadLabelsEs,
+  series: seriesLabelsEs,
   workflow: workflowLabelsEs,
   assignee: assigneeLabelsEs,
   session: {

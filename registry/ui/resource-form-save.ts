@@ -22,16 +22,18 @@ function serverError(error: unknown, words: ServerWords) {
   return new FormServerError(coded ?? failure.message, words.fields(failure))
 }
 
+/** `onFailure` words a failure of its own (a series' taken dates) before the defaults do; `undefined` passes. */
 async function save<T>(
   write: () => Promise<T>,
   words: ServerWords,
   onEditConflict?: (error: EditConflict<T>) => FormServerError,
+  onFailure?: (error: unknown) => FormServerError | undefined,
 ): Promise<T> {
   try {
     return await write()
   } catch (error) {
     if (onEditConflict && isEditConflict<T>(error)) throw onEditConflict(error)
-    throw serverError(error, words)
+    throw onFailure?.(error) ?? serverError(error, words)
   }
 }
 

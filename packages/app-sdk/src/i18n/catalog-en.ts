@@ -1,5 +1,6 @@
 import { historyEn } from "./catalog-en-history.ts"
 import { notificationsScreenEn } from "./catalog-en-notifications.ts"
+import { seriesEn, threadEn } from "./catalog-en-records.ts"
 import type { Catalog } from "./locale.ts"
 
 /** `locales/en.json`, for the language an app falls back to; a test keeps the two equal. */
@@ -312,6 +313,8 @@ export const catalogEn: Catalog = {
     booking: "{title}, {inColumn, select, yes {{column}, } other {}}{start} to {end}",
   },
   history: historyEn,
+  thread: threadEn,
+  series: seriesEn,
   workflow: {
     to: "Move to {state}",
     change: "Change status",

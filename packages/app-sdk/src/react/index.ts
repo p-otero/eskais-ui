@@ -79,7 +79,8 @@ export { applyNewRows, heldRead, markOwnChange, newRowsOf } from "./new-rows.ts"
 export { runAction } from "./hooks/use-action.ts"
 export { useResourceCount, type ResourceCountOptions, type ResourceCountState } from "./hooks/use-resource-count.ts"
 export { useResourceFeed, type ResourceFeedOptions, type ResourceFeedState } from "./hooks/use-resource-feed.ts"
-export { resourceFeedKey, resourceHistoryKey } from "./keys.ts"
+export { resourceFeedKey, resourceHistoryKey, threadKey } from "./keys.ts"
+export { useThread, type ThreadHookOptions, type ThreadState } from "./hooks/use-thread.ts"
 export {
   useResourceHistory,
   type ResourceHistoryOptions,

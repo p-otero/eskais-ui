@@ -22,6 +22,7 @@ function emptyValue<T>(field: ResolvedField<T>): unknown {
     case FieldKind.rows:
       return []
     case FieldKind.object:
+    case FieldKind.recurrence:
       return undefined
     case FieldKind.number:
     case FieldKind.currency:

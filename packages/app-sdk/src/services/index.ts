@@ -4,6 +4,7 @@ export { memoryService, type MemoryService, type MemoryServiceOptions } from "./
 export { readOnlyService, type ReadService } from "./read-only-service.ts"
 export { BodyEncoding } from "./body-encoding.ts"
 export { HttpMethod, restService, type OperationPaths, type RestServiceOptions } from "./rest-service.ts"
+export type { RestFeedOptions } from "./rest-json.ts"
 export { createRng, type Rng } from "./rng.ts"
 export {
   springFilter,

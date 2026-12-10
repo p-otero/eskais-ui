@@ -79,6 +79,7 @@ export const FieldKind = {
   resource: "resource",
   rows: "rows",
   object: "object",
+  recurrence: "recurrence",
 } as const
 export type FieldKind = (typeof FieldKind)[keyof typeof FieldKind]
 

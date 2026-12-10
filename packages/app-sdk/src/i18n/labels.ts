@@ -3,7 +3,15 @@ import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
-import { consentLabelsOf, flowLabelsOf, historyLabelsOf, linesLabelsOf, scheduleLabelsOf } from "./flow-messages.ts"
+import {
+  consentLabelsOf,
+  flowLabelsOf,
+  historyLabelsOf,
+  linesLabelsOf,
+  scheduleLabelsOf,
+  seriesLabelsOf,
+  threadLabelsOf,
+} from "./flow-messages.ts"
 import { assigneeLabelsOf, workflowLabelsOf } from "./workflow-messages.ts"
 import { notificationsLabelsOf } from "./notifications-messages.ts"
 import type { MessageValues } from "./format.ts"
@@ -319,6 +327,8 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     lines: linesLabelsOf(t),
     schedule: scheduleLabelsOf(t),
     history: historyLabelsOf(t),
+    thread: threadLabelsOf(t),
+    series: seriesLabelsOf(t),
     workflow: workflowLabelsOf(t),
     assignee: assigneeLabelsOf(t),
     session: {

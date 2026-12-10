@@ -56,6 +56,8 @@ export {
 export { historyLabelsEn, historyLabelsEs, type HistoryLabels } from "./history-labels.ts"
 export { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
 export { scheduleLabelsEn, scheduleLabelsEs, type ScheduleCellText, type ScheduleLabels } from "./schedule-labels.ts"
+export { seriesLabelsEn, seriesLabelsEs, type SeriesLabels } from "./series-labels.ts"
+export { threadLabelsEn, threadLabelsEs, type ThreadLabels } from "./thread-labels.ts"
 export {
   assigneeLabelsEn,
   assigneeLabelsEs,

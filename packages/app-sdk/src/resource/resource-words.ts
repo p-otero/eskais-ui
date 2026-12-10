@@ -263,6 +263,7 @@ export function resourceWords<T, Id, F, Key extends string>({
         ...(field.layout ? { layout: field.layout } : {}),
         ...(field.transient === true ? { transient: true } : {}),
         ...(field.validate ? { validate: field.validate } : {}),
+        ...(field.series ? { series: field.series } : {}),
         ...(property?.minimum === undefined ? {} : { min: property.minimum }),
         ...(property?.maximum === undefined ? {} : { max: property.maximum }),
         ...(property?.type === undefined ? {} : { valueType: property.type }),

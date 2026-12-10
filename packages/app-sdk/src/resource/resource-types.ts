@@ -37,6 +37,7 @@ import type { ResourceFormTexts } from "./resource-form-texts.ts"
 import type { AnyValues } from "../values/values.ts"
 import type { FieldCheck } from "../forms/field-checks.ts"
 import type { HistorySource } from "../history/history.ts"
+import type { SeriesFieldOptions } from "../recurrence/recurrence.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -146,6 +147,8 @@ export type FieldDef<T> = {
   transient?: boolean
   /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
   validate?: FieldCheck
+  /** For `FieldKind.recurrence`: the field with the first day, and how a retry skips the taken dates. */
+  series?: SeriesFieldOptions
 }
 
 /** What a resource field's `hidden` and `readOnly` are asked besides the form's values or the record. */
@@ -462,6 +465,7 @@ export type ResolvedField<T> = {
   layout?: LinesLayout
   transient?: boolean
   validate?: FieldCheck
+  series?: SeriesFieldOptions
 }
 
 export type ResolvedFilter = {

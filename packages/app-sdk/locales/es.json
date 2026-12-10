@@ -332,6 +332,46 @@
     "noEntry": "no hay ninguna entrada {entry}",
     "noMore": "no hay entradas más antiguas"
   },
+  "thread": {
+    "title": "Conversación",
+    "of": "Conversación de {title}",
+    "empty": "Aún no hay mensajes.",
+    "loadMore": "Ver mensajes anteriores",
+    "reply": "Respuesta",
+    "note": "Nota",
+    "kind": "Tipo de mensaje",
+    "message": "Mensaje",
+    "replyPlaceholder": "Escribe una respuesta…",
+    "notePlaceholder": "Escribe una nota que solo ve tu equipo…",
+    "sendReply": "Enviar respuesta",
+    "addNote": "Añadir nota",
+    "internal": "Nota interna",
+    "someone": "Alguien",
+    "notAllowedRead": "No puedes ver esta conversación",
+    "notAllowed": "No puedes publicar esto aquí",
+    "emptyMessage": "el mensaje está vacío",
+    "noMore": "no hay mensajes anteriores"
+  },
+  "series": {
+    "frequency": "Se repite",
+    "never": "No se repite",
+    "daily": "Cada día",
+    "weekly": "Cada semana",
+    "ends": "Termina",
+    "until": "En una fecha",
+    "count": "Tras un número de fechas",
+    "untilDate": "Última fecha",
+    "times": "Número de fechas",
+    "summary": "{count, plural, one {# fecha} other {# fechas}}, la última el {last}",
+    "conflicts": "{count, plural, one {Esta fecha ya está ocupada:} other {Estas # fechas ya están ocupadas:}}",
+    "skip": "Guardar solo las fechas libres",
+    "created": "{count, plural, one {Se guardó #} other {Se guardaron #}}; {skipped, plural, one {se omitió # fecha} other {se omitieron # fechas}}",
+    "scope": {
+      "single": "Solo esta",
+      "following": "Esta y las siguientes",
+      "all": "Toda la serie"
+    }
+  },
   "workflow": {
     "to": "Pasar a {state}",
     "change": "Cambiar estado",
