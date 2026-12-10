@@ -19,6 +19,7 @@ import { usePageRadius } from "../hooks/use-hero-variant"
 import { usePackageManager } from "../hooks/use-package-manager"
 import { shadcnAdd } from "../package-manager"
 import { followTo } from "../router"
+import { AppearanceBar } from "./appearance-bar"
 import { copySetupPrompt } from "./quick-start"
 
 const Range = { day: "day", week: "week", month: "month" } as const
@@ -135,7 +136,6 @@ function HeroA() {
     <section aria-labelledby="hero-a-title" className="flex flex-col gap-section py-section">
       <div className="flex flex-col items-center gap-group text-center">
         <p className="flex items-center gap-inline rounded-control border bg-card px-inset-chip py-inset-chip text-caption text-muted-foreground">
-          <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
           Built on Vercel UI SDK · installed with shadcn
         </p>
         <h1
@@ -165,7 +165,10 @@ function HeroA() {
           className="w-full max-w-md text-start"
         />
       </div>
-      <Stage />
+      <div className="flex flex-col gap-items">
+        <AppearanceBar className="justify-center" />
+        <Stage />
+      </div>
     </section>
   )
 }

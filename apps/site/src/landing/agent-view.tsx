@@ -63,7 +63,7 @@ function LiveCard({ task, onDecide }: { task: TaskView; onDecide: (status: TaskV
         <span>TaskCard · live</span>
         <span>{task.status === "proposed" ? "waits for a person" : `moved to ${task.status}`}</span>
       </div>
-      <div className="border border-dashed border-link p-inline">
+      <div className="border border-dashed border-input-strong p-inline">
         <TaskCard
           task={task}
           mode="live"
@@ -113,7 +113,7 @@ function AgentView() {
                 <dd className="col-span-3 flex min-w-0 flex-col gap-inline font-mono text-body-sm max-sm:col-span-1">
                   {layer.lines.map((line) => (
                     <span key={line.term + line.value} className="break-words">
-                      <span className="text-link">{line.term}</span> {line.value}
+                      <span className="text-muted-foreground">{line.term}</span> {line.value}
                     </span>
                   ))}
                 </dd>

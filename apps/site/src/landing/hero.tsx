@@ -151,12 +151,7 @@ function SiteHero() {
   return (
     <Hero
       decoration="none"
-      eyebrow={
-        <>
-          <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-          Built on Vercel UI SDK · installed with shadcn
-        </>
-      }
+      eyebrow="Built on Vercel UI SDK · installed with shadcn"
       title="React components people"
       titleMuted="and their agents can operate."
       titleBreak={false}

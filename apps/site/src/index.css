@@ -112,8 +112,26 @@ html[data-sidebar-collapsed] [data-prerendered-brand] {
   }
 }
 
+.dark,
+.dark [data-palette],
+[data-palette].dark {
+  --background: oklch(0 0 0);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not(.light, [data-color-scheme="light"])),
+  :root:where(:not(.light, [data-color-scheme="light"])) [data-palette],
+  :root[data-palette]:where(:not(.light, [data-color-scheme="light"])) {
+    --background: oklch(0 0 0);
+  }
+}
+
 [data-slot="site"] {
   background: var(--background);
+}
+
+html[data-theme="glass"] [data-slot="site"] {
+  background: transparent;
 }
 
 html[data-theme="glass"] body {

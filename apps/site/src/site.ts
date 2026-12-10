@@ -7,7 +7,7 @@ const landingDescription =
 const repositoryUrl = "https://github.com/p-otero/eskais-ui"
 
 /** The theme's `--background` in light and dark, as the browser paints it. */
-const themeColors = { light: "#ffffff", dark: "#0a0a0a" }
+const themeColors = { light: "#ffffff", dark: "#000000" }
 
 /** What 404.html is prerendered as; a page can't have this address. */
 const notFoundRoute = "/404"
