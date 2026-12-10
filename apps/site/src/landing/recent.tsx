@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react"
+import { lazy } from "react"
 
 import { Bento, BentoTile } from "@/components/ui/bento"
 import {
@@ -13,11 +13,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { SectionHeading } from "@/components/ui/section-heading"
-import { Skeleton } from "@/components/ui/skeleton"
 
 import { linkTo } from "../router"
+import { Deferred } from "./deferred"
+import { PreviewScope } from "./preview-scope"
 
-const KillSwitchDemo = lazy(() => import("../examples/kill-switch"))
+const AgentChatDemo = lazy(() => import("./agent-chat-demo"))
 
 const tileLink = (route: string) => {
   const { href, onNavigate } = linkTo(route)
@@ -29,13 +30,13 @@ function AgentChatTile() {
     <BentoTile
       eyebrow="Agent chat"
       title="Blocks for an agent's conversation"
-      description="A composer whose Send turns into Stop, streamed Markdown that loads nothing from elsewhere, tool calls a person approves, memories to review, and one switch that stops everything."
-      span={3}
+      description="Press Send: the reply streams as Markdown while Send turns into Stop, and the tool call it proposes waits for you to approve it."
+      span={4}
       {...tileLink("/docs/components/conversation")}
     >
-      <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-        <KillSwitchDemo />
-      </Suspense>
+      <Deferred className="h-124">
+        <AgentChatDemo />
+      </Deferred>
     </BentoTile>
   )
 }
@@ -46,7 +47,7 @@ function DialogTile() {
       eyebrow="Dialogs"
       title="Close and maximize, built in"
       description="Every dialog has a close button and can fill the visible viewport, inside the safe areas, and back. Both stay last in the tab order."
-      span={3}
+      span={2}
       {...tileLink("/docs/components/dialog")}
     >
       <Dialog>
@@ -96,20 +97,22 @@ function Recent() {
   return (
     <section aria-labelledby="recent-title" className="flex flex-col gap-section py-section">
       <SectionHeading headingId="recent-title" eyebrow="Recently added" title="Chat, terminals and app chrome." />
-      <Bento columns={6}>
-        <AgentChatTile />
-        <DialogTile />
-        {links.map((link) => (
-          <BentoTile
-            key={link.route}
-            eyebrow={link.eyebrow}
-            title={link.title}
-            description={link.description}
-            span={2}
-            {...tileLink(link.route)}
-          />
-        ))}
-      </Bento>
+      <PreviewScope>
+        <Bento columns={6}>
+          <AgentChatTile />
+          <DialogTile />
+          {links.map((link) => (
+            <BentoTile
+              key={link.route}
+              eyebrow={link.eyebrow}
+              title={link.title}
+              description={link.description}
+              span={2}
+              {...tileLink(link.route)}
+            />
+          ))}
+        </Bento>
+      </PreviewScope>
     </section>
   )
 }

@@ -2,6 +2,8 @@ const siteOrigin = "https://ui.eskais.com"
 const siteName = "Eskais UI"
 const tagline =
   "Agent-native, accessible React components on Vercel UI SDK, styled with Tailwind v4 and installed with shadcn."
+const landingDescription =
+  "Agent-ready, accessible React components on Vercel UI SDK, with runtime themes, density and radius, and App SDK for data apps. Installed with shadcn."
 const repositoryUrl = "https://github.com/p-otero/eskais-ui"
 
 /** The theme's `--background` in light and dark, as the browser paints it. */
@@ -19,4 +21,14 @@ function hrefFor(route: string) {
 
 const absoluteUrl = (route: string) => `${siteOrigin}${hrefFor(route)}`
 
-export { absoluteUrl, notFoundRoute, hrefFor, repositoryUrl, siteName, siteOrigin, tagline, themeColors }
+export {
+  absoluteUrl,
+  hrefFor,
+  landingDescription,
+  notFoundRoute,
+  repositoryUrl,
+  siteName,
+  siteOrigin,
+  tagline,
+  themeColors,
+}

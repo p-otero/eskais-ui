@@ -2,7 +2,7 @@ import { metaDescriptions } from "./content/meta-descriptions"
 import { guides } from "./guides/meta"
 import { componentPath, docsHome, guidePath } from "./paths"
 import { componentItems, type RegistryItem } from "./registry"
-import { notFoundRoute, siteName, tagline } from "./site"
+import { landingDescription, notFoundRoute, siteName } from "./site"
 
 type Route = {
   path: string
@@ -29,7 +29,7 @@ const guideRoutes: Route[] = guides.map((guide) => ({
 }))
 
 const routes: Route[] = [
-  { path: "/", title: `${siteName}: agent-native React components`, description: tagline },
+  { path: "/", title: `${siteName}: agent-native React components`, description: landingDescription },
   ...guideRoutes,
   ...guideRoutes
     .filter((route) => route.path === docsHome)

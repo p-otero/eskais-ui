@@ -20,7 +20,7 @@ export default function LiveEditor() {
   const [markdown, setMarkdown] = useState(initial)
   const [view, setView] = useState<"edit" | "rendered">("edit")
   return (
-    <div className="flex min-w-0 flex-col gap-items">
+    <div className="flex size-full min-w-0 flex-col gap-items">
       <SegmentedControl
         aria-label="Editor view"
         value={view}
@@ -32,9 +32,9 @@ export default function LiveEditor() {
         <SegmentedControlItem value="rendered">MarkdownView</SegmentedControlItem>
       </SegmentedControl>
       {view === "edit" ? (
-        <MarkdownEditor label="Launch checklist" value={markdown} onChange={setMarkdown} className="h-64" />
+        <MarkdownEditor label="Launch checklist" value={markdown} onChange={setMarkdown} className="min-h-0 flex-1" />
       ) : (
-        <div className="flex h-64 flex-col overflow-hidden rounded-surface border">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface border">
           <ScrollArea className="min-h-0 flex-1">
             <ScrollAreaViewport>
               <div className="p-inset-surface">

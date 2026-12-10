@@ -1,15 +1,20 @@
 import { ArrowRightIcon } from "lucide-react"
+import { lazy, type ComponentType, type LazyExoticComponent } from "react"
 
 import { ButtonLink } from "@/components/ui/button-link"
 import { Code } from "@/components/ui/code-block"
 import { CodeTabs } from "@/components/ui/code-tabs"
 import { Link } from "@/components/ui/link"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { SectionHeading } from "@/components/ui/section-heading"
+import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
 import { InstallTabs } from "../docs/install-tabs"
 import { guides } from "../guides/meta"
 import { shadcnAdd } from "../package-manager"
 import { followTo, linkTo } from "../router"
+import { Deferred } from "./deferred"
+import { PreviewScope } from "./preview-scope"
 
 const resources = `import { belongsTo, defineNav, defineResource, navItem, restService } from "@eskais/app-sdk"
 import { z } from "zod"
@@ -80,6 +85,49 @@ const points = [
   "Every screen operable by agents, refusing with the same reason a person reads.",
 ]
 
+const ResourceTableDemo = lazy(() => import("../examples/resource-table"))
+const ResourceFormDemo = lazy(() => import("../examples/resource-form"))
+
+function LivePreview({ demo: Demo }: { demo: LazyExoticComponent<ComponentType> }) {
+  return (
+    <Deferred className="h-128 rounded-surface border bg-card">
+      <ScrollArea className="size-full">
+        <ScrollAreaViewport className="p-inset-surface">
+          <Demo />
+        </ScrollAreaViewport>
+        <ScrollAreaScrollbar data-agent-hidden="" />
+        <ScrollAreaScrollbar orientation="horizontal" data-agent-hidden="" />
+      </ScrollArea>
+    </Deferred>
+  )
+}
+
+function Preview() {
+  return (
+    <Tabs defaultValue="table" className="col-span-3 flex min-w-0 flex-col gap-items max-lg:col-span-1">
+      <TabsList aria-label="App SDK preview" className="w-fit">
+        <TabsIndicator />
+        <TabsTab value="table">Table</TabsTab>
+        <TabsTab value="form">Form</TabsTab>
+        <TabsTab value="code">Code</TabsTab>
+      </TabsList>
+      <TabsPanel value="table">
+        <PreviewScope>
+          <LivePreview demo={ResourceTableDemo} />
+        </PreviewScope>
+      </TabsPanel>
+      <TabsPanel value="form">
+        <PreviewScope>
+          <LivePreview demo={ResourceFormDemo} />
+        </PreviewScope>
+      </TabsPanel>
+      <TabsPanel value="code">
+        <CodeTabs aria-label="App SDK example files" files={files} maxHeight="32rem" />
+      </TabsPanel>
+    </Tabs>
+  )
+}
+
 const areas = guides.filter((guide) => guide.slug.startsWith("app-sdk-") && guide.slug !== "app-sdk-demo")
 
 function AppSdk() {
@@ -93,7 +141,8 @@ function AppSdk() {
           <>
             <Code>@eskais/app-sdk</Code> is a declarative layer over Eskais UI, the way UI SDK is a layer for
             accessibility. Describe resources, actions, permissions and navigation once; the resource and nav blocks
-            render lists, forms, records and the app shell, and the demo app shows a whole back office built that way.
+            render lists, forms, records and the app shell. The live table and form in this section run on an in-memory
+            service: sort, filter, select rows and edit a customer.
           </>
         }
       />
@@ -132,12 +181,7 @@ function AppSdk() {
             </ul>
           </nav>
         </div>
-        <CodeTabs
-          aria-label="App SDK example files"
-          files={files}
-          maxHeight="32rem"
-          className="col-span-3 max-lg:col-span-1"
-        />
+        <Preview />
       </div>
     </section>
   )

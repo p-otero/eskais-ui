@@ -1,4 +1,3 @@
-import { usePreference } from "@ui-sdk/react/preferences"
 import {
   CalendarIcon,
   CircleCheckIcon,
@@ -14,7 +13,7 @@ import {
   ZapIcon,
   type LucideIcon,
 } from "lucide-react"
-import { lazy, Suspense, useState } from "react"
+import { lazy, useState } from "react"
 import { z } from "zod"
 
 import { Badge } from "@/components/ui/badge"
@@ -23,88 +22,22 @@ import { Bento, BentoTile } from "@/components/ui/bento"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Form, FormActions, FormField } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { IconTile, List, ListItem } from "@/components/ui/list-item"
-import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
-import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { SectionHeading } from "@/components/ui/section-heading"
 import { Select } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
 import { StageTrack, type Stage } from "@/components/ui/stage-track"
-import { StatusDot, StatusPill } from "@/components/ui/status-pill"
-import { Switch } from "@/components/ui/switch"
+import { StatusDot } from "@/components/ui/status-pill"
 import { toast } from "@/components/ui/toast"
 import { tones, type Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 import { agent } from "../agent"
-import { appearance, palettes, themes, type Palette, type Theme } from "../appearance"
 import { followTo } from "../router"
+import { Deferred } from "./deferred"
+import { PreviewScope } from "./preview-scope"
 
 const LiveEditor = lazy(() => import("./live-editor"))
 const LiveChart = lazy(() => import("./live-chart"))
-
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-
-function ThemeCard() {
-  const theme = usePreference(appearance.theme).value
-  const palette = usePreference(appearance.palette).value
-  const dark = usePreference(appearance.colorScheme).resolved === "dark"
-  return (
-    <BentoTile
-      eyebrow="Runtime themes"
-      title="One set of tokens, many looks"
-      description="Density, glass, palettes and dark mode switch at runtime with attributes on <html>. This changes the whole page."
-      span={3}
-    >
-      <Field>
-        <FieldLabel>Theme</FieldLabel>
-        <SegmentedControl<Theme> value={theme} onValueChange={(next) => next && appearance.theme.set(next)}>
-          <SegmentedControlIndicator />
-          {themes.map((name) => (
-            <SegmentedControlItem key={name} value={name}>
-              {capitalize(name)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-      </Field>
-      <Field>
-        <FieldLabel>Palette</FieldLabel>
-        <RadioGroup<Palette>
-          value={palette}
-          onValueChange={(next) => appearance.palette.set(next as Palette)}
-          className="flex flex-row flex-wrap gap-x-group gap-y-items"
-        >
-          {palettes.map((name) => (
-            <Label key={name}>
-              <Radio value={name}>
-                <RadioIndicator />
-              </Radio>
-              <span data-palette={name} className="flex items-center gap-inline">
-                <span className="size-3 rounded-full bg-primary ring-1 ring-border" aria-hidden="true" />
-                {capitalize(name)}
-              </span>
-            </Label>
-          ))}
-        </RadioGroup>
-      </Field>
-      <Field>
-        <Switch checked={dark} onCheckedChange={(next) => appearance.colorScheme.set(next ? "dark" : "light")} />
-        <FieldLabel>Dark mode</FieldLabel>
-      </Field>
-      <div className="mt-auto flex flex-wrap items-center gap-items rounded-surface border border-dashed px-inset-item py-inset-item">
-        <Button size="sm">Deploy</Button>
-        <Button size="sm" variant="outline">
-          Preview
-        </Button>
-        <Badge tone="success">Ready</Badge>
-        <StatusPill tone="info" dot pulse>
-          Running
-        </StatusPill>
-      </div>
-    </BentoTile>
-  )
-}
 
 type Step = { id: number; text: string; tone: Tone }
 
@@ -275,9 +208,9 @@ function EditorCard() {
       description="CodeMirror 6 with a Typora-like preview: marks show only while the caret is inside them. The value stays plain Markdown."
       span={3}
     >
-      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+      <Deferred className="h-76">
         <LiveEditor />
-      </Suspense>
+      </Deferred>
     </BentoTile>
   )
 }
@@ -288,11 +221,11 @@ function ChartCard() {
       eyebrow="Charts"
       title="Recharts on theme tokens"
       description="Series colours follow the palette and mode, meaningful series use their own tokens, and every chart has a data table."
-      span={3}
+      span={6}
     >
-      <Suspense fallback={<Skeleton className="h-56 w-full" />}>
+      <Deferred className="h-56">
         <LiveChart />
-      </Suspense>
+      </Deferred>
     </BentoTile>
   )
 }
@@ -405,16 +338,17 @@ function Features() {
         eyebrow="Live, not screenshots"
         title="Every tile below is the registry, running."
       />
-      <Bento columns={6}>
-        <ThemeCard />
-        <AgentCard />
-        <FormsCard />
-        <ToneCard />
-        <EditorCard />
-        <ChartCard />
-        <IconsCard />
-        <PipelineCard />
-      </Bento>
+      <PreviewScope>
+        <Bento columns={6}>
+          <AgentCard />
+          <EditorCard />
+          <FormsCard />
+          <ToneCard />
+          <IconsCard />
+          <PipelineCard />
+          <ChartCard />
+        </Bento>
+      </PreviewScope>
     </section>
   )
 }
