@@ -671,6 +671,10 @@
           "--floating-radius": "calc(var(--control-height-sm) / 2 + var(--gap-inline))"
         },
         "[data-elevation=\"flat\"]": {
+          "--surface-shadow": "0 0 #0000",
+          "--surface-backdrop": "none",
+          "--glass-opacity": "100% !important",
+          "--glass-rim": "0 0 #0000",
           "--floating-shadow": "0 0 #0000",
           "--floating-backdrop": "none",
           "--floating-opacity": "100%",
@@ -680,6 +684,10 @@
           "--control-glass-sheen": "none"
         },
         "[data-elevation=\"flat\"] [data-theme]": {
+          "--surface-shadow": "0 0 #0000",
+          "--surface-backdrop": "none",
+          "--glass-opacity": "100% !important",
+          "--glass-rim": "0 0 #0000",
           "--floating-shadow": "0 0 #0000",
           "--floating-backdrop": "none",
           "--floating-opacity": "100%",
@@ -689,6 +697,10 @@
           "--control-glass-sheen": "none"
         },
         "[data-elevation=\"flat\"] [data-material]": {
+          "--surface-shadow": "0 0 #0000",
+          "--surface-backdrop": "none",
+          "--glass-opacity": "100% !important",
+          "--glass-rim": "0 0 #0000",
           "--floating-shadow": "0 0 #0000",
           "--floating-backdrop": "none",
           "--floating-opacity": "100%",
@@ -698,6 +710,10 @@
           "--control-glass-sheen": "none"
         },
         "[data-elevation=\"flat\"][data-theme]": {
+          "--surface-shadow": "0 0 #0000",
+          "--surface-backdrop": "none",
+          "--glass-opacity": "100% !important",
+          "--glass-rim": "0 0 #0000",
           "--floating-shadow": "0 0 #0000",
           "--floating-backdrop": "none",
           "--floating-opacity": "100%",

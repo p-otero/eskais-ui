@@ -54,6 +54,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
+- `theme`: `data-elevation="flat"` now flattens in-page surfaces too: `--surface-shadow` and `--surface-backdrop` go, the glass sheen and rim come off, and a translucent surface fill (`--glass-opacity`) turns opaque, in every theme (glass and liquid included), in dark and in a nested scope. Borders stay, so surfaces still separate. Cards, list item cards, settings-page sections, App SDK record and embedded cards, board columns, `AuthPage` and the other `shadow-surface` and `backdrop-surface` users follow it without a restyle.
 - App SDK 0.9.0: the blocks pin it.
 - Setup prompt: a release-age hold on one of Eskais UI's own packages proposes excluding them all at once (`"@eskais/*"` for pnpm, `@eskais/mockup` and `@eskais/app-sdk` for Bun), since the first App SDK block meets the same hold on `@eskais/app-sdk`; still only after the user agrees.
 - Setup prompt: a project with no oxlint config gets `.oxlintrc.json` extending `./eskais-ui.oxlintrc.json` and a `lint` script (`lint:ui` beside another linter's), instead of leaving the installed rules unwired; the report includes its output.

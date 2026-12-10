@@ -115,7 +115,7 @@ Two levels: surfaces (`shadow-surface`, `rounded-surface`, `backdrop-surface`) a
 
 1. Anything that floats above the page uses this level; in-page surfaces (cards, board columns, panels) stay on `shadow-surface`. `eskais/floating-elevation` enforces it in `registry/**` and `apps/**` (see "Lint").
 2. To override the radius, use the parts (`rounded-lg border border-floating-border bg-floating shadow-floating backdrop-floating`) rather than `surface-floating` plus `rounded-*`: utility order decides which radius wins.
-3. `data-elevation="flat"` on `<html>` or any ancestor drops the floating shadow, backdrop and translucency, also inside a glass scope.
+3. `data-elevation="flat"` on `<html>` or any ancestor renders both levels flat, also inside a glass or liquid scope: it drops the floating and surface shadows (`--floating-shadow`, `--surface-shadow`), both backdrops, the glass sheen and rims, and makes translucent fills opaque (`--floating-opacity`, `--glass-opacity`, `--control-glass-opacity`). Borders stay. A theme that adds depth declares it on a selector the flat rule outranks (`test/theme-elevation.test.ts`), and surfaces draw elevation only through the tokens, never a `shadow-md` or `backdrop-blur-*` of their own.
 4. A `backdrop-surface` inside another one doesn't blur again: a card in a glass board column shows the column through its own translucent fill. Each blur is a composited layer; the 200-card glass board went from 142 layers to 26.
 
 ### Glass and liquid glass

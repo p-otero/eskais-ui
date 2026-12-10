@@ -44,13 +44,21 @@ async function pixels(page, png) {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob())
     const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")
     context.drawImage(bitmap, 0, 0)
-    return { width: bitmap.width, data: [...context.getImageData(0, 0, bitmap.width, bitmap.height).data] }
+    return {
+      width: bitmap.width,
+      data: [...context.getImageData(0, 0, bitmap.width, bitmap.height).data],
+    }
   }, png.toString("base64"))
 }
 
 async function edgeContrast(page, locator) {
   const box = await locator.boundingBox()
-  const clip = { x: box.x - margin, y: box.y - margin, width: box.width + 2 * margin, height: box.height + 2 * margin }
+  const clip = {
+    x: box.x - margin,
+    y: box.y - margin,
+    width: box.width + 2 * margin,
+    height: box.height + 2 * margin,
+  }
   const { width, data } = await pixels(page, await page.screenshot({ clip, animations: "disabled" }))
   const at = (x, y) => {
     const index = (Math.round(y) * width + Math.round(x)) * 4
@@ -140,14 +148,23 @@ async function inkContrast(page, scope) {
       .map((node) => [node, 3])
     const found = [...texts, ...icons].map(([node, minimum]) => {
       const { x, y, width, height } = node.getBoundingClientRect()
-      return { minimum, color: getComputedStyle(node).color, box: { x, y, width, height } }
+      return {
+        minimum,
+        color: getComputedStyle(node).color,
+        box: { x, y, width, height },
+      }
     })
     const badges = [...nav.querySelectorAll('[data-slot="mobile-nav-badge"]')]
     for (const node of [...badges, ...[...texts, ...icons].map(([ink]) => ink)]) node.style.visibility = "hidden"
     return found
   })
   const top = await page.evaluate(() => document.querySelector("[data-mobile-nav]").getBoundingClientRect().top)
-  const clip = { x: 0, y: top, width: page.viewportSize().width, height: page.viewportSize().height - top }
+  const clip = {
+    x: 0,
+    y: top,
+    width: page.viewportSize().width,
+    height: page.viewportSize().height - top,
+  }
   const { width, data } = await pixels(page, await page.screenshot({ clip, animations: "disabled" }))
   await page.evaluate(() => {
     for (const node of document.querySelectorAll("[data-mobile-nav] *")) node.style.removeProperty("visibility")
@@ -175,6 +192,70 @@ async function navOpaque(page, scope) {
   const fill = await alphaOf(page, navSurface, "backgroundColor")
   const backdrop = await backdropOf(page, navSurface)
   if (fill !== 1 || backdrop !== "none") failures.push(`${scope}: the pill is ${String(fill)}, ${backdrop}`)
+}
+
+const flatSurfaces = [
+  ["liquid-glass", "card", '[data-slot="card"]'],
+  ["settings-page", "settings section", '[data-slot="settings-section-body"]'],
+]
+
+function surfaceDepth(page, selector) {
+  return page.evaluate((target) => {
+    const element = document.querySelector(target)
+    if (!element) return null
+    const style = getComputedStyle(element)
+    const context = new OffscreenCanvas(1, 1).getContext("2d")
+    const alpha = (color) => {
+      context.clearRect(0, 0, 1, 1)
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      return context.getImageData(0, 0, 1, 1).data[3] / 255
+    }
+    const shadows = style.boxShadow.match(/(?:rgba?|oklch|oklab|lab|lch|color)\([^)]*\)/g) ?? []
+    return {
+      shadow: shadows.every((color) => alpha(color) === 0) ? "none" : style.boxShadow,
+      backdrop: style.backdropFilter,
+      sheen: style.backgroundImage,
+      fill: alpha(style.backgroundColor),
+    }
+  }, selector)
+}
+
+async function checkFlatSurfaces(page) {
+  const origin = new URL(page.url()).origin
+  for (const [demo, name, selector] of flatSurfaces) {
+    await page.goto(`${origin}/?demo=${demo}`)
+    await page.locator(selector).first().waitFor()
+    await page.mouse.move(0, 0)
+    for (const theme of [null, "glass", "liquid"]) {
+      for (const mode of ["light", "dark"]) {
+        await page.evaluate(
+          ([value, scheme]) => {
+            const html = document.documentElement
+            if (value) html.dataset.theme = value
+            else html.removeAttribute("data-theme")
+            html.classList.toggle("dark", scheme === "dark")
+            html.classList.toggle("light", scheme === "light")
+            html.setAttribute("data-color-scheme", scheme)
+            html.setAttribute("data-elevation", "flat")
+          },
+          [theme, mode],
+        )
+        await settle(page)
+        const scope = `${theme ?? "default"}/${mode} flat ${name}`
+        const depth = await surfaceDepth(page, selector)
+        const expected = {
+          shadow: "none",
+          backdrop: "none",
+          sheen: "none",
+          fill: 1,
+        }
+        if (JSON.stringify(depth) !== JSON.stringify(expected)) failures.push(`${scope}: ${JSON.stringify(depth)}`)
+      }
+    }
+    await page.evaluate(() => document.documentElement.removeAttribute("data-elevation"))
+    console.log(`${name}: flat in the default, glass and liquid themes, light and dark`)
+  }
 }
 
 async function checkFloatingNav(page, cdp) {
@@ -260,7 +341,7 @@ await withShowcaseDemo(async (page) => {
       }
       await page.evaluate(() => document.documentElement.setAttribute("data-elevation", "flat"))
       await settle(page)
-      await opaque(page, `${scope} flat`, { cards: false })
+      await opaque(page, `${scope} flat`, { cards: true })
       await page.evaluate(() => document.documentElement.removeAttribute("data-elevation"))
       await cdp.send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
@@ -278,6 +359,7 @@ await withShowcaseDemo(async (page) => {
     }
   }
   await checkFloatingNav(page, cdp)
+  await checkFlatSurfaces(page)
 })
 
 if (failures.length > 0) {
