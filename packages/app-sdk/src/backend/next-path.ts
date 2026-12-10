@@ -27,6 +27,9 @@ export function safeNextPath(raw: unknown, fallback = "/"): string {
     return fallback
   }
   if (url.origin !== probeOrigin) return fallback
+  // Security: the parser resolves dot segments (`/.//evil.example`, `/%2e//evil.example`) into a path that starts with
+  // `//`, which a browser follows as a protocol-relative URL to another host.
+  if (/^\/[/\\]/u.test(url.pathname)) return fallback
   return `${url.pathname}${url.search}${url.hash}`
 }
 

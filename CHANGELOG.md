@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## 0.2.32 (2026-12-10)
+
+### Fixed
+
+- Security: App SDK's `safeNextPath` (and with it `signInHref`, the Next session guard and `nav-sign-in`'s `?next=`) let a path with dot segments through as another host: `/.//evil.example` and `/%2e//evil.example` resolved to `//evil.example`, which a browser follows as a protocol-relative URL. A path that resolves to one starting with `//` or `/\` now gives the fallback. Affects App SDK 0.4.0 to 0.8.0; App SDK 0.8.1 has the fix, and the blocks pin it.
+
 ## 0.2.31 (2026-12-10)
 
 ### Added

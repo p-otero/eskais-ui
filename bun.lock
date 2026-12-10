@@ -194,7 +194,7 @@
     },
     "packages/app-sdk": {
       "name": "@eskais/app-sdk",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "bin": {
         "app-sdk": "dist/cli/cli.js",
       },
@@ -215,7 +215,7 @@
     },
     "packages/mockup": {
       "name": "@eskais/mockup",
-      "version": "0.2.31",
+      "version": "0.2.32",
       "bin": {
         "eskais-mockup": "dist/cli.js",
       },

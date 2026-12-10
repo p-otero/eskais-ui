@@ -137,6 +137,11 @@ describe("paths", () => {
     for (const raw of [
       "//evil.example",
       "/\\evil.example",
+      "/.//evil.example",
+      "/%2e//evil.example",
+      "/%2E/%2e//evil.example",
+      "/a/..//evil.example",
+      "/./\\evil.example",
       "https://evil.example/",
       "javascript:alert(1)",
       "/\t/evil.example",
