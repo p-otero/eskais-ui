@@ -9,6 +9,7 @@ export {
 } from "./params.ts"
 export {
   defineQueryCodec,
+  PageStyle,
   QueryPreset,
   type PageGrammar,
   type QueryCodec,
@@ -18,4 +19,4 @@ export {
   type QueryNames,
   type QueryState,
 } from "./query-codec.ts"
-export { SortSyntax, type SortGrammar } from "./sort-syntax.ts"
+export { SortSyntax, type SortGrammar, type SortWords } from "./sort-syntax.ts"

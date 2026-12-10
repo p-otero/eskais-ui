@@ -14,12 +14,21 @@ import { sortCodec, SortSyntax, type SortGrammar } from "./sort-syntax.ts"
 export const QueryPreset = { app: "app", rest: "rest", spring: "spring" } as const
 export type QueryPreset = (typeof QueryPreset)[keyof typeof QueryPreset]
 
+/**
+ * `number`: the page's number and size, `page=2&size=25`. `offset`: the rows to skip and the most to return,
+ * `offset=25&limit=25`; a query whose offset falls inside a page reads as that page.
+ */
+export const PageStyle = { number: "number", offset: "offset" } as const
+export type PageStyle = (typeof PageStyle)[keyof typeof PageStyle]
+
 export type PageGrammar = {
-  /** The first page's number in the query. The app's own pages always start at 1. */
+  /** Default `PageStyle.number`. */
+  style?: PageStyle
+  /** The first page's number in the query, with `PageStyle.number`. The app's own pages always start at 1. */
   base?: 0 | 1
-  /** Default `page`. */
+  /** Default `page`, and `offset` with `PageStyle.offset`. */
   name?: string
-  /** The page size's param. Default `size`. */
+  /** The page size's param. Default `size`, and `limit` with `PageStyle.offset`. */
   size?: string
 }
 
@@ -47,7 +56,11 @@ export type QueryState<F = Record<string, unknown>> = {
 
 export type QueryNames = {
   readonly search: string
+  /** With `SortSyntax.pair`, the field's param. */
   readonly sort: string
+  /** `SortSyntax.pair`'s direction param; absent with the other syntaxes. */
+  readonly order?: string
+  /** With `PageStyle.offset`, the offset's param. */
   readonly page: string
   readonly size: string
 }
@@ -81,11 +94,18 @@ export type QueryCodec<F = Record<string, unknown>> = {
   keyOf(name: string): string | undefined
   encodeValue(key: string, value: unknown): string[]
   decodeValue(key: string, values: readonly string[], fallback?: (values: readonly string[]) => unknown): unknown
+  /** The sort param's values; with `SortSyntax.pair`, the field's only (`encodeSortParams` writes both). */
   encodeSort(sort: readonly SortSpec[]): string[]
+  /** With `SortSyntax.pair`, every field ascends (`decodeSortParams` reads the directions). */
   decodeSort(values: readonly string[]): SortSpec[] | undefined
-  encodePage(page: number): string
-  /** `undefined` for a value that isn't a page. */
-  decodePage(raw: string | null): number | undefined
+  /** Every sort param, in order, in every syntax. */
+  encodeSortParams(sort: readonly SortSpec[]): URLSearchParams
+  /** The sort in the query's params, in every syntax; `undefined` when it has none. */
+  decodeSortParams(params: URLSearchParams): SortSpec[] | undefined
+  /** The page param's value; `PageStyle.offset` counts rows with `size`, 25 when not given. */
+  encodePage(page: number, size?: number): string
+  /** `undefined` for a value that isn't a page; `PageStyle.offset` reads it with `size`, 25 when not given. */
+  decodePage(raw: string | null, size?: number): number | undefined
   encode(state: Partial<QueryState<F>>, options?: QueryEncodeOptions<F>): URLSearchParams
   decode(params: URLSearchParams, options?: QueryDecodeOptions<F>): QueryState<F>
   /** `current` with the params this codec writes replaced by `state`'s; the others stay. */
@@ -95,6 +115,8 @@ export type QueryCodec<F = Record<string, unknown>> = {
   /** The same grammar under another prefix, put before its own. */
   withPrefix(prefix: string): QueryCodec<F>
 }
+
+const defaultSize = 25
 
 const presets = {
   [QueryPreset.app]: { sort: { syntax: SortSyntax.dotted }, page: { base: 1 } },
@@ -124,13 +146,18 @@ export function defineQueryCodec<F = Record<string, unknown>>(grammar: QueryGram
   const prefix = grammar.prefix ?? ""
   const params: Readonly<Record<string, ParamCodec | undefined>> = grammar.params ?? {}
   const base = grammar.page?.base ?? preset.page.base
+  const byOffset = grammar.page?.style === PageStyle.offset
+  const syntax = grammar.sort?.syntax ?? preset.sort.syntax
+  const paired = syntax === SortSyntax.pair
+  const order = `${prefix}${grammar.sort?.order ?? "sortOrder"}`
   const names: QueryNames = {
     search: `${prefix}${grammar.search ?? "q"}`,
-    sort: `${prefix}${grammar.sort?.name ?? "sort"}`,
-    page: `${prefix}${grammar.page?.name ?? "page"}`,
-    size: `${prefix}${grammar.page?.size ?? "size"}`,
+    sort: `${prefix}${grammar.sort?.name ?? (paired ? "sortField" : "sort")}`,
+    ...(paired ? { order } : {}),
+    page: `${prefix}${grammar.page?.name ?? (byOffset ? "offset" : "page")}`,
+    size: `${prefix}${grammar.page?.size ?? (byOffset ? "limit" : "size")}`,
   }
-  const sorts = sortCodec({ ...grammar.sort, syntax: grammar.sort?.syntax ?? preset.sort.syntax })
+  const sorts = sortCodec({ ...grammar.sort, syntax }, { sort: names.sort, order })
   const paramName = (key: string) => `${prefix}${params[key]?.name ?? key}`
   const declared = Object.keys(params)
   const byName = new Map(declared.map((key) => [paramName(key), key]))
@@ -156,11 +183,11 @@ export function defineQueryCodec<F = Record<string, unknown>>(grammar: QueryGram
     return param?.decode ? param.decode(values) : fallback(values)
   }
 
-  const encodePage = (page: number) => String(page - 1 + base)
-  function decodePage(raw: string | null) {
+  const encodePage = (page: number, size = defaultSize) => String(byOffset ? (page - 1) * size : page - 1 + base)
+  function decodePage(raw: string | null, size = defaultSize) {
     const value = wholeNumber(raw)
     if (value === undefined) return undefined
-    const page = value - base + 1
+    const page = byOffset ? (value < 0 ? 0 : Math.floor(value / size) + 1) : value - base + 1
     return page >= 1 ? page : undefined
   }
 
@@ -177,8 +204,9 @@ export function defineQueryCodec<F = Record<string, unknown>>(grammar: QueryGram
     if (state.search !== undefined && state.search !== "" && state.search !== defaults?.search)
       out.set(names.search, state.search)
     if (state.sort && state.sort.length > 0 && (defaults?.sort === undefined || !same(state.sort, defaults.sort)))
-      for (const value of sorts.encode(state.sort)) out.append(names.sort, value)
-    if (state.page !== undefined && state.page !== defaults?.page) out.set(names.page, encodePage(state.page))
+      for (const [name, value] of sorts.entries(state.sort)) out.append(name, value)
+    if (state.page !== undefined && state.page !== defaults?.page)
+      out.set(names.page, encodePage(state.page, state.size ?? defaults?.size))
     if (state.size !== undefined && state.size !== defaults?.size) out.set(names.size, String(state.size))
     for (const [key, value] of Object.entries(state.filter ?? {})) {
       if (!isActive(value)) continue
@@ -198,14 +226,15 @@ export function defineQueryCodec<F = Record<string, unknown>>(grammar: QueryGram
       const chosen = value === undefined ? defaultFilterOf(key, defaults) : value
       if (chosen !== undefined) filter[key] = chosen
     }
-    const size = wholeNumber(query.get(names.size))
+    const given = wholeNumber(query.get(names.size))
+    const size = given !== undefined && given > 0 ? given : (defaults?.size ?? defaultSize)
     return {
       // Workaround: each value was read by its own key's codec or the caller's `decode`, so they are values of `F`.
       filter: assumeType<Partial<F>>(filter),
       search: query.get(names.search) ?? defaults?.search ?? "",
-      sort: sorts.decode(query.getAll(names.sort)) ?? defaults?.sort ?? [],
-      page: decodePage(query.get(names.page)) ?? defaults?.page ?? 1,
-      size: size !== undefined && size > 0 ? size : (defaults?.size ?? 25),
+      sort: sorts.read(query) ?? defaults?.sort ?? [],
+      page: decodePage(query.get(names.page), size) ?? defaults?.page ?? 1,
+      size,
     }
   }
 
@@ -222,6 +251,8 @@ export function defineQueryCodec<F = Record<string, unknown>>(grammar: QueryGram
     decodeValue,
     encodeSort: sorts.encode,
     decodeSort: sorts.decode,
+    encodeSortParams: (sort) => new URLSearchParams(sorts.entries(sort)),
+    decodeSortParams: sorts.read,
     encodePage,
     decodePage,
     encode,
