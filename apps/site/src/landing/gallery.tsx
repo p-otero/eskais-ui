@@ -178,7 +178,7 @@ function LiveTile({
       <CardContent className="relative z-10 flex flex-1 flex-col">
         <Deferred className={cn("relative flex-1 rounded-surface bg-muted", stage)}>
           {Demo && (
-            <ScrollArea className="absolute inset-0">
+            <ScrollArea className="absolute! inset-0">
               <ScrollAreaViewport className="flex px-group py-group">
                 <div className="m-auto flex w-full min-w-0 justify-center">
                   <Demo />

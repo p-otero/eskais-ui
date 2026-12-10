@@ -1,5 +1,5 @@
 import { CopyIcon } from "lucide-react"
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 
 import { Button } from "@/components/ui/button"
 import { CodeBlock } from "@/components/ui/code-block"
@@ -64,6 +64,19 @@ type Start = (typeof starts)[number]
 
 const installHash = "#install"
 
+let installRequests = 0
+const installListeners = new Set<() => void>()
+
+const subscribeToInstallRequests = (onChange: () => void) => {
+  installListeners.add(onChange)
+  return () => installListeners.delete(onChange)
+}
+
+function openInstall() {
+  installRequests += 1
+  for (const listener of installListeners) listener()
+}
+
 function SetupPrompt() {
   const [open, setOpen] = useState(false)
   return (
@@ -111,10 +124,15 @@ function SetupPrompt() {
 function QuickStart() {
   const hash = useLocationHash()
   const [start, setStart] = useState<Start>("agent")
-  const [seenHash, setSeenHash] = useState(hash)
-  if (hash !== seenHash) {
-    setSeenHash(hash)
-    if (hash === installHash) setStart("hand")
+  const requests = useSyncExternalStore(
+    subscribeToInstallRequests,
+    () => installRequests,
+    () => 0,
+  )
+  const [seen, setSeen] = useState({ hash: "", requests })
+  if (hash !== seen.hash || requests !== seen.requests) {
+    setSeen({ hash, requests })
+    if (requests !== seen.requests || hash === installHash) setStart("hand")
   }
   return (
     <LandingSection
@@ -145,4 +163,4 @@ function QuickStart() {
   )
 }
 
-export { buildPrompt, copySetupPrompt, installHash, QuickStart, setupPrompt }
+export { buildPrompt, copySetupPrompt, installHash, openInstall, QuickStart, setupPrompt }
