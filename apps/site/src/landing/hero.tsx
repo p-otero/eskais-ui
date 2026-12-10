@@ -150,7 +150,7 @@ function SiteHero() {
   const manager = usePackageManager()
   return (
     <Hero
-      decoration="glow"
+      decoration="none"
       eyebrow={
         <>
           <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
