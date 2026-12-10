@@ -151,6 +151,8 @@ function build(locale: Locale, gender: string): DataLabels {
     listTool: (name) => t("listTool", other(name)),
     removeRecords: (name) => t("removeRecords", other(name)),
     rowActions: (title) => t("rowActions", { title, gender }),
+    selectRow: (title) => t("selectRow", { title, gender }),
+    selectPage: t("selectPage"),
     quickCreate: (name) => t("quickCreate", one(name)),
     createOption: (text) => t("createOption", { text, gender }),
     creatingOption: (text) => t("creatingOption", { text, gender }),

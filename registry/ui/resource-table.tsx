@@ -39,9 +39,19 @@ import {
 } from "@/components/ui/resource-kit"
 import { useFilterSchema } from "@/components/ui/resource-filter-schema"
 import { ResourceRowActions, type ResourceRowActionsProps } from "@/components/ui/resource-row-actions"
-import { ResourceSelectionBar, ResourceTableToolbar, type ExporterOption } from "@/components/ui/resource-table-toolbar"
+import {
+  countedTarget,
+  ResourceSelectionBar,
+  ResourceTableToolbar,
+  type ExporterOption,
+} from "@/components/ui/resource-table-toolbar"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
-import { ServerDataTable, ServerDataTableFooter, type ServerDataTableLabels } from "@/components/ui/server-data-table"
+import {
+  ServerDataTable,
+  ServerDataTableFilterUi,
+  ServerDataTableFooter,
+  type ServerDataTableLabels,
+} from "@/components/ui/server-data-table"
 import { useNow } from "@/components/ui/use-now"
 import { pageKey } from "@/components/ui/use-server-data"
 import { type PageResult } from "@/lib/page-source"
@@ -69,8 +79,17 @@ type ResourceTableProps<T, Id, F> = {
   inlineActions?: boolean
   /** Each row's "View history", for a resource with `audit.history`. Default true. */
   history?: boolean
+  /** Each row's "Edit", to the record's edit page or `onRowEdit`. Default true; `false` leaves it out. */
+  edit?: boolean
   /** The bar of views, columns and export: `true` (default) the bar, `false` none, or a node of your own in its place. */
   toolbar?: ReactNode
+  /**
+   * How the filters show: `ServerDataTableFilterUi.chips` (default with filters besides the search), `search`,
+   * `panel`, `bar` (each filter a labelled control, always visible) or `none`. Each stays in the view, in the URL.
+   */
+  filterUi?: ServerDataTableFilterUi
+  /** A filter UI of your own in place of the built-in one, composed from `FilterSearch`, `FilterChips`, `FilterFields`. */
+  filterToolbar?: ReactNode
   /** Shows "Export CSV" (`true`, the default), or a menu of `formats`: `{ formats: [FileFormat.csv, FileFormat.xlsx] }`. */
   exporter?: ExporterOption
   pageSize?: number
@@ -118,6 +137,7 @@ function resolveColumns<T, Id, F>(
         ...(entry.hidden === undefined ? {} : { hidden: entry.hidden }),
         ...(entry.align === undefined ? {} : { align: entry.align }),
         ...(entry.link === undefined ? {} : { link: entry.link }),
+        ...(entry.currency === undefined ? {} : { currency: entry.currency }),
         ...(entry.sortable === true
           ? { sortField: key }
           : typeof entry.sortable === "string"
@@ -143,7 +163,10 @@ function ResourceTable<T, Id, F>({
   onRowEdit,
   inlineActions = false,
   history = true,
+  edit = true,
   toolbar = true,
+  filterUi,
+  filterToolbar,
   exporter = true,
   pageSize,
   footer,
@@ -195,17 +218,16 @@ function ResourceTable<T, Id, F>({
               router.navigate(resource.paths.record(row))
             }
           : undefined))
-  const editRow =
-    onRowEdit ??
-    (router
-      ? (row: T) => {
-          router.navigate(recordOwner(resource, row).paths.edit(resource.idOf(row)))
-        }
-      : undefined)
+  const toEdit = router
+    ? (row: T) => {
+        router.navigate(recordOwner(resource, row).paths.edit(resource.idOf(row)))
+      }
+    : undefined
+  const editRow = edit ? (onRowEdit ?? toEdit) : undefined
   const mode = selectionProp ?? view.selectionMode
   const removable =
     resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }) === true
-  const selectable = mode !== SelectionMode.none && (removable || rowActions.length > 0)
+  const selectable = mode !== SelectionMode.none && (selectionProp !== undefined || removable || rowActions.length > 0)
 
   const tableColumns: DataTableColumn<T>[] = all
     .filter((column) => visible.includes(column.key))
@@ -236,6 +258,7 @@ function ResourceTable<T, Id, F>({
   const pageIds = rows.map((row) => resource.idKey(resource.idOf(row)))
   const selected = pageIds.filter((id) => view.selection.has(id))
   const pageCount = total === undefined ? undefined : Math.max(1, Math.ceil(total / snapshot.state.size))
+  const bulkTarget = () => countedTarget(view.selection.actionTarget(rows), view.selection.count(total))
 
   return (
     <ResourceAgent resource={resource} className={cn("gap-items", className)}>
@@ -269,7 +292,10 @@ function ResourceTable<T, Id, F>({
         staleTime={policy.staleTime}
         columns={tableColumns}
         filters={schema}
-        filterUi={Object.keys(schema).length > 1 ? "chips" : "search"}
+        filterUi={
+          filterUi ?? (Object.keys(schema).length > 1 ? ServerDataTableFilterUi.chips : ServerDataTableFilterUi.search)
+        }
+        {...(filterToolbar === undefined ? {} : { toolbar: filterToolbar })}
         footer={footer}
         controller={controller}
         getRowLabel={(row) => resource.title(row)}
@@ -305,6 +331,8 @@ function ResourceTable<T, Id, F>({
           filters: () => labels.filters(other),
           searchPlaceholder: () => `${labels.search(other)}…`,
           chips: chipLabels(labels, other),
+          selectRow: labels.selectRow,
+          selectAll: labels.selectPage,
           ...labelOverrides,
         }}
       />
@@ -314,12 +342,7 @@ function ResourceTable<T, Id, F>({
         sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
       />
       {rowActions.map(actionOf).map((action) => (
-        <ResourceActionAgent
-          key={action.id}
-          action={action}
-          resource={resource}
-          selection={() => view.selection.actionTarget(rows)}
-        />
+        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={bulkTarget} />
       ))}
     </ResourceAgent>
   )

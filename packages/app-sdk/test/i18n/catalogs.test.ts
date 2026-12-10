@@ -44,6 +44,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   listTool: [["Pedidos"]],
   removeRecords: [["Pedidos"]],
   rowActions: [["Acme"]],
+  selectRow: [["Acme"]],
   quickCreate: [["País"]],
   createOption: [["Acme"]],
   creatingOption: [["Acme"]],

@@ -9,6 +9,13 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 ### Added
 
 - `eskais-mockup inspect` prints the App SDK state, `app-sdk <version>  resources <count>  data-layer <files>` (or `app-sdk none`), with a `warning` line for App SDK installed with no `defineResource` or no `DataLayer`, and for a raw `fetch("/api…")` outside a resource (route handlers aside). `--json` has them as `appSdk` and `warnings`.
+- `ServerDataTable filterUi="bar"` (`ServerDataTableFilterUi.bar`) and `FilterFields` (in `filter-panel`): every filter always visible above the table, each a labelled control (search, selects, checkboxes, dates, numbers); a choice applies as it changes, a typed text or number on Enter or when focus leaves it. `ResourceTable` and `ResourcePage` take `filterUi` too, so a resource's declared filters (`FilterKind.checkbox`, `tokens`, `allLabel`) show as that row, kept in the view and the URL like the chips.
+- `ResourceTable filterToolbar` and `ResourcePage filterToolbar`: a filter UI of your own in place of the built-in one, inside the table's filter scope. Passing one to `ResourceTable` used to have no slot.
+- `ResourcePage footer`, passed to its table: `ServerDataTableFooter.page` says "Page 1 of 3".
+- `ResourceTable edit={false}` leaves Edit out of each row's actions.
+- `ServerDataTable labels.selectRow` and `labels.selectAll` name the selection checkboxes; `ResourceTable` passes App SDK's new `selectRow` ("Select Acme") and `selectPage` labels, in English and Spanish.
+- App SDK: `ColumnDef.currency` gives a `ColumnKind.currency` column its ISO 4217 code, and `defineLocale(code, { currency })` (and the `fromNextIntl`, `fromI18next`, `fromIntl` adapters) the locale's, which `useFormat().currency` also uses. A currency column with neither still shows euros.
+- App SDK: a "select all that match" `ActionTarget` carries `count` when the list knows it, so a bulk action's confirmation and success message get `{count}` there too; `ResourceTable`'s selection bar and its agent tools pass it.
 
 ### Changed
 
@@ -17,6 +24,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - Setup prompt: in a Next.js project, `@eskais/font-geist` replaces the `next/font/google` Geist that `shadcn init` adds, which the prompt now removes.
 - Setup prompt and skill install commands add `eskais-app-sdk` with the other skills, so `skills-lock.json` pins it.
 - `eskais-app-sdk` skill: "Done means a resource" makes the data-layer rule a check: a screen over data without a resource isn't reported done, the move is never left for a follow-up, sign-in alone isn't the data layer, installed blocks are used in the step, and `inspect` shows no warning. A stalled `shadcn add` is diagnosed (`shadcn view`, the dependencies installed by hand) and retried once, never replaced by hand-written code. The Next.js cookie-session recipe ends with defining the first resource. The `eskais-ui` skill points to these checks.
+- `ServerDataTable` keeps its pager on a single page, with Previous and Next off ("Page 1 of 1"), instead of hiding it; an empty list or a failed load still shows none.
+- `ResourcePage form={false}` leaves Edit out of the rows' actions too.
+- `ResourceTable selection={…}` passed explicitly makes rows selectable even without a bulk action or Delete.
 
 ### Fixed
 

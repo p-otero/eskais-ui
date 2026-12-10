@@ -14,6 +14,8 @@
   "listTool": "Lista de {other}",
   "removeRecords": "Borrar {other}",
   "rowActions": "Acciones de {title}",
+  "selectRow": "Seleccionar {title}",
+  "selectPage": "Seleccionar todas las filas de esta página",
   "quickCreate": "Alta rápida de {one}",
   "createOption": "Crear «{text}»",
   "creatingOption": "Creando «{text}»…",

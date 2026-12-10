@@ -9122,7 +9122,7 @@
       "type": "registry:ui",
       "title": "Filter Panel",
       "description": "Every filter of a schema in one form, applied together: a SidePanel beside the results on wide screens, a bottom Drawer sheet on narrow ones; Apply and Reset.",
-      "docs": "`<FilterPanel open onOpenChange />` inside a `FilterScope` (or with `schema` and `controller`), toggled by `<FilterPanelTrigger open onOpenChange count />`, which shows how many filters apply (`countActiveFilters`). `ServerDataTable filterUi=\"panel\"` puts both in place. Each field is a `FilterField` editing a draft; Apply (a submit button, so Enter works) sends it, Reset clears the fields the panel shows and applies at once. It is a `SidePanel` with `narrow=\"sheet\"`: at 760px and below a modal bottom sheet that Apply closes; wider, non-modal beside the results, staying open, closing on Escape and returning focus to `returnFocus`. The draft starts again whenever the applied filters change elsewhere, like a chip or the URL. `labels` names the title, Apply, Reset and Close, in English by default.",
+      "docs": "`<FilterPanel open onOpenChange />` inside a `FilterScope` (or with `schema` and `controller`), toggled by `<FilterPanelTrigger open onOpenChange count />`, which shows how many filters apply (`countActiveFilters`). `ServerDataTable filterUi=\"panel\"` puts both in place. Each field is a `FilterField` editing a draft; Apply (a submit button, so Enter works) sends it, Reset clears the fields the panel shows and applies at once. It is a `SidePanel` with `narrow=\"sheet\"`: at 760px and below a modal bottom sheet that Apply closes; wider, non-modal beside the results, staying open, closing on Escape and returning focus to `returnFocus`. The draft starts again whenever the applied filters change elsewhere, like a chip or the URL. `labels` names the title, Apply, Reset and Close, in English by default. `<FilterFields />` instead shows every field always, each a labelled control in a row (`ServerDataTable filterUi=\"bar\"`): a choice applies as it changes, a typed text or number on Enter or when focus leaves it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
@@ -9135,6 +9135,7 @@
         "@eskais/badge",
         "@eskais/button",
         "@eskais/side-panel",
+        "@eskais/field",
         "@eskais/filter-field",
         "@eskais/filter-search",
         "@eskais/filter-schema",
@@ -9143,6 +9144,10 @@
       "files": [
         {
           "path": "registry/ui/filter-panel.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/filter-fields.tsx",
           "type": "registry:ui"
         }
       ]

@@ -37,7 +37,14 @@ export type ActionTarget<T> =
   | { kind: typeof ActionTargetKind.none }
   | { kind: typeof ActionTargetKind.row; row: T }
   | { kind: typeof ActionTargetKind.rows; rows: readonly T[] }
-  | { kind: typeof ActionTargetKind.query; filter: unknown; search?: string | undefined; except: readonly unknown[] }
+  | {
+      kind: typeof ActionTargetKind.query
+      filter: unknown
+      search?: string | undefined
+      except: readonly unknown[]
+      /** How many rows match, when the list knows: a confirmation or success message gets it as `{count}`. */
+      count?: number | undefined
+    }
 
 export type ActionConfirm = {
   title?: string
@@ -276,7 +283,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
   const rowsOf = (target: ActionTarget<T>) => targetRows(target)
   const countOf = (target: ActionTarget<T>) => {
     if (target.kind === ActionTargetKind.none) return 0
-    if (target.kind === ActionTargetKind.query) return undefined
+    if (target.kind === ActionTargetKind.query) return target.count
     return rowsOf(target).length
   }
 

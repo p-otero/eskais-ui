@@ -89,6 +89,8 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   requires?: RegisteredOperation
   /** The value links to the row's own page (`paths.record`), followed on press, named by the value. */
   link?: boolean
+  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
+  currency?: string
 }
 
 export type FieldDef<T> = {
@@ -370,6 +372,7 @@ export type ResolvedColumn<T> = {
   relationPath?: string
   requires?: string
   link?: boolean
+  currency?: string
 }
 
 export type ResolvedField<T> = {

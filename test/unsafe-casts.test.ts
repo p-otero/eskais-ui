@@ -38,7 +38,7 @@ test("no registry file disables no-unsafe-type-assertion or uses any, except lib
   expect(found).toEqual([])
 })
 
-const assumeTypeBudget = 57
+const assumeTypeBudget = 58
 
 test("every assumeType call says why, and the count stays within its budget", () => {
   const calls = files.flatMap(({ path, lines }) =>

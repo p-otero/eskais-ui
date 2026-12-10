@@ -873,6 +873,10 @@ type DataLabels = {
   listTool: (other: string) => string
   removeRecords: (other: string) => string
   rowActions: (title: string) => string
+  /** A row's selection checkbox: "Select Acme". */
+  selectRow: (title: string) => string
+  /** The header checkbox that selects every row on the page. */
+  selectPage: string
   /** "Quick create country": the group agents create a record through from a combobox. */
   quickCreate: (one: string) => string
   createOption: (text: string) => string
@@ -3794,6 +3798,8 @@ type AdapterOptions = {
   base?: Locale
   /** The IANA zone dates show in; `UTC` without one. */
   timeZone?: string
+  /** The ISO 4217 code money shows in when a column or a call names none. */
+  currency?: string
 }
 
 type NextIntlValue = string | number | boolean | Date | null | undefined
@@ -3863,6 +3869,8 @@ type Locale = {
   readonly has: (key: string) => boolean
   /** `UTC` when left out. */
   readonly timeZone?: string | undefined
+  /** The ISO 4217 code money shows in when a column or a call names none: `USD`. */
+  readonly currency?: string | undefined
 }
 
 type Catalog = {
@@ -3877,6 +3885,8 @@ type LocaleOptions = {
   messages?: MessagesInput
   /** `UTC` when neither this nor `base` has one. */
   timeZone?: string
+  /** The ISO 4217 code money shows in (`ColumnKind.currency`, `useFormat().currency`); `base`'s when left out. */
+  currency?: string
 }
 
 /**
@@ -4844,6 +4854,8 @@ type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   requires?: RegisteredOperation
   /** The value links to the row's own page (`paths.record`), followed on press, named by the value. */
   link?: boolean
+  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
+  currency?: string
 }
 
 type FieldDef<T> = {
@@ -5166,6 +5178,7 @@ type ResolvedColumn<T> = {
   relationPath?: string
   requires?: string
   link?: boolean
+  currency?: string
 }
 
 type ResolvedField<T> = {
@@ -6276,6 +6289,8 @@ type ActionTarget<T> =
       filter: unknown
       search?: string | undefined
       except: readonly unknown[]
+      /** How many rows match, when the list knows: a confirmation or success message gets it as `{count}`. */
+      count?: number | undefined
     }
 
 type ActionConfirm = {

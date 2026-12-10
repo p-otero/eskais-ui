@@ -32,6 +32,7 @@ import { ResourceForm } from "@/components/ui/resource-form"
 import { isScreen, reasonOf, useResolveText } from "@/components/ui/resource-kit"
 import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
+import type { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/server-data-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
 
 /** What the page shows below 47.5rem: a card list (`cards`, the default) or the table, scrolling sideways (`table`). */
@@ -65,6 +66,12 @@ type ResourcePageProps<T, Id, F> = {
   refresh?: RefreshPolicy
   /** The table's bar of views, columns and export: `true` (default) the bar, `false` none, or a node of your own. */
   toolbar?: ReactNode
+  /** How the table's filters show: chips (default with filters besides the search), `bar` for a row of labelled controls. */
+  filterUi?: ServerDataTableFilterUi
+  /** A filter UI of your own in place of the built-in one. */
+  filterToolbar?: ReactNode
+  /** The table footer's status: `ServerDataTableFooter.range` (default) or `ServerDataTableFooter.page`, "Page 2 of 16". */
+  footer?: ServerDataTableFooter
   /**
    * On narrow screens: `NarrowLayout.cards` (default) a `ResourceList` of cards, or `NarrowLayout.table` the table,
    * which scrolls sideways inside its own area.
@@ -141,6 +148,9 @@ function ResourcePage<T, Id, F>({
   eyebrow,
   refresh,
   toolbar = true,
+  filterUi,
+  filterToolbar,
+  footer,
   narrow: narrowLayout = NarrowLayout.cards,
 }: ResourcePageProps<T, Id, F>) {
   const { labels, session, router, resource } = useResourceLayer(resourceProp)
@@ -281,6 +291,10 @@ function ResourcePage<T, Id, F>({
           toolbar={toolbar}
           inlineActions={inlineActions}
           history={history}
+          edit={form !== false}
+          {...(filterUi === undefined ? {} : { filterUi })}
+          {...(filterToolbar === undefined ? {} : { filterToolbar })}
+          {...(footer === undefined ? {} : { footer })}
           {...(refresh ? { refresh } : {})}
           {...(openRow === undefined ? {} : { onRowOpen: openRow })}
           {...(editRow ? { onRowEdit: editRow } : {})}
