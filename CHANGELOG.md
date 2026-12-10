@@ -49,6 +49,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK: recurring series. `FieldKind.recurrence` holds a `Recurrence` (`{ frequency, interval?, until? | count? }`, `RecurrenceFrequency.daily` or `weekly`), and a field's `series: { start, skip }` names the first day's field and how a retry skips taken dates. `recurrenceOf`, `recurrenceDates`, `seriesConflictsOf` (the taken dates of a 409, from `ServiceError.cause`), `seriesCreatedOf` (an `{ items, skipped }` answer) and `skipConflicts` read and build them. `seriesScopeField({ inSeries })` asks an action on one record of a series how far it reaches, `SeriesScope.single`, `following` or `all`, and is left out for a record not in one. English and Spanish texts under `series.*`.
 - `resource-form`: a `FieldKind.recurrence` field is `RecurrenceField` (Doesn't repeat, Every day, Every week; a last date or a number of dates; with `series.start`, how many dates and the last one). A create refused with taken dates shows them in `SeriesConflictAlert`, whose "Save available dates only" sends it again with `skipConflicts: true`, and an `{ items, skipped }` answer toasts what was saved and skipped.
 - App SDK: `RestFeedOptions`, the options `restHistory` and `restThread` share (`backend`, `fetch`, `headers`, `cursor`, `pageBase`, `params`).
+- App SDK: `defineErrors({ messageSource: ErrorMessage.server })`, a reason's or a code's `messageSource`, shows the backend's own message for people (a body's `detail`, `message` or `error.message`, kept as the error's `serverMessage`) in `errors.text`, and the catalog's words when none came. A status line or a network failure never counts as one; `ErrorMessage.catalog` stays the default.
+- App SDK: `PageStyle.offset` in a query codec's `page` sends `offset=50&limit=25` (names configurable) and reads an offset as the page it falls in. `SortSyntax.pair` sends the sort as `sortField=name&sortOrder=asc`, with configurable names and direction words (`directions: { asc: "ASC", desc: "DESC" }`), the first column only unless `repeat` sends a pair per column. `restService`'s `query`, `defineView`'s `codec` and `resourceHandler` take both; `codec.encodeSortParams` and `decodeSortParams` write and read the sort in every syntax.
+- App SDK: `errors.run`'s `retry` sets one call's tries over the policy's.
 
 ### Changed
 
@@ -74,6 +77,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 ### Fixed
 
 - `eskais-mockup inspect` listed `providers none` for an app whose entry wraps a `Providers` component: it now reads the provider modules the entry imports (`./providers`, `@/components/providers`), and lists `DataLayer` and `Appearance` too.
+- App SDK uploads: a `401` or an expired session on an upload failed it without the app's re-authentication; the queue now runs through the app's `errors`, so it waits for the one shared re-authentication (or the session's expiry and sign-in page) and sends again. The app's `codes` also classify an upload's failure now, where its reason came from the status alone.
+- App SDK: a `419` (an expired session or CSRF token) is `ErrorReason.sessionExpired`, so it re-authenticates like a `401`; it was a server error.
+- App SDK: a body's `{ error: { code, message } }` gives the error its `code`.
 - App SDK: `useText()` called in the event handler that ran `setLocale` worded its text in the previous language, so a toast after a switch spoke the old one.
 - App SDK catalogs: `notFound`, `forbidden` and `forbiddenPage` end with a full stop in English and Spanish, like the other sentences.
 - `resource-form`: Undo after an edit of a versioned resource re-sent the whole previous row without a version, which a backend that requires one refused (428).

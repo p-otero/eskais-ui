@@ -38,9 +38,29 @@ export type FieldTextOptions = {
 
 export type AppError = ServiceError & { reason: ErrorReason }
 
-export type ReasonPolicy = { message?: Text; feedback?: Feedback; retry?: boolean }
+/**
+ * Whose words `errors.text` shows. `catalog` (the default) shows the app's: the code's, the reason's, the locale's.
+ * `server` shows the backend's `serverMessage` when the error carries one (a body's `detail`, `message` or
+ * `error.message`), and the catalog's otherwise: for a backend that writes its business errors for people.
+ */
+export const ErrorMessage = { catalog: "catalog", server: "server" } as const
+export type ErrorMessage = (typeof ErrorMessage)[keyof typeof ErrorMessage]
 
-export type CodePolicy = { reason?: ErrorReason; message?: Text; feedback?: Feedback }
+export type ReasonPolicy = {
+  message?: Text
+  feedback?: Feedback
+  retry?: boolean
+  /** Over `messageSource` in the options, under a code's. */
+  messageSource?: ErrorMessage
+}
+
+export type CodePolicy = {
+  reason?: ErrorReason
+  message?: Text
+  feedback?: Feedback
+  /** Over the reason's `messageSource` and the options'. */
+  messageSource?: ErrorMessage
+}
 
 /** `true` runs the failed call again; `false` or a rejection gives up. */
 export type Reauthenticate = (error: AppError) => Promise<boolean> | boolean
@@ -65,6 +85,8 @@ export type ErrorsOptions = {
    */
   retry?: RetryOptions
   reauthenticate?: Reauthenticate
+  /** Whose words `text` shows for every error, unless its code or reason says otherwise; `catalog` by default. */
+  messageSource?: ErrorMessage
 }
 
 export type CallOptions = {
@@ -75,6 +97,8 @@ export type CallOptions = {
   idempotency?: Idempotency | undefined
   /** A key that outlives this call, over the one `key` would make. */
   idempotencyKey?: string | undefined
+  /** This call's tries over the policy's `retry`; `false` for none. Re-authentication still runs once. */
+  retry?: RetryOptions | false | undefined
 }
 
 export type FeedbackOptions = { operation?: Operation; feedback?: Feedback | undefined }
@@ -86,7 +110,8 @@ export type Errors = {
   classify(raw: unknown): AppError
   /**
    * The code's message, `errors.codes.<code>` in the locale, the reason's, or `errors.<reason>` in the locale (or in
-   * `fallback`); never the transport's raw message. The locale is the app's unless given one.
+   * `fallback`); never the transport's raw message. Where `messageSource` is `server`, the error's `serverMessage`
+   * comes first. The locale is the app's unless given one.
    */
   text(error: AppError, locale?: Locale, fallback?: Readonly<Record<ErrorReason, string>>): string
   /** The code's own message, else `errors.codes.<code>` in the locale; `undefined` when neither words it. */
@@ -174,6 +199,12 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
 
   const codeOf = (error: AppError) => (error.code === undefined ? undefined : options.codes?.[error.code])
 
+  const messageSourceOf = (error: AppError) =>
+    codeOf(error)?.messageSource ??
+    options.reasons?.[error.reason]?.messageSource ??
+    options.messageSource ??
+    ErrorMessage.catalog
+
   function retries(error: AppError, operation: Operation, idempotent: boolean) {
     if (operation === Operation.mutation && !idempotent) return false
     const said = options.reasons?.[error.reason]?.retry
@@ -203,6 +234,8 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
 
   async function run<R>(call: (context: CallContext) => Promise<R>, given: CallOptions): Promise<R> {
     const signal = given.signal ?? neverAborts
+    const tries = given.retry === false ? 0 : (given.retry?.attempts ?? attempts)
+    const wait = (given.retry === false ? undefined : given.retry?.delay) ?? delay
     const keyed = given.idempotencyKey ?? (given.idempotency === Idempotency.key ? idempotencyKey() : undefined)
     const idempotent = keyed !== undefined || given.idempotency === Idempotency.idempotent
     const context: CallContext = {
@@ -210,7 +243,7 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
       ...(given.session === undefined ? {} : { session: given.session }),
       ...(keyed === undefined ? {} : { idempotencyKey: keyed }),
     }
-    const attempt = async (tries: number, reauthed: boolean): Promise<R> => {
+    const attempt = async (tried: number, reauthed: boolean): Promise<R> => {
       if (signal.aborted) throw abortedFailure(signal)
       const startedAt = generation
       try {
@@ -220,14 +253,14 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
         const error = classify(raw)
         if (error.reason === ErrorReason.aborted) throw new ServiceFailure(error)
         if (needsReauth(error) && !reauthed) {
-          if (await reauthenticate(error, startedAt, signal)) return attempt(tries, true)
+          if (await reauthenticate(error, startedAt, signal)) return attempt(tried, true)
         } else if (
-          tries < attempts &&
+          tried < tries &&
           retries(error, given.operation, idempotent) &&
           retryAfterWait(error) <= longestRetryAfter
         ) {
-          await sleep(Math.max(delay(tries, error), retryAfterWait(error)), signal)
-          return attempt(tries + 1, reauthed)
+          await sleep(Math.max(wait(tried, error), retryAfterWait(error)), signal)
+          return attempt(tried + 1, reauthed)
         }
         throw new ServiceFailure(error)
       }
@@ -257,6 +290,8 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
     options,
     classify,
     text(error, locale, fallback) {
+      if (error.serverMessage !== undefined && messageSourceOf(error) === ErrorMessage.server)
+        return error.serverMessage
       const coded = codeText(error.code, locale)
       if (coded !== undefined) return coded
       const own = options.reasons?.[error.reason]?.message

@@ -302,6 +302,28 @@ A backend's own error codes go in the catalog, never in a hand-written map:
 - `errors.fieldTexts(error, undefined, label)` gives each field error's message by its form path, `{field}` being the label; `ResourceForm` does this for you.
 - A service's `errorFormat` (`ErrorFormat.rest`, `ErrorFormat.spring`) reads the backend's bodies so the codes and fields arrive; see "A real backend" in data-and-services.md.
 
+### The server's own message
+
+`errors.text` never shows the transport's text by default. A backend that writes its business errors for people (a `409` with `{ "detail": "You can't deactivate the last admin." }`) opts in with `messageSource: ErrorMessage.server`, for every error, a reason or a code:
+
+```ts
+// admin/server-message-errors.ts
+import { defineErrors, ErrorMessage, ErrorReason } from "@eskais/app-sdk"
+
+export const errors = defineErrors({
+  reasons: {
+    [ErrorReason.conflict]: { messageSource: ErrorMessage.server },
+    [ErrorReason.validation]: { messageSource: ErrorMessage.server },
+  },
+  codes: { stale_row: { messageSource: ErrorMessage.catalog } },
+})
+```
+
+- The server's message is the body's `detail` (RFC 9457), `message`, or `error.message` in `{ error: { code, message } }`, kept as the error's `serverMessage`. A status line, a network failure, a timeout and a body with only a `title` carry none, so they keep the catalog's words.
+- With `server` and no `serverMessage`, `text` falls back to the catalog: the code's message, the reason's, then `errors.<reason>`.
+- A code's `messageSource` wins over its reason's, and a reason's over the options'. Keep `server` and `unknown` on the catalog when the backend can answer a crash with a stack trace in `message`.
+- Field errors don't change: each field still shows its code's words, else the server's message for that field.
+
 ### Field errors with values
 
 A backend that sends a field error's values (`{ field: "password", code: "min_length", params: { min: 8 } }`, or `meta`) gets them in the message: `"min_length": "{field} needs at least {min} characters."`. Word a code that reads differently on one field under its resource, `resources.<key>.errors.<field>.<code>` (`"end": { "overlaps": "This booking ends inside {with}." }`); `ResourceForm` and `ActionForm` look there first. Values the server doesn't send come from the screen:
