@@ -616,7 +616,19 @@ const itemNotes: Record<string, ItemNotes> = {
       "A grid with arrow keys, Page Up/Down for months and Home/End for weeks.",
       "Week start and names follow the locale.",
     ],
-    related: ["date-picker", "date-time-picker"],
+    related: ["date-picker", "date-time-picker", "day-schedule"],
+  },
+  "day-schedule": {
+    usage:
+      "Reach for it for a day of bookings or appointments by room or person; keep the day in state and read that day's bookings. resource-schedule binds it to an App SDK resource.",
+    a11y: [
+      "A grid of time slots with one tab stop: arrows move by slot and column (Left and Right follow the text direction), Home and End to a row's ends, Ctrl or Cmd with them to the first and last cell.",
+      "Each slot and booking is named with its column and times in the locale's clock; a selected slot is aria-selected, a booking spans its rows with aria-rowspan.",
+      "The day's name labels the grid and is announced when the day changes.",
+    ],
+    agent:
+      "selectSlot, book, openBooking, previousDay, nextDay and goToDay; a booked, unavailable or unknown slot fails the step with why.",
+    related: ["calendar", "resource-schedule", "date-picker"],
   },
   "date-picker": {
     a11y: [

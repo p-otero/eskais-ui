@@ -10,6 +10,7 @@ import {
 } from "./flow-labels.ts"
 import { historyLabelsEn, historyLabelsEs, type HistoryLabels } from "./history-labels.ts"
 import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
+import { scheduleLabelsEn, scheduleLabelsEs, type ScheduleLabels } from "./schedule-labels.ts"
 import {
   assigneeLabelsEn,
   assigneeLabelsEs,
@@ -303,6 +304,7 @@ export type DataLabels = {
   exportFile: string
   upload: UploadLabels
   lines: LinesLabels
+  schedule: ScheduleLabels
   history: HistoryLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
@@ -602,6 +604,7 @@ export const dataLabelsEn: DataLabels = {
     },
   },
   lines: linesLabelsEn,
+  schedule: scheduleLabelsEn,
   history: historyLabelsEn,
   workflow: workflowLabelsEn,
   assignee: assigneeLabelsEn,
@@ -944,6 +947,7 @@ export const dataLabelsEs: DataLabels = {
     },
   },
   lines: linesLabelsEs,
+  schedule: scheduleLabelsEs,
   history: historyLabelsEs,
   workflow: workflowLabelsEs,
   assignee: assigneeLabelsEs,

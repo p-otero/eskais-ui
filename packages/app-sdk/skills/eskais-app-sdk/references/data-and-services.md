@@ -707,6 +707,64 @@ export function SupplierSelect(props: { value: string; onChange: (value: string)
 
 `ResourceCombobox all` does the same inside a form: a `Select` of every row instead of a server search. `listAll(resource, context, { filter, max })` is the read without React.
 
+### A day of bookings by time slot
+
+Bookings, appointments or shifts by day, time and room go on `ResourceSchedule` (`shadcn add @eskais/resource-schedule`), not on a grid of slots built by hand. It reads the day's rows with `useResourceOptions` and a date filter (`{ [start]: { from: day, to: day } }` by default, `filter(day)` for your own), places each by its start and end fields (instants, or `"09:30"` for a `FieldKind.time` field) and side by side by a column field. A press on a free slot opens the resource's create form with that slot's start, end and column; a press on a booking opens its edit form:
+
+```tsx
+// admin/room-bookings.tsx
+import { defineResource, restService } from "@eskais/app-sdk"
+import { useResourceOptions } from "@eskais/app-sdk/react"
+import { useState } from "react"
+import { z } from "zod"
+
+import { ResourceSchedule } from "@/components/ui/resource-schedule"
+
+const place = z.object({ id: z.number(), name: z.string() })
+const booking = z.object({
+  id: z.number(),
+  title: z.string().min(1),
+  placeId: z.number(),
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime(),
+})
+
+export const places = defineResource<z.infer<typeof place>>()({
+  key: "places",
+  schema: place,
+  service: restService<z.infer<typeof place>, number>("/api/places"),
+  title: (row) => row.name,
+})
+
+export const bookings = defineResource<z.infer<typeof booking>>()({
+  key: "bookings",
+  schema: booking,
+  service: restService<z.infer<typeof booking>, number>("/api/bookings"),
+  title: (row) => row.title,
+  fields: [{ key: "title" }, { key: "placeId" }, { key: "startsAt" }, { key: "endsAt" }],
+})
+
+export function RoomBookings() {
+  const [day, setDay] = useState("2026-12-10")
+  const rooms = useResourceOptions(places)
+  return (
+    <ResourceSchedule
+      resource={bookings}
+      day={day}
+      onDayChange={setDay}
+      start="startsAt"
+      end="endsAt"
+      column="placeId"
+      columns={rooms.options}
+      startHour={8}
+      endHour={20}
+    />
+  )
+}
+```
+
+`defaults(slot)` builds the new record's values yourself, `onOpen(row)` replaces the edit form, `isSlotDisabled(slot)` keeps slots (past ones) from being booked and `timeZone` sets the clock instants are read on. Without a resource, `DaySchedule` (`@eskais/day-schedule`) takes the bookings as data, and `day-schedule-time` has the time helpers (`parseTime`, `timeText`, `spanOnDay`, `slotTimes`, `overlaps`, `instantOf`): don't write your own.
+
 A collection under a parent (`GET /api/projects/{id}/tasks`) is one resource with a `scope`. Put the parent's id in the service's path, and give the item paths their own base:
 
 ```ts
