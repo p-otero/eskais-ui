@@ -175,6 +175,7 @@ const categories = [
       "nav-screen",
       "nav-dialogs",
       "nav-jobs",
+      "nav-notifications",
       "nav-idle-timeout",
       "nav-sign-in",
       "nav-settings",

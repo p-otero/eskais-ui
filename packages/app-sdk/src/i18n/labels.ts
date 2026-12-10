@@ -3,8 +3,9 @@ import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
 import { lookup, type Locale } from "./locale.ts"
-import { consentLabelsOf, flowLabelsOf, linesLabelsOf } from "./flow-messages.ts"
+import { consentLabelsOf, flowLabelsOf, historyLabelsOf, linesLabelsOf } from "./flow-messages.ts"
 import { assigneeLabelsOf, workflowLabelsOf } from "./workflow-messages.ts"
+import { notificationsLabelsOf } from "./notifications-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -303,6 +304,7 @@ function build(locale: Locale, gender: string): DataLabels {
     exportFile: t("exportFile"),
     upload: uploadOf(t),
     lines: linesLabelsOf(t),
+    history: historyLabelsOf(t),
     workflow: workflowLabelsOf(t),
     assignee: assigneeLabelsOf(t),
     session: {
@@ -344,6 +346,7 @@ function build(locale: Locale, gender: string): DataLabels {
       reset: t("settingsScreen.reset"),
       changed: t("settingsScreen.changed"),
     },
+    notificationsScreen: notificationsLabelsOf(t),
   }
 }
 

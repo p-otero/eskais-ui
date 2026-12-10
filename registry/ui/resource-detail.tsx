@@ -28,6 +28,7 @@ import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import { reasonOf, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
+import { ResourceHistory } from "@/components/ui/resource-history"
 import { ResourceRecord } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
@@ -48,6 +49,14 @@ function relatedTab<T>(
     id,
     label,
     content: () => <ResourceRelatedRows resource={resource} foreignKey={foreignKey} parentId={parentId} />,
+  }
+}
+
+function historyTabOf<T, Id, F>(resource: Resource<T, Id, F>, id: Id, label: string): DetailTab<T> {
+  return {
+    id: historyTab,
+    label,
+    content: (row) => <ResourceHistory resource={resource} id={id} row={row} />,
   }
 }
 
@@ -81,8 +90,12 @@ type ResourceDetailProps<T, Id, F> = {
   /** After deleting it: back to the list by default. */
   onRemoved?: () => void
   headingLevel?: 1 | 2 | 3
+  /** A History tab, last, for a resource with `audit.history` the session may read. Default true. */
+  history?: boolean
   className?: string
 }
+
+const historyTab = "$history"
 
 /**
  * A record's page. The resource's `detail` adds sections, a side column and tabs, before its `hasMany` tabs, each on
@@ -97,6 +110,7 @@ function ResourceDetail<T, Id, F>({
   onEdit,
   onRemoved,
   headingLevel = 1,
+  history = true,
   className,
 }: ResourceDetailProps<T, Id, F>) {
   const { labels, localeCode: locale, session, router, i18n, resource } = useResourceLayer(resourceProp)
@@ -151,7 +165,11 @@ function ResourceDetail<T, Id, F>({
     content: (shown) => nodeOf(tab.content(shown)),
   }))
   const routedTabs = [...ownTabs, ...relatedTabs]
-  const allTabs = [...tabs, ...routedTabs]
+  const historyTabs: DetailTab<T>[] =
+    history && resource.check(ResourceAction.history, row, { session }) === true
+      ? [historyTabOf<T, Id, F>(resource, id, labels.history.title)]
+      : []
+  const allTabs = [...tabs, ...routedTabs, ...historyTabs]
   const routed = (tab: string) => routedTabs.some((entry) => entry.id === tab)
   const currentTab = routedTab ?? ownTab ?? allTabs[0]?.id
   const chooseTab = (tab: string) => {

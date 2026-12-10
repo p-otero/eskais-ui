@@ -149,7 +149,8 @@ function createResource<T, Id, F, Key extends string>(
     // reads another field.
     return assumeType<Id>(asNumber && raw.trim() !== "" && !Number.isNaN(Number(raw)) ? Number(raw) : raw)
   }
-  const auditKeys = new Set<string>(Object.values(options.audit ?? {}).filter(isString))
+  const { history: _history, ...stamps } = options.audit ?? {}
+  const auditKeys = new Set<string>(Object.values(stamps).filter(isString))
   const relations: Relations = options.relations ?? {}
 
   const words = resourceWords({ options, properties, relations, auditKeys, numericIds, title })
@@ -254,6 +255,8 @@ function createResource<T, Id, F, Key extends string>(
         return { allowed: false, reason: "this resource is read-only" }
       if (action === ResourceAction.restore && !softDelete)
         return { allowed: false, reason: "this resource has no soft delete" }
+      if (action === ResourceAction.history && options.audit?.history === undefined)
+        return { allowed: false, reason: "this resource keeps no history" }
       return firstRefusal(
         toAllowed(refusalIn(options.can?.(action, row, session), locale), notAllowed),
         toAllowed(session?.can(action, { resource: options.key, row }), notAllowed),

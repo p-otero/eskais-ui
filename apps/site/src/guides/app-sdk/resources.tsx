@@ -21,6 +21,11 @@ export function AppSdkResources() {
           <Code>softDelete</Code> turns Delete into archive and Restore, <Code>audit</Code> shows who changed a record
           and when, and <Code>staleTime</Code> says how long reads stay fresh.
         </li>
+        <li>
+          <Code>audit.history</Code> reads a record&apos;s revisions from your backend&apos;s audit, through{" "}
+          <Code>restHistory</Code> or a source of your own. The <Code>resource-history</Code> item shows them as a
+          timeline, a View history row action and a History tab on the record page.
+        </li>
       </Ul>
       <Gallery id="resources-examples" title="Resource examples" examples={resourceExamples} />
 

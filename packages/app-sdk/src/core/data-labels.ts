@@ -8,6 +8,7 @@ import {
   type ConsentLabels,
   type FlowLabels,
 } from "./flow-labels.ts"
+import { historyLabelsEn, historyLabelsEs, type HistoryLabels } from "./history-labels.ts"
 import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
 import {
   assigneeLabelsEn,
@@ -17,6 +18,7 @@ import {
   type AssigneeLabels,
   type WorkflowLabels,
 } from "./workflow-labels.ts"
+import { notificationsLabelsEn, notificationsLabelsEs, type NotificationsScreenLabels } from "./notifications-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -286,6 +288,7 @@ export type DataLabels = {
     /** A versioned save over a newer version. */
     changed: string
   }
+  notificationsScreen: NotificationsScreenLabels
   /** The import button when it takes more than CSV. */
   importFile: string
   importUnreadable: string
@@ -295,6 +298,7 @@ export type DataLabels = {
   exportFile: string
   upload: UploadLabels
   lines: LinesLabels
+  history: HistoryLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
   work: WorkLabels
@@ -591,6 +595,7 @@ export const dataLabelsEn: DataLabels = {
     },
   },
   lines: linesLabelsEn,
+  history: historyLabelsEn,
   workflow: workflowLabelsEn,
   assignee: assigneeLabelsEn,
   session: {
@@ -632,6 +637,7 @@ export const dataLabelsEn: DataLabels = {
     changed: "These settings were changed by someone else.",
     reset: "Restore defaults",
   },
+  notificationsScreen: notificationsLabelsEn,
 }
 
 const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
@@ -929,6 +935,7 @@ export const dataLabelsEs: DataLabels = {
     },
   },
   lines: linesLabelsEs,
+  history: historyLabelsEs,
   workflow: workflowLabelsEs,
   assignee: assigneeLabelsEs,
   session: {
@@ -970,4 +977,5 @@ export const dataLabelsEs: DataLabels = {
     changed: "Otra persona ha cambiado estos ajustes.",
     reset: "Restaurar los valores predeterminados",
   },
+  notificationsScreen: notificationsLabelsEs,
 }

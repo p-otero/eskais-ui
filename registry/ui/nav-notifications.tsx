@@ -1,0 +1,286 @@
+"use client"
+
+import {
+  ActionTargetKind,
+  isRefusal,
+  LiveStatus,
+  NotificationBox,
+  SnoozePreset,
+  unavailableError,
+  type Notification,
+  type Notifications,
+} from "@eskais/app-sdk"
+import { useDataLayer, useLocalized, useNotifications, type NotificationsState } from "@eskais/app-sdk/react"
+import { useQueryClient } from "@tanstack/react-query"
+import { createParts } from "@ui-sdk/react/primitive"
+import { BellIcon } from "lucide-react"
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import { Link } from "@/components/ui/link"
+import {
+  NotificationAgentAction,
+  navNotifications,
+  type NavNotificationsHandle,
+} from "@/components/ui/nav-notifications-primitive"
+import { NotificationList, pressed, presets } from "@/components/ui/nav-notifications-parts"
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
+import { runActionNow } from "@/components/ui/resource-actions"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
+import { StatusPill } from "@/components/ui/status-pill"
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
+import { toast } from "@/components/ui/toast"
+import { Tone } from "@/lib/tone"
+import { cn } from "@/lib/utils"
+
+const { Root: NotificationsRoot } = createParts(navNotifications, { root: "span" })
+
+type NavNotificationsProps<Kind extends string> = {
+  /** The inbox, as `defineNotifications` made it. */
+  notifications: Notifications<Kind>
+  /** The page with every notification (`NotificationsPage`): a link at the popover's foot. */
+  href?: string
+  /** Toasts what arrives, once across the app's tabs and in the visible one; true by default. */
+  toasts?: boolean
+  /** How many it reads at a time. Default 20. */
+  size?: number
+  className?: string
+}
+
+const BADGE_LIMIT = 99
+
+const isBox = (value: unknown): value is NotificationBox =>
+  value === NotificationBox.inbox || value === NotificationBox.archived
+
+const isPreset = (value: unknown): value is SnoozePreset => presets.some((preset) => preset === value)
+
+function toastFor<Kind extends string>(notifications: Notifications<Kind>, notification: Notification<Kind>) {
+  const title = notifications.title(notification)
+  const options = { description: notifications.body(notification) }
+  const tone = notifications.tone(notification)
+  if (tone === Tone.success) toast.success(title, options)
+  else if (tone === Tone.destructive) toast.error(title, options)
+  else if (tone === Tone.warning) toast.warning(title, options)
+  else toast.info(title, options)
+}
+
+function untilOf(value: unknown): string | undefined {
+  if (isPreset(value)) return value
+  return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : undefined
+}
+
+const missing = (wanted: unknown) => `there's no notification "${String(wanted)}" on show`
+
+function useAgentHandle<Kind extends string>(
+  notifications: Notifications<Kind>,
+  inbox: NotificationsState<Kind>,
+): NavNotificationsHandle {
+  const layer = useDataLayer()
+  const client = useQueryClient()
+  const shown = inbox.rows
+  const find = (wanted: unknown) =>
+    shown.find((row) => row.id === wanted) ?? shown.find((row) => notifications.title(row) === wanted)
+  const kindAction = (notification: Notification<Kind>, wanted: unknown) =>
+    notifications
+      .actionsFor(notification)
+      .find((action) => action.id === wanted || action.in(layer.i18n).labelFor(undefined) === wanted)
+
+  return {
+    items: () =>
+      shown.map((row) => {
+        const title = notifications.title(row)
+        return {
+          value: row.id,
+          label: notifications.isUnread(row) ? `${title} (${layer.labels.notificationsScreen.unread})` : title,
+        }
+      }),
+    refuse(action, [wanted, extra]) {
+      if (action === NotificationAgentAction.markAllRead) return undefined
+      if (action === NotificationAgentAction.mute) {
+        const allowed = notifications.checkMute(String(wanted))
+        return allowed === true ? undefined : allowed.reason
+      }
+      const notification = find(wanted)
+      if (!notification) return missing(wanted)
+      if (action === NotificationAgentAction.open) {
+        const allowed = inbox.checkOpen(notification)
+        return allowed === true ? undefined : allowed.reason
+      }
+      if (action === NotificationAgentAction.snooze && untilOf(extra) === undefined)
+        return `snooze until ${presets.join(", ")} or an ISO time`
+      if (action === NotificationAgentAction.runAction) {
+        const chosen = kindAction(notification, extra)
+        if (!chosen) return `"${notifications.title(notification)}" has no action "${String(extra)}"`
+        if (chosen.destructive || chosen.confirm !== undefined)
+          return `"${chosen.id}" needs a person: press it in the notification`
+        if (!notifications.targetOf(notification)) return `"${chosen.id}" has no record to run on`
+      }
+      return undefined
+    },
+    async run(action, [wanted, extra]) {
+      if (action === NotificationAgentAction.markAllRead) return inbox.markAllRead()
+      if (action === NotificationAgentAction.mute) return notifications.mute(String(wanted))
+      const notification = find(wanted)
+      if (!notification) throw unavailableError(action, missing(wanted))
+      if (action === NotificationAgentAction.open) return inbox.open(notification)
+      if (action === NotificationAgentAction.markRead) return inbox.markRead(notification.id)
+      if (action === NotificationAgentAction.archive) return inbox.archive(notification.id)
+      if (action === NotificationAgentAction.snooze) return inbox.snooze(notification.id, untilOf(extra) ?? "")
+      const chosen = kindAction(notification, extra)
+      const target = notifications.targetOf(notification)
+      if (!chosen || !target) throw unavailableError(action, missing(wanted))
+      const row: unknown = await target.resource.service.get(target.id, {
+        signal: new AbortController().signal,
+        session: layer.session,
+      })
+      const allowed = chosen.check({ kind: ActionTargetKind.row, row }, { session: layer.session })
+      if (isRefusal(allowed)) throw unavailableError(action, allowed.reason)
+      const result = await runActionNow(client, chosen, { kind: ActionTargetKind.row, row }, layer)
+      if (notifications.options.readOnAction !== false) await inbox.markRead(notification.id)
+      return result
+    },
+  }
+}
+
+/**
+ * A bell with the unseen count that opens the inbox: Inbox and Archived tabs, each notification with its kind's
+ * actions and a menu to read, archive, snooze or mute it, and Mark all as read. Opening the popover marks them seen.
+ * Agents read the notifications and open, read, archive, snooze, mute or run a kind's action through the
+ * `nav-notifications` group.
+ */
+function NavNotifications<Kind extends string>({
+  notifications,
+  href,
+  toasts = true,
+  size,
+  className,
+}: NavNotificationsProps<Kind>) {
+  const { labels, localeCode } = useDataLayer()
+  const definition = useLocalized(notifications)
+  const words = labels.notificationsScreen
+  const [open, setOpen] = useState(false)
+  const [box, setBox] = useState<NotificationBox>(NotificationBox.inbox)
+  const inbox = useNotifications(notifications, {
+    ...(size === undefined ? {} : { size }),
+    ...(toasts
+      ? {
+          onArrive: (arrived: readonly Notification<Kind>[]) => {
+            for (const notification of arrived) toastFor(definition, notification)
+          },
+        }
+      : {}),
+  })
+  const archived = useNotifications(notifications, {
+    filter: { archived: true },
+    enabled: open && box === NotificationBox.archived,
+    ...(size === undefined ? {} : { size }),
+  })
+  const handle = useAgentHandle(definition, inbox)
+  const unseen = inbox.unseen ?? 0
+  const name = unseen === 0 ? definition.label : words.bell(unseen, localeCode)
+  const badge =
+    unseen > BADGE_LIMIT ? words.overflow(BADGE_LIMIT, localeCode) : new Intl.NumberFormat(localeCode).format(unseen)
+  const reconnecting = inbox.liveStatus === LiveStatus.error || inbox.liveStatus === LiveStatus.connecting
+  const close = () => {
+    setOpen(false)
+  }
+
+  return (
+    <>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          if (next) void pressed(() => inbox.markSeen())
+        }}
+      >
+        <PopoverTrigger
+          variant="ghost"
+          size="icon"
+          aria-label={name}
+          data-slot="nav-notifications-trigger"
+          data-unseen={unseen > 0 ? "" : undefined}
+          className={cn("relative", className)}
+        >
+          <BellIcon />
+          {unseen === 0 ? null : (
+            <span
+              aria-hidden
+              data-slot="nav-notifications-badge"
+              className="absolute -end-px -top-px flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-px text-caption text-primary-foreground tabular-nums"
+            >
+              {badge}
+            </span>
+          )}
+        </PopoverTrigger>
+        <PopoverContent
+          data-slot="nav-notifications"
+          className="flex w-96 max-w-(--available-width) flex-col gap-items"
+        >
+          <div className="flex items-center justify-between gap-items">
+            <PopoverTitle>{definition.label}</PopoverTitle>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={(inbox.unread ?? 0) === 0}
+              onClick={() => pressed(() => inbox.markAllRead())}
+            >
+              {words.markAllRead}
+            </Button>
+          </div>
+          {reconnecting && inbox.liveStatus !== undefined ? (
+            <output className="flex">
+              <StatusPill tone={Tone.warning} dot>
+                {inbox.liveErrorText ?? words.reconnecting}
+              </StatusPill>
+            </output>
+          ) : null}
+          <Tabs
+            value={box}
+            onValueChange={(next) => {
+              if (isBox(next)) setBox(next)
+            }}
+            className="flex flex-col gap-items"
+          >
+            <TabsList aria-label={definition.label} scrollable={false}>
+              <TabsTab value={NotificationBox.inbox}>{words.inbox}</TabsTab>
+              <TabsTab value={NotificationBox.archived}>{words.archived}</TabsTab>
+            </TabsList>
+            {[
+              { value: NotificationBox.inbox, state: inbox, empty: words.empty },
+              { value: NotificationBox.archived, state: archived, empty: words.archivedEmpty },
+            ].map((panel) => (
+              <TabsPanel key={panel.value} value={panel.value}>
+                <ScrollArea className="flex max-h-96 min-h-0 flex-col">
+                  <ScrollAreaViewport className="h-auto min-h-0">
+                    <NotificationList
+                      notifications={definition}
+                      inbox={panel.state}
+                      empty={panel.empty}
+                      onOpened={close}
+                    />
+                  </ScrollAreaViewport>
+                  <ScrollAreaScrollbar data-agent-hidden="" />
+                </ScrollArea>
+              </TabsPanel>
+            ))}
+          </Tabs>
+          {href === undefined ? null : (
+            <Link href={href} variant="standalone" className="self-center text-body-sm" onClick={close}>
+              {words.viewAll}
+            </Link>
+          )}
+        </PopoverContent>
+      </Popover>
+      <NotificationsRoot
+        handle={handle}
+        aria-label={definition.label}
+        data-slot="nav-notifications-agent"
+        className="sr-only"
+      />
+    </>
+  )
+}
+
+export { NavNotifications }
+export type { NavNotificationsProps }

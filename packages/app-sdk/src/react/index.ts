@@ -77,7 +77,12 @@ export { applyNewRows, heldRead, markOwnChange, newRowsOf } from "./new-rows.ts"
 export { runAction } from "./hooks/use-action.ts"
 export { useResourceCount, type ResourceCountOptions, type ResourceCountState } from "./hooks/use-resource-count.ts"
 export { useResourceFeed, type ResourceFeedOptions, type ResourceFeedState } from "./hooks/use-resource-feed.ts"
-export { resourceFeedKey } from "./keys.ts"
+export { resourceFeedKey, resourceHistoryKey } from "./keys.ts"
+export {
+  useResourceHistory,
+  type ResourceHistoryOptions,
+  type ResourceHistoryState,
+} from "./hooks/use-resource-history.ts"
 export { changeCachedRows, restoreCache, type CacheSnapshot } from "./optimistic.ts"
 export type { UpdateOptions } from "./hooks/use-resource.ts"
 export { usePollUntil, type PollState, type UsePollOptions } from "./hooks/use-poll-until.ts"
@@ -86,6 +91,12 @@ export { useCooldown, useNow } from "./hooks/use-now.ts"
 export { useLive, type LiveState } from "./hooks/use-live.ts"
 export { applyLiveEvents } from "./live-cache.ts"
 export { useJob, useJobs, type JobHandle, type JobsOptions } from "./hooks/use-job.ts"
+export {
+  useNotifications,
+  type NotificationIdsInput,
+  type NotificationsHookOptions,
+  type NotificationsState,
+} from "./hooks/use-notifications.ts"
 export { useUpload, type UploadState, type UseUploadOptions } from "./hooks/use-upload.ts"
 export { useIdleHold, useIdleTimeout, type IdleHoldOptions, type IdleTimeoutState } from "./hooks/use-idle-timeout.ts"
 export { SettingsValuesContext, useSettings, type SettingsState } from "./hooks/use-settings.ts"

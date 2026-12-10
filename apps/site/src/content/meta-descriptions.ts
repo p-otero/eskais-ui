@@ -290,6 +290,8 @@ const metaDescriptions: Record<string, string> = {
     "Promise-based confirm, alert and prompt dialogs for App SDK apps in React: one at a time, Escape is false, agent-confirmed deletes.",
   "nav-jobs":
     "Background jobs for App SDK apps in React: progress, cancel and download in a popover, toasts when one ends, resumed after a reload.",
+  "nav-notifications":
+    "An in-app notification inbox for App SDK apps in React: unseen badge, read and archive, snooze, inline actions, toasts once.",
   "nav-idle-timeout":
     "An idle sign-out for App SDK apps in React: one timer, activity shared across tabs, a countdown warning and named holds.",
   "nav-sign-in":

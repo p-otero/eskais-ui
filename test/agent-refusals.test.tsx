@@ -48,6 +48,7 @@ import { searchField } from "@/components/ui/search-field-primitive"
 import { secretList } from "@/components/ui/secret-list-primitive"
 import { serverFilters } from "@/components/ui/server-filters-primitive"
 import { navAgent } from "@/components/ui/nav-primitive"
+import { resourceHistory } from "@/components/ui/resource-history-primitive"
 import { resourceAction, resourceAgent, resourceDraft, resourceView } from "@/components/ui/resource-primitive"
 import { sidebar } from "@/components/ui/sidebar-primitive"
 import { sortable } from "@/components/ui/sortable-primitive"
@@ -594,6 +595,27 @@ test("retro tv: a refused switch or a disabled set fails the step", async () => 
   mounted(mount(retroTv, { power, disabled: true }, `<root aria-label="Disabled monitor"></root>`))
   await failsWith("Disabled monitor", "powerOff", "powerOff isn't available while the set is disabled")
   expect(on).toBe(true)
+})
+
+test("resource history: a refused history, nothing older or an unknown entry fail the step", async () => {
+  const loadMore = vi.fn()
+  const show = vi.fn()
+  let refused: string | undefined = "You can't see this record's history."
+  const handle = {
+    gate: () => refused,
+    refuseMore: () => "there are no older entries",
+    loadMore,
+    refuseEntry: (entry: string) => `there's no entry ${entry}`,
+    show,
+    entries: () => [],
+  }
+  mounted(mount(resourceHistory, { handle }, `<root aria-label="History"></root>`))
+  await failsWith("History", "loadMore", "loadMore isn't available: You can't see this record's history.")
+  refused = undefined
+  await failsWith("History", "loadMore", "loadMore isn't available: there are no older entries.")
+  await failsWith("History", "show", "show isn't available: there's no entry r9.", ["r9"])
+  expect(loadMore).not.toHaveBeenCalled()
+  expect(show).not.toHaveBeenCalled()
 })
 
 test("search field: a refused search fails the step", async () => {

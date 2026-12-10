@@ -1,3 +1,4 @@
+import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import type { Catalog } from "./locale.ts"
 
 /** `locales/en.json`, for the language an app falls back to; a test keeps the two equal. */
@@ -299,6 +300,33 @@ export const catalogEn: Catalog = {
     first: "line {line} is already the first",
     last: "line {line} is already the last",
   },
+  history: {
+    title: "History",
+    view: "View history",
+    of: "History of {title}",
+    empty: "No changes recorded yet.",
+    loadMore: "Load more",
+    notAllowed: "You can't see this record's history",
+    created: "Created",
+    updated: "Updated",
+    removed: "Deleted",
+    someone: "Someone",
+    change: "{field}: {before} → {after}",
+    hidden: "{field}: changed (hidden)",
+    field: "Field",
+    before: "Before",
+    after: "After",
+    hiddenValue: "Hidden",
+    row: "{field} #{id}",
+    inRow: "{field} ({row})",
+    rowAdded: "Added {row}",
+    rowRemoved: "Removed {row}",
+    changes: "{count, plural, one {# change} other {# changes}}",
+    noChanges: "No field changed.",
+    reason: "Reason: {reason}",
+    noEntry: "there's no entry {entry}",
+    noMore: "there are no older entries",
+  },
   workflow: {
     to: "Move to {state}",
     change: "Change status",
@@ -355,4 +383,5 @@ export const catalogEn: Catalog = {
     reset: "Restore defaults",
     changed: "These settings were changed by someone else.",
   },
+  notificationsScreen: notificationsScreenEn,
 }

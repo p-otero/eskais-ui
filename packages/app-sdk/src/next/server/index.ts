@@ -29,5 +29,11 @@ export {
   type BackendProxyOptions,
   type NextBackendOptions,
 } from "./backend.ts"
+export { eventStream, type EventStreamOptions, type EventStreamSend, type EventStreamStop } from "./event-stream.ts"
+export {
+  notificationsHandler,
+  type NotificationsHandler,
+  type NotificationsHandlerOptions,
+} from "./notifications-handler.ts"
 export { isSignedIn, nextSessionGuard, type SessionGuard, type SessionGuardOptions } from "./session-guard.ts"
 export { nextLocale, withLocale, type NextLocaleOptions, type NextLocalesOptions } from "./locale.ts"

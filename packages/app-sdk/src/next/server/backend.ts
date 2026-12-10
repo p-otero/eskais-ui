@@ -89,11 +89,13 @@ export function backendProxy(options: BackendProxyOptions): BackendProxy {
       ...(body === null ? {} : { body, duplex: "half" }),
     }
     const upstream = await send(joinUrl(options.baseUrl, `${url.pathname}${url.search}`), init)
-    return new Response(upstream.body, {
-      status: upstream.status,
-      statusText: upstream.statusText,
-      headers: copyHeaders(upstream.headers, notForwardedResponse),
-    })
+    const passed = copyHeaders(upstream.headers, notForwardedResponse)
+    if (passed.get("content-type")?.startsWith("text/event-stream") === true) {
+      // Perf: compression and proxies (nginx) hold a stream's events back unless told not to transform or buffer it.
+      passed.set("cache-control", "no-cache, no-transform")
+      passed.set("x-accel-buffering", "no")
+    }
+    return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: passed })
   }
   return { GET: pass, POST: pass, PUT: pass, PATCH: pass, DELETE: pass }
 }

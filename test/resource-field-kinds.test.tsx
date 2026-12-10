@@ -1,7 +1,7 @@
 import { ColumnKind, dataLabelsEn, defineResource, FieldKind, memoryRouter, memoryService } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
@@ -128,6 +128,40 @@ describe("field kinds", () => {
     expect(screen.getByRole("link", { name: "rider v2.pdf" }).getAttribute("download")).toBe("rider v2.pdf")
     expect(screen.getByRole("link", { name: "https://example.test/" })).toBeTruthy()
     expect(document.querySelector('[data-slot="avatar"]')).toBeTruthy()
+  })
+
+  test("a list of choices from an enum is a group of checkboxes named by its label", async () => {
+    const ticket = z.object({
+      id: z.number(),
+      tags: z.array(z.enum(["vip", "press", "crew"])).meta({ title: "Passes" }),
+    })
+    const tickets = defineResource<z.infer<typeof ticket>>()({
+      key: "tickets",
+      label: { one: "Ticket", other: "Tickets" },
+      schema: ticket,
+      service: memoryService(ticket, { rows: [{ id: 1, tags: ["press"] }] }),
+      title: (entry) => String(entry.id),
+    })
+    expect(tickets.fields("edit").find((field) => field.key === "tags")).toMatchObject({
+      kind: FieldKind.checkbox,
+      multiple: true,
+      options: [
+        { value: "vip", label: "vip" },
+        { value: "press", label: "press" },
+        { value: "crew", label: "crew" },
+      ],
+    })
+    render(
+      <Layer>
+        <ResourceForm resource={tickets} id={1} />
+      </Layer>,
+    )
+    const group = await screen.findByRole("group", { name: "Passes" })
+    await waitFor(() =>
+      expect(within(group).getByRole("checkbox", { name: "press" }).getAttribute("aria-checked")).toBe("true"),
+    )
+    fireEvent.click(within(group).getByRole("checkbox", { name: "crew" }))
+    expect(within(group).getByRole("checkbox", { name: "crew" }).getAttribute("aria-checked")).toBe("true")
   })
 
   test("datetime and duration values round-trip between the schema and the controls", () => {

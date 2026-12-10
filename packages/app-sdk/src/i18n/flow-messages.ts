@@ -1,4 +1,5 @@
 import type { ConsentLabels, FlowLabels } from "../core/flow-labels.ts"
+import type { HistoryLabels } from "../core/history-labels.ts"
 import type { LinesLabels } from "../core/lines-labels.ts"
 import type { MessageValues } from "./format.ts"
 
@@ -26,6 +27,37 @@ export function consentLabelsOf(t: Translate): ConsentLabels {
     accept: (document) => t("consent.accept", { document }),
     required: (document) => t("consent.required", { document }),
     version: (version) => t("consent.version", { version }),
+  }
+}
+
+export function historyLabelsOf(t: Translate): HistoryLabels {
+  const h = (key: string, values?: MessageValues) => t(`history.${key}`, values)
+  return {
+    title: h("title"),
+    view: h("view"),
+    of: (title) => h("of", { title }),
+    empty: h("empty"),
+    loadMore: h("loadMore"),
+    notAllowed: h("notAllowed"),
+    created: h("created"),
+    updated: h("updated"),
+    removed: h("removed"),
+    someone: h("someone"),
+    change: (field, before, after) => h("change", { field, before, after }),
+    hidden: (field) => h("hidden", { field }),
+    field: h("field"),
+    before: h("before"),
+    after: h("after"),
+    hiddenValue: h("hiddenValue"),
+    row: (field, id) => h("row", { field, id }),
+    inRow: (field, row) => h("inRow", { field, row }),
+    rowAdded: (row) => h("rowAdded", { row }),
+    rowRemoved: (row) => h("rowRemoved", { row }),
+    changes: (count) => h("changes", { count }),
+    noChanges: h("noChanges"),
+    reason: (reason) => h("reason", { reason }),
+    noEntry: (entry) => h("noEntry", { entry }),
+    noMore: h("noMore"),
   }
 }
 

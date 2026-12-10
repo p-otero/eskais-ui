@@ -50,6 +50,7 @@ const guideItems = [
   "resource-actions",
   "resource-status",
   "resource-conflict",
+  "resource-history",
   "resource-routes",
   "nav-command",
   "elapsed-seconds",

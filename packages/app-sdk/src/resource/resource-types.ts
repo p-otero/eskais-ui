@@ -35,6 +35,7 @@ import type { LinesLayout, LinesTotal } from "../forms/lines.ts"
 import type { ResourceFormTexts } from "./resource-form-texts.ts"
 import type { AnyValues } from "../values/values.ts"
 import type { FieldCheck } from "../forms/field-checks.ts"
+import type { HistorySource } from "../history/history.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -228,11 +229,16 @@ export type ResolvedDetail<T> = {
   aside?: (row: T) => unknown
 }
 
-export type ResourceAudit<T> = {
+export type ResourceAudit<T, Id = unknown> = {
   createdAt?: keyof T & string
   createdBy?: keyof T & string
   updatedAt?: keyof T & string
   updatedBy?: keyof T & string
+  /**
+   * Where a record's revisions come from (`restHistory(…)` or your own `list`); the backend records them. The record
+   * page gets a History tab and rows a "View history" action, for a session `check(ResourceAction.history)` allows.
+   */
+  history?: HistorySource<T, Id>
 }
 
 /** For every screen of the resource; a list may override it. */
@@ -294,7 +300,7 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   concurrency?: ConcurrencyOptions<T>
   /** Default the service's `capabilities.restore`. */
   softDelete?: boolean
-  audit?: ResourceAudit<T>
+  audit?: ResourceAudit<T, Id>
   /** The most rows a browser export reads. Default 10 000. */
   exportLimit?: number
   shortcuts?: ResourceShortcuts
@@ -504,5 +510,5 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
    */
   at(parentId: unknown): Resource<T, Id, F, Key>
   actions(): readonly unknown[]
-  readonly audit: ResourceAudit<T> | undefined
+  readonly audit: ResourceAudit<T, Id> | undefined
 }

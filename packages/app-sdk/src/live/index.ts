@@ -11,3 +11,9 @@ export {
   type LiveSink,
   type LiveSnapshot,
 } from "./live.ts"
+export {
+  eventSourceLive,
+  type EventSourceLike,
+  type EventSourceLiveOptions,
+  type EventSourceReader,
+} from "./event-source-live.ts"
