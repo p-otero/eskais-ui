@@ -1,6 +1,6 @@
 import { usePreference } from "@ui-sdk/react/preferences"
 import { RotateCcwIcon } from "lucide-react"
-import { useSyncExternalStore } from "react"
+import { useState, useSyncExternalStore } from "react"
 
 import type { AppearanceState } from "@/components/ui/appearance"
 import { Badge } from "@/components/ui/badge"
@@ -147,13 +147,14 @@ function ThemeEditor<Theme extends string, Palette extends string>({
     () => readSavedRadius(appearance),
     noSavedRadius,
   )
+  const [radiusPicked, setRadiusPicked] = useState(false)
   const [{ seeds, primary, text, link }, setMeasured] = useThemeMeasurements(appearance, store)
 
   const { glass, ...colours } = overrides
   const customised = Object.keys(colours).length > 0
   const snippet = themeSnippet(seeds, {
     density,
-    radius: savedRadius === null && appearance.radius.defaultValue !== "default" ? null : radius,
+    radius: savedRadius === null && !radiusPicked && appearance.radius.defaultValue !== "default" ? null : radius,
     glass: theme === "glass" ? (glass ?? themeGlassItemStrength) : undefined,
   })
   const override = (next: Overrides) => {
@@ -166,6 +167,7 @@ function ThemeEditor<Theme extends string, Palette extends string>({
     appearance.density.set(appearance.density.defaultValue)
     appearance.radius.set(appearance.radius.defaultValue)
     appearance.radius.storage?.remove()
+    setRadiusPicked(false)
     appearance.theme.set(appearance.theme.defaultValue)
     setMeasured(measure())
   }
@@ -220,7 +222,13 @@ function ThemeEditor<Theme extends string, Palette extends string>({
             step={0.002}
             format={(value) => value.toFixed(3)}
           />
-          <ShapeControls appearance={appearance} />
+          <ShapeControls
+            appearance={appearance}
+            onRadiusPick={(picked) => {
+              appearance.radius.storage?.set(picked)
+              setRadiusPicked(true)
+            }}
+          />
           <GlassControls
             appearance={appearance}
             strength={glass}
