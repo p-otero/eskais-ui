@@ -6,6 +6,7 @@ import {
   appError,
   defineErrors,
   defineLocale,
+  ErrorMessage,
   ErrorReason,
   Feedback,
   firebaseErrors,
@@ -117,6 +118,76 @@ describe("defineErrors: classification", () => {
     ).toBe(Feedback.silent)
     expect(policy.successFeedback()).toBe(Feedback.toast)
     expect(policy.successFeedback(Feedback.silent)).toBe(Feedback.silent)
+  })
+})
+
+describe("defineErrors: the server's message", () => {
+  const english = defineLocale("en", { messages: en })
+  const lastAdmin = httpServiceError(409, { detail: "You can't deactivate the last admin." })
+  const crash = httpServiceError(500, { message: "NullPointerException" })
+
+  test("keeps a body's detail, message or error.message, and never a status line or a network error", () => {
+    expect(lastAdmin.serverMessage).toBe("You can't deactivate the last admin.")
+    expect(httpServiceError(409, { message: "Name taken." }).serverMessage).toBe("Name taken.")
+    expect(httpServiceError(409, { error: { code: "name_taken", message: "Name taken." } })).toMatchObject({
+      code: "name_taken",
+      serverMessage: "Name taken.",
+    })
+    expect(httpServiceError(409, { title: "Conflict", error: "Conflict" }).serverMessage).toBeUndefined()
+    expect(httpServiceError(409, undefined, "Conflict").serverMessage).toBeUndefined()
+    expect(httpServiceError(502, "<html>Bad gateway</html>").serverMessage).toBeUndefined()
+    const errors = defineErrors({ adapters: [responseErrors] })
+    expect(errors.classify(offline).serverMessage).toBeUndefined()
+    expect(errors.classify(new Response(null, { status: 409, statusText: "Conflict" })).serverMessage).toBeUndefined()
+    const thrown = Object.assign(new Error("Request failed with status 409"), { status: 409 })
+    expect(errors.classify(thrown)).not.toHaveProperty("serverMessage")
+    expect(errors.classify({ status: 409, body: { message: "Name taken." } }).serverMessage).toBe("Name taken.")
+  })
+
+  test("shows the catalog's words by default", () => {
+    const errors = defineErrors()
+    expect(errors.text(errors.classify(lastAdmin), english)).toBe(en.errors.conflict)
+  })
+
+  test("shows the server's words where the app opts in, and the catalog's when none came", () => {
+    const errors = defineErrors({ messageSource: ErrorMessage.server })
+    expect(errors.text(errors.classify(lastAdmin), english)).toBe("You can't deactivate the last admin.")
+    expect(errors.text(errors.classify(httpServiceError(409, undefined, "Conflict")), english)).toBe(en.errors.conflict)
+    expect(errors.text(errors.classify(offline), english)).toBe(en.errors.network)
+  })
+
+  test("a code's source wins over its reason's, and a reason's over the options'", () => {
+    const errors = defineErrors({
+      messageSource: ErrorMessage.server,
+      reasons: { [ErrorReason.server]: { messageSource: ErrorMessage.catalog } },
+      codes: {
+        last_admin: { messageSource: ErrorMessage.server },
+        stale: { messageSource: ErrorMessage.catalog, message: "Reload and try again." },
+      },
+    })
+    expect(errors.text(errors.classify(crash), english)).toBe(en.errors.server)
+    const coded = errors.classify(httpServiceError(500, { code: "last_admin", message: "Keep one admin." }))
+    expect(errors.text(coded, english)).toBe("Keep one admin.")
+    const stale = errors.classify(httpServiceError(409, { code: "stale", message: "row version 3 != 4" }))
+    expect(errors.text(stale, english)).toBe("Reload and try again.")
+  })
+
+  test("per reason, only that reason shows the server's words", () => {
+    const errors = defineErrors({ reasons: { [ErrorReason.conflict]: { messageSource: ErrorMessage.server } } })
+    expect(errors.text(errors.classify(lastAdmin), english)).toBe("You can't deactivate the last admin.")
+    expect(errors.text(errors.classify(crash), english)).toBe(en.errors.server)
+  })
+
+  test("leaves field errors to the fields", () => {
+    const errors = defineErrors({ messageSource: ErrorMessage.server })
+    const invalid = errors.classify(
+      httpServiceError(422, { detail: "Invalid input.", errors: [{ field: "email", message: "Taken." }] }),
+    )
+    expect(errors.fieldTexts(invalid, english)).toEqual({ email: "Taken." })
+  })
+
+  test("a 419 is an expired session", () => {
+    expect(defineErrors().classify({ status: 419 }).reason).toBe(ErrorReason.sessionExpired)
   })
 })
 

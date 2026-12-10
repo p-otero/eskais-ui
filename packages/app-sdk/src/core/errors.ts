@@ -22,6 +22,11 @@ export type ServiceError = {
   reason?: ErrorReason
   /** The backend's own code, which `defineErrors({ codes })` words and classifies. */
   code?: string
+  /**
+   * The backend's words for a person, from a response body's `detail`, `message` or `error.message`; never a status
+   * line or a transport's text. `defineErrors` shows it only where `messageSource` is `server`.
+   */
+  serverMessage?: string
   /** When it may run again, as an epoch in ms, from `Retry-After` or a body's `retryAfter`. */
   retryAt?: number
 }
@@ -73,7 +78,7 @@ function retryableKind(kind: ServiceErrorKind, status?: number) {
 
 export function kindOfStatus(status: number): ServiceErrorKind {
   if (status === 400 || status === 422) return ServiceErrorKind.validation
-  if (status === 401 || status === 403) return ServiceErrorKind.forbidden
+  if (status === 401 || status === 403 || status === 419) return ServiceErrorKind.forbidden
   if (status === 404 || status === 410) return ServiceErrorKind.notFound
   if (status === 409 || status === 412) return ServiceErrorKind.conflict
   return ServiceErrorKind.server
@@ -91,6 +96,8 @@ export function isErrorReason(value: unknown): value is ErrorReason {
 
 function reasonOfStatus(status: number): ErrorReason | undefined {
   if (status === 401) return ErrorReason.unauthorized
+  // Spec: 419 is Laravel's expired session or CSRF token, outside the HTTP registry.
+  if (status === 419) return ErrorReason.sessionExpired
   if (status === 408 || status === 504) return ErrorReason.timeout
   if (status === 429) return ErrorReason.rateLimited
   return undefined
@@ -161,9 +168,21 @@ export function fieldErrorsOf(body: unknown): ServiceFieldError[] | undefined {
   return found.length > 0 ? found : undefined
 }
 
+const envelopeOf = (body: Record<string, unknown>) => (isRecord(body.error) ? body.error : undefined)
+
+function serverMessageOf(body: unknown): string | undefined {
+  if (!isRecord(body)) return undefined
+  return text(body.detail) ?? text(body.message) ?? text(envelopeOf(body)?.message)
+}
+
 function messageOfBody(body: unknown): string | undefined {
   if (!isRecord(body)) return text(body)
-  return text(body.detail) ?? text(body.message) ?? text(body.title) ?? text(body.error)
+  return serverMessageOf(body) ?? text(body.title) ?? text(body.error)
+}
+
+function codeOfBody(body: unknown, said: unknown): string | undefined {
+  if (!isRecord(body)) return undefined
+  return text(body.code) ?? (isErrorReason(said) ? undefined : text(said)) ?? text(envelopeOf(body)?.code)
 }
 
 export function httpServiceError(status: number, body: unknown, statusText?: string, headers?: Headers): ServiceError {
@@ -173,11 +192,13 @@ export function httpServiceError(status: number, body: unknown, statusText?: str
   const message = messageOfBody(body) ?? text(statusText) ?? `Request failed with status ${String(status)}`
   const said = isRecord(body) ? body.reason : undefined
   const reason = isErrorReason(said) ? said : reasonOfStatus(status)
-  const code = isRecord(body) ? (text(body.code) ?? (isErrorReason(said) ? undefined : text(said))) : undefined
+  const code = codeOfBody(body, said)
+  const serverMessage = serverMessageOf(body)
   return serviceError(kind, message, {
     status,
     ...(reason === undefined ? {} : { reason }),
     ...(code === undefined ? {} : { code }),
+    ...(serverMessage === undefined ? {} : { serverMessage }),
     ...(retryAt === undefined ? {} : { retryAt }),
     ...(fields ? { fields } : {}),
     ...(kind === ServiceErrorKind.conflict && isRecord(body) && "current" in body ? { current: body.current } : {}),
@@ -234,8 +255,15 @@ export function toServiceError(error: unknown): ServiceError {
     const status = isNumber(record.status) ? record.status : undefined
     const message = error instanceof Error ? error.message : (messageOfBody(error) ?? "Something went wrong.")
     if (status !== undefined) {
-      const fromBody = httpServiceError(status, record.body ?? record.data ?? record, message)
-      return { ...fromBody, message: messageOfBody(record.body ?? record.data) ?? message, cause: error }
+      const body = record.body ?? record.data
+      const { serverMessage: _ownMessage, ...fromBody } = httpServiceError(status, body ?? record, message)
+      const serverMessage = serverMessageOf(body)
+      return {
+        ...fromBody,
+        message: messageOfBody(body) ?? message,
+        ...(serverMessage === undefined ? {} : { serverMessage }),
+        cause: error,
+      }
     }
     const fields = fieldErrorsOf(record)
     return serviceError(fields ? ServiceErrorKind.validation : ServiceErrorKind.server, message, {

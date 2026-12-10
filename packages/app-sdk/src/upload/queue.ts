@@ -39,7 +39,10 @@ export type UploadSnapshot<Ref> = {
 }
 
 export type UploadQueueOptions<Ref> = {
-  /** Classifies and words failures; the upload's `retry` still decides the tries. */
+  /**
+   * Classifies and words failures, and re-authenticates a `401` or an expired session as every other call does; the
+   * upload's `retry` still decides the tries.
+   */
   errors?: Errors
   session?: Session
   locale?: Locale
@@ -97,16 +100,8 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
   let snapshot: UploadSnapshot<Ref> = { items: [], rejected, busy: false, refs: [] }
   const listeners = new Set<() => void>()
   const waiting = new Set<(value: UploadSnapshot<Ref>) => void>()
-  const policyFor = (errors: Errors | undefined) =>
-    defineErrors({
-      ...(upload.options.retry === false
-        ? { retry: { attempts: 0 } }
-        : upload.options.retry
-          ? { retry: upload.options.retry }
-          : {}),
-      adapters: errors ? [(raw) => errors.classify(raw)] : [],
-    })
-  let policy = policyFor(options.errors)
+  const ownPolicy = defineErrors()
+  const policy = () => options.errors ?? ownPolicy
 
   const checking = () => ({
     ...(options.locale ? { locale: options.locale } : {}),
@@ -145,7 +140,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
   const running = () => entries.filter((entry) => entry.item.status === JobState.running).length
 
   function wording(error: AppError) {
-    return (options.errors ?? policy).text(error, options.locale, options.labels?.errors)
+    return policy().text(error, options.locale, options.labels?.errors)
   }
 
   async function send(entry: Entry<Ref>) {
@@ -159,13 +154,13 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       if (tooLarge) {
         update(entry, {
           status: JobState.failed,
-          error: policy.classify(appError(ErrorReason.validation, tooLarge.message)),
+          error: policy().classify(appError(ErrorReason.validation, tooLarge.message)),
           message: tooLarge.message,
         })
         return
       }
       update(entry, { total: prepared.size, size: prepared.size })
-      const ref = await policy.run(
+      const ref = await policy().run(
         (context) =>
           upload.send(prepared, {
             ...context,
@@ -180,13 +175,14 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
           signal: controller.signal,
           session: options.session,
           idempotencyKey: entry.key,
+          ...(upload.options.retry === undefined ? {} : { retry: upload.options.retry }),
         },
       )
       update(entry, { status: JobState.done, ref, loaded: entry.item.total })
       options.onSuccess?.(entry.item)
       options.onDone?.(entry.item)
     } catch (raw) {
-      const error = policy.classify(raw)
+      const error = policy().classify(raw)
       if (error.reason === ErrorReason.aborted || controller.signal.aborted)
         update(entry, { status: JobState.cancelled })
       else update(entry, { status: JobState.failed, error, message: wording(error) })
@@ -285,7 +281,6 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       return new Promise((resolve) => waiting.add(resolve))
     },
     configure(next) {
-      if (next.errors !== options.errors) policy = policyFor(next.errors)
       options = next
     },
   }

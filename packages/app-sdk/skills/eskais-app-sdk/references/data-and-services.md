@@ -490,12 +490,22 @@ A list's query has two directions, and each takes a `defineQueryCodec`: what the
 | `sort=name,asc&sort=price,desc`                        | `preset: QueryPreset.rest` (pages from 1) or `QueryPreset.spring` (from 0)            |
 | `price` in the app, `unitPrice` sent                   | `sort: { aliases: { unitPrice: "price" } }` on the backend's codec                    |
 | other names for page and size                          | `page: { name: "p", size: "per_page" }`                                               |
+| `offset=50&limit=25`                                   | `page: { style: PageStyle.offset }` (names: `page: { name: "skip", size: "take" }`)   |
+| `sortField=name&sortOrder=DESC`                        | `sort: { syntax: SortSyntax.pair, directions: { asc: "ASC", desc: "DESC" } }`         |
 | the list somewhere else than the writes                | `restService(base, { paths: { list: "/api/products/search/filter" } })`               |
 | URL state that isn't a list (`date`, `kind`, `past=1`) | `defineUrlState(schema, { params: { past: flagParam() } })`                           |
 
 ```ts
 // admin/ticket-query.ts
-import { defineQueryCodec, flagParam, QueryPreset, restService, SortSyntax, springService } from "@eskais/app-sdk"
+import {
+  defineQueryCodec,
+  flagParam,
+  PageStyle,
+  QueryPreset,
+  restService,
+  SortSyntax,
+  springService,
+} from "@eskais/app-sdk"
 
 type Ticket = { id: number; subject: string; slaDueAt: string }
 type TicketFilter = { status?: string; assignee?: string }
@@ -523,13 +533,23 @@ export const productService = springService<Product, number, ProductFilter>("/ap
     sort: { aliases: { unitPrice: "price", stockOnHand: "onHand" } },
   }),
 })
+
+type Member = { id: string; name: string; role: string }
+
+export const memberService = restService<Member, string>("/api/members", {
+  query: defineQueryCodec({
+    page: { style: PageStyle.offset },
+    sort: { syntax: SortSyntax.pair, directions: { asc: "ASC", desc: "DESC" } },
+  }),
+})
 ```
 
-- `/tickets?assignee=me&sort=-sla&page=2` asks `/api/tickets?assigneeId=me&sort=slaDueAt,desc&size=25&page=2`; `/products?lowStock=1&sort=-price&page=3` asks `/api/products/search/filter?lowStock=true&sort=unitPrice,desc&size=25&page=2`. The view's state in between is the app's own: `slaDueAt`, `true`, page 3.
+- `/tickets?assignee=me&sort=-sla&page=2` asks `/api/tickets?assigneeId=me&sort=slaDueAt,desc&size=25&page=2`; `/products?lowStock=1&sort=-price&page=3` asks `/api/products/search/filter?lowStock=true&sort=unitPrice,desc&size=25&page=2`; page 3 of members sorted by name descending asks `/api/members?sortField=name&sortOrder=DESC&limit=25&offset=50`. The view's state in between is the app's own: `slaDueAt`, `true`, page 3.
 - Pass the URL's codec as `ResourcePage view={{ codec: ticketsUrl }}` (or `defineView(resource, { codec })`), and the same one to `navPage`'s `view` so the server render reads the same page.
 - A Next.js route that serves the list takes the backend's codec too: `resourceHandler(resource, { query })`.
 - Without a codec nothing changes: the URL keeps `sort=name.asc` and `restService` keeps its own options. `QueryPreset.app` is that default.
-- The registry's `createUrlCodec(schema, { grammar })` and `ServerDataTable urlState={{ adapter, grammar }}` take the same grammar object (`params`, `search`, `sort`, `page`, `preset`), so the filter components work over a fixed URL too.
+- `PageStyle.offset` writes `(page - 1) × size` and reads an offset as the page it falls in; the response's `total` still gives the page count. `SortSyntax.pair` sends the first sort column only, as most backends that take two params sort by one; `repeat: true` sends a `sortField`/`sortOrder` pair per column, in order. `name` and `order` rename the two params.
+- The registry's `createUrlCodec(schema, { grammar })` and `ServerDataTable urlState={{ adapter, grammar }}` take the same grammar object (`params`, `search`, `sort`, `page`, `preset`), so the filter components work over a fixed URL too. They don't read `PageStyle.offset` or `SortSyntax.pair` yet: give those to the backend's codec, and keep the address bar's grammar to the other styles.
 
 ## Hooks
 

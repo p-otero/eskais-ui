@@ -2,6 +2,7 @@ export { appError, firebaseErrors, responseErrors, type ErrorAdapter } from "./a
 export {
   defineErrors,
   errorCodeKey,
+  ErrorMessage,
   fieldErrorKey,
   type AppError,
   type CallOptions,

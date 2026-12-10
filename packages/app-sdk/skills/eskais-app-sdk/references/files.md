@@ -220,6 +220,29 @@ The session goes only to the app's own origin. `multipart` and `raw` add the ses
 
 Give the upload the app's backend client (`backend: createBackendClient({ baseUrl, headers, credentials })`) when the API isn't on the page's origin or needs a CSRF header: a relative URL goes to its `baseUrl`, with its headers and, with `credentials: "include"`, its cookies. A `custom` transport that sends with progress calls `uploadRequest({ method, url, body, headers, accept }, context)`, which applies the same rules and resolves with `{ status, headers, body }` (an S3 part's `ETag`; `accept: [308]` for a GCS resumable chunk).
 
+`backend` is how an upload shares the app's transport. There's no `fetch` option: an upload sends with `XMLHttpRequest`, the only browser API that reports upload progress, so a custom `fetch` (one that adds a bearer token or refreshes it) would never run. Put what that `fetch` adds in the backend client's `headers()`, which runs before every request, a retry included:
+
+```ts
+// admin/avatar-upload.ts
+import { createBackendClient, defineUpload, multipartTransport } from "@eskais/app-sdk"
+
+declare function currentAccessToken(): Promise<string>
+
+const api = createBackendClient({
+  baseUrl: "https://api.example.com",
+  headers: async (): Promise<Record<string, string>> => ({ authorization: `Bearer ${await currentAccessToken()}` }),
+})
+
+export const avatar = defineUpload<string>({
+  accept: ["image/*"],
+  maxFiles: 1,
+  backend: api,
+  transport: multipartTransport({ url: "/me/avatar", read: (body) => String(body) }),
+})
+```
+
+A failed upload goes through the same `errors` as every other call (`useUpload` takes the `DataLayer`'s; `upload.open({ errors })` without React): a `401`, or a `419` (an expired session), waits for the one shared re-authentication (`useReauthenticate`, `defineErrors({ reauthenticate })`, `backendSession`'s expiry) and sends again with the new headers; the app's `codes` classify it, and `errors.text` words it, the server's message included where `messageSource` says so. The upload's `retry` still decides how many times a failure is tried again.
+
 Put it on a resource's field and `ResourceForm` draws the drop zone:
 
 ```ts

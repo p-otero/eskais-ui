@@ -1142,6 +1142,11 @@ type ServiceError = {
   reason?: ErrorReason
   /** The backend's own code, which `defineErrors({ codes })` words and classifies. */
   code?: string
+  /**
+   * The backend's words for a person, from a response body's `detail`, `message` or `error.message`; never a status
+   * line or a transport's text. `defineErrors` shows it only where `messageSource` is `server`.
+   */
+  serverMessage?: string
   /** When it may run again, as an epoch in ms, from `Retry-After` or a body's `retryAfter`. */
   retryAt?: number
 }
@@ -1751,7 +1756,8 @@ type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   sortStyle?: (field: string, direction: SortDirection) => string
   /**
    * The list's query grammar (`defineQueryCodec`): each filter's name and value, the search, the sort syntax and
-   * aliases, and the page's params and first number. It replaces `pageBase`, `sortStyle` and the page, size, sort and
+   * aliases (a field and direction in two params with `SortSyntax.pair`), and the page's params and first number, or
+   * `offset` and `limit` with `PageStyle.offset`. It replaces `pageBase`, `sortStyle` and the page, size, sort and
    * search names in `params`; `filterParams` runs before it.
    */
   query?: QueryCodec<F>
@@ -1963,12 +1969,24 @@ declare const QueryPreset: {
 }
 type QueryPreset = (typeof QueryPreset)[keyof typeof QueryPreset]
 
+/**
+ * `number`: the page's number and size, `page=2&size=25`. `offset`: the rows to skip and the most to return,
+ * `offset=25&limit=25`; a query whose offset falls inside a page reads as that page.
+ */
+declare const PageStyle: {
+  readonly number: "number"
+  readonly offset: "offset"
+}
+type PageStyle = (typeof PageStyle)[keyof typeof PageStyle]
+
 type PageGrammar = {
-  /** The first page's number in the query. The app's own pages always start at 1. */
+  /** Default `PageStyle.number`. */
+  style?: PageStyle
+  /** The first page's number in the query, with `PageStyle.number`. The app's own pages always start at 1. */
   base?: 0 | 1
-  /** Default `page`. */
+  /** Default `page`, and `offset` with `PageStyle.offset`. */
   name?: string
-  /** The page size's param. Default `size`. */
+  /** The page size's param. Default `size`, and `limit` with `PageStyle.offset`. */
   size?: string
 }
 
@@ -1996,7 +2014,11 @@ type QueryState<F = Record<string, unknown>> = {
 
 type QueryNames = {
   readonly search: string
+  /** With `SortSyntax.pair`, the field's param. */
   readonly sort: string
+  /** `SortSyntax.pair`'s direction param; absent with the other syntaxes. */
+  readonly order?: string
+  /** With `PageStyle.offset`, the offset's param. */
   readonly page: string
   readonly size: string
 }
@@ -2030,11 +2052,18 @@ type QueryCodec<F = Record<string, unknown>> = {
   keyOf(name: string): string | undefined
   encodeValue(key: string, value: unknown): string[]
   decodeValue(key: string, values: readonly string[], fallback?: (values: readonly string[]) => unknown): unknown
+  /** The sort param's values; with `SortSyntax.pair`, the field's only (`encodeSortParams` writes both). */
   encodeSort(sort: readonly SortSpec[]): string[]
+  /** With `SortSyntax.pair`, every field ascends (`decodeSortParams` reads the directions). */
   decodeSort(values: readonly string[]): SortSpec[] | undefined
-  encodePage(page: number): string
-  /** `undefined` for a value that isn't a page. */
-  decodePage(raw: string | null): number | undefined
+  /** Every sort param, in order, in every syntax. */
+  encodeSortParams(sort: readonly SortSpec[]): URLSearchParams
+  /** The sort in the query's params, in every syntax; `undefined` when it has none. */
+  decodeSortParams(params: URLSearchParams): SortSpec[] | undefined
+  /** The page param's value; `PageStyle.offset` counts rows with `size`, 25 when not given. */
+  encodePage(page: number, size?: number): string
+  /** `undefined` for a value that isn't a page; `PageStyle.offset` reads it with `size`, 25 when not given. */
+  decodePage(raw: string | null, size?: number): number | undefined
   encode(state: Partial<QueryState<F>>, options?: QueryEncodeOptions<F>): URLSearchParams
   decode(params: URLSearchParams, options?: QueryDecodeOptions<F>): QueryState<F>
   /** `current` with the params this codec writes replaced by `state`'s; the others stay. */
@@ -2053,23 +2082,37 @@ declare function defineQueryCodec<F = Record<string, unknown>>(grammar?: QueryGr
 
 /**
  * `dotted`: `sort=name.asc,price.desc`, App SDK's own. `signed`: `sort=-price,name`, a minus for descending.
- * `comma`: `sort=name,asc&sort=price,desc`, Spring's `Pageable`, one param per field.
+ * `comma`: `sort=name,asc&sort=price,desc`, Spring's `Pageable`, one param per field. `pair`:
+ * `sortField=name&sortOrder=asc`, the field and its direction in two params, for the first column only unless
+ * `repeat` sends a pair per column.
  */
 declare const SortSyntax: {
   readonly dotted: "dotted"
   readonly signed: "signed"
   readonly comma: "comma"
+  readonly pair: "pair"
 }
 type SortSyntax = (typeof SortSyntax)[keyof typeof SortSyntax]
+
+/** How a direction is written: `{ asc: "ASC", desc: "DESC" }`. */
+type SortWords = Readonly<Record<SortDirection, string>>
 
 type SortGrammar = {
   /** Default `SortSyntax.dotted`. */
   syntax?: SortSyntax
-  /** Default `sort`. */
+  /** Default `sort`, and `sortField` with `SortSyntax.pair`. */
   name?: string
+  /** `SortSyntax.pair`'s direction param. Default `sortOrder`. */
+  order?: string
+  /** `SortSyntax.pair`'s direction words, read in any case. Default `asc` and `desc`. */
+  directions?: SortWords
   /** The name in the query for each field the app sorts by: `{ sla: "slaDueAt" }` reads `sla` as `slaDueAt`. */
   aliases?: Readonly<Record<string, string>>
-  /** One param per field (`sort=-a&sort=b`) instead of one joined by commas; `SortSyntax.comma` always repeats. */
+  /**
+   * One param per field (`sort=-a&sort=b`) instead of one joined by commas; `SortSyntax.comma` always repeats. With
+   * `SortSyntax.pair`, a field and direction pair per column (`sortField=a&sortOrder=asc&sortField=b&sortOrder=desc`)
+   * instead of the first column only.
+   */
   repeat?: boolean
 }
 ```
@@ -2188,16 +2231,31 @@ type AppError = ServiceError & {
   reason: ErrorReason
 }
 
+/**
+ * Whose words `errors.text` shows. `catalog` (the default) shows the app's: the code's, the reason's, the locale's.
+ * `server` shows the backend's `serverMessage` when the error carries one (a body's `detail`, `message` or
+ * `error.message`), and the catalog's otherwise: for a backend that writes its business errors for people.
+ */
+declare const ErrorMessage: {
+  readonly catalog: "catalog"
+  readonly server: "server"
+}
+type ErrorMessage = (typeof ErrorMessage)[keyof typeof ErrorMessage]
+
 type ReasonPolicy = {
   message?: Text
   feedback?: Feedback
   retry?: boolean
+  /** Over `messageSource` in the options, under a code's. */
+  messageSource?: ErrorMessage
 }
 
 type CodePolicy = {
   reason?: ErrorReason
   message?: Text
   feedback?: Feedback
+  /** Over the reason's `messageSource` and the options'. */
+  messageSource?: ErrorMessage
 }
 
 /** `true` runs the failed call again; `false` or a rejection gives up. */
@@ -2226,6 +2284,8 @@ type ErrorsOptions = {
    */
   retry?: RetryOptions
   reauthenticate?: Reauthenticate
+  /** Whose words `text` shows for every error, unless its code or reason says otherwise; `catalog` by default. */
+  messageSource?: ErrorMessage
 }
 
 type CallOptions = {
@@ -2236,6 +2296,8 @@ type CallOptions = {
   idempotency?: Idempotency | undefined
   /** A key that outlives this call, over the one `key` would make. */
   idempotencyKey?: string | undefined
+  /** This call's tries over the policy's `retry`; `false` for none. Re-authentication still runs once. */
+  retry?: RetryOptions | false | undefined
 }
 
 type FeedbackOptions = {
@@ -2250,7 +2312,8 @@ type Errors = {
   classify(raw: unknown): AppError
   /**
    * The code's message, `errors.codes.<code>` in the locale, the reason's, or `errors.<reason>` in the locale (or in
-   * `fallback`); never the transport's raw message. The locale is the app's unless given one.
+   * `fallback`); never the transport's raw message. Where `messageSource` is `server`, the error's `serverMessage`
+   * comes first. The locale is the app's unless given one.
    */
   text(error: AppError, locale?: Locale, fallback?: Readonly<Record<ErrorReason, string>>): string
   /** The code's own message, else `errors.codes.<code>` in the locale; `undefined` when neither words it. */
@@ -10218,7 +10281,10 @@ type UploadSnapshot<Ref> = {
 }
 
 type UploadQueueOptions<Ref> = {
-  /** Classifies and words failures; the upload's `retry` still decides the tries. */
+  /**
+   * Classifies and words failures, and re-authenticates a `401` or an expired session as every other call does; the
+   * upload's `retry` still decides the tries.
+   */
   errors?: Errors
   session?: Session
   locale?: Locale

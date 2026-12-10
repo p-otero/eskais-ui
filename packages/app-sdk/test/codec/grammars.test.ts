@@ -12,6 +12,7 @@ import {
   isOneOf,
   memoryRouter,
   memoryService,
+  PageStyle,
   QueryPreset,
   restService,
   SortDirection,
@@ -121,6 +122,45 @@ describe("a list whose URL differs from the backend's", () => {
       size: 100,
       position: { page: 2 },
     })
+  })
+})
+
+describe("a backend that pages by offset and sorts with two params", () => {
+  test("the address bar, the request and the backend's read agree", async () => {
+    const offsetBackend = defineQueryCodec<TicketFilter>({
+      page: { style: PageStyle.offset },
+      sort: { syntax: SortSyntax.pair, directions: { asc: "ASC", desc: "DESC" } },
+    })
+    const store = memoryService(ticket, { rows })
+    const resource = defineResource<Ticket>()<number, TicketFilter>({
+      key: "tickets",
+      schema: ticket,
+      service: store,
+      title: (row) => row.subject,
+      filters: [{ key: "status", as: FilterKind.select }],
+    })
+    const handler = resourceHandler(resource, { service: store, query: offsetBackend })
+    const requests: string[] = []
+    const client = restService<Ticket, number, TicketFilter>("/api/tickets", {
+      query: offsetBackend,
+      fetch: (input, init) => {
+        const url = new URL(String(input), "http://app.test")
+        requests.push(`${url.pathname}${url.search}`)
+        return handler.GET(new Request(url, init), { params: Promise.resolve({}) })
+      },
+    })
+    const router = memoryRouter("/tickets?sortField=slaDueAt&sortOrder=DESC&offset=10&limit=5")
+    const view = defineView(resource, { codec: offsetBackend, size: 5 })
+    const detach = view.attach({ router })
+    expect(view.getState()).toMatchObject({ sort: [{ field: "slaDueAt", direction: SortDirection.desc }], page: 3 })
+    const page = await client.list(view.query(), { signal: signal() })
+    expect(requests).toEqual(["/api/tickets?sortField=slaDueAt&sortOrder=DESC&limit=5&offset=10"])
+    const expected = rows.toSorted((a, b) => b.slaDueAt.localeCompare(a.slaDueAt)).slice(10, 15)
+    expect(page.items.map((row) => row.id)).toEqual(expected.map((row) => row.id))
+    expect(page.total).toBe(rows.length)
+    view.setPage(4)
+    expect(router.location().search).toBe("?sortField=slaDueAt&sortOrder=DESC&offset=15")
+    detach()
   })
 })
 

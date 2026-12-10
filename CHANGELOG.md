@@ -51,6 +51,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK: `RestFeedOptions`, the options `restHistory` and `restThread` share (`backend`, `fetch`, `headers`, `cursor`, `pageBase`, `params`).
 - App SDK: `eventSourceHub({ url, withCredentials, open })` shares one server-sent events connection between several resources: each resource's `hub.live({ events })` reads its own event names, the connection opens with the first subscriber and closes with the last, and a dropped stream fails every resource so the first one back opens the single new connection the others join. A reader that throws invalidates only its resource. `eventSourceLive` is now a hub with one resource, so components on the same source share its connection too.
 - App SDK: `defineJob`'s `stream` follows a run's progress and end from a push source instead of polling: `hub.job({ events })` on a shared `eventSourceHub`, `eventSourceJob({ url: (id) => … })` for a connection per run, or a `JobStream` of your own. `status` is read once when it opens; the first finished status ends the run once, closes the stream and refreshes `invalidates`; a stream that fails or doesn't open within `timeout` (10 s) leaves the run to polling, and `cancel` closes it.
+- App SDK: `defineErrors({ messageSource: ErrorMessage.server })`, a reason's or a code's `messageSource`, shows the backend's own message for people (a body's `detail`, `message` or `error.message`, kept as the error's `serverMessage`) in `errors.text`, and the catalog's words when none came. A status line or a network failure never counts as one; `ErrorMessage.catalog` stays the default.
+- App SDK: `PageStyle.offset` in a query codec's `page` sends `offset=50&limit=25` (names configurable) and reads an offset as the page it falls in. `SortSyntax.pair` sends the sort as `sortField=name&sortOrder=asc`, with configurable names and direction words (`directions: { asc: "ASC", desc: "DESC" }`), the first column only unless `repeat` sends a pair per column. `restService`'s `query`, `defineView`'s `codec` and `resourceHandler` take both; `codec.encodeSortParams` and `decodeSortParams` write and read the sort in every syntax.
+- App SDK: `errors.run`'s `retry` sets one call's tries over the policy's.
 
 ### Changed
 
@@ -86,6 +89,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `resource-form`: a field's `hidden` was asked with the values the form started with, so a field that depends on another (shown once a switch is on) never appeared or went away as you typed; `ResourceForm`, `ActionForm` and `NavSettings` now follow the form's values, re-rendering a field only when its answer changes.
 - A multiple choice over numbers in the schema (a `select` or `checkbox` field over `z.array(z.number())`) gave the form strings: `ResourceForm`, `ActionForm` and `ActionFormDialog` now show the record's numbers as chosen and give back numbers. A `select` field over an array is a multi-select; it rendered a single one.
 - `FilterSearch` and `FilterBarSearch` named their `<search>` landmark with the input's label, so a lookup by that label found two elements; the landmark is now unnamed and the input keeps the name.
+- App SDK uploads: a `401` or an expired session on an upload failed it without the app's re-authentication; the queue now runs through the app's `errors`, so it waits for the one shared re-authentication (or the session's expiry and sign-in page) and sends again. The app's `codes` also classify an upload's failure now, where its reason came from the status alone.
+- App SDK: a `419` (an expired session or CSRF token) is `ErrorReason.sessionExpired`, so it re-authenticates like a `401`; it was a server error.
+- App SDK: a body's `{ error: { code, message } }` gives the error its `code`.
 
 ## 0.2.32 (2026-12-10)
 
