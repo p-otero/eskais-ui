@@ -549,7 +549,8 @@ export const memberService = restService<Member, string>("/api/members", {
 - A Next.js route that serves the list takes the backend's codec too: `resourceHandler(resource, { query })`.
 - Without a codec nothing changes: the URL keeps `sort=name.asc` and `restService` keeps its own options. `QueryPreset.app` is that default.
 - `PageStyle.offset` writes `(page - 1) × size` and reads an offset as the page it falls in; the response's `total` still gives the page count. `SortSyntax.pair` sends the first sort column only, as most backends that take two params sort by one; `repeat: true` sends a `sortField`/`sortOrder` pair per column, in order. `name` and `order` rename the two params.
-- The registry's `createUrlCodec(schema, { grammar })` and `ServerDataTable urlState={{ adapter, grammar }}` take the same grammar object (`params`, `search`, `sort`, `page`, `preset`), so the filter components work over a fixed URL too. They don't read `PageStyle.offset` or `SortSyntax.pair` yet: give those to the backend's codec, and keep the address bar's grammar to the other styles.
+- The registry's `createUrlCodec(schema, { grammar })` and `ServerDataTable urlState={{ adapter, grammar }}` take the same grammar object (`params`, `search`, `sort`, `page`, `preset`), so the filter components work over a fixed URL too, offset paging and the two-param sort included: `page: { style: "offset" }` and `sort: { syntax: "pair", directions, order, repeat }` (`UrlPageStyle` and `UrlSortSyntax` from `url-grammar` hold the same values).
+- `resourceHandler` caps the size at `maxPageSize` and serves from the requested row: `offset=500&limit=500` under a cap of 100 answers rows 500 to 599, and an offset that isn't a multiple of the served size reads the two pages around it.
 
 ## Hooks
 

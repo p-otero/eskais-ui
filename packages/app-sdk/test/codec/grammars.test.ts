@@ -162,6 +162,35 @@ describe("a backend that pages by offset and sorts with two params", () => {
     expect(router.location().search).toBe("?sortField=slaDueAt&sortOrder=DESC&offset=15")
     detach()
   })
+
+  test("a limit above the cap serves the cap's worth of rows from the requested offset", async () => {
+    const offsetBackend = defineQueryCodec<TicketFilter>({ page: { style: PageStyle.offset } })
+    const store = memoryService(ticket, { rows })
+    const resource = defineResource<Ticket>()<number, TicketFilter>({
+      key: "tickets",
+      schema: ticket,
+      service: store,
+      title: (row) => row.subject,
+    })
+    const handler = resourceHandler(resource, { service: store, query: offsetBackend, maxPageSize: 10 })
+    const listAt = async (query: string) => {
+      const url = `http://app.test/api/tickets?sort=id.asc&${query}`
+      const response = await handler.GET(new Request(url), { params: Promise.resolve({}) })
+      const body: unknown = await response.json()
+      return body
+    }
+    const rowsFrom = (from: number, to: number) => ({ items: rows.slice(from, to), total: rows.length })
+
+    expect(queryOfSearch(resource, new URLSearchParams("offset=20&limit=50"), 10, offsetBackend)).toMatchObject({
+      size: 10,
+      position: { page: 3 },
+    })
+    expect(await listAt("offset=20&limit=50")).toMatchObject(rowsFrom(20, 30))
+    expect(await listAt("offset=7&limit=50")).toMatchObject(rowsFrom(7, 17))
+    expect(await listAt("offset=38&limit=50")).toMatchObject(rowsFrom(38, 45))
+    expect(await listAt("offset=30&limit=4")).toMatchObject(rowsFrom(30, 34))
+    expect(await listAt("limit=50")).toMatchObject(rowsFrom(0, 10))
+  })
 })
 
 type Product = { id: number; sku: string; name: string; unitPrice: number }

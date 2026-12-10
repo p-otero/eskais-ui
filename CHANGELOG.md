@@ -6,9 +6,17 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ## Unreleased
 
+### Added
+
+- `filter-schema`: `createUrlCodec`'s `grammar` (and `ServerDataTable urlState={{ adapter, grammar }}`) reads and writes offset paging and a two-param sort, in the shape of App SDK's query grammar. `page: { style: UrlPageStyle.offset }` writes `offset=50&limit=25` (names configurable) and reads an offset inside a page as that page. `sort: { syntax: UrlSortSyntax.pair }` writes `sortField=name&sortOrder=asc`, the first column only unless `repeat` writes a pair per column, with `name`, `order` and `directions` (`{ asc: "ASC", desc: "DESC" }`, read in any case). `UrlSortSyntax`, `UrlGrammarPreset` and `UrlPageStyle` are `as const` objects in `url-grammar`; the strings still work.
+
 ### Changed
 
 - `nav-settings`: a `defineNotificationPreferences` with `channels` shows as `NavNotificationMatrix`, a table of kinds by channel, in place of one group of checkboxes per channel: a row per kind with its row header, a column per channel and Muted last, and a checkbox in each cell named by its kind and channel ("Mentions — Sound"; a Muted box takes the catalog's `notificationsScreen.mute`). On a narrow screen each kind stacks into its own group, each box with its channel beside it. `NavSettings notificationLabels` changes the words the catalog doesn't give (`cell`, `mute`, `kinds`, `table`). Agents press a box by its name, or call the matrix's `cells()` and `setCell(kind, column, on)` with a value or a label; an unknown kind or column fails with the ones it has. Preferences without channels keep the muted kinds as one group.
+
+### Fixed
+
+- App SDK: `resourceHandler` serves an offset request above `maxPageSize` from the requested row. `offset=500&limit=500` under a cap of 100 answered rows 100 to 199, the page of 500 that holds the offset read at the capped size; it now answers rows 500 to 599. An offset that isn't a multiple of the served size reads the two pages around it and keeps the size's rows from the offset, and `queryOfSearch` gives the page of the capped size that holds the offset.
 
 ## 0.2.33 (2026-12-10)
 
