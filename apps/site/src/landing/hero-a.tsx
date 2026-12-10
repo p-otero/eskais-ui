@@ -19,7 +19,6 @@ import { usePageRadius } from "../hooks/use-hero-variant"
 import { usePackageManager } from "../hooks/use-package-manager"
 import { shadcnAdd } from "../package-manager"
 import { followTo } from "../router"
-import { AppearanceBar } from "./appearance-bar"
 import { copySetupPrompt } from "./quick-start"
 
 const Range = { day: "day", week: "week", month: "month" } as const
@@ -165,10 +164,7 @@ function HeroA() {
           className="w-full max-w-md text-start"
         />
       </div>
-      <div className="flex flex-col gap-items">
-        <AppearanceBar className="justify-center" />
-        <Stage />
-      </div>
+      <Stage />
     </section>
   )
 }

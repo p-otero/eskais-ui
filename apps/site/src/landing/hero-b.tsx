@@ -14,7 +14,6 @@ import tsxLight from "../guides/mockups/tsx-light.webp"
 import { usePackageManager } from "../hooks/use-package-manager"
 import { shadcnAdd } from "../package-manager"
 import { followTo, linkTo } from "../router"
-import { AppearanceBar } from "./appearance-bar"
 import { copySetupPrompt } from "./quick-start"
 
 const Decision = { approved: "approved", rejected: "rejected" } as const
@@ -141,7 +140,6 @@ function HeroB() {
           ))}
         </ol>
       </div>
-      <AppearanceBar className="border-y py-items" />
     </section>
   )
 }
