@@ -338,6 +338,12 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       unsupported: (language) => t("language.unsupported", { code: language }),
       onServer: t("language.onServer"),
     },
+    refusals: {
+      readOnly: t("refusals.readOnly"),
+      noSoftDelete: t("refusals.noSoftDelete"),
+      noHistory: t("refusals.noHistory"),
+      importFormats: (formats) => t("refusals.importFormats", { formats }),
+    },
     handler: {
       noPath: t("handler.noPath"),
       noRecord: t("handler.noRecord"),

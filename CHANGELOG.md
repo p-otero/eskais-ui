@@ -27,6 +27,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK: an action field's `hidden` also gets `{ row, session }`, the row the form acts on and who is signed in, so `ActionForm`, `ActionFormDialog` and a row's action form can leave a field out for one row. `actionFields(action, { row, session })` takes them.
 - App SDK: `useSession(account)` types the session's `user` from a `backendSession<User>()` (or `useSession<User>()`); `useSession()` keeps `unknown`.
 - App SDK: `capabilities.replaces` says a service's update replaces the whole record; `restService` and `springService` set it with `updateMethod: HttpMethod.put`.
+- App SDK: the record page's History tab has its own path, `resource.paths.tab(id, ResourceTab.history)` (`/contracts/7/history`): `ResourceDetail` goes there when the tab is chosen, so reload, back and links open it, and `resource.match` reads it. A session refused the history on that path gets the first tab.
+- App SDK: the history timeline hides the values of every field and column whose `requires` the session lacks, from snapshots and from a change log; `historyEntries` and `historyPaths` take `{ session }` for your own feed.
+- App SDK: the `refusals` texts (`readOnly`, `noSoftDelete`, `noHistory`, `importFormats`) in the English and Spanish catalogs and `DataLabels`.
 
 ### Changed
 
@@ -41,6 +44,8 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `ResourceTable selection={…}` passed explicitly makes rows selectable even without a bulk action or Delete.
 - App SDK: the bulk delete confirmation's `confirmRemove` gets `{count}`.
 - `resource-form`: an edit sends only the fields changed from the record as the form read it, with the version it read, so Save anyway over a newer version no longer overwrites someone else's change to another field; a service that `replaces` still gets every shown field. Undo sends back only the fields the save changed, with the saved version.
+- `resource-table`, `resource-detail` (and `resource-page`): the history dialog and tab load their timeline when opened, so the table and record page bundles no longer carry it.
+- App SDK: a resource's refusals for a read-only service, a restore without soft delete and history without `audit.history`, an import's wrong file format and a job that can't be cancelled are worded in the app's language rather than always in English. Agent refusal messages keep their English frame (`create isn't available: …`).
 
 ### Fixed
 

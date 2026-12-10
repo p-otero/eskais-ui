@@ -286,6 +286,14 @@ export type DataLabels = {
     unsupported: (code: string) => string
     onServer: string
   }
+  /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
+  refusals: {
+    readOnly: string
+    noSoftDelete: string
+    noHistory: string
+    /** A file an import doesn't read: "this import takes csv, xlsx files". */
+    importFormats: (formats: string) => string
+  }
   settingsScreen: {
     title: string
     saved: string
@@ -622,6 +630,12 @@ export const dataLabelsEn: DataLabels = {
     label: "Language",
     unsupported: (code) => `This app has no ${code} translation.`,
     onServer: "On the server, each request decides its language; switch it in the browser.",
+  },
+  refusals: {
+    readOnly: "this resource is read-only",
+    noSoftDelete: "this resource has no soft delete",
+    noHistory: "this resource keeps no history",
+    importFormats: (formats) => `this import takes ${formats} files`,
   },
   handler: {
     noPath: "No such path.",
@@ -964,6 +978,12 @@ export const dataLabelsEs: DataLabels = {
     label: "Idioma",
     unsupported: (code) => `Esta aplicación no tiene traducción para ${code}.`,
     onServer: "En el servidor, cada petición decide su idioma; cámbialo en el navegador.",
+  },
+  refusals: {
+    readOnly: "este recurso es de solo lectura",
+    noSoftDelete: "este recurso no guarda lo eliminado para restaurarlo",
+    noHistory: "este recurso no guarda historial",
+    importFormats: (formats) => `esta importación admite archivos ${formats}`,
   },
   handler: {
     noPath: "Esa ruta no existe.",

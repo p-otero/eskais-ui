@@ -1,10 +1,17 @@
 "use client"
 
-import { ActionTargetKind, ActionScope, ResourceAction, TargetKind, type Resource } from "@eskais/app-sdk"
+import {
+  ActionTargetKind,
+  ActionScope,
+  ResourceAction,
+  TargetKind,
+  type AnyResource,
+  type Resource,
+} from "@eskais/app-sdk"
 import { useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { MoreHorizontalIcon } from "lucide-react"
-import { useState } from "react"
+import { lazy, Suspense, useState, type ComponentType } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -19,11 +26,17 @@ import {
 import { ResourceActionMenuItem } from "@/components/ui/resource-action-menu-item"
 import { actionOf, formOf, type ActionEntry } from "@/components/ui/resource-action-entry"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
-import { ResourceHistoryDialog } from "@/components/ui/resource-history"
 import { reasonOf } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
 
 const noActions: readonly ActionEntry[] = []
+
+const loadHistory = () => import("@/components/ui/resource-history")
+
+// Perf: the timeline loads when a row asks for it, so a table doesn't carry it.
+const ResourceHistoryDialog = lazy<
+  ComponentType<{ resource: AnyResource; row: unknown; open: boolean; onOpenChange: (open: boolean) => void }>
+>(() => loadHistory().then((module) => ({ default: module.ResourceHistoryDialog })))
 
 type ResourceRowActionsProps<T, Id, F> = {
   resource: Resource<T, Id, F>
@@ -100,7 +113,9 @@ function ResourceRowActions<T, Id, F>({
   // Perf: a table has a menu per row, so the dialog mounts only once a row asks for it.
   const historyDialog =
     canViewHistory && viewingHistory ? (
-      <ResourceHistoryDialog resource={resource} row={row} open={viewingHistory} onOpenChange={setViewingHistory} />
+      <Suspense fallback={null}>
+        <ResourceHistoryDialog resource={resource} row={row} open={viewingHistory} onOpenChange={setViewingHistory} />
+      </Suspense>
     ) : null
   if (inline)
     return (
@@ -127,6 +142,9 @@ function ResourceRowActions<T, Id, F>({
           <Button
             variant="outline"
             size="sm"
+            onPointerEnter={() => {
+              void loadHistory()
+            }}
             onClick={() => {
               setViewingHistory(true)
             }}
@@ -154,6 +172,9 @@ function ResourceRowActions<T, Id, F>({
       <DropdownMenu
         onAction={(value) => {
           select(value)
+        }}
+        onOpenChange={(open) => {
+          if (open && canViewHistory) void loadHistory()
         }}
       >
         <DropdownMenuTrigger variant="ghost" size="icon" aria-label={labels.rowActions(title)}>

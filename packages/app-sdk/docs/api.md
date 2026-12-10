@@ -469,6 +469,12 @@ declare const ResourceScreen: {
 }
 type ResourceScreen = (typeof ResourceScreen)[keyof typeof ResourceScreen]
 
+/** The record page's own tabs, each on its own path: `/contracts/7/history` for a resource with `audit.history`. */
+declare const ResourceTab: {
+  readonly history: "history"
+}
+type ResourceTab = (typeof ResourceTab)[keyof typeof ResourceTab]
+
 declare const ValueType: {
   readonly string: "string"
   readonly number: "number"
@@ -1044,6 +1050,14 @@ type DataLabels = {
     label: string
     unsupported: (code: string) => string
     onServer: string
+  }
+  /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
+  refusals: {
+    readOnly: string
+    noSoftDelete: string
+    noHistory: string
+    /** A file an import doesn't read: "this import takes csv, xlsx files". */
+    importFormats: (formats: string) => string
   }
   settingsScreen: {
     title: string
@@ -6003,16 +6017,36 @@ declare function isWholeRow(change: HistoryChange): boolean
  */
 declare function diffSnapshots(before: unknown, after: unknown, options?: DiffOptions): HistoryChange[]
 
-/** What `historyEntries` reads of a resource: its audit stamps, the source's `ignore`, and the fields that hide values. */
-type HistoryResource = Pick<AnyResource, "audit" | "fields" | "properties">
+/**
+ * What `historyEntries` reads of a resource: its audit stamps, the source's `ignore`, and the fields and columns that
+ * hide values.
+ */
+type HistoryResource = Pick<AnyResource, "audit" | "fields" | "properties"> & {
+  readonly key?: string
+  columns?(): readonly {
+    readonly key: string
+    readonly requires?: string | undefined
+  }[]
+}
 
-/** The paths `historyEntries` leaves out (`id`, `version`, the audit stamps, the source's `ignore`) and those it hides. */
-declare function historyPaths(resource: HistoryResource): {
+/** Whose permissions hide values: a field or column whose `requires` the session lacks shows as changed, with none. */
+type HistoryPathsOptions = {
+  session?: Session | undefined
+}
+
+/**
+ * The paths `historyEntries` leaves out (`id`, `version`, the audit stamps, the source's `ignore`) and those it hides:
+ * passwords, transient fields, and with a `session` the fields and columns it may not see.
+ */
+declare function historyPaths(
+  resource: HistoryResource,
+  options?: HistoryPathsOptions,
+): {
   ignore: Set<string>
   hidden: Set<string>
 }
 
-type HistoryEntriesOptions = {
+type HistoryEntriesOptions = HistoryPathsOptions & {
   /** No older revision exists past the last one: its snapshot diffs against nothing, as a record just created. */
   complete: boolean
 }

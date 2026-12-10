@@ -364,6 +364,12 @@ export const catalogEn: Catalog = {
     unsupported: "This app has no {code} translation.",
     onServer: "On the server, each request decides its language; switch it in the browser.",
   },
+  refusals: {
+    readOnly: "this resource is read-only",
+    noSoftDelete: "this resource has no soft delete",
+    noHistory: "this resource keeps no history",
+    importFormats: "this import takes {formats} files",
+  },
   handler: {
     noPath: "No such path.",
     noRecord: "No such record.",

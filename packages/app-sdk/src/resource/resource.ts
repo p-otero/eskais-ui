@@ -1,4 +1,4 @@
-import { JsonType, NewRows, RelationKind, ResourceAction, ResourceScreen } from "../core/constants.ts"
+import { JsonType, NewRows, RelationKind, ResourceAction, ResourceScreen, ResourceTab } from "../core/constants.ts"
 import { assumeType } from "../core/assume.ts"
 import {
   checkContext,
@@ -10,7 +10,7 @@ import {
 } from "../core/contracts.ts"
 import { isFunction, isRecord, isString, isText } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
-import { firstRefusal, toAllowed, type Allowed } from "../core/refusal.ts"
+import { firstRefusal, refuse, toAllowed, type Allowed } from "../core/refusal.ts"
 import { defined, dependentsOf } from "./resource-relations.ts"
 import {
   includeOf,
@@ -40,7 +40,7 @@ import { resourceWords } from "./resource-words.ts"
 import { zodIntrospect, type SchemaProperty } from "./schema.ts"
 import { sessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
-import { followAppLocale, perLocale } from "../i18n/app-locale.ts"
+import { followAppLocale, packageText, perLocale } from "../i18n/app-locale.ts"
 import { refusalIn, type Locale } from "../i18n/locale.ts"
 
 export type * from "./resource-types.ts"
@@ -252,11 +252,11 @@ function createResource<T, Id, F, Key extends string>(
     (action: ResourceAction, row?: T, given?: CheckContext | Session, legacyNotAllowed?: string): Allowed => {
       const { session, notAllowed = "" } = checkContext(given, legacyNotAllowed)
       if (options.service.capabilities.readOnly === true && writes.has(action))
-        return { allowed: false, reason: "this resource is read-only" }
+        return refuse(packageText("refusals.readOnly", undefined, locale))
       if (action === ResourceAction.restore && !softDelete)
-        return { allowed: false, reason: "this resource has no soft delete" }
+        return refuse(packageText("refusals.noSoftDelete", undefined, locale))
       if (action === ResourceAction.history && options.audit?.history === undefined)
-        return { allowed: false, reason: "this resource keeps no history" }
+        return refuse(packageText("refusals.noHistory", undefined, locale))
       return firstRefusal(
         toAllowed(refusalIn(options.can?.(action, row, session), locale), notAllowed),
         toAllowed(session?.can(action, { resource: options.key, row }), notAllowed),
@@ -291,6 +291,8 @@ function createResource<T, Id, F, Key extends string>(
     if (second === routes.edit) return { screen: ResourceScreen.edit, id: decodeURIComponent(first) }
     const tab = decodeURIComponent(second)
     if (relations[tab]?.kind === RelationKind.hasMany || detailTabs.has(tab))
+      return { screen: ResourceScreen.detail, id: decodeURIComponent(first), tab }
+    if (tab === ResourceTab.history && options.audit?.history !== undefined)
       return { screen: ResourceScreen.detail, id: decodeURIComponent(first), tab }
     return undefined
   }

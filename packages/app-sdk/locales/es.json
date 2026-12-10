@@ -359,6 +359,12 @@
     "unsupported": "Esta aplicación no tiene traducción para {code}.",
     "onServer": "En el servidor, cada petición decide su idioma; cámbialo en el navegador."
   },
+  "refusals": {
+    "readOnly": "este recurso es de solo lectura",
+    "noSoftDelete": "este recurso no guarda lo eliminado para restaurarlo",
+    "noHistory": "este recurso no guarda historial",
+    "importFormats": "esta importación admite archivos {formats}"
+  },
   "handler": {
     "noPath": "Esa ruta no existe.",
     "noRecord": "Ese registro no existe.",

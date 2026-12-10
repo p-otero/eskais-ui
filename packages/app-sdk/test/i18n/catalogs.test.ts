@@ -125,6 +125,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "editConflict.noField": [["color"]],
   "editConflict.noSide": [["ours"]],
   "handler.keyChanged": [["projectId"]],
+  "refusals.importFormats": [["csv, xlsx"]],
   "handler.notAFilter": [["secret"]],
   "session.idleCountdown": [["0:42"]],
   "controls.filters.chip": [

@@ -191,6 +191,10 @@ export type CreateMode = (typeof CreateMode)[keyof typeof CreateMode]
 export const ResourceScreen = { list: "list", create: "create", detail: "detail", edit: "edit" } as const
 export type ResourceScreen = (typeof ResourceScreen)[keyof typeof ResourceScreen]
 
+/** The record page's own tabs, each on its own path: `/contracts/7/history` for a resource with `audit.history`. */
+export const ResourceTab = { history: "history" } as const
+export type ResourceTab = (typeof ResourceTab)[keyof typeof ResourceTab]
+
 export const ValueType = {
   string: "string",
   number: "number",

@@ -241,11 +241,17 @@ export function contractHistory(client: AuditClient): HistorySource<Contract, nu
 
 ## Who may read it
 
-History is a use like any other, `ResourceAction.history`. With `definePermissions` it's refused until `uses` maps it (`[ResourceAction.history]: Op.read`), and a resource's `can` may refuse it per record. A refused session doesn't see the row action or the tab; `ResourceHistory` shows the reason, and `readHistory` rejects with `AppActionRefusedError` without reading. A resource without `audit.history` refuses it with "this resource keeps no history".
+History is a use like any other, `ResourceAction.history`. With `definePermissions` it's refused until `uses` maps it, and a resource's `can` may refuse it per record. A refused session doesn't see the row action or the tab; `ResourceHistory` shows the reason, and `readHistory` rejects with `AppActionRefusedError` without reading. A resource without `audit.history` refuses it with "this resource keeps no history", in the app's language.
+
+Why it doesn't fall back to reading: a revision holds the values a field had, including fields a role has since lost and fields the backend strips from its reads but not from its audit log. The front can't see the second kind, and turning history on for every role that reads would widen what an existing app shows on upgrade. So opting in is one line in `uses`: `[ResourceAction.history]: Op.read`. Map it to its own operation (`Op.audit`) when only some roles should see who changed what. Either way, the timeline hides the values of every field and column whose `requires` the session lacks: the change shows as "changed (hidden)", like a password, both from snapshots and from a change log. `historyEntries(resource, revisions, { complete, session })` does the same for your own feed. The backend's history endpoint still has to answer only what the caller may read.
 
 ## The blocks
 
-`ResourcePage`, `ResourceTable` and `ResourceDetail` add the row action and the tab on their own. `history={false}` on `ResourcePage`, `ResourceTable`, `ResourceRowActions` or `ResourceDetail` leaves them out. Anywhere else, the timeline takes the record's id and, for a per-record check, its row:
+`ResourcePage`, `ResourceTable` and `ResourceDetail` add the row action and the tab on their own. `history={false}` on `ResourcePage`, `ResourceTable`, `ResourceRowActions` or `ResourceDetail` leaves them out.
+
+The tab has its own path, `resource.paths.tab(id, ResourceTab.history)` (`/contracts/7/history`), like the `hasMany` and `detail.tabs` tabs: choosing it goes there through the router, so reload, back and links open it, and `resource.match` reads it as the record page with `tab: "history"`. A `hasMany` relation or a tab of your own named `history` keeps the path, and the built-in tab is left out. A session refused the history that opens the path gets the record's first tab.
+
+The timeline's code loads when the row action or the tab opens, so the table and the record page don't carry it. The record page still renders on the server on the history path, with the tab selected; the timeline reads its revisions in the browser. Anywhere else, the timeline takes the record's id and, for a per-record check, its row:
 
 ```tsx
 // admin/contract-aside.tsx

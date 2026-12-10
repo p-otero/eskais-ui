@@ -21,6 +21,8 @@ import {
   readHistory,
   restHistory,
   ResourceAction,
+  ResourceScreen,
+  ResourceTab,
   RevisionKind,
   type HistorySource,
   type Revision,
@@ -87,6 +89,8 @@ const base: Order = {
 }
 
 const signal = () => new AbortController().signal
+
+const roles = (claims: { role: string }) => claims.role
 
 describe("diffSnapshots", () => {
   test("compares nested records key by key and rows by id; a row added or removed is one change", () => {
@@ -173,6 +177,45 @@ describe("historyEntries", () => {
       { kind: RevisionKind.removed, reason: "duplicado", changes: [{ path: "secret", hidden: true }] },
     ])
     expect(logged[0]?.changes[0]).not.toHaveProperty("before")
+  })
+
+  test("with a session, hides the values of the fields and columns it may not see", () => {
+    const Op = { read: "read", audit: "audit", money: "money" } as const
+    const permissions = definePermissions({
+      operations: Op,
+      uses: { [ResourceAction.list]: Op.read, [ResourceAction.history]: Op.read },
+      roles: (claims: { role: string }) => claims.role,
+      rules: { roles: { clerk: { read: true }, manager: { read: true, money: true } } },
+    })
+    const guarded = defineResource<Order>()({
+      key: "guardedOrders",
+      schema: order,
+      service: memoryService(order, { rows: [] }),
+      columns: [{ key: "status", values: status, requires: Op.money }],
+      fields: [{ key: "number" }, { key: "address", requires: Op.money }],
+    })
+    const clerk = permissions.session({ user: null, claims: { role: "clerk" } })
+    const manager = permissions.session({ user: null, claims: { role: "manager" } })
+    const moved: Revision<Order>[] = [
+      { id: 2, at: 2, snapshot: { ...base, number: "P-8", status: "paid", address: { city: "Vigo" } } },
+      { id: 1, at: 1, snapshot: base },
+    ]
+    expect(historyEntries(guarded, moved, { complete: false, session: clerk })[0]?.changes).toEqual([
+      { path: "number", before: "P-7", after: "P-8", hidden: false },
+      { path: "status", hidden: true },
+      { path: "address", hidden: true },
+    ])
+    expect(historyEntries(guarded, moved, { complete: false, session: manager })[0]?.changes).toEqual([
+      { path: "number", before: "P-7", after: "P-8", hidden: false },
+      { path: "status", before: "draft", after: "paid", hidden: false },
+      { path: "address.city", before: "Lugo", after: "Vigo", hidden: false },
+    ])
+    const logged = historyEntries(
+      guarded,
+      [{ at: 0, changes: [{ path: "address.city", before: "Lugo", after: "Vigo" }] }],
+      { complete: true, session: clerk },
+    )
+    expect(logged[0]?.changes).toEqual([{ path: "address.city", hidden: true }])
   })
 })
 
@@ -322,9 +365,49 @@ describe("readHistory", () => {
     expect(list).not.toHaveBeenCalled()
   })
 
-  test("a resource without audit.history refuses, also on its own check", async () => {
+  test("a resource without audit.history refuses, also on its own check, in the resource's language", async () => {
     const orders = ordersWith()
     expect(orders.check(ResourceAction.history)).toEqual({ allowed: false, reason: "this resource keeps no history" })
     await expect(readHistory(orders, 7, { size: 10, position: { page: 1 } })).rejects.toThrow("keeps no history")
+    expect(orders.in(defineLocale("es", { messages: es })).check(ResourceAction.history)).toEqual({
+      allowed: false,
+      reason: "este recurso no guarda historial",
+    })
+  })
+
+  test("definePermissions refuses history until `uses` maps it, whatever reading allows", () => {
+    const Op = { read: "read" } as const
+    const rules = { roles: { clerk: { read: true } } }
+    const claims = { role: "clerk" }
+    const unmapped = definePermissions({ operations: Op, uses: { [ResourceAction.list]: Op.read }, roles, rules })
+    const mapped = definePermissions({
+      operations: Op,
+      uses: { [ResourceAction.list]: Op.read, [ResourceAction.history]: Op.read },
+      roles,
+      rules,
+    })
+    const orders = ordersWith({ list })
+    const refused = orders.check(ResourceAction.history, undefined, {
+      session: unmapped.session({ user: null, claims }),
+    })
+    expect(refused).toMatchObject({ allowed: false })
+    expect(orders.check(ResourceAction.get, undefined, { session: unmapped.session({ user: null, claims }) })).toBe(
+      true,
+    )
+    expect(orders.check(ResourceAction.history, undefined, { session: mapped.session({ user: null, claims }) })).toBe(
+      true,
+    )
+  })
+})
+
+describe("the history path", () => {
+  test("is the record page's History tab for a resource with audit.history, and nothing without", () => {
+    expect(ordersWith({ list: vi.fn() }).match("/historyOrders/7/history")).toEqual({
+      screen: ResourceScreen.detail,
+      id: "7",
+      tab: ResourceTab.history,
+    })
+    expect(ordersWith({ list: vi.fn() }).paths.tab(7, ResourceTab.history)).toBe("/historyOrders/7/history")
+    expect(ordersWith().match("/historyOrders/7/history")).toBeUndefined()
   })
 })
