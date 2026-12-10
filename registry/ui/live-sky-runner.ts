@@ -28,13 +28,25 @@ type RunnerView = { width: number; height: number; pixelRatio: number; visible: 
 /** What the sky is doing, for tests and checks: drawing every frame, holding a still, or idle while hidden. */
 type EngineMode = "running" | "still" | "paused" | "unsupported"
 
+/** A repaint of the static layers, as the runner saw it. */
+type StaticPaint = {
+  /** How many times the static layers have been painted so far. */
+  paints: number
+  /** The background, when it changed. */
+  background: SkyBackground["kind"] | undefined
+  /** How many key presses, clicks, drags or wheels the runner had been told of when it painted. */
+  inputs: number
+  /** How long input had been quiet then, by the runner's clock. */
+  quietMs: number
+}
+
 /** What a runner tells the page it draws for. */
 type RunnerEvents = {
   /** The renderer it drew with: `webgl`, `webgl-software` or `canvas`. */
   ready: (renderer: string) => void
   frame: (milliseconds: number) => void
-  /** The static layers were painted again: how many times so far, and the background when it changed. */
-  painted: (paints: number, background: SkyBackground["kind"] | undefined) => void
+  /** The static layers were painted again. */
+  painted: (paint: StaticPaint) => void
   mode: (mode: EngineMode) => void
   /** A still to show under reduced motion, drawn on the runner's canvas. */
   still: (canvas: Surface) => void
@@ -63,7 +75,7 @@ type FromRunner =
   | { type: "ready"; renderer: string }
   | { type: "unsupported" }
   | { type: "frame"; milliseconds: number }
-  | { type: "painted"; paints: number; background: SkyBackground["kind"] | undefined }
+  | { type: "painted"; paint: StaticPaint }
   | { type: "mode"; mode: EngineMode }
   | { type: "still"; bitmap: ImageBitmap }
 
@@ -127,6 +139,7 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
   let unshown: SkyBackground | null = null
   let shownPhotoKey = ""
   let staticPaints = 0
+  let inputs = 0
 
   const setMode = (next: EngineMode) => {
     mode = next
@@ -134,7 +147,7 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
   }
   const countStaticPaint = (background?: SkyBackground["kind"]) => {
     staticPaints += 1
-    events.painted(staticPaints, background)
+    events.painted({ paints: staticPaints, background, inputs, quietMs: idle.sinceInput() })
   }
   const visible = () => view.visible && view.width > 1 && view.height > 1
   const shownPhoto = () => {
@@ -326,6 +339,7 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
       else photos.delete(id)
     },
     noteInput: () => {
+      inputs += 1
       idle.noteInput()
     },
     dispose() {
@@ -352,8 +366,8 @@ function serveSkyRunner() {
     frame: (milliseconds) => {
       send({ type: "frame", milliseconds })
     },
-    painted: (paints, background) => {
-      send({ type: "painted", paints, background })
+    painted: (paint) => {
+      send({ type: "painted", paint })
     },
     mode: (mode) => {
       send({ type: "mode", mode })
@@ -381,4 +395,4 @@ function serveSkyRunner() {
 }
 
 export { createSkyRunner, serveSkyRunner }
-export type { EngineMode, FromRunner, RunnerEvents, RunnerInput, RunnerView, SkyRunner, ToRunner }
+export type { EngineMode, FromRunner, RunnerEvents, RunnerInput, RunnerView, SkyRunner, StaticPaint, ToRunner }
