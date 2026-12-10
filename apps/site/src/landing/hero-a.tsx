@@ -1,12 +1,4 @@
-import {
-  ArrowRightIcon,
-  CopyIcon,
-  PauseIcon,
-  RocketIcon,
-  ShieldCheckIcon,
-  SquareIcon,
-  StepForwardIcon,
-} from "lucide-react"
+import { CopyIcon, PauseIcon, RocketIcon, ShieldCheckIcon, SquareIcon, StepForwardIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -16,7 +8,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CodeBlock } from "@/components/ui/code-block"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Floating, FloatingContent } from "@/components/ui/floating"
-import { Link } from "@/components/ui/link"
 import { LiquidLens } from "@/components/ui/liquid-lens"
 import { Meter, MeterLabel, MeterRing } from "@/components/ui/meter"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
@@ -24,10 +15,10 @@ import { StatusPill } from "@/components/ui/status-pill"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 
-import { categories, slug } from "../content/categories"
 import { usePackageManager } from "../hooks/use-package-manager"
 import { shadcnAdd } from "../package-manager"
-import { followTo, linkTo } from "../router"
+import { followTo } from "../router"
+import { copySetupPrompt } from "./quick-start"
 
 const Range = { day: "day", week: "week", month: "month" } as const
 type Range = (typeof Range)[keyof typeof Range]
@@ -155,10 +146,10 @@ function HeroA() {
           into whole screens.
         </p>
         <div className="flex flex-wrap justify-center gap-items">
-          <ButtonLink size="lg" className="group" {...followTo("/docs/installation")}>
-            Get started
-            <ArrowRightIcon className="transition-transform rtl:-scale-x-100 duration-micro ease-standard group-hover:translate-x-0.5" />
-          </ButtonLink>
+          <Button size="lg" onClick={copySetupPrompt}>
+            <CopyIcon />
+            Copy setup prompt
+          </Button>
           <ButtonLink size="lg" variant="outline" {...followTo("/docs/components")}>
             Browse components
           </ButtonLink>
@@ -176,77 +167,4 @@ function HeroA() {
   )
 }
 
-const figures = [
-  {
-    figure: "Fig. 1",
-    value: "UI SDK",
-    label: "for behaviour",
-    text: "Keyboard, focus and ARIA come from UI SDK parts, so agents find every control by name.",
-  },
-  {
-    figure: "Fig. 2",
-    value: String(categories.reduce((sum, category) => sum + category.items.length, 0)),
-    label: "documented items",
-    text: "Components, blocks and helpers, each with a live example, its API and what an agent can do with it.",
-  },
-  {
-    figure: "Fig. 3",
-    value: "1 attribute",
-    label: "per look",
-    text: "Density, radius, palette, glass and dark mode switch at runtime on any element.",
-  },
-]
-
-function FiguresA() {
-  return (
-    <section aria-labelledby="figures-a-title" className="flex flex-col gap-section py-section">
-      <h2 id="figures-a-title" className="sr-only">
-        Eskais UI in three figures
-      </h2>
-      <div className="grid grid-cols-3 border-y max-md:grid-cols-1">
-        {figures.map((item) => (
-          <div
-            key={item.figure}
-            className="flex flex-col items-center gap-items border-e px-section py-section text-center last:border-e-0 max-md:border-e-0 max-md:border-b max-md:last:border-b-0"
-          >
-            <span className="font-mono text-caption text-muted-foreground">{item.figure}</span>
-            <span className="text-5xl font-semibold tracking-tighter md:text-6xl">{item.value}</span>
-            <span className="text-title-sm">{item.label}</span>
-            <p className="max-w-xs text-body-sm text-muted-foreground">{item.text}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function CategoriesA() {
-  return (
-    <section
-      aria-labelledby="categories-a-title"
-      className="flex flex-col items-center gap-group py-section text-center"
-    >
-      <h2 id="categories-a-title" className="max-w-3xl text-3xl font-semibold tracking-tight text-balance md:text-4xl">
-        Every part of an app. <span className="text-muted-foreground">Seventeen shelves, each with live examples.</span>
-      </h2>
-      <ul className="flex max-w-4xl flex-wrap justify-center gap-items">
-        {categories.map((category) => (
-          <li key={category.name}>
-            <Link
-              {...linkTo(`/docs/components#${slug(category.name)}`)}
-              variant="plain"
-              className="flex min-h-control-sm items-center gap-inline rounded-full border bg-card px-inset-item text-body-sm hover:border-input-strong"
-            >
-              {category.name}
-              <span className="rounded-full bg-muted px-inset-chip font-mono text-caption text-muted-foreground tabular-nums">
-                {category.items.length}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-export { CategoriesA, FiguresA, HeroA }
+export { HeroA }

@@ -1,5 +1,6 @@
 import { CodeBlock } from "@/components/ui/code-block"
 import { SectionHeading } from "@/components/ui/section-heading"
+import { toast } from "@/components/ui/toast"
 
 import { registryUrl, releaseTag, skillsCliVersion, uiSdkVersion, version } from "../release"
 
@@ -36,6 +37,12 @@ Then tell me which package manager you used and why, what you installed, what yo
 
 const buildPrompt = `Build a team settings page with Eskais UI: a profile form with name, email and avatar, notification switches, and a danger zone that deletes the workspace after a confirm dialog. Mock it up first with the eskais-mockup skill and show me every screen in light and dark, then build it from the components and add the agent test.`
 
+const copySetupPrompt = () =>
+  navigator.clipboard.writeText(setupPrompt).then(
+    () => toast.success("Setup prompt copied"),
+    () => toast.error("Couldn't copy the prompt"),
+  )
+
 function QuickStart() {
   return (
     <section aria-labelledby="quick-start-title" className="flex flex-col gap-section py-section">
@@ -67,4 +74,4 @@ function QuickStart() {
   )
 }
 
-export { buildPrompt, QuickStart, setupPrompt }
+export { buildPrompt, copySetupPrompt, QuickStart, setupPrompt }
