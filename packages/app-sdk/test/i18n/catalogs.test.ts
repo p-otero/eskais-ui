@@ -193,6 +193,8 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "notificationsScreen.more": [["Factura pagada"]],
   "notificationsScreen.mute": [["Menciones"]],
   "notificationsScreen.selected": [[1], [3]],
+  "appearanceScreen.inherit": [["Oscuro"]],
+  "appearanceScreen.notOneOf": [["neon", "default, glass"]],
 }
 
 const takesLocale = new Set([

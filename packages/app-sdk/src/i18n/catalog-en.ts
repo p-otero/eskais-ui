@@ -1,5 +1,6 @@
 import { historyEn } from "./catalog-en-history.ts"
 import { notificationsScreenEn } from "./catalog-en-notifications.ts"
+import { appearanceScreenEn } from "./catalog-en-appearance.ts"
 import { seriesEn, threadEn } from "./catalog-en-records.ts"
 import type { Catalog } from "./locale.ts"
 
@@ -377,5 +378,6 @@ export const catalogEn: Catalog = {
     reset: "Restore defaults",
     changed: "These settings were changed by someone else.",
   },
+  appearanceScreen: appearanceScreenEn,
   notificationsScreen: notificationsScreenEn,
 }

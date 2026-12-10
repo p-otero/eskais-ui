@@ -434,6 +434,55 @@
     "reset": "Restaurar los valores predeterminados",
     "changed": "Otra persona ha cambiado estos ajustes."
   },
+  "appearanceScreen": {
+    "title": "Apariencia",
+    "personal": "Tu apariencia",
+    "organization": "Apariencia de la organización",
+    "organizationDescription": "El aspecto con el que empieza toda la organización. Cada persona puede cambiar el suyo.",
+    "fields": {
+      "colorScheme": "Esquema de color",
+      "theme": "Tema",
+      "palette": "Paleta",
+      "density": "Densidad",
+      "radius": "Esquinas"
+    },
+    "inherit": "Predeterminado de la organización ({value})",
+    "discard": "Descartar cambios",
+    "notOneOf": "«{value}» no es una de las opciones: {choices}.",
+    "values": {
+      "colorScheme": {
+        "system": "Sistema",
+        "light": "Claro",
+        "dark": "Oscuro"
+      },
+      "theme": {
+        "default": "Predeterminado",
+        "compact": "Compacto",
+        "glass": "Cristal",
+        "liquid": "Cristal líquido"
+      },
+      "palette": {
+        "default": "Predeterminada",
+        "neutral": "Neutra",
+        "blue": "Azul",
+        "violet": "Violeta",
+        "green": "Verde",
+        "orange": "Naranja"
+      },
+      "density": {
+        "default": "Predeterminada",
+        "compact": "Compacta"
+      },
+      "radius": {
+        "default": "Predeterminadas",
+        "none": "Rectas",
+        "sm": "Pequeñas",
+        "md": "Medianas",
+        "lg": "Grandes",
+        "full": "Redondas"
+      }
+    }
+  },
   "notificationsScreen": {
     "title": "Notificaciones",
     "bell": "Notificaciones, {count} {count, plural, one {nueva} other {nuevas}}",

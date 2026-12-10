@@ -22,6 +22,7 @@ import {
   type WorkflowLabels,
 } from "./workflow-labels.ts"
 import { notificationsLabelsEn, notificationsLabelsEs, type NotificationsScreenLabels } from "./notifications-labels.ts"
+import { appearanceLabelsEn, appearanceLabelsEs, type AppearanceScreenLabels } from "./appearance-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -305,6 +306,7 @@ export type DataLabels = {
     changed: string
   }
   notificationsScreen: NotificationsScreenLabels
+  appearanceScreen: AppearanceScreenLabels
   /** The import button when it takes more than CSV. */
   importFile: string
   importUnreadable: string
@@ -668,6 +670,7 @@ export const dataLabelsEn: DataLabels = {
     reset: "Restore defaults",
   },
   notificationsScreen: notificationsLabelsEn,
+  appearanceScreen: appearanceLabelsEn,
 }
 
 const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
@@ -1019,4 +1022,5 @@ export const dataLabelsEs: DataLabels = {
     reset: "Restaurar los valores predeterminados",
   },
   notificationsScreen: notificationsLabelsEs,
+  appearanceScreen: appearanceLabelsEs,
 }

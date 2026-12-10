@@ -182,6 +182,7 @@ const categories = [
       "nav-idle-timeout",
       "nav-sign-in",
       "nav-settings",
+      "nav-appearance",
       "nav-locale",
     ],
   },

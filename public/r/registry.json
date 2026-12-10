@@ -13246,6 +13246,49 @@
       ]
     },
     {
+      "name": "nav-appearance",
+      "type": "registry:ui",
+      "title": "Nav Appearance",
+      "description": "An app's appearance as App SDK settings: colour scheme, theme, palette with swatches, density and corners, checked against the themes and palettes the app ships, previewed on <html> as people choose and kept with Save, with saving, error and conflict states. An organisation's look under each person's: only people who may change it get its form, and each personal field can follow it. Agents read the look and set either level, and a refused level, permission or value fails with why.",
+      "docs": "`const appearance = defineAppearance({ storage: cookiePreferences(), organization: { storage: remotePreferences(api) } })` from `@eskais/app-sdk`, then `<NavAppearanceProvider appearance={appearance}>` once near the root, which keeps `.dark`, `data-color-scheme`, `data-theme`, `data-palette`, `data-density` and `data-radius` on `<html>` set to the look in effect, and `<NavAppearance appearance={appearance} />` in a `SettingsSection` or on a page `settingsItem(appearance.user, { to: \"/settings/appearance\" })` reaches. Words come from the catalog's `appearanceScreen`; a theme or palette of your own is named by `settings.<id>.values.theme.<name>`. The organisation's form shows only to a session that may `SettingsAction.update` it; `scope: SettingsScope.app` makes the one look the organisation's. On a Next.js server, `readAppearance(appearance)` from `@eskais/app-sdk/next/server` gives the `<html>` attributes and the `SettingsHydration` values, so the first paint has the look. Agents use its group: `values()` and `set({ theme: \"glass\" })`, or `set({ density: \"compact\" }, \"app\")` for the organisation's. Restore defaults carries `data-agent-confirm`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.9.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/narrow",
+        "@eskais/alert",
+        "@eskais/appearance",
+        "@eskais/button",
+        "@eskais/field",
+        "@eskais/label",
+        "@eskais/radio-group",
+        "@eskais/select",
+        "@eskais/toast",
+        "@eskais/action-refusal",
+        "@eskais/resource-kit",
+        "@eskais/resource-conflict",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-appearance-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-nav-appearance.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-appearance.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "nav-notifications",
       "type": "registry:ui",
       "title": "Nav Notifications",

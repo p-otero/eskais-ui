@@ -52,6 +52,7 @@ export const allowedForbiddenFailures: Readonly<Record<string, string>> = {
  */
 export const misuseThrows: Readonly<Record<string, number>> = {
   "action/action.ts": 1,
+  "appearance/appearance.ts": 2,
   "async/lease.ts": 1,
   "cli/routes.ts": 2,
   "core/assume.ts": 1,

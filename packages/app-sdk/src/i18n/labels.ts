@@ -14,6 +14,7 @@ import {
 } from "./flow-messages.ts"
 import { assigneeLabelsOf, workflowLabelsOf } from "./workflow-messages.ts"
 import { notificationsLabelsOf } from "./notifications-messages.ts"
+import { appearanceLabelsOf } from "./appearance-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -377,6 +378,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       changed: t("settingsScreen.changed"),
     },
     notificationsScreen: notificationsLabelsOf(t),
+    appearanceScreen: appearanceLabelsOf(t),
   }
 }
 
