@@ -14,6 +14,7 @@ declare global {
 }
 
 const chunk = 12
+const settleFrames = 4
 
 const nextTask = () =>
   new Promise<void>((resolve) => {
@@ -41,7 +42,10 @@ async function streamBench(sizeKB: number, tokens: number, withCode = true) {
   while (text.length < sizeKB * 1024) text += `${unit}\n\n`
   const head = text.slice(0, text.length - tokens * chunk)
   flushSync(() => root.render(<ConversationMarkdown streaming markdown={head} />))
-  await nextFrame()
+  // Perf: the parts of the blocks already shown bind their observers after the first paint, and those observers
+  // report once in the frames after; that is the cost of mounting the reply, not of a token.
+  // oxlint-disable-next-line no-await-in-loop -- frames come one after another
+  for (let frame = 0; frame < settleFrames; frame += 1) await nextFrame()
   const first = host.querySelector("h2")
   let total = 0
   let changed = false

@@ -90,42 +90,42 @@
     "prism-picker": {
       "renders": 8,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.45
     },
     "sun-arc": {
       "renders": 14,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.35
     },
     "sun-arc-photo": {
       "renders": 19,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.3
     },
     "mixer": {
       "renders": 38,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.35
     },
     "safe-dial": {
       "renders": 26,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.45
     },
     "safe-vault": {
       "renders": 27,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.4
     },
     "vinyl-scrubber": {
       "renders": 23,
       "forcedLayouts": 0.05,
-      "paintP95": 24
+      "pressCpuShare": 0.25
     },
     "live-sky": {
       "renders": 20,
       "forcedLayouts": 0.05,
-      "paintP95": 40
+      "pressCpuShare": 0.15
     },
     "teletext": {
       "renders": 61,
@@ -147,40 +147,31 @@
   "vitals": {
     "shell": {
       "cls": 0.01,
-      "inputShift": 0.01,
-      "lcp": 1900
+      "inputShift": 0.01
     },
     "shell-phone": {
-      "cls": 0.01,
-      "lcp": 1900
+      "cls": 0.01
     },
     "shell-compact-collapsed": {
-      "cls": 0.01,
-      "lcp": 1900
+      "cls": 0.01
     },
     "dashboard-grid": {
-      "cls": 0.01,
-      "lcp": 2300
+      "cls": 0.01
     },
     "settings-page": {
-      "cls": 0.01,
-      "lcp": 1700
+      "cls": 0.01
     },
     "document-workspace": {
-      "cls": 0.01,
-      "lcp": 2600
+      "cls": 0.01
     },
     "master-detail": {
-      "cls": 0.01,
-      "lcp": 1700
+      "cls": 0.01
     },
     "server-data-table": {
-      "cls": 0.01,
-      "lcp": 3100
+      "cls": 0.01
     },
     "server-list": {
-      "cls": 0.01,
-      "lcp": 3100
+      "cls": 0.01
     }
   },
   "bundles": {

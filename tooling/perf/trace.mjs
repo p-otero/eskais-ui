@@ -99,7 +99,8 @@ function summarizeTrace(trace, window) {
       forced.ms += event.dur / 1000
     }
     if (stack.length === 0 && (event.name === "RunTask" || event.name === "ThreadControllerImpl::RunTask")) {
-      tasks.push({ ts: event.ts, ms: event.dur / 1000 })
+      // Spec: Chrome leaves the thread time off the shortest slices, which then count their wall time.
+      tasks.push({ ts: event.ts, ms: event.dur / 1000, cpuMs: (event.tdur ?? event.dur) / 1000 })
     }
     stack.push({ event, kind, end: event.ts + event.dur, children: 0 })
   }

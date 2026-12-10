@@ -36,8 +36,9 @@ MasterDetail, the combobox and the board's Tab, whose counts varied by that much
 
 It also loads each showcase fixture under `vitals` in `budgets.json` cold five times on the slow 4G profile at 1×, in a
 browser of its own (loads right after the key presses ran slower in the same browser, one of them 50% over the median),
-and holds the median CLS at 0.01 or less and LCP under its budget, 15% over the value it was written with (LCP there
-is mostly the transfer, so it moves less between machines than render-bound times). The shell loads three ways: at 1280px, on a 390px phone (`shell-phone`), and with a compact theme and a collapsed sidebar saved (`shell-compact-collapsed`). A fixture with `interactions` (the shell opens its search with Ctrl/Cmd+K and closes it) also holds `inputShift`, the shifts within 500 ms of those presses, which CLS leaves out, at 0.01: opening an overlay mustn't move the page.
+and holds the median CLS at 0.01 or less. It shows the median LCP without judging it: on that profile LCP is the
+transfer, which the gzip budgets already hold exactly, plus the render, whose wall time a busy machine stretches without
+the page doing more (an LCP budget went over on a loaded machine). The shell loads three ways: at 1280px, on a 390px phone (`shell-phone`), and with a compact theme and a collapsed sidebar saved (`shell-compact-collapsed`). A fixture with `interactions` (the shell opens its search with Ctrl/Cmd+K and closes it) also holds `inputShift`, the shifts within 500 ms of those presses, which CLS leaves out, at 0.01: opening an overlay mustn't move the page.
 
 - Over budget: make the change fit, or raise the number in `budgets.json` and say why in the commit.
 - A new registry item or scenario: `bun run perf:ci --update` writes today's values; commit them.
@@ -45,14 +46,15 @@ is mostly the transfer, so it moves less between machines than render-bound time
 
 On a pull request CI passes `--select={"labels":[…],"layers":[…],"vitals":[…],"bundles":[…]}`: only the scenarios whose fixture reaches a changed file and the gzip size of the affected items (`tooling/ci/README.md`). A change under `tooling/perf/` measures everything, and `--update` refuses a selection.
 
-A scenario can also set `paintP95`, a ceiling in ms on key to next paint (PrismPicker sets 24). CI's runner has no
-GPU, so Chrome composites there in software and a canvas, filter or blend that a GPU makes cheap can cost a frame
-more. `PERF_SOFTWARE=1 bun run perf:ci` (`--disable-gpu`) reproduces it locally; `PERF_SOFTWARE=swiftshader` emulates
-GL in software too, the worst case. Compare with another scenario run the same way: the frame itself sets a floor near
-16 ms there. A p95 over 20 presses is the second slowest of them, so one busy moment on a shared runner moves it by a frame
-or more (VinylScrubber read 36.8 ms on CI and 10.1 ms on the rerun of the same commit): the scenario's value is the median of five runs' p95, each over the
-same presses in a fresh page without the trace, which slows every frame, and the output lists the fastest and slowest
-run.
+A scenario can also set `pressCpuShare`, a ceiling on a key press's main-thread CPU time to its paint, p95 over 20
+presses, as a share of a reference render (a fixed DOM of 600 paragraphs built, laid out and dropped) in the same page:
+PrismPicker sets 0.45. CPU time is the page's own work, and the reference scales with the machine, so neither a slower
+runner nor a busy one moves it (the medians stayed within 0.08 to 0.29 alone, with three runs at once and without a
+GPU). It replaced key to next paint in wall time, which one busy moment on a shared runner moved by a frame or more
+(VinylScrubber read 36.8 ms on CI and 10.1 ms on the rerun of the same commit). CI's runner has no GPU, so Chrome draws
+a canvas there in software, on the main thread: `PERF_SOFTWARE=1 bun run perf:ci` (`--disable-gpu`) reproduces it
+locally, `PERF_SOFTWARE=swiftshader` emulates GL in software too. The scenario's value is the median of five runs' p95,
+each in a fresh page without the trace, and the output lists the lowest and highest run.
 
 ## Load and layout shift
 

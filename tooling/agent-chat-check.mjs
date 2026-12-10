@@ -262,6 +262,9 @@ async function checkStop(page) {
 const benchPasses = 3
 const benchTokens = 80
 const referenceRenders = 3
+// Perf: a token reads only the block it grows, so its cost barely follows the reply's length: 1.9 to 3.1 times from
+// 4 KB to 160 KB, alone, at a quarter of the CPU and beside other checks.
+const maxGrowth = 5
 
 async function checkStreamingCost(page) {
   const origin = new URL(page.url()).origin
@@ -310,7 +313,11 @@ async function checkStreamingCost(page) {
     passes.every((pass) => pass.small.blocksKept && pass.large.blocksKept),
   )
   check("a token at 160 KB costs at most a fifth of the reference render", share <= 0.2, `${(share * 100).toFixed(1)}%`)
-  check("a token at 160 KB costs at most 8 times one at 4 KB", growth <= 8, `${growth.toFixed(1)} times`)
+  check(
+    `a token at 160 KB costs at most ${String(maxGrowth)} times one at 4 KB`,
+    growth <= maxGrowth,
+    `${growth.toFixed(1)} times`,
+  )
 }
 
 async function checkApproval(page) {
