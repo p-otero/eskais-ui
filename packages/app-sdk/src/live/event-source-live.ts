@@ -1,21 +1,6 @@
-import { ErrorReason, LiveEventType, ValueType } from "../core/constants.ts"
-import { ServiceFailure } from "../core/errors.ts"
-import { isFunction, isString } from "../core/guards.ts"
-import { appError } from "../errors/adapters.ts"
 import type { RetryOptions } from "../errors/define-errors.ts"
-import type { LiveEvent, LiveOptions } from "./live.ts"
-
-/** What one named event turns into: events for the cache, or nothing to drop it. */
-export type EventSourceReader<T, Id> = (
-  data: unknown,
-  event: MessageEvent<unknown>,
-) => LiveEvent<T, Id> | readonly LiveEvent<T, Id>[] | undefined
-
-/** The part of `EventSource` it uses; tests pass their own. */
-export type EventSourceLike = {
-  addEventListener(type: string, listener: (event: MessageEvent<unknown>) => void): void
-  close(): void
-}
+import { eventSourceHub, type EventSourceLike, type EventSourceReader } from "./event-source-hub.ts"
+import type { LiveOptions } from "./live.ts"
 
 export type EventSourceLiveOptions<T, Id> = {
   /** A function reads it on each connection: a token in the query, a path with the user's id. */
@@ -34,49 +19,12 @@ export type EventSourceLiveOptions<T, Id> = {
   coalesce?: number | undefined
 }
 
-function parsed(raw: unknown): unknown {
-  if (!isString(raw)) return raw
-  try {
-    return JSON.parse(raw)
-  } catch {
-    return raw
-  }
-}
-
-function browserEventSource(url: string, init: { withCredentials: boolean }): EventSourceLike {
-  if (typeof EventSource === ValueType.undefined)
-    throw new ServiceFailure(appError(ErrorReason.network, "This browser has no EventSource."))
-  return new EventSource(url, init)
-}
-
 /**
  * A `defineLive` source over server-sent events: ready once the stream opens, each named event read into live events,
  * and a dropped stream failed so `defineLive` subscribes again with its backoff (the browser's own reconnect is
- * closed first). A reader that throws invalidates the resource instead.
+ * closed first). A reader that throws invalidates the resource instead. It's an `eventSourceHub` with one resource:
+ * for several resources on one stream, share a hub.
  */
 export function eventSourceLive<T, Id>(options: EventSourceLiveOptions<T, Id>): LiveOptions<T, Id> {
-  const open = options.open ?? browserEventSource
-  return {
-    subscribe(sink) {
-      const url = isFunction(options.url) ? options.url() : options.url
-      const source = open(url, { withCredentials: options.withCredentials === true })
-      source.addEventListener("open", () => sink.ready())
-      source.addEventListener("error", () => sink.fail(appError(ErrorReason.network, "The event stream dropped.")))
-      for (const [name, read] of Object.entries(options.events))
-        source.addEventListener(name, (event) => {
-          let events: LiveEvent<T, Id> | readonly LiveEvent<T, Id>[] | undefined
-          try {
-            events = read(parsed(event.data), event)
-          } catch {
-            events = { type: LiveEventType.invalidate }
-          }
-          if (events === undefined) sink.ready()
-          else sink.emit(events)
-        })
-      return () => source.close()
-    },
-    ...(options.retry === undefined ? {} : { retry: options.retry }),
-    ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
-    ...(options.coalesce === undefined ? {} : { coalesce: options.coalesce }),
-  }
+  return eventSourceHub(options).live(options)
 }
