@@ -58,6 +58,8 @@ type ConfirmDialogProps = ConfirmTone & {
   /** Content of the button that opens the dialog. Omit it when opening through `open` or `controller`. */
   trigger?: ReactNode
   triggerVariant?: VariantProps<typeof buttonVariants>["variant"]
+  /** The trigger's size, to sit beside a `Button` of the same size. */
+  triggerSize?: Exclude<VariantProps<typeof buttonVariants>["size"], "icon">
   /** The trigger can't open the dialog, like while the action isn't allowed; nor can an agent or a controller. */
   triggerDisabled?: boolean
   /**
@@ -96,6 +98,7 @@ function ConfirmDialog(dialogProps: ConfirmDialogProps) {
     agentConfirm,
     trigger,
     triggerVariant,
+    triggerSize,
     triggerDisabled = false,
     triggerPending,
     renderError = defaultRenderError,
@@ -141,7 +144,7 @@ function ConfirmDialog(dialogProps: ConfirmDialogProps) {
           focusableWhenDisabled={triggerPending === true}
           data-pending={triggerPending ? "" : undefined}
           aria-busy={triggerPending || undefined}
-          className={buttonVariants({ variant })}
+          className={buttonVariants({ variant, size: triggerSize })}
         >
           {triggerPending === undefined ? trigger : withPendingSpinner(trigger, false, variant, triggerPending)}
         </AlertDialogTrigger>

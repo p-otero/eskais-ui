@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { createLocalStorage } from "@ui-sdk/core"
 import { createAgent } from "@ui-sdk/react/agent"
 import { afterEach, expect, test, vi } from "vitest"
 
@@ -166,6 +167,27 @@ test("density and corner radius are separate choices on <html>, in the CSS, and 
   await user.click(screen.getByRole("button", { name: "Reset" }))
   expect(html.hasAttribute("data-density")).toBe(false)
   expect(html.hasAttribute("data-radius")).toBe(false)
+})
+
+test("with a page default radius, a pick of that same radius still reaches the CSS, and Reset takes it out", async () => {
+  const user = userEvent.setup({ delay: null })
+  const appearance = createAppearance({
+    palette: "neutral",
+    palettes,
+    radius: "none",
+    storage: { radius: createLocalStorage(`${key}-radius`) },
+  })
+  render(
+    <Appearance appearance={appearance}>
+      <ThemeEditor appearance={appearance} palettes={palettes} store={createThemeEditorStore({ storageKey: key })} />
+    </Appearance>,
+  )
+  await settle()
+  expect(editorText()).not.toContain("data-radius")
+  await user.click(screen.getByRole("radio", { name: "None" }))
+  expect(editorText()).toContain('On <html>: data-radius="none"')
+  await user.click(screen.getByRole("button", { name: "Reset" }))
+  expect(editorText()).not.toContain("data-radius")
 })
 
 test("an agent sets the density and the radius by their labels", async () => {

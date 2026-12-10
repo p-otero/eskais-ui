@@ -1,4 +1,7 @@
+import { shadcnRegistryAdd } from "../package-manager"
+
 export const install = `echo "save-exact=true" >> .npmrc
+${shadcnRegistryAdd("npm")}
 npx shadcn@latest add @eskais/resource-page @eskais/nav-shell @eskais/nav-breadcrumb
 npm install zod`
 

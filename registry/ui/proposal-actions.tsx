@@ -73,6 +73,7 @@ function ProposalActions({
             </>
           }
           triggerVariant="outline"
+          triggerSize="sm"
           title={text.rejectTitle(taskId)}
           description={text.rejectDescription}
           confirmLabel={text.rejectConfirm}

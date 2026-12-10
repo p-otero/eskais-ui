@@ -14,7 +14,7 @@ import { clientOnlyExamples } from "../content/client-only"
 import { exampleFiles } from "../content/example-files"
 import { itemNotes } from "../content/items"
 import { usePackageManager } from "../hooks/use-package-manager"
-import { shadcnAdd, type PackageManagerName } from "../package-manager"
+import { shadcnAdd, shadcnAddWithRegistry, type PackageManagerName } from "../package-manager"
 import { adaptersOf, findItem, type RegistryItem } from "../registry"
 import { pageOfItem } from "../pages"
 import { componentPath } from "../paths"
@@ -256,7 +256,7 @@ function ItemBody({ item }: { item: RegistryItem }) {
 
       <section className="flex flex-col gap-items" aria-labelledby="installation">
         <H2 id="installation">Installation</H2>
-        <InstallTabs command={(manager) => installCommand([item.name], manager.name)} />
+        <InstallTabs command={(manager) => shadcnAddWithRegistry(manager.name, `@eskais/${item.name}`)} />
         <Dependencies details={details} />
         <ExampleAdapters names={notes?.exampleAdapters ?? []} />
       </section>

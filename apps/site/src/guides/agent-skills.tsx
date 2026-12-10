@@ -1,14 +1,15 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 
 import { A, Article, Code, DocTable, DocTitle, H2, H3, P, Pre, Ul } from "../docs/prose"
+import { shadcnRegistryAdd } from "../package-manager"
 import { releaseTag, skillsCliVersion, version } from "../release"
 
 const skillsCli = `npx skills@${skillsCliVersion}`
 
 const installAll = `${skillsCli} add p-otero/eskais-ui@${releaseTag} --full-depth --skill eskais-ui --skill eskais-app-sdk --skill eskais-perf --skill eskais-mockup -a universal -y`
 
-const installShadcn =
-  "npx shadcn@latest add @eskais/eskais-ui-skill @eskais/eskais-app-sdk-skill @eskais/eskais-perf-skill @eskais/eskais-mockup-skill"
+const installShadcn = `${shadcnRegistryAdd("npm")}
+npx shadcn@latest add @eskais/eskais-ui-skill @eskais/eskais-app-sdk-skill @eskais/eskais-perf-skill @eskais/eskais-mockup-skill`
 
 const layout = `.agents/skills/
   eskais-ui/

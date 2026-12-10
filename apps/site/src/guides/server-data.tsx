@@ -8,12 +8,14 @@ import { NetworkMode, PatchAndRefetch } from "./server-data/patch-refetch"
 import { Polling } from "./server-data/polling"
 import { retryCode, serialCode } from "./server-data/snippets"
 import { formats, navigation, styles } from "./server-data/tables"
+import { shadcnRegistryAdd } from "../package-manager"
 import { WhichDataLayer } from "./which-data-layer"
 
 const LatencyDemo = lazy(() => import("../examples/server-data-table"))
 const BackendSwitcher = lazy(() => import("./server-data/backend-switcher"))
 
-const installAdapters = `npx shadcn@latest add @eskais/server-data-table @eskais/page-source-spring @eskais/filter-rsql`
+const installAdapters = `${shadcnRegistryAdd("npm")}
+npx shadcn@latest add @eskais/server-data-table @eskais/page-source-spring @eskais/filter-rsql`
 
 const quickStart = `import { ServerDataTable } from "@/components/ui/server-data-table"
 import { defineFilters, searchTerms, toFilterAst } from "@/lib/filter-schema"
