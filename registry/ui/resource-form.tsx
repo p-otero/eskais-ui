@@ -49,6 +49,7 @@ import {
   passThrough,
   pickFields,
   sentValues,
+  shownKeys,
   type Values,
 } from "@/components/ui/resource-form-values"
 import { fieldLabel, save, type ServerWords } from "@/components/ui/resource-form-save"
@@ -238,7 +239,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   }
 
   const submit = async (values: Values, helpers: { form: { getValues: () => Values } }) => {
-    const checked = checkFields(shown, { ...helpers.form.getValues(), ...values }, i18n)
+    const checked = checkFields(shown, { ...helpers.form.getValues(), ...values }, i18n, { row, session })
     if (Object.keys(checked).length > 0) throw new FormServerError("", checked)
     const unshown = Object.fromEntries(
       Object.entries(isRecord(defaults) ? defaults : {}).filter(([key]) => !keys.includes(key)),
@@ -288,7 +289,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       {draft.draft ? <DraftControls draft={draft} label={draftLabel} /> : null}
       <ResourceFields
         fields={shown}
-        context={{ row, values: resource.inputOf(defaultValues), disabled: allowed !== undefined }}
+        context={{ row, disabled: allowed !== undefined }}
         grid={layout === FormLayout.grid}
       />
       {conflictMode === ConflictMode.alert ? (
@@ -315,7 +316,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
     return (
       <div data-slot="resource-form-read-only" className={cn("flex flex-col gap-group", className)}>
         <p className="text-body-sm text-muted-foreground">{allowed}</p>
-        <ResourceRecord resource={resource} row={row} fields={keys} />
+        <ResourceRecord resource={resource} row={row} fields={shownKeys(shown, row, session)} />
       </div>
     )
 

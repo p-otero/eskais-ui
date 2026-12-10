@@ -30,6 +30,9 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - App SDK: the record page's History tab has its own path, `resource.paths.tab(id, ResourceTab.history)` (`/contracts/7/history`): `ResourceDetail` goes there when the tab is chosen, so reload, back and links open it, and `resource.match` reads it. A session refused the history on that path gets the first tab.
 - App SDK: the history timeline hides the values of every field and column whose `requires` the session lacks, from snapshots and from a change log; `historyEntries` and `historyPaths` take `{ session }` for your own feed.
 - App SDK: the `refusals` texts (`readOnly`, `noSoftDelete`, `noHistory`, `importFormats`) in the English and Spanish catalogs and `DataLabels`.
+- App SDK: a resource field's `hidden` gets `(values, { row, session })` and its `readOnly` `(row, { values, session })`: the record the form edits (`undefined` in a create) and who is signed in. `ResourceForm` (inline, dialog, drawer) asks them, leaves a field hidden for the record out of the submit's checks and out of its read-only view. A function that takes only the values or the row works as before.
+- App SDK: `detail: { editable: true }` on a resource, or `<ResourceDetail editable>`, makes the record's page its edit form, with its actions, delete, conflict alert, history and tabs around it; a session that can't update the record sees its values.
+- App SDK: `embeds(schema, { columns })` and `resource.embeddedColumns(name)`: an embedded record or list on the record's page formats its fields as a table's columns do (`ColumnKind.currency` with `currency`, numbers, dates, value labels), from the relation's `columns` or with the kind its form field (`FieldKind.currency`) or its schema type gives. `ResourceEmbedded` takes `resource` for them.
 
 ### Changed
 
@@ -46,6 +49,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `resource-form`: an edit sends only the fields changed from the record as the form read it, with the version it read, so Save anyway over a newer version no longer overwrites someone else's change to another field; a service that `replaces` still gets every shown field. Undo sends back only the fields the save changed, with the saved version.
 - `resource-table`, `resource-detail` (and `resource-page`): the history dialog and tab load their timeline when opened, so the table and record page bundles no longer carry it.
 - App SDK: a resource's refusals for a read-only service, a restore without soft delete and history without `audit.history`, an import's wrong file format and a job that can't be cancelled are worded in the app's language rather than always in English. Agent refusal messages keep their English frame (`create isn't available: …`).
+- `resource-detail`: an embedded list's table prints a missing value as the catalog's "not set", as the record's other values do.
 
 ### Fixed
 
@@ -56,6 +60,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - A `select` or `radio` field over a number in the schema (a numeric id, a level) gave the form a string; `ResourceForm`, `ActionForm` and `ActionFormDialog` now show the record's number as chosen and give back the number.
 - `nav-sign-in`, `nav-dialogs`, `nav-jobs`, `nav-idle-timeout`, `nav-locale`, `nav-settings`, `resource-consent`, `resource-flow`, `resource-upload`, `resource-lines` and `resource-action-form` list `@tanstack/react-query`, which `DataLayer` needs, so adding one of them first builds.
 - The `eskais-ui` skill and `test-utils` say that a `FieldError` that appears later is also announced through UI SDK's polite live region, and how tests skip that copy, rather than swapping it for a `FieldDescription`.
+- `resource-form`: a field's `hidden` was asked with the values the form started with, so a field that depends on another (shown once a switch is on) never appeared or went away as you typed; `ResourceForm`, `ActionForm` and `NavSettings` now follow the form's values, re-rendering a field only when its answer changes.
 
 ## 0.2.32 (2026-12-10)
 

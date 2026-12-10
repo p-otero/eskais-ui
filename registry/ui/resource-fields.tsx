@@ -1,8 +1,18 @@
 "use client"
 
-import { checkField, FieldKind, JsonType, type DataLabels, type Option, type ResolvedField } from "@eskais/app-sdk"
+import {
+  checkField,
+  FieldKind,
+  JsonType,
+  valueAt,
+  type DataLabels,
+  type Option,
+  type ResolvedField,
+  type Session,
+} from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
 import { cloneElement, isValidElement, type FocusEvent, type ReactElement, type ReactNode } from "react"
+import { useWatch } from "react-hook-form"
 
 import { Checkbox, CheckboxIndicator } from "@/components/ui/checkbox"
 import { DatePicker } from "@/components/ui/date-picker"
@@ -21,9 +31,20 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { TokenInput, TokenInputEditor } from "@/components/ui/token-input"
 import { useFieldOptions } from "@/components/ui/use-field-options"
+import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
-type FieldContext<T> = { row: T | undefined; values: Partial<T>; disabled?: boolean }
+type Values = Readonly<Record<string, unknown>>
+
+type FieldContext<T> = {
+  /** The record the form edits; `undefined` in a create. */
+  row: T | undefined
+  /** @deprecated Fields read the form's values as they change. */
+  values?: Partial<T>
+  disabled?: boolean
+  /** Where a nested field's values start: the key of the object field it's in. */
+  path?: string
+}
 
 const checkType = "check"
 
@@ -44,12 +65,36 @@ const choosesNumbers = <T,>(field: ResolvedField<T>) =>
 
 type BlurProps = { onBlur?: (event: FocusEvent) => void }
 
-function useBlurCheck<T>(field: ResolvedField<T>) {
+// Workaround: methods, so a resolved field's `hidden` and `readOnly` over its row type fit.
+type FieldRules = {
+  hidden(values: Values, context?: RuleContext): boolean
+  readOnly(row: unknown, context?: RuleContext): boolean
+}
+
+type RuleContext = { row: unknown; values: unknown; session: Session | undefined }
+
+// Perf: `compute` re-renders the field only when its `hidden` or `readOnly` answer changes, not on every keystroke.
+function useFieldRules<T>(field: ResolvedField<T>, context: FieldContext<T>) {
   const form = useFormInstance()
-  const { i18n } = useDataLayer()
+  const { session } = useDataLayer()
+  const rules: FieldRules = field
+  return useWatch({
+    control: form.control,
+    compute: (all: Values) => {
+      const scoped = context.path === undefined ? all : valueAt(all, context.path)
+      const values = isRecord(scoped) ? scoped : {}
+      const asked = { row: context.row, values, session }
+      return { hidden: rules.hidden(values, asked), readOnly: rules.readOnly(context.row, asked) }
+    },
+  })
+}
+
+function useBlurCheck<T>(field: ResolvedField<T>, context: FieldContext<T>) {
+  const form = useFormInstance()
+  const { i18n, session } = useDataLayer()
   if (!field.validate) return undefined
   return () => {
-    const message = checkField(field, form.getValues(), i18n)
+    const message = checkField(field, form.getValues(), i18n, { row: context.row, session })
     if (message !== undefined) form.setError(field.key, { type: checkType, message })
     else if (form.getFieldState(field.key).error?.type === checkType) form.clearErrors(field.key)
   }
@@ -151,11 +196,12 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
   const canRead = useCanRead()
   const { labels } = useDataLayer()
   const { options } = useFieldOptions(field.options)
-  const onBlur = useBlurCheck(field)
-  if (field.hidden(context.values)) return null
+  const onBlur = useBlurCheck(field, context)
+  const rules = useFieldRules(field, context)
+  if (rules.hidden) return null
   const unreadable =
     field.relation !== undefined && field.kind === FieldKind.resource && !canRead(field.relation.target())
-  const readOnly = field.readOnly(context.row) || context.disabled === true || unreadable
+  const readOnly = rules.readOnly || context.disabled === true || unreadable
   const render = field.render
   const span = field.colSpan === 2 ? "sm:col-span-2" : undefined
   if (field.kind === FieldKind.object)
@@ -165,7 +211,7 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
           <ResourceField
             key={child.key}
             field={{ ...child, key: `${field.key}.${child.key}` }}
-            context={{ row: undefined, values: {}, disabled: readOnly }}
+            context={{ row: undefined, disabled: readOnly, path: field.key }}
           />
         ))}
       </FieldSet>

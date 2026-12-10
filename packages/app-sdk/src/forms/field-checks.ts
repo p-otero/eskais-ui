@@ -3,6 +3,7 @@ import { packageText } from "../i18n/app-locale.ts"
 import { isMessageRef, msg, type Locale, type MessageRef } from "../i18n/locale.ts"
 import type { StandardSchema } from "../resource/schema.ts"
 import { valueAt } from "../services/memory-query.ts"
+import type { Session } from "../session/session.ts"
 
 type Values = Readonly<Record<string, unknown>>
 
@@ -18,32 +19,45 @@ export type CheckedField = {
   validate?: FieldCheck | undefined
   transient?: boolean | undefined
   /** A method, so a resolved field's `hidden` over its row type fits. */
-  hidden?(values: Values): boolean
+  hidden?(values: Values, context?: { row: unknown; values: Values; session: Session | undefined }): boolean
 }
+
+/** The record a form edits (`undefined` in a create) and the session, for the fields' `hidden`. */
+export type FieldCheckContext = { row?: unknown; session?: Session | undefined }
 
 /** Equal to the value at `path`: a repeated password. The catalog's `issues.mismatch` by default. */
 export function matches(path: string, message?: string | MessageRef): FieldCheck {
   return (value, values) => (value === valueAt(values, path) ? undefined : (message ?? msg("issues.mismatch")))
 }
 
-function isShown(field: CheckedField, values: Values) {
-  return field.hidden === undefined || !field.hidden(values)
+function isShown(field: CheckedField, values: Values, context: FieldCheckContext) {
+  return field.hidden === undefined || !field.hidden(values, { row: context.row, values, session: context.session })
 }
 
-/** One field's check, worded in `locale` (the app's by default). */
-export function checkField(field: CheckedField, values: unknown, locale?: Locale): string | undefined {
+/** One field's check, worded in `locale` (the app's by default); a field `hidden` for `context` passes. */
+export function checkField(
+  field: CheckedField,
+  values: unknown,
+  locale?: Locale,
+  context: FieldCheckContext = {},
+): string | undefined {
   const all: Values = isRecord(values) ? values : {}
-  if (!field.validate || !isShown(field, all)) return undefined
+  if (!field.validate || !isShown(field, all, context)) return undefined
   const found = field.validate(valueAt(all, field.key), all)
   if (found === undefined || found === "") return undefined
   return isMessageRef(found) ? packageText(found.key, found.values, locale) : found
 }
 
 /** Every shown field's check that fails, by key. */
-export function checkFields(fields: readonly CheckedField[], values: unknown, locale?: Locale): Record<string, string> {
+export function checkFields(
+  fields: readonly CheckedField[],
+  values: unknown,
+  locale?: Locale,
+  context: FieldCheckContext = {},
+): Record<string, string> {
   const errors: Record<string, string> = {}
   for (const field of fields) {
-    const message = checkField(field, values, locale)
+    const message = checkField(field, values, locale, context)
     if (message !== undefined) errors[field.key] = message
   }
   return errors

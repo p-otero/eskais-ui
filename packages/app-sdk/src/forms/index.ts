@@ -7,6 +7,7 @@ export {
   withoutTransient,
   withoutTransientSchema,
   type CheckedField,
+  type FieldCheckContext,
   type FieldCheck,
 } from "./field-checks.ts"
 export { LinesLayout, linesTotal, moveItem, quantityTimes, type LinesTotal } from "./lines.ts"

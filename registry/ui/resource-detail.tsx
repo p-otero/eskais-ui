@@ -5,6 +5,7 @@ import {
   ActionTargetKind,
   actionsOf,
   ColumnKind,
+  FormStage,
   permitted,
   RelationKind,
   ResourceAction,
@@ -38,6 +39,7 @@ import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import { reasonOf, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
+import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceRecord } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
@@ -114,6 +116,11 @@ type ResourceDetailProps<T, Id, F> = {
   headingLevel?: 1 | 2 | 3
   /** A History tab, last, on its own path, for a resource with `audit.history` the session may read. Default true. */
   history?: boolean
+  /**
+   * The record's edit form in place of its values, for a session that may update it; one that can't sees the values.
+   * The resource's `detail.editable` by default.
+   */
+  editable?: boolean
   className?: string
 }
 
@@ -131,6 +138,7 @@ function ResourceDetail<T, Id, F>({
   onRemoved,
   headingLevel = 1,
   history = true,
+  editable,
   className,
 }: ResourceDetailProps<T, Id, F>) {
   const { labels, localeCode: locale, session, router, i18n, resource } = useResourceLayer(resourceProp)
@@ -213,6 +221,12 @@ function ResourceDetail<T, Id, F>({
         }
       : undefined)
   const canEdit = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
+  const asForm = (editable ?? resource.detail.editable) && canEdit === undefined
+  const formKeys = asForm ? new Set(resource.fields(FormStage.edit).map((field) => field.key)) : undefined
+  const ownSections = resource.detail.sections.filter((section) => section.content !== undefined)
+  const embedded = formKeys
+    ? Object.fromEntries(Object.entries(resource.relations).filter(([name]) => !formKeys.has(name)))
+    : resource.relations
   const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
   const target = { kind: ActionTargetKind.row, row } as const
   const own = actions.filter((action) => action.scopes.includes(ActionScope.row))
@@ -238,7 +252,7 @@ function ResourceDetail<T, Id, F>({
         actions={
           <div className="flex flex-wrap items-center gap-items">
             {status ? cell(status) : null}
-            {edit && canEdit === undefined ? (
+            {edit && canEdit === undefined && !asForm ? (
               <Button
                 variant="outline"
                 size="sm"
@@ -274,12 +288,19 @@ function ResourceDetail<T, Id, F>({
       />
       <div data-slot="resource-detail-body" className="@container min-w-0">
         <div className="flex min-w-0 flex-col gap-section @3xl:flex-row">
-          <ResourceRecord
-            resource={resource}
-            row={row}
-            sections={[...groups, ...resource.detail.sections]}
-            className="flex-1"
-          />
+          {asForm ? (
+            <div data-slot="resource-detail-form" className="flex min-w-0 flex-1 flex-col gap-group">
+              <ResourceForm resource={resource} id={id} />
+              {ownSections.length > 0 ? <ResourceRecord resource={resource} row={row} sections={ownSections} /> : null}
+            </div>
+          ) : (
+            <ResourceRecord
+              resource={resource}
+              row={row}
+              sections={[...groups, ...resource.detail.sections]}
+              className="flex-1"
+            />
+          )}
           {aside ? (
             <aside
               data-slot="resource-detail-aside"
@@ -291,7 +312,8 @@ function ResourceDetail<T, Id, F>({
         </div>
       </div>
       <ResourceEmbedded
-        relations={resource.relations}
+        resource={resource}
+        relations={embedded}
         row={row}
         titleOf={(name) => resource.fieldLabel(name) ?? name}
         labelOf={(path) => resource.fieldLabel(path)}

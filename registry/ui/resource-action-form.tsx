@@ -243,7 +243,7 @@ function ActionForm({
           if (failed) throw failed
         }}
       >
-        {children ?? <ResourceFields fields={fields} context={{ row: undefined, values: defaults }} />}
+        {children ?? <ResourceFields fields={fields} context={{ row: undefined }} />}
         <PartialNotice form={form} retry={retry} />
         <FormRootError />
         {reason === undefined ? null : (
@@ -354,7 +354,7 @@ function ActionFormDialog({
         if (failed) throw failed
       }}
     >
-      {children ?? <ResourceFields fields={fields} context={{ row: undefined, values: defaults }} />}
+      {children ?? <ResourceFields fields={fields} context={{ row: undefined }} />}
       <PartialNotice form={form} retry={retry} />
       <ActionFormAgent action={action} target={target} form={form} reason={reason} run={run} retry={retry} />
     </FormDialog>

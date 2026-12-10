@@ -192,8 +192,8 @@ export const orders = defineResource<Order>()({
   - `belongsTo` is the related title in a column and a combobox in forms;
   - `hasMany` is a tab on the record page (`/customers/7/orders`), or a sub-table with `RowsMode.inline`;
   - `manyToMany` is chips;
-  - `embeds(schema)` is a subdocument (`shipping.city`).
-- `detail: { tabs, sections, aside }` adds to the record page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component.
+  - `embeds(schema)` is a subdocument (`shipping.city`), or a list of them. On the record page each shows formatted like a table's column, with the kind its form field (`FieldKind.currency`) or its type gives; `embeds(z.array(line), { columns: [{ key: "price", as: ColumnKind.currency, currency: "USD" }, { key: "quantity" }] })` picks, orders and words the columns (`resource.embeddedColumns("lines")` reads them).
+- `detail: { tabs, sections, aside }` adds to the record page. `detail: { editable: true }` makes `/products/7` the record's edit form, with its actions, delete, conflict alert, history and tabs around it, for a session that may update it; one that can't sees the values. `<ResourceDetail editable>` does it for one page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component.
 - `refresh` reloads lists on an interval or on focus. With the default `NewRows.hold`, new rows wait behind "Show N new rows" instead of moving the table.
 
 ## Assignment

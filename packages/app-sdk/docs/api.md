@@ -4484,7 +4484,7 @@ export const orders = defineResource<Order>()({
 | `belongsTo(target, { key })`      | the id in `key` (`customerId`) | the related record's title; a combobox (`create: true` offers to create one)         |
 | `hasMany(target, { foreignKey })` | the children's `foreignKey`    | a tab on the record page (`/orders/12/lines`), or a sub-table with `RowsMode.inline` |
 | `manyToMany(target, { key })`     | an array of ids in `key`       | chips; a multiple combobox                                                           |
-| `embeds(schema)`                  | a subdocument                  | its fields, as `shipping.city`                                                       |
+| `embeds(schema, { columns })`     | a subdocument                  | its fields, as `shipping.city`; on the record page, formatted as `columns` say       |
 
 - `target` is a function, so two resources can point at each other. `hasMany` also takes the target's key as a string when TypeScript can't infer both.
 - A path through a relation (`customer.country.name`) works wherever a column key does. Each page asks the server to embed the relations its visible columns reach (`Query.include`, `includeOf`); what the server doesn't embed is read in batches with `getMany` (`chunkIds` splits them), or one `get` each, through the cache. Either way a related record that no longer exists is left out (a `get` that answers `notFound`), and any other failure fails the read. `resolveRelations` and `resource.listWith` do the same outside the hooks.
@@ -4720,7 +4720,28 @@ type ManyToMany<Row = unknown> = {
   readonly denied?: RelationDenied
 }
 
-type Embeds<Output = unknown> = {
+/** One entry of an embedded list, or the embedded record itself. */
+type EmbeddedRow<Output> = Output extends readonly (infer Entry)[] ? Entry : Output
+
+/**
+ * How the record's page shows one of an embedded record's fields, as a table column does: `as`
+ * (`ColumnKind.currency`, `number`, `date`…), `currency`, labels and tones.
+ */
+type EmbeddedColumn<Row = unknown> = Pick<
+  ColumnDef<Row, string>,
+  "label" | "as" | "align" | "tones" | "valueLabels" | "values" | "empty" | "cell" | "hidden"
+> & {
+  key: string
+  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
+  currency?: string
+}
+
+type EmbedsOptions<Output = unknown> = {
+  /** The columns the record's page shows, in their order; every field of the schema, as its type reads, by default. */
+  readonly columns?: readonly EmbeddedColumn<EmbeddedRow<Output>>[]
+}
+
+type Embeds<Output = unknown> = EmbedsOptions<Output> & {
   readonly kind: typeof RelationKind.embeds
   /** A list schema (`z.array(line)`) stores a list. */
   readonly schema: StandardSchema<unknown, Output>
@@ -4748,7 +4769,14 @@ declare function manyToMany<Row>(
   options: Omit<ManyToMany<Row>, "kind" | "target">,
 ): ManyToMany<Row>
 
-declare function embeds<Schema extends StandardSchema>(schema: Schema): Embeds<InferOutput<Schema>>
+/**
+ * A subdocument, or a list of them, stored in the record. `columns` format them on the record's page as a table's
+ * columns: `embeds(z.array(line), { columns: [{ key: "price", as: ColumnKind.currency }] })`.
+ */
+declare function embeds<Schema extends StandardSchema>(
+  schema: Schema,
+  options?: EmbedsOptions<InferOutput<Schema>>,
+): Embeds<InferOutput<Schema>>
 
 /** For `Query.include`: `customer.name` reaches `customer`. */
 declare function includeOf(relations: Relations, paths: readonly string[]): string[]
@@ -4895,8 +4923,13 @@ type FieldDef<T> = {
   values?: AnyValues
   multiple?: boolean
   options?: readonly OptionDef[] | (() => Promise<readonly Option[]>)
-  readOnly?: boolean | ((row: T | undefined) => boolean)
-  hidden?: boolean | ((values: Partial<T>) => boolean)
+  /** Shown but not editable: always, or as a function of the record (`undefined` in a create) and the form. */
+  readOnly?: boolean | ((row: T | undefined, context: ResourceFieldContext<T>) => boolean)
+  /**
+   * Left out of the form: always, or as a function of the form's values as they change, the record it edits
+   * (`undefined` in a create) and the session: `hidden: (values, { row, session }) => row?.paid === true`.
+   */
+  hidden?: boolean | ((values: Partial<T>, context: ResourceFieldContext<T>) => boolean)
   only?: FormStage
   render?: (field: unknown) => unknown
   colSpan?: 1 | 2
@@ -4917,6 +4950,15 @@ type FieldDef<T> = {
   transient?: boolean
   /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
   validate?: FieldCheck
+}
+
+/** What a resource field's `hidden` and `readOnly` are asked besides the form's values or the record. */
+type ResourceFieldContext<T> = {
+  /** The record the form edits; `undefined` in a create. */
+  row: T | undefined
+  /** The form's values as they are now. */
+  values: Partial<T>
+  session: Session | undefined
 }
 
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
@@ -5043,12 +5085,18 @@ type DetailOptions<T> = {
   /** After the record's fields. */
   sections?: readonly DetailSectionDef<T>[]
   aside?: (row: T) => unknown
+  /**
+   * The record's page is its edit form, with its actions, delete, history and tabs around it, for a session that may
+   * update it; one that can't sees its values. Default false: the values, and an Edit button.
+   */
+  editable?: boolean
 }
 
 type ResolvedDetail<T> = {
   tabs: readonly DetailTab<T>[]
   sections: readonly DetailSection<T>[]
   aside?: (row: T) => unknown
+  editable: boolean
 }
 
 type ResourceAudit<T, Id = unknown> = {
@@ -5209,8 +5257,9 @@ type ResolvedField<T> = {
   create?: boolean | CreateMode
   multiple: boolean
   options?: readonly Option[] | (() => Promise<readonly Option[]>)
-  readOnly: (row: T | undefined) => boolean
-  hidden: (values: Partial<T>) => boolean
+  /** Without `context`, the field's own function is asked with no session. */
+  readOnly: (row: T | undefined, context?: ResourceFieldContext<T>) => boolean
+  hidden: (values: Partial<T>, context?: ResourceFieldContext<T>) => boolean
   render?: (field: unknown) => unknown
   colSpan: 1 | 2
   min?: number
@@ -5324,6 +5373,11 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
   /** Relations the server didn't embed are read in batches. */
   listWith(query: Query<F>, context: RelationContext, paths?: readonly string[]): Promise<Page<T>>
   columns(): ResolvedColumn<T>[]
+  /**
+   * An `embeds` relation's fields as columns: its `columns`, or every field of its schema, kinds from the form's
+   * `fields` (`FieldKind.currency`) or the schema's types. Empty for any other relation.
+   */
+  embeddedColumns(relation: string): ResolvedColumn<unknown>[]
   /** Falls back to the schema's title. */
   fieldLabel(path: string): string | undefined
   fields(stage: FormStage): ResolvedField<T>[]
@@ -7998,17 +8052,40 @@ type CheckedField = {
   validate?: FieldCheck | undefined
   transient?: boolean | undefined
   /** A method, so a resolved field's `hidden` over its row type fits. */
-  hidden?(values: Values): boolean
+  hidden?(
+    values: Values,
+    context?: {
+      row: unknown
+      values: Values
+      session: Session | undefined
+    },
+  ): boolean
+}
+
+/** The record a form edits (`undefined` in a create) and the session, for the fields' `hidden`. */
+type FieldCheckContext = {
+  row?: unknown
+  session?: Session | undefined
 }
 
 /** Equal to the value at `path`: a repeated password. The catalog's `issues.mismatch` by default. */
 declare function matches(path: string, message?: string | MessageRef): FieldCheck
 
-/** One field's check, worded in `locale` (the app's by default). */
-declare function checkField(field: CheckedField, values: unknown, locale?: Locale): string | undefined
+/** One field's check, worded in `locale` (the app's by default); a field `hidden` for `context` passes. */
+declare function checkField(
+  field: CheckedField,
+  values: unknown,
+  locale?: Locale,
+  context?: FieldCheckContext,
+): string | undefined
 
 /** Every shown field's check that fails, by key. */
-declare function checkFields(fields: readonly CheckedField[], values: unknown, locale?: Locale): Record<string, string>
+declare function checkFields(
+  fields: readonly CheckedField[],
+  values: unknown,
+  locale?: Locale,
+  context?: FieldCheckContext,
+): Record<string, string>
 
 /** The keys of the fields that are only in the form. */
 declare function transientKeys(fields: readonly CheckedField[]): string[]
@@ -11903,7 +11980,7 @@ Main props:
 - `ActionForm`: `action`, `target`, `defaults`, `fields` (keys of the input schema's fields) or `children`, `submitLabel`, `partial`, `values`, `onDone`, `resetOnDone`, `label`. `ActionFormDialog` takes `trigger`, `open`/`onOpenChange`, `title`, `description` and `onSuccess(result, message)` (a toast by default) instead of `label` and `resetOnDone`. Agents use the group named by the action's label: `submit(values)` fills the form and submits it, failing the step with the field errors, and `retry()` goes on after a partial answer; both refuse with the reason when the action isn't allowed.
 - `ResourceRecord`: `resource`, `row`, `fields` or `sections` (`{ id, title?, fields? , content? }`).
 - `ResourceCombobox`: `value`/`onValueChange` (an id, or ids with `multiple`), `filter`, `placeholder`, `labels`. `create` (`true` or `CreateMode.text`) creates from the typed text at once, in the resource's `titleField` unless a function prop builds the values from the text; `CreateMode.form` opens a quick-create form, from a `ResourceForm` or under `ResourceQuickCreate`. Either asks the session's `create` first, and the new record is chosen.
-- `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `onEdit`, `onRemoved`, `headingLevel`. A record that doesn't exist and one the session can't see get states of their own.
+- `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `onEdit`, `onRemoved`, `headingLevel`, `editable`. A record that doesn't exist and one the session can't see get states of their own. `editable` (the resource's `detail.editable` by default) shows the record's edit form in place of its values, with the actions, delete, history and tabs around it, for a session that may update it; one that can't sees the values. An `embeds` list is a table formatted by `resource.embeddedColumns(name)`: the relation's `columns` (`as`, `currency`, `label`…), or every field of its schema with the kind its form field (`FieldKind.currency`) or its type gives.
 - `ResourceActionButton`: `action`, `target`, `variant`, `size`, `open`/`onOpenChange`, `onDone`, `hideTrigger`. Off with the reason in its tooltip when the action isn't allowed. Agents run an action through the group named by its id: `run({ target, input })`, `target` being `{ id }`, `{ ids }`, `"selection"` (on a detail page, its record) or, for a global action, nothing. A run without a row, with the row outside `target` or with an id no record has fails the step with why, and the step ends once the action has run.
 - `ResourceImport`: `importer`, `trigger`, `onDone(summary)`.
 - `ResourceUpload`: `upload`, `value`, `onValueChange`, `label` (names the group for people and agents), `multiple` (from the upload's `maxFiles` by default), `image`, `disabled`. Agents `cancel`, `retry` and `remove` a file by id or name.

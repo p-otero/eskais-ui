@@ -1,8 +1,7 @@
 import { RelationDenied, RelationKind } from "../core/constants.ts"
 import { FieldKind, FormStage } from "../core/constants.ts"
-import { isFunction } from "../core/guards.ts"
 import { keyRelation, type Relation, type Relations } from "./relations.ts"
-import { columnKindOf, optionsOfEnum, propertyAt, schemaFields } from "./resource-schema.ts"
+import { columnKindOf, fieldHidden, fieldReadOnly, optionsOfEnum, propertyAt, schemaFields } from "./resource-schema.ts"
 import type { FieldDef, FieldGroup, ResolvedField } from "./resource-types.ts"
 import { isListSchema, type Introspect, type SchemaProperty } from "./schema.ts"
 import type { AnyResource, ResolvedRelation } from "./resource-types.ts"
@@ -50,9 +49,6 @@ type RelationToolsContext = {
   texts: ResourceTexts
 }
 
-const always = () => true
-const never = () => false
-
 export function relationTools<T>({ relations, properties, introspect, texts }: RelationToolsContext) {
   const options = { introspect }
   const ownLabel = (field: FieldDef<T>) => texts.text(field.label) ?? texts.field(field.key)
@@ -81,8 +77,8 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
       kind: FieldKind.text,
       required: property?.required ?? false,
       multiple: false,
-      readOnly: isFunction(readOnly) ? readOnly : readOnly === true || property?.readOnly === true ? always : never,
-      hidden: isFunction(hidden) ? hidden : hidden === true ? always : never,
+      readOnly: fieldReadOnly(readOnly, property?.readOnly === true),
+      hidden: fieldHidden(hidden),
       colSpan: field.colSpan ?? 1,
       ...(field.total ? { total: field.total } : {}),
       ...(field.layout ? { layout: field.layout } : {}),
