@@ -41,6 +41,16 @@ Eskais UI has two, one on top of the other. Pick one per app:
 - **Decide the data layer in the first step that touches data, even a small one** (a shell with sign-in, one list). Later steps build on that decision. If the app will have screens over data, install App SDK in that first step; "not a dependency yet" isn't a decision to keep.
 - **If the app has no resources yet, define them now, even if earlier code uses `fetch` + `useState`.** Move that code onto resources as you touch it. Don't extend a hand-written fetch pattern because it's "the established architecture": each screen added on it is one more to move later, without the cache, session scope, permissions, error policy or refreshes. `references/data-and-services.md`, "Moving fetch + useState onto a resource", has the recipe.
 
+### Done means a resource
+
+These are checks, not advice. A step that touches a screen over data isn't done, and isn't reported as done, until they pass:
+
+1. **The screen reads its records through a resource.** A list, record or form that loads with `fetch` + `useState`, or a `fetch("/api…")` in a component, is unfinished work, even when the screen works. Finish it in this step.
+2. **Never defer the move to a follow-up.** "Migrate to resources later", "in a follow-up" or "departs from the skill's guidance" in a report means the step stopped early. The step that touches a screen moves it onto a resource.
+3. **Sign-in is not the data layer.** After `NavSignIn` and the session, define the first resource and render it in the same step; using App SDK only for the session leaves every screen hand-written.
+4. **Blocks you install are used.** Add a block when the step renders it, and render it in that step. An installed `resource-page` or `nav-shell` that nothing imports is unfinished work, never "installed for later".
+5. **Run the check.** With the mockup CLI in the project, `npx eskais-mockup inspect` (`pnpm exec`, `bunx`) prints `app-sdk <version>  resources <count>  data-layer <files>`. Any `warning` line under it (App SDK installed with no resource, no `DataLayer`, a raw `fetch("/api…")` outside a resource) is work to do before you report. Without the CLI, search the sources for `defineResource` and `fetch("/api` yourself.
+
 ## The mental model
 
 1. **Resources** (`defineResource`): one kind of record. It holds a schema, a service that reads and writes it, and its columns, fields, filters and relations. Everything not declared comes from the schema.
@@ -87,6 +97,14 @@ Each command is safe at any point, including in an app that already has screens 
 Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library. The three first together add 249 files, since they share most of them.
 
 **That size is expected; keep the files.** Every count includes the 11 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
+
+**A `shadcn add` that stalls or fails is retried, not replaced.** It installs the npm dependencies first and writes files only after, so a hang at "Installing dependencies" writes nothing. Stop it, then:
+
+1. Check the registry answers: `npx shadcn@latest view @eskais/<name>` prints the item's JSON.
+2. Install the item's npm dependencies yourself, at the versions that JSON lists (`npm install -E @eskais/app-sdk@<version> @tanstack/react-query@<version>`), to see the package manager's own error. A release-age refusal (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`, a `minimumReleaseAge` or `min-release-age` hold) is the user's policy: stop and ask before changing it. A network error is retried.
+3. Run the same `shadcn add` once more. It skips what is already installed.
+
+Only if it fails again, report the command and its error and stop. Never hand-write the block, the session or the data layer instead.
 
 What it brings:
 

@@ -214,6 +214,12 @@ export default function Installation() {
           <Code>@ui-sdk/react</Code> to <Code>minimumReleaseAgeExclude</Code> in <Code>pnpm-workspace.yaml</Code> or to{" "}
           <Code>minimumReleaseAgeExcludes</Code> under <Code>[install]</Code> in <Code>bunfig.toml</Code>.
         </li>
+        <li>
+          Eskais UI's own packages, <Code>@eskais/mockup</Code> and <Code>@eskais/app-sdk</Code> (which every App SDK
+          block pins), are published with provenance on release day, so a hold stops both, one after the other. Exclude
+          them together: <Code>"@eskais/*"</Code> in <Code>minimumReleaseAgeExclude</Code> (pnpm takes a pattern), or
+          both names in <Code>minimumReleaseAgeExcludes</Code> (Bun).
+        </li>
       </Ul>
 
       <H2 id="appearance">5. Connect the appearance</H2>
@@ -247,7 +253,10 @@ createRoot(root).render(
         <Code>overflow-auto</Code>, <Code>overflow-y-auto</Code> or <Code>-scroll</Code> class so scrolling content goes
         in a <Code>ScrollArea</Code>, and <Code>eskais/no-inline-icons</Code> as a warning, which flags a hand-drawn{" "}
         <Code>{"<svg>"}</Code> (all three come as <Code>eskais-oxlint-plugin.js</Code> beside the config). Extend it
-        from your <Code>.oxlintrc.json</Code>.
+        from your <Code>.oxlintrc.json</Code>. A project with no oxlint config yet gets one,{" "}
+        <Code>{`{ "extends": ["./eskais-ui.oxlintrc.json"], "ignorePatterns": ["eskais-*.js"] }`}</Code>, and a{" "}
+        <Code>"lint": "oxlint"</Code> script (<Code>"lint:ui"</Code> beside a lint script that runs another linter): the
+        item already adds <Code>oxlint</Code> to the dev dependencies.
       </P>
       <P>
         It also flags theme utilities that don&apos;t exist, which Tailwind drops in silence (
@@ -352,7 +361,7 @@ createRoot(root).render(
         Cursor at them.
       </P>
       <Pre
-        code={`npx skills@${skillsCliVersion} add p-otero/eskais-ui@${releaseTag} --full-depth --skill eskais-ui --skill eskais-perf --skill eskais-mockup -a universal -y`}
+        code={`npx skills@${skillsCliVersion} add p-otero/eskais-ui@${releaseTag} --full-depth --skill eskais-ui --skill eskais-app-sdk --skill eskais-perf --skill eskais-mockup -a universal -y`}
         language="bash"
       />
       <P>

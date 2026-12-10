@@ -106,10 +106,10 @@ npx eskais-mockup validate team
 
 This repository is designed to be developed by coding agents. [AGENTS.md](AGENTS.md) holds the design-system rules (spacing and type roles, elevation, tone, icons, touch targets, accessibility) that lint rules and tests enforce. The same conventions ship to consumers:
 
-- **Agent skills:** `eskais-ui`, `eskais-perf` and `eskais-mockup`, installed into `.agents/skills` with Vercel's [skills CLI](https://github.com/vercel-labs/skills) or shadcn. See [agent skills](https://ui.eskais.com/docs/agent-skills/).
+- **Agent skills:** `eskais-ui`, `eskais-app-sdk`, `eskais-perf` and `eskais-mockup`, installed into `.agents/skills` with Vercel's [skills CLI](https://github.com/vercel-labs/skills) or shadcn. See [agent skills](https://ui.eskais.com/docs/agent-skills/).
 
   ```bash
-  npx skills@1.8.1 add p-otero/eskais-ui@<tag> --full-depth --skill eskais-ui --skill eskais-perf --skill eskais-mockup -a universal -y
+  npx skills@1.8.1 add p-otero/eskais-ui@<tag> --full-depth --skill eskais-ui --skill eskais-app-sdk --skill eskais-perf --skill eskais-mockup -a universal -y
   # pnpm dlx skills@1.8.1 …, bunx --bun skills@1.8.1 …; <tag> is the release in the registry URL
   ```
 

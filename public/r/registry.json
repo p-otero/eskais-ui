@@ -11870,6 +11870,11 @@
           "target": "~/.agents/tools/eskais-mockup/inspect.ts"
         },
         {
+          "path": "packages/mockup/src/app-sdk-state.ts",
+          "type": "registry:file",
+          "target": "~/.agents/tools/eskais-mockup/app-sdk-state.ts"
+        },
+        {
           "path": "packages/mockup/src/package-map.ts",
           "type": "registry:file",
           "target": "~/.agents/tools/eskais-mockup/package-map.ts"

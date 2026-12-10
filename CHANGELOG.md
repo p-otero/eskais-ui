@@ -4,6 +4,24 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `eskais-mockup inspect` prints the App SDK state, `app-sdk <version>  resources <count>  data-layer <files>` (or `app-sdk none`), with a `warning` line for App SDK installed with no `defineResource` or no `DataLayer`, and for a raw `fetch("/api…")` outside a resource (route handlers aside). `--json` has them as `appSdk` and `warnings`.
+
+### Changed
+
+- Setup prompt: a release-age hold on one of Eskais UI's own packages proposes excluding them all at once (`"@eskais/*"` for pnpm, `@eskais/mockup` and `@eskais/app-sdk` for Bun), since the first App SDK block meets the same hold on `@eskais/app-sdk`; still only after the user agrees.
+- Setup prompt: a project with no oxlint config gets `.oxlintrc.json` extending `./eskais-ui.oxlintrc.json` and a `lint` script (`lint:ui` beside another linter's), instead of leaving the installed rules unwired; the report includes its output.
+- Setup prompt: in a Next.js project, `@eskais/font-geist` replaces the `next/font/google` Geist that `shadcn init` adds, which the prompt now removes.
+- Setup prompt and skill install commands add `eskais-app-sdk` with the other skills, so `skills-lock.json` pins it.
+- `eskais-app-sdk` skill: "Done means a resource" makes the data-layer rule a check: a screen over data without a resource isn't reported done, the move is never left for a follow-up, sign-in alone isn't the data layer, installed blocks are used in the step, and `inspect` shows no warning. A stalled `shadcn add` is diagnosed (`shadcn view`, the dependencies installed by hand) and retried once, never replaced by hand-written code. The Next.js cookie-session recipe ends with defining the first resource. The `eskais-ui` skill points to these checks.
+
+### Fixed
+
+- `eskais-mockup inspect` listed `providers none` for an app whose entry wraps a `Providers` component: it now reads the provider modules the entry imports (`./providers`, `@/components/providers`), and lists `DataLayer` and `Appearance` too.
+
 ## 0.2.32 (2026-12-10)
 
 ### Fixed
