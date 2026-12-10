@@ -110,7 +110,7 @@ function FileInputItemRemove({
       <FileInputItemRemovePrimitive
         aria-label={ariaLabel}
         className={cnState(
-          "touch-target absolute -end-inline -top-inline inline-flex size-5 cursor-pointer items-center justify-center rounded-full border bg-background text-muted-foreground shadow-xs transition-colors outline-none hover:bg-accent hover:text-accent-foreground data-disabled:hidden [&_svg]:size-3",
+          "touch-target absolute -end-inline -top-inline inline-flex size-5 cursor-pointer items-center justify-center rounded-full border bg-background text-muted-foreground shadow-control transition-colors outline-none hover:bg-accent hover:text-accent-foreground data-disabled:hidden [&_svg]:size-3",
           className,
         )}
         {...props}

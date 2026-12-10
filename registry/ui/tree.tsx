@@ -163,7 +163,7 @@ function TreeItemCheckbox({ className, children, ...props }: ComponentProps<type
   return (
     <TreeItemCheckboxPrimitive
       className={cnState(
-        "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-choice border border-input-strong bg-background/(--glass-opacity) text-primary-foreground shadow-xs data-checked:border-primary data-checked:bg-primary data-indeterminate:border-primary data-indeterminate:bg-primary [&_svg]:size-3.5",
+        "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-choice border border-input-strong bg-background/(--glass-opacity) text-primary-foreground shadow-control data-checked:border-primary data-checked:bg-primary data-indeterminate:border-primary data-indeterminate:bg-primary [&_svg]:size-3.5",
         className,
       )}
       {...props}

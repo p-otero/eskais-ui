@@ -4,6 +4,17 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Changed
+
+- Controls take their lift from two theme tokens instead of Tailwind's presets: `--control-shadow` (`shadow-control`, Tailwind's `shadow-xs`) on fields, checkboxes, radios, the tree's checkboxes, the switch track and the file input's remove button, and `--control-thumb-shadow` (`shadow-control-thumb`, Tailwind's `shadow-sm`) on the switch, slider and segmented-control thumbs and the colour picker's handle. The defaults equal the presets, so nothing looks different; `cn` merges both as shadows.
+- `createAppearance` turns every transition off while it switches the colour scheme, theme, palette, density or radius: it marks `<html>` with `data-appearance-switching` (the theme's base layer sets `transition: none !important` under it), writes the attributes, forces the style recalculation and removes the mark in the next animation frame. A dark-mode switch on the showcase home page no longer starts about 5,000 colour transitions: its main-thread time drops from 1,366 to 866 ms (light, 1,257 to 911 ms) and its style recalculation from 1,162 to 822 ms, medians of 5 in Chrome at 1× CPU (`node tooling/perf/appearance-bench.mjs`). A compact switch is unchanged at about 5.1 s: it starts under 80 transitions, and most of its time is the showcase's terminals laying out again for the new type size. `withoutTransitions(change)` (from `appearance`) does the same around a switch of your own. `Terminal` and `ModelViewer` ignore the mark, so it doesn't make them read their theme again (it made each terminal redraw once more per switch).
+
+### Fixed
+
+- `data-elevation="flat"` now flattens controls too: it sets `--control-shadow` and `--control-thumb-shadow` to none, so fields, checkboxes, radios, switches, slider and segmented-control thumbs and the colour picker lose their shadow with the surfaces and floating UI.
+
 ## 0.2.33 (2026-12-10)
 
 ### Added

@@ -9,6 +9,7 @@ import {
   createAppearance,
   densities,
   radii,
+  withoutTransitions,
   type Appearance as AppearanceState,
   type Density,
   type Radius,
@@ -59,5 +60,5 @@ function Appearance<Theme extends string, Palette extends string>({
   )
 }
 
-export { Appearance, appearanceScript, createAppearance, densities, radii }
+export { Appearance, appearanceScript, createAppearance, densities, radii, withoutTransitions }
 export type { AppearanceProps, AppearanceState, Density, Radius }

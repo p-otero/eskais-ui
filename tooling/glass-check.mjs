@@ -197,6 +197,8 @@ async function navOpaque(page, scope) {
 const flatSurfaces = [
   ["liquid-glass", "card", '[data-slot="card"]'],
   ["settings-page", "settings section", '[data-slot="settings-section-body"]'],
+  ["settings-page", "switch thumb", '[data-slot="switch-thumb"]', { control: true }],
+  ["settings-page", "input", 'input[data-slot="input"]', { control: true }],
 ]
 
 function surfaceDepth(page, selector) {
@@ -223,10 +225,12 @@ function surfaceDepth(page, selector) {
 
 async function checkFlatSurfaces(page) {
   const origin = new URL(page.url()).origin
-  for (const [demo, name, selector] of flatSurfaces) {
+  for (const [demo, name, selector, { control = false } = {}] of flatSurfaces) {
     await page.goto(`${origin}/?demo=${demo}`)
     await page.locator(selector).first().waitFor()
     await page.mouse.move(0, 0)
+    if (control && (await surfaceDepth(page, selector)).shadow === "none")
+      failures.push(`${name}: no shadow before flat, so the flat pass proves nothing`)
     for (const theme of [null, "glass", "liquid"]) {
       for (const mode of ["light", "dark"]) {
         await page.evaluate(
@@ -244,6 +248,10 @@ async function checkFlatSurfaces(page) {
         await settle(page)
         const scope = `${theme ?? "default"}/${mode} flat ${name}`
         const depth = await surfaceDepth(page, selector)
+        if (control) {
+          if (depth.shadow !== "none") failures.push(`${scope}: box-shadow ${depth.shadow}`)
+          continue
+        }
         const expected = {
           shadow: "none",
           backdrop: "none",

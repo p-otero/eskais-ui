@@ -103,6 +103,12 @@ appearance.radius.set("full")`}
         title="src/appearance.ts"
       />
       <P>
+        A switch restyles the whole page, so <Code>createAppearance</Code> turns transitions off while it applies one:
+        it marks <Code>&lt;html&gt;</Code> with <Code>data-appearance-switching</Code> until the next frame, and nothing
+        fades from the old look to the new. Wrap a switch of your own in <Code>withoutTransitions(() =&gt; …)</Code> to
+        get the same.
+      </P>
+      <P>
         Both nest, so one region can differ from the page. A <Code>Sidebar</Code> takes <Code>density="compact"</Code>{" "}
         (a <Code>Shell</Code>, <Code>sidebarDensity</Code>) to go compact in a default page, or <Code>"default"</Code>{" "}
         to stay roomy in a compact one; the main content keeps the page's density. Two more knobs tighten its groups on
@@ -191,10 +197,11 @@ appearance.radius.set("full")`}
       <H3 id="elevation">Elevation</H3>
       <P>
         Two levels: in-page surfaces (<Code>shadow-surface</Code>, <Code>rounded-surface</Code>) and floating UI (
-        <Code>surface-floating</Code>: border, radius, translucent popover fill, shadow and backdrop).{" "}
-        <Code>data-elevation="flat"</Code> on any ancestor renders both levels flat, in every theme: no surface or
-        floating shadow, no backdrop blur, no glass sheen, and opaque fills. Borders stay, so surfaces still separate.
-        See <A to="/docs/tokens#elevation">Spacing and tokens</A>.
+        <Code>surface-floating</Code>: border, radius, translucent popover fill, shadow and backdrop). Controls lift
+        with <Code>shadow-control</Code> (fields, checkboxes, radios) and <Code>shadow-control-thumb</Code> (switch,
+        slider and segmented-control thumbs). <Code>data-elevation="flat"</Code> on any ancestor renders all of it flat,
+        in every theme: no surface, floating or control shadow, no backdrop blur, no glass sheen, and opaque fills.
+        Borders stay, so surfaces still separate. See <A to="/docs/tokens#elevation">Spacing and tokens</A>.
       </P>
     </Article>
   )

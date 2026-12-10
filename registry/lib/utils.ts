@@ -22,7 +22,7 @@ const twMerge = extendTailwindMerge({
       ],
       text: ["meta", "caption", "body-sm", "body", "title-sm", "title", "display-sm", "display", "entry"],
       radius: ["control", "choice", "surface", "floating"],
-      shadow: ["surface", "floating"],
+      shadow: ["surface", "floating", "control", "control-thumb"],
       tracking: ["meta", "tight"],
       ease: ["standard"],
     },
