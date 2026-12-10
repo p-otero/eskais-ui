@@ -323,4 +323,4 @@ export function Sla({ dueAt }: { dueAt: number }) {
 }
 ```
 
-The registry's `TimeLeft` (in `relative-time`) is the same countdown as a component, on its own clock: `<TimeLeft deadline={dueAt} labels={{ left: (span) => t("tickets.left", { span }), overdue: () => t("tickets.breached") }} smallestUnit="minute" />` reads "1h 29m left", "9m left", "0m left" (rounded down, never seconds), then "Breached". Use it rather than computing minutes from milliseconds by hand; without `smallestUnit` the last minute counts in seconds.
+The registry's `TimeLeft` (in `relative-time`) is the same countdown as a component, on its own clock: `<TimeLeft deadline={dueAt} labels={{ left: (span) => t("tickets.left", { span }), overdue: () => t("tickets.breached") }} smallestUnit="minute" />` reads "1h 29m left", "9m left", "0m left" (rounded down, never seconds), then "Breached". Use it rather than computing minutes from milliseconds by hand; without `smallestUnit` the last minute counts in seconds. Past a day it reads "2d 1h"; for an SLA counted in hours, `largestUnit="hour"` keeps "49h 30m left" (`fmt.duration` takes `largestUnit: DurationUnit.hour` too).

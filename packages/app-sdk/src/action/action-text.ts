@@ -35,11 +35,13 @@ export function confirmIn<T>(
   const title = textWith(declared.title, locale, values, row)
   const description = textWith(declared.description, locale, values, row)
   const confirmLabel = textWith(declared.confirmLabel, locale, values, row)
+  const cancelLabel = textWith(declared.cancelLabel, locale, values, row)
   return {
     ...(title === undefined ? {} : { title }),
     ...(description === undefined ? {} : { description }),
     ...(declared.tone === undefined ? {} : { tone: declared.tone }),
     ...(confirmLabel === undefined ? {} : { confirmLabel }),
+    ...(cancelLabel === undefined ? {} : { cancelLabel }),
   }
 }
 

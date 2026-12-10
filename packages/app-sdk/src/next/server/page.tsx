@@ -132,7 +132,7 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
     async generateMetadata(props) {
       const [{ screen, row }, given] = await Promise.all([load(props), localeOf()])
       const locale = localeOr(given)
-      const labels = options.labels ?? dataLabelsOf(locale, screen.resource.in(locale).gender)
+      const labels = options.labels ?? dataLabelsOf(locale, screen.resource.in(locale).gender, screen.resource.key)
       return { title: options.title?.(screen, row) ?? defaultTitle(screen, row, labels, locale) }
     },
   }

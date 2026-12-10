@@ -341,7 +341,7 @@ function ActionFormDialog({
         setOpen(next)
       }}
       submitLabel={submitLabel ?? confirm?.confirmLabel ?? actionLabel}
-      cancelLabel={labels.cancel}
+      cancelLabel={confirm?.cancelLabel ?? labels.cancel}
       {...(action.destructive ? { tone: "destructive", confirm: confirm?.description ?? actionLabel } : {})}
       onSubmit={async (submitted, helpers) => {
         const failed = failure(await submitFromForm(submittedOf(submitted, helpers.form)))

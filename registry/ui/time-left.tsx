@@ -45,6 +45,8 @@ type TimeLeftProps = Omit<PartProps<"time">, "children" | "dateTime"> & {
    * whole minutes to the end ("0m left") and never ticks each second.
    */
   smallestUnit?: TimeSpanUnit
+  /** The largest unit it shows, so more counts in it: `"hour"` keeps "49h 30m left" past a day. Default `"day"`. */
+  largestUnit?: TimeSpanUnit
   /** The colour of an overdue deadline. Default `destructive`. */
   overdueTone?: Tone
   /** The words around the time, in the page's language. */
@@ -80,6 +82,7 @@ function TimeLeft({
   formatStyle,
   maxUnits,
   smallestUnit,
+  largestUnit,
   overdueTone = "destructive",
   labels: labelOverrides,
   intervalMs = 30_000,
@@ -103,6 +106,7 @@ function TimeLeft({
     style: formatStyle,
     maxUnits,
     smallestUnit: smallestUnit ?? (Math.abs(remaining) < MINUTE ? "second" : "minute"),
+    largestUnit,
   })
   const instant = formatInstant(deadline, { locale, timeZone })
   const text = !known ? instant : overdue ? labels.overdue(span, -remaining) : labels.left(span, remaining)

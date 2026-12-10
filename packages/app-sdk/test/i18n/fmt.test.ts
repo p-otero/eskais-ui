@@ -13,6 +13,7 @@ describe("format", () => {
     expect(en.duration(28 * 60_000)).toBe("28m")
     expect(en.duration(45_500)).toBe("45s")
     expect(en.duration(26 * 3_600_000 + 5 * 60_000, { maxUnits: 3 })).toBe("1d 2h 5m")
+    expect(en.duration(49 * 3_600_000 + 30 * 60_000, { largestUnit: DurationUnit.hour })).toBe("49h 30m")
     expect(en.duration(3_600_000 + 30_000)).toBe("1h")
     expect(en.duration(30_000, { smallestUnit: DurationUnit.minute })).toBe("0m")
     expect(en.duration(left, { style: DurationStyle.long, smallestUnit: DurationUnit.minute })).toBe(

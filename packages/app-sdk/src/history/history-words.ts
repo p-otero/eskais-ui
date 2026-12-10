@@ -58,7 +58,8 @@ const rowIdOf = (value: unknown) =>
  * through `relationTitle`.
  */
 export function historyWords(resource: AnyResource, options: HistoryWordsOptions = {}): HistoryWords {
-  const labels = options.labels ?? (resource.locale ? dataLabelsOf(resource.locale, resource.gender) : dataLabelsEn)
+  const labels =
+    options.labels ?? (resource.locale ? dataLabelsOf(resource.locale, resource.gender, resource.key) : dataLabelsEn)
   const text = labels.history
   const fmt = options.format ?? format(resource.locale ?? "en")
   const fields = new Map<string, FieldNode>()

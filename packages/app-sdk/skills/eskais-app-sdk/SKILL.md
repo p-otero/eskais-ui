@@ -191,7 +191,7 @@ export function App() {
 | User or app settings                                                | `defineSettings`, `useSettings`                                         | `NavSettings`                                          | `references/session-and-app-state.md` |
 | An in-app notification inbox, unread badge, toasts                  | `defineNotifications`, `useNotifications`, `restNotifications`          | `NavNotifications`, `NotificationsPage`                | `references/notifications.md`         |
 | Confirm, alert or prompt from code                                  | `useDialogs`                                                            | `NavDialogs` (inside `NavShell`)                       | `references/session-and-app-state.md` |
-| Texts, languages, dates and money                                   | `defineLocale`, `msg`, `useFormat`, `fromNextIntl`                      |                                                        | `references/i18n-and-formatting.md`   |
+| Texts, languages, dates and money                                   | `defineLocale`, `msg`, `useFormat`, `plainDate`, `fromNextIntl`         |                                                        | `references/i18n-and-formatting.md`   |
 | The app's languages, a switcher, words without a `DataLayer`        | `defineLocales`, `LocaleProvider`, `useText`, `nextLocale`, `NavLocale` |                                                        | `references/i18n-and-formatting.md`   |
 | Next.js pages, handlers, server sessions                            | `navPage`, `resourcePage`, `resourceHandler`, `nextPermissionSession`   |                                                        | `references/nextjs.md`                |
 
@@ -229,42 +229,45 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 
 ## Common mistakes
 
-| Mistake                                                                  | Instead                                                                                                                      |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| A table component with its own fetch, loading flag and pagination state  | `ResourceTable resource={x}`, or `useResourceList(x, { view })`                                                              |
-| `if (user.role === "admin")` around buttons                              | `definePermissions` + `usePermission(op, { resource })`, or let blocks ask `can`                                             |
-| `toast.success("Saved")` after a call                                    | `defineAction({ success: msg("…") })`; `useResourceMutations` and the blocks toast per the error policy                      |
-| `can: () => false`                                                       | `can: () => ({ allowed: false, reason: msg("orders.onlyPending") })`                                                         |
-| `status === "paid"`                                                      | `const OrderStatus = { paid: "paid", … } as const` and `status === OrderStatus.paid`                                         |
-| -----------------------------------------------------------------------  | ----------------------------------------------------------------------------------------------------------                   |
-| `statusLabels`, `statusTones` and `statusOptions` maps per screen        | `defineValues(OrderStatus, { messages, tones })` on the column, the filter and the badge                                     |
-| `order.status === OrderStatus.draft && <Button>Submit</Button>`          | `defineWorkflow` transitions and `ResourceStatus`; refusals say why                                                          |
-| `<option value="me">Me</option>` and `assignee?.name ?? "Unassigned"`    | `defineAssignee<T>()({ key, resource })`: its `filter`, `column`, `fieldOptions` and `assignToMe`                            |
-| `"Customers"` in a column or nav label                                   | `resources.customers.other` in the catalog; `navItem(customers)` names itself                                                |
-| `defineResource({ … })`                                                  | It's curried: `defineResource<Customer>()({ … })`                                                                            |
-| A `router` in a `defineNav` that Next.js loads on the server             | No router in the manifest; `useRoutedNav(nav)` in the browser                                                                |
-| `useNextRouter` under a `<Suspense>` above the page                      | Render it in the dynamic layout; a stream that starts early turns `notFound()` into a 200                                    |
-| Reading `window`, `Date.now()` or `localStorage` during render           | `useNow`, `useFormat().relative`, preference stores; they agree between server and browser                                   |
-| A hand-made confirm `Dialog` before a delete                             | `confirm` on the action, or `useDialogs().confirm({ destructive: true })`                                                    |
-| A new `QueryClient` beside a `ServerDataTable`                           | `DataLayer client={createDataClient()}`, so the blocks and hooks share one cache                                             |
-| Dropping the reason when a write fails                                   | `useAction(...).errorText`, `useErrorText()`, or `useActionDialog`, which keeps it in the dialog                             |
-| `useServerQuery` or `ServerDataTable` over records that are a resource   | One layer per resource: the resource's blocks, or `useResourceList`, `useResource`, `useResourceMutations`                   |
-| Reading and writing `URLSearchParams` for a list's filter, sort, page    | `defineView` or `ResourcePage view={{ codec }}` with `defineQueryCodec`; `defineUrlState` for the rest                       |
-| A hand-written cookie forward, `/api/session` fetch, sign-in or guard    | `backendSession`, `createBackend`, `nextSessionGuard`, `NavSignIn`, `NavSignOut`                                             |
-| Parsing error bodies into field errors by hand                           | `errorFormat: ErrorFormat.rest` or `ErrorFormat.spring`; codes worded under `errors.codes`                                   |
-| Putting off App SDK because the first step is small                      | Install it in the first step that touches data; later steps build on that choice                                             |
-| Adding a screen on the `fetch` + `useState` pattern an earlier step left | Define the resource now and move the old code onto it as you touch it                                                        |
-| A `use-text.ts` of your own over `resolveText(msg(…))`                   | `useText()` from `@eskais/app-sdk/react`: `t("orders.title")`, `t("orders.count", { count })`                                |
-| A labelled `<select>` written by hand                                    | `NativeSelect options placeholder` from the registry inside a `FormField` or `Field`; agents can set it                      |
-| An SLA or countdown text computed with `Math.floor(ms / 60000)`          | `TimeLeft deadline labels smallestUnit="minute"`, or `useNow` with `fmt.duration`                                            |
-| A poll loop reading `Retry-After` by hand                                | `useResourceCount(…, { refresh: { interval } })`, a list's `refresh`, or `politeRead` and `politeInterval`                   |
-| Language tables and `lang === "es" ? … : …` in components                | `defineLocale` catalogs in `defineLocales`, `LocaleProvider` and `nextLocale`; `useText` and `useFormat`                     |
-| Order lines written with `useFieldArray` because the labels didn't fit   | `ResourceLines layout={LinesLayout.groups}` ("Line 1", "Add line"), its `labels`, and `control` for a cell                   |
-| An image `fetch(url, { method: "PUT", body: file })`                     | `defineUpload({ transport: { kind: UploadTransportKind.raw, url }, issues })` and `useUpload` or `ResourceUpload labels alt` |
-| A dry run posted by hand because the browser check dropped update rows   | `defineImport(resource, { server, localCheck: false })`; the server's per-row `actions` reach each row                       |
-| A hand dialog because a bulk endpoint answers one count                  | `defineAction({ scope: [ActionScope.bulk], run })` posting the ids once; `confirm.title: msg(…)` gets `{ count }`            |
-| `booking.userId === user.id` around a Cancel button                      | `definePermissions` rule `(context, row) => row?.userId === context.claims.id`, or the action's `can(row, session)`          |
-| `createSession({ can })` with a hand `canDo(user, action)`               | `definePermissions({ roles: (user: User) => user.role })` and `permissions.session({ user, claims: user })`                  |
+| Mistake                                                                  | Instead                                                                                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| A table component with its own fetch, loading flag and pagination state  | `ResourceTable resource={x}`, or `useResourceList(x, { view })`                                                                             |
+| `if (user.role === "admin")` around buttons                              | `definePermissions` + `usePermission(op, { resource })`, or let blocks ask `can`                                                            |
+| `toast.success("Saved")` after a call                                    | `defineAction({ success: msg("…") })`; `useResourceMutations` and the blocks toast per the error policy                                     |
+| `can: () => false`                                                       | `can: () => ({ allowed: false, reason: msg("orders.onlyPending") })`                                                                        |
+| `status === "paid"`                                                      | `const OrderStatus = { paid: "paid", … } as const` and `status === OrderStatus.paid`                                                        |
+| -----------------------------------------------------------------------  | ----------------------------------------------------------------------------------------------------------                                  |
+| `statusLabels`, `statusTones` and `statusOptions` maps per screen        | `defineValues(OrderStatus, { messages, tones })` on the column, the filter and the badge                                                    |
+| `order.status === OrderStatus.draft && <Button>Submit</Button>`          | `defineWorkflow` transitions and `ResourceStatus`; refusals say why                                                                         |
+| `<option value="me">Me</option>` and `assignee?.name ?? "Unassigned"`    | `defineAssignee<T>()({ key, resource })`: its `filter`, `column`, `fieldOptions` and `assignToMe`                                           |
+| `"Customers"` in a column or nav label                                   | `resources.customers.other` in the catalog; `navItem(customers)` names itself                                                               |
+| `defineResource({ … })`                                                  | It's curried: `defineResource<Customer>()({ … })`                                                                                           |
+| A `router` in a `defineNav` that Next.js loads on the server             | No router in the manifest; `useRoutedNav(nav)` in the browser                                                                               |
+| `useNextRouter` under a `<Suspense>` above the page                      | Render it in the dynamic layout; a stream that starts early turns `notFound()` into a 200                                                   |
+| Reading `window`, `Date.now()` or `localStorage` during render           | `useNow`, `useFormat().relative`, preference stores; they agree between server and browser                                                  |
+| A hand-made confirm `Dialog` before a delete                             | `confirm` on the action, or `useDialogs().confirm({ destructive: true })`                                                                   |
+| A new `QueryClient` beside a `ServerDataTable`                           | `DataLayer client={createDataClient()}`, so the blocks and hooks share one cache                                                            |
+| Dropping the reason when a write fails                                   | `useAction(...).errorText`, `useErrorText()`, or `useActionDialog`, which keeps it in the dialog                                            |
+| `useServerQuery` or `ServerDataTable` over records that are a resource   | One layer per resource: the resource's blocks, or `useResourceList`, `useResource`, `useResourceMutations`                                  |
+| Reading and writing `URLSearchParams` for a list's filter, sort, page    | `defineView` or `ResourcePage view={{ codec }}` with `defineQueryCodec`; `defineUrlState` for the rest                                      |
+| A hand-written cookie forward, `/api/session` fetch, sign-in or guard    | `backendSession`, `createBackend`, `nextSessionGuard`, `NavSignIn`, `NavSignOut`                                                            |
+| Parsing error bodies into field errors by hand                           | `errorFormat: ErrorFormat.rest` or `ErrorFormat.spring`; codes worded under `errors.codes`                                                  |
+| Putting off App SDK because the first step is small                      | Install it in the first step that touches data; later steps build on that choice                                                            |
+| Adding a screen on the `fetch` + `useState` pattern an earlier step left | Define the resource now and move the old code onto it as you touch it                                                                       |
+| A `use-text.ts` of your own over `resolveText(msg(…))`                   | `useText()` from `@eskais/app-sdk/react`: `t("orders.title")`, `t("orders.count", { count })`                                               |
+| A labelled `<select>` written by hand                                    | `NativeSelect options placeholder` from the registry inside a `FormField` or `Field`; agents can set it                                     |
+| An SLA or countdown text computed with `Math.floor(ms / 60000)`          | `TimeLeft deadline labels smallestUnit="minute"` (`largestUnit="hour"` for "49h 30m"), or `useNow` with `fmt.duration`                      |
+| `Intl.DateTimeFormat(…, { timeZone: "UTC" })` over a `YYYY-MM-DD` date   | `useFormat().day("2026-12-06")` (or `fmt.date`): a calendar day, the same in every zone; `plainDate` for today, compare, add                |
+| A screen by hand because a block's sentence differs from the spec        | The same catalog key under `resources.<key>`: `notFound`, `confirmRemove`, `editConflict.changed` (see `references/i18n-and-formatting.md`) |
+| A `ConfirmDialog` by hand to rename Cancel ("Keep order")                | The action's `confirm: { title, confirmLabel, cancelLabel }`                                                                                |
+| A poll loop reading `Retry-After` by hand                                | `useResourceCount(…, { refresh: { interval } })`, a list's `refresh`, or `politeRead` and `politeInterval`                                  |
+| Language tables and `lang === "es" ? … : …` in components                | `defineLocale` catalogs in `defineLocales`, `LocaleProvider` and `nextLocale`; `useText` and `useFormat`                                    |
+| Order lines written with `useFieldArray` because the labels didn't fit   | `ResourceLines layout={LinesLayout.groups}` ("Line 1", "Add line"), its `labels`, and `control` for a cell                                  |
+| An image `fetch(url, { method: "PUT", body: file })`                     | `defineUpload({ transport: { kind: UploadTransportKind.raw, url }, issues })` and `useUpload` or `ResourceUpload labels alt`                |
+| A dry run posted by hand because the browser check dropped update rows   | `defineImport(resource, { server, localCheck: false })`; the server's per-row `actions` reach each row                                      |
+| A hand dialog because a bulk endpoint answers one count                  | `defineAction({ scope: [ActionScope.bulk], run })` posting the ids once; `confirm.title: msg(…)` gets `{ count }`                           |
+| `booking.userId === user.id` around a Cancel button                      | `definePermissions` rule `(context, row) => row?.userId === context.claims.id`, or the action's `can(row, session)`                         |
+| `createSession({ can })` with a hand `canDo(user, action)`               | `definePermissions({ roles: (user: User) => user.role })` and `permissions.session({ user, claims: user })`                                 |
 
 ## References
 

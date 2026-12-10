@@ -40,8 +40,7 @@ type DeepPartial<Value> = {
   readonly [Key in keyof Value]?: Value[Key] extends string ? string : DeepPartial<Value[Key]>
 }
 
-/** Under `resources.<key>`. */
-export type ResourceMessages = {
+type ResourceOwnMessages = {
   readonly one?: string
   readonly other?: string
   readonly gender?: string
@@ -62,6 +61,12 @@ export type ResourceMessages = {
   /** A backend code worded for one field, by field path and code, with `{field}` and the error's `params`. */
   readonly errors?: Readonly<Record<string, Readonly<Record<string, string>>>>
 }
+
+/**
+ * Under `resources.<key>`. Any of the package's own texts there words it for this resource's blocks, with the same
+ * values: `notFound: "Task not found."`, `editConflict: { changed: "…" }`, `confirmRemove: "Delete task?"`.
+ */
+export type ResourceMessages = DeepPartial<Omit<Messages, keyof ResourceOwnMessages>> & ResourceOwnMessages
 
 export type MessagesInput = DeepPartial<Messages> & {
   readonly resources?: Readonly<Record<string, ResourceMessages>>

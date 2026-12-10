@@ -98,6 +98,44 @@ export const appLocales = defineLocales({ locales: [locale, spanish], default: "
 - `defineLocale.strict(code, { resources, messages, base })` requires, by type, every generic key and each resource's name, fields and enum values. Use it once the app's catalog is complete.
 - Keep catalogs as JSON files in the app (`messages/en.json`) if your translators work in JSON. `defineLocale` takes the parsed object.
 
+### When a block's sentence isn't the one you need
+
+Every block text comes from the catalog, so change the text, never the screen. A generic key (`notFound`, `confirmRemove`, `editConflict.changed`…) set at the top level changes it everywhere; the same key under `resources.<key>` changes it for that resource's blocks only, with the same values:
+
+```ts
+// admin/task-messages.ts
+import type { MessagesInput } from "@eskais/app-sdk"
+
+export const taskMessages = {
+  resources: {
+    tasks: {
+      one: "task",
+      other: "tasks",
+      notFound: "Task not found.", // ResourceDetail, ResourceForm, NavNotFound resource={tasks}
+      confirmRemove: "Delete task?", // the delete confirmation; {target} and {count} are there if you need them
+      confirmRemoveDescription: "Its comments are deleted too.",
+      editConflict: {
+        changed: "Someone else saved this task first.",
+        changedDescription: "Reload to see their version.",
+      },
+    },
+  },
+} satisfies MessagesInput
+```
+
+| To change                                      | Set                                                                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| A record that doesn't exist, or can't be seen  | `resources.<key>.notFound`, `.forbidden`; `NavNotFound resource={tasks}` in a record's `not-found.tsx`      |
+| A page no route has, or the session can't open | `notFoundPage`, `forbiddenPage`; or `NavNotFound title description`, `NavForbidden title reason`            |
+| The delete confirmation                        | `resources.<key>.confirmRemove`, `.confirmRemoveDescription`, `.remove`, `.cancel`                          |
+| An action's confirmation                       | its `confirm: { title, description, confirmLabel, cancelLabel }` ("Keep order")                             |
+| The stale-save alert                           | `resources.<key>.editConflict.changed`, `.changedDescription`; or `ResourceConflictAlert title description` |
+| A countdown past a day ("2d 1h")               | `TimeLeft largestUnit="hour"`, `fmt.duration(ms, { largestUnit: DurationUnit.hour })`                       |
+
+A `labels` object given to the `DataLayer` replaces the catalog, and these with it.
+
+`useText()` called in the handler that ran `setLocale` speaks the new language, so a toast after a switch is worded in it.
+
 ## Texts in definitions
 
 A `Text` is a string, `msg("key", values)`, or `(t, locale) => string`. It is worded when it shows, in the app's language. Write `msg()`, never a literal sentence:
@@ -281,7 +319,7 @@ export function OrderSummary({ order }: { order: Order }) {
 ```
 
 - `relative` prints the date until the page has hydrated, so both renders agree. After that it re-renders once a minute on the shared clock.
-- `duration(ms, { style, maxUnits, smallestUnit })` writes a length of time in its two largest units, its sign ignored: "1h 29m" (`DurationStyle.narrow`, the default), "1 hr, 29 min" or "1 hour, 29 minutes", in the locale through `Intl.DurationFormat` where the runtime has it and the same CLDR units otherwise, so server and browser agree. What's below `smallestUnit` is dropped, never rounded up. For a countdown, see "The shared clock" in `references/async-and-live.md`.
+- `duration(ms, { style, maxUnits, smallestUnit, largestUnit })` writes a length of time in its two largest units, its sign ignored: "1h 29m" (`DurationStyle.narrow`, the default), "1 hr, 29 min" or "1 hour, 29 minutes", in the locale through `Intl.DurationFormat` where the runtime has it and the same CLDR units otherwise, so server and browser agree. What's below `smallestUnit` is dropped, never rounded up, and what's above `largestUnit` counts in it (`DurationUnit.hour`: "49h 30m"). For a countdown, see "The shared clock" in `references/async-and-live.md`.
 - `currency(value)` without a code, and without `currency` in the options, throws.
 - `format(locale, options)` is the same formatter without React, on the server.
 

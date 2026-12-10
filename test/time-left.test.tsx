@@ -32,6 +32,17 @@ test("formatTimeSpan shows the largest units, the same with or without Intl.Dura
   }
 })
 
+test("largestUnit keeps a long span in hours, as an SLA counts it", () => {
+  const twoDays = 49 * 3_600_000 + 30 * 60_000
+  expect(formatTimeSpan(twoDays, { locale: "en-US", smallestUnit: "minute" })).toBe("2d 1h")
+  expect(formatTimeSpan(twoDays, { locale: "en-US", smallestUnit: "minute", largestUnit: "hour" })).toBe("49h 30m")
+  expect(formatTimeSpan(twoDays, { locale: "en-US", largestUnit: "minute", maxUnits: 1 })).toBe("2,970m")
+  render(
+    <TimeLeft deadline={now + twoDays} now={now} locale="en-US" largestUnit="hour" labels={{ left: (text) => text }} />,
+  )
+  expect(screen.getByText("49h 30m")).toBeTruthy()
+})
+
 test("counts down in words, then says overdue in the destructive tone", async () => {
   render(
     <main>

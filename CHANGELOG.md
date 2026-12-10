@@ -4,6 +4,27 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: any of the package's own texts under `resources.<key>` in the catalog words it for that resource's blocks, with the same values: `resources.tasks.notFound: "Task not found."`, `confirmRemove: "Delete task?"`, `editConflict.changed`. `useLabels(resource)`, `useResourceLayer` and `dataLabelsOf(locale, gender, resourceKey)` read them; `ResourceMessages` types them.
+- App SDK: an action's `confirm.cancelLabel` names the button that backs out ("Keep order"); `ResourceActionButton` and `ActionFormDialog` show it.
+- App SDK: `fmt.duration`'s `largestUnit`, and `TimeLeft`'s and `formatTimeSpan`'s, keep a span in that unit: `"hour"` reads "49h 30m left" where it said "2d 1h".
+- `nav-screen`: `NavNotFound` takes `title`, `description` and `resource` (a record's page, worded by the catalog's `notFound`); `NavForbidden` takes `title`.
+- `resource-conflict`: `ResourceConflictAlert` takes `title` and `description`, and `ConflictAlert` takes `description`.
+- App SDK: `LocaleState.current()` is the language a `setLocale` just switched to, before the next render shows it.
+- The App SDK skill lists where to change each block's sentence, and points a `YYYY-MM-DD` date at `useFormat().day`.
+
+### Changed
+
+- App SDK: the bulk delete confirmation's `confirmRemove` gets `{count}`.
+
+### Fixed
+
+- App SDK: `useText()` called in the event handler that ran `setLocale` worded its text in the previous language, so a toast after a switch spoke the old one.
+- App SDK catalogs: `notFound`, `forbidden` and `forbiddenPage` end with a full stop in English and Spanish, like the other sentences.
+
 ## 0.2.32 (2026-12-10)
 
 ### Fixed
