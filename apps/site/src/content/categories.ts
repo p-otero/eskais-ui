@@ -172,6 +172,7 @@ const categories = [
       "resource-upload",
       "resource-lines",
       "resource-schedule",
+      "resource-thread",
       "nav-shell",
       "nav-breadcrumb",
       "nav-screen",

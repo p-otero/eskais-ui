@@ -824,18 +824,38 @@ A ticket's (or a claim's, an order's) replies and notes are a `defineThread` und
 
 ```tsx
 // admin/ticket-messages.ts
-import { defineThread, msg, restThread, ThreadMessageKind } from "@eskais/app-sdk"
+import { defineResource, defineThread, msg, restService, restThread, ThreadMessageKind } from "@eskais/app-sdk"
+import { z } from "zod"
 
-import { tickets } from "./resources"
+const ticket = z.object({ id: z.number(), subject: z.string(), status: z.enum(["open", "pending", "closed"]) })
+export type Ticket = z.infer<typeof ticket>
+
+export const tickets = defineResource<Ticket>()({
+  key: "tickets",
+  schema: ticket,
+  service: restService<Ticket, number>("/api/tickets"),
+  title: (row) => row.subject,
+})
 
 export const ticketMessages = defineThread(tickets, {
   id: "messages",
   source: restThread({ url: (id) => `/api/tickets/${String(id)}/messages`, recordKey: "ticket" }),
-  can: { [ThreadMessageKind.note]: (_ticket, session) => (session?.user ? true : { allowed: false, reason: msg("tickets.staffOnly") }) },
+  can: {
+    [ThreadMessageKind.note]: (_ticket, session) =>
+      session?.user ? true : { allowed: false, reason: msg("tickets.staffOnly") },
+  },
 })
+```
 
-// app/tickets/[id]/ticket-screen.tsx
-<ResourceThread thread={ticketMessages} id={ticket.id} row={ticket} />
+```tsx
+// app/tickets/[id]/ticket-thread.tsx
+import { ResourceThread } from "@/components/ui/resource-thread"
+
+import { ticketMessages, type Ticket } from "../../../admin/ticket-messages"
+
+export function TicketThread({ ticket }: { ticket: Ticket }) {
+  return <ResourceThread thread={ticketMessages} id={ticket.id} row={ticket} />
+}
 ```
 
 - `restThread` reads `GET url?page=&size=` newest first (an array, or `{ items | messages, total, hasMore, nextCursor }`) and posts `POST url` with `{ kind, body }`. Messages may be `{ id, kind | internal | visibility, body | text, at | createdAt, author: { id, name, role } }`; `map` reads any other shape, `body: (input) => …` sends another.

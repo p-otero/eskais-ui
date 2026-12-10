@@ -282,6 +282,8 @@ const metaDescriptions: Record<string, string> = {
     "React order lines for an App SDK form: add, remove and reorder from the keyboard, a running total, and each line's server errors.",
   "resource-schedule":
     "A React day schedule over an App SDK resource: a day's bookings by room, and a press on a free slot opens the create form with its times.",
+  "resource-thread":
+    "A React reply and internal-note thread on an App SDK record: a composer with Reply and Note, Cmd+Enter to send, and the server's errors.",
   "resource-upload":
     "A React file field for an App SDK upload: each file sent as it's chosen, with progress, Cancel and Retry, keeping the stored reference.",
   "nav-shell":
