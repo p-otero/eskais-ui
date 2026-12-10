@@ -192,8 +192,9 @@ appearance.radius.set("full")`}
       <P>
         Two levels: in-page surfaces (<Code>shadow-surface</Code>, <Code>rounded-surface</Code>) and floating UI (
         <Code>surface-floating</Code>: border, radius, translucent popover fill, shadow and backdrop).{" "}
-        <Code>data-elevation="flat"</Code> on any ancestor drops the floating shadow, blur and translucency. See{" "}
-        <A to="/docs/tokens#elevation">Spacing and tokens</A>.
+        <Code>data-elevation="flat"</Code> on any ancestor renders both levels flat, in every theme: no surface or
+        floating shadow, no backdrop blur, no glass sheen, and opaque fills. Borders stay, so surfaces still separate.
+        See <A to="/docs/tokens#elevation">Spacing and tokens</A>.
       </P>
     </Article>
   )
