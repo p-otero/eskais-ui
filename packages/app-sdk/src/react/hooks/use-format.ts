@@ -39,7 +39,7 @@ export function useFormat(options: FormatOptions = {}): Formatter {
   })
   const code = layer.code
   const timeZone = options.timeZone ?? layer.timeZone
-  const currency = options.currency
+  const currency = options.currency ?? layer.i18n.currency
   return useMemo(() => {
     const base = format(code, {
       ...(timeZone === undefined ? {} : { timeZone }),

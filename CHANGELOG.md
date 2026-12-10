@@ -4,6 +4,24 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `ServerDataTable filterUi="bar"` (`ServerDataTableFilterUi.bar`) and `FilterFields` (in `filter-panel`): every filter always visible above the table, each a labelled control (search, selects, checkboxes, dates, numbers); a choice applies as it changes, a typed text or number on Enter or when focus leaves it. `ResourceTable` and `ResourcePage` take `filterUi` too, so a resource's declared filters (`FilterKind.checkbox`, `tokens`, `allLabel`) show as that row, kept in the view and the URL like the chips.
+- `ResourceTable filterToolbar` and `ResourcePage filterToolbar`: a filter UI of your own in place of the built-in one, inside the table's filter scope. Passing one to `ResourceTable` used to have no slot.
+- `ResourcePage footer`, passed to its table: `ServerDataTableFooter.page` says "Page 1 of 3".
+- `ResourceTable edit={false}` leaves Edit out of each row's actions.
+- `ServerDataTable labels.selectRow` and `labels.selectAll` name the selection checkboxes; `ResourceTable` passes App SDK's new `selectRow` ("Select Acme") and `selectPage` labels, in English and Spanish.
+- App SDK: `ColumnDef.currency` gives a `ColumnKind.currency` column its ISO 4217 code, and `defineLocale(code, { currency })` (and the `fromNextIntl`, `fromI18next`, `fromIntl` adapters) the locale's, which `useFormat().currency` also uses. A currency column with neither still shows euros.
+- App SDK: a "select all that match" `ActionTarget` carries `count` when the list knows it, so a bulk action's confirmation and success message get `{count}` there too; `ResourceTable`'s selection bar and its agent tools pass it.
+
+### Changed
+
+- `ServerDataTable` keeps its pager on a single page, with Previous and Next off ("Page 1 of 1"), instead of hiding it; an empty list or a failed load still shows none.
+- `ResourcePage form={false}` leaves Edit out of the rows' actions too.
+- `ResourceTable selection={…}` passed explicitly makes rows selectable even without a bulk action or Delete.
+
 ## 0.2.32 (2026-12-10)
 
 ### Fixed

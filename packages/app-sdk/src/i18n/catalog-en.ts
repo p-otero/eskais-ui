@@ -18,6 +18,8 @@ export const catalogEn: Catalog = {
   listTool: "{Other} list",
   removeRecords: "Remove {other}",
   rowActions: "Actions for {title}",
+  selectRow: "Select {title}",
+  selectPage: "Select all rows on this page",
   quickCreate: "Quick create {one}",
   createOption: "Create “{text}”",
   creatingOption: "Creating “{text}”…",

@@ -2,6 +2,8 @@
 
 import {
   ActionScope,
+  ActionTargetKind,
+  type ActionTarget,
   ColumnKind,
   FileFormat,
   ResourceAction,
@@ -81,6 +83,11 @@ const exportFormats = (exporter: ExporterOption): readonly FileFormat[] =>
   exporter === false ? [] : exporter === true ? [FileFormat.csv] : exporter.formats
 
 type ExporterOption = boolean | { formats: readonly FileFormat[] }
+
+/** A "select all that match" target with the count the list knows, for a confirmation's `{count}`. */
+function countedTarget<T>(target: ActionTarget<T>, count: number | undefined): ActionTarget<T> {
+  return target.kind === ActionTargetKind.query && count !== undefined ? { ...target, count } : target
+}
 
 function removalOf<T, Id, F>(resource: Resource<T, Id, F>, selected: Target<string, Partial<F>>): Target<Id, F> {
   if (selected.kind === TargetKind.ids)
@@ -243,9 +250,9 @@ function ResourceSelectionBar<T, Id, F>({
   const canRemove = reasonOf(
     resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }),
   )
-  const target = view.selection.actionTarget(rows)
-  const bulk = actions.filter((entry) => actionOf(entry).scopes.includes(ActionScope.bulk))
   const shown = count ?? total ?? 0
+  const target = countedTarget(view.selection.actionTarget(rows), count)
+  const bulk = actions.filter((entry) => actionOf(entry).scopes.includes(ActionScope.bulk))
   return (
     <div
       data-slot="resource-selection-bar"
@@ -313,5 +320,5 @@ function ResourceSelectionBar<T, Id, F>({
   )
 }
 
-export { ResourceSelectionBar, ResourceTableToolbar }
+export { countedTarget, ResourceSelectionBar, ResourceTableToolbar }
 export type { ExporterOption }

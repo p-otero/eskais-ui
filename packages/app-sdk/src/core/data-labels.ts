@@ -121,6 +121,10 @@ export type DataLabels = {
   listTool: (other: string) => string
   removeRecords: (other: string) => string
   rowActions: (title: string) => string
+  /** A row's selection checkbox: "Select Acme". */
+  selectRow: (title: string) => string
+  /** The header checkbox that selects every row on the page. */
+  selectPage: string
   /** "Quick create country": the group agents create a record through from a combobox. */
   quickCreate: (one: string) => string
   createOption: (text: string) => string
@@ -356,6 +360,8 @@ export const dataLabelsEn: DataLabels = {
   listTool: (other) => `${other} list`,
   removeRecords: (other) => `Remove ${other.toLocaleLowerCase()}`,
   rowActions: (title) => `Actions for ${title}`,
+  selectRow: (title) => `Select ${title}`,
+  selectPage: "Select all rows on this page",
   quickCreate: (one) => `Quick create ${one.toLocaleLowerCase()}`,
   createOption: (text) => `Create “${text}”`,
   creatingOption: (text) => `Creating “${text}”…`,
@@ -689,6 +695,8 @@ export const dataLabelsEs: DataLabels = {
   listTool: (other) => `Lista de ${other.toLocaleLowerCase()}`,
   removeRecords: (other) => `Borrar ${other.toLocaleLowerCase()}`,
   rowActions: (title) => `Acciones de ${title}`,
+  selectRow: (title) => `Seleccionar ${title}`,
+  selectPage: "Seleccionar todas las filas de esta página",
   quickCreate: (one) => `Alta rápida de ${one.toLocaleLowerCase()}`,
   createOption: (text) => `Crear «${text}»`,
   creatingOption: (text) => `Creando «${text}»…`,

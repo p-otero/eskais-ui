@@ -9,6 +9,8 @@ export type AdapterOptions = {
   base?: Locale
   /** The IANA zone dates show in; `UTC` without one. */
   timeZone?: string
+  /** The ISO 4217 code money shows in when a column or a call names none. */
+  currency?: string
 }
 
 function adapt(
@@ -16,15 +18,22 @@ function adapt(
   own: Translate,
   ownHas: (key: string) => boolean,
   base: Locale | undefined,
-  zone: string | undefined,
+  where: { timeZone?: string | undefined; currency?: string | undefined },
 ): Locale {
   const has = (key: string) => ownHas(key) || base?.has(key) === true
   const t: Translate = (key, values) => {
     if (ownHas(key)) return own(key, values)
     return base ? base.t(key, values) : key
   }
-  const timeZone = zone ?? base?.timeZone
-  return Object.freeze({ code, t, has, ...(timeZone === undefined ? {} : { timeZone }) })
+  const timeZone = where.timeZone ?? base?.timeZone
+  const currency = where.currency ?? base?.currency
+  return Object.freeze({
+    code,
+    t,
+    has,
+    ...(timeZone === undefined ? {} : { timeZone }),
+    ...(currency === undefined ? {} : { currency }),
+  })
 }
 
 export type NextIntlValue = string | number | boolean | Date | null | undefined
@@ -64,7 +73,7 @@ export function fromNextIntl(t: NextIntlTranslator, options: AdapterOptions): Lo
     (key, values) => t(key, values === undefined ? undefined : nextIntlValues(values)),
     has,
     options.base,
-    options.timeZone,
+    options,
   )
 }
 
@@ -82,7 +91,7 @@ export function fromI18next(i18n: I18nextLike, options: Partial<AdapterOptions> 
     return isString(text) ? text : key
   }
   const has = (key: string) => i18n.exists(key, { ns }) && isString(i18n.t(key, { ns, returnObjects: true }))
-  return adapt(options.locale ?? i18n.language, own, has, options.base, options.timeZone)
+  return adapt(options.locale ?? i18n.language, own, has, options.base, options)
 }
 
 export type IntlShapeLike = {
@@ -101,6 +110,6 @@ export function fromIntl(intl: IntlShapeLike, options: Partial<AdapterOptions> &
     (key, values) => intl.formatMessage({ id: id(key) }, values === undefined ? undefined : { ...values }),
     has,
     options.base,
-    options.timeZone,
+    options,
   )
 }

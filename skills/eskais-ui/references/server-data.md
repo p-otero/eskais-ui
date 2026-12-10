@@ -104,7 +104,7 @@ Every serializer escapes for its grammar, or throws `FilterSerializeError` for w
 
 - `navigation="auto"` (default): page numbers with an exact total, previous and next with an estimate or only `hasMore`, load more for a cursor; `"infinite"` loads at the end too.
 - `pageSize` 25, `pageSizes` `[10, 25, 50, 100]`, capped by the source's `maxPageSize`. `sortMode="multi"`: Shift+click adds a column.
-- `filterUi`: `"search"` (default with a text field), `"chips"`, `"panel"`; or `toolbar` with your own composition of `FilterSearch`, `FilterChips`, `FilterPanelTrigger`, which find the schema and controller from the table.
+- `filterUi`: `"search"` (default with a text field), `"chips"`, `"panel"`, or `"bar"`: every filter always visible above the table, each a labelled control (`FilterFields`), a choice applied as it changes and a typed text or number on Enter or blur; or `toolbar` with your own composition of `FilterSearch`, `FilterChips`, `FilterFields`, `FilterPanelTrigger`, which find the schema and controller from the table. `labels.selectRow` and `labels.selectAll` name the selection checkboxes.
 - To drive it from outside: `const { state, controller } = usePageController(source, options)` and pass `controller`.
 - `ServerList` (infinite list of `ListItem` rows) and `ServerCombobox` (remote options, `multiple` chips) follow the same rules.
 - `DocumentQuickOpen source={notes} getItem={(note) => ({ value: note.id, label: note.title, description: note.folder, snippet: note.match })} onOpen` takes the same source for a notes app's Ctrl/Cmd+P: the query goes out as `filter.q`, debounced, a newer one aborts the last, the server's matches and order are kept (a note found by its body shows although its title lacks the query) and the next page loads at the end. `snippet` is the passage your search matched, as plain text: it shows under the title on up to two lines with each word of the query marked, and agents read it with the label. A search that isn't a `PageSource` passes `items`, `filter={false}`, `onQueryChange` and `status` instead.
@@ -283,7 +283,7 @@ Counts, page sizes and the chips' numbers and dates follow the page's `<html lan
 
 ## Footer
 
-The footer's status says the rows shown, "Showing 1–20 of 21" (`labels.range`). `footer={ServerDataTableFooter.page}` on `ServerDataTable` (and on App SDK's `ResourceTable`) says the page instead, "Page 1 of 2" (`labels.pageOf`), or "Page 3" without an exact total. Both get `{ from, to, total, page, pageCount }` and the locale, so `labels={{ pageOf: ({ page = 1, pageCount }) => `Página ${page} de ${pageCount}` }}` translates it; `ResourceTable` takes the words from the data layer's language. Loading more always shows the range. A one-page table shows no pagination controls.
+The footer's status says the rows shown, "Showing 1–20 of 21" (`labels.range`). `footer={ServerDataTableFooter.page}` on `ServerDataTable` (and on App SDK's `ResourceTable`) says the page instead, "Page 1 of 2" (`labels.pageOf`), or "Page 3" without an exact total. Both get `{ from, to, total, page, pageCount }` and the locale, so `labels={{ pageOf: ({ page = 1, pageCount }) => `Página ${page} de ${pageCount}` }}` translates it; `ResourceTable` takes the words from the data layer's language. Loading more always shows the range. A one-page table keeps its pagination with both steps off; an empty one shows none.
 
 ## Guarantees to keep
 
