@@ -1,3 +1,4 @@
+import { historyEn } from "./catalog-en-history.ts"
 import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import type { Catalog } from "./locale.ts"
 
@@ -310,33 +311,7 @@ export const catalogEn: Catalog = {
     unavailable: "{inColumn, select, yes {{column}, } other {}}{start} to {end}, unavailable",
     booking: "{title}, {inColumn, select, yes {{column}, } other {}}{start} to {end}",
   },
-  history: {
-    title: "History",
-    view: "View history",
-    of: "History of {title}",
-    empty: "No changes recorded yet.",
-    loadMore: "Load more",
-    notAllowed: "You can't see this record's history",
-    created: "Created",
-    updated: "Updated",
-    removed: "Deleted",
-    someone: "Someone",
-    change: "{field}: {before} → {after}",
-    hidden: "{field}: changed (hidden)",
-    field: "Field",
-    before: "Before",
-    after: "After",
-    hiddenValue: "Hidden",
-    row: "{field} #{id}",
-    inRow: "{field} ({row})",
-    rowAdded: "Added {row}",
-    rowRemoved: "Removed {row}",
-    changes: "{count, plural, one {# change} other {# changes}}",
-    noChanges: "No field changed.",
-    reason: "Reason: {reason}",
-    noEntry: "there's no entry {entry}",
-    noMore: "there are no older entries",
-  },
+  history: historyEn,
   workflow: {
     to: "Move to {state}",
     change: "Change status",
