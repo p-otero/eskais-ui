@@ -85,7 +85,8 @@ async function prerenderSite(root: string, outDir: string, serverDir: string) {
 // release, so the path always serves the latest one.
 function publishRegistry(root: string, outDir: string) {
   const registry = join(root, "../../public/r")
-  if (!existsSync(join(registry, "registry.json"))) throw new Error("public/r/registry.json is missing; run registry:build")
+  if (!existsSync(join(registry, "registry.json")))
+    throw new Error("public/r/registry.json is missing; run registry:build")
   cpSync(registry, join(outDir, "r"), { recursive: true })
 }
 
