@@ -181,6 +181,7 @@ await withShowcaseDemo(async (page) => {
   const waiting = await readGrid(page, 1)
   if (waiting.drawn !== offScreen.drawn)
     fail(`an off-screen terminal redrew at ${waiting.drawn} on the switch; it should wait until it comes near`)
+  await check(page, 1100, "compact dark, off-screen", 1)
   await page.locator('[data-slot="terminal"]').nth(1).scrollIntoViewIfNeeded()
   await page.waitForTimeout(150)
   await checkGrid(page, 1, "an off-screen terminal once it scrolls into view")

@@ -61,14 +61,14 @@ function rowAfterLastText(buffer: IBuffer) {
 }
 
 type TerminalRefresh = {
-  /** Reads the theme and font again and fits the grid to them. */
+  /** Reads the font again and fits the grid to it. */
   restyle: () => void
   fit: () => void
 }
 
 // Perf: xterm.js measures every glyph again after a font change, each with a forced layout, and redraws every row when
-// the grid loses rows, even while its renderer is paused off-screen. A theme or density switch reaches a terminal at
-// once while it's within a screen of the viewport, and waits until it comes that near while it's off-screen or hidden.
+// the grid loses rows, even while its renderer is paused off-screen. A new font reaches a terminal at once while it's
+// within a screen of the viewport, and waits until it comes that near while it's off-screen or hidden.
 function deferWhileHidden(host: HTMLElement, refresh: TerminalRefresh) {
   const view = host.ownerDocument.defaultView
   let near = true
@@ -179,7 +179,6 @@ function createTerminalEngine(
   }
   const restyleNow = () => {
     const next = readTerminalFont(host)
-    xterm.options.theme = readTerminalTheme(host)
     if (xterm.options.fontFamily !== next.fontFamily) xterm.options.fontFamily = next.fontFamily
     const fontSize = current.fontSize ?? next.fontSize
     if (xterm.options.fontSize !== fontSize) xterm.options.fontSize = fontSize
@@ -190,7 +189,12 @@ function createTerminalEngine(
     deferred.flush()
     return fitNow()
   }
-  const stopTheme = onTerminalThemeChange(host.ownerDocument, deferred.restyle)
+  // Spec: the colours change everywhere at once, since the rows stay in the DOM where assistive tech and contrast
+  // checks read them; xterm.js only rewrites its stylesheet for them, and draws the rows once it's in view.
+  const stopTheme = onTerminalThemeChange(host.ownerDocument, () => {
+    xterm.options.theme = readTerminalTheme(host)
+    deferred.restyle()
+  })
 
   const search = (query: string, options: TerminalSearchOptions | undefined, forward: boolean) => {
     const found = forward ? searchAddon.findNext(query, options) : searchAddon.findPrevious(query, options)
