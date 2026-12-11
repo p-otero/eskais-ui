@@ -158,6 +158,16 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
     ],
   )
 
+  const { onColumnsChange } = props
+  const collapseColumn = useCallback(
+    (status: TaskStatus, collapsed: boolean) => {
+      const next = withColumn(columns, status, { collapsed })
+      setColumns(next)
+      onColumnsChange?.(next)
+    },
+    [columns, setColumns, onColumnsChange],
+  )
+
   const clearFilters = () => controller.filter(clearedFilters(filterControls), { reason: "clear-press" })
 
   let content: ReactNode
@@ -191,11 +201,7 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
         renderCardActions={renderCardActions}
         onMoveTask={onMoveTask}
         canMoveTask={canMoveTask}
-        onCollapsedChange={(status, collapsed) => {
-          const next = withColumn(columns, status, { collapsed })
-          setColumns(next)
-          props.onColumnsChange?.(next)
-        }}
+        onCollapsedChange={collapseColumn}
       />
     )
   }

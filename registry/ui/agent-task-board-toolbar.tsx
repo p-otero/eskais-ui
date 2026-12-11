@@ -1,5 +1,6 @@
 "use client"
 
+import { memo } from "react"
 import { ClockIcon } from "lucide-react"
 
 import {
@@ -94,7 +95,7 @@ type AgentTaskBoardToolbarProps = {
 
 const clearedFilters = (controls: readonly FilterControl[]) => recordOf(controls, () => null)
 
-function AgentTaskBoardToolbar({
+function AgentTaskBoardToolbarComponent({
   options,
   filters,
   view,
@@ -191,6 +192,9 @@ function AgentTaskBoardToolbar({
     </div>
   )
 }
+
+// Perf: an agent step or a click that changes neither filters nor view leaves the toolbar as it was.
+const AgentTaskBoardToolbar = memo(AgentTaskBoardToolbarComponent)
 
 export { AgentTaskBoardToolbar, clearedFilters }
 export type { AgentTaskBoardToolbarProps }

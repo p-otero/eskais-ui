@@ -45,6 +45,8 @@ test("beside the side panel, an agent finds every control by name and can select
     expect(labels, `${label} is missing from the snapshot`).toContain(label)
   }
   expect(components.find((entry) => entry.component === "agent-task-proposals")).toBeUndefined()
+  const backfill = components.find((entry) => entry.label?.startsWith("Open T-013"))
+  expect(backfill?.row, "a card's row is its own card, not its column").toMatch(/^T-013 /)
   expect(labels).not.toContain("Approve proposal T-011")
 
   const board = components.find((entry) => entry.component === "agent-task-board")
