@@ -92,6 +92,7 @@ test("shows the code in groups, hides them from screen readers and spells it out
   const groups = root.querySelectorAll("[data-slot=pairing-code-group]")
   expect(Array.from(groups, (group) => group.textContent)).toEqual(["BCDF", "GHJK"])
   expect(root.querySelector("[data-slot=pairing-code-separator]")?.textContent).toBe("-")
+  expect(groups[0]?.nextElementSibling?.getAttribute("data-slot")).toBe("pairing-code-separator")
   expect(groups[0]?.closest("[aria-hidden=true]")).toBeTruthy()
   expect(root.querySelector(".sr-only")?.textContent).toBe("B C D F, G H J K")
   expect(root.querySelector("[data-slot=pairing-code-value]")?.getAttribute("translate")).toBe("no")

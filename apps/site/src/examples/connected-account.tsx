@@ -137,9 +137,11 @@ function LinkedAccount({ initial }: { initial: ConnectedAccountStatus }) {
 
 export default function ConnectedAccountDemo() {
   return (
-    <div className="grid w-full max-w-4xl items-start gap-section md:grid-cols-2">
-      <LinkedAccount initial={ConnectedAccountStatus.pending} />
-      <LinkedAccount initial={ConnectedAccountStatus.expired} />
+    <div className="@container w-full max-w-4xl">
+      <div className="grid items-start gap-section @2xl:grid-cols-2">
+        <LinkedAccount initial={ConnectedAccountStatus.pending} />
+        <LinkedAccount initial={ConnectedAccountStatus.expired} />
+      </div>
     </div>
   )
 }

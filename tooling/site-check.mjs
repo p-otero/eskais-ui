@@ -1,6 +1,7 @@
 import { createRequire } from "node:module"
 
 import { openPage, withSite } from "./site-browser.mjs"
+import { checkGallery } from "./site-gallery-check.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 
@@ -445,6 +446,7 @@ await withSite(async ({ browser, origin }) => {
   await checkBreadcrumbs(browser, origin)
   await checkShortcutsDialog(browser, origin)
   await checkPhotos(browser, origin)
+  await checkGallery(browser, origin, failures)
 })
 
 if (failures.length > 0) {
