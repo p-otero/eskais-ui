@@ -120,10 +120,21 @@ const login = useServerQuery([...auth.key, "login", attempt], ({ signal }) => ap
 // With your own status: leave polls out of what it announces.
 <DataState status={page.status} data={page.items} fetching={page.fetching && !page.polling}>{renderRows}</DataState>`
 
-export const urlGrammarCode = `import { UrlPageStyle, UrlSortSyntax } from "@/lib/url-grammar"
+export const urlGrammarCode = `import { readJson, SortStyle } from "@/lib/page-source"
+import { offsetSource } from "@/lib/page-source-rest"
+import { UrlPageStyle, UrlSortSyntax } from "@/lib/url-grammar"
 import { historyUrlState } from "@/lib/url-state"
 
-// ?status=open&sortField=dueAt&sortOrder=DESC&offset=50&limit=25
+// The request reads like the URL: ?status=open&sortField=dueAt&sortOrder=DESC&offset=50&limit=25
+const tasks = offsetSource<Task, TaskFilter>({
+  key: ["tasks"],
+  getId: (task) => task.id,
+  params: (filter) => ({ status: filter.status }),
+  sortStyle: SortStyle.pair,
+  sortDirections: { asc: "ASC", desc: "DESC" },
+  request: ({ query, signal }) => fetch(\`/api/tasks?\${query}\`, { signal }).then(readJson),
+})
+
 <ServerDataTable
   label="Tasks"
   source={tasks}
