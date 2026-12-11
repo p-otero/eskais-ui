@@ -47,7 +47,7 @@ type FormControlAdapter = {
 
 /** The border, fill and states every text control's box shares. Focused, the border takes the ring's colour, so the two read as one edge. */
 const fieldSurfaceClassName =
-  "border border-input bg-field/(--glass-opacity) shadow-xs transition-colors hover:border-input-strong/50 not-aria-invalid:focus-visible:border-ring not-has-aria-invalid:has-focus-visible:border-ring aria-invalid:border-destructive data-disabled:cursor-not-allowed data-disabled:opacity-50"
+  "border border-input bg-field/(--glass-opacity) shadow-control transition-colors hover:border-input-strong/50 not-aria-invalid:focus-visible:border-ring not-has-aria-invalid:has-focus-visible:border-ring aria-invalid:border-destructive data-disabled:cursor-not-allowed data-disabled:opacity-50"
 
 /** How FormField binds each control, by component; a control missing from it binds `value`/`onValueChange` as is. */
 const formControlAdapters = new Map<unknown, FormControlAdapter>()

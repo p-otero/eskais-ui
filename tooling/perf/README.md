@@ -85,6 +85,14 @@ node tooling/perf/compare.mjs ab   # medians, before → after
 
 Other tools:
 
+- `node tooling/perf/appearance-bench.mjs [--rounds=7]`: switches the showcase home page's theme to compact and back,
+  and dark mode on and off, from its own controls (after `bun run build:showcase`): style recalculation, layout and
+  main-thread ms in the second after each click with the idle page's subtracted, click to the next frame, and the
+  transitions started, medians.
+- `node tooling/perf/text-restyle.mjs [--rounds=7] [--mutation=text|data|element] [--drop=<regex> | --keep=<regex>] [--explain]`:
+  the elements one DOM change on the showcase home page restyles, and the ms, from the trace's style recalculations
+  (after `bun run build:showcase`). `--drop` deletes the rules whose selector matches before measuring, `--keep` every
+  other rule, to bisect the stylesheet; `--explain` prints the invalidations Chrome scheduled and why.
 - `node tooling/perf/bundle.mjs [items…]`: gzip size of registry items with their dependencies, and the UI SDK
   share.
 - `node tooling/perf/layers.mjs <scenario> [build] [--glass | --theme=<name>] [--css=<rules>] [--settle=<ms>]`: composited layers and their

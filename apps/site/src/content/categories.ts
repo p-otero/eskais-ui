@@ -50,13 +50,6 @@ const categories = [
       "date-input",
       "date-time-picker",
       "color-picker",
-      "prism-picker",
-      "sun-arc",
-      "sky-photo",
-      "mixer",
-      "safe-dial",
-      "safe-vault",
-      "vinyl-scrubber",
     ],
   },
   {
@@ -118,7 +111,6 @@ const categories = [
       "filter-bar",
       "chart",
       "stat",
-      "retro-tv",
       "description-list",
       "list-item",
       "tree",
@@ -249,6 +241,10 @@ const categories = [
       "secret-list",
       "secret-fingerprint",
     ],
+  },
+  {
+    name: "Instruments",
+    items: ["sun-arc", "sky-photo", "prism-picker", "mixer", "safe-dial", "safe-vault", "vinyl-scrubber", "retro-tv"],
   },
   {
     name: "3D",

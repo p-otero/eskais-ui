@@ -258,6 +258,8 @@
           "--item-padding-y": "0.5rem",
           "--surface-shadow": "0 4px 12px -2px oklch(0 0 0 / 0.08), 0 2px 4px -2px oklch(0 0 0 / 0.04)",
           "--surface-backdrop": "none",
+          "--control-shadow": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+          "--control-thumb-shadow": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
           "--glass-opacity": "100%",
           "--glass-blur": "0px",
           "--glass-saturation": "1",
@@ -673,6 +675,8 @@
         "[data-elevation=\"flat\"]": {
           "--surface-shadow": "0 0 #0000",
           "--surface-backdrop": "none",
+          "--control-shadow": "0 0 #0000",
+          "--control-thumb-shadow": "0 0 #0000",
           "--glass-opacity": "100% !important",
           "--glass-rim": "0 0 #0000",
           "--floating-shadow": "0 0 #0000",
@@ -686,6 +690,8 @@
         "[data-elevation=\"flat\"] [data-theme]": {
           "--surface-shadow": "0 0 #0000",
           "--surface-backdrop": "none",
+          "--control-shadow": "0 0 #0000",
+          "--control-thumb-shadow": "0 0 #0000",
           "--glass-opacity": "100% !important",
           "--glass-rim": "0 0 #0000",
           "--floating-shadow": "0 0 #0000",
@@ -699,6 +705,8 @@
         "[data-elevation=\"flat\"] [data-material]": {
           "--surface-shadow": "0 0 #0000",
           "--surface-backdrop": "none",
+          "--control-shadow": "0 0 #0000",
+          "--control-thumb-shadow": "0 0 #0000",
           "--glass-opacity": "100% !important",
           "--glass-rim": "0 0 #0000",
           "--floating-shadow": "0 0 #0000",
@@ -712,6 +720,8 @@
         "[data-elevation=\"flat\"][data-theme]": {
           "--surface-shadow": "0 0 #0000",
           "--surface-backdrop": "none",
+          "--control-shadow": "0 0 #0000",
+          "--control-thumb-shadow": "0 0 #0000",
           "--glass-opacity": "100% !important",
           "--glass-rim": "0 0 #0000",
           "--floating-shadow": "0 0 #0000",
@@ -970,6 +980,18 @@
               "animation-duration": "0.01ms !important",
               "animation-iteration-count": "1 !important"
             }
+          },
+          "[data-appearance-switching]": {
+            "transition": "none !important"
+          },
+          "[data-appearance-switching] *": {
+            "transition": "none !important"
+          },
+          "[data-appearance-switching] ::before": {
+            "transition": "none !important"
+          },
+          "[data-appearance-switching] ::after": {
+            "transition": "none !important"
           }
         }
       },
@@ -1113,6 +1135,8 @@
           "spacing-control-inset": "calc((var(--control-height) - var(--control-height-sm)) / 2)",
           "shadow-surface": "var(--surface-shadow)",
           "shadow-floating": "var(--floating-shadow)",
+          "shadow-control": "var(--control-shadow)",
+          "shadow-control-thumb": "var(--control-thumb-shadow)",
           "z-index-sticky": "20",
           "z-index-overlay": "40",
           "z-index-popover": "50",
@@ -8540,8 +8564,8 @@
       "name": "page-source-rest",
       "type": "registry:lib",
       "title": "Page Source REST",
-      "description": "PageSource adapters for plain query-param paging: page and size (`?page=2&size=25`, 0- or 1-based) and limit and offset (`?offset=20&limit=20`).",
-      "docs": "`pagedSource({ key, getId, request, base, pageParam, sizeParam, read, total })` sends `?page=2&size=25` (1-based unless `base: 0`); `offsetSource({ offsetParam, limitParam })` turns the page into `?offset=20&limit=20`. `request(call)` receives `{ params, query, request, signal }`: fetch your endpoint with `call.query` and `call.signal`. By default the response is `{ items, total?, hasMore? }`; `read(raw, request)` maps another. `total: \"estimate\" | \"none\"` switches the table to previous and next. Each takes `params: (filter) => …` for a serializer's output, `sortStyle` and `maxPageSize`; return `readJson(response)` from `request` so a failed status throws an `HttpError`.",
+      "description": "PageSource adapters for plain query-param paging: page and size (`?page=2&size=25`, 0- or 1-based) and offset and limit (`?offset=20&limit=20`), with any sort style, the two-param `sortField=name&sortOrder=desc` too.",
+      "docs": "`pagedSource({ key, getId, request, base, pageParam, sizeParam, read, total })` sends `?page=2&size=25` (1-based unless `base: 0`); `pageStyle: PageStyle.offset` sends `?offset=20&limit=20` instead (`pageParam` and `sizeParam` default to `offset` and `limit`), and so does `offsetSource({ offsetParam, limitParam })`. An offset answer shorter than the limit while `hasMore` or the total says rows follow came from the backend's own cap: the source asks for the rest of the page from where it stopped, so no row is skipped; a short answer without either ends the rows. `request(call)` receives `{ params, query, request, signal }`: fetch your endpoint with `call.query` and `call.signal`. By default the response is `{ items, total?, hasMore? }`; `read(raw, request)` maps another. `total: \"estimate\" | \"none\"` switches the table to previous and next. Each takes `params: (filter) => …` for a serializer's output, `sortStyle` (`SortStyle.pair` sends `sortField=name&sortOrder=desc`, with `sortParam`, `orderParam`, `sortDirections` and `sortRepeat`, as `createUrlCodec`'s grammar reads it) and `maxPageSize`; return `readJson(response)` from `request` so a failed status throws an `HttpError`.",
       "registryDependencies": [
         "@eskais/narrow",
         "@eskais/page-source"
@@ -8581,7 +8605,7 @@
       "type": "registry:lib",
       "title": "Page Source Cursor",
       "description": "A PageSource adapter for cursor paging: opaque cursors from the server (`nextCursor`, `prevCursor`) or keyset cursors built from the rows' sort key.",
-      "docs": "`cursorSource({ key, getId, request, afterParam, beforeParam, sizeParam, keyset, read })` sends `?cursor=…&limit=25` (and `before` going back) and reads `{ items, nextCursor?, prevCursor?, hasMore? }`. With `keyset: { cursor: (row) => … }` it builds the cursor from the last (or first) row and asks for one row more to know whether another page follows; the server returns a backward page in display order. The table loads more by default. Each takes `params: (filter) => …` for a serializer's output, `sortStyle` and `maxPageSize`; return `readJson(response)` from `request` so a failed status throws an `HttpError`.",
+      "docs": "`cursorSource({ key, getId, request, afterParam, beforeParam, sizeParam, keyset, read })` sends `?cursor=…&limit=25` (and `before` going back) and reads `{ items, nextCursor?, prevCursor?, hasMore? }`. With `keyset: { cursor: (row) => … }` it builds the cursor from the last (or first) row and asks for one row more to know whether another page follows; the server returns a backward page in display order. The table loads more by default. Each takes `params: (filter) => …` for a serializer's output, `sortStyle` (`SortStyle.pair` sends `sortField=name&sortOrder=desc`, with `sortParam`, `orderParam`, `sortDirections` and `sortRepeat`, as `createUrlCodec`'s grammar reads it) and `maxPageSize`; return `readJson(response)` from `request` so a failed status throws an `HttpError`.",
       "registryDependencies": [
         "@eskais/narrow",
         "@eskais/page-source"
@@ -10134,6 +10158,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/use-first-paint.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/markdown-view.tsx",
           "type": "registry:ui"
         }
@@ -10144,7 +10172,7 @@
       "name": "conversation-markdown",
       "type": "registry:ui",
       "title": "Conversation Markdown",
-      "description": "ConversationMarkdown: an agent's reply as untrusted Markdown on MarkdownView. Nothing loads from elsewhere (an image shows as its alt text and its address), links show their real destination (the host in full, in punycode for look-alike domains, a warning when the link text names another site), only http(s) and mailto follow, in a new tab with rel=\"noopener noreferrer nofollow\" and no referrer, never on mouse press; data:, javascript: and blob: never; raw HTML and wikilinks stay text. While streaming, Markdown the next token could change (an open fence, a half link, a table header, a list marker) waits and open emphasis closes, so nothing flickers or jumps, blocks already shown keep their elements, and each token costs the growing block plus a walk over the others.",
+      "description": "ConversationMarkdown: an agent's reply as untrusted Markdown on MarkdownView. Nothing loads from elsewhere (an image shows as its alt text and its address), links show their real destination (the host in full, in punycode for look-alike domains, a warning when the link text names another site), only http(s) and mailto follow, in a new tab with rel=\"noopener noreferrer nofollow\" and no referrer, never on mouse press; data:, javascript: and blob: never; raw HTML and wikilinks stay text. While streaming, Markdown the next token could change (an open fence, a half link, a table header, a list marker) waits and open emphasis closes, so nothing flickers or jumps, blocks already shown keep their elements, and each token parses only the last two blocks while the runs of blocks off screen skip layout and paint, so its cost barely grows with the reply.",
       "docs": "`<ConversationMarkdown markdown={reply.text} streaming={reply.status === \"streaming\"} />` inside a `ConversationMessage`. `MarkdownView`'s own default doesn't change: its new `renderLink`, `renderImage`, `wikilinks=\"text\"` and `appendOnly` props are what this item sets.",
       "dependencies": [
         "lucide-react"
@@ -12269,7 +12297,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12335,7 +12363,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12360,7 +12388,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "react-hook-form@7.91.0",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
@@ -12398,7 +12426,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12425,7 +12453,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "react-hook-form@7.91.0",
@@ -12517,7 +12545,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12543,7 +12571,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12581,7 +12609,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12616,7 +12644,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12652,7 +12680,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12677,7 +12705,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12715,7 +12743,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@standard-schema/spec@1.1.0",
         "@tanstack/react-query@5.107.1"
       ],
@@ -12752,7 +12780,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0"
       ],
@@ -12794,7 +12822,7 @@
       "docs": "`<ResourceStatus workflow={orderWorkflow} row={order} />` draws the state and one `ResourceActionButton` per transition leaving it (`transitions=\"menu\"` lists them in one menu, `\"none\"` shows the pill alone). A transition with `input` opens a dialog for it, one with a destructive `confirm` needs a person's approval for agents, and one the session refuses is off with the reason. Put the workflow's `all()` in the resource's `actions` so agents also get `move({ to })`. `<ValueBadge values={ticketStatus} value={row.status} />` shows any `defineValues` value with its label and tone.",
       "dependencies": [
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12822,7 +12850,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12879,7 +12907,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12905,7 +12933,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12953,7 +12981,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12995,7 +13023,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
       ],
@@ -13036,7 +13064,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -13069,7 +13097,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1",
         "@tanstack/react-router@1.170.46"
       ],
@@ -13098,7 +13126,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13122,7 +13150,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13148,7 +13176,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
       ],
@@ -13183,7 +13211,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13208,7 +13236,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13230,19 +13258,21 @@
       "name": "nav-settings",
       "type": "registry:ui",
       "title": "Nav Settings",
-      "description": "A settings screen drawn from an App SDK defineSettings schema with the resource form's fields: the catalog words each field and value, saving shows at once and rolls back with the error if the store fails, and agents read and set the values through it.",
-      "docs": "`<NavSettings settings={preferences} />` on a page the nav reaches with `settingsItem(preferences, { to: \"/settings\" })`. Labels come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`). App-wide settings (`scope: SettingsScope.app`) the session may not change show read-only with why. Agents use the settings' group: `values()` and `set({ pageSize: 50 })`, which fails with the schema's or the permission's reason. Restore defaults carries `data-agent-confirm`. Settings saved as one backend record with `version` (`defineSettings({ version: \"version\" })`) show `ConflictAlert` when someone else saved first: Reload reads them again and Save anyway sends yours over the newer version.",
+      "description": "A settings screen drawn from an App SDK defineSettings schema with the resource form's fields: the catalog words each field and value, saving shows at once and rolls back with the error if the store fails, and agents read and set the values through it. Notification preferences with channels show as a table of kinds by channel, with a muted column.",
+      "docs": "`<NavSettings settings={preferences} />` on a page the nav reaches with `settingsItem(preferences, { to: \"/settings\" })`. Labels come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`). App-wide settings (`scope: SettingsScope.app`) the session may not change show read-only with why. Agents use the settings' group: `values()` and `set({ pageSize: 50 })`, which fails with the schema's or the permission's reason. Restore defaults carries `data-agent-confirm`. A `defineNotificationPreferences` with `channels` shows as `NavNotificationMatrix`: a row per kind, a column per channel and Muted last, each box named \"Mentions — Sound\" (`notificationLabels.cell` changes it) and each kind its own group on a narrow screen; agents press a box by name or call the matrix's `setCell(kind, column, on)`. Settings saved as one backend record with `version` (`defineSettings({ version: \"version\" })`) show `ConflictAlert` when someone else saved first: Reload reads them again and Save anyway sends yours over the newer version.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
         "@eskais/utils",
         "@eskais/alert",
         "@eskais/button",
+        "@eskais/checkbox",
         "@eskais/form",
+        "@eskais/label",
         "@eskais/toast",
         "@eskais/action-refusal",
         "@eskais/resource-kit",
@@ -13251,6 +13281,14 @@
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
+        {
+          "path": "registry/ui/nav-notification-matrix-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-notification-matrix.tsx",
+          "type": "registry:ui"
+        },
         {
           "path": "registry/ui/nav-settings-primitive.ts",
           "type": "registry:ui"
@@ -13270,7 +13308,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13313,7 +13351,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -13367,7 +13405,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13396,7 +13434,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13427,7 +13465,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13450,7 +13488,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.0",
+        "@eskais/app-sdk@0.9.1",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [

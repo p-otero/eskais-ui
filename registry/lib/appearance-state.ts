@@ -39,6 +39,29 @@ function setAttribute(html: HTMLElement, name: string, value: string) {
   else html.setAttribute(name, value)
 }
 
+const switchingAttribute = "data-appearance-switching"
+
+/**
+ * Runs `change`, which switches the look on `<html>` (a theme, palette, density, radius or colour scheme), with every
+ * transition on the page off until the next frame, so the page restyles once instead of starting a transition on every
+ * element. `createAppearance` does it for each change; call it around a switch of your own.
+ */
+function withoutTransitions(change: () => void) {
+  if (typeof document === "undefined") {
+    change()
+    return
+  }
+  const html = document.documentElement
+  html.setAttribute(switchingAttribute, "")
+  requestAnimationFrame(() => {
+    html.removeAttribute(switchingAttribute)
+  })
+  change()
+  // Perf: the forced style recalculation computes the new look while transitions are off, so removing the attribute
+  // in the next frame restyles without starting any.
+  void getComputedStyle(html).transitionProperty
+}
+
 /**
  * Keeps the colour scheme, theme, palette, density and radius on `<html>`. `apply()` writes the current choice: call
  * it before the first render to avoid a flash. `connect()` applies now and on every change, the browser's scheme
@@ -102,7 +125,10 @@ function createAppearance<
 
   function connect() {
     apply()
-    const stops = [colorScheme, theme, palette, density, radius].map((preference) => preference.subscribe(apply))
+    const switchLook = () => {
+      withoutTransitions(apply)
+    }
+    const stops = [colorScheme, theme, palette, density, radius].map((preference) => preference.subscribe(switchLook))
     return () => {
       for (const stop of stops) stop()
     }
@@ -157,5 +183,5 @@ type Appearance<Theme extends string = string, Palette extends string = string> 
   typeof createAppearance<Theme, Palette>
 >
 
-export { appearanceScript, createAppearance, defaultPalettes, defaultThemes, densities, radii }
+export { appearanceScript, createAppearance, defaultPalettes, defaultThemes, densities, radii, withoutTransitions }
 export type { Appearance, AppearanceOptions, Density, Radius }

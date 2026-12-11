@@ -1,118 +1,50 @@
-import { lazy } from "react"
+import { Link } from "@/components/ui/link"
 
-import { Bento, BentoTile } from "@/components/ui/bento"
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
+import { releaseTag, version } from "../release"
+import { followTo } from "../router"
+import { repositoryUrl } from "../site"
 
-import { linkTo } from "../router"
-import { Deferred } from "./deferred"
-import { LandingSection } from "./landing-section"
-import { PreviewScope } from "./preview-scope"
-
-const AgentChatDemo = lazy(() => import("./agent-chat-demo"))
-
-const tileLink = (route: string) => {
-  const { href, onNavigate } = linkTo(route)
-  return { href, onFollow: onNavigate }
-}
-
-function AgentChatTile() {
-  return (
-    <BentoTile
-      eyebrow="Agent chat"
-      title="Blocks for an agent's conversation"
-      description="Press Send: the reply streams as Markdown while Send turns into Stop, and the tool call it proposes waits for you to approve it."
-      span={4}
-      {...tileLink("/docs/components/conversation")}
-    >
-      <Deferred className="h-124">
-        <AgentChatDemo />
-      </Deferred>
-    </BentoTile>
-  )
-}
-
-function DialogTile() {
-  return (
-    <BentoTile
-      eyebrow="Dialogs"
-      title="Close and maximize, built in"
-      description="Every dialog has a close button and can fill the visible viewport, inside the safe areas, and back. Both stay last in the tab order."
-      span={2}
-      {...tileLink("/docs/components/dialog")}
-    >
-      <Dialog>
-        <DialogTrigger variant="outline" className="mt-auto self-start">
-          Open a dialog
-        </DialogTrigger>
-        <DialogBackdrop />
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Release notes</DialogTitle>
-            <DialogDescription>Use the button beside the close button to maximize this dialog.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose>Done</DialogClose>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </BentoTile>
-  )
-}
-
-const links = [
-  {
-    eyebrow: "Terminal",
-    title: "xterm.js in your theme",
-    description:
-      "Search, web links and resize, connected to a PTY over a WebSocket or Electron IPC. It knows nothing about the process.",
-    route: "/docs/components/terminal",
-  },
-  {
-    eyebrow: "Shell",
-    title: "A full-height sidebar",
-    description:
-      "The sidebar spans the page, headed by its brand with the account menu at its foot; the topbar sits over the main column.",
-    route: "/docs/components/shell",
-  },
-  {
-    eyebrow: "Lint rules",
-    title: "Catch what Tailwind drops",
-    description:
-      "Theme utilities that don't exist, floating elevation on in-page cards, long action labels and the primary action's place.",
-    route: "/docs/installation#lint",
-  },
+const recent = [
+  { name: "Agent chat", route: "/docs/components/conversation" },
+  { name: "Terminal", route: "/docs/components/terminal" },
+  { name: "Shell", route: "/docs/components/shell" },
+  { name: "Dialog maximize", route: "/docs/components/dialog" },
+  { name: "Lint rules", route: "/docs/installation#lint" },
 ]
 
 function Recent() {
   return (
-    <LandingSection id="recent" title="Recently added: chat, terminals and app chrome.">
-      <PreviewScope>
-        <Bento columns={6}>
-          <AgentChatTile />
-          <DialogTile />
-          {links.map((link) => (
-            <BentoTile
-              key={link.route}
-              eyebrow={link.eyebrow}
-              title={link.title}
-              description={link.description}
-              span={2}
-              {...tileLink(link.route)}
-            />
-          ))}
-        </Bento>
-      </PreviewScope>
-    </LandingSection>
+    <section
+      id="recent"
+      aria-labelledby="recent-title"
+      className="flex flex-wrap items-baseline gap-x-group gap-y-items border-t py-group"
+    >
+      <h2 id="recent-title" className="font-mono text-caption tracking-meta text-muted-foreground uppercase">
+        New in v{version}
+      </h2>
+      <ul className="flex flex-wrap items-baseline gap-x-inline gap-y-items text-body">
+        {recent.map((item, index) => (
+          <li key={item.route} className="flex items-baseline gap-x-inline">
+            {index > 0 && (
+              <span aria-hidden="true" className="text-muted-foreground">
+                ·
+              </span>
+            )}
+            <Link variant="nav" {...followTo(item.route)}>
+              {item.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link
+        variant="muted"
+        external
+        href={`${repositoryUrl}/releases/tag/${releaseTag}`}
+        className="ms-auto text-body-sm"
+      >
+        Changelog
+      </Link>
+    </section>
   )
 }
 

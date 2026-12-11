@@ -195,5 +195,6 @@ test("writeSort styles", () => {
   expect(write("comma")).toBe("sort=name,asc&sort=id,desc")
   expect(write("dot")).toBe("sort=name.asc,id.desc")
   expect(write("sign")).toBe("sort=name,-id")
+  expect(write("pair")).toBe("sortField=name&sortOrder=asc")
   expect(write((specs, params) => params.set("ordering", String(specs.length)))).toBe("ordering=2")
 })

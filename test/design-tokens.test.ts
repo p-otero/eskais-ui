@@ -39,6 +39,8 @@ test("the theme item brings the cn that knows its utilities", () => {
   expect(cn("rounded-control", "rounded-md")).toBe("rounded-md")
   expect(cn("shadow-floating", "shadow-lg")).toBe("shadow-lg")
   expect(cn("shadow-surface", "shadow-none")).toBe("shadow-none")
+  expect(cn("shadow-control", "shadow-none")).toBe("shadow-none")
+  expect(cn("shadow-control-thumb", "shadow-control")).toBe("shadow-control")
 })
 
 test("a type step merges as a font size, not a colour", () => {

@@ -17,6 +17,11 @@ import { useMemo, useState } from "react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Form, FormActions, FormRootError, FormServerError } from "@/components/ui/form"
+import {
+  NavNotificationMatrix,
+  notificationMatrixOf,
+  type NotificationMatrixLabels,
+} from "@/components/ui/nav-notification-matrix"
 import { navSettingsAgent, type NavSettingsHandle } from "@/components/ui/nav-settings-primitive"
 import { ConflictAlert } from "@/components/ui/resource-conflict-alert"
 import { reasonOf } from "@/components/ui/resource-kit"
@@ -54,19 +59,22 @@ type NavSettingsProps<Values> = {
   /** Which fields show, in order; every field of the schema by default. */
   fields?: readonly string[]
   layout?: FormLayout
+  /** Words for a notification preferences' matrix that the catalog doesn't give, like each box's name. */
+  notificationLabels?: NotificationMatrixLabels
   className?: string
 }
 
 /**
  * A settings screen from a `defineSettings` schema, worded by the catalog's `settings.<key>`: an option by
  * `values.<field>.<value>`, else `values.<value>` for every field that lists it. App-wide settings the
- * session may not change are read-only with why. Agents read `values()` and `set({ … })` through the settings'
- * group, and a refused value fails with why.
+ * session may not change are read-only with why. Notification preferences with channels show as a
+ * `NavNotificationMatrix`. Agents read `values()` and `set({ … })` through the settings' group.
  */
 function NavSettings<Values>({
   settings,
   fields: chosen,
   layout = FormLayout.stack,
+  notificationLabels,
   className,
 }: NavSettingsProps<Values>) {
   const { labels, i18n, errors, session } = useDataLayer()
@@ -77,6 +85,8 @@ function NavSettings<Values>({
   const picked = chosen ? chosen.flatMap((key) => all.filter((field) => field.key === key)) : all
   const shown = localized(picked, settings.id, i18n)
   const keys = shown.map((field) => field.key)
+  const matrix = notificationMatrixOf(all, shown)
+  const inForm = matrix ? shown.filter((field) => !matrix.keys.has(field.key)) : shown
   const schema = fieldsSchema(settings.options.schema, keys)
   const current: unknown = state.values
   const values: Record<string, unknown> =
@@ -147,10 +157,18 @@ function NavSettings<Values>({
         className="flex flex-col gap-group"
       >
         <ResourceFields
-          fields={shown}
+          fields={inForm}
           context={{ row: undefined, disabled: denied !== undefined }}
           grid={layout === FormLayout.grid}
         />
+        {matrix ? (
+          <NavNotificationMatrix
+            kinds={matrix.kinds}
+            columns={matrix.columns}
+            locked={denied}
+            {...(notificationLabels === undefined ? {} : { labels: notificationLabels })}
+          />
+        ) : null}
         <FormRootError />
         {denied === undefined ? (
           <FormActions

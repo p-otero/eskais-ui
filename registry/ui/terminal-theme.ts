@@ -84,10 +84,16 @@ function notifyTheme() {
   for (const listener of themeListeners) listener()
 }
 
+// Perf: `createAppearance` turns transitions off with this attribute around a switch; adding and removing it changes no
+// colour, and each terminal reading its theme again forces a style recalculation.
+function notifyOnLookChange(records: MutationRecord[]) {
+  if (records.some((record) => record.attributeName !== "data-appearance-switching")) notifyTheme()
+}
+
 // Perf: one observer for every terminal: the theme, palette and density switch on <html> or <body>, and the system's
 // colour scheme applies until a script sets one.
 function watchTheme(doc: Document) {
-  const observer = new MutationObserver(notifyTheme)
+  const observer = new MutationObserver(notifyOnLookChange)
   observer.observe(doc.documentElement, { attributes: true })
   const body = doc.querySelector("body")
   if (body) observer.observe(body, { attributes: true, attributeFilter: ["class", "data-theme", "style"] })

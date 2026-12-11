@@ -22,7 +22,18 @@ import { GlobeIcon, UsersIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { z } from "zod"
 
-const locale = defineLocale("en", { base: en })
+const locale = defineLocale("en", {
+  base: en,
+  messages: {
+    settings: {
+      alerts: {
+        title: "Alerts",
+        fields: { toasts: "In the app", muted: "Muted", email: "Email", push: "Push" },
+        values: { orderDue: "Order overdue", mention: "Mentions", digest: "Weekly digest" },
+      },
+    },
+  },
+})
 
 const CustomerStatus = { active: "active", blocked: "blocked" } as const
 

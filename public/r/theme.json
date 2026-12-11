@@ -146,6 +146,8 @@
       "spacing-control-inset": "calc((var(--control-height) - var(--control-height-sm)) / 2)",
       "shadow-surface": "var(--surface-shadow)",
       "shadow-floating": "var(--floating-shadow)",
+      "shadow-control": "var(--control-shadow)",
+      "shadow-control-thumb": "var(--control-thumb-shadow)",
       "z-index-sticky": "20",
       "z-index-overlay": "40",
       "z-index-popover": "50",
@@ -411,6 +413,8 @@
       "--item-padding-y": "0.5rem",
       "--surface-shadow": "0 4px 12px -2px oklch(0 0 0 / 0.08), 0 2px 4px -2px oklch(0 0 0 / 0.04)",
       "--surface-backdrop": "none",
+      "--control-shadow": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+      "--control-thumb-shadow": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
       "--glass-opacity": "100%",
       "--glass-blur": "0px",
       "--glass-saturation": "1",
@@ -826,6 +830,8 @@
     "[data-elevation=\"flat\"]": {
       "--surface-shadow": "0 0 #0000",
       "--surface-backdrop": "none",
+      "--control-shadow": "0 0 #0000",
+      "--control-thumb-shadow": "0 0 #0000",
       "--glass-opacity": "100% !important",
       "--glass-rim": "0 0 #0000",
       "--floating-shadow": "0 0 #0000",
@@ -839,6 +845,8 @@
     "[data-elevation=\"flat\"] [data-theme]": {
       "--surface-shadow": "0 0 #0000",
       "--surface-backdrop": "none",
+      "--control-shadow": "0 0 #0000",
+      "--control-thumb-shadow": "0 0 #0000",
       "--glass-opacity": "100% !important",
       "--glass-rim": "0 0 #0000",
       "--floating-shadow": "0 0 #0000",
@@ -852,6 +860,8 @@
     "[data-elevation=\"flat\"] [data-material]": {
       "--surface-shadow": "0 0 #0000",
       "--surface-backdrop": "none",
+      "--control-shadow": "0 0 #0000",
+      "--control-thumb-shadow": "0 0 #0000",
       "--glass-opacity": "100% !important",
       "--glass-rim": "0 0 #0000",
       "--floating-shadow": "0 0 #0000",
@@ -865,6 +875,8 @@
     "[data-elevation=\"flat\"][data-theme]": {
       "--surface-shadow": "0 0 #0000",
       "--surface-backdrop": "none",
+      "--control-shadow": "0 0 #0000",
+      "--control-thumb-shadow": "0 0 #0000",
       "--glass-opacity": "100% !important",
       "--glass-rim": "0 0 #0000",
       "--floating-shadow": "0 0 #0000",
@@ -1123,6 +1135,18 @@
           "animation-duration": "0.01ms !important",
           "animation-iteration-count": "1 !important"
         }
+      },
+      "[data-appearance-switching]": {
+        "transition": "none !important"
+      },
+      "[data-appearance-switching] *": {
+        "transition": "none !important"
+      },
+      "[data-appearance-switching] ::before": {
+        "transition": "none !important"
+      },
+      "[data-appearance-switching] ::after": {
+        "transition": "none !important"
       }
     }
   },

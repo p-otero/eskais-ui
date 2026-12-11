@@ -17,10 +17,22 @@ type ApprovalRequest = { sentence: string }
 // Spec: the approval is its own top-layer dialog: a modal the agent opened makes the rest of the page inert.
 const approval = createConfirm<ApprovalRequest>()
 
+const approvalListeners = new Set<(sentence: string) => void>()
+
+function onApprovalAsked(listener: (sentence: string) => void) {
+  approvalListeners.add(listener)
+  return () => {
+    approvalListeners.delete(listener)
+  }
+}
+
 const agent = createAgent({
   allow: (step, { signal }) => {
     if (!step.confirm) return true
-    signal.addEventListener("abort", () => approval.controller.close(), { once: true })
+    for (const listener of approvalListeners) listener(step.confirm)
+    signal.addEventListener("abort", () => approval.controller.close(), {
+      once: true,
+    })
     return approval({ sentence: step.confirm })
   },
 })
@@ -51,4 +63,4 @@ function AgentApproval() {
   )
 }
 
-export { agent, AgentApproval, approval }
+export { agent, AgentApproval, approval, onApprovalAsked }

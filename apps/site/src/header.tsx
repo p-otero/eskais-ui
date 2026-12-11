@@ -32,6 +32,7 @@ const categoryBlurbs: Record<string, string> = {
   Feedback: "Alerts, toasts, states and progress.",
   "Agent tasks": "Threads, activity with undo, the board and proposals for AI agents.",
   Editor: "Code, Markdown editing and rendering.",
+  Instruments: "Dials, faders, turntables and skies to play with.",
   Blocks: "Hero, bento, steps, footer and docs layout.",
 }
 

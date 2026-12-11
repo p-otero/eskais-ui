@@ -100,22 +100,24 @@ The registry never declares these two: the parts read them with their default as
 
 ## Elevation
 
-Two levels: surfaces (`shadow-surface`, `rounded-surface`, `backdrop-surface`) and floating UI.
+Two levels: surfaces (`shadow-surface`, `rounded-surface`, `backdrop-surface`) and floating UI. Controls carry a small lift of their own (`shadow-control`, `shadow-control-thumb`).
 
-| Token                 | Utility                                      | Default                                                          | Compact / glass / dark                                 |
-| --------------------- | -------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------ |
-| `--floating-shadow`   | `shadow-floating`                            | three layers, up to `0 16px 36px -8px` at 14%                    | dark: deeper, with a 5% top highlight; glass: its own  |
-| `--floating-radius`   | `rounded-floating`                           | a `-sm` item's radius plus `gap-inline` (22px), concentric       | `data-radius`: from 0 (none) to the item's pill (full) |
-| `--floating-backdrop` | `backdrop-floating`                          | `blur(16px) saturate(1.5)`                                       | glass: 1.5 × `--glass-blur`                            |
-| `--floating-opacity`  | `bg-floating` (popover colour at this alpha) | 85%; 100% without `backdrop-filter` or with reduced transparency | glass: `--glass-opacity` + 15%                         |
-| `--floating-border`   | `border-floating-border`                     | foreground at 10% (light), white at 12% (dark)                   |                                                        |
-| `--floating-offset`   | `bottom-floating`, `p-floating`…             | 1rem: a `Floating` bar's distance from its container's edge      | compact density: 0.75rem                               |
+| Token                    | Utility                                      | Default                                                                                 | Compact / glass / dark                                 |
+| ------------------------ | -------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `--floating-shadow`      | `shadow-floating`                            | three layers, up to `0 16px 36px -8px` at 14%                                           | dark: deeper, with a 5% top highlight; glass: its own  |
+| `--floating-radius`      | `rounded-floating`                           | a `-sm` item's radius plus `gap-inline` (22px), concentric                              | `data-radius`: from 0 (none) to the item's pill (full) |
+| `--floating-backdrop`    | `backdrop-floating`                          | `blur(16px) saturate(1.5)`                                                              | glass: 1.5 × `--glass-blur`                            |
+| `--floating-opacity`     | `bg-floating` (popover colour at this alpha) | 85%; 100% without `backdrop-filter` or with reduced transparency                        | glass: `--glass-opacity` + 15%                         |
+| `--floating-border`      | `border-floating-border`                     | foreground at 10% (light), white at 12% (dark)                                          |                                                        |
+| `--floating-offset`      | `bottom-floating`, `p-floating`…             | 1rem: a `Floating` bar's distance from its container's edge                             | compact density: 0.75rem                               |
+| `--control-shadow`       | `shadow-control`                             | Tailwind's `shadow-xs`: fields, checkboxes, radios, switch track                        | flat: none                                             |
+| `--control-thumb-shadow` | `shadow-control-thumb`                       | Tailwind's `shadow-sm`: switch, slider and segmented thumbs, the colour picker's handle | flat: none                                             |
 
 `surface-floating` combines them (border, radius, popover fill, shadow, backdrop, popover text colour); popovers, menus, select and combobox lists, date picker, hover card, navigation menu and toasts use it. Dialogs and drawers take the shadow, border and radius but are opaque reading surfaces (`bg-popover`, no backdrop blur) in every theme, glass included: a translucent fill over the dimmed backdrop reads grey and drops text below 4.5:1. Glass stays on chrome: popovers, menus, toasts, sidebar and cards. Tooltips take `shadow-floating`.
 
 1. Anything that floats above the page uses this level; in-page surfaces (cards, board columns, panels) stay on `shadow-surface`. `eskais/floating-elevation` enforces it in `registry/**` and `apps/**` (see "Lint").
 2. To override the radius, use the parts (`rounded-lg border border-floating-border bg-floating shadow-floating backdrop-floating`) rather than `surface-floating` plus `rounded-*`: utility order decides which radius wins.
-3. `data-elevation="flat"` on `<html>` or any ancestor renders both levels flat, also inside a glass or liquid scope: it drops the floating and surface shadows (`--floating-shadow`, `--surface-shadow`), both backdrops, the glass sheen and rims, and makes translucent fills opaque (`--floating-opacity`, `--glass-opacity`, `--control-glass-opacity`). Borders stay. A theme that adds depth declares it on a selector the flat rule outranks (`test/theme-elevation.test.ts`), and surfaces draw elevation only through the tokens, never a `shadow-md` or `backdrop-blur-*` of their own.
+3. `data-elevation="flat"` on `<html>` or any ancestor renders both levels and every control flat, also inside a glass or liquid scope: it drops the floating, surface and control shadows (`--floating-shadow`, `--surface-shadow`, `--control-shadow`, `--control-thumb-shadow`), both backdrops, the glass sheen and rims, and makes translucent fills opaque (`--floating-opacity`, `--glass-opacity`, `--control-glass-opacity`). Borders stay. A theme that adds depth declares it on a selector the flat rule outranks (`test/theme-elevation.test.ts`), and surfaces draw elevation only through the tokens, never a `shadow-md` or `backdrop-blur-*` of their own; controls lift with `shadow-control` or `shadow-control-thumb`, never `shadow-xs` or `shadow-sm`.
 4. A `backdrop-surface` inside another one doesn't blur again: a card in a glass board column shows the column through its own translucent fill. Each blur is a composited layer; the 200-card glass board went from 142 layers to 26.
 
 ### Glass and liquid glass
@@ -239,6 +241,7 @@ Sizes are in rem, from `--type-<step>-size` and `--type-<step>-leading`. Overrid
 1. In `registry/**`, never write `z-50`, `duration-150` or another number for these: pick the role. A local `z-10` that lifts one part above its sibling (a stretched link) is fine.
 2. Popovers, menus and toasts use the browser's top layer where it exists, so the z-index orders them only where it doesn't and against page content.
 3. `prefers-reduced-motion: reduce` collapses every transition and animation in `@layer base`; components add `motion-reduce:` only to swap a movement for a fade.
+4. `data-appearance-switching` on `<html>` sets `transition: none !important` on everything, in `@layer base`. `createAppearance` adds it around each switch of colour scheme, theme, palette, density or radius and removes it in the next frame (`withoutTransitions(change)` for a switch of your own), so a switch restyles once instead of starting a transition on every element. Anything that watches `<html>`'s attributes to re-read the theme (a `MutationObserver` with `attributes: true`) ignores records for that attribute alone.
 
 ## Touch targets
 

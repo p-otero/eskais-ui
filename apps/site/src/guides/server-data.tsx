@@ -6,7 +6,7 @@ import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/pr
 
 import { NetworkMode, PatchAndRefetch } from "./server-data/patch-refetch"
 import { Polling } from "./server-data/polling"
-import { retryCode, serialCode } from "./server-data/snippets"
+import { retryCode, serialCode, urlGrammarCode } from "./server-data/snippets"
 import { formats, navigation, styles } from "./server-data/tables"
 import { shadcnRegistryAdd } from "../package-manager"
 import { WhichDataLayer } from "./which-data-layer"
@@ -265,6 +265,21 @@ export default function ServerData() {
         to one encoded <Code>f</Code> param when a filter has <Code>or</Code> groups. Writes replace the entry by
         default; <Code>history: "push-page"</Code> adds one per page so Back steps through them.
       </P>
+      <P>
+        A URL another app or spec already fixed goes in <Code>urlState</Code>
+        &apos;s <Code>grammar</Code>, in the shape of App SDK&apos;s query grammar: each param&apos;s name and value,
+        the sort syntax and aliases, and the page&apos;s params. <Code>page: {"{ style: UrlPageStyle.offset }"}</Code>{" "}
+        pages by <Code>offset=50&amp;limit=25</Code>, and reads an offset inside a page as that page.{" "}
+        <Code>sort: {"{ syntax: UrlSortSyntax.pair }"}</Code> writes <Code>sortField=name&amp;sortOrder=asc</Code>, for
+        the first column only unless <Code>repeat</Code> writes a pair per column; <Code>directions</Code> sets the
+        words (<Code>ASC</Code>, <Code>DESC</Code>), read in any case, and <Code>name</Code> and <Code>order</Code>{" "}
+        rename the two params. The REST adapters send the same: <Code>offsetSource</Code> (or <Code>pagedSource</Code>{" "}
+        with <Code>pageStyle: PageStyle.offset</Code>) and <Code>sortStyle: SortStyle.pair</Code>, with{" "}
+        <Code>sortParam</Code>, <Code>orderParam</Code>, <Code>sortDirections</Code> and <Code>sortRepeat</Code>. When a
+        backend caps the limit below the page size, an offset source asks for the rest of the page from where the answer
+        stopped.
+      </P>
+      <Pre code={urlGrammarCode} />
 
       <H2 id="hooks">Hooks and mutations</H2>
       <Pre code={hooksCode} />

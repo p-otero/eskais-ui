@@ -52,7 +52,7 @@ type ServerTableUrlState<S extends FilterSchema = FilterSchema> = {
   prefix?: string
   history?: UrlHistory
   format?: "fields" | "encoded"
-  /** Param names and values, sort syntax and page base for a URL a spec fixed: `createUrlCodec`'s `grammar`. */
+  /** Param names and values, sort syntax, page style and base for a URL a spec fixed: `createUrlCodec`'s `grammar`. */
   grammar?: UrlGrammar<FilterValues<S>>
   /** A codec of your own instead of `createUrlCodec`'s; `prefix`, `format` and `grammar` are then unused. */
   codec?: PageCodecLike<FilterValues<S>>

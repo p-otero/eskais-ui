@@ -14,7 +14,7 @@ import {
 } from "@/lib/filter-schema"
 import { assumeType, isRecord, isStringArray } from "@/lib/narrow"
 import type { SortSpec } from "@/lib/page-source"
-import { urlGrammarOf, type UrlGrammar, type UrlParamGrammar } from "@/lib/url-grammar"
+import { UrlSortSyntax, urlGrammarOf, type UrlGrammar, type UrlParamGrammar } from "@/lib/url-grammar"
 
 /** What a table keeps in the URL: schema values, never the wire format. */
 type PageUrlState<F> = {
@@ -177,8 +177,8 @@ function base64UrlDecode(text: string) {
 
 /**
  * Reads and writes a table's state as readable params (`?status=open,closed&created=2026-01-01..2026-02-01&q=…
- * &page=2&size=50&sort=name.asc`). A filter with `or` groups (`$where`) goes in one encoded param instead.
- * `decode(encode(state))` gives the state back.
+ * &page=2&size=50&sort=name.asc`), or in the `grammar`'s (`offset=50&limit=25`, `sortField=name&sortOrder=asc`). A
+ * filter with `or` groups (`$where`) goes in one encoded param instead. `decode(encode(state))` gives the state back.
  */
 function createUrlCodec<S extends FilterSchema>(
   schema: S,
@@ -188,9 +188,11 @@ function createUrlCodec<S extends FilterSchema>(
   const syntax = urlGrammarOf(grammar)
   const prefix = `${options.prefix ?? ""}${grammar.prefix ?? ""}`
   const name = (base: string) => `${prefix}${base}`
-  const page = name(grammar.page?.name ?? options.pageParam ?? "page")
-  const size = name(grammar.page?.size ?? options.sizeParam ?? "size")
-  const sort = name(grammar.sort?.name ?? options.sortParam ?? "sort")
+  const page = name(grammar.page?.name ?? options.pageParam ?? syntax.names.page)
+  const size = name(grammar.page?.size ?? options.sizeParam ?? syntax.names.size)
+  const sort = name(grammar.sort?.name ?? options.sortParam ?? syntax.names.sort)
+  const order = name(grammar.sort?.order ?? syntax.names.order)
+  const sortNames = { sort, order }
   const cursor = name(options.cursorParam ?? "cursor")
   const encoded = name(options.param ?? "f")
   const defaultSize = options.defaults?.size ?? 25
@@ -199,7 +201,7 @@ function createUrlCodec<S extends FilterSchema>(
   const custom: Readonly<Record<string, UrlParamGrammar | undefined>> = grammar.params ?? {}
   const searchKey = grammar.search === undefined ? undefined : searchFieldOf(schema)
   const fieldParam = (key: string) => name(custom[key]?.name ?? (key === searchKey ? grammar.search : undefined) ?? key)
-  const reserved = [page, size, sort, cursor, encoded]
+  const reserved = [page, size, sort, ...(syntax.sortSyntax === UrlSortSyntax.pair ? [order] : []), cursor, encoded]
   for (const [key] of fields)
     if (reserved.includes(fieldParam(key))) throw new TypeError(`The filter "${key}" clashes with a paging param.`)
   const owned = new Set([...reserved, ...fields.map(([key]) => fieldParam(key))])
@@ -235,10 +237,12 @@ function createUrlCodec<S extends FilterSchema>(
       for (const [key, field] of fields) writeField(params, key, field, values[key])
       if (state.filter.$where) params.set(encoded, base64UrlEncode(JSON.stringify({ $where: state.filter.$where })))
     }
-    const sortValues = syntax.encodeSort(state.sort)
-    if (sortValues.join("&") !== syntax.encodeSort(defaultSort).join("&"))
-      for (const value of sortValues.length === 0 ? [""] : sortValues) params.append(sort, value)
-    if (state.page > 1) params.set(page, syntax.encodePage(state.page))
+    const sortEntries = syntax.sortEntries(state.sort, sortNames)
+    const cleared: [string, string][] = [[sort, ""]]
+    const defaultEntries = syntax.sortEntries(defaultSort, sortNames)
+    if (String(new URLSearchParams(sortEntries)) !== String(new URLSearchParams(defaultEntries)))
+      for (const [key, value] of sortEntries.length === 0 ? cleared : sortEntries) params.append(key, value)
+    if (state.page > 1) params.set(page, syntax.encodePage(state.page, state.size))
     if (state.size !== defaultSize) params.set(size, String(state.size))
     if (state.cursor) params.set(cursor, state.cursor)
     return params
@@ -272,14 +276,13 @@ function createUrlCodec<S extends FilterSchema>(
     const packed = params.get(encoded)
     if (packed !== null) Object.assign(filter, decodeEncoded(packed))
     const sizeNumber = Number(params.get(size) ?? String(defaultSize))
+    const pageSize = Number.isInteger(sizeNumber) && sizeNumber > 0 ? sizeNumber : defaultSize
     const state: PageUrlState<FilterValues<S>> = {
       // Workaround: each value was decoded by its own field of `S` above; TypeScript can't relate a key loop to the mapped type.
       filter: assumeType<FilterValues<S>>(filter),
-      sort: params.has(sort)
-        ? (syntax.decodeSort(params.getAll(sort).filter((value) => value !== "")) ?? [])
-        : [...defaultSort],
-      page: syntax.decodePage(params.get(page)) ?? 1,
-      size: Number.isInteger(sizeNumber) && sizeNumber > 0 ? sizeNumber : defaultSize,
+      sort: syntax.readSort(params, sortNames) ?? [...defaultSort],
+      page: syntax.decodePage(params.get(page), pageSize) ?? 1,
+      size: pageSize,
     }
     const at = params.get(cursor)
     if (at !== null && at !== "") state.cursor = at

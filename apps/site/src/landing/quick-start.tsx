@@ -1,11 +1,13 @@
 import { CopyIcon } from "lucide-react"
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 
 import { Button } from "@/components/ui/button"
 import { CodeBlock } from "@/components/ui/code-block"
 import { Collapsible, CollapsibleIcon, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 
+import { useLocationHash } from "../hooks/use-location-hash"
 import { registryUrl, releaseTag, skillsCliVersion, uiSdkVersion, version } from "../release"
 import { Install } from "./install"
 import { LandingSection } from "./landing-section"
@@ -49,68 +51,116 @@ const copySetupPrompt = () =>
     () => toast.error("Couldn't copy the prompt"),
   )
 
-const promptOpening = setupPrompt.split("\n\n").slice(0, 2).join("\n\n")
+const promptPreview = setupPrompt
+  .split("\n")
+  .filter((line) => line.trim() !== "")
+  .slice(0, 3)
+  .join("\n\n")
+
+const promptSteps = setupPrompt.split("\n").filter((line) => /^\d+\. /.test(line)).length
+
+const starts = ["agent", "hand"] as const
+type Start = (typeof starts)[number]
+
+const installHash = "#install"
+
+let installRequests = 0
+const installListeners = new Set<() => void>()
+
+const subscribeToInstallRequests = (onChange: () => void) => {
+  installListeners.add(onChange)
+  return () => installListeners.delete(onChange)
+}
+
+function openInstall() {
+  installRequests += 1
+  for (const listener of installListeners) listener()
+}
 
 function SetupPrompt() {
   const [open, setOpen] = useState(false)
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="gap-items">
-      {!open && (
-        <div className="relative">
-          <CodeBlock code={promptOpening} language="plaintext" title="Setup prompt" wrap copyable={false} />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-linear-to-t from-background"
+    <div className="flex flex-col gap-group">
+      <Button onClick={copySetupPrompt} className="self-start">
+        <CopyIcon />
+        Copy setup prompt
+      </Button>
+      <Collapsible open={open} onOpenChange={setOpen} className="gap-items">
+        {!open && (
+          <div className="relative">
+            <CodeBlock code={promptPreview} language="plaintext" title="Setup prompt" wrap copyable={false} />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-background"
+            />
+          </div>
+        )}
+        <CollapsiblePanel>
+          <CodeBlock
+            code={setupPrompt}
+            language="plaintext"
+            title="Setup prompt"
+            wrap
+            labels={{ copy: "Copy setup prompt" }}
           />
-        </div>
-      )}
-      <CollapsiblePanel>
-        <CodeBlock
-          code={setupPrompt}
-          language="plaintext"
-          title="Setup prompt"
-          wrap
-          labels={{ copy: "Copy setup prompt" }}
-        />
-      </CollapsiblePanel>
-      <div className="flex flex-wrap gap-items">
-        <CollapsibleTrigger className="border">
-          {open ? "Show less" : "Show the full prompt"}
+        </CollapsiblePanel>
+        <CollapsibleTrigger className="self-start border">
+          {open ? "Show less" : `Show the full prompt (${String(promptSteps)} steps)`}
           <CollapsibleIcon />
         </CollapsibleTrigger>
-        {!open && (
-          <Button variant="ghost" onClick={copySetupPrompt}>
-            <CopyIcon />
-            Copy setup prompt
-          </Button>
-        )}
-      </div>
-    </Collapsible>
+      </Collapsible>
+      <p className="text-body text-muted-foreground">Then ask your agent to build something:</p>
+      <CodeBlock
+        code={buildPrompt}
+        language="plaintext"
+        title="Example prompt"
+        wrap
+        labels={{ copy: "Copy example prompt" }}
+      />
+    </div>
   )
 }
 
 function QuickStart() {
+  const hash = useLocationHash()
+  const [start, setStart] = useState<Start>("agent")
+  const requests = useSyncExternalStore(
+    subscribeToInstallRequests,
+    () => installRequests,
+    () => 0,
+  )
+  const [seen, setSeen] = useState({ hash: "", requests })
+  if (hash !== seen.hash || requests !== seen.requests) {
+    setSeen({ hash, requests })
+    if (requests !== seen.requests || hash === installHash) setStart("hand")
+  }
   return (
     <LandingSection
       id="start"
       number={4}
-      title="Set up everything with one prompt."
-      description="Paste it into your coding agent: it adds the registry, theme, lint rules, agent skills and mockup CLI, pinned to this release."
+      title="Start with your agent, or by hand."
+      description="The setup prompt adds the registry, theme, lint rules, agent skills and mockup CLI, pinned to this release. Or add the registry and the components yourself."
     >
-      <div className="flex flex-col gap-group">
-        <SetupPrompt />
-        <p className="text-body text-muted-foreground">Then ask your agent to build something:</p>
-        <CodeBlock
-          code={buildPrompt}
-          language="plaintext"
-          title="Example prompt"
-          wrap
-          labels={{ copy: "Copy example prompt" }}
-        />
-      </div>
-      <Install />
+      <Tabs<Start>
+        id={installHash.slice(1)}
+        value={start}
+        onValueChange={(next) => next && setStart(next)}
+        className="gap-group"
+      >
+        <TabsList aria-label="Ways to start" className="self-start">
+          <TabsIndicator />
+          <TabsTab value="agent">With your agent</TabsTab>
+          <TabsTab value="hand">By hand</TabsTab>
+        </TabsList>
+        <TabsPanel value="agent" keepMounted>
+          <SetupPrompt />
+        </TabsPanel>
+        <TabsPanel value="hand" keepMounted>
+          <Install />
+        </TabsPanel>
+      </Tabs>
     </LandingSection>
   )
 }
 
-export { buildPrompt, copySetupPrompt, QuickStart, setupPrompt }
+export { buildPrompt, copySetupPrompt, installHash, openInstall, QuickStart, setupPrompt }
