@@ -255,3 +255,61 @@ test("primitive: renders on the server", () => {
   checkServer(terminal, {}, `<root aria-label="Shell"></root>`)
   checkServer(terminalInput, { agentConfirm: "Types into the shell" }, `<root aria-label="Keys"></root>`)
 })
+
+const drawn = (host: HTMLElement | undefined) => getComputedStyle(host!.querySelector(".xterm-rows")!).fontSize
+
+test("a density switch reaches a terminal out of view once it comes near, and one in view at once", async () => {
+  const observers: { callback: IntersectionObserverCallback; targets: Element[] }[] = []
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      targets: Element[] = []
+      constructor(callback: IntersectionObserverCallback) {
+        observers.push({ callback, targets: this.targets })
+      }
+      observe(target: Element) {
+        this.targets.push(target)
+      }
+      disconnect() {}
+    },
+  )
+  const sizes = document.createElement("style")
+  sizes.textContent = `[data-slot="terminal-screen"] { font-size: 16px } [data-density="compact"] [data-slot="terminal-screen"] { font-size: 12px }`
+  document.head.append(sizes)
+  const near = createTerminalController()
+  const far = createTerminalController()
+  render(
+    <>
+      <Terminal label="Near" controller={near} />
+      <Terminal label="Far" controller={far} />
+    </>,
+  )
+  await loaded(near)
+  await loaded(far)
+  const [nearHost, farHost] = [...document.querySelectorAll<HTMLElement>('[data-slot="terminal-screen"]')]
+  const intersect = (host: HTMLElement | undefined, isIntersecting: boolean) => {
+    for (const observer of observers.filter(({ targets }) => targets.includes(host!)))
+      observer.callback(
+        [{ isIntersecting, target: host! } as unknown as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      )
+  }
+  expect([drawn(nearHost), drawn(farHost)]).toEqual(["16px", "16px"])
+
+  act(() => {
+    intersect(nearHost, true)
+    intersect(farHost, false)
+  })
+  document.documentElement.dataset.density = "compact"
+  await settleWrites()
+  expect([drawn(nearHost), drawn(farHost)]).toEqual(["12px", "16px"])
+
+  act(() => {
+    intersect(farHost, true)
+  })
+  expect(drawn(farHost)).toBe("12px")
+
+  delete document.documentElement.dataset.density
+  sizes.remove()
+  vi.unstubAllGlobals()
+})
