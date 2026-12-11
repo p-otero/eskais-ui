@@ -215,7 +215,7 @@
     },
     "packages/mockup": {
       "name": "@eskais/mockup",
-      "version": "0.2.35",
+      "version": "0.2.36",
       "bin": {
         "eskais-mockup": "dist/cli.js",
       },
