@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Fixed
+
+- `form-dialog`: a `reviewStep` no longer loses or exposes a sensitive field (`Input sensitive`, `FormField sensitive`). The review submit emptied the control, and the review replaced the fields, whose unmount emptied it again, so Edit came back to an empty field and a failed confirm couldn't be retried; meanwhile the review held the secret, unmasked, in its values. The fields now stay mounted while the review shows, `hidden`, `inert` and `data-agent-hidden` (out of the tab order, the accessibility tree and the agent snapshot), so Edit finds every value; a sensitive field reaches `render` and `editable` as `maskedValue` (`••••••••` by default), and confirm reads it from its control again, so `onSubmit` still gets it. It stays in the control until the confirm succeeds or the dialog closes, Cancel and Escape included. `Form`'s `onSubmit` helpers carry `sensitiveFields` and `keepSecrets()`, which keeps the controls filled after a successful submit and returns what empties them. `ResourceForm`, `ActionFormDialog` and the dialogs built on `FormDialog` take the same path.
+
 ## 0.2.34 (2026-12-11)
 
 ### Added
