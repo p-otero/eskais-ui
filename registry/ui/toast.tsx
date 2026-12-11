@@ -33,9 +33,11 @@ const toastRegionClassName =
   // oxlint-disable-next-line p-otero/spacing-tokens -- the offset from the viewport edge pairs with w-[calc(100%-2rem)]
   "pointer-events-none fixed inset-auto z-toast m-4 w-[calc(100%-2rem)] max-w-88 overflow-visible border-0 bg-transparent p-0 data-[side=bottom]:bottom-(--bottom-bar-inset,0px) data-[side=top]:top-0 data-[align=end]:end-0 data-[align=start]:start-0 data-[align=center]:left-1/2 data-[align=center]:mx-0 data-[align=center]:-translate-x-1/2 [&>[data-slot=toast-list]]:m-0 [&>[data-slot=toast-list]]:flex [&>[data-slot=toast-list]]:list-none [&>[data-slot=toast-list]]:flex-col [&>[data-slot=toast-list]]:gap-items [&>[data-slot=toast-list]]:p-0 data-[side=bottom]:[&>[data-slot=toast-list]]:flex-col-reverse"
 
+// Perf: a sibling selector, not `has-[>[data-slot=toast-icon]]:[&>…]`. Chrome schedules a `:has()` that isn't on the
+// styled element from the root, by the attribute's name alone, so every DOM change restyled each `data-slot` element.
 const toastClassName =
   // oxlint-disable-next-line shadcn/no-arbitrary-values -- with an icon, the description starts under the title: the size-4 icon plus the gap-items column gap
-  "has-[>[data-slot=toast-icon]]:[&>[data-slot=toast-description]]:ps-[calc(--spacing(4)+var(--gap-items))] pointer-events-auto flex flex-wrap items-center gap-x-items gap-y-inline surface-floating px-inset-surface py-group text-sm outline-none select-none translate-x-(--toast-swipe-x) translate-y-(--toast-swipe-y) transition duration-panel ease-standard focus-visible:ring-2 focus-visible:ring-ring data-swiping:transition-none data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-opacity motion-reduce:data-starting-style:scale-100"
+  "[&>[data-slot=toast-icon]~[data-slot=toast-description]]:ps-[calc(--spacing(4)+var(--gap-items))] pointer-events-auto flex flex-wrap items-center gap-x-items gap-y-inline surface-floating px-inset-surface py-group text-sm outline-none select-none translate-x-(--toast-swipe-x) translate-y-(--toast-swipe-y) transition duration-panel ease-standard focus-visible:ring-2 focus-visible:ring-ring data-swiping:transition-none data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-opacity motion-reduce:data-starting-style:scale-100"
 
 type ToastRegionProps = ComponentProps<typeof ToastRegionPrimitive> & {
   /** How long the pointer has to rest on the toasts, in ms, before their timers pause. Focus pauses them at once. */
