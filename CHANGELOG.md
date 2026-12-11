@@ -4,6 +4,18 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `sidebar-brand`: `tile={false}` draws the icon without its primary tile, at 24px and in the text colour, so a monochrome logo shows as itself: dark on light, light on dark, also under the `prefers-color-scheme` fallback before any script runs. The tile stays the default.
+
+### Fixed
+
+- `pairing-code`: when a code's groups wrap, the separator stays at the end of the first line (`BCDF -` / `GHJK`) instead of opening the second (`- GHJK`).
+- Docs site: the docs sidebar and its drawer draw the Eskais logo like the site header, black in light mode and white in dark, instead of a dark mark on a light grey tile in dark mode.
+- Docs site landing: in the gallery, the Pairing Code, Connected Account, Activity Log and Model Viewer examples put their two columns side by side from the viewport's width (`md:`, `sm:`), so in a 260 to 360px tile they crushed into one-word lines, broke words mid-word ("provid er", "Synci ng"), clipped badges, pushed buttons past the tile and laid controls over text. They now stack until their own container is wide enough (`@container`, `@2xl:` and `@xl:`), also on the docs pages. `node tooling/site-gallery-check.mjs` (run by `bun run test:site`) opens every category of the gallery at 1280, 1100 and 390px in light and dark and fails when a tile's example is wider than the tile, an element clips visible text, text sits under a control, a word breaks mid-word or text wraps into lines of fewer than two words.
+
 ## 0.2.34 (2026-12-11)
 
 ### Added
