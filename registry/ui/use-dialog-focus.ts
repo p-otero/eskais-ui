@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useRef, type FocusEvent, type RefObject } from "react"
 
 type FocusMemory = { opener: HTMLElement | null; movedBeforeOpen: boolean }
 
@@ -72,6 +72,48 @@ function useFocusAboveKeyboard(contentRef: RefObject<HTMLElement | null>) {
   }, [contentRef])
 }
 
+function scrollsToReveal(element: Element, scroller: Element) {
+  const box = scroller.getBoundingClientRect()
+  const rect = element.getBoundingClientRect()
+  const style = getComputedStyle(scroller)
+  const top = box.top + scroller.clientTop + (Number.parseFloat(style.scrollPaddingTop) || 0)
+  const bottom =
+    box.top + scroller.clientTop + scroller.clientHeight - (Number.parseFloat(style.scrollPaddingBottom) || 0)
+  const canScrollDown = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 0.5
+  return (rect.top < top - 0.5 && scroller.scrollTop > 0) || (rect.bottom > bottom + 0.5 && canScrollDown)
+}
+
+/**
+ * Handlers for a scroll area: a field that keyboard or code focuses scrolls whole into view, inside the scroll padding.
+ * A press keeps the browser's own scrolling, so nothing moves under the pointer.
+ */
+function useRevealFocused() {
+  const pressed = useRef(false)
+  return {
+    onPointerDown: () => {
+      pressed.current = true
+    },
+    onKeyDown: () => {
+      pressed.current = false
+    },
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      const scroller = event.currentTarget
+      const target = event.target
+      if (pressed.current) {
+        pressed.current = false
+        return
+      }
+      // Workaround: WebKit scrolls a text field only until its caret's line shows, which leaves the rest of a
+      // textarea below the edge; the browser's own scroll has run by the next frame.
+      requestAnimationFrame(() => {
+        if (document.activeElement === target && scroller.contains(target) && scrollsToReveal(target, scroller)) {
+          target.scrollIntoView({ block: "nearest", inline: "nearest" })
+        }
+      })
+    },
+  }
+}
+
 function scrollLocked(element: Element) {
   return /hidden|clip/.test(getComputedStyle(element).overflow)
 }
@@ -104,5 +146,13 @@ function useKeepPageStill(contentRef: RefObject<HTMLElement | null>) {
   }, [contentRef])
 }
 
-export { focusedElement, mayReturnFocus, useFocusAboveKeyboard, useKeepPageStill, useRecordFocusMove, useRecordOpener }
+export {
+  focusedElement,
+  mayReturnFocus,
+  useFocusAboveKeyboard,
+  useKeepPageStill,
+  useRecordFocusMove,
+  useRecordOpener,
+  useRevealFocused,
+}
 export type { FocusMemory }

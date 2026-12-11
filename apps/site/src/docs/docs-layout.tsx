@@ -63,7 +63,15 @@ function DocsSidebar({ route, state }: { route: string; state: SidebarState }) {
         collapse="hide"
         trigger={false}
         narrowQuery={narrowQuery}
-        brand={<SidebarBrand icon={<Logo aria-hidden />} title="Eskais UI" subtitle="Documentation" {...brandLink} />}
+        brand={
+          <SidebarBrand
+            icon={<Logo aria-hidden />}
+            tile={false}
+            title="Eskais UI"
+            subtitle="Documentation"
+            {...brandLink}
+          />
+        }
         className="bg-transparent"
       >
         {docSections.map((section) => (

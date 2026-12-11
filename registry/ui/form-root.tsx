@@ -30,6 +30,13 @@ type FormSubmitHelpers<Values extends FieldValues> = {
   /** Shows an error on a field, or on the form with `"root"`: text, or `{ code, params }` for `messages`. */
   setError: (name: Path<Values> | "root", error: FormErrorInput) => void
   form: UseFormReturn<Values>
+  /** The names of the sensitive fields: their values in this submit were read from their controls, for it only. */
+  sensitiveFields: readonly string[]
+  /**
+   * Keeps the sensitive controls filled once this submit succeeds, for a step that submits again, like a review.
+   * Returns what empties them.
+   */
+  keepSecrets: () => () => void
 }
 
 type FormProps<Schema extends StandardSchemaV1> = {
@@ -171,6 +178,13 @@ function Form<Schema extends StandardSchemaV1>({
     running.current = true
     restoreFocus.current = document.activeElement
     let failed = false
+    let kept = false
+    const keepSecrets = () => {
+      kept = true
+      return () => {
+        clearSecrets(secrets)
+      }
+    }
     const fail = (error: unknown) => {
       failed = true
       intercept?.onError?.(error)
@@ -184,7 +198,7 @@ function Form<Schema extends StandardSchemaV1>({
         await settle(
           async () => {
             try {
-              await onSubmit(values, { setError, form })
+              await onSubmit(values, { setError, form, sensitiveFields: [...secrets.keys()], keepSecrets })
             } catch (error) {
               fail(error)
             }
@@ -204,7 +218,7 @@ function Form<Schema extends StandardSchemaV1>({
       () => {
         running.current = false
         forgetSecrets(untyped, secrets)
-        if (!failed) clearSecrets(secrets)
+        if (!failed && !kept) clearSecrets(secrets)
         if (failed) {
           restoreFocus.current = null
           setFocusRequest((count) => count + 1)

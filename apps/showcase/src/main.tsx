@@ -44,6 +44,7 @@ const pages: Record<string, Page> = {
   "overlay-check": () => import("./checks/overlay-check").then((module) => module.OverlayCheck),
   "dialog-mobile-check": () => import("./checks/dialog-mobile-check").then((module) => module.DialogMobileCheck),
   "dialog-matrix-check": () => import("./checks/dialog-matrix-check").then((module) => module.DialogMatrixCheck),
+  "dialog-body-check": () => import("./checks/dialog-body-check").then((module) => module.DialogBodyCheck),
   "sortable-check": () => import("./checks/sortable-check").then((module) => module.SortableCheck),
   "tree-focus-check": () => import("./checks/tree-focus-check").then((module) => module.TreeFocusCheck),
   "git-view-check": () => import("./checks/git-view-check").then((module) => module.GitViewCheck),

@@ -138,11 +138,6 @@ function CodeValue({
       <span aria-hidden="true" className="flex flex-wrap items-center gap-inline">
         {groups.map((group, index) => (
           <span key={group.start} className="flex items-center gap-inline">
-            {index > 0 ? (
-              <span data-slot="pairing-code-separator" className="text-muted-foreground">
-                {separator}
-              </span>
-            ) : null}
             <span
               data-slot="pairing-code-group"
               data-match={group.match}
@@ -160,6 +155,11 @@ function CodeValue({
                 </span>
               )}
             </span>
+            {index < groups.length - 1 ? (
+              <span data-slot="pairing-code-separator" className="text-muted-foreground">
+                {separator}
+              </span>
+            ) : null}
           </span>
         ))}
       </span>

@@ -25,6 +25,7 @@ import {
   type ScrollViewQueries,
 } from "@/components/ui/scroll-area-model"
 import { createScrollbarInput } from "@/components/ui/scroll-area-pointer"
+import { createSizeWatch } from "@/components/ui/scroll-area-resize"
 import { bindTabStop } from "@/components/ui/scroll-area-tab-stop"
 
 const scrollEndDelay = 150
@@ -40,8 +41,13 @@ function createScrollView(store: ScrollAreaStore) {
   let viewport: HTMLElement | undefined
   const host = () => viewport?.ownerDocument.defaultView ?? window
   const scrollbars = new Set<{ el: HTMLElement; axis: Axis }>()
-  const track = { x: 0, y: 0 }
-  const thickness = { x: 0, y: 0 }
+  const sizes = createSizeWatch((viewportResized) => {
+    if (!viewport) return
+    if (viewportResized) rtl = isRTL(viewport)
+    update(true)
+    if (viewportResized && !store.get().counted) store.set({ counted: true })
+  })
+  const { track, thickness } = sizes
   let rtl = false
   const metrics: Record<Axis, Metrics> = { x: emptyMetrics(), y: emptyMetrics() }
   const previous = { x: Number.NaN, y: Number.NaN }
@@ -112,6 +118,12 @@ function createScrollView(store: ScrollAreaStore) {
     writeCorner(patch?.overflowX ?? state.overflowX, patch?.overflowY ?? state.overflowY)
     if (patch) store.set(patch)
     if (patch || resized) refreshVisibility()
+    watchScrollbars()
+  }
+
+  function watchScrollbars() {
+    const state = store.get()
+    sizes.watchScrollbars((axis) => state.type === "always" || state[names[axis].overflow], writeThumb)
   }
 
   function writeThumb(axis: Axis) {
@@ -244,23 +256,9 @@ function createScrollView(store: ScrollAreaStore) {
   function bindViewport(el: HTMLElement) {
     viewport = el
     const view = el.ownerDocument.defaultView ?? window
-    let counted = false
-    const resize = new ResizeObserver(() => {
-      if (viewport !== el) return
-      rtl = isRTL(el)
-      update(true)
-      if (!counted) {
-        counted = true
-        store.set({ counted: true })
-      }
-    })
-    const observeChildren = () => {
-      resize.observe(el)
-      for (const child of el.children) resize.observe(child)
-    }
-    observeChildren()
+    const watch = sizes.watchViewport(el)
     const children = new MutationObserver(() => {
-      observeChildren()
+      watch.watchChildren()
       update(true)
     })
     children.observe(el, { childList: true })
@@ -312,7 +310,7 @@ function createScrollView(store: ScrollAreaStore) {
       listen(el, { keydown: onKeyDown, pointerdown: onPointerDown }),
     ]
     return () => {
-      resize.disconnect()
+      watch.stop()
       children.disconnect()
       tabStop.stop()
       unsubscribe()
@@ -378,15 +376,8 @@ function createScrollView(store: ScrollAreaStore) {
     const part = { el, axis }
     scrollbars.add(part)
     queueMicrotask(countScrollbars)
-    const resize = new ResizeObserver(([entry]) => {
-      if (!entry) return
-      // Workaround: Safari before 15.4 has no `borderBoxSize`, which the DOM types always give.
-      const box = (entry.borderBoxSize as readonly ResizeObserverSize[] | undefined)?.[0]
-      track[axis] = axis === "y" ? entry.contentRect.height : entry.contentRect.width
-      thickness[axis] = (axis === "y" ? box?.inlineSize : box?.blockSize) ?? 0
-      update(true)
-    })
-    resize.observe(el)
+    const unwatch = sizes.addScrollbar(el, axis)
+    watchScrollbars()
     const unlisten = listen(el, {
       wheel: input.forwardWheel,
       mousedown: preventDefault,
@@ -395,7 +386,7 @@ function createScrollView(store: ScrollAreaStore) {
       },
     })
     return () => {
-      resize.disconnect()
+      unwatch()
       unlisten()
       input.endPress(el)
       scrollbars.delete(part)
@@ -417,6 +408,7 @@ function createScrollView(store: ScrollAreaStore) {
     },
     refresh() {
       if (viewport?.isConnected) update(true)
+      else watchScrollbars()
       refreshVisibility()
     },
   }

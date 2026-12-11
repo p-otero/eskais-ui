@@ -47,7 +47,7 @@ type ReviewState<Values> = {
 }
 
 type ReviewStep<Values, Input extends FieldValues = FieldValues> = {
-  /** What the person checks before confirming, from the parsed (or prepared) values. */
+  /** What the person checks before confirming, from the parsed (or prepared) values, sensitive ones masked. */
   render: (values: Values) => ReactNode
   editLabel: ReactNode
   confirmLabel: ReactNode
@@ -64,7 +64,14 @@ type ReviewStep<Values, Input extends FieldValues = FieldValues> = {
   editable?: boolean | ((state: ReviewState<Values>) => boolean)
   /** The dialog's title while reviewing, or a function of the step for both. The dialog's `title` by default. */
   title?: ReactNode | ((step: "form" | "review") => ReactNode)
+  /**
+   * What the review gets in place of a sensitive field's value, at the field's name; `••••••••` by default. The
+   * value itself stays in its control and reaches `onSubmit` on confirm.
+   */
+  maskedValue?: string
 }
+
+const defaultMaskedValue = "••••••••"
 
 /**
  * Why the dialog opened or closed: `submit` once `onSubmit` resolved, `cancel` from the Cancel button, `escape`,
@@ -81,6 +88,31 @@ type FormDialogOpenChangeDetails = {
 
 function throwAsIs(error: unknown): never {
   throw error
+}
+
+function withValueAt<Values>(values: Values, path: readonly string[], value: unknown): Values {
+  const [key, ...rest] = path
+  if (key === undefined || !isRecord(values) || !(key in values)) return values
+  const copy = Array.isArray(values) ? Object.assign([], values) : { ...values }
+  Reflect.set(copy, key, rest.length === 0 ? value : withValueAt(values[key], rest, value))
+  return copy
+}
+
+function valueAt(values: unknown, path: readonly string[]): unknown {
+  let current = values
+  for (const key of path) current = isRecord(current) ? current[key] : undefined
+  return current
+}
+
+function maskSecrets<Values>(values: Values, names: readonly string[], masked: string) {
+  return names.reduce((result, name) => withValueAt(result, name.split("."), masked), values)
+}
+
+function withSecrets<Values>(reviewed: Values, submitted: unknown, names: readonly string[]) {
+  return names.reduce((result, name) => {
+    const path = name.split(".")
+    return withValueAt(result, path, valueAt(submitted, path))
+  }, reviewed)
 }
 
 function toReason(open: boolean, reason: DialogOpenChangeReason): FormDialogOpenChangeReason {
@@ -175,9 +207,12 @@ function FormDialog<Schema extends StandardSchemaV1>({
     details: { reason: "imperative" },
   })
   const askedBy = useRef<FormDialogOpenChangeDetails>({ reason: "cancel" })
+  const clearKeptSecrets = useRef<(() => void) | null>(null)
 
   const setOpen = (next: boolean, details: FormDialogOpenChangeDetails) => {
     if (!next) {
+      clearKeptSecrets.current?.()
+      clearKeptSecrets.current = null
       setReview(null)
       setAsking(false)
     }
@@ -236,10 +271,15 @@ function FormDialog<Schema extends StandardSchemaV1>({
 
   const submit: FormProps<Schema>["onSubmit"] = async (values, helpers) => {
     if (reviewStep && !review) {
-      setReview({ values: await startReview(values, helpers.form), error: undefined })
+      const reviewed = await startReview(values, helpers.form)
+      clearKeptSecrets.current = helpers.keepSecrets()
+      setReview({
+        values: maskSecrets(reviewed, helpers.sensitiveFields, reviewStep.maskedValue ?? defaultMaskedValue),
+        error: undefined,
+      })
       return
     }
-    const submitted = review ? review.values : values
+    const submitted = review ? withSecrets(review.values, values, helpers.sensitiveFields) : values
     // Workaround: React Compiler 1.0 can't compile a conditional inside try.
     try {
       await onSubmit(submitted, helpers)
@@ -339,13 +379,24 @@ function FormDialog<Schema extends StandardSchemaV1>({
           className="min-h-0 flex-1"
         >
           <DialogBody>
-            {review && reviewStep ? (
-              <div data-slot="form-dialog-review" className="flex flex-col gap-group">
-                {reviewStep.render(review.values)}
+            {reviewStep ? (
+              <div
+                data-slot="form-dialog-fields"
+                hidden={reviewing}
+                inert={reviewing}
+                data-agent-hidden={reviewing ? "" : undefined}
+                className={reviewing ? undefined : "contents"}
+              >
+                {children}
               </div>
             ) : (
               children
             )}
+            {review && reviewStep ? (
+              <div data-slot="form-dialog-review" className="flex flex-col gap-group">
+                {reviewStep.render(review.values)}
+              </div>
+            ) : null}
             <FormRootError title={rootErrorTitle} />
           </DialogBody>
           {actions}

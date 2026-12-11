@@ -233,6 +233,7 @@
         "tooling/contrast-check.mjs",
         "tooling/showcase-browser.mjs",
         "tooling/site-check.mjs",
+        "tooling/site-gallery-check.mjs",
         "tooling/list-bench.mjs",
         "tooling/diff-bench.mjs",
         "tooling/touch-check.mjs",

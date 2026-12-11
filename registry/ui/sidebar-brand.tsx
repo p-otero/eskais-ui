@@ -12,6 +12,11 @@ import { cn } from "@/lib/utils"
 type SidebarBrandProps = {
   /** A logo or a lucide icon, drawn on a primary tile; the rail shows only this. */
   icon: ReactNode
+  /**
+   * `false` draws the icon without the tile, larger and in the text colour, so a monochrome logo shows as itself: dark
+   * on light, light on dark. Defaults to `true`.
+   */
+  tile?: boolean
   /** The product, team or workspace name. */
   title: ReactNode
   /** A line under the title, like a plan or an organisation. */
@@ -33,14 +38,19 @@ type SidebarBrandProps = {
 const rowClassName =
   "flex h-control w-full min-w-0 in-data-[slot=sidebar-header]:h-control-lg items-center justify-start gap-items rounded-control px-inline text-start group-data-collapsed/sidebar:justify-center group-data-collapsed/sidebar:px-0"
 
-type BrandContentProps = Pick<SidebarBrandProps, "icon" | "title" | "subtitle"> & { chevron?: boolean }
+type BrandContentProps = Pick<SidebarBrandProps, "icon" | "tile" | "title" | "subtitle"> & { chevron?: boolean }
 
-function BrandContent({ icon, title, subtitle, chevron }: BrandContentProps) {
+function BrandContent({ icon, tile = true, title, subtitle, chevron }: BrandContentProps) {
   return (
     <>
       <span
         data-slot="sidebar-brand-icon"
-        className="flex size-control-sm shrink-0 items-center justify-center overflow-hidden rounded-control bg-primary text-primary-foreground [&_svg]:size-4"
+        className={cn(
+          "flex size-control-sm shrink-0 items-center justify-center",
+          tile
+            ? "overflow-hidden rounded-control bg-primary text-primary-foreground [&_svg]:size-4"
+            : "text-foreground [&_svg]:size-6",
+        )}
       >
         {icon}
       </span>
@@ -65,10 +75,12 @@ function BrandContent({ icon, title, subtitle, chevron }: BrandContentProps) {
  * A sidebar's brand: an icon tile, a title and an optional line under it, as a link or the trigger of a switcher
  * menu. In the icon rail it shrinks to the tile, named by `label` in a tooltip.
  */
-function SidebarBrand({ icon, title, subtitle, href, link, menu, label, className }: SidebarBrandProps) {
+function SidebarBrand({ icon, tile, title, subtitle, href, link, menu, label, className }: SidebarBrandProps) {
   const rail = use(SidebarRailContext)
   const name = label ?? (typeof title === "string" ? title : undefined)
-  const content = <BrandContent icon={icon} title={title} subtitle={subtitle} chevron={menu !== undefined} />
+  const content = (
+    <BrandContent icon={icon} tile={tile} title={title} subtitle={subtitle} chevron={menu !== undefined} />
+  )
 
   if (menu !== undefined) {
     return (

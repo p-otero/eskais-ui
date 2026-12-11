@@ -22,20 +22,22 @@ export default function ActivityLogDemo() {
   }
 
   return (
-    <div className="grid w-full gap-section md:grid-cols-2">
-      <div id="activity-log-demo-settings" className="flex flex-col gap-items">
-        {settings.map((label) => (
-          <Field key={label}>
-            <Switch />
-            <FieldLabel>{label}</FieldLabel>
-          </Field>
-        ))}
-        <Button variant="outline" className="self-start" onClick={askAgent}>
-          Ask the agent
-        </Button>
-      </div>
-      <div className="flex max-h-80 min-h-0 flex-col rounded-surface border border-border bg-card px-inset-item py-inset-item">
-        <ActivityLog log={log} label="Activity" header={<h3 className="text-title-sm">Activity</h3>} />
+    <div className="@container w-full">
+      <div className="grid gap-section @2xl:grid-cols-2">
+        <div id="activity-log-demo-settings" className="flex flex-col gap-items">
+          {settings.map((label) => (
+            <Field key={label}>
+              <Switch />
+              <FieldLabel>{label}</FieldLabel>
+            </Field>
+          ))}
+          <Button variant="outline" className="self-start" onClick={askAgent}>
+            Ask the agent
+          </Button>
+        </div>
+        <div className="flex max-h-80 min-h-0 flex-col rounded-surface border border-border bg-card px-inset-item py-inset-item">
+          <ActivityLog log={log} label="Activity" header={<h3 className="text-title-sm">Activity</h3>} />
+        </div>
       </div>
     </div>
   )
