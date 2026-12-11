@@ -116,6 +116,7 @@ describe("useSettings", () => {
 
 describe("useFormat", () => {
   test("formats in the DataLayer's language and zone, and prints a date for a relative time until hydrated", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 4, 10, 0), toFake: ["Date"] })
     const placed = Date.UTC(2026, 11, 3, 23, 30)
     function Placed() {
       const fmt = useFormat({ currency: "EUR" })
