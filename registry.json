@@ -952,6 +952,24 @@
           "[tabindex=\"-1\"]:focus": {
             "outline": "none"
           },
+          "[popover]": {
+            "@apply font-sans text-body": {},
+            "font-weight": "400",
+            "font-style": "normal",
+            "font-variant-numeric": "normal",
+            "letter-spacing": "normal",
+            "word-spacing": "normal",
+            "text-align": "start",
+            "text-indent": "0",
+            "text-transform": "none",
+            "white-space": "normal",
+            "text-wrap-style": "auto",
+            "word-break": "normal",
+            "overflow-wrap": "normal",
+            "hyphens": "manual",
+            "writing-mode": "horizontal-tb",
+            "cursor": "auto"
+          },
           "[data-slot=\"button\"]:not([data-pending]) [data-show=\"pending\"]": {
             "display": "none"
           },
