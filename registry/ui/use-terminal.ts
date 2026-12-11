@@ -104,7 +104,9 @@ function useTerminalEngine({ controller, settings, events, onStatus }: UseTermin
     let frame = 0
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => engine.fit())
+      frame = requestAnimationFrame(() => {
+        engine.requestFit()
+      })
     })
     observer.observe(host)
     return () => {

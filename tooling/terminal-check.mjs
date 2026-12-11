@@ -24,8 +24,8 @@ const setDark = (page, dark) =>
     await new Promise((done) => setTimeout(done, 150))
   }, dark)
 
-const readPaintedAndThemed = (page) =>
-  page.evaluate(() => {
+const readPaintedAndThemed = (page, index) =>
+  page.evaluate((at) => {
     const canvas = new OffscreenCanvas(1, 1).getContext("2d")
     const rgb = (css) => {
       canvas.clearRect(0, 0, 1, 1)
@@ -34,7 +34,7 @@ const readPaintedAndThemed = (page) =>
       canvas.fillRect(0, 0, 1, 1)
       return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).join(",")
     }
-    const root = document.querySelector('[data-slot="terminal"]')
+    const root = document.querySelectorAll('[data-slot="terminal"]')[at]
     const viewport = root.querySelector(".xterm-viewport")
     const screen = root.querySelector('[data-slot="terminal-screen"]')
     const rows = root.querySelector(".xterm-rows")
@@ -48,10 +48,10 @@ const readPaintedAndThemed = (page) =>
       screenWidth: Math.round(screen.getBoundingClientRect().width),
       overflow: document.scrollingElement.scrollWidth - innerWidth,
     }
-  })
+  }, index)
 
-async function check(page, width, mode) {
-  const state = await readPaintedAndThemed(page)
+async function check(page, width, mode, index = 0) {
+  const state = await readPaintedAndThemed(page, index)
   const where = `${String(width)}px ${mode}`
   if (state.painted !== state.theme)
     fail(`${where}: xterm.js paints ${state.painted}, the theme's card is ${state.theme}`)
@@ -62,6 +62,41 @@ async function check(page, width, mode) {
   if (shots) {
     await page.locator("main").screenshot({ path: resolve(shots, `terminal-${mode}-${String(width)}.png`) })
   }
+}
+
+// Spec: what FitAddon fits to: the element's width less xterm.js's 14px scrollbar, in whole cells.
+const readGrid = (page, index) =>
+  page.evaluate((at) => {
+    const root = document.querySelectorAll('[data-slot="terminal"]')[at]
+    const screen = root.querySelector('[data-slot="terminal-screen"]')
+    const grid = root.querySelector(".xterm-screen").getBoundingClientRect()
+    const rows = root.querySelectorAll(".xterm-rows > div").length
+    const style = getComputedStyle(screen)
+    const probe = document.createElement("span")
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font-kerning:none"
+    probe.textContent = "W".repeat(32)
+    screen.append(probe)
+    const cellWidth = probe.getBoundingClientRect().width / 32
+    probe.remove()
+    return {
+      wanted: style.fontSize,
+      drawn: getComputedStyle(root.querySelector(".xterm-rows")).fontSize,
+      spareWidth: Number.parseInt(style.width) - 14 - grid.width,
+      spareHeight: Number.parseInt(style.height) - grid.height,
+      cellWidth,
+      cellHeight: grid.height / rows,
+    }
+  }, index)
+
+async function checkGrid(page, index, where) {
+  const grid = await readGrid(page, index)
+  if (grid.drawn !== grid.wanted) fail(`${where}: xterm.js draws at ${grid.drawn}, the element asks for ${grid.wanted}`)
+  if (grid.spareWidth < -0.5 || grid.spareWidth >= grid.cellWidth + 0.5)
+    fail(`${where}: the grid leaves ${String(grid.spareWidth)}px of width, not under one cell: ${JSON.stringify(grid)}`)
+  if (grid.spareHeight < -0.5 || grid.spareHeight >= grid.cellHeight + 0.5)
+    fail(
+      `${where}: the grid leaves ${String(grid.spareHeight)}px of height, not under one row: ${JSON.stringify(grid)}`,
+    )
 }
 
 await withShowcaseDemo(async (page) => {
@@ -128,5 +163,27 @@ await withShowcaseDemo(async (page) => {
     await setDark(page, true)
     await check(page, width, "dark")
   }
-  console.log("terminal-check: theme, typing, Escape then Tab and narrow layout pass")
+  await open(page, 1100)
+  await page.evaluate(() => {
+    document.querySelectorAll('[data-slot="terminal"]')[1].style.marginTop = "200vh"
+  })
+  await page.waitForTimeout(150)
+  const offScreen = await readGrid(page, 1)
+  await page.evaluate(async () => {
+    const html = document.documentElement
+    html.dataset.density = "compact"
+    html.classList.add("dark")
+    html.dataset.colorScheme = "dark"
+    await new Promise((done) => setTimeout(done, 150))
+  })
+  await checkGrid(page, 0, "after the compact switch")
+  await check(page, 1100, "compact dark")
+  const waiting = await readGrid(page, 1)
+  if (waiting.drawn !== offScreen.drawn)
+    fail(`an off-screen terminal redrew at ${waiting.drawn} on the switch; it should wait until it comes near`)
+  await page.locator('[data-slot="terminal"]').nth(1).scrollIntoViewIfNeeded()
+  await page.waitForTimeout(150)
+  await checkGrid(page, 1, "an off-screen terminal once it scrolls into view")
+  await check(page, 1100, "compact dark, scrolled into view", 1)
+  console.log("terminal-check: theme, typing, Escape then Tab, narrow layout and density switches pass")
 })

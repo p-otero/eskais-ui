@@ -60,6 +60,51 @@ function rowAfterLastText(buffer: IBuffer) {
   return end
 }
 
+type TerminalRefresh = {
+  /** Reads the theme and font again and fits the grid to them. */
+  restyle: () => void
+  fit: () => void
+}
+
+// Perf: xterm.js measures every glyph again after a font change, each with a forced layout, and redraws every row when
+// the grid loses rows, even while its renderer is paused off-screen. A theme or density switch reaches a terminal at
+// once while it's within a screen of the viewport, and waits until it comes that near while it's off-screen or hidden.
+function deferWhileHidden(host: HTMLElement, refresh: TerminalRefresh) {
+  const view = host.ownerDocument.defaultView
+  let near = true
+  let restyle = false
+  let fit = false
+  const flush = () => {
+    if (restyle) refresh.restyle()
+    else if (fit) refresh.fit()
+    restyle = false
+    fit = false
+  }
+  const observer =
+    view && typeof view.IntersectionObserver === "function"
+      ? new view.IntersectionObserver(
+          (entries) => {
+            near = entries.at(-1)?.isIntersecting ?? near
+            if (near) flush()
+          },
+          { rootMargin: "100%" },
+        )
+      : undefined
+  observer?.observe(host)
+  return {
+    restyle: () => {
+      restyle = true
+      if (near) flush()
+    },
+    fit: () => {
+      fit = true
+      if (near) flush()
+    },
+    flush,
+    dispose: () => observer?.disconnect(),
+  }
+}
+
 /**
  * Opens xterm.js in `host` with the theme read from the page, fits it to `host`, and keeps the theme and font in step
  * with the page's colour scheme, palette and density.
@@ -68,7 +113,7 @@ function createTerminalEngine(
   host: HTMLElement,
   settings: TerminalEngineSettings,
   events: TerminalEngineEvents,
-): TerminalEngine & { update: (settings: TerminalEngineSettings) => void } {
+): TerminalEngine & { update: (settings: TerminalEngineSettings) => void; requestFit: () => void } {
   const font = readTerminalFont(host)
   Terminal.strings.promptLabel = settings.prompt
   Terminal.strings.tooMuchOutput = settings.tooMuchOutput
@@ -125,22 +170,27 @@ function createTerminalEngine(
   let current = settings
   let disposed = false
   const size = () => ({ cols: xterm.cols, rows: xterm.rows })
-  const fit = () => {
+  const fitNow = () => {
     if (disposed) return undefined
     const proposed = fitAddon.proposeDimensions()
     if (!proposed || !Number.isFinite(proposed.cols) || !Number.isFinite(proposed.rows)) return undefined
     if (proposed.cols !== xterm.cols || proposed.rows !== xterm.rows) fitAddon.fit()
     return size()
   }
-  const restyle = () => {
+  const restyleNow = () => {
     const next = readTerminalFont(host)
     xterm.options.theme = readTerminalTheme(host)
     if (xterm.options.fontFamily !== next.fontFamily) xterm.options.fontFamily = next.fontFamily
     const fontSize = current.fontSize ?? next.fontSize
     if (xterm.options.fontSize !== fontSize) xterm.options.fontSize = fontSize
-    fit()
+    fitNow()
   }
-  const stopTheme = onTerminalThemeChange(host.ownerDocument, restyle)
+  const deferred = deferWhileHidden(host, { restyle: restyleNow, fit: fitNow })
+  const fit = () => {
+    deferred.flush()
+    return fitNow()
+  }
+  const stopTheme = onTerminalThemeChange(host.ownerDocument, deferred.restyle)
 
   const search = (query: string, options: TerminalSearchOptions | undefined, forward: boolean) => {
     const found = forward ? searchAddon.findNext(query, options) : searchAddon.findPrevious(query, options)
@@ -159,6 +209,7 @@ function createTerminalEngine(
       xterm.focus()
     },
     fit,
+    requestFit: deferred.fit,
     size,
     scrollToBottom: () => {
       xterm.scrollToBottom()
@@ -193,12 +244,13 @@ function createTerminalEngine(
       }
       if (next.prompt !== previous.prompt) xterm.textarea?.setAttribute("aria-label", next.prompt)
       if (next.xterm !== previous.xterm && next.xterm) xterm.options = { ...next.xterm }
-      if (next.fontSize !== previous.fontSize) restyle()
+      if (next.fontSize !== previous.fontSize) deferred.restyle()
     },
     dispose() {
       if (disposed) return
       disposed = true
       stopTheme()
+      deferred.dispose()
       for (const subscription of subscriptions) subscription.dispose()
       xterm.dispose()
     },
