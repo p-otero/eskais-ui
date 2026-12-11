@@ -27,7 +27,7 @@ Requires React 19, Tailwind CSS v4 and a `components.json` (from `shadcn init`).
 ```json
 {
   "registries": {
-    "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/v0.2.33/public/r/{name}.json"
+    "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/v0.2.34/public/r/{name}.json"
   }
 }
 ```
@@ -46,7 +46,7 @@ With npm, set `@ui-sdk/react` and `@ui-sdk/core` in `package.json` back to the e
 
 ## Status
 
-Version **0.2.33**. Before 1.0 a minor version can break compatibility. UI SDK is in beta and pinned to an exact version (`0.1.0-beta.12`); see the [changelog](CHANGELOG.md) and [releases](https://github.com/p-otero/eskais-ui/releases). The URL above pins a release through `refs/tags/`; change the tag to upgrade.
+Version **0.2.34**. Before 1.0 a minor version can break compatibility. UI SDK is in beta and pinned to an exact version (`0.1.0-beta.12`); see the [changelog](CHANGELOG.md) and [releases](https://github.com/p-otero/eskais-ui/releases). The URL above pins a release through `refs/tags/`; change the tag to upgrade.
 
 ## Highlights
 
