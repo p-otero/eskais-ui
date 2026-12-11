@@ -1,4 +1,4 @@
-import { defineSettings, memoryPreferences } from "@eskais/app-sdk"
+import { defineNotificationPreferences, defineSettings, memoryPreferences } from "@eskais/app-sdk"
 import { z } from "zod"
 
 import { NavSettings } from "@/components/ui/nav-settings"
@@ -20,6 +20,25 @@ const preferences = defineSettings({
   crossTab: false,
 })
 
+const AlertKind = { orderDue: "orderDue", mention: "mention", digest: "digest" } as const
+const AlertChannel = { email: "email", push: "push" } as const
+
+const alerts = defineNotificationPreferences({
+  id: "alerts",
+  kinds: { [AlertKind.orderDue]: { tone: "warning" }, [AlertKind.mention]: {}, [AlertKind.digest]: {} },
+  channels: [AlertChannel.email, AlertChannel.push],
+  storage: memoryPreferences(),
+})
+
 export default function NavSettingsDemo() {
-  return <Backoffice>{() => <NavSettings settings={preferences} className="max-w-md" />}</Backoffice>
+  return (
+    <Backoffice>
+      {() => (
+        <div className="flex max-w-xl flex-col gap-section">
+          <NavSettings settings={preferences} />
+          <NavSettings settings={alerts} />
+        </div>
+      )}
+    </Backoffice>
+  )
 }
