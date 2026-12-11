@@ -12,6 +12,22 @@ async function center(locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+function typography(locator) {
+  return locator.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return {
+      textAlign: style.textAlign,
+      textTransform: style.textTransform,
+      whiteSpace: style.whiteSpace,
+      letterSpacing: style.letterSpacing,
+      fontFamily: style.fontFamily,
+      fontSize: style.fontSize,
+      lineHeight: style.lineHeight,
+      fontWeight: style.fontWeight,
+    }
+  })
+}
+
 await withShowcaseDemo(async (page) => {
   await page.goto(`${new URL(page.url()).origin}/?demo=popover-check`)
   const trigger = page.getByRole("button", { name: "Hover for criteria" })
@@ -75,6 +91,48 @@ await withShowcaseDemo(async (page) => {
     "task dialog: AcceptancePopover open from the start shows its criteria",
     await page.getByRole("dialog", { name: "Acceptance" }).isVisible(),
   )
+
+  await page.goto(`${new URL(page.url()).origin}/?demo=popup-typography-check`)
+  const reference = await page.locator('[data-slot="body-reference"]').evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { fontSize: style.fontSize, lineHeight: style.lineHeight }
+  })
+  const startAligned = (label, style) => {
+    check(`${label}: text-align start`, style.textAlign === "start", style.textAlign)
+    check(`${label}: no text-transform`, style.textTransform === "none", style.textTransform)
+    check(`${label}: wraps`, style.whiteSpace === "normal", style.whiteSpace)
+    check(`${label}: normal letter spacing`, style.letterSpacing === "normal", style.letterSpacing)
+    check(
+      `${label}: body size`,
+      style.fontSize === reference.fontSize && style.lineHeight === reference.lineHeight,
+      `${style.fontSize}/${style.lineHeight}`,
+    )
+  }
+
+  await page.getByRole("button", { name: "Delete order" }).click()
+  const confirm = page.getByRole("alertdialog", { name: "Delete SO-1042?" })
+  await confirm.waitFor()
+  startAligned("confirm dialog in a styled cell", await typography(confirm))
+  const description = await typography(page.getByText("The order and its lines go away for good."))
+  check("confirm dialog description: text-align start", description.textAlign === "start", description.textAlign)
+  check("confirm dialog description: not uppercase", description.textTransform === "none", description.textTransform)
+  const titleGap = await page.getByRole("heading", { name: "Delete SO-1042?" }).evaluate((heading) => {
+    const range = document.createRange()
+    range.selectNodeContents(heading)
+    return range.getBoundingClientRect().left - heading.getBoundingClientRect().left
+  })
+  check("confirm dialog: the title's text starts at its start edge", Math.abs(titleGap) < 2, `${titleGap}px in`)
+  await page.keyboard.press("Escape")
+  await confirm.waitFor({ state: "hidden" })
+
+  await page.getByRole("button", { name: "Order actions" }).click()
+  const menu = page.getByRole("menu")
+  await menu.waitFor()
+  startAligned("menu in a styled cell", await typography(menu))
+  const item = await typography(page.getByRole("menuitem", { name: "Duplicate order" }))
+  check("menu item: text-align start", item.textAlign === "start", item.textAlign)
+  check("menu item: not uppercase", item.textTransform === "none", item.textTransform)
+  await page.keyboard.press("Escape")
 })
 
 if (failures.length > 0) {

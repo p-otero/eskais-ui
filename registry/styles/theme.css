@@ -911,6 +911,27 @@
   [tabindex="-1"]:focus {
     outline: none;
   }
+  /* Workaround: UI SDK popups render in place in the top layer, with no portal, so a dialog or menu opened from a table
+     cell would inherit its alignment, case, wrapping and size. Direction, colour and the font family still inherit,
+     since an app may set its font on <body> only. */
+  [popover] {
+    @apply text-body;
+    font-weight: 400;
+    font-style: normal;
+    font-variant-numeric: normal;
+    letter-spacing: normal;
+    word-spacing: normal;
+    text-align: start;
+    text-indent: 0;
+    text-transform: none;
+    white-space: normal;
+    text-wrap-style: auto;
+    word-break: normal;
+    overflow-wrap: normal;
+    hyphens: manual;
+    writing-mode: horizontal-tb;
+    cursor: auto;
+  }
   [data-slot="button"]:not([data-pending]) [data-show="pending"],
   [data-slot="button"][data-pending] [data-show="idle"],
   [data-slot="alert-dialog-close"]:not([data-pending]) [data-show="pending"],
