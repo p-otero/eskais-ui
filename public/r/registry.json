@@ -2341,6 +2341,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/scroll-area-resize.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/scroll-area-layers.ts",
           "type": "registry:ui"
         }
