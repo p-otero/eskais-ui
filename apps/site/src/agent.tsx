@@ -47,7 +47,7 @@ function AgentApproval() {
             <div className="flex flex-col gap-inline">
               <AlertDialogTitle className="text-title">An agent needs your approval</AlertDialogTitle>
               <AlertDialogDescription className="text-body text-muted-foreground">
-                It wants to: {state.payload?.sentence}
+                What it does: {state.payload?.sentence}
               </AlertDialogDescription>
             </div>
             <div className="flex flex-col-reverse gap-items sm:flex-row sm:justify-end">

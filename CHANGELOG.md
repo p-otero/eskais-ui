@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Fixed
+
+- Docs site landing: the agent approval prompt and the "What an agent sees" readout read the action's description as one: "What it does: Approves or rejects a task proposal…" in the prompt (was "It wants to: Approves…") and an `action` row in the readout (was `asks`).
+
 ## 0.2.35 (2026-12-11)
 
 ### Added
