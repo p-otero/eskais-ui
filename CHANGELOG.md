@@ -9,6 +9,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 ### Added
 
 - `filter-schema`: `createUrlCodec`'s `grammar` (and `ServerDataTable urlState={{ adapter, grammar }}`) reads and writes offset paging and a two-param sort, in the shape of App SDK's query grammar. `page: { style: UrlPageStyle.offset }` writes `offset=50&limit=25` (names configurable) and reads an offset inside a page as that page. `sort: { syntax: UrlSortSyntax.pair }` writes `sortField=name&sortOrder=asc`, the first column only unless `repeat` writes a pair per column, with `name`, `order` and `directions` (`{ asc: "ASC", desc: "DESC" }`, read in any case). `UrlSortSyntax`, `UrlGrammarPreset` and `UrlPageStyle` are `as const` objects in `url-grammar`; the strings still work.
+- `page-source-rest`: `pagedSource({ pageStyle: PageStyle.offset })` sends `offset` and `limit` (renamed with `pageParam` and `sizeParam`; `offsetSource` is the same with `offsetParam` and `limitParam`), and every REST adapter takes `sortStyle: SortStyle.pair`, `sortField=name&sortOrder=desc`, the first column only unless `sortRepeat` sends a pair per column, with `sortParam`, `orderParam` and `sortDirections` (`{ asc: "ASC", desc: "DESC" }`). The names and defaults are those of `createUrlCodec`'s grammar and App SDK's query grammar, so a table's URL and its request read alike; `url-grammar`'s `UrlPageStyle` is `page-source`'s `PageStyle`. `sortRepeat` also sends `dot` and `sign` one param per column. The defaults are unchanged.
 
 ### Changed
 
@@ -23,6 +24,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Fixed
 
+- `offsetSource` no longer skips rows when the backend caps the limit: `offset=0&limit=100` answered with 50 rows of 312 showed those 50 as page 1, and page 2 asked for `offset=100`, so rows 51 to 100 never showed. An answer shorter than the limit while `hasMore` or the total says rows follow now asks for the rest of the page from where it stopped (`offset=50&limit=50`), so every page holds its rows; a short last page, or a short answer that says nothing more, ends the rows with one request as before.
 - App SDK 0.9.1: `resourceHandler` serves an offset request above `maxPageSize` from the requested row. `offset=500&limit=500` under a cap of 100 answered rows 100 to 199, the page of 500 that holds the offset read at the capped size; it now answers rows 500 to 599. An offset that isn't a multiple of the served size reads the two pages around it and keeps the size's rows from the offset, and `queryOfSearch` gives the page of the capped size that holds the offset.
 - `data-elevation="flat"` now flattens controls too: it sets `--control-shadow` and `--control-thumb-shadow` to none, so fields, checkboxes, radios, switches, slider and segmented-control thumbs and the colour picker lose their shadow with the surfaces and floating UI.
 

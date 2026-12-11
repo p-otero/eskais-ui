@@ -10,6 +10,7 @@ import {
   type ParamsInit,
   type RestCall,
   type SortStyle,
+  type SortWriteOptions,
 } from "@/lib/page-source"
 import { assumeType } from "@/lib/narrow"
 
@@ -73,7 +74,7 @@ type LinkHeaderCall<F> = RestCall<F> & {
   url: string | null
 }
 
-type LinkHeaderSourceOptions<T, F> = {
+type LinkHeaderSourceOptions<T, F> = SortWriteOptions & {
   key: readonly unknown[]
   getId: (item: T) => string
   /** Fetches `call.url` when set, or your endpoint with `call.query`; return the `Response` itself. */
@@ -82,6 +83,7 @@ type LinkHeaderSourceOptions<T, F> = {
   read?: (body: unknown) => T[]
   params?: (filter: F) => ParamsInit
   sortStyle?: SortStyle
+  /** Default `sort`, and `sortField` with `SortStyle.pair`. */
   sortParam?: string
   /** `"page"` (default) sends page numbers and reads them back from the links; `"cursor"` follows the links. */
   position?: "page" | "cursor"
@@ -119,7 +121,7 @@ function linkHeaderSource<T, F = unknown>(options: LinkHeaderSourceOptions<T, F>
     capabilities: { position, total: position === "page" ? "estimate" : "none", maxPageSize: options.maxPageSize },
     async fetchPage(request, context) {
       const params = appendParams(new URLSearchParams(), options.params?.(request.filter))
-      writeSort(params, request.sort, options.sortStyle, options.sortParam)
+      writeSort(params, request.sort, options.sortStyle, options.sortParam, options)
       params.set(sizeParam, String(request.size))
       let url: string | null = null
       let page = 1

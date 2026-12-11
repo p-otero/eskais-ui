@@ -273,7 +273,11 @@ export default function ServerData() {
         <Code>sort: {"{ syntax: UrlSortSyntax.pair }"}</Code> writes <Code>sortField=name&amp;sortOrder=asc</Code>, for
         the first column only unless <Code>repeat</Code> writes a pair per column; <Code>directions</Code> sets the
         words (<Code>ASC</Code>, <Code>DESC</Code>), read in any case, and <Code>name</Code> and <Code>order</Code>{" "}
-        rename the two params.
+        rename the two params. The REST adapters send the same: <Code>offsetSource</Code> (or <Code>pagedSource</Code>{" "}
+        with <Code>pageStyle: PageStyle.offset</Code>) and <Code>sortStyle: SortStyle.pair</Code>, with{" "}
+        <Code>sortParam</Code>, <Code>orderParam</Code>, <Code>sortDirections</Code> and <Code>sortRepeat</Code>. When a
+        backend caps the limit below the page size, an offset source asks for the rest of the page from where the answer
+        stopped.
       </P>
       <Pre code={urlGrammarCode} />
 

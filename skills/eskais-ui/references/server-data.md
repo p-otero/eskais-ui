@@ -40,7 +40,7 @@ const tasks = pagedSource<Task, TaskFilter>({
 | Backend           | Adapter                                                            | Request                                             | Response read                                          | Item                 |
 | ----------------- | ------------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------ | -------------------- |
 | `?page=&size=`    | `pagedSource({ base })`                                            | `page`, `size`, `sort`                              | `{ items, total?, hasMore? }` or `read`                | `page-source-rest`   |
-| `?offset=&limit=` | `offsetSource`                                                     | `offset`, `limit`                                   | same                                                   | `page-source-rest`   |
+| `?offset=&limit=` | `offsetSource`, or `pagedSource({ pageStyle: PageStyle.offset })`  | `offset`, `limit`                                   | same                                                   | `page-source-rest`   |
 | Opaque cursors    | `cursorSource`                                                     | `cursor` forward, `before` backward, `limit`        | `{ items, nextCursor, prevCursor, hasMore }`           | `page-source-cursor` |
 | Keyset            | `cursorSource({ keyset: { cursor: (row) => key } })`               | asks for one more row than the page                 | builds cursors from the first and last row             | `page-source-cursor` |
 | GraphQL Relay     | `relaySource({ connection })`                                      | `first`/`after` or `last`/`before`                  | `edges` (or `nodes`), `pageInfo`, `totalCount`         | `page-source-relay`  |
@@ -49,7 +49,7 @@ const tasks = pagedSource<Task, TaskFilter>({
 | Spring `Slice<T>` | `springSliceSource`                                                | same                                                | `content`, `last`, `first`                             | `page-source-spring` |
 | Memory            | `arraySource(items, { filter, search, sort, delay, fail, count })` | none                                                | pages the array; honours abort                         | `page-source`        |
 
-`sortStyle` writes the sort: `"comma"` (`sort=name,asc`, repeated), `"dot"` (`sort=name.asc,id.desc`), `"sign"` (`sort=name,-id`) or a function. `fetchTotal` (any adapter's option) counts separately; the hooks run it as its own query.
+`sortStyle` writes the sort: `SortStyle.comma` (`sort=name,asc`, repeated, the default), `SortStyle.dot` (`sort=name.asc,id.desc`), `SortStyle.sign` (`sort=name,-id`), `SortStyle.pair` (`sortField=name&sortOrder=asc`, the first column only unless `sortRepeat`; `sortParam`, `orderParam` and `sortDirections: { asc: "ASC", desc: "DESC" }` rename it) or a function. These match `createUrlCodec`'s `grammar` (`page: { style: UrlPageStyle.offset }`, `sort: { syntax: UrlSortSyntax.pair }`) and App SDK's query grammar, so the table's URL and the request read alike. An offset answer shorter than the limit while `hasMore` or the total says rows follow came from the backend's cap: the adapter asks for the rest of the page from where it stopped. `fetchTotal` (any adapter's option) counts separately; the hooks run it as its own query.
 
 Effect, without a dependency: `request: ({ query, signal }) => Effect.runPromise(program(query), { signal })`.
 

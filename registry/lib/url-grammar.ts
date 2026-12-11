@@ -1,5 +1,5 @@
 import { assertFieldName } from "@/lib/filter-ast"
-import type { SortDirection, SortSpec } from "@/lib/page-source"
+import { PageStyle, sortPairEntries, type SortDirection, type SortSpec, type SortWords } from "@/lib/page-source"
 
 /**
  * `dotted`: `sort=name.asc,price.desc`. `signed`: `sort=-price,name`. `comma`: `sort=name,asc&sort=price,desc`.
@@ -17,11 +17,11 @@ type UrlGrammarPreset = (typeof UrlGrammarPreset)[keyof typeof UrlGrammarPreset]
  * `number`: the page's number and size, `page=2&size=25`. `offset`: the rows to skip and the most to return,
  * `offset=25&limit=25`; an offset inside a page reads as that page.
  */
-const UrlPageStyle = { number: "number", offset: "offset" } as const
-type UrlPageStyle = (typeof UrlPageStyle)[keyof typeof UrlPageStyle]
+const UrlPageStyle = PageStyle
+type UrlPageStyle = PageStyle
 
 /** How a direction is written with `UrlSortSyntax.pair`: `{ asc: "ASC", desc: "DESC" }`. */
-type UrlSortWords = Readonly<Record<SortDirection, string>>
+type UrlSortWords = SortWords
 
 type UrlParamGrammar<V = unknown> = {
   /** The param's name in the URL. Default the filter's key. */
@@ -166,10 +166,8 @@ function urlGrammarOf(grammar: Pick<UrlGrammar, "preset" | "sort" | "page"> = {}
     /** Every sort param in order, the direction's too with `pair`. */
     sortEntries(sort: readonly SortSpec[], names: UrlSortNames): [string, string][] {
       if (!paired) return encodeSort(sort).map((value) => [names.sort, value])
-      return sent(sort).flatMap((spec): [string, string][] => [
-        [names.sort, urlField(spec.field)],
-        [names.order, words[spec.direction]],
-      ])
+      const fields = sort.map((spec) => ({ ...spec, field: urlField(spec.field) }))
+      return sortPairEntries(fields, names, words, grammar.sort?.repeat === true)
     },
     /** The sort the params hold, empty values left out; `undefined` when there is no sort param. */
     readSort(params: URLSearchParams, names: UrlSortNames): SortSpec[] | undefined {
