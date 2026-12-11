@@ -23,6 +23,11 @@ async function entryFontSizes(page) {
     }
     scrollTo(0, 0)
   })
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-slot="terminal"]')].every((terminal) =>
+      ["ready", "error"].includes(terminal.getAttribute("data-status") ?? ""),
+    ),
+  )
   return page.evaluate(() => {
     const selector = [
       "input:not([type=hidden], [type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=button], [type=submit], [type=reset], [type=image])",
