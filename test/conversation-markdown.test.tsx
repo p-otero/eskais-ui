@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
 import { expect, test } from "vitest"
 
@@ -102,6 +102,77 @@ test("streaming: blocks already shown keep their elements while the reply grows"
   await settle()
   expect(container.querySelector("h1")).toBe(heading)
   expect(container.querySelectorAll("p")[0]).toBe(paragraph)
+})
+
+const longReply = Array.from({ length: 6 }, (_, part) =>
+  [
+    `## Step ${String(part % 3)}`,
+    "",
+    `Read [the notes][n${String(part)}] and **check** the \`retry\` [path](https://example.com/${String(part)}).`,
+    "",
+    "| Case | Before | After |",
+    "| --- | --- | --- |",
+    "| drop | starts over | resumes |",
+    "",
+    "1. first",
+    "2. second",
+    "",
+    "   still the second",
+    "",
+    "```ts",
+    "const offset = 0",
+    "",
+    "upload(file, offset)",
+    "```",
+    "",
+    `[n${String(part)}]: https://example.com/notes/${String(part)}`,
+    "'The notes'",
+    "",
+  ].join("\n"),
+).join("\n")
+
+const markupOf = (element: Element) =>
+  element.innerHTML.replaceAll(' data-painted=""', "").replaceAll(/_r_[\da-z]+_/g, "_r_")
+
+test.each([
+  ["three characters", 3],
+  ["eleven characters", 11],
+  ["a line", 0],
+])("streaming %s at a time ends as a one-shot render of the same reply", async (_, size) => {
+  const { container, rerender } = render(<ConversationMarkdown streaming markdown="" />)
+  let end = 0
+  while (end < longReply.length) {
+    const lineEnd = longReply.indexOf("\n", end) + 1
+    end = size === 0 && lineEnd > 0 ? lineEnd : Math.min(longReply.length, end + Math.max(size, 1))
+    rerender(<ConversationMarkdown streaming markdown={longReply.slice(0, end)} />)
+    if (end % 97 < 11) await settle()
+  }
+  await settle()
+  const streamed = markupOf(container)
+  rerender(<ConversationMarkdown markdown={longReply} />)
+  await settle()
+  const finished = markupOf(container)
+
+  const once = render(<ConversationMarkdown streaming markdown={longReply} />)
+  await settle()
+  expect(streamed).toBe(markupOf(once.container))
+  once.rerender(<ConversationMarkdown markdown={longReply} />)
+  await settle()
+  expect(finished).toBe(markupOf(once.container))
+  expect(container.querySelectorAll("[data-slot=markdown-view-run]").length).toBeGreaterThan(1)
+})
+
+test("once painted, a reply lets the runs of blocks off screen skip rendering; a plain MarkdownView doesn't", async () => {
+  const reply = render(<ConversationMarkdown markdown={longReply} />)
+  const view = reply.container.querySelector("[data-slot=conversation-markdown]")
+  expect(view?.hasAttribute("data-painted")).toBe(false)
+  await waitFor(() => expect(view?.hasAttribute("data-painted")).toBe(true))
+  expect(view?.querySelector("[data-slot=markdown-view-run]")?.className).toContain("[content-visibility:auto]")
+
+  const plain = render(<MarkdownView markdown={longReply} />)
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(plain.container.querySelector("[data-painted]")).toBeNull()
+  expect(plain.container.querySelector("[data-slot=markdown-view-run]")).toBeNull()
 })
 
 test("streaming: unfinished Markdown waits instead of flickering", () => {

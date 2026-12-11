@@ -62,18 +62,32 @@ function slugify(text: string) {
   return slug || "heading"
 }
 
+/** The counts a slugger changed, each with the value it had before, so they can be undone in reverse. */
+type SlugJournal = [key: string, previous: number | undefined][]
+
 // Spec: GitHub's anchors: a slug already taken gets `-1`, `-2`… after it, in document order.
-function createSlugger() {
-  const counts = new Map<string, number>()
+function createSlugger(counts = new Map<string, number>(), journal?: SlugJournal) {
+  const set = (key: string, value: number) => {
+    journal?.push([key, counts.get(key)])
+    counts.set(key, value)
+  }
   return (base: string) => {
     let slug = base
     while (counts.has(slug)) {
       const count = (counts.get(base) ?? 0) + 1
-      counts.set(base, count)
+      set(base, count)
       slug = `${base}-${String(count)}`
     }
-    counts.set(slug, 0)
+    set(slug, 0)
     return slug
+  }
+}
+
+function undoSlugs(counts: Map<string, number>, journal: SlugJournal) {
+  for (let index = journal.length - 1; index >= 0; index--) {
+    const [key, previous] = journal[index]!
+    if (previous === undefined) counts.delete(key)
+    else counts.set(key, previous)
   }
 }
 
@@ -136,5 +150,5 @@ function headingsOf(markdown: string, tree: Tree): MarkdownHeading[] {
   }))
 }
 
-export { createSlugger, extractHeadings, findHeadings, headingsOf }
-export type { FoundHeading, MarkdownHeading }
+export { createSlugger, extractHeadings, findHeadings, headingsOf, undoSlugs }
+export type { FoundHeading, MarkdownHeading, SlugJournal }

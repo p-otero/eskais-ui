@@ -11,6 +11,7 @@ import type { CodeBlockLabels } from "@/components/ui/code-block"
 import { parseFrontmatter, type Frontmatter, type FrontmatterProperty } from "@/components/ui/markdown-frontmatter"
 import { extractHeadings, type MarkdownHeading } from "@/components/ui/markdown-outline"
 import type { WikilinkResolver } from "@/components/ui/markdown-syntax"
+import { useFirstPaint } from "@/components/ui/use-first-paint"
 import { cn } from "@/lib/utils"
 
 type MarkdownViewProps = Omit<ComponentProps<"div">, "children"> & {
@@ -97,10 +98,16 @@ const sameBlocks = (a: readonly MarkdownBlock[], b: readonly MarkdownBlock[]) =>
   a.every((block, index) => block.text === b[index]!.text && block.anchors === b[index]!.anchors)
 
 // Perf: a growing text renders its blocks in runs of GROUP, each its own flex column: the runs that didn't change
-// compare their texts and stop, and the browser lays out the run that grew, not every block of a long reply.
+// compare their texts and stop, and the browser lays out the run that grew, not every block of a long reply. Once the
+// view has painted, every run but the last skips rendering while it is off screen, at the size it was last drawn at,
+// so a token's layout, paint and compositing don't grow with the reply.
 const BlockGroup = memo(
   ({ blocks, references, options }: BlockGroupProps) => (
-    <div data-slot="markdown-view-run" className="flex flex-col gap-items contain-layout contain-style">
+    <div
+      data-slot="markdown-view-run"
+      // oxlint-disable-next-line shadcn/no-arbitrary-values -- no utility sets content-visibility or a remembered intrinsic size; the run keeps the size it was drawn at
+      className="flex flex-col gap-items contain-layout contain-style [contain-intrinsic-size:auto_none] group-data-painted/markdown-view:not-last:[content-visibility:auto]"
+    >
       {blocks.map((block) => (
         <Block key={block.key} block={block} references={references} options={options} />
       ))}
@@ -179,6 +186,7 @@ function MarkdownView({
       appendOnly,
     ],
   )
+  const painted = useFirstPaint(appendOnly)
   const [instance] = useState(() => ({}))
   const { blocks, references } = useMemo(() => {
     const result = markdownBlocks(deferred, options, lastParse.get(instance))
@@ -186,7 +194,12 @@ function MarkdownView({
     return result
   }, [deferred, options, instance])
   return (
-    <div data-slot="markdown-view" className={cn(prose, className)} {...props}>
+    <div
+      data-slot="markdown-view"
+      data-painted={appendOnly && painted ? "" : undefined}
+      className={cn(prose, appendOnly && "group/markdown-view", className)}
+      {...props}
+    >
       {appendOnly
         ? groupsOf(blocks).map((group, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- with appendOnly a run's place is its identity

@@ -1,8 +1,14 @@
-import { TreeFragment, type SyntaxNode, type Tree } from "@lezer/common"
+import { NodeType, Tree, TreeFragment, type SyntaxNode } from "@lezer/common"
 import type { ReactNode } from "react"
 
 import { parseFrontmatter } from "@/components/ui/markdown-frontmatter"
-import { createSlugger, findHeadings, type FoundHeading } from "@/components/ui/markdown-outline"
+import {
+  createSlugger,
+  findHeadings,
+  undoSlugs,
+  type FoundHeading,
+  type SlugJournal,
+} from "@/components/ui/markdown-outline"
 import { markdownParser } from "@/components/ui/markdown-syntax"
 import { renderFrontmatter } from "@/components/ui/markdown-view-links"
 import {
@@ -45,7 +51,20 @@ type MarkdownBlock = {
   render: () => ReactNode
 }
 
-type Parsed = { src: string; tree: Tree; blocks: readonly BlockSource[] }
+type Parsed = { src: string; tree: Tree; blocks: readonly BlockSource[]; append?: AppendState }
+
+// Perf: what an append-only text keeps between parses: the blocks before its last two, which nothing appended can
+// change, with their places and what each added to the shared slugs and references, so the next parse starts at the
+// last two blocks and leaves the others as they are.
+type AppendState = {
+  options: RenderOptions
+  cx: Context
+  slugCounts: Map<string, number>
+  blocks: MarkdownBlock[]
+  places: { from: number; to: number }[]
+  journals: { slugs: SlugJournal; references: string[] }[]
+  references: string
+}
 
 // Perf: a top-level block's place, text, digest, headings and reference definitions, kept so an unchanged block isn't
 // read again.
@@ -70,7 +89,95 @@ function parse(src: string, previous: Parsed | undefined, start: number) {
   return markdownParser.parse(src, fragments)
 }
 
+const lineStart = (src: string, pos: number) => src.lastIndexOf("\n", pos - 1) + 1
+
+function topBlocksFrom(src: string, from: number) {
+  const tail = markdownParser.parse(src.slice(from))
+  const document = new Tree(NodeType.none, [tail], [from], src.length).topNode.firstChild
+  return document ? children(document) : []
+}
+
+function rewind(state: AppendState, to: number) {
+  let referencesChanged = false
+  for (let index = state.journals.length - 1; index >= to; index--) {
+    const journal = state.journals[index]!
+    undoSlugs(state.slugCounts, journal.slugs)
+    for (const key of journal.references) state.cx.refs.delete(key)
+    referencesChanged ||= journal.references.length > 0
+  }
+  state.blocks.length = to
+  state.places.length = to
+  state.journals.length = to
+  return referencesChanged
+}
+
+function freshAppendState(options: RenderOptions, src: string): AppendState {
+  return {
+    options,
+    cx: { ...options, src, refs: new Map(), slugs: new Map() },
+    slugCounts: new Map(),
+    blocks: [],
+    places: [],
+    journals: [],
+    references: hash("[]"),
+  }
+}
+
+// Perf: a block can only change while it is one of the last two: appended text can turn a paragraph into a heading
+// or a table, join a list, or give a reference definition its title, but never reaches past a block that follows.
+// So a parse starts at the line of the second-to-last block that begins before the first changed character, and the
+// blocks before it keep their elements, their slugs and their references.
+function appendBlocks(src: string, options: RenderOptions, previous: Parsed | undefined) {
+  const before = previous?.append?.options === options ? previous.append : undefined
+  const state = before ?? freshAppendState(options, src)
+  const unchangedUntil = before && previous ? commonPrefix(previous.src, src) : 0
+  let starting = 0
+  while (starting < state.places.length && state.places[starting]!.from < unchangedUntil) starting++
+  const keep = Math.max(0, starting - 2)
+  const restartAt = keep > 0 ? state.places[keep]!.from : 0
+  const { cx } = state
+  cx.src = src
+  let referencesChanged = rewind(state, keep)
+  let nodes = topBlocksFrom(src, lineStart(src, restartAt))
+  if (keep > 0 && nodes[0]?.from !== restartAt) {
+    referencesChanged = rewind(state, 0) || referencesChanged
+    nodes = topBlocksFrom(src, 0)
+  }
+  for (const node of nodes) {
+    const slugs: SlugJournal = []
+    const journal = { slugs, references: new Array<string>() }
+    for (const [key, reference] of referencesIn(cx, node)) {
+      if (cx.refs.has(key)) continue
+      cx.refs.set(key, reference)
+      journal.references.push(key)
+      referencesChanged = true
+    }
+    const slug = createSlugger(state.slugCounts, slugs)
+    const anchors = findHeadings(src, node).map((heading) => {
+      const unique = slug(heading.base)
+      cx.slugs?.set(heading.from, unique)
+      return unique
+    })
+    state.blocks.push({
+      key: `b${String(state.blocks.length)}`,
+      text: slice(cx, node),
+      anchors: anchors.join(" "),
+      render: () => renderBlock(cx, node),
+    })
+    state.places.push({ from: node.from, to: node.to })
+    state.journals.push(journal)
+  }
+  if (referencesChanged) state.references = hash(JSON.stringify([...cx.refs]))
+  return {
+    blocks: state.blocks.slice(),
+    references: state.references,
+    parsed: { src, tree: Tree.empty, blocks: [], append: state } satisfies Parsed,
+  }
+}
+
 function markdownBlocks(src: string, options: RenderOptions, previous?: Parsed) {
+  if (options.appendOnly && !parseFrontmatter(src)) return appendBlocks(src, options, previous)
+  if (previous?.append) previous = undefined
   const unchangedUntil = previous ? commonPrefix(previous.src, src) : 0
   const tree = previous?.src === src ? previous.tree : parse(src, previous, unchangedUntil)
   // Spec: CommonMark parses leading YAML as a rule and a setext heading; frontmatter renders as one block.
