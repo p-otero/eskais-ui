@@ -7,7 +7,7 @@ function PopupTypographyCheck() {
       <p data-slot="body-reference" className="font-sans text-body">
         Body text
       </p>
-      <div className="w-96 whitespace-nowrap font-mono text-caption uppercase tracking-meta text-end">
+      <div className="w-96 whitespace-nowrap text-caption uppercase tracking-meta text-end">
         <ConfirmDialog
           trigger="Delete order"
           title="Delete SO-1042?"

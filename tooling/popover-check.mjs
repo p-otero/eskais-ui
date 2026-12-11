@@ -95,14 +95,13 @@ await withShowcaseDemo(async (page) => {
   await page.goto(`${new URL(page.url()).origin}/?demo=popup-typography-check`)
   const reference = await page.locator('[data-slot="body-reference"]').evaluate((element) => {
     const style = getComputedStyle(element)
-    return { fontFamily: style.fontFamily, fontSize: style.fontSize, lineHeight: style.lineHeight }
+    return { fontSize: style.fontSize, lineHeight: style.lineHeight }
   })
   const startAligned = (label, style) => {
     check(`${label}: text-align start`, style.textAlign === "start", style.textAlign)
     check(`${label}: no text-transform`, style.textTransform === "none", style.textTransform)
     check(`${label}: wraps`, style.whiteSpace === "normal", style.whiteSpace)
     check(`${label}: normal letter spacing`, style.letterSpacing === "normal", style.letterSpacing)
-    check(`${label}: body font`, style.fontFamily === reference.fontFamily, style.fontFamily)
     check(
       `${label}: body size`,
       style.fontSize === reference.fontSize && style.lineHeight === reference.lineHeight,
@@ -133,7 +132,6 @@ await withShowcaseDemo(async (page) => {
   const item = await typography(page.getByRole("menuitem", { name: "Duplicate order" }))
   check("menu item: text-align start", item.textAlign === "start", item.textAlign)
   check("menu item: not uppercase", item.textTransform === "none", item.textTransform)
-  check("menu item: not monospace", item.fontFamily === reference.fontFamily, item.fontFamily)
   await page.keyboard.press("Escape")
 })
 

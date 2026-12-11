@@ -8,7 +8,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Fixed
 
-- `theme`: a dialog, menu, popover, list or tooltip took the text style of the place it was opened from, so a confirm dialog opened from a table row's actions showed its title, description and buttons right-aligned, and one opened from a monospaced or uppercase cell kept that type. Every popup now starts aligned at body type (font, size, weight, letter spacing, wrapping, case), keeping the page's direction and its own colours. Reinstall `theme` to get it.
+- `theme`: a dialog, menu, popover, list or tooltip took the text style of the place it was opened from, so a confirm dialog opened from a table row's actions showed its title, description and buttons right-aligned, and one opened from an uppercase or small-print cell kept that style. Every popup now starts aligned at body size (size, weight, letter spacing, wrapping, case), keeping the page's font, direction and its own colours. Reinstall `theme` to get it.
 
 ## 0.2.35 (2026-12-11)
 

@@ -912,9 +912,10 @@
     outline: none;
   }
   /* Workaround: UI SDK popups render in place in the top layer, with no portal, so a dialog or menu opened from a table
-     cell would inherit its alignment, case, wrapping and type. Direction and colour still inherit. */
+     cell would inherit its alignment, case, wrapping and size. Direction, colour and the font family still inherit,
+     since an app may set its font on <body> only. */
   [popover] {
-    @apply font-sans text-body;
+    @apply text-body;
     font-weight: 400;
     font-style: normal;
     font-variant-numeric: normal;
