@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Changed
+
+- `scroll-area`: every scroll area shares one ResizeObserver, and a scrollbar is watched only while its axis overflows (it is `display: none` and measures 0 until then). Chrome measures every observed element again on every frame, changed or not, and walks every observer to do it, so a long reply with many code blocks paid for all of them on every streamed token: 251 code blocks held 756 observers and 1,008 observed elements, now one observer and 757 elements. `LocalFrameView::NotifyResizeObservers` per token at 160 KB with code (`markdown-stream-bench`, 390px) drops from 0.17 to 0.09 ms, medians of 8 traces in Chrome at 1× CPU; main-thread CPU per token, about 1.1 ms there, moves within its run-to-run noise. A scroll area's sizes, attributes, CSS variables and controller are unchanged; a listener hears once a frame with all its entries.
+
 ## 0.2.34 (2026-12-11)
 
 ### Added

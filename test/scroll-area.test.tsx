@@ -188,6 +188,65 @@ test("primitive: a hidden scrollbar lets presses through, and type always keeps 
   expect(always.part("scrollbar")!.hasAttribute("data-visible")).toBe(true)
 })
 
+const sized = (target: Element, width: number, height: number) =>
+  ({
+    target,
+    contentRect: new DOMRect(0, 0, width, height),
+    borderBoxSize: [{ inlineSize: width + 4, blockSize: height + 4 }],
+  }) as unknown as ResizeObserverEntry
+
+test("primitive: every scroll area shares one ResizeObserver, which watches a scrollbar only while its axis overflows", async () => {
+  const observers: { notify: ResizeObserverCallback; targets: Set<Element> }[] = []
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly targets = new Set<Element>()
+      constructor(notify: ResizeObserverCallback) {
+        observers.push({ notify, targets: this.targets })
+      }
+      observe(target: Element) {
+        this.targets.add(target)
+      }
+      unobserve(target: Element) {
+        this.targets.delete(target)
+      }
+      disconnect() {
+        this.targets.clear()
+      }
+    },
+  )
+  try {
+    const first = mountArea()
+    const second = mountArea()
+    expect(observers).toHaveLength(1)
+    const [{ notify, targets }] = observers as [(typeof observers)[number]]
+    const scrollbar = first.view.part("scrollbar")!
+    expect(targets.has(first.viewport)).toBe(true)
+    expect(targets.has(first.viewport.firstElementChild!)).toBe(true)
+    expect(targets.has(second.viewport)).toBe(true)
+    expect(targets.has(scrollbar)).toBe(false)
+
+    const sizes = layOut(first.viewport, { client: 100, scroll: 400 })
+    act(() => notify([sized(first.viewport, 100, 100)], {} as ResizeObserver))
+    await tick()
+    expect(targets.has(scrollbar)).toBe(true)
+    expect(targets.has(second.view.part("scrollbar")!)).toBe(false)
+    act(() => notify([sized(scrollbar, 4, 96)], {} as ResizeObserver))
+    expect(scrollbar.style.getPropertyValue("--scroll-area-thumb-height")).toBe("24px")
+
+    layOut(first.viewport, { client: 100, scroll: 100 })
+    sizes.scrollTo(0)
+    await tick()
+    expect(first.view.state.overflowY).toBe(false)
+    expect(targets.has(scrollbar)).toBe(false)
+    views = views.filter((view) => view !== first.view)
+    first.view.unmount()
+    expect(targets.has(first.viewport)).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 test("controller and agents scroll to either end", async () => {
   const controller = createScrollAreaController()
   render(
