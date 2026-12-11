@@ -10158,6 +10158,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/use-first-paint.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/markdown-view.tsx",
           "type": "registry:ui"
         }
@@ -10168,7 +10172,7 @@
       "name": "conversation-markdown",
       "type": "registry:ui",
       "title": "Conversation Markdown",
-      "description": "ConversationMarkdown: an agent's reply as untrusted Markdown on MarkdownView. Nothing loads from elsewhere (an image shows as its alt text and its address), links show their real destination (the host in full, in punycode for look-alike domains, a warning when the link text names another site), only http(s) and mailto follow, in a new tab with rel=\"noopener noreferrer nofollow\" and no referrer, never on mouse press; data:, javascript: and blob: never; raw HTML and wikilinks stay text. While streaming, Markdown the next token could change (an open fence, a half link, a table header, a list marker) waits and open emphasis closes, so nothing flickers or jumps, blocks already shown keep their elements, and each token costs the growing block plus a walk over the others.",
+      "description": "ConversationMarkdown: an agent's reply as untrusted Markdown on MarkdownView. Nothing loads from elsewhere (an image shows as its alt text and its address), links show their real destination (the host in full, in punycode for look-alike domains, a warning when the link text names another site), only http(s) and mailto follow, in a new tab with rel=\"noopener noreferrer nofollow\" and no referrer, never on mouse press; data:, javascript: and blob: never; raw HTML and wikilinks stay text. While streaming, Markdown the next token could change (an open fence, a half link, a table header, a list marker) waits and open emphasis closes, so nothing flickers or jumps, blocks already shown keep their elements, and each token parses only the last two blocks while the runs of blocks off screen skip layout and paint, so its cost barely grows with the reply.",
       "docs": "`<ConversationMarkdown markdown={reply.text} streaming={reply.status === \"streaming\"} />` inside a `ConversationMessage`. `MarkdownView`'s own default doesn't change: its new `renderLink`, `renderImage`, `wikilinks=\"text\"` and `appendOnly` props are what this item sets.",
       "dependencies": [
         "lucide-react"
