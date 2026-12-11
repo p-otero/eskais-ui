@@ -12,6 +12,7 @@ export const checks = [
     suites: ["showcase"],
     minutes: 2,
   },
+  { id: "dialog-body", script: "tooling/dialog-body-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
   { id: "fast-link", script: "tooling/fast-link-check.mjs", suites: ["showcase", "compiler"], minutes: 0.8 },
   { id: "icon-tooltip", script: "tooling/icon-tooltip-check.mjs", suites: ["showcase", "compiler"], minutes: 0.4 },
   { id: "shell", script: "tooling/shell-check.mjs", suites: ["showcase", "compiler"], minutes: 1.7 },

@@ -263,6 +263,47 @@ test("a field focused when the keyboard comes up is scrolled back into view", as
   }
 })
 
+test("the body pads its end while it overflows, and a field focused below its edge scrolls whole into view", async () => {
+  const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {})
+  try {
+    render(
+      <Dialog defaultOpen>
+        <DialogContent>
+          <DialogTitle>Notes</DialogTitle>
+          <DialogBody>
+            <Field>
+              <FieldLabel>Note</FieldLabel>
+              <Input />
+            </Field>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>,
+    )
+    const field = screen.getByRole("textbox", { name: "Note" })
+    const body = field.closest<HTMLElement>("[data-slot=dialog-body]")!
+    expect(body.className).toContain("scroll-py-inset-surface")
+    expect(body.className).toContain("not-in-data-dialog-flush:data-overflow-y:pb-inset-surface")
+    vi.spyOn(body, "clientHeight", "get").mockReturnValue(200)
+    vi.spyOn(body, "scrollHeight", "get").mockReturnValue(600)
+    vi.spyOn(body, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ y: 100, height: 200, width: 300 }))
+    vi.spyOn(field, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ y: 280, height: 40, width: 300 }))
+
+    act(() => field.focus())
+    await frame()
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    expect(scrolled.mock.contexts[0]).toBe(field)
+
+    act(() => field.blur())
+    const user = userEvent.setup()
+    await user.pointer({ keys: "[MouseLeft]", target: field })
+    await frame()
+    expect(document.activeElement).toBe(field)
+    expect(scrolled).toHaveBeenCalledTimes(1)
+  } finally {
+    scrolled.mockRestore()
+  }
+})
+
 test("a scroll of the locked page while the dialog is open is put back", () => {
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
   const scrollY = vi.spyOn(window, "scrollY", "get").mockReturnValue(0)

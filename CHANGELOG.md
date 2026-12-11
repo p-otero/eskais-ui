@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Fixed
+
+- `dialog`: a `DialogBody` that scrolls no longer ends flush against its edge. Scrolled to the end, the last field sat at the body's clipping edge, 16px above the footer, so its focus ring was cut off; and a field focused below the edge stopped at it (0px in Chrome) or, in WebKit, which scrolls a text field only until its caret's line shows, stayed partly hidden (a textarea ended 52px below the edge at 1100px and 48px at 390px). While it overflows, the body now pads its end by `inset-surface` (24px: 40px to the footer), and its `scroll-padding` keeps a focused field that far from both edges; a field that keyboard or code focuses scrolls whole into view once the browser's own scroll has run, while a press keeps the browser's. A body that fits is unchanged, so short dialogs keep their spacing, and `data-dialog-flush` bodies keep their own padding. Every dialog built on it gets this: `FormDialog`, `ConfirmDialog`, `StepDialog`, `ResourceForm mode="dialog"`, the action form, `NavDialogs` and the resource blocks. `node tooling/dialog-body-check.mjs` (in CI; `--engine=webkit` by hand) opens long and short dialogs at 1100px and 390px and checks the end inset, the gap to the footer, a focused last field and that only the body scrolls.
+
 ## 0.2.34 (2026-12-11)
 
 ### Added
