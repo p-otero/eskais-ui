@@ -51,8 +51,12 @@ test("the board is a named region holding a list of columns, each named by its h
   render(<Sprint />)
   await tick()
   const board = screen.getByRole("region", { name: "Sprint" })
-  const columns = within(within(board).getByRole("list")).getAllByRole("listitem")
-  expect(columns).toHaveLength(3)
+  const columnList = within(board).getAllByRole("list")[0]!
+  expect([...columnList.children].map((column) => column.getAttribute("data-slot"))).toEqual([
+    "board-column",
+    "board-column",
+    "board-column",
+  ])
 
   const backlog = screen.getByRole("region", { name: "Backlog" })
   expect(within(backlog).getByRole("heading", { level: 3, name: "Backlog" })).toBeTruthy()
@@ -61,6 +65,19 @@ test("the board is a named region holding a list of columns, each named by its h
   expect(
     screen.getByRole("region", { name: "Review" }).querySelector('[data-slot="board-column-count"]')?.textContent,
   ).toBe("0")
+})
+
+test("a static column lists its cards, each its own list item", async () => {
+  render(<Sprint doneCollapsed={false} />)
+  await tick()
+  const done = screen.getByRole("region", { name: "Done" })
+  expect(
+    within(within(done).getByRole("list"))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Send invites"])
+  const ready = screen.getByRole("region", { name: "Ready" })
+  expect(within(within(ready).getByRole("list")).getAllByRole("listitem")).toHaveLength(2)
 })
 
 test("a column collapses and expands from the keyboard and keeps its title and count", async () => {
@@ -267,7 +284,7 @@ test("renders 200 items across 7 columns", async () => {
   await tick()
   const elapsed = performance.now() - start
   console.info(`board: 200 items across 7 columns rendered and mounted in ${elapsed.toFixed(1)} ms (jsdom)`)
-  expect(screen.getAllByRole("listitem")).toHaveLength(7)
-  expect(document.querySelectorAll('[data-slot="card"]')).toHaveLength(200)
+  expect(document.querySelectorAll('[data-slot="board-column"]')).toHaveLength(7)
+  expect(document.querySelectorAll('[data-slot="board-column-card"] > [data-slot="card"]')).toHaveLength(200)
   expect(elapsed).toBeLessThan(2000)
 })
