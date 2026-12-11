@@ -128,7 +128,7 @@ function layersFor(task: TaskView, run: Run): Layer[] {
       source: "data-agent-confirm",
       lines: run.sentence
         ? [
-            { term: "asks", value: run.sentence },
+            { term: "action", value: run.sentence },
             {
               term: run.outcome ? "answer" : "waiting",
               value: run.outcome ? (run.outcome.ok ? "approved" : "denied") : "for you to approve or deny it",
