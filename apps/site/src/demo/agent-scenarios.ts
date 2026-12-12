@@ -142,7 +142,8 @@ function idOf(response: AgentComponent[] | { error: string }, number: string) {
 type Run = ReturnType<typeof scenarioRun>
 
 const isFilters = (entry: AgentComponent) => entry.component === "server-filters"
-const isAction = (id: string) => (entry: AgentComponent) => entry.component === "resource-action" && entry.label === id
+const isAction = (id: string) => (entry: AgentComponent) =>
+  entry.component === "resource-action" && !entry.offPage && entry.label === id
 
 const usedToNavigate = (entry: AgentComponent) =>
   entry.component === "nav" ||

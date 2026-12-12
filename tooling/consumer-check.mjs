@@ -1300,7 +1300,7 @@ async function checkServerData(page) {
 }
 
 const appSdkMain = `import { createRoot } from "react-dom/client"
-import { dataLabelsEn, defineResource, hashRouter, memoryService } from "@eskais/app-sdk"
+import { defineResource, hashRouter, memoryService } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { z } from "zod"
 import { ResourcePage } from "@/components/ui/resource-page"
@@ -1319,7 +1319,7 @@ const customers = defineResource<z.infer<typeof customer>>()({
 
 function App() {
   return (
-    <DataLayer client={createDataClient()} router={hashRouter()} labels={dataLabelsEn}>
+    <DataLayer client={createDataClient()} router={hashRouter()}>
       <main className="flex flex-col gap-items p-inset-surface">
         <ResourcePage resource={customers} />
         <Probes />
