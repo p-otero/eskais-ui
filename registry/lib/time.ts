@@ -47,25 +47,67 @@ function toISO(value: Instant) {
   return Number.isNaN(time) ? undefined : new Date(time).toISOString()
 }
 
+// Perf: building an Intl formatter costs far more than formatting with one, and a board formats several instants per
+// card. Formatters are kept per locale and options; one in the runtime's own time zone isn't, since that can change.
+const relativeFormats = new Map<string, Intl.RelativeTimeFormat>()
+const dateFormats = new Map<string, Intl.DateTimeFormat>()
+const zones = new Map<string, string>()
+
+function cached<T>(cache: Map<string, T>, key: string, make: () => T): T {
+  let value = cache.get(key)
+  if (value === undefined) {
+    value = make()
+    cache.set(key, value)
+  }
+  return value
+}
+
+function dateFormat(locale: string | undefined, options: Intl.DateTimeFormatOptions) {
+  const { timeZone } = options
+  if (!timeZone) return new Intl.DateTimeFormat(locale, options)
+  return cached(
+    dateFormats,
+    `${locale ?? ""}|${JSON.stringify(options)}`,
+    () => new Intl.DateTimeFormat(locale, options),
+  )
+}
+
 function formatRelative(value: Instant, options: FormatRelativeOptions = {}) {
   const time = toTime(value)
   const now = options.now === undefined ? Date.now() : toTime(options.now)
   if (Number.isNaN(time) || Number.isNaN(now)) return INVALID_TEXT
   const diff = time - now
   const [unit, size] = unitFor(diff)
-  const formatter = new Intl.RelativeTimeFormat(options.locale, {
-    numeric: options.numeric ?? "auto",
-    style: options.style ?? "long",
-  })
+  const numeric = options.numeric ?? "auto"
+  const style = options.style ?? "long"
+  const formatter = cached(
+    relativeFormats,
+    `${options.locale ?? ""}|${numeric}|${style}`,
+    () => new Intl.RelativeTimeFormat(options.locale, { numeric, style }),
+  )
   return formatter.format(Math.round(diff / size), unit)
 }
 
-function resolvedTimeZone(timeZone?: string) {
-  return new Intl.DateTimeFormat(undefined, { timeZone }).resolvedOptions().timeZone
+function resolvedTimeZone(timeZone: string) {
+  return cached(zones, timeZone, () => new Intl.DateTimeFormat(undefined, { timeZone }).resolvedOptions().timeZone)
+}
+
+const january = new Date(Date.UTC(2026, 0, 1))
+const july = new Date(Date.UTC(2026, 6, 1))
+let runtimeZone: { offsets: string; zone: string } | undefined
+
+// Spec: the runtime's zone can change while a page or a process runs (Node reads TZ again when it's set), so it's read
+// again whenever its offsets in January or July change.
+function runtimeTimeZone() {
+  const offsets = `${String(january.getTimezoneOffset())}|${String(july.getTimezoneOffset())}`
+  if (runtimeZone?.offsets !== offsets) {
+    runtimeZone = { offsets, zone: new Intl.DateTimeFormat().resolvedOptions().timeZone }
+  }
+  return runtimeZone.zone
 }
 
 function zoneName(time: number, locale: string | undefined, timeZone: string) {
-  return new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "short" })
+  return dateFormat(locale, { timeZone, timeZoneName: "short" })
     .formatToParts(time)
     .find((part) => part.type === "timeZoneName")?.value
 }
@@ -74,14 +116,14 @@ function formatInstant(value: Instant, options: FormatInstantOptions = {}) {
   const time = toTime(value)
   if (Number.isNaN(time)) return INVALID_TEXT
   const { locale, timeZone } = options
-  const text = new Intl.DateTimeFormat(locale, {
+  const text = dateFormat(locale, {
     timeZone,
     dateStyle: options.dateStyle ?? "medium",
     timeStyle: options.timeStyle ?? "short",
   }).format(time)
   if (!timeZone) return text
   const zone = resolvedTimeZone(timeZone)
-  if (zone === resolvedTimeZone()) return text
+  if (zone === runtimeTimeZone()) return text
   const name = zoneName(time, locale, zone)
   return name ? `${text} ${name}` : text
 }

@@ -4,6 +4,14 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Changed
+
+- `AgentTaskBoard` mounts about a third faster: with 200 tasks the board goes from 335 to 217 ms to its first paint and the table view from 260 to 167 ms (medians of four interleaved runs in Chrome at 1× CPU, `bun run perf`). Each card's `RelativeTime` built three or four `Intl.DateTimeFormat`s and an `Intl.RelativeTimeFormat` on every render, and its cost an `Intl.NumberFormat`: 75 ms of the mount's profile, 7 to 12 ms now. `formatRelative`, `formatInstant`, `formatQuantity` and the usage formatters (`UsageQuantity`, `usageFormatter`) keep one formatter per locale and options, so a board of 60 cards builds as many as a board of 10 (it built 592 against 106). A formatter in the runtime's own time zone is still built each time, since that zone can change; `formatInstant` reads that zone again only when its offsets in January or July change. Every component that follows `<html lang>` through `useLocale` (`RelativeTime`, `QuantityValue`, `Stat`, `TimeLeft`, `FilterChips`…) now shares one `MutationObserver` instead of creating its own: a 40-card board created 63, a 200-card one 288.
+- `ScrollArea`: scroll areas that resize in the same frame read their sizes first and then write, so the frame lays out once. Each one read its direction and sizes after the one before it had written, which forced a style recalculation and a layout every time: on the 200-task board the resize callback took 22 ms of the mount, about 1 ms now, and a Tab across its cards forces 9.6 layouts per press instead of 10.05 (`perf:ci` budget tightened from 10.1).
+- `AgentTaskBoard`: its summary no longer renders again when a task is selected or the view switches. `node tooling/perf/board-agent-bench.mjs` (new) measures an agent's snapshot and steps on the 200-task board in Chrome; they cost about what they did (a `selectTask` 89 ms of CPU against 96, a `filter` 70 against 75), since most of a step is UI SDK reading the text of a card for each control on it (vercel-labs/ui#2188).
+
 ## 0.2.35 (2026-12-11)
 
 ### Added

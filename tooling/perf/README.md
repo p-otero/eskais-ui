@@ -93,6 +93,10 @@ Other tools:
   the elements one DOM change on the showcase home page restyles, and the ms, from the trace's style recalculations
   (after `bun run build:showcase`). `--drop` deletes the rules whose selector matches before measuring, `--keep` every
   other rule, to bisect the stylesheet; `--explain` prints the invalidations Chrome scheduled and why.
+- `node tooling/perf/board-agent-bench.mjs [--rounds=9] [--cpu=1]`: an agent's snapshot, `selectTask`, closing the
+  task, `filter` and clearing it on the 200-task AgentTaskBoard, in the board and the table view: the page's CPU ms per
+  call, medians (after `bun run build:showcase`; `SHOWCASE_OUT_DIR=tooling/perf/.builds/<build>` runs a perf build).
+  `&agent` on a perf fixture's URL puts the agent on the page.
 - `node tooling/perf/bundle.mjs [items…]`: gzip size of registry items with their dependencies, and the UI SDK
   share.
 - `node tooling/perf/layers.mjs <scenario> [build] [--glass | --theme=<name>] [--css=<rules>] [--settle=<ms>]`: composited layers and their

@@ -1,9 +1,20 @@
 import type { Axis } from "@/components/ui/scroll-area-model"
 
-type SizeListener = (entries: readonly ResizeObserverEntry[]) => void
+type SizeListener = (entries: readonly ResizeObserverEntry[]) => (() => void) | undefined
 type SharedObserver = { observer: ResizeObserver; listeners: WeakMap<Element, Set<SizeListener>> }
 
 const shared = /* @__PURE__ */ new WeakMap<typeof ResizeObserver, SharedObserver>()
+
+function settle<T>(run: () => T): T | undefined {
+  try {
+    return run()
+  } catch (error) {
+    queueMicrotask(() => {
+      throw error
+    })
+    return undefined
+  }
+}
 
 function createSharedObserver(): SharedObserver {
   const listeners = new WeakMap<Element, Set<SizeListener>>()
@@ -16,15 +27,14 @@ function createSharedObserver(): SharedObserver {
         else batches.set(listener, [entry])
       }
     }
+    // Perf: every scroll area reads, then every one writes, so a frame lays out once instead of once per scroll area
+    // after the one before it wrote: mounting a board of seven ran seven style recalculations of the whole board.
+    const writes: (() => void)[] = []
     for (const [listener, batch] of batches) {
-      try {
-        listener(batch)
-      } catch (error) {
-        queueMicrotask(() => {
-          throw error
-        })
-      }
+      const write = settle(() => listener(batch))
+      if (write) writes.push(write)
     }
+    for (const write of writes) settle(write)
   })
   return { observer, listeners }
 }
@@ -56,9 +66,10 @@ function watchSize(el: Element, listener: SizeListener) {
 
 /**
  * Follows the sizes a scroll area depends on: its viewport and the viewport's children, which set the scroll size,
- * and the tracks of its scrollbars. `resized` hears once a frame, told whether the viewport or its content changed.
+ * and the tracks of its scrollbars. `resized` hears once a frame, told whether the viewport or its content changed; it
+ * reads, and returns what writes, which runs once every scroll area has read.
  */
-function createSizeWatch(resized: (viewport: boolean) => void) {
+function createSizeWatch(resized: (viewport: boolean) => (() => void) | undefined) {
   const track = { x: 0, y: 0 }
   const thickness = { x: 0, y: 0 }
   const scrollbars = new Map<Element, { axis: Axis; unwatch?: () => void }>()
@@ -76,7 +87,7 @@ function createSizeWatch(resized: (viewport: boolean) => void) {
       track[axis] = axis === "y" ? entry.contentRect.height : entry.contentRect.width
       thickness[axis] = (axis === "y" ? box?.inlineSize : box?.blockSize) ?? 0
     }
-    resized(viewport)
+    return resized(viewport)
   }
 
   function watchViewport(el: HTMLElement) {
