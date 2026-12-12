@@ -135,7 +135,7 @@ function NavSignIn<User>({
       title={<span id={titleId}>{title ?? text.signIn}</span>}
       status={signIn.isPending ? "working" : shown.form === undefined ? "idle" : "error"}
       error={shown.form}
-      workingLabel={text.signIn}
+      labels={{ working: text.signIn }}
     >
       <form
         noValidate

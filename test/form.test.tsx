@@ -67,7 +67,7 @@ function ProjectForm({
         <Switch />
       </FormField>
       <FormRootError />
-      <FormActions submitLabel="Create project" />
+      <FormActions labels={{ submit: "Create project" }} />
     </Form>
   )
 }

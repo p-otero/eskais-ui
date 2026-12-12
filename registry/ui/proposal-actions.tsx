@@ -76,8 +76,7 @@ function ProposalActions({
           triggerSize="sm"
           title={text.rejectTitle(taskId)}
           description={text.rejectDescription}
-          confirmLabel={text.rejectConfirm}
-          labels={{ cancel: text.cancel }}
+          labels={{ confirm: text.rejectConfirm, cancel: text.cancel }}
           {...(confirm ? { tone: "destructive", agentConfirm: text.rejectAgentConfirm(taskId) } : { tone: "default" })}
           pendingAnnouncement={text.rejecting}
           renderError={renderError}

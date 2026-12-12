@@ -113,7 +113,7 @@ export default function ConversationDemo() {
               status={message.status}
               statusText={message.status === "interrupted" ? "Stopped" : undefined}
               onRetry={() => streamInto(message.id)}
-              retryLabel="Try again"
+              labels={{ retry: "Try again" }}
             >
               {message.text}
             </ConversationMessage>

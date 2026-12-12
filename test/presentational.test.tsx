@@ -86,7 +86,7 @@ test("a page built from the catalog has no axe violations, closed or with a dial
           <ConfirmDialog
             trigger="Delete project"
             title="Delete Apollo?"
-            confirmLabel="Delete forever"
+            labels={{ confirm: "Delete forever" }}
             tone="destructive"
             agentConfirm="Deletes the project"
             onConfirm={() => {}}

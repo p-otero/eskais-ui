@@ -21,18 +21,10 @@ type FilterBarProps = Omit<ComponentProps<typeof Toolbar>, "aria-label" | "child
   children?: ReactNode
   isFiltered?: boolean
   onReset?: (event: MouseEvent) => void
-  resetLabel?: string
+  labels?: { /** The reset button's text. */ reset?: string }
 }
 
-function FilterBar({
-  label,
-  isFiltered = false,
-  onReset,
-  resetLabel = "Reset filters",
-  className,
-  children,
-  ...props
-}: FilterBarProps) {
+function FilterBar({ label, isFiltered = false, onReset, labels, className, children, ...props }: FilterBarProps) {
   return (
     <Toolbar
       aria-label={label}
@@ -48,7 +40,7 @@ function FilterBar({
             onReset(event.nativeEvent)
           }}
         >
-          {resetLabel}
+          {labels?.reset ?? "Reset filters"}
         </FilterBarButton>
       )}
     </Toolbar>

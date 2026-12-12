@@ -124,7 +124,7 @@ function ChatItemView({ item, agent, now }: { item: ChatItem; agent: FakeAgent; 
       status={item.status}
       statusText={item.status === "interrupted" ? "Stopped. The text so far is kept." : undefined}
       onRetry={() => agent.retry(item.id)}
-      retryLabel="Try again"
+      labels={{ retry: "Try again" }}
     >
       {assistant ? <ConversationMarkdown markdown={item.text} streaming={item.status === "streaming"} /> : item.text}
     </ConversationMessage>

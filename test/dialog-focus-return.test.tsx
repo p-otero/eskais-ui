@@ -89,7 +89,7 @@ test("a ConfirmDialog unmounted while open returns focus", async () => {
     <Opener>
       {(open, close) =>
         open ? (
-          <ConfirmDialog open title="Archive?" confirmLabel="Archive" labels={{ cancel: "Keep" }} onConfirm={close} />
+          <ConfirmDialog open title="Archive?" labels={{ confirm: "Archive", cancel: "Keep" }} onConfirm={close} />
         ) : null
       }
     </Opener>,
@@ -187,14 +187,13 @@ test("closing overlays let presses through: Dialog, ConfirmDialog, FormDialog, C
           <DialogTitle>Plain</DialogTitle>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog defaultOpen title="Archive?" confirmLabel="Archive" onConfirm={() => {}} />
+      <ConfirmDialog defaultOpen title="Archive?" labels={{ confirm: "Archive" }} onConfirm={() => {}} />
       <FormDialog
         open
         schema={z.object({ name: z.string() })}
         defaultValues={{ name: "" }}
         title="Create"
-        submitLabel="Create"
-        cancelLabel="Cancel"
+        labels={{ submit: "Create", cancel: "Cancel" }}
         onSubmit={() => {}}
       >
         <FormField name="name" label="Name">

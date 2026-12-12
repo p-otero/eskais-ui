@@ -332,8 +332,7 @@ function ResourceActionButton({
         {...tone}
         title={confirm.title ?? label}
         description={confirm.description}
-        confirmLabel={confirm.confirmLabel ?? label}
-        labels={{ cancel: confirm.cancelLabel ?? labels.cancel }}
+        labels={{ confirm: confirm.confirmLabel ?? label, cancel: confirm.cancelLabel ?? labels.cancel }}
         trigger={trigger}
         triggerVariant={variant}
         triggerDisabled={reason !== undefined}
@@ -380,8 +379,7 @@ function ResourceActionButton({
           }}
           title={action.failureText(failure) ?? labels.failed}
           description={errorTextOf(layer, failure)}
-          confirmLabel={labels.retry}
-          labels={{ cancel: labels.close }}
+          labels={{ confirm: labels.retry, cancel: labels.close }}
           onConfirm={async () => finish(await state.runInDialog())}
           renderError={(error) => errorTextOf(layer, layer.errors.classify(error))}
         />

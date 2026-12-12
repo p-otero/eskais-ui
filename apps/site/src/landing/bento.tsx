@@ -66,7 +66,7 @@ function FormsCard() {
           <FormField name="role" label="Role" required>
             <Select options={roles} placeholder="Choose a role" />
           </FormField>
-          <FormActions submitLabel="Invite" pendingLabel="Sending the invite" />
+          <FormActions labels={{ submit: "Invite", pending: "Sending the invite" }} />
         </Form>
         <div className="flex flex-col justify-center gap-group">
           <p className="text-body-sm text-muted-foreground">

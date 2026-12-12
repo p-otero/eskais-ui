@@ -22,8 +22,7 @@ function ProjectDialog(props: Partial<FormDialogProps<typeof schema>>) {
       trigger="New project"
       title="Create project"
       description="It starts on the free plan."
-      submitLabel="Create"
-      cancelLabel="Cancel"
+      labels={{ submit: "Create", cancel: "Cancel" }}
       onSubmit={() => {}}
       {...props}
     >
@@ -95,7 +94,10 @@ test("a server error keeps it open with the error on its field", async () => {
 test("unsaved changes ask before closing; keep editing keeps the values", async () => {
   const user = userEvent.setup({ delay: null })
   render(
-    <ProjectDialog confirmDiscard="Discard this project?" discardLabel="Discard" keepEditingLabel="Keep editing" />,
+    <ProjectDialog
+      confirmDiscard="Discard this project?"
+      labels={{ submit: "Create", cancel: "Cancel", discard: "Discard", keepEditing: "Keep editing" }}
+    />,
   )
   await user.click(screen.getByRole("button", { name: "New project" }))
   await user.keyboard("{Escape}")
@@ -116,9 +118,10 @@ test("unsaved changes ask before closing; keep editing keeps the values", async 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 })
 
+const reviewLabels = { submit: "Review", cancel: "Cancel" }
+
 const reviewStep = {
-  editLabel: "Edit details",
-  confirmLabel: "Create for real",
+  labels: { edit: "Edit details", confirm: "Create for real" },
   render: (values: z.output<typeof schema>) => (
     <dl>
       <dt>Project</dt>
@@ -132,7 +135,7 @@ const reviewStep = {
 test("review step: submit validates and reviews, edit keeps values, confirm submits", async () => {
   const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
-  render(<ProjectDialog onSubmit={onSubmit} submitLabel="Review" reviewStep={reviewStep} />)
+  render(<ProjectDialog onSubmit={onSubmit} labels={reviewLabels} reviewStep={reviewStep} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
   await user.click(screen.getByRole("button", { name: "Review" }))
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Project name" })))
@@ -152,7 +155,7 @@ test("review step: submit validates and reviews, edit keeps values, confirm subm
 
 test("review step: a field error from the server returns to the fields", async () => {
   const user = userEvent.setup({ delay: null })
-  render(<ProjectDialog onSubmit={rejectOwner} submitLabel="Review" reviewStep={reviewStep} />)
+  render(<ProjectDialog onSubmit={rejectOwner} labels={reviewLabels} reviewStep={reviewStep} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
   await fill(user)
   await user.click(screen.getByRole("button", { name: "Review" }))
@@ -163,7 +166,7 @@ test("review step: a field error from the server returns to the fields", async (
 
 test("an agent opens it, fills it and confirms the review", async () => {
   const onSubmit = vi.fn()
-  render(<ProjectDialog onSubmit={onSubmit} submitLabel="Review" reviewStep={reviewStep} />)
+  render(<ProjectDialog onSubmit={onSubmit} labels={reviewLabels} reviewStep={reviewStep} />)
   const opened = await agent.act({ steps: [{ ref: "New project", action: "press" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
   const components = agent
@@ -254,7 +257,7 @@ test("review step: prepare runs pending before the review and its values reach o
       new Promise<{ values: z.output<typeof schema> }>((resolve) => (finish = resolve)),
   )
   const onSubmit = vi.fn()
-  render(<ProjectDialog onSubmit={onSubmit} submitLabel="Review" reviewStep={{ ...reviewStep, prepare }} />)
+  render(<ProjectDialog onSubmit={onSubmit} labels={reviewLabels} reviewStep={{ ...reviewStep, prepare }} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
   await fill(user)
   await user.click(screen.getByRole("button", { name: "Review" }))
@@ -274,7 +277,7 @@ test("review step: prepare errors stay on the fields or the root error", async (
     .fn()
     .mockResolvedValueOnce({ error: { fieldErrors: { owner: "Not on this team." } } })
     .mockResolvedValueOnce({ error: { message: "Pricing is unavailable." } })
-  render(<ProjectDialog submitLabel="Review" reviewStep={{ ...reviewStep, prepare }} />)
+  render(<ProjectDialog labels={reviewLabels} reviewStep={{ ...reviewStep, prepare }} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
   await fill(user)
   await user.click(screen.getByRole("button", { name: "Review" }))
@@ -291,7 +294,7 @@ test("review step: editable hides Edit, a title follows the step", async () => {
   render(
     <ProjectDialog
       onSubmit={onSubmit}
-      submitLabel="Review"
+      labels={reviewLabels}
       reviewStep={{
         ...reviewStep,
         title: (step) => (step === "review" ? "Check the project" : "Create project"),
@@ -309,7 +312,7 @@ test("review step: editable hides Edit, a title follows the step", async () => {
   expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull()
 
   cleanup()
-  render(<ProjectDialog submitLabel="Review" reviewStep={{ ...reviewStep, editable: false }} />)
+  render(<ProjectDialog labels={reviewLabels} reviewStep={{ ...reviewStep, editable: false }} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
   await fill(user)
   await user.click(screen.getByRole("button", { name: "Review" }))

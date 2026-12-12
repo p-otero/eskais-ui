@@ -76,7 +76,7 @@ const LogViewerToolbar = memo(function LogViewerToolbar({
       {search && (
         <SearchField
           label={labels.search}
-          clearLabel={labels.clearSearch}
+          labels={{ clear: labels.clearSearch }}
           value={query}
           onValueChange={(value, details) => api.search(value, { reason: "input-change", event: details.event })}
           className="w-auto min-w-40 flex-1"

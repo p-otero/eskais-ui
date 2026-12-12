@@ -168,7 +168,7 @@ function NavSettings<Values>({
         <FormRootError />
         {denied === undefined ? (
           <FormActions
-            submitLabel={labels.save}
+            labels={{ submit: labels.save }}
             secondaryAction={
               <Button
                 type="button"

@@ -156,7 +156,7 @@ function DeleteProject() {
       trigger="Delete project"
       title="Delete Apollo?"
       description="The project, its files and its deployment history are deleted for everyone. The first attempt fails on purpose."
-      confirmLabel="Delete forever"
+      labels={{ confirm: "Delete forever" }}
       tone="destructive"
       agentConfirm="Deletes the Apollo project and its files"
       pendingAnnouncement="Deleting project"

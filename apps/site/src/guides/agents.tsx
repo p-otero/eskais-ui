@@ -24,7 +24,7 @@ const act = `const result = await agent.act({
 const confirm = `<ConfirmDialog
   trigger="Delete project"
   title="Delete Apollo?"
-  confirmLabel="Delete forever"
+  labels={{ confirm: "Delete forever" }}
   tone="destructive"
   agentConfirm="Deletes the Apollo project and its files"
   onConfirm={deleteProject}

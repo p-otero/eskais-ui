@@ -57,8 +57,7 @@ type ActionFormBaseProps = {
   fields?: readonly string[]
   /** Fields of its own instead of the input schema's, as `FormField`s. */
   children?: ReactNode
-  /** The action's `confirm.confirmLabel`, else its label, by default. */
-  submitLabel?: string
+  labels?: { /** The action's `confirm.confirmLabel`, else its label, by default. */ submit?: string }
   /** An answer that isn't done keeps the form open with its message and, with `retry`, a button to go on. */
   partial?: UseActionFormOptions<unknown>["partial"]
   /** Values for a code's message the server doesn't send: a setting's maximum. */
@@ -190,7 +189,7 @@ function ActionForm({
   defaults = noDefaults,
   fields: picked,
   children,
-  submitLabel,
+  labels: own,
   partial,
   values,
   onDone,
@@ -249,7 +248,7 @@ function ActionForm({
           {...(action.destructive
             ? { tone: "destructive", confirm: confirm?.description ?? actionLabel }
             : { tone: "default" })}
-          submitLabel={submitLabel ?? confirm?.confirmLabel ?? actionLabel}
+          labels={{ submit: own?.submit ?? confirm?.confirmLabel ?? actionLabel }}
           submitDisabled={reason !== undefined}
         />
         <ActionFormAgent action={action} target={target} form={form} reason={reason} run={run} retry={retry} />
@@ -273,7 +272,7 @@ function ActionFormDialog({
   defaults = noDefaults,
   fields: picked,
   children,
-  submitLabel,
+  labels: own,
   partial,
   values,
   onDone,
@@ -340,8 +339,10 @@ function ActionFormDialog({
         if (!next && details.reason === "submit" && stayOpen.current) return
         setOpen(next)
       }}
-      submitLabel={submitLabel ?? confirm?.confirmLabel ?? actionLabel}
-      cancelLabel={confirm?.cancelLabel ?? labels.cancel}
+      labels={{
+        submit: own?.submit ?? confirm?.confirmLabel ?? actionLabel,
+        cancel: confirm?.cancelLabel ?? labels.cancel,
+      }}
       {...(action.destructive ? { tone: "destructive", confirm: confirm?.description ?? actionLabel } : {})}
       onSubmit={async (submitted, helpers) => {
         const failed = failure(await submitFromForm(submittedOf(submitted, helpers.form)))

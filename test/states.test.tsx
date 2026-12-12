@@ -308,7 +308,7 @@ test("ErrorState hides details behind a disclosure", async () => {
       title="Couldn't save"
       message="The server answered 503."
       details="request-id: 7f3a9c"
-      detailsLabel="Technical details"
+      labels={{ details: "Technical details" }}
     />,
   )
   expect(container.querySelector("[data-slot=error-state]")?.getAttribute("data-tone")).toBe("destructive")
@@ -351,9 +351,8 @@ test("an agent finds the retry and details controls by name and retries", async 
     <ErrorState
       title="Couldn't load projects"
       onRetry={retry}
-      retryLabel="Retry loading"
+      labels={{ retry: "Retry loading", details: "Technical details" }}
       details="503"
-      detailsLabel="Technical details"
     />,
   )
   const entries = agent
@@ -392,7 +391,7 @@ test("visible copy has no default: titles and the retry label are required by ty
     >
       {() => null}
     </DataState>,
-    // @ts-expect-error retryLabel is required with onRetry
+    // @ts-expect-error labels.retry is required with onRetry
     <ErrorState key="c" title="Failed" onRetry={() => {}} />,
   ]
   expect(cases).toHaveLength(3)

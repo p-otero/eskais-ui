@@ -34,6 +34,8 @@ type ConfirmTone =
     }
 
 type ConfirmDialogLabels = {
+  /** The button that confirms: the act itself, like "Delete project". */
+  confirm: ReactNode
   /** The button that closes without confirming. "Cancel" by default; pass it in the page's language. */
   cancel?: ReactNode
 }
@@ -51,8 +53,7 @@ type ConfirmDialogProps = ConfirmTone & {
   calloutTone?: Tone
   /** Controls that shape what confirming does, like a switch, between the description and the buttons. */
   controls?: ReactNode
-  confirmLabel: ReactNode
-  labels?: ConfirmDialogLabels
+  labels: ConfirmDialogLabels
   /** Runs before the dialog closes. A returned Promise keeps it open and pending; a rejection keeps it open. */
   onConfirm: ConfirmAction
   /** Content of the button that opens the dialog. Omit it when opening through `open` or `controller`. */
@@ -106,7 +107,6 @@ function ConfirmDialog({
   children,
   calloutTone,
   controls,
-  confirmLabel,
   labels,
   onConfirm,
   tone = "default",
@@ -125,7 +125,7 @@ function ConfirmDialog({
   const blocked = trigger !== undefined && (triggerDisabled || pending === true)
   const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(undefined)
   const press = usePrimitive(confirmTriggerPress, {})
-  const cancel = labels?.cancel ?? "Cancel"
+  const cancel = labels.cancel ?? "Cancel"
   const callout =
     children === undefined || children === null ? null : (
       <Alert data-slot="confirm-dialog-callout" tone={calloutTone ?? (destructive ? "destructive" : "info")}>
@@ -210,7 +210,7 @@ function ConfirmDialog({
                       )}
                     >
                       <Spinner data-show="pending" />
-                      {confirmLabel}
+                      {labels.confirm}
                     </button>
                   </div>
                 </div>

@@ -126,7 +126,7 @@ export default function Agent() {
         tone="destructive"
         agentConfirm="Deletes the team"
         title="Delete the team?"
-        confirmLabel="Delete forever"
+        labels={{ confirm: "Delete forever" }}
         trigger="Delete team"
         onConfirm={() => {}}
       />

@@ -187,7 +187,7 @@ test("in a Form: text that isn't a duration reaches the schema, shows its error,
       <FormField name="length" label="Length" labelPlacement="in">
         <DurationInput text={text} />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   await user.type(field(), "soon")

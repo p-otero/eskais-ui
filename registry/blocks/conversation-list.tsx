@@ -387,8 +387,7 @@ function ConversationList({
         tone="destructive"
         title={deleted ? text.deleteTitle(deleted.title) : null}
         description={text.deleteDescription}
-        confirmLabel={text.deleteConfirm}
-        labels={{ cancel: text.cancel }}
+        labels={{ confirm: text.deleteConfirm, cancel: text.cancel }}
         agentConfirm={text.deleteAgentConfirm}
         onConfirm={() => (deleting === null ? undefined : onDelete(deleting))}
       />

@@ -257,7 +257,7 @@ test("message status: interrupted keeps its text, retry stays busy until it sett
           author="Agent"
           status={status}
           statusText={status === "interrupted" ? "Stopped" : undefined}
-          retryLabel="Try again"
+          labels={{ retry: "Try again" }}
           onRetry={() => {
             setStatus("pending")
             return onRetry()

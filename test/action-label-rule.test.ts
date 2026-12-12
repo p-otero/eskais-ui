@@ -10,10 +10,12 @@ const flagged = (source: string, options?: Record<string, unknown>) => {
 
 const flagsWrittenLabel = flagged(`export const A = () => <Button>Save all of your changes</Button>
 export const B = () => <ConfirmButton onConfirm={() => {}}>Delete this project forever</ConfirmButton>
-export const C = () => <FormActions submitLabel="Create the new project" cancel={"Go back to the list"} />
+export const C = () => <FormActions labels={{ submit: "Create the new project" }} cancel={"Go back to the list"} />
 export const D = () => <Button><PlusIcon /> Add a new task now</Button>
-export const E = () => <ui.Button>{"Send the message now"}</ui.Button>`)
-test("flags a written label longer than three words on Button, ConfirmButton and FormActions", () => {
+export const E = () => <ui.Button>{"Send the message now"}</ui.Button>
+export const F = () => <ConfirmDialog labels={{ confirm: "Delete this project forever", cancel: "Keep it" }} />
+export const G = () => <FormDialog labels={{ submit: "Save", "cancel": "Go back to the list" }} />`)
+test("flags a written label longer than three words on the buttons and on the dialogs that name theirs in labels", () => {
   expect(flagsWrittenLabel()).toEqual([
     [1, "Save all of your changes"],
     [2, "Delete this project forever"],
@@ -21,6 +23,8 @@ test("flags a written label longer than three words on Button, ConfirmButton and
     [3, "Go back to the list"],
     [4, "Add a new task now"],
     [5, "Send the message now"],
+    [6, "Delete this project forever"],
+    [7, "Go back to the list"],
   ])
 })
 
@@ -28,7 +32,7 @@ const leavesShortLabels = flagged(`export const A = () => <Button>Save</Button>
 export const B = () => <Button variant="destructive">Delete project</Button>
 export const C = () => <Button>{t("actions.saveEverything")}</Button>
 export const D = ({ label }: { label: string }) => <Button>Save {label} and continue</Button>
-export const E = () => <FormActions submitLabel={labels.submit} cancel="Cancel" />
+export const E = () => <FormActions labels={{ ...labels, submit: labels.submit }} cancel="Cancel" />
 export const F = () => <p>Save all of your changes before you leave</p>
 export const G = () => <Button size="icon" aria-label="Close the side panel now"><XIcon /></Button>
 export const H = () => <Button>Sign — in</Button>`)
@@ -69,7 +73,7 @@ const resolvesKeys = (() => {
     { "eskais/action-label": "error" },
     `export const A = () => <Button>{t("save")}</Button>
 export const B = () => <Button><BellIcon /> {t("orders.remind")}</Button>
-export const C = () => <FormActions submitLabel={msg("resources.orders.actions.markPaid")} cancel={t("save")} />
+export const C = () => <FormActions labels={{ submit: msg("resources.orders.actions.markPaid") }} cancel={t("save")} />
 export const D = () => <Button>{i18n.t(msg("orders.archive"))}</Button>
 export const E = () => <Button>{t("not.in.any.catalog")}</Button>
 export const F = () => <Button>{t(\`orders.\${kind}\`)}</Button>`,

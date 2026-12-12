@@ -105,8 +105,7 @@ function ResourceRowActions<T, Id, F>({
       agentConfirm={labels.removeAgentConfirm(title)}
       title={labels.confirmRemove(title)}
       description={labels.confirmRemoveDescription}
-      confirmLabel={labels.remove}
-      labels={{ cancel: labels.cancel }}
+      labels={{ confirm: labels.remove, cancel: labels.cancel }}
       open={removing}
       onOpenChange={setRemoving}
       onConfirm={async () => {

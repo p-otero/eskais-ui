@@ -17,7 +17,7 @@ type HeroProps = Omit<ComponentProps<"section">, "title"> & {
   aside?: ReactNode
   /** A shell command, shown in a copyable CodeBlock below the actions. */
   install?: string
-  installLabel?: string
+  labels?: { /** Names the install command. */ install?: string }
   align?: "start" | "center"
   /** `grid` draws faint grid lines that fade out behind the hero; `glow` adds a wash from the link colour. */
   decoration?: "grid" | "glow" | "none"
@@ -33,7 +33,7 @@ function Hero({
   actions,
   aside,
   install,
-  installLabel = "Install command",
+  labels,
   align = "start",
   decoration = "grid",
   headingLevel = 1,
@@ -113,7 +113,7 @@ function Hero({
             <CodeBlock
               code={install}
               language="bash"
-              aria-label={installLabel}
+              aria-label={labels?.install ?? "Install command"}
               className="w-full max-w-md text-start"
             />
           )}

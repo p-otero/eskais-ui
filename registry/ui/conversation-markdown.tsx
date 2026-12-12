@@ -94,7 +94,7 @@ function AgentLink({ href, title, children, text }: MarkdownLink) {
       title={title ?? url.href}
       external
       newTab
-      newTabLabel={labels.newTab}
+      labels={{ newTab: labels.newTab }}
       fast={false}
       rel="nofollow"
       referrerPolicy="no-referrer"

@@ -11,6 +11,7 @@ import {
   FormRootError,
   toFormErrors,
   useFormInstance,
+  type FormLabels,
   type FormProps,
   type FormValuesOf,
 } from "@/components/ui/form"
@@ -46,15 +47,17 @@ type StepChangeDetails = {
   direction: StepDirection
 }
 
-type StepFormLabels = {
+type StepFormLabels = FormLabels & {
   next?: ReactNode
   back?: ReactNode
   submit?: ReactNode
   /** Names the progress list for screen readers. */
   progress?: string
+  /** What screen readers hear once a submit or a step's `validate` has been pending for a second. */
+  pending?: string
 }
 
-type StepFormProps<Schema extends StandardSchemaV1> = Omit<FormProps<Schema>, "children"> & {
+type StepFormProps<Schema extends StandardSchemaV1> = Omit<FormProps<Schema>, "children" | "labels"> & {
   steps: readonly FormStep<FormValuesOf<Schema>>[]
   /** The current step's id, controlled. */
   step?: string
@@ -62,8 +65,6 @@ type StepFormProps<Schema extends StandardSchemaV1> = Omit<FormProps<Schema>, "c
   onStepChange?: (step: string, details: StepChangeDetails) => void
   /** Button and progress labels in the page's language; English by default. */
   labels?: StepFormLabels
-  /** What screen readers hear once a submit or a step's `validate` has been pending for a second. */
-  pendingLabel?: string
   headingLevel?: 2 | 3 | 4
   rootErrorTitle?: ReactNode
 }
@@ -97,7 +98,6 @@ type ContentProps = {
   move: StepMove | null
   go: (target: number, direction: StepDirection) => void
   labels?: StepFormLabels
-  pendingLabel?: string
   headingLevel: 2 | 3 | 4
   rootErrorTitle?: ReactNode
   cancel?: ReactNode
@@ -112,7 +112,6 @@ function StepFormContent({
   move,
   go,
   labels,
-  pendingLabel,
   headingLevel,
   rootErrorTitle,
   cancel,
@@ -207,8 +206,7 @@ function StepFormContent({
         <FormRootError title={rootErrorTitle} />
       </Body>
       <FormActions
-        submitLabel={last ? (labels?.submit ?? "Submit") : (labels?.next ?? "Next")}
-        pendingLabel={pendingLabel}
+        labels={{ submit: last ? (labels?.submit ?? "Submit") : (labels?.next ?? "Next"), pending: labels?.pending }}
         pending={validating}
         cancel={cancel}
         onCancel={onCancel}
@@ -238,7 +236,6 @@ function StepFormFrame<Schema extends StandardSchemaV1>({
   defaultStep,
   onStepChange,
   labels,
-  pendingLabel,
   headingLevel = 2,
   rootErrorTitle,
   cancel,
@@ -265,14 +262,13 @@ function StepFormFrame<Schema extends StandardSchemaV1>({
   }
 
   return (
-    <Form {...form} className={cn("min-w-0", className)}>
+    <Form {...form} labels={labels} className={cn("min-w-0", className)}>
       <StepFormContent
         steps={steps}
         index={index}
         move={move}
         go={go}
         labels={labels}
-        pendingLabel={pendingLabel}
         headingLevel={headingLevel}
         rootErrorTitle={rootErrorTitle}
         cancel={cancel}

@@ -357,12 +357,14 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
             onOpenChange?.(next)
             if (!next) onCancel?.()
           }}
-          submitLabel={submitLabel}
+          labels={{
+            submit: submitLabel,
+            cancel: labels.cancel,
+            discard: labels.discard,
+            keepEditing: labels.keepEditing,
+          }}
           {...held}
-          cancelLabel={labels.cancel}
           confirmDiscard={labels.unsavedChanges}
-          discardLabel={labels.discard}
-          keepEditingLabel={labels.keepEditing}
           onSubmit={submit}
           label={title}
         >
@@ -385,7 +387,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       {body}
       <FormRootError />
       <FormActions
-        submitLabel={submitLabel}
+        labels={{ submit: submitLabel }}
         {...held}
         secondaryAction={
           onCancel ? (

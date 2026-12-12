@@ -16,7 +16,7 @@ function DeleteProject({ onConfirm }: { onConfirm: () => unknown }) {
       trigger="Delete project"
       title="Delete Apollo?"
       description="The project and its files are deleted for everyone."
-      confirmLabel="Delete forever"
+      labels={{ confirm: "Delete forever" }}
       tone="destructive"
       agentConfirm="Deletes the project and its files"
       pendingAnnouncement="Deleting project"
@@ -105,10 +105,9 @@ test("children render as a callout in the dialog's tone; labels.cancel names Can
     <ConfirmDialog
       trigger="Archive"
       title="Archive Apollo?"
-      confirmLabel="Archive"
+      labels={{ confirm: "Archive", cancel: "Keep it" }}
       tone="destructive"
       agentConfirm="Archives the project"
-      labels={{ cancel: "Keep it" }}
       onConfirm={() => {}}
     >
       Three agents are still running on it.
@@ -127,14 +126,14 @@ test("children render as a callout in the dialog's tone; labels.cancel names Can
 test("a default-tone callout is info; no children, no callout", async () => {
   const user = userEvent.setup({ delay: null })
   const { rerender } = render(
-    <ConfirmDialog trigger="Publish" title="Publish?" confirmLabel="Publish" onConfirm={() => {}}>
+    <ConfirmDialog trigger="Publish" title="Publish?" labels={{ confirm: "Publish" }} onConfirm={() => {}}>
       Readers see it at once.
     </ConfirmDialog>,
   )
   await user.click(screen.getByRole("button", { name: "Publish" }))
   const callout = screen.getByRole("alertdialog").querySelector('[data-slot="confirm-dialog-callout"]')
   expect(callout?.getAttribute("data-tone")).toBe("info")
-  rerender(<ConfirmDialog trigger="Publish" title="Publish?" confirmLabel="Publish" onConfirm={() => {}} />)
+  rerender(<ConfirmDialog trigger="Publish" title="Publish?" labels={{ confirm: "Publish" }} onConfirm={() => {}} />)
   expect(screen.getByRole("alertdialog").querySelector('[data-slot="confirm-dialog-callout"]')).toBeNull()
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy()
 })
@@ -145,7 +144,7 @@ test("triggerDisabled and pending stop the trigger, and agents can't open it eit
   const props = {
     trigger: "Delete project",
     title: "Delete Apollo?",
-    confirmLabel: "Delete forever",
+    labels: { confirm: "Delete forever" },
     tone: "destructive" as const,
     agentConfirm: "Deletes the project and its files",
     onConfirm,

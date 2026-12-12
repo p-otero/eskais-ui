@@ -580,7 +580,7 @@ export function SignUpForm({ onSubmit }: { onSubmit: (values: unknown) => Promis
         <Input type="email" autoComplete="email" />
       </FormField>
       <ConsentField consent={privacy} showVersion />
-      <FormActions submitLabel={t("signUp.submit")} />
+      <FormActions labels={{ submit: t("signUp.submit") }} />
     </Form>
   )
 }

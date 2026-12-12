@@ -270,8 +270,10 @@ function useNavCommand<Route>(
           agentConfirm={command.confirm.description ?? command.confirm.title ?? command.label}
           title={command.confirm.title ?? command.label}
           description={command.confirm.description}
-          confirmLabel={command.confirm.confirmLabel ?? command.label}
-          labels={{ cancel: command.confirm.cancelLabel ?? labels.cancel }}
+          labels={{
+            confirm: command.confirm.confirmLabel ?? command.label,
+            cancel: command.confirm.cancelLabel ?? labels.cancel,
+          }}
           onConfirm={() => runCommand(command, session)}
         />
       )}

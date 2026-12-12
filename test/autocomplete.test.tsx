@@ -132,7 +132,7 @@ test("FormField binds the text and floats its label", async () => {
           </AutocompleteContent>
         </Autocomplete>
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   expect(document.querySelector("[data-slot=field]")?.getAttribute("data-label-placement")).toBe("in")

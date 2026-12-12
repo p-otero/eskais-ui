@@ -1039,7 +1039,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "The page for signing in with a passkey, registering from a one-time link or recovering an account: map your ceremony's state to status, put fields in children, other ways in under secondary and terms and privacy in footer.",
     a11y: [
       "The card is the page's main landmark, with the title as its only h1.",
-      "While working, the action keeps focus with aria-busy and ignores presses, and workingLabel is read once, politely; it empties outside working so the next attempt is read again.",
+      "While working, the action keeps focus with aria-busy and ignores presses, and labels.working is read once, politely; it empties outside working so the next attempt is read again.",
       "An error is a live destructive alert, read at once, with its retry beside it; success is a status, read when it appears.",
       "The padding clears the notch and home indicator, and the card fills a 390px phone.",
     ],
@@ -1268,7 +1268,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "Fast links are for navigation only: a press can't be cancelled by moving away (WCAG 2.5.2 Pointer Cancellation), which Back undoes for a page change but not for an action. Keep actions on buttons, and give a link that confirms or changes something fast={false}; set data-no-fast-link on <body> where 2.5.2 must hold strictly.",
       "Keyboard, touch and pen activation, modified and middle clicks, new-tab, download and external links and in-page anchors (#section) stay native.",
       "Inline links are underlined at rest and the others on hover, so a link never relies on colour alone.",
-      'newTab adds an sr-only note, overridable with newTabLabel; external adds rel="noopener noreferrer" and an icon.',
+      'newTab adds an sr-only note, overridable with labels.newTab; external adds rel="noopener noreferrer" and an icon.',
       "current sets aria-current, page by default or any other token such as location.",
     ],
     agent:

@@ -25,11 +25,12 @@ import {
   useFormWatch,
   type UseFormFieldArrayOptions,
 } from "@/components/ui/form-instance"
-import { Form, type FormProps, type FormSubmitHelpers } from "@/components/ui/form-root"
+import { Form, type FormLabels, type FormProps, type FormSubmitHelpers } from "@/components/ui/form-root"
 import { FieldSet, type FieldSetProps } from "@/components/ui/field"
 import {
   FormActions,
   FormRootError,
+  type FormActionsLabels,
   type FormActionsProps,
   type FormRootErrorProps,
 } from "@/components/ui/form-actions"
@@ -76,12 +77,12 @@ function createForm<Schema extends StandardSchemaV1>(): TypedForm<Schema> {
 }
 
 export { Form, createForm }
-export type { FormProps, FormValuesOf, TypedForm }
+export type { FormLabels, FormProps, FormValuesOf, TypedForm }
 export type { FormSubmitHelpers }
 export { FieldSet }
 export type { FieldSetProps }
 export { FormActions, FormRootError }
-export type { FormActionsProps, FormRootErrorProps }
+export type { FormActionsLabels, FormActionsProps, FormRootErrorProps }
 export { FormField, formControlAdapters, useFormField }
 export type { FormControlAdapter, FormFieldProps, FormFieldState }
 export { useFormFieldArray, useFormInstance, useFormWatch }

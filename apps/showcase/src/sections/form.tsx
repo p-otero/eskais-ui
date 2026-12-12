@@ -164,7 +164,7 @@ function DeploymentForm() {
       <output className="text-sm text-muted-foreground empty:hidden">
         {created === null ? null : `Despliegue «${created}» creado.`}
       </output>
-      <FormActions submitLabel="Crear despliegue" pendingLabel="Creando el despliegue" />
+      <FormActions labels={{ submit: "Crear despliegue", pending: "Creando el despliegue" }} />
     </Form>
   )
 }
@@ -205,17 +205,18 @@ function DeploymentDialog() {
         title="Nuevo despliegue"
         description="Se crea en la región que elijas. Lo revisas antes de confirmar."
         size="lg"
-        submitLabel="Revisar"
-        cancelLabel="Cancelar"
-        pendingLabel="Creando el despliegue"
+        labels={{
+          submit: "Revisar",
+          cancel: "Cancelar",
+          pending: "Creando el despliegue",
+          discard: "Descartar",
+          keepEditing: "Seguir editando",
+        }}
         confirmDiscard="¿Descartar el despliegue que estás preparando?"
-        discardLabel="Descartar"
-        keepEditingLabel="Seguir editando"
         reviewStep={{
           title: (step) => (step === "review" ? "Revisa el despliegue" : "Nuevo despliegue"),
           render: (values) => <Review values={values} />,
-          editLabel: "Editar",
-          confirmLabel: "Crear despliegue",
+          labels: { edit: "Editar", confirm: "Crear despliegue" },
         }}
         onSubmit={async (values) => {
           setCreated(null)

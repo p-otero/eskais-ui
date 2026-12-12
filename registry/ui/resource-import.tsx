@@ -213,7 +213,7 @@ function ResourceImport<T, Id, F>({
             {stage === ImportStage.file ? (
               <FileUpload
                 title={labels.dropFile}
-                browseLabel={labels.browseFiles}
+                labels={{ browse: labels.browseFiles }}
                 accept={[...importer.accept]}
                 onValueChange={(files) => void choose(files[0])}
                 locale={localeCode}

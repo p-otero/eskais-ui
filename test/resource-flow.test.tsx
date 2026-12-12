@@ -233,7 +233,7 @@ describe("ConsentField", () => {
           label="Sign up"
         >
           <ConsentField consent={terms} showVersion />
-          <FormActions submitLabel="Create account" />
+          <FormActions labels={{ submit: "Create account" }} />
         </Form>
       </Layer>,
     )

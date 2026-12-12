@@ -42,9 +42,7 @@ type SiteHeaderProps = Omit<ComponentProps<"header">, "children"> & {
   actions?: ReactNode
   /** Turns every link into your router's, like `(item) => <Link to={item.href} />`. */
   renderLink?: SiteHeaderRenderLink
-  moreLabel?: string
-  menuLabel?: string
-  closeLabel?: string
+  labels?: Partial<SiteHeaderLabels>
   /** The drawer's title on narrow screens. Defaults to `label`. */
   menuTitle?: string
 }
@@ -115,13 +113,12 @@ function SiteHeader({
   items,
   actions,
   renderLink,
-  moreLabel = siteHeaderLabels.more,
-  menuLabel = siteHeaderLabels.menu,
-  closeLabel = siteHeaderLabels.close,
+  labels: overrides,
   menuTitle,
   className,
   ...props
 }: SiteHeaderProps) {
+  const labels = { ...siteHeaderLabels, ...overrides }
   const { containerRef, measureRef, count } = useOverflowCount()
   const { sentinelRef, scrolled } = useScrolled()
   const shown = count === null ? items : items.slice(0, count)
@@ -168,7 +165,7 @@ function SiteHeader({
                       data-current={hidden.some(isCurrent) ? "" : undefined}
                       className={cn("touch-target", triggerCurrentClassName)}
                     >
-                      {moreLabel}
+                      {labels.more}
                     </NavigationMenuTrigger>
                     <NavigationMenuContent sideOffset={8} align="end">
                       <MorePanel items={hidden} renderLink={renderLink} />
@@ -192,7 +189,7 @@ function SiteHeader({
                   </span>
                 ))}
                 <span data-slot="site-header-measure-more" className={navigationMenuItemClassName}>
-                  {moreLabel}
+                  {labels.more}
                   <Chevron />
                 </span>
               </div>
@@ -208,8 +205,7 @@ function SiteHeader({
             title={menuTitle ?? label}
             items={items}
             renderLink={renderLink}
-            menuLabel={menuLabel}
-            closeLabel={closeLabel}
+            labels={labels}
           />
         </div>
       </header>

@@ -146,7 +146,7 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
         <fieldset aria-label={text.auditLog} className="flex min-w-0 flex-wrap items-end gap-items">
           <SearchField
             label={text.searchLog}
-            clearLabel={labels.controls.combobox.clear}
+            labels={{ clear: labels.controls.combobox.clear }}
             value={search}
             onValueChange={setSearch}
             className="min-w-48 flex-1"

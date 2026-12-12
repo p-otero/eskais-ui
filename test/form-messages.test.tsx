@@ -63,7 +63,7 @@ function HandleForm({
         <Input />
       </FormField>
       <FormRootError />
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>
   )
 }
@@ -118,7 +118,7 @@ test("a schema message can be a key or a built-in code with JSON params", async 
       <FormField name="handle" label="Handle" messages={formMessagesEs}>
         <Input />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   const handle = screen.getByRole("textbox", { name: "Handle" })
@@ -139,7 +139,7 @@ test("without messages, a keyed issue shows its key, not the params", async () =
       <FormField name="handle" label="Handle">
         <Input />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   await user.type(screen.getByRole("textbox", { name: "Handle" }), "ab")
@@ -200,7 +200,7 @@ test("Zod issues get stable codes and params", async () => {
       <FormField name="site" label="Site">
         <Input />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   await user.click(screen.getByRole("button", { name: "Save" }))
@@ -272,7 +272,7 @@ test("disableWhilePending={false} keeps fields editable", async () => {
       <FormField name="handle" label="Handle">
         <Input />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   await user.click(screen.getByRole("button", { name: "Save" }))
@@ -289,7 +289,11 @@ test("a destructive submit needs a person; the form hides its own submit from ag
           <Input />
         </FormField>
       </FieldSet>
-      <FormActions submitLabel="Delete forever" tone="destructive" confirm="Deletes the account and its projects" />
+      <FormActions
+        labels={{ submit: "Delete forever" }}
+        tone="destructive"
+        confirm="Deletes the account and its projects"
+      />
     </Form>,
   )
   const labels = agent

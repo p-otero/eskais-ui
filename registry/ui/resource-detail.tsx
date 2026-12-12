@@ -256,8 +256,7 @@ function ResourceDetail<T, Id, F>({
                 agentConfirm={labels.removeAgentConfirm(title)}
                 title={labels.confirmRemove(title)}
                 description={labels.confirmRemoveDescription}
-                confirmLabel={labels.remove}
-                labels={{ cancel: labels.cancel }}
+                labels={{ confirm: labels.remove, cancel: labels.cancel }}
                 trigger={labels.remove}
                 onConfirm={async () => {
                   await mutations.remove({ kind: TargetKind.ids, ids: [id] })

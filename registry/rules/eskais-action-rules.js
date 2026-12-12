@@ -1,6 +1,13 @@
 import { messagesFor, plainMessage } from "./eskais-message-catalogs.js"
 
-const LABELLED = { Button: ["children"], ConfirmButton: ["children"], FormActions: ["submitLabel", "cancel"] }
+const LABELLED = {
+  Button: ["children"],
+  ConfirmButton: ["children"],
+  ConfirmDialog: ["labels.confirm", "labels.cancel"],
+  FormActions: ["labels.submit", "cancel"],
+  FormDialog: ["labels.submit", "labels.cancel"],
+  PillDialog: ["labels.confirm", "labels.cancel"],
+}
 const FOOTERS = ["DialogFooter", "AlertDialogFooter", "DrawerFooter", "SheetFooter", "CardFooter"]
 const ACTIONS = ["Button", "ConfirmButton"]
 const CLOSERS = ["DialogClose", "DrawerClose", "PopoverClose", "AlertDialogCancel", "SheetClose"]
@@ -15,15 +22,39 @@ function attribute(opening, name) {
   return opening.attributes.find((attr) => attr.type === "JSXAttribute" && attr.name.name === name)
 }
 
-function literalValue(attr) {
-  if (!attr?.value) return undefined
-  if (attr.value.type === "Literal") return attr.value.value
-  const expression = attr.value.type === "JSXExpressionContainer" ? attr.value.expression : null
+function attributeExpression(attr) {
+  const value = attr?.value
+  return value?.type === "JSXExpressionContainer" ? value.expression : value
+}
+
+function literalOf(expression) {
   if (expression?.type === "Literal") return expression.value
   if (expression?.type === "TemplateLiteral" && expression.expressions.length === 0) {
     return expression.quasis[0]?.value.cooked
   }
   return undefined
+}
+
+function literalValue(attr) {
+  return literalOf(attributeExpression(attr))
+}
+
+function entryOf(object, name) {
+  if (object?.type !== "ObjectExpression") return undefined
+  return object.properties.find(
+    (entry) => entry.type === "Property" && !entry.computed && (entry.key.name ?? entry.key.value) === name,
+  )
+}
+
+function propAt(opening, path) {
+  const [name, ...keys] = path.split(".")
+  let node = attribute(opening, name)
+  let expression = attributeExpression(node)
+  for (const key of keys) {
+    node = entryOf(expression, key)
+    expression = node?.value
+  }
+  return node ? { node, expression } : undefined
 }
 
 function isIcon(node) {
@@ -71,11 +102,6 @@ function childKey(children, translators) {
     } else if (!isIcon(child)) return undefined
   }
   return key
-}
-
-function attributeKey(attr, translators) {
-  const expression = attr?.value?.type === "JSXExpressionContainer" ? attr.value.expression : null
-  return keyOf(expression, translators)
 }
 
 function words(label) {
@@ -145,10 +171,10 @@ const actionLabel = {
             check(node.openingElement, literalChildren(node.children))
             checkKey(node.openingElement, childKey(node.children, translators))
           } else {
-            const attr = attribute(node.openingElement, prop)
-            if (attr) {
-              check(attr, literalValue(attr))
-              checkKey(attr, attributeKey(attr, translators))
+            const found = propAt(node.openingElement, prop)
+            if (found) {
+              check(found.node, literalOf(found.expression))
+              checkKey(found.node, keyOf(found.expression, translators))
             }
           }
         }

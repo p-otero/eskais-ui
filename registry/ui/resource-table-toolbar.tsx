@@ -308,8 +308,7 @@ function ResourceSelectionBar<T, Id, F>({
           agentConfirm={labels.removeAgentConfirm(labels.selected(shown, localeCode))}
           title={labels.confirmRemove(labels.selected(shown, localeCode), shown)}
           description={labels.confirmRemoveDescription}
-          confirmLabel={labels.remove}
-          labels={{ cancel: labels.cancel }}
+          labels={{ confirm: labels.remove, cancel: labels.cancel }}
           trigger={labels.remove}
           triggerDisabled={none}
           onConfirm={async () => {

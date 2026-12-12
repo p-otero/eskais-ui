@@ -254,7 +254,7 @@ function DashboardCardBody<T>(props: DashboardCardProps<T> & { labels: Dashboard
             title={labels.errorTitle ?? messageOf(error)}
             message={labels.errorTitle === undefined ? undefined : messageOf(error)}
             onRetry={onRetry}
-            retryLabel={labels.retry}
+            labels={{ retry: labels.retry }}
           />
         ) : (
           <ErrorState

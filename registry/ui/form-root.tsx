@@ -39,6 +39,14 @@ type FormSubmitHelpers<Values extends FieldValues> = {
   keepSecrets: () => () => void
 }
 
+type FormLabels = {
+  /**
+   * Words screen readers hear after a required field's label, like "required", in the page's language. Unset, the
+   * marker is only visual and the control's own `required` state is announced; set, the words join the field's name.
+   */
+  required?: string
+}
+
 type FormProps<Schema extends StandardSchemaV1> = {
   schema: Schema
   defaultValues?: DefaultValues<StandardSchemaV1.InferInput<Schema> & FieldValues>
@@ -53,11 +61,7 @@ type FormProps<Schema extends StandardSchemaV1> = {
   ) => unknown
   /** A dictionary (`formMessagesEs`) or a function of the issue, for any i18n library; English by default. */
   messages?: FormMessages
-  /**
-   * Words screen readers hear after a required field's label, like "required", in the page's language. Unset, the
-   * marker is only visual and the control's own `required` state is announced; set, the words join the field's name.
-   */
-  requiredLabel?: string
+  labels?: FormLabels
   /** Where each FormField's label sits by default: `top`, or `in`/`on` for its text controls (see Field). */
   labelPlacement?: FieldLabelPlacement
   /** Fields are disabled while `onSubmit` runs; `false` keeps them editable. */
@@ -119,7 +123,7 @@ function Form<Schema extends StandardSchemaV1>({
   defaultValues,
   onSubmit,
   messages,
-  requiredLabel,
+  labels,
   labelPlacement,
   disableWhilePending = true,
   label,
@@ -130,6 +134,7 @@ function Form<Schema extends StandardSchemaV1>({
   className,
   children,
 }: FormProps<Schema>) {
+  const requiredLabel = labels?.required
   type Values = StandardSchemaV1.InferInput<Schema> & FieldValues
   const resolver = useMemo(() => issueResolver(schema), [schema])
   const [initialValues] = useState(defaultValues)
@@ -294,4 +299,4 @@ function Form<Schema extends StandardSchemaV1>({
 }
 
 export { Form, focusTarget }
-export type { FormProps, FormSubmitHelpers }
+export type { FormLabels, FormProps, FormSubmitHelpers }

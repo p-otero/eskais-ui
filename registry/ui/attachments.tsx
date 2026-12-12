@@ -104,7 +104,7 @@ function AttachmentStrip({
                 attachment={attachment}
                 size={size}
                 locale={locale}
-                openLabel={labels.open}
+                labels={{ open: labels.open }}
                 onOpen={(_, event) => {
                   const opened = handle.api.openAttachment(attachment.id, {
                     reason: "item-press",

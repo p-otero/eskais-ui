@@ -12,7 +12,6 @@ test("every spacing role is a Tailwind spacing value or a utility in the theme",
     "group",
     "section",
     "inset-surface",
-    "surface",
     "control-x",
     "control-inset",
   ]) {

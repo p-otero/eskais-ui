@@ -237,7 +237,7 @@ function ResourceBoard<T, F, Id>({
           title={data.errorTitle(other)}
           message={errors.text(errors.classify(state.error), locale, data.errors)}
           onRetry={state.refetch}
-          retryLabel={data.retry}
+          labels={{ retry: data.retry }}
         />
       ) : (
         <Board

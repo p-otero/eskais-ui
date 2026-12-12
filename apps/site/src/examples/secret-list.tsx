@@ -192,8 +192,7 @@ export default function SecretListDemo() {
             schema={schema}
             title={replacing?.configured ? `Replace ${replacing.name}` : `Set ${replacing?.name ?? ""}`}
             description="The new value replaces the stored one at once. It isn't shown again."
-            submitLabel="Save"
-            cancelLabel="Cancel"
+            labels={{ submit: "Save", cancel: "Cancel" }}
             onSubmit={async ({ value }) => {
               if (replacing) await store(replacing.id, value)
             }}

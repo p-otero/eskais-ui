@@ -195,7 +195,7 @@ function FilterChips<S extends FilterSchema>({
         setOrderAddedHere([])
         for (const key of active) apply(key, undefined)
       }}
-      resetLabel={labels.reset}
+      labels={{ reset: labels.reset }}
       className={className}
     >
       {shown.map((key) => {

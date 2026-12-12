@@ -12,7 +12,7 @@ function PopupTypographyCheck() {
           trigger="Delete order"
           title="Delete SO-1042?"
           description="The order and its lines go away for good."
-          confirmLabel="Delete"
+          labels={{ confirm: "Delete" }}
           tone="destructive"
           agentConfirm="Deletes order SO-1042"
           onConfirm={() => undefined}

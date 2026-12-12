@@ -85,7 +85,7 @@ function Settings(props: Partial<SettingsPageProps>) {
           label="Delete account"
           trigger="Delete account"
           title="Delete your account?"
-          confirmLabel="Delete forever"
+          labels={{ confirm: "Delete forever" }}
           agentConfirm="Deletes the account"
           onConfirm={onDelete}
         />
@@ -249,7 +249,7 @@ test("SettingsDangerAction: disabled and pending reach the trigger; agents still
         label="Reset device"
         trigger="Reset device"
         title="Reset this device?"
-        confirmLabel="Reset now"
+        labels={{ confirm: "Reset now" }}
         agentConfirm="Erases the device's settings"
         onConfirm={onConfirm}
         {...state}

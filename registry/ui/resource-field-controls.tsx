@@ -245,7 +245,12 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
       )}
       <FileUpload
         title={labels.dropFile}
-        browseLabel={labels.browseFiles}
+        labels={{
+          browse: labels.browseFiles,
+          list: labels.controls.files.list,
+          remove: labels.controls.files.remove,
+          rejected: (rejection) => labels.controls.files.rejected(rejection.file.name),
+        }}
         multiple={field.multiple}
         accept={image ? ["image/*"] : undefined}
         disabled={readOnly || state.disabled}
@@ -254,11 +259,6 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
           state.onChange(field.multiple ? next : (next[0] ?? undefined))
         }}
         locale={locale}
-        labels={{
-          list: labels.controls.files.list,
-          remove: labels.controls.files.remove,
-          rejected: (rejection) => labels.controls.files.rejected(rejection.file.name),
-        }}
       />
     </div>
   )

@@ -52,7 +52,7 @@ function ResourceFilters<T, Id, F>({
       className={cn("flex flex-wrap gap-items", bar ? "items-end" : "items-center", className)}
     >
       {bar ? (
-        <FilterFields locale={locale} labels={chips.field} resetLabel={chips.reset} />
+        <FilterFields locale={locale} labels={{ reset: chips.reset, ...chips.field }} />
       ) : (
         <>
           <FilterSearch />

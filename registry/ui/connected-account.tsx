@@ -374,9 +374,8 @@ function ConnectedAccount(props: ConnectedAccountProps) {
               tone="destructive"
               title={text.disconnectTitle}
               description={text.disconnectDescription}
-              confirmLabel={text.disconnectConfirm}
+              labels={{ confirm: text.disconnectConfirm, cancel: labels?.keepConnected }}
               agentConfirm={text.disconnectAgentConfirm}
-              labels={labels?.keepConnected === undefined ? undefined : { cancel: labels.keepConnected }}
               renderError={(error) => errorContent(error, "disconnect", text.error)}
               onConfirm={() => api.confirmDisconnect()}
             />

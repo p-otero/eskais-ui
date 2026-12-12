@@ -354,7 +354,7 @@ describe("FilterFields", () => {
   test("an agent finds the reset button by its label and presses it", async () => {
     render(
       <Scope filter={{ priority: "high" }}>
-        <FilterFields resetLabel="Clear the filters" />
+        <FilterFields labels={{ reset: "Clear the filters" }} />
       </Scope>,
     )
     const entries = agent.snapshot().filter((entry) => !entry.offPage)

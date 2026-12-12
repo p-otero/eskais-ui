@@ -43,7 +43,7 @@ function AppShell(props: Partial<ShellProps>) {
         <AccountMenu
           placement="sidebar"
           user={{ name: "Ana Ruiz", email: "ana@acme.example" }}
-          signOutLabel="Sign out"
+          labels={{ signOut: "Sign out" }}
           onSignOut={() => {}}
         />
       }

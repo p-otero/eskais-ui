@@ -81,7 +81,7 @@ test("agents see it and set it by label; it binds inside a FormField", async () 
       <FormField name="country" label="Ship to">
         <NativeSelect options={countries} />
       </FormField>
-      <FormActions submitLabel="Ship order" />
+      <FormActions labels={{ submit: "Ship order" }} />
     </Form>,
   )
   const entry = agent.snapshot().find((item) => item.label === "Ship to")

@@ -152,7 +152,7 @@ function InviteForm() {
       <FormField name="message" label="A note" labelPlacement="on" description="Shown in the invitation.">
         <Textarea />
       </FormField>
-      <FormActions submitLabel="Send invite" />
+      <FormActions labels={{ submit: "Send invite" }} />
     </Form>
   )
 }

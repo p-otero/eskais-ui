@@ -39,7 +39,7 @@ function PickersSection() {
             maxFiles={4}
             title="Drop files here"
             description="Images or PDF, up to 5 MB each"
-            browseLabel="Browse files"
+            labels={{ browse: "Browse files" }}
           />
           <FieldDescription>Up to four files.</FieldDescription>
         </Field>

@@ -83,7 +83,7 @@ test("uncontrolled emptyOption, agents choose by label, and it binds inside a Fo
       <FormField name="team" label="Owning team">
         <Select options={teams} emptyOption="Unassigned" />
       </FormField>
-      <FormActions submitLabel="Assign" />
+      <FormActions labels={{ submit: "Assign" }} />
     </Form>,
   )
   const result = await agent.act({

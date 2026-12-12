@@ -124,7 +124,7 @@ function ShellBlockDemo() {
               user={{ name: "Ana Ruiz", email: "ana@acme.example" }}
               roleLabel="Admin"
               items={[{ value: "devices", label: "Devices" }]}
-              signOutLabel="Sign out"
+              labels={{ signOut: "Sign out" }}
               onSignOut={() => toast("Signed out")}
             />
           </>

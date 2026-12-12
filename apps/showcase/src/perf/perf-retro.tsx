@@ -23,7 +23,7 @@ function PillDialogScenario() {
     <PillDialog
       trigger="Run migration"
       title="Migrate the database?"
-      confirmLabel="Migrate"
+      labels={{ confirm: "Migrate" }}
       agentConfirm="Migrates the database"
       onConfirm={() => {}}
     />

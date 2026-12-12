@@ -67,7 +67,7 @@ function SignIn({ onFlow }: { onFlow: (flow: Flow) => void }) {
         icon: <KeyRoundIcon />,
         onAction: () => ceremony.run(),
       }}
-      workingLabel="Waiting for your passkey"
+      labels={{ working: "Waiting for your passkey" }}
       error="The passkey request was cancelled or timed out."
       retry={{ label: "Try again" }}
       success={
@@ -113,7 +113,7 @@ function Register() {
         disabled: name.trim() === "",
         onAction: () => ceremony.run(),
       }}
-      workingLabel="Waiting for your new passkey"
+      labels={{ working: "Waiting for your new passkey" }}
       error="The passkey wasn't saved. Your invitation still works."
       retry={{ label: "Try again" }}
       success={
@@ -146,7 +146,7 @@ function Recover({ onFlow }: { onFlow: (flow: Flow) => void }) {
       description="Enter a recovery code, then save a new passkey on this device."
       status={ceremony.status}
       action={{ label: "Recover and create a passkey", onAction: () => ceremony.run() }}
-      workingLabel="Checking your recovery code"
+      labels={{ working: "Checking your recovery code" }}
       error="That recovery code didn't match. Each code works once."
       retry={{ label: "Try again" }}
       success={

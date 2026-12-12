@@ -53,7 +53,7 @@ test("FormField binds the ISO value and floats the label", async () => {
       <FormField name="start" label="Start" labelPlacement="in">
         <DateInput locale="en-US" />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   expect(document.querySelector("[data-slot=field]")?.getAttribute("data-label-placement")).toBe("in")

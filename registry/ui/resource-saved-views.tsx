@@ -107,8 +107,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
         title={labels.saveView}
         trigger={labels.saveView}
         triggerVariant="outline"
-        submitLabel={labels.save}
-        cancelLabel={labels.cancel}
+        labels={{ submit: labels.save, cancel: labels.cancel }}
         onSubmit={async ({ name }) => {
           await view.views.save(name, context())
         }}
@@ -178,8 +177,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
           onOpenChange={(open) => {
             if (!open) setDialog(null)
           }}
-          submitLabel={labels.save}
-          cancelLabel={labels.cancel}
+          labels={{ submit: labels.save, cancel: labels.cancel }}
           onSubmit={async ({ name }) => {
             await view.views.rename(dialog.view.id, name, context())
           }}
@@ -194,8 +192,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
           tone="destructive"
           agentConfirm={labels.removeView(dialog.view.label)}
           title={labels.confirmRemoveView(dialog.view.label)}
-          confirmLabel={labels.remove}
-          labels={{ cancel: labels.cancel }}
+          labels={{ confirm: labels.remove, cancel: labels.cancel }}
           open
           onOpenChange={(open) => {
             if (!open) setDialog(null)

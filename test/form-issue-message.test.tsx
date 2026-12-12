@@ -106,7 +106,7 @@ test("a built-in code without params reaches messages as that code, with no mess
       <FormField name="handle" label="Email again" messages={preferMessage}>
         <Input />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   await user.type(screen.getByRole("textbox", { name: "Email" }), "ada")

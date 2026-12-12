@@ -130,8 +130,7 @@ type ListItemProps = {
   variant?: ListVariant
   /** `muted` fades the row's text, like a read message; `strong` sets it in a medium weight, like an unread one. */
   emphasis?: ListItemEmphasis
-  /** The checkbox's name in a list with `checked`; English by default. */
-  checkLabel?: string
+  labels?: { /** The checkbox's name in a list with `checked`; `Select` and the title by default. */ check?: string }
   className?: string
 }
 
@@ -151,7 +150,7 @@ function ListItem({
   onSelect,
   variant: variantProp,
   emphasis,
-  checkLabel,
+  labels,
   className,
 }: ListItemProps) {
   const context = useListContext()
@@ -236,7 +235,7 @@ function ListItem({
     <span className="relative z-10 flex min-h-lh shrink-0 items-center">
       <Checkbox
         render={(props) => <button {...props} tabIndex={-1} />}
-        aria-label={checkLabel ?? `Select ${title}`}
+        aria-label={labels?.check ?? `Select ${title}`}
         checked={checked.has(id)}
         onCheckedChange={() => {
           checked.toggle(id)

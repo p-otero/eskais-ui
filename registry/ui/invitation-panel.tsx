@@ -420,9 +420,8 @@ function InvitationPanel<Schema extends StandardSchemaV1>(props: InvitationPanel
               tone="destructive"
               title={text.revokeTitle}
               description={text.revokeDescription}
-              confirmLabel={text.revokeConfirm}
+              labels={{ confirm: text.revokeConfirm, cancel: labels.cancel }}
               agentConfirm={text.revokeAgentConfirm}
-              labels={labels.cancel === undefined ? undefined : { cancel: labels.cancel }}
               onConfirm={() => api.confirmRevoke()}
             />
           </>

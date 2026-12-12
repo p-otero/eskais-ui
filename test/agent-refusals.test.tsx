@@ -279,7 +279,7 @@ test("confirm dialog: pressing a pending trigger fails the step with why, and th
         trigger="Delete project"
         pending
         title="Delete Apollo?"
-        confirmLabel="Delete forever"
+        labels={{ confirm: "Delete forever" }}
         tone="destructive"
         agentConfirm="Deletes the project and its files"
         onConfirm={onConfirm}

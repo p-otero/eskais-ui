@@ -44,10 +44,10 @@ function AccountMenuDemo() {
               { value: "security", label: "Security", icon: <ShieldIcon /> },
               { value: "invite", label: "Invite", icon: <UserPlusIcon /> },
             ]}
-            signOutLabel="Sign out"
+            labels={{ signOut: "Sign out" }}
             confirmSignOut={{
               title: "Sign out of Northwind?",
-              confirmLabel: "Sign out now",
+              labels: { confirm: "Sign out now" },
               agentConfirm: "Signs Ana out of this device",
             }}
             onSignOut={() => setSignedOut(true)}
