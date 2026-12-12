@@ -27,8 +27,8 @@ export const errorCodesCode = `// locales/es.json: a backend's codes, with the f
 }
 
 // Outside ResourceForm, the same words:
-const { errors, i18n } = useDataLayer()
-const messages = errors.fieldTexts(error, i18n, (path) => labels[path])
+const { errors, locale } = useDataLayer()
+const messages = errors.fieldTexts(error, locale, (path) => labels[path])
 // { "lines.2.quantity": "Cantidad debe ser al menos 1." }`
 
 export const springHandlerCode = `// app/api/products/[[...id]]/route.ts: your own route can answer in a preset too

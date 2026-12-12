@@ -1,4 +1,4 @@
-import { dataLabelsEs, defineNav, defineResource, memoryRouter, navItem, type RouterAdapter } from "@eskais/app-sdk"
+import { defineNav, defineResource, memoryRouter, navItem, type RouterAdapter } from "@eskais/app-sdk"
 import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, renderHook, screen } from "@testing-library/react"
@@ -8,13 +8,14 @@ import { afterEach, describe, expect, test } from "vitest"
 import { NavScreen } from "@/components/ui/nav-screen"
 
 import { backoffice } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
 function Layer({ children, router }: { children: ReactNode; router: RouterAdapter }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router} locale={spanish}>
       {children}
     </DataLayer>
   )

@@ -1,4 +1,4 @@
-import { dataLabelsEs, defineAction, defineNav, navItem, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { defineAction, defineNav, navItem, type RouterAdapter, type Session } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { createMemoryHistory, createRootRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router"
@@ -16,6 +16,7 @@ import { resourceRoutes } from "@/components/ui/resource-routes"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { backoffice } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -24,7 +25,7 @@ afterEach(cleanup)
 function Layer({ children, router, session }: { children: ReactNode; router?: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router} session={session} locale={spanish}>
       {children}
     </DataLayer>
   )
@@ -57,7 +58,6 @@ describe("NavShell", () => {
     const office = backoffice()
     const nav = defineNav({
       router: office.router,
-      session: office.session,
       items: [navItem(office.customers, { shortLabel: () => "Clien", mobile: true })],
     })
     render(
@@ -102,7 +102,7 @@ describe("NavShell", () => {
     expect(went.ok).toBe(true)
     expect(office.router.location().pathname).toBe("/countries")
     const unknown = await agent.act({ steps: [{ ref: pages, action: "navigate", args: ["x"] }] })
-    expect(unknown.error?.message).toContain('navigate no está disponible: no page named "x"')
+    expect(unknown.error?.message).toContain("navigate no está disponible: no hay ninguna página «x»")
     const forbidden = await agent.act({ steps: [{ ref: pages, action: "navigate", args: ["settings"] }] })
     expect(parseActionRefusal(forbidden.error)).toMatchObject({ action: "navigate", kind: "unavailable" })
     expect(forbidden.error?.message).toContain("Solo administración")

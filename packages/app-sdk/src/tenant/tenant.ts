@@ -351,12 +351,12 @@ export function defineTenant<T extends TenantRecord = TenantRecord, Values = und
   }
 }
 
-const tenantFields = new Set<PropertyKey>(["tenant", "organization"] satisfies (keyof Session)[])
+const tenantField = "tenant" satisfies keyof Session
 
 function viewIn<S extends Session>(session: S, id: string | undefined): S {
   const view: S = new Proxy(session, {
     get: (target, name, receiver): unknown => {
-      if (tenantFields.has(name)) return id
+      if (name === tenantField) return id
       if (name === "actAs" && target.actAs !== undefined)
         return (agent: AgentIdentity, options?: ActAsOptions) => actAs(view, agent, options)
       return Reflect.get(target, name, receiver)

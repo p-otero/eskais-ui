@@ -137,7 +137,7 @@ function useQuickCreate<T, Id, F>(
   props: Pick<ResourceComboboxBaseProps<T, Id, F>, "create" | "createValues" | "onCreated">,
   choose: (id: string) => void,
 ) {
-  const { labels, session, i18n, errors } = useResourceLayer(resource)
+  const { labels, session, locale, errors } = useResourceLayer(resource)
   const agentSession = useAgentSession()
   const mutations = useResourceMutations(resource)
   const client = useQueryClient()
@@ -163,7 +163,7 @@ function useQuickCreate<T, Id, F>(
     try {
       return accept(await mutations.create(resource.inputOf(valid), { session: as }))
     } catch (error) {
-      throw failedError("create", errors.text(errors.classify(error), i18n, labels.errors), error)
+      throw failedError("create", errors.text(errors.classify(error), locale, labels.errors), error)
     }
   }
 

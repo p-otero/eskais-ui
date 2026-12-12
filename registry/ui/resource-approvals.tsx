@@ -45,7 +45,7 @@ const toneOf = {
  * with its person's say-so (`data-agent-confirm`). A person who can't decide sees why on the disabled buttons.
  */
 function ResourceApprovals({ source, status, resources = noResources, className }: ResourceApprovalsProps) {
-  const { labels, errors, i18n, approvals: layerSource } = useDataLayer()
+  const { labels, errors, locale, approvals: layerSource } = useDataLayer()
   const given = source ?? layerSource
   const text = labels.governance
   const list = useApprovals(given, status === undefined ? {} : { status })
@@ -58,7 +58,7 @@ function ResourceApprovals({ source, status, resources = noResources, className 
     const running = approve ? decision.approve(approval) : decision.reject(approval)
     running.catch((error: unknown) => {
       const failure = errors.classify(error)
-      toast.error(labels.failed, { description: errors.text(failure, i18n, labels.errors) })
+      toast.error(labels.failed, { description: errors.text(failure, locale, labels.errors) })
     })
     return running
   }
@@ -67,7 +67,9 @@ function ResourceApprovals({ source, status, resources = noResources, className 
     if (list.isLoading) return <LoadingState label={labels.loading} variant="skeleton" />
     if (list.error)
       return (
-        <p className="text-body-sm text-destructive">{errors.text(errors.classify(list.error), i18n, labels.errors)}</p>
+        <p className="text-body-sm text-destructive">
+          {errors.text(errors.classify(list.error), locale, labels.errors)}
+        </p>
       )
     if (list.approvals.length === 0)
       return (
@@ -107,7 +109,7 @@ function ResourceApprovals({ source, status, resources = noResources, className 
                 )}
               </div>
               <p className="text-body-sm text-muted-foreground">
-                {text.requestedBy(actorsName(approval.requestedBy, i18n))}
+                {text.requestedBy(actorsName(approval.requestedBy, locale))}
               </p>
               {approval.reason === undefined ? null : (
                 <p className="text-body-sm">{text.approvalReason(approval.reason)}</p>

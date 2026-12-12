@@ -1,6 +1,6 @@
 import { assumeType } from "../core/assume.ts"
 import { ActionTargetKind, Operation, SelectionKind, SelectionMode, TargetKind } from "../core/constants.ts"
-import { callWith, isRouterAdapter, type AttachContext, type RunOptions } from "../core/contracts.ts"
+import { callWith, type RunOptions } from "../core/contracts.ts"
 import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, same } from "./view-url.ts"
@@ -18,8 +18,8 @@ import { packageText } from "../i18n/app-locale.ts"
 import type { Session } from "../session/session.ts"
 import { defineViewSharing, type ViewAudienceEntry } from "./view-sharing.ts"
 import type { Resource } from "../resource/resource.ts"
-import { joinPath, type RouterAdapter } from "../navigation/router.ts"
-import type { SaveViewOptions, View, ViewOptions, ViewSnapshot, ViewState, ViewUrlOptions } from "./view-types.ts"
+import { joinPath } from "../navigation/router.ts"
+import type { View, ViewOptions, ViewSnapshot, ViewState, ViewUrlOptions } from "./view-types.ts"
 
 export type * from "./view-types.ts"
 
@@ -252,8 +252,7 @@ export function defineView<T, Id, F>(
       if (chosen && snapshot.state.view === undefined && !differs(snapshot.state, initial)) views.apply(chosen.id)
       return loaded
     },
-    async save(label: string, given: SaveViewOptions = {}, legacyExtra: SaveViewOptions = {}) {
-      const { shared, isDefault, ...run } = { ...given, ...legacyExtra }
+    async save(label, { shared, isDefault, ...run } = {}) {
       const owner = options.sharing ? sharing.owner(run) : undefined
       const next: SavedView<F> = {
         id: `${resource.key}-${Date.now().toString(36)}${(saves++).toString(36)}`,
@@ -383,8 +382,7 @@ export function defineView<T, Id, F>(
     checkScope,
     selection,
     views,
-    attach(given: AttachContext | RouterAdapter = {}) {
-      const router = isRouterAdapter(given) ? given : given.router
+    attach({ router } = {}) {
       const cleanups: (() => void)[] = []
       if (preferences && snapshot.state.columns === undefined) {
         void Promise.resolve(preferences.get(`columns:${resource.key}`)).then((stored) => {

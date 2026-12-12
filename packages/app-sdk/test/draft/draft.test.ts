@@ -4,7 +4,6 @@ import {
   AppActionRefusedError,
   defineDraft,
   DraftPersist,
-  FlushOn,
   isStoredDraft,
   memoryPreferences,
   memoryRouter,
@@ -37,22 +36,11 @@ describe("defineDraft", () => {
     const router = memoryRouter("/form")
     const ask = vi.fn(() => Promise.resolve(true))
     const draft = defineDraft<object>({ key: "guarded", ask })
-    const release = draft.guard(router)
+    const release = draft.attach({ router })
     draft.setDirty(true)
     router.navigate("/away")
     await vi.waitFor(() => expect(router.location().pathname).toBe("/away"))
     expect(ask).toHaveBeenCalledTimes(1)
     release()
   })
-})
-
-test("the deprecated watch still flushes on its events", async () => {
-  const store = memoryPreferences()
-  const target = new EventTarget()
-  const draft = defineDraft<{ note: string }>({ key: "watched", persist: store, flushOn: [FlushOn.pagehide] })
-  const stop = draft.watch({ target })
-  draft.change({ note: "hidden" })
-  target.dispatchEvent(new Event("pagehide"))
-  await vi.waitFor(async () => expect(await draft.load()).toMatchObject({ values: { note: "hidden" } }))
-  stop()
 })

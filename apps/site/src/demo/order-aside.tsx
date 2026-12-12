@@ -127,7 +127,7 @@ function OrderLease({ order }: { order: Order }) {
 
 function OrderReminder({ order }: { order: Order }) {
   const text = useText()
-  const { labels, locale } = useDataLayer()
+  const { labels, localeCode } = useDataLayer()
   const target = useMemo(() => ({ kind: ActionTargetKind.row, row: order }), [order])
   const remind = useAction(remindOrder, target)
   const cooldown = useCooldown(remind.result?.nextAvailableAt)
@@ -157,7 +157,7 @@ function OrderReminder({ order }: { order: Order }) {
       >
         <MailIcon />
         {waiting
-          ? labels.work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), locale)
+          ? labels.work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), localeCode)
           : text("demo.orders.remind")}
       </Button>
       {note === undefined ? null : (

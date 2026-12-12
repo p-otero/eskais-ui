@@ -70,12 +70,12 @@ function CountBadge({ id, badge, locale }: { id: string; badge: NavBadge; locale
   return <OwnCountBadge id={id} count={badge.count} refresh={badge.refresh} locale={locale} />
 }
 
-function pagesOf(items: readonly NavItem[], i18n: Locale | undefined): NavPage[] {
+function pagesOf(items: readonly NavItem[], locale: Locale | undefined): NavPage[] {
   return items.map((item) => ({
     id: item.id,
-    label: resolveText(item.label, i18n),
+    label: resolveText(item.label, locale),
     to: item.to,
-    ...(item.children ? { children: pagesOf(item.children, i18n) } : {}),
+    ...(item.children ? { children: pagesOf(item.children, locale) } : {}),
   }))
 }
 
@@ -110,7 +110,7 @@ function NavShell<Route>({
   children,
   ...shell
 }: NavShellProps<Route>) {
-  const { labels: text, localeCode: locale, i18n } = useDataLayer()
+  const { labels: text, localeCode, locale } = useDataLayer()
   const state = useNav(nav)
   useDocumentTitle(nav, state.location.pathname, { enabled: documentTitle })
   const [query, setQuery] = useState("")
@@ -124,8 +124,8 @@ function NavShell<Route>({
   })
   const route = (item: NavItem, group: string, id?: string): ShellRoute => ({
     id: id ?? item.id,
-    label: resolveText(item.label, i18n),
-    ...(item.shortLabel === undefined ? {} : { shortLabel: resolveText(item.shortLabel, i18n) }),
+    label: resolveText(item.label, locale),
+    ...(item.shortLabel === undefined ? {} : { shortLabel: resolveText(item.shortLabel, locale) }),
     href: state.router.href(item.to),
     group,
     ...(isIcon(item.icon) ? { icon: item.icon } : {}),
@@ -133,7 +133,7 @@ function NavShell<Route>({
     ...(item.keywords ? { keywords: item.keywords } : {}),
     ...(item.shortcut === undefined ? {} : { shortcut: item.shortcut }),
     ...(item.placements ? { placements: item.placements.filter(isPlacement) } : {}),
-    ...(item.badge === undefined ? {} : { badge: <CountBadge id={item.id} badge={item.badge} locale={locale} /> }),
+    ...(item.badge === undefined ? {} : { badge: <CountBadge id={item.id} badge={item.badge} locale={localeCode} /> }),
   })
   if (favorites.length > 0) {
     groups.push({ id: favoritesGroup, label: text.favorites })
@@ -143,7 +143,7 @@ function NavShell<Route>({
   for (const group of nav.visibleGroups()) {
     groups.push({
       id: group.group,
-      label: resolveText(group.label, i18n) ?? "",
+      label: resolveText(group.label, locale) ?? "",
       ...(group.collapsible === true
         ? {
             collapsible: true,
@@ -163,9 +163,9 @@ function NavShell<Route>({
       navigate: (id) => refusalReason(nav.navigate(id)),
       pin: (id) => refusalReason(nav.pin(id)),
       unpin: (id) => refusalReason(nav.unpin(id)),
-      pages: () => nav.visibleGroups().flatMap((group) => pagesOf(group.items, i18n)),
+      pages: () => nav.visibleGroups().flatMap((group) => pagesOf(group.items, locale)),
     }),
-    [nav, i18n, text.refusal],
+    [nav, locale, text.refusal],
   )
   return (
     <Shell

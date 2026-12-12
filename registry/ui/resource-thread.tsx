@@ -59,7 +59,7 @@ type ComposerState<P> = {
 }
 
 function useComposer<P, Id, F>(thread: Thread<P, Id, F>, state: ThreadState<P>): ComposerState<P> {
-  const { labels, errors, i18n } = useDataLayer()
+  const { labels, errors, locale } = useDataLayer()
   const errorText = useErrorText()
   const offered = thread.kinds.find((kind) => state.can(kind) === true)
   const [chosen, setKind] = useState<ThreadMessageKind | undefined>(undefined)
@@ -86,7 +86,7 @@ function useComposer<P, Id, F>(thread: Thread<P, Id, F>, state: ThreadState<P>):
           throw error
         }
         const failed = errors.classify(error)
-        const texts = errors.fieldTexts(failed, i18n, () => labels.thread.message)
+        const texts = errors.fieldTexts(failed, locale, () => labels.thread.message)
         const field = Object.entries(texts).find(([path]) => bodyPaths.has(path))?.[1]
         const general = field === undefined ? errorText(failed) : undefined
         setFailure({ ...(field === undefined ? {} : { field }), ...(general === undefined ? {} : { general }) })

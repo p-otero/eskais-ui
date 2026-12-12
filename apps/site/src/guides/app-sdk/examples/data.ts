@@ -100,7 +100,7 @@ export const viewExamples: readonly Example[] = [
     title: "tenant-view.ts",
     lead: "An invoices list that always stays inside the signed-in company, whatever the person filters.",
     code: `const { view } = useView(invoices, undefined, {
-  baseFilter: { companyId: session.organization }, // applies to every query, never shows as a chip
+  baseFilter: { companyId: session.tenant }, // applies to every query, never shows as a chip
   size: 50,
   urlPrefix: "inv.", // ?inv.status=overdue: two lists on one page keep their own params
 })

@@ -121,18 +121,6 @@ describe("defineJob", () => {
     expect(plain.checkCancel(report.key, { notAllowed: "No" })).toEqual({ allowed: false, reason: "No" })
   })
 
-  test("the deprecated canCancel, runs and state still answer", async () => {
-    const server = exportServer()
-    const job = exportJob(server, memoryPreferences())
-    const run = await job.start({ format: "csv" })
-    expect(job.canCancel(run.key)).toBe(true)
-    expect(job.runs()).toBe(job.getSnapshot().runs)
-    expect(job.runs()[0]?.state).toBe(job.runs()[0]?.status)
-    await job.cancel(run.key)
-    expect(job.canCancel(run.key)).toBe(false)
-    expect(job.runs()[0]).toMatchObject({ status: JobState.cancelled, state: JobState.cancelled })
-  })
-
   test("a failed run keeps the server's error with its reason", async () => {
     const server = exportServer()
     const job = exportJob(server, memoryPreferences())

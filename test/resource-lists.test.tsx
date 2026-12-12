@@ -29,7 +29,7 @@ afterEach(cleanup)
 function Layer({ children, router }: { children: ReactNode; router: RouterAdapter }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} labels={dataLabelsEn} locale="en">
+    <DataLayer client={client} router={router} locale="en">
       {children}
     </DataLayer>
   )

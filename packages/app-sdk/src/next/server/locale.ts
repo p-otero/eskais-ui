@@ -5,7 +5,6 @@ import { isString } from "../../core/guards.ts"
 import { appLocale } from "../../i18n/app-locale.ts"
 import type { AppLocales } from "../../i18n/define-locales.ts"
 import type { Locale } from "../../i18n/locale.ts"
-import { pickLocale } from "../../i18n/negotiate.ts"
 import { isTenantMessages, type TenantLocale, type TenantMessages } from "../../i18n/tenant-messages.ts"
 import type { AnyTenant } from "../../tenant/tenant.ts"
 import { scopedLocale } from "./locale-scope.ts"
@@ -22,16 +21,6 @@ export type NextLocalesOptions = {
   profile?: Profile
 }
 
-/** @deprecated Pass the app's `defineLocales(…)` as `locales`. */
-export type NextLocaleOptions = {
-  supported: readonly string[]
-  /** When nothing else fits. */
-  fallback: string
-  /** The cookie that keeps a choice made before sign-in. */
-  cookie?: string
-  profile?: Profile
-}
-
 // Perf: React's `cache` keeps one record per server render, so concurrent requests never share it.
 const rendered = cache((): { locale: Locale | undefined } => ({ locale: undefined }))
 let installed = false
@@ -44,26 +33,17 @@ function install() {
 
 /**
  * The request's language, once per request: the profile's after sign-in; before, the saved cookie, then
- * `Accept-Language`, then the default. With `locales`, it's also the language of everything this request's server
- * components word without a locale. Pass it to `LocaleProvider` and `<html lang>`.
+ * `Accept-Language`, then the default. It's also the language of everything this request's server components word
+ * without a locale. Pass it to `LocaleProvider` and `<html lang>`.
  */
-export function nextLocale(options: NextLocalesOptions | NextLocaleOptions): () => Promise<string> {
+export function nextLocale(options: NextLocalesOptions): () => Promise<string> {
   return cache(async () => {
     const request = { cookies: await cookies(), headers: await headers() }
     const profile = await options.profile?.(request)
-    if ("locales" in options) {
-      install()
-      const locale = options.locales.fromRequest({ ...request, profile })
-      rendered().locale = locale
-      return locale.code
-    }
-    return pickLocale({
-      supported: options.supported,
-      fallback: options.fallback,
-      profile,
-      chosen: options.cookie === undefined ? undefined : request.cookies.get(options.cookie)?.value,
-      acceptLanguage: request.headers.get("accept-language"),
-    })
+    install()
+    const locale = options.locales.fromRequest({ ...request, profile })
+    rendered().locale = locale
+    return locale.code
   })
 }
 

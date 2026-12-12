@@ -71,11 +71,11 @@ type ResourceViewAgentProps<T, F, Id> = {
  * refusing with why. `removeView` is on "Delete customers views", which needs a person's approval.
  */
 function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: ResourceViewAgentProps<T, F, Id>) {
-  const { labels, i18n, router } = useDataLayer()
+  const { labels, locale, router } = useDataLayer()
   const session = useAgentSession()
   const handle = useMemo<ResourceViewHandle>(() => {
     const words = labels.viewSharing
-    const noColumn = (column: unknown) => refuseUnknown(RefusalSubject.editableColumn, stringOf(column), i18n).reason
+    const noColumn = (column: unknown) => refuseUnknown(RefusalSubject.editableColumn, stringOf(column), locale).reason
     const resolve = (id: unknown, audience: unknown) => {
       const { audience: entries, missing } = audienceFromNames(audience, view.views.audiences({ session }), words)
       if (missing !== undefined) return { entries, refused: words.cantShareWith(missing) }
@@ -97,7 +97,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
       },
       sort(field, direction) {
         const key = String(field)
-        if (sortable && !sortable.includes(key)) return refuseUnknown(RefusalSubject.sortableColumn, key, i18n).reason
+        if (sortable && !sortable.includes(key)) return refuseUnknown(RefusalSubject.sortableColumn, key, locale).reason
         view.setSort([sortOf(key, direction)])
         return undefined
       },
@@ -160,7 +160,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
           ? cells.edit(stringOf(id), stringOf(column), value)
           : Promise.reject(unavailableError("editCell", noColumn(column), labels.refusal)),
     }
-  }, [view, pageCount, sortable, session, labels.refusal, labels.viewSharing, i18n, router, cells])
+  }, [view, pageCount, sortable, session, labels.refusal, labels.viewSharing, locale, router, cells])
   const remover = useMemo<ResourceViewRemoveHandle>(
     () => ({
       refusal: labels.refusal,
@@ -174,7 +174,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
     }),
     [view, session, labels.refusal],
   )
-  const other = view.resource.in(i18n).label(2)
+  const other = view.resource.in(locale).label(2)
   return (
     <>
       <ViewRoot handle={handle} aria-label={labels.listTool(other)} className="sr-only" />

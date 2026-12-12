@@ -105,8 +105,8 @@ export function useActionForm<T, I, R>(
   options: UseActionFormOptions<R> = {},
 ): ActionFormState<R> {
   const layer = useDataLayer()
-  const { errors, i18n, labels } = layer
-  const action = given.in(i18n)
+  const { errors, locale, labels } = layer
+  const action = given.in(locale)
   const client = useQueryClient()
   const { session } = layer
   const [pending, setPending] = useState(false)
@@ -122,11 +122,11 @@ export function useActionForm<T, I, R>(
   const settle = useCallback(
     (answer: ActionAnswer<R>): ActionFormSubmit<R> | undefined => {
       const found =
-        partial?.(answer) ?? bulkPartial(answer, (done, failed) => labels.bulkResult(done, failed, i18n?.code))
+        partial?.(answer) ?? bulkPartial(answer, (done, failed) => labels.bulkResult(done, failed, locale?.code))
       if (!found) return undefined
       const worded = {
-        message: resolveText(found.message, i18n),
-        retryLabel: found.retry === undefined ? undefined : resolveText(found.retry.label, i18n),
+        message: resolveText(found.message, locale),
+        retryLabel: found.retry === undefined ? undefined : resolveText(found.retry.label, locale),
       }
       setShown({
         ...blank,
@@ -137,7 +137,7 @@ export function useActionForm<T, I, R>(
       })
       return { outcome: FormOutcome.partial, result: answer.result, partial: worded }
     },
-    [i18n, labels, partial],
+    [locale, labels, partial],
   )
 
   const submit = useCallback(
@@ -149,7 +149,7 @@ export function useActionForm<T, I, R>(
         setShown({ ...blank, errors: texts, error })
         return { outcome: FormOutcome.failed, error, ...texts }
       }
-      const checked = checkFields(fields, input, i18n)
+      const checked = checkFields(fields, input, locale)
       if (Object.keys(checked).length > 0) {
         const error = {
           ...serviceError(ServiceErrorKind.validation, Object.values(checked).join(" ")),
@@ -171,7 +171,7 @@ export function useActionForm<T, I, R>(
       if (held) return held
       if (answer.error !== undefined) {
         const error = answer.error
-        const texts = formErrorTexts(error, errors, { locale: i18n, label, values, resource, fallback: labels.errors })
+        const texts = formErrorTexts(error, errors, { locale, label, values, resource, fallback: labels.errors })
         setShown({ ...blank, errors: texts, error })
         return { outcome: FormOutcome.failed, error, ...texts }
       }
@@ -189,7 +189,7 @@ export function useActionForm<T, I, R>(
       errors,
       fields,
       fixed,
-      i18n,
+      locale,
       label,
       labels.errors,
       layer,

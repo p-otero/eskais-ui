@@ -137,11 +137,6 @@ describe("defineResource", () => {
       user: null,
       can: (action) => (action === ResourceAction.update ? { allowed: false, reason: "Solo lectura." } : true),
     })
-    expect(customers.check(ResourceAction.update, row, session)).toEqual({ allowed: false, reason: "Solo lectura." })
-    expect(countries.check(ResourceAction.create, undefined, undefined, "No tienes permiso")).toEqual({
-      allowed: false,
-      reason: "No tienes permiso",
-    })
     expect(customers.check(ResourceAction.update, row, { session })).toEqual({
       allowed: false,
       reason: "Solo lectura.",
@@ -150,7 +145,7 @@ describe("defineResource", () => {
       allowed: false,
       reason: "No tienes permiso",
     })
-    expect(customers.sourceFor({ session })).toBe(customers.sourceFor(session))
+    expect(customers.sourceFor({ session })).toBe(customers.sourceFor({ session }))
     expect(customers.sourceFor().key).toEqual(customers.queryKey)
     expect(customers.check(ResourceAction.restore)).toMatchObject({ allowed: false })
   })

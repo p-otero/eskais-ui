@@ -130,7 +130,7 @@ describe("useNextRouter in a path tenant", () => {
     const { customers } = backoffice()
     const { result } = renderHook(() => useNextRouter({ base: "/app", tenant: workspaces() }))
     const router = result.current
-    const nav = defineNav({ items: [navItem(customers)] }).withRouter(router)
+    const nav = defineNav({ router, items: [navItem(customers)] })
     const item = nav.current()
     expect(item?.id).toBe(navItem(customers).id)
     expect(router.href(item?.to ?? "")).toBe("/app/t/acme/customers")

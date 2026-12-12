@@ -167,7 +167,7 @@ describe("error policy in the hooks", () => {
     })
     const onSuccess = vi.fn()
     const { result } = renderHook(
-      () => ({ dialog: useActionDialog(rename, { onSuccess }), list: useResourceList(customers) }),
+      () => ({ dialog: useActionDialog(rename, undefined, { onSuccess }), list: useResourceList(customers) }),
       { wrapper: layer(errors) },
     )
     await waitFor(() => expect(result.current.list.rows).toHaveLength(25))
@@ -193,7 +193,7 @@ describe("error policy in the hooks", () => {
 
   test("useActionDialog with closeOnSuccess false stays open", async () => {
     const save = defineAction({ id: "save", run: () => Promise.resolve("ok") })
-    const { result } = renderHook(() => useActionDialog(save, { closeOnSuccess: false }), {
+    const { result } = renderHook(() => useActionDialog(save, undefined, { closeOnSuccess: false }), {
       wrapper: layer(defineErrors()),
     })
     act(() => result.current.setOpen(true))

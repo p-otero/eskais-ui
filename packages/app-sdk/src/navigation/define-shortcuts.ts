@@ -24,8 +24,6 @@ export type ShortcutDef = {
   run: (context: ShortcutContext) => void
   /** Checked on each press, with the session the manifest was attached or asked with. */
   can?: (session: Session | undefined) => boolean | Refusal | TextRefusal
-  /** @deprecated Use `can`. */
-  when?: (session: Session | undefined) => boolean | Refusal | TextRefusal
   label: Text
   group?: Text
   /** Default true. */
@@ -45,10 +43,8 @@ export type Shortcuts = {
   attach(options?: { target?: EventTarget; router?: RouterAdapter; session?: Session | undefined }): () => void
 }
 
-const ruleOf = (def: ShortcutDef) => def.can ?? def.when
-
 function allowedOf(def: ShortcutDef, context: CheckContext = {}): Allowed {
-  const answer = refusalIn(ruleOf(def)?.(context.session)) ?? true
+  const answer = refusalIn(def.can?.(context.session)) ?? true
   if (answer === true) return true
   return answer === false
     ? refuse(context.notAllowed ?? packageText("palette.shortcutRefused", { id: def.id }))

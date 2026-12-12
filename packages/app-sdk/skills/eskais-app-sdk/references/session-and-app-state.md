@@ -48,20 +48,20 @@ export function FirebaseProviders({
 
 - Without `definePermissions`, pass `can(action, subject)` to `createSession` yourself.
 - `token()` is what `restService` and the upload transports send as `Authorization: Bearer …`.
-- Reads are keyed by the session's organization and user. When either changes, the `DataLayer` drops every cached read before the next paint, so one user never sees another's rows.
+- Reads are keyed by the session's tenant and user. When either changes, the `DataLayer` drops every cached read before the next paint, so one user never sees another's rows.
 - `useReauthenticate(handler)` registers a re-login or MFA dialog. Calls failing with `unauthorized` or `session-expired` wait for it and run again once it resolves `true`.
 
 ## Any auth provider: the `Session` contract
 
 App SDK ships adapters for Better Auth and CASL, and a backend that owns its cookie has `backendSession`. Any other provider (Clerk, Auth0, Supabase, Firebase, Keycloak, your own JWT) needs no adapter from App SDK: a `Session` is a small read-only object, and the bridge is a function of yours, about ten lines.
 
-| Member         | Required | What App SDK does with it                                                                                                                            |
-| -------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`         | yes      | `null` when nobody is signed in. Its `id` (else `uid`, `sub`, `userId` or `email`) keys every cached read.                                           |
-| `can`          | yes      | `can(action, subject)` answers `true`, `false` or a refusal with the reason. Synchronous; never throw. `createSession` allows everything without it. |
-| `organization` | no       | The active tenant. It keys the cache with the user, so switching organization drops what the other one read.                                         |
-| `token`        | no       | `() => Promise<string \| undefined>`, sent as `Authorization: Bearer …` by `restService` and the upload transports.                                  |
-| `subscribe`    | no       | `(listener) => unsubscribe`, for a session object whose `user`, `organization` or answers change in place.                                           |
+| Member      | Required | What App SDK does with it                                                                                                                            |
+| ----------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`      | yes      | `null` when nobody is signed in. Its `id` (else `uid`, `sub`, `userId` or `email`) keys every cached read.                                           |
+| `can`       | yes      | `can(action, subject)` answers `true`, `false` or a refusal with the reason. Synchronous; never throw. `createSession` allows everything without it. |
+| `tenant`    | no       | The active tenant. It keys the cache with the user, so switching tenant drops what the other one read.                                               |
+| `token`     | no       | `() => Promise<string \| undefined>`, sent as `Authorization: Bearer …` by `restService` and the upload transports.                                  |
+| `subscribe` | no       | `(listener) => unsubscribe`, for a session object whose `user`, `tenant` or answers change in place.                                                 |
 
 Two ways to keep it current, pick one:
 
@@ -84,7 +84,7 @@ export function sessionOf(
   if (user === null) return createSession<ProviderUser>({ user: null, can: () => false })
   return createSession({
     user,
-    ...(user.orgId === undefined ? {} : { organization: user.orgId }),
+    ...(user.orgId === undefined ? {} : { tenant: user.orgId }),
     token: accessToken,
     can: (action) =>
       user.roles.includes("admin") || action === ResourceAction.list || action === ResourceAction.get || readOnly,
@@ -92,7 +92,7 @@ export function sessionOf(
 }
 ```
 
-- With `definePermissions`, return `permissions.session({ user, claims, organization, token })` instead: the claims (roles, ids) come from the provider's token or user, and the rules stay in one place (`references/permissions-and-nav.md`).
+- With `definePermissions`, return `permissions.session({ user, claims, tenant, token })` instead: the claims (roles, ids) come from the provider's token or user, and the rules stay in one place (`references/permissions-and-nav.md`).
 - On the server (Next.js), build the same session inside `nextSession` or `nextPermissionSession` from the request's cookie or header (`references/nextjs.md`).
 - Signing in, signing out and refreshing the token stay with the provider. Before its sign-out, call `endSession` (below).
 

@@ -1,3 +1,4 @@
+import esCatalog from "@eskais/app-sdk/locales/es.json"
 import {
   ConflictMode,
   createSession,
@@ -5,7 +6,6 @@ import {
   restErrors,
   ServiceFailure,
   type PreferencesStore,
-  dataLabelsEs,
   defineLocale,
   defineResource,
   memoryRouter,
@@ -38,6 +38,7 @@ const product = z.object({
 type Product = z.infer<typeof product>
 
 const es = defineLocale("es", {
+  base: esCatalog,
   messages: {
     resources: {
       products: {
@@ -70,13 +71,7 @@ function shop(mode?: ConflictMode) {
 function Layer({ children, session }: { children: ReactNode; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer
-      client={client}
-      router={memoryRouter("/products/1/edit")}
-      labels={dataLabelsEs}
-      locale={es}
-      {...(session ? { session } : {})}
-    >
+    <DataLayer client={client} router={memoryRouter("/products/1/edit")} locale={es} {...(session ? { session } : {})}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>

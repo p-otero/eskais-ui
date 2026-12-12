@@ -8,8 +8,6 @@ import { useDataLayer } from "../data-layer.tsx"
 
 export type ViewHookState<T, F, Id = unknown> = ViewSnapshot<F> & {
   view: View<T, F, Id>
-  /** @deprecated Read the fields beside it. */
-  snapshot: ViewSnapshot<F>
 }
 
 export function useView<T, Id, F>(
@@ -37,5 +35,5 @@ export function useView<T, Id, F>(
     view.views.load({ signal: controller.signal, session }).catch(() => undefined)
     return () => controller.abort()
   }, [view, session])
-  return { ...snapshot, view, snapshot }
+  return { ...snapshot, view }
 }

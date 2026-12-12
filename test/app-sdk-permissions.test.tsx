@@ -1,6 +1,5 @@
 import es from "@eskais/app-sdk/locales/es.json"
 import {
-  dataLabelsEs,
   defineAction,
   defineLocale,
   defineNav,
@@ -28,6 +27,7 @@ import { ResourcePage } from "@/components/ui/resource-page"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 import { backoffice, CustomerStatus, type Customer } from "./fixtures/backoffice"
 
 let approve = false
@@ -90,7 +90,7 @@ function audited(office: ReturnType<typeof backoffice>) {
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router} session={session} locale={spanish}>
       {children}
       <NavDialogs />
     </DataLayer>
@@ -264,7 +264,7 @@ describe("new rows", () => {
     const view = defineView(customers)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
-      <DataLayer client={client} router={router} session={sessionOf(Role.manager)} labels={dataLabelsEs} locale="es">
+      <DataLayer client={client} router={router} session={sessionOf(Role.manager)} locale={spanish}>
         <ResourceTable resource={customers} view={view} />
       </DataLayer>,
     )
@@ -296,7 +296,7 @@ describe("new rows", () => {
   test("a count of its own, in the app's words, shows the notice and an agent's press reads the list again", async () => {
     const office = backoffice({ count: 4 })
     const { customers } = audited(office)
-    const spanish = defineLocale("es", {
+    const worded = defineLocale("es", {
       base: es,
       messages: { customers: { newCount: "{count, plural, one {# cliente nuevo} other {# clientes nuevos}}" } },
     })
@@ -306,7 +306,7 @@ describe("new rows", () => {
         client={new QueryClient()}
         router={memoryRouter("/customers")}
         session={sessionOf(Role.manager)}
-        locale={spanish}
+        locale={worded}
       >
         <ResourceTable
           resource={customers}

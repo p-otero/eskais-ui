@@ -5,7 +5,6 @@ import { describe, expect, test, vi } from "vitest"
 
 import {
   createSession,
-  dataLabelsEs,
   defineNav,
   defineResource,
   isRecord,
@@ -17,6 +16,7 @@ import {
 import { navPage, nextSession, resourcePage } from "../../src/next/server/index.ts"
 import { ScreenHydration, type NextScreen } from "../../src/next/index.ts"
 import { resourceDetailKey } from "../../src/react/keys.ts"
+import { spanish } from "../fixtures/locales.ts"
 import { backoffice, customer, type Customer } from "../fixtures.ts"
 
 vi.mock("next/navigation", () => ({
@@ -48,7 +48,7 @@ function setup() {
       rendered.push(screen)
       return null
     },
-    labels: dataLabelsEs,
+    locale: spanish,
     client: () => client,
   })
   return { ...fixtures, nav, page, rendered, client }
@@ -161,11 +161,11 @@ describe("resourcePage", () => {
 describe("nextSession", () => {
   test("reads the request's cookies and headers", async () => {
     const getSession = nextSession(({ cookies, headers }) =>
-      createSession({ user: { role: cookies.get("role")?.value }, organization: headers.get("x-org") ?? "" }),
+      createSession({ user: { role: cookies.get("role")?.value }, tenant: headers.get("x-org") ?? "" }),
     )
     const session = await getSession()
     expect(session?.user).toEqual({ role: "viewer" })
-    expect(session?.organization).toBe("acme")
+    expect(session?.tenant).toBe("acme")
   })
 })
 

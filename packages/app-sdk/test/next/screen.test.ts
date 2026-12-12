@@ -35,14 +35,12 @@ describe("Next.js screens", () => {
     expect(resourceScreen(customers, "/customers/3")).toMatchObject({ screen: ResourceScreen.detail, id: 3 })
   })
 
-  test("a manifest without a router has one in memory, and binds another with withRouter", () => {
+  test("a manifest without a router has one in memory, and takes the one attached", () => {
     const { customers } = backoffice()
     const nav = defineNav({ items: [navItem(customers)] })
     expect(nav.current()).toBeUndefined()
-    const bound = nav.withRouter(memoryRouter("/customers/3"))
-    expect(bound.current()?.id).toBe("customers")
-    expect(bound.items()).toEqual(nav.items())
-    expect(nav.router).not.toBe(bound.router)
+    nav.attach({ router: memoryRouter("/customers/3") })
+    expect(nav.current()?.id).toBe("customers")
   })
 
   test("a view starts from the URL's query", () => {

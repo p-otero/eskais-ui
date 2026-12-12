@@ -78,12 +78,12 @@ function ResourceConflictAlert<T, Id, F>({
   description,
   className,
 }: ResourceConflictAlertProps<T, Id, F>) {
-  const { labels, resource, errors, i18n } = useResourceLayer(resourceProp)
+  const { labels, resource, errors, locale } = useResourceLayer(resourceProp)
   if (!conflict.conflict) return null
   const offered = saveAnyway ?? resource.options.concurrency?.saveAnyway === true
   const overwrite = () =>
     conflict.saveAnyway().catch((error: unknown) => {
-      toast.error(labels.failed, { description: errors.text(errors.classify(error), i18n, labels.errors) })
+      toast.error(labels.failed, { description: errors.text(errors.classify(error), locale, labels.errors) })
     })
   return (
     <ConflictAlert

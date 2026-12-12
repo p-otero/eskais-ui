@@ -40,7 +40,7 @@ export const noPageTableCode = `<ResourceTable resource={members} actions={[chan
 
 // a "new since" count that isn't the table's total
 const fresh = useResourceCount(tickets, {}, {
-  refetchInterval: 5_000,
+  refresh: { interval: 5_000 },
   read: { key: "new", count: (_filter, context) => api.get("/api/tickets/new-count", { since }, context) },
 })`
 

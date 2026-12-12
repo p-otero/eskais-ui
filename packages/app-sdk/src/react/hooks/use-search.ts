@@ -42,13 +42,13 @@ function useDebounced(text: string, delay: number) {
  * request before it; the answer is cached per session and tenant.
  */
 export function useSearch(search: Search, text: string, options: UseSearchOptions = {}): SearchState {
-  const { session, i18n } = useDataLayer()
+  const { session, locale } = useDataLayer()
   const settled = useDebounced(text.trim(), search.debounce)
   const enabled = options.enabled !== false && settled.length >= search.minLength
-  const searchKey = [queryRoot, "search", search.id, sessionScope(session), i18n.code]
+  const searchKey = [queryRoot, "search", search.id, sessionScope(session), locale.code]
   const query = useQuery({
     queryKey: [...searchKey, settled],
-    queryFn: ({ signal }) => search.query(settled, { signal, session, locale: i18n }),
+    queryFn: ({ signal }) => search.query(settled, { signal, session, locale }),
     enabled,
     placeholderData: keptData(searchKey),
     staleTime: 30_000,

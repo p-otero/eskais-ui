@@ -188,12 +188,9 @@ describe("defineTenant: switching, creating, membership", () => {
 })
 
 describe("the session's tenant", () => {
-  test("tenant scopes the cache, and the deprecated organization still does", () => {
+  test("the tenant scopes the cache", () => {
     const user = { id: "u1" }
     expect(sessionScope(createSession({ user, tenant: "acme" }))).toEqual(["acme", "u1"])
-    expect(sessionScope(createSession({ user, organization: "acme" }))).toEqual(["acme", "u1"])
-    expect(createSession({ user, organization: "acme" }).tenant).toBe("acme")
-    expect(createSession({ user, tenant: "acme" }).organization).toBe("acme")
     expect(tenantOf(undefined)).toBeUndefined()
   })
 
@@ -258,7 +255,7 @@ describe("definePermissions per tenant", () => {
 
   test("the payload carries the tenant to the browser", () => {
     const payload = sessionPayload(permissions.session({ user: { id: "u1" }, claims, tenant: "acme" }))
-    expect(payload).toEqual({ user: { id: "u1" }, claims, tenant: "acme", organization: "acme" })
+    expect(payload).toEqual({ user: { id: "u1" }, claims, tenant: "acme" })
     expect(permissions.session(payload!).tenant).toBe("acme")
   })
 })

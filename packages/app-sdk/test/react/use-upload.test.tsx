@@ -48,7 +48,7 @@ describe("useUpload", () => {
       transport: { kind: UploadTransportKind.custom, send },
     })
     const done = vi.fn()
-    const { result, unmount } = renderHook(() => useUpload(upload, { existing: 1, onDone: done }), { wrapper })
+    const { result, unmount } = renderHook(() => useUpload(upload, { existing: 1, onSuccess: done }), { wrapper })
     act(() => {
       result.current.add([
         new File(["x"], "a.pdf"),
@@ -64,7 +64,7 @@ describe("useUpload", () => {
     await waitFor(() => expect(result.current.busy).toBe(false))
     expect(result.current.refs).toEqual(["stored/a.pdf"])
     expect(result.current.items[1]).toMatchObject({
-      state: JobState.failed,
+      status: JobState.failed,
       message: "No tienes permiso para hacer esto.",
     })
     expect(tokens).toEqual(["abc", "abc"])

@@ -6,7 +6,6 @@ import { z } from "zod"
 
 import {
   createSession,
-  dataLabelsEn,
   defineErrors,
   defineResource,
   memoryRouter,
@@ -41,7 +40,7 @@ function setup() {
   const session = createSession({ user: { id: "ana" } })
   const errors = defineErrors({ retry: { attempts: 0 } })
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <DataLayer client={client} session={session} router={memoryRouter("/notes")} labels={dataLabelsEn} errors={errors}>
+    <DataLayer client={client} session={session} router={memoryRouter("/notes")} errors={errors}>
       {children}
     </DataLayer>
   )

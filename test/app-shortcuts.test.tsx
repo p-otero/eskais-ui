@@ -1,12 +1,4 @@
-import {
-  dataLabelsEs,
-  defineAction,
-  defineNav,
-  memoryRouter,
-  navItem,
-  type RouterAdapter,
-  type Session,
-} from "@eskais/app-sdk"
+import { defineAction, defineNav, memoryRouter, navItem, type RouterAdapter, type Session } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -21,13 +13,14 @@ import { ResourcePage } from "@/components/ui/resource-page"
 import { Input } from "@/components/ui/input"
 
 import { backoffice } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router} session={session} locale={spanish}>
       {children}
     </DataLayer>
   )

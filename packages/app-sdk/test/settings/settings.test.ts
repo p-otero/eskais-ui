@@ -36,7 +36,7 @@ afterEach(() => {
 describe("defineSettings", () => {
   test("reads stored values over the defaults, and a rejected field keeps its default", async () => {
     const storage = memoryPreferences({ "settings.appearance": { density: Density.compact, pageSize: 5000 } })
-    const settings = defineSettings({ key: "appearance", schema, defaults, storage })
+    const settings = defineSettings({ id: "appearance", schema, defaults, storage })
     expect(settings.getSnapshot().values).toEqual({ density: Density.compact, pageSize: 25, email: "" })
     expect(await settings.load()).toEqual({ density: Density.compact, pageSize: 25, email: "" })
     expect(settings.read("garbage")).toEqual(defaults)

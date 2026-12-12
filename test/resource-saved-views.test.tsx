@@ -1,6 +1,5 @@
 import {
   createSession,
-  dataLabelsEs,
   defineView,
   defineViewSharing,
   localViews,
@@ -25,6 +24,7 @@ import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { viewsBackend } from "../packages/app-sdk/test/view/views-backend"
 import { backoffice, CustomerStatus } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -37,7 +37,7 @@ afterEach(cleanup)
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router} session={session} locale={spanish}>
       {children}
     </DataLayer>
   )
@@ -135,7 +135,7 @@ describe("saved views", () => {
     })
     const unknown = await agentStep(list, "link", { filter: { colour: "red" } })
     expect(parseActionRefusal(unknown.error)).toMatchObject({ action: "link", kind: "unavailable" })
-    expect(unknown.error?.message).toContain('no filter named "colour"')
+    expect(unknown.error?.message).toContain("no hay ningún filtro «colour»")
   })
 
   test("agents save, update, rename and set the default, refusing presets, and delete only with a person", async () => {
@@ -155,7 +155,7 @@ describe("saved views", () => {
     expect(view.views.defaultView()?.id).toBe(id)
     const preset = await agentStep(list, "renameView", "es", "X")
     expect(parseActionRefusal(preset.error)).toMatchObject({ action: "renameView", kind: "unavailable" })
-    expect(preset.error?.message).toContain("is one of the app's own views")
+    expect(preset.error?.message).toContain("es una de las vistas de la aplicación")
     const nameless = await agentStep(list, "renameView", id, " ")
     expect(nameless.error?.message).toContain("a view needs a name")
     const remover = refOf("resource-view-remove")
@@ -163,7 +163,7 @@ describe("saved views", () => {
     expect(view.views.list()).toHaveLength(1)
     approve = true
     const unknown = await agentStep(remover, "removeView", "nope")
-    expect(unknown.error?.message).toContain('no view named "nope"')
+    expect(unknown.error?.message).toContain('no hay ninguna vista «nope»')
     expect((await agentStep(remover, "removeView", id)).ok).toBe(true)
     expect(view.views.list()).toHaveLength(0)
   })

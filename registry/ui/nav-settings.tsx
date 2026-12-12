@@ -33,8 +33,8 @@ const { Root: SettingsRoot } = createParts(navSettingsAgent, { root: "div" })
 
 type Field = ResolvedField<Record<string, unknown>>
 
-function localized(fields: readonly Field[], key: string, i18n: Locale | undefined): Field[] {
-  const text = (path: string) => lookup(i18n, `settings.${key}.${path}`)
+function localized(fields: readonly Field[], key: string, locale: Locale | undefined): Field[] {
+  const text = (path: string) => lookup(locale, `settings.${key}.${path}`)
   return fields.map((field) => {
     const description = text(`descriptions.${field.key}`) ?? field.description
     const options = field.options
@@ -77,13 +77,13 @@ function NavSettings<Values>({
   notificationLabels,
   className,
 }: NavSettingsProps<Values>) {
-  const { labels, i18n, errors, session } = useDataLayer()
+  const { labels, locale, errors, session } = useDataLayer()
   const errorText = useErrorText()
   const state = useSettings(settings)
-  const title = settingsTitle(settings, i18n)
+  const title = settingsTitle(settings, locale)
   const all = useMemo(() => schemaFields(settings.options.schema), [settings])
   const picked = chosen ? chosen.flatMap((key) => all.filter((field) => field.key === key)) : all
-  const shown = localized(picked, settings.id, i18n)
+  const shown = localized(picked, settings.id, locale)
   const keys = shown.map((field) => field.key)
   const matrix = notificationMatrixOf(all, shown)
   const inForm = matrix ? shown.filter((field) => !matrix.keys.has(field.key)) : shown

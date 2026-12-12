@@ -41,7 +41,7 @@ export function useNewRowsCount(
   { source, filter, search, interval }: UseNewRowsCountOptions,
 ): NewRowsCountState {
   const client = useQueryClient()
-  const { errors, session, i18n } = useDataLayer()
+  const { errors, session, locale } = useDataLayer()
   // Workaround: another component's first render adds its query to the cache, and a listener called then would set this
   // one's state while that one renders; `batchCalls` waits for it, as TanStack Query's own hooks do.
   const subscribe = useCallback(
@@ -78,8 +78,8 @@ export function useNewRowsCount(
       own === undefined
         ? undefined
         : isMessageRef(own)
-          ? i18n.t(own.key, { ...own.values, count: shown })
-          : resolveText(own, i18n),
+          ? locale.t(own.key, { ...own.values, count: shown })
+          : resolveText(own, locale),
     show: () => {
       markOwnChange(client, resource.key)
       void client.refetchQueries({ queryKey: pageKey, exact: true })

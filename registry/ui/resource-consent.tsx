@@ -51,8 +51,8 @@ function ConsentField({
   showVersion = false,
   className,
 }: ConsentFieldProps) {
-  const { labels, i18n } = useDataLayer()
-  const title = consent.title(i18n)
+  const { labels, locale } = useDataLayer()
+  const title = consent.title(locale)
   const messages = (issue: FormIssue) =>
     issue.code === ConsentIssue.required ? labels.consent.required(title) : undefined
   return (

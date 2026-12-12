@@ -189,13 +189,13 @@ Outside React: `permissions.check(op, { claims, resource, row })` and `allows(se
 
 Sessions stay generic. App SDK reads who is signed in, and signing in, signing out and tokens stay with your auth library.
 
-| Library                                | Adapter                                                                                                                                      |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anything (Firebase Auth, your own JWT) | `createSession({ user, organization, token, can })`, or `permissions.session(...)`; the contract is in `references/session-and-app-state.md` |
-| Better Auth (React)                    | `useBetterAuthSession(authClient.useSession(), { roles, denied })`                                                                           |
-| Better Auth (store)                    | `betterAuthStoreSession(store, options)`, which follows sign-in and organization switches                                                    |
-| Better Auth (server)                   | `betterAuthServerSession(auth, headers)`                                                                                                     |
-| CASL                                   | `fromCasl(ability, options)`: a rule's `because(...)` becomes the reason                                                                     |
+| Library                                | Adapter                                                                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Anything (Firebase Auth, your own JWT) | `createSession({ user, tenant, token, can })`, or `permissions.session(...)`; the contract is in `references/session-and-app-state.md` |
+| Better Auth (React)                    | `useBetterAuthSession(authClient.useSession(), { roles, denied })`                                                                     |
+| Better Auth (store)                    | `betterAuthStoreSession(store, options)`, which follows sign-in and organization switches                                              |
+| Better Auth (server)                   | `betterAuthServerSession(auth, headers)`                                                                                               |
+| CASL                                   | `fromCasl(ability, options)`: a rule's `because(...)` becomes the reason                                                               |
 
 ```tsx
 // admin/better-auth-providers.tsx
@@ -341,14 +341,14 @@ import { nav } from "./nav"
 export function OwnShell({ children }: { children: ReactNode }) {
   const routed = useRoutedNav(nav)
   const { location, current, items } = useNav(routed)
-  const { i18n } = useLocale()
+  const { locale } = useLocale()
   useDocumentTitle(nav, location.pathname)
   return (
     <div className="flex">
       <nav aria-label="Pages" className="flex flex-col">
         {items.map((item) => (
           <a key={item.id} href={item.to} aria-current={item.id === current?.id ? "page" : undefined}>
-            {resolveText(item.label, i18n)}
+            {resolveText(item.label, locale)}
           </a>
         ))}
       </nav>

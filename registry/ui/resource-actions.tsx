@@ -61,7 +61,7 @@ const ActionPreviewPanel = lazy(() =>
   import("@/components/ui/resource-action-preview").then((module) => ({ default: module.ActionPreviewPanel })),
 )
 
-type Layer = Pick<DataLayerValue, "labels" | "session" | "i18n" | "errors" | "approvals" | "audit">
+type Layer = Pick<DataLayerValue, "labels" | "session" | "locale" | "errors" | "approvals" | "audit">
 
 type Toasting = {
   action: AnyAction
@@ -78,7 +78,7 @@ type Toasting = {
 }
 
 function errorTextOf(layer: Layer, error: AppError) {
-  return layer.errors.text(error, layer.i18n, layer.labels.errors)
+  return layer.errors.text(error, layer.locale, layer.labels.errors)
 }
 
 function wordedFailure(layer: Layer, raw: unknown) {
@@ -119,9 +119,9 @@ function reportBulk(toasting: Toasting, result: BulkResult<unknown>, input: unkn
       target: failedTarget(result),
       ...(key === undefined ? {} : { idempotencyKey: key }),
     }).then(toasting.onDone, () => undefined)
-  toast.warning(layer.labels.bulkResult(result.succeeded.length, result.failed.length, layer.i18n.code), {
+  toast.warning(layer.labels.bulkResult(result.succeeded.length, result.failed.length, layer.locale.code), {
     description: reasons.join("\n"),
-    action: { label: layer.labels.retryFailed(result.failed.length, layer.i18n.code), onAction: retry },
+    action: { label: layer.labels.retryFailed(result.failed.length, layer.locale.code), onAction: retry },
   })
 }
 
@@ -175,7 +175,7 @@ function runsAtOnce(action: AnyAction) {
 }
 
 function runActionNow(client: QueryClient, given: AnyAction, target: ActionTarget<unknown>, layer: Layer) {
-  const action = given.in(layer.i18n)
+  const action = given.in(layer.locale)
   const run = async (_input?: unknown, options: { target?: ActionTarget<unknown>; idempotencyKey?: string } = {}) => {
     const chosen = options.target ?? target
     const allowed = action.check(chosen, { session: layer.session, notAllowed: layer.labels.notAllowed })

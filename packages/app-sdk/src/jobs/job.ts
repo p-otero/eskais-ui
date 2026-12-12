@@ -72,8 +72,6 @@ export type JobRun<R = unknown> = {
   job: string
   id: string
   status: JobState
-  /** @deprecated Use `status`. */
-  state: JobState
   progress: JobProgress | undefined
   message: string | undefined
   result: R | undefined
@@ -102,8 +100,6 @@ export type Job<I = void, R = unknown> = {
   resume(options?: JobRunOptions): void
   /** Refuses a run that isn't followed, has ended, or a job without `cancel`; `notAllowed` words it. */
   checkCancel(key: string, context?: { notAllowed?: string | undefined }): Allowed
-  /** @deprecated Use `checkCancel`. */
-  canCancel(key: string): boolean
   /** Rejects when `checkCancel` refuses. */
   cancel(key: string, options?: JobRunOptions): Promise<void>
   dismiss(key: string): void
@@ -124,10 +120,7 @@ export type AnyJob = Job<any, any>
 
 const finished = new Set<JobState>([JobState.done, JobState.failed, JobState.cancelled])
 
-export const isFinished = (run: { status: JobState } | { state: JobState }) =>
-  finished.has("status" in run ? run.status : run.state)
-
-const at = (status: JobState) => ({ status, state: status })
+export const isFinished = (run: { status: JobState }) => finished.has(run.status)
 
 type Stored = { id: string; startedAt: number; tenant?: string }
 
@@ -207,7 +200,7 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
 
   function progressed(key: string, status: JobStatus<R>) {
     if (status.state === JobState.queued || status.state === JobState.running)
-      update(key, { ...at(status.state), progress: status.progress, message: status.message })
+      update(key, { status: status.state, progress: status.progress, message: status.message })
   }
 
   function streamed(
@@ -294,20 +287,20 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
           { read: (read) => progressed(key, read) },
         ))
       if (status.state === JobState.failed) {
-        settle(key, id, { ...at(JobState.failed), error: failureOf(status, run.errors) })
+        settle(key, id, { status: JobState.failed, error: failureOf(status, run.errors) })
         return
       }
       if (status.state !== JobState.done) {
-        settle(key, id, at(JobState.cancelled))
+        settle(key, id, { status: JobState.cancelled })
         return
       }
       const readResult = options.result
       const result =
         status.result ?? (readResult ? await call(run, signal, (context) => readResult(id, context)) : undefined)
-      settle(key, id, { ...at(JobState.done), result, download: status.download })
+      settle(key, id, { status: JobState.done, result, download: status.download })
     } catch (raw) {
       if (isAbortFailure(raw) && signal.aborted) return
-      settle(key, id, { ...at(JobState.failed), error: classifyError(raw, run.errors) })
+      settle(key, id, { status: JobState.failed, error: classifyError(raw, run.errors) })
     }
   }
 
@@ -320,7 +313,7 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
       key,
       job: options.id,
       id,
-      ...at(JobState.queued),
+      status: JobState.queued,
       progress: undefined,
       message: undefined,
       result: undefined,
@@ -360,7 +353,6 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
     checkCancel(key, context = {}) {
       return cancellable(key) ? true : refuse(context.notAllowed ?? packageText("work.cantCancel"))
     },
-    canCancel: (key) => cancellable(key),
     async cancel(key, run = {}) {
       const target = find(key)
       const cancel = options.cancel
@@ -372,7 +364,7 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
       const controller = new AbortController()
       await call(run, controller.signal, (context) => cancel(target.id, context))
       followed.get(key)?.abort()
-      settle(key, target.id, at(JobState.cancelled))
+      settle(key, target.id, { status: JobState.cancelled })
     },
     dismiss(key) {
       const target = find(key)

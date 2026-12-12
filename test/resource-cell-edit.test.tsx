@@ -1,4 +1,4 @@
-import { dataLabelsEs, type ColumnDef, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { type ColumnDef, type RouterAdapter, type Session } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -11,6 +11,7 @@ import { ResourceTable } from "@/components/ui/resource-table"
 import { ToastStack } from "@/components/ui/toast"
 
 import { backoffice, type Customer } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
@@ -25,7 +26,7 @@ const columns: ColumnDef<Customer>[] = [
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router} session={session} locale={spanish}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
@@ -151,9 +152,9 @@ describe("ResourceTable inline cell edit", () => {
     expect(invalid.ok).toBe(false)
     expect(invalid.error).toContain("editCell isn't valid: Introduce un correo electrónico válido.")
     const status = await editCell([id, "status", "blocked"])
-    expect(status.error).toContain(`editCell no está disponible: no editable column named "status".`)
+    expect(status.error).toContain(`editCell no está disponible: no hay ninguna columna editable «status».`)
     const missing = await editCell(["999", "name", "x"])
-    expect(missing.error).toContain('editCell no está disponible: no record here named "999".')
+    expect(missing.error).toContain("editCell no está disponible: no hay ningún registro aquí con el id «999».")
     expect((await stored(office, first.id)).email).toBe(first.email)
   })
 

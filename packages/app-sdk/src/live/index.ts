@@ -2,8 +2,6 @@ export {
   defineLive,
   type AnyLive,
   type Live,
-  type LiveConnection,
-  type LiveConnectOptions,
   type LiveEvent,
   type LiveOpenOptions,
   type LiveOptions,

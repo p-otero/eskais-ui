@@ -26,8 +26,8 @@ function dismissedOf(entry: DialogEntry): DialogAnswer {
 }
 
 function QueuedDialog({ entry, settle }: { entry: DialogEntry; settle: (id: number, answer: DialogAnswer) => void }) {
-  const { labels, i18n } = useDataLayer()
-  const text = (value: Text | undefined) => resolveText(value, i18n)
+  const { labels, locale } = useDataLayer()
+  const text = (value: Text | undefined) => resolveText(value, locale)
   const [open, setOpen] = useState(true)
   const [value, setValue] = useState(entry.kind === DialogKind.prompt ? (entry.request.defaultValue ?? "") : "")
   const answer = useRef<DialogAnswer>(dismissedOf(entry))

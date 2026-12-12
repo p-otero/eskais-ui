@@ -1,16 +1,9 @@
 import { JsonType, NewRows, RelationKind, ResourceAction, ResourceScreen, ResourceTab } from "../core/constants.ts"
 import { assumeType } from "../core/assume.ts"
-import {
-  checkContext,
-  isSession,
-  type CallContext,
-  type CheckContext,
-  type PageSourceLike,
-  type Query,
-} from "../core/contracts.ts"
+import type { CallContext, PageSourceLike, Query } from "../core/contracts.ts"
 import { isFunction, isRecord, isString, isText } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
-import { firstRefusal, refuse, toAllowed, type Allowed } from "../core/refusal.ts"
+import { firstRefusal, refuse, toAllowed } from "../core/refusal.ts"
 import { defined, dependentsOf } from "./resource-relations.ts"
 import {
   includeOf,
@@ -172,17 +165,11 @@ function createResource<T, Id, F, Key extends string>(
     return { ...page, items: await resolveRelations(resource, page.items, paths, context) }
   }
 
-  function sourceFor(
-    given?: SourceOptions | Session,
-    legacyReading?: SourceReading,
-  ): PageSourceLike<T, F & { q?: string | undefined }> {
-    const {
-      session,
-      paths,
-      context: readingContext,
-    } = given === undefined || isSession(given) ? { session: given, ...legacyReading } : given
-    const reading = paths === undefined ? undefined : { paths, context: readingContext }
-    return sourceOf(session, reading)
+  function sourceFor({ session, paths, context }: SourceOptions = {}): PageSourceLike<
+    T,
+    F & { q?: string | undefined }
+  > {
+    return sourceOf(session, paths === undefined ? undefined : { paths, context })
   }
 
   function sourceOf(
@@ -253,8 +240,7 @@ function createResource<T, Id, F, Key extends string>(
   const wordsIn = perLocale((locale: Locale) => words(resourceTexts(options.key, locale)))
   const checkIn =
     (locale: Locale | undefined): Resource<T, Id, F, Key>["check"] =>
-    (action: ResourceAction, row?: T, given?: CheckContext | Session, legacyNotAllowed?: string): Allowed => {
-      const { session, notAllowed = "" } = checkContext(given, legacyNotAllowed)
+    (action, row, { session, notAllowed = "" } = {}) => {
       if (options.service.capabilities.readOnly === true && writes.has(action))
         return refuse(packageText("refusals.readOnly", undefined, locale))
       if (action === ResourceAction.restore && !softDelete)

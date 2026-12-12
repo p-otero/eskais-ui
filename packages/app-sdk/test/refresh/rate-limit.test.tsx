@@ -6,7 +6,6 @@ import { z } from "zod"
 
 import {
   createSession,
-  dataLabelsEn,
   defineErrors,
   defineResource,
   ErrorReason,
@@ -127,7 +126,7 @@ function layer() {
   const errors = defineErrors({ retry: { attempts: 0 } })
   const session = createSession({ user: null })
   return ({ children }: { children: ReactNode }) => (
-    <DataLayer client={client} session={session} errors={errors} labels={dataLabelsEn}>
+    <DataLayer client={client} session={session} errors={errors}>
       {children}
     </DataLayer>
   )
@@ -155,7 +154,7 @@ describe("refresh.interval", () => {
 
   test("useResourceCount polls a count, keeps the last one through a 429 and resumes after its wait", async () => {
     const { tickets, limits, calls } = limitedTickets()
-    const { result } = renderHook(() => useResourceCount(tickets, {}, { refetchInterval: 5000 }), {
+    const { result } = renderHook(() => useResourceCount(tickets, {}, { refresh: { interval: 5000 } }), {
       wrapper: layer(),
     })
     await act(() => vi.advanceTimersByTimeAsync(0))

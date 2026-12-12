@@ -6,7 +6,7 @@ import type { Text } from "../i18n/locale.ts"
 import type { CookieReader } from "../preferences/cookie.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { StandardIssue, StandardResult, StandardSchema } from "../resource/schema.ts"
-import type { TabChannelLike } from "../session/tab-channel.ts"
+import type { TabChannel } from "../session/tab-channel.ts"
 import { defineSettings, SettingsScope, type Settings } from "../settings/settings.ts"
 
 /** `system` follows the browser's `prefers-color-scheme`. */
@@ -102,7 +102,7 @@ export type AppearanceOptions<Theme extends string = AppearanceTheme, Palette ex
   label?: Text
   /** A change shows in the app's other tabs. Default true. */
   crossTab?: boolean
-  channel?: TabChannelLike
+  channel?: TabChannel
 }
 
 /**

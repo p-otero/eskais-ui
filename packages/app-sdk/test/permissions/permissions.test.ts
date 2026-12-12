@@ -208,16 +208,16 @@ describe("definePermissions", () => {
     const clerkSession = permissions.session({ user: null, claims: clerk })
     const managerSession = permissions.session({ user: null, claims: manager })
 
-    expect(orders.check(ResourceAction.remove, theirs, clerkSession, "No permitido")).toEqual(refuse("orders.ownOnly"))
-    expect(orders.check(ResourceAction.remove, own, clerkSession)).toBe(true)
-    expect(approve.check({ kind: ActionTargetKind.row, row: own }, clerkSession, "No permitido")).toEqual(
-      refuse("No permitido"),
+    const asClerk = { session: clerkSession, notAllowed: "No permitido" }
+    const asManager = { session: managerSession, notAllowed: "No" }
+    expect(orders.check(ResourceAction.remove, theirs, asClerk)).toEqual(refuse("orders.ownOnly"))
+    expect(orders.check(ResourceAction.remove, own, asClerk)).toBe(true)
+    expect(approve.check({ kind: ActionTargetKind.row, row: own }, asClerk)).toEqual(refuse("No permitido"))
+    expect(approve.check({ kind: ActionTargetKind.row, row: own }, asManager)).toBe(true)
+    expect(approve.check({ kind: ActionTargetKind.rows, rows: [own, { ...own, total: 50_000 }] }, asManager)).toEqual(
+      refuse("No"),
     )
-    expect(approve.check({ kind: ActionTargetKind.row, row: own }, managerSession)).toBe(true)
-    expect(
-      approve.check({ kind: ActionTargetKind.rows, rows: [own, { ...own, total: 50_000 }] }, managerSession, "No"),
-    ).toEqual(refuse("No"))
-    expect(plain.check({ kind: ActionTargetKind.none }, managerSession, "No")).toEqual(refuse("No"))
+    expect(plain.check({ kind: ActionTargetKind.none }, { session: managerSession })).toEqual(refuse(""))
 
     expect(permitted(orders.columns(), clerkSession, orders).map((column) => column.key)).toEqual(["total"])
     const admin = permissions.session({ user: null, claims: { id: "a", roles: [Role.admin] } })
@@ -227,40 +227,31 @@ describe("definePermissions", () => {
 
     const nav = defineNav({
       router: memoryRouter("/orders"),
-      session: clerkSession,
       items: [navItem(orders), { id: "settings", label: "Settings", to: "/settings", can: "settings.open" }],
     })
+    nav.attach({ session: clerkSession })
     expect(nav.visibleItems().map((item) => item.id)).toEqual(["orders"])
     expect(nav.checkPath("/orders")).toBe(true)
     expect(nav.checkPath("/orders/new")).toBe(true)
-    expect(nav.checkPath("/settings", clerkSession, "No permitido")).toEqual(refuse("No permitido"))
-    expect(nav.checkPath("/orders/new", permissions.session({ user: null, claims: viewer }), "No")).toEqual(
-      refuse("No"),
-    )
-    expect(nav.checkPath("/settings", admin)).toBe(true)
-
-    const asClerk = { session: clerkSession, notAllowed: "No permitido" }
-    expect(orders.check(ResourceAction.remove, theirs, asClerk)).toEqual(refuse("orders.ownOnly"))
-    expect(approve.check({ kind: ActionTargetKind.row, row: own }, asClerk)).toEqual(refuse("No permitido"))
-    expect(plain.check({ kind: ActionTargetKind.none }, { session: managerSession })).toEqual(refuse(""))
+    const viewerSession = permissions.session({ user: null, claims: viewer })
+    expect(nav.checkPath("/orders/new", { session: viewerSession, notAllowed: "No" })).toEqual(refuse("No"))
     expect(nav.checkPath("/settings", asClerk)).toEqual(refuse("No permitido"))
     expect(nav.checkPath("/settings", { notAllowed: "No" })).toEqual(refuse("No"))
     expect(nav.checkPath("/settings", { session: admin })).toBe(true)
   })
 
-  test("granted permissions take the refusal text as { notAllowed }, and still as a string", () => {
+  test("granted permissions take the refusal text as { notAllowed }", () => {
     const granted = permissions.for(manager)
     expect(granted.check(Op.read, { resource: "settings" }, { notAllowed: "No" })).toEqual(refuse("No"))
-    expect(granted.check(Op.read, { resource: "settings" }, "No")).toEqual(refuse("No"))
     expect(granted.check(Op.read, { resource: "settings" })).toEqual(refuse(""))
   })
 
   test("a server's session goes to the browser as JSON and answers the same there", () => {
-    const server = permissions.session({ user: { name: "Ana" }, claims: clerk, organization: "acme" })
+    const server = permissions.session({ user: { name: "Ana" }, claims: clerk, tenant: "acme" })
     const sent = sessionPayload(server)
     expect(JSON.parse(JSON.stringify(sent))).toEqual(sent)
     const payload = structuredClone(sent)
-    expect(payload).toEqual({ user: { name: "Ana" }, claims: clerk, tenant: "acme", organization: "acme" })
+    expect(payload).toEqual({ user: { name: "Ana" }, claims: clerk, tenant: "acme" })
     const browser = permissions.session(payload!)
     for (const [use, row] of [
       [ResourceAction.update, own],

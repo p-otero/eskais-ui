@@ -5,7 +5,6 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 
 import {
   AppActionRefusedError,
-  dataLabelsEn,
   defineNotifications,
   LiveStatus,
   memoryNotifications,
@@ -45,7 +44,7 @@ function wrapperFor(router = memoryRouter("/")) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return function wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer client={client} router={router} labels={dataLabelsEn} locale="en">
+      <DataLayer client={client} router={router} locale="en">
         {children}
       </DataLayer>
     )

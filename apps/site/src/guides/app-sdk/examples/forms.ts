@@ -25,10 +25,10 @@ const stored = await replyDraft.load() // { values, savedAt } or undefined: offe
   {
     title: "notes-status.tsx",
     lead: "Private notes on a customer that save as you type, with a Saved hint from the status.",
-    code: `const { draft, snapshot } = useDraft<Notes>({ key: \`notes:\${customer.id}\`, persist: notesStore })
+    code: `const { draft, status } = useDraft<Notes>({ key: \`notes:\${customer.id}\`, persist: notesStore })
 
 <Textarea onChange={(event) => draft?.change({ text: event.target.value })} onBlur={() => void draft?.flush()} />
-<p aria-live="polite">{snapshot.status === DraftStatus.saved ? t("saved") : snapshot.status === DraftStatus.saving ? t("saving") : null}</p>`,
+<p aria-live="polite">{status === DraftStatus.saved ? t("saved") : status === DraftStatus.saving ? t("saving") : null}</p>`,
   },
 ]
 
@@ -111,8 +111,8 @@ export const ship = defineAction<Order>({ id: "orders.ship", resource: orders, c
   reason: msg("billing.setUpFirst"),
 })
 
-const { enabled, reason } = useCapability(billingReady, undefined)
-<Button disabled={!enabled} focusableWhenDisabled tooltip={reason}>{t("sendInvoices")}</Button>`,
+const { allowed, reason } = useCapability(billingReady, undefined)
+<Button disabled={allowed !== true} focusableWhenDisabled tooltip={reason}>{t("sendInvoices")}</Button>`,
   },
   {
     title: "approve-limit.ts",

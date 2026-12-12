@@ -116,7 +116,7 @@ function ResourceDashboard({
 }: ResourceDashboardProps) {
   const state = useDashboard(given, now === undefined ? {} : { now })
   const { dashboard, tiles } = state
-  const { router, localeCode: locale, errors, i18n, labels: data } = useDataLayer()
+  const { router, localeCode, errors, locale, labels: data } = useDataLayer()
   const agentSession = useAgentSession()
   const labels = { ...data.dashboard, ...labelsProp }
   const name = label ?? dashboard.label ?? dashboard.id
@@ -146,7 +146,7 @@ function ResourceDashboard({
     )
     if (found) return found
     const known = tiles.map((tile) => tile.metric.label)
-    throw unavailableError(action, refuseUnknown(RefusalSubject.metric, text, i18n, known).reason, data.refusal)
+    throw unavailableError(action, refuseUnknown(RefusalSubject.metric, text, locale, known).reason, data.refusal)
   }
 
   const handle: ResourceDashboardHandle = {
@@ -155,7 +155,7 @@ function ResourceDashboard({
       const tile = tileOf("value", raw)
       const allowed = dashboard.checkMetric(tile.metric.id, { session: agentSession })
       if (allowed !== true) return allowed.reason
-      if (tile.error) return errors.text(errors.classify(tile.error), i18n, data.errors)
+      if (tile.error) return errors.text(errors.classify(tile.error), locale, data.errors)
       return tile.value === undefined ? data.refusals.stillLoading : undefined
     },
     checkOpen: (raw) => {
@@ -209,7 +209,7 @@ function ResourceDashboard({
                           value={change}
                           invert={metric.options.invert === true}
                           format={{ style: "percent", maximumFractionDigits: 1 }}
-                          locale={locale}
+                          locale={localeCode}
                           comparison={labels.comparison}
                         />
                       )
@@ -217,7 +217,7 @@ function ResourceDashboard({
                     hint={value?.target === undefined ? undefined : labels.target(metric.format(value.target))}
                   >
                     {tile.error
-                      ? errors.text(errors.classify(tile.error), i18n, data.errors)
+                      ? errors.text(errors.classify(tile.error), locale, data.errors)
                       : (value?.formatted ?? "–")}
                   </DashboardStat>
                 )
@@ -238,7 +238,7 @@ function ResourceDashboard({
             error={tile.error}
             onRetry={state.refetch}
           >
-            {(value) => <TileChart tile={tile} value={value} locale={locale} />}
+            {(value) => <TileChart tile={tile} value={value} locale={localeCode} />}
           </DashboardCard>
         ))}
       </DashboardGrid>

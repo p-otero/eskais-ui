@@ -119,7 +119,7 @@ function ResourceDetail<T, Id, F>({
   editable,
   className,
 }: ResourceDetailProps<T, Id, F>) {
-  const { labels, localeCode: locale, session, router, i18n, resource } = useResourceLayer(resourceProp)
+  const { labels, localeCode, session, router, locale, resource } = useResourceLayer(resourceProp)
   const columns = permitted(resource.columns(), session, resource)
   const status = columns.find((column) => column.kind === ColumnKind.status)
   const groups: readonly DetailSection[] = sections ?? [
@@ -158,10 +158,11 @@ function ResourceDetail<T, Id, F>({
       </Empty>
     )
   }
-  const cell = (column: ResolvedColumn<T>) => renderCell(column, row, { labels, locale, now, link, canRead })
+  const cell = (column: ResolvedColumn<T>) =>
+    renderCell(column, row, { labels, locale: localeCode, now, link, canRead })
   const relatedTabs: DetailTab<T>[] = Object.entries(resource.relations).flatMap(([name, relation]) => {
     if (relation.kind !== RelationKind.hasMany) return []
-    const related = relation.target().in(i18n)
+    const related = relation.target().in(locale)
     if (!canRead(related)) return []
     return [relatedTab<T>(name, relation.label ?? related.label(2), related, relation.foreignKey, id)]
   })
@@ -260,7 +261,7 @@ function ResourceDetail<T, Id, F>({
                 trigger={labels.remove}
                 onConfirm={async () => {
                   await mutations.remove({ kind: TargetKind.ids, ids: [id] })
-                  toast.success(labels.removed(1, one, locale))
+                  toast.success(labels.removed(1, one, localeCode))
                   if (onRemoved) onRemoved()
                   else router?.navigate(resource.paths.list())
                 }}
@@ -301,7 +302,7 @@ function ResourceDetail<T, Id, F>({
         titleOf={(name) => resource.fieldLabel(name) ?? name}
         labelOf={(path) => resource.fieldLabel(path)}
         labels={labels}
-        locale={locale}
+        locale={localeCode}
       />
       {allTabs.length > 0 ? (
         <Tabs

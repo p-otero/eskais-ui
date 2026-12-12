@@ -254,7 +254,7 @@ export const invoicePdf = defineUpload<string>({
 })
 ```
 
-Pick the transport by where the file goes. Each factory returns `{ kind, send, remove? }`, the one contract every transport keeps; a literal `{ kind: UploadTransportKind.raw, … }` still works.
+Pick the transport by where the file goes. Each factory returns `{ kind, send, remove? }`, the one contract every transport keeps; a literal `{ kind: UploadTransportKind.raw, … }` works too.
 
 | Where the file goes                                                | Transport                                                  |
 | ------------------------------------------------------------------ | ---------------------------------------------------------- |

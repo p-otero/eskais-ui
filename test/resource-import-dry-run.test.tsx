@@ -1,5 +1,4 @@
 import {
-  dataLabelsEs,
   defineImport,
   defineResource,
   defineUpload,
@@ -20,6 +19,7 @@ import { z } from "zod"
 
 import { ResourceImport } from "@/components/ui/resource-import"
 import { ResourceUpload } from "@/components/ui/resource-upload"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
@@ -27,7 +27,7 @@ const client = () => new QueryClient({ defaultOptions: { queries: { retry: false
 
 function Layer({ children, data = client() }: { children: ReactNode; data?: QueryClient }) {
   return (
-    <DataLayer client={data} router={memoryRouter("/products")} labels={dataLabelsEs} locale="es">
+    <DataLayer client={data} router={memoryRouter("/products")} locale={spanish}>
       {children}
     </DataLayer>
   )

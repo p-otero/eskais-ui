@@ -83,7 +83,7 @@ function ResourceBoard<T, F, Id>({
 }: ResourceBoardProps<T, F, Id>) {
   const state = useBoard(given, { ...(viewProp ? { view: viewProp } : {}), ...(filter ? { filter } : {}) })
   const { board, lists, rows, columns, view } = state
-  const { labels: data, session, localeCode: locale, errors, i18n, resource } = useResourceLayer(board.resource)
+  const { labels: data, session, localeCode, errors, locale, resource } = useResourceLayer(board.resource)
   const agentSession = useAgentSession()
   const labels = { ...data.board, ...labelsProp }
   const other = resource.label(2)
@@ -125,7 +125,7 @@ function ResourceBoard<T, F, Id>({
         refuseUnknown(
           RefusalSubject.column,
           text,
-          i18n,
+          locale,
           columns.map((entry) => entry.label),
         ).reason,
       )
@@ -135,12 +135,12 @@ function ResourceBoard<T, F, Id>({
     const text = typeof raw === "string" || typeof raw === "number" ? String(raw).trim() : ""
     const found =
       byId.get(text) ?? rows.find((row) => resource.title(row).toLocaleLowerCase() === text.toLocaleLowerCase())
-    if (found === undefined) throw refuse(action, refuseUnknown(RefusalSubject.record, text, i18n).reason)
+    if (found === undefined) throw refuse(action, refuseUnknown(RefusalSubject.record, text, locale).reason)
     return found
   }
   const fail = (raw: unknown) => {
     const error = errors.classify(raw)
-    toast.error(data.failed, { description: `${errors.text(error, i18n, data.errors)} ${data.reverted}` })
+    toast.error(data.failed, { description: `${errors.text(error, locale, data.errors)} ${data.reverted}` })
   }
   const handle: ResourceBoardHandle = {
     refusal: data.refusal,
@@ -151,7 +151,7 @@ function ResourceBoard<T, F, Id>({
         .move(cardOf("move", raw), columnOf("move", column).value, { session: agentSession })
         .catch((error: unknown) => {
           if (error instanceof AppActionRefusedError) throw error
-          throw failedError("move", errors.text(errors.classify(error), i18n, data.errors), error)
+          throw failedError("move", errors.text(errors.classify(error), locale, data.errors), error)
         }),
     checkOpen: (raw) => {
       cardOf("open", raw)
@@ -188,7 +188,9 @@ function ResourceBoard<T, F, Id>({
         {fields.map((column) => (
           <div key={column.key} className="flex min-w-0 items-center gap-inline">
             <dt className="sr-only">{column.label}</dt>
-            <dd className="min-w-0 truncate">{renderCell(column, row, { labels: data, locale, now, canRead })}</dd>
+            <dd className="min-w-0 truncate">
+              {renderCell(column, row, { labels: data, locale: localeCode, now, canRead })}
+            </dd>
           </div>
         ))}
       </dl>
@@ -227,13 +229,13 @@ function ResourceBoard<T, F, Id>({
       <AgentRoot handle={handle} aria-label={labels.cards(other)} className="sr-only" />
       {state.truncated ? (
         <output data-slot="resource-board-truncated" className="text-body-sm text-muted-foreground">
-          {data.range({ from: 1, to: rows.length }, locale)}
+          {data.range({ from: 1, to: rows.length }, localeCode)}
         </output>
       ) : null}
       {state.error !== undefined && rows.length === 0 ? (
         <ErrorState
           title={data.errorTitle(other)}
-          message={errors.text(errors.classify(state.error), i18n, data.errors)}
+          message={errors.text(errors.classify(state.error), locale, data.errors)}
           onRetry={state.refetch}
           retryLabel={data.retry}
         />

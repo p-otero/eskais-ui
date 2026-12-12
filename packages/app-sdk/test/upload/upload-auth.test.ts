@@ -127,6 +127,6 @@ describe("upload auth and the backend client", () => {
     expect(queue.getSnapshot().busy).toBe(true)
     queue.close()
     expect((await queue.idle()).items).toEqual([])
-    expect(upload.queue().getSnapshot().items).toEqual([])
+    expect(upload.open().getSnapshot().items).toEqual([])
   })
 })

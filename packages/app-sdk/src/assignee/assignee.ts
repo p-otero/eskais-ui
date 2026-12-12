@@ -85,9 +85,6 @@ export function defineAssignee<T, F = Record<string, unknown>>() {
   ): Assignee<T, F, Key, UserId> => assigneeOf<T, F, Key, UserId>(options)
 }
 
-/** @deprecated Use `defineAssignee`. */
-export const assignee = defineAssignee
-
 function assigneeOf<T, F, Key extends keyof T & keyof F & string, UserId>(
   options: AssigneeOptions<T, Key, UserId>,
 ): Assignee<T, F, Key, UserId> {

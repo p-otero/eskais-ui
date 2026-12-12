@@ -6,7 +6,6 @@ import { z } from "zod"
 
 import {
   createSession,
-  dataLabelsEn,
   defineResource,
   listAll,
   memoryService,
@@ -24,7 +23,7 @@ function layer() {
   const session = createSession({ user: { name: "Ana" } })
   function wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer client={client} session={session} labels={dataLabelsEn}>
+      <DataLayer client={client} session={session}>
         {children}
       </DataLayer>
     )

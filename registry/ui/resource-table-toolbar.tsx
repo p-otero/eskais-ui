@@ -81,7 +81,7 @@ function ResourceTableToolbar<T, Id, F>({
   visible,
   exporter,
 }: ToolbarProps<T, Id, F>) {
-  const { labels, session, localeCode: locale, i18n, errors, resource } = useResourceLayer(resourceProp)
+  const { labels, session, localeCode, locale, errors, resource } = useResourceLayer(resourceProp)
   const errorText = useErrorText()
   const client = useQueryClient()
   const [exporting, setExporting] = useState(false)
@@ -105,10 +105,10 @@ function ResourceTableToolbar<T, Id, F>({
         {
           format,
           columns: visible,
-          cell: tableCells(columns, locale),
+          cell: tableCells(columns, localeCode),
           context: relationContext(client, session),
           session,
-          locale: i18n,
+          locale,
           notAllowed: labels.notAllowed,
         },
       )
@@ -236,7 +236,7 @@ function ResourceSelectionBar<T, Id, F>({
   actions,
   visibility = SelectionBarVisibility.whenSelected,
 }: SelectionBarProps<T, Id, F>) {
-  const { labels, session, localeCode: locale, resource } = useResourceLayer(resourceProp)
+  const { labels, session, localeCode, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
   const count = view.selection.count(total)
   const none = count === 0
@@ -257,8 +257,8 @@ function ResourceSelectionBar<T, Id, F>({
     >
       <span>
         {byQuery && total !== undefined
-          ? labels.allMatchingSelected(shown, other, locale)
-          : labels.selected(shown, locale)}
+          ? labels.allMatchingSelected(shown, other, localeCode)
+          : labels.selected(shown, localeCode)}
       </span>
       {!byQuery && allOnPage && total !== undefined && total > rows.length ? (
         <Button
@@ -268,7 +268,7 @@ function ResourceSelectionBar<T, Id, F>({
             view.selection.selectAllMatching()
           }}
         >
-          {labels.selectAllMatching(total, other, locale)}
+          {labels.selectAllMatching(total, other, localeCode)}
         </Button>
       ) : null}
       <Button
@@ -305,8 +305,8 @@ function ResourceSelectionBar<T, Id, F>({
       {canRemove === undefined ? (
         <ConfirmDialog
           tone="destructive"
-          agentConfirm={labels.removeAgentConfirm(labels.selected(shown, locale))}
-          title={labels.confirmRemove(labels.selected(shown, locale), shown)}
+          agentConfirm={labels.removeAgentConfirm(labels.selected(shown, localeCode))}
+          title={labels.confirmRemove(labels.selected(shown, localeCode), shown)}
           description={labels.confirmRemoveDescription}
           confirmLabel={labels.remove}
           labels={{ cancel: labels.cancel }}
@@ -315,7 +315,7 @@ function ResourceSelectionBar<T, Id, F>({
           onConfirm={async () => {
             await mutations.remove(removalOf(resource, view.selection.target()))
             view.selection.clear()
-            toast.success(labels.removed(shown, other, locale))
+            toast.success(labels.removed(shown, other, localeCode))
           }}
         />
       ) : null}

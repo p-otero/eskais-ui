@@ -93,7 +93,7 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
   inherited,
   fields,
 }: LevelProps<Theme, Palette, Values>) {
-  const { labels, i18n, errors, session } = useDataLayer()
+  const { labels, locale, errors, session } = useDataLayer()
   const errorText = useErrorText()
   const state = useSettings(settings)
   const words = labels.appearanceScreen
@@ -104,7 +104,7 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
   const shown = (field: AppearanceField) => draft[field] ?? String(stored[field])
 
   const nameOf = (field: AppearanceField, value: string) =>
-    lookup(i18n, `settings.${appearance.id}.values.${field}.${value}`) ?? words.values[field][value] ?? value
+    lookup(locale, `settings.${appearance.id}.values.${field}.${value}`) ?? words.values[field][value] ?? value
   const optionsOf = (field: AppearanceField) => {
     const own: readonly string[] = appearance.choices[field]
     const options = own.map((value) => ({ value, label: nameOf(field, value) }))

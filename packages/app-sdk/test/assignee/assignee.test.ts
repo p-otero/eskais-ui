@@ -5,7 +5,6 @@ import es from "../../locales/es.json"
 import {
   ActionTargetKind,
   AppActionRefusedError,
-  assignee,
   defineAssignee,
   AssigneeToken,
   createSession,
@@ -30,7 +29,7 @@ function setup() {
     ],
   })
   const tickets = defineResource<Ticket>()({ key: "tickets", schema: ticket, service })
-  const assignedTo = assignee<Ticket>()({ resource: () => tickets, key: "assigneeId", parse: Number })
+  const assignedTo = defineAssignee<Ticket>()({ resource: () => tickets, key: "assigneeId", parse: Number })
   return { service, tickets, assignedTo }
 }
 
@@ -41,7 +40,7 @@ const users = [
   { value: "9", label: "Marc" },
 ]
 
-describe("assignee", () => {
+describe("defineAssignee", () => {
   test("filter options put Me and Unassigned before the users, in the locale", () => {
     const { assignedTo } = setup()
     expect(assignedTo.filterOptions(users, locale)).toEqual([
@@ -106,11 +105,11 @@ describe("assignee", () => {
     const action = assignedTo.assignToMe
     expect(action.id).toBe("tickets.assignToMe")
     expect(action.in(locale).label).toBe("Asignármelo")
-    expect(action.in(locale).check({ kind: ActionTargetKind.row, row: mine! }, agent)).toEqual({
+    expect(action.in(locale).check({ kind: ActionTargetKind.row, row: mine! }, { session: agent })).toEqual({
       allowed: false,
       reason: "Ya está asignado a ti.",
     })
-    expect(action.check({ kind: ActionTargetKind.row, row: free! }, signedOut)).toEqual({
+    expect(action.check({ kind: ActionTargetKind.row, row: free! }, { session: signedOut })).toEqual({
       allowed: false,
       reason: "Only a signed-in user can take it.",
     })
@@ -134,11 +133,10 @@ describe("assignee", () => {
     expect(assignedTo.meOf(createSession({ user: "ana" }))).toBe(7)
   })
 
-  test("defineAssignee mirrors its options, and the deprecated assignee is the same factory", () => {
+  test("defineAssignee mirrors its options", () => {
     const { tickets, assignedTo } = setup()
     expect(assignedTo.options.key).toBe("assigneeId")
     const declared = defineAssignee<Ticket>()({ resource: () => tickets, key: "assigneeId" })
     expect(declared.options.resource()).toBe(tickets)
-    expect(assignee).toBe(defineAssignee)
   })
 })

@@ -1,4 +1,4 @@
-import { dataLabelsEs, defineAction, defineResource, FieldKind, memoryRouter, memoryService } from "@eskais/app-sdk"
+import { defineAction, defineResource, FieldKind, memoryRouter, memoryService } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
@@ -9,6 +9,7 @@ import { z } from "zod"
 
 import { ActionForm } from "@/components/ui/resource-action-form"
 import { ResourceForm } from "@/components/ui/resource-form"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -50,7 +51,7 @@ function board() {
 function Layer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/tasks/1/edit")} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/tasks/1/edit")} locale={spanish}>
       {children}
     </DataLayer>
   )

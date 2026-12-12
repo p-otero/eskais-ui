@@ -19,10 +19,10 @@ function RecordTitle({ resource, id, fallback }: { resource: AnyResource; id: st
 }
 
 function EntryLabel({ entry }: { entry: TrailEntry }) {
-  const { i18n } = useDataLayer()
-  const resource = entry.item?.resource?.in(i18n)
+  const { locale } = useDataLayer()
+  const resource = entry.item?.resource?.in(locale)
   const labels = useLabels(resource)
-  const label = resolveText(entry.label, i18n)
+  const label = resolveText(entry.label, locale)
   if (entry.screen === ResourceScreen.create)
     return resource?.createLabel ?? labels.create(resource ? resource.label(1) : "")
   if (entry.screen === ResourceScreen.edit) return labels.edit

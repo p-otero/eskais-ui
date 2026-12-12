@@ -72,7 +72,7 @@ function ResourceRowActions<T, Id, F>({
   history = true,
 }: ResourceRowActionsProps<T, Id, F>) {
   const layer = useResourceLayer(resourceProp)
-  const { labels, session, i18n, resource } = layer
+  const { labels, session, locale, resource } = layer
   const mutations = useResourceMutations(resource)
   const client = useQueryClient()
   const [running, setRunning] = useState<{ action: AnyAction; entry: ActionEntry } | null>(null)
@@ -89,7 +89,7 @@ function ResourceRowActions<T, Id, F>({
   )
   const target = { kind: ActionTargetKind.row, row } as const
   const rowActions = actions
-    .map((entry) => ({ entry, action: actionOf(entry).in(i18n) }))
+    .map((entry) => ({ entry, action: actionOf(entry).in(locale) }))
     .filter(({ action }) => action.scopes.includes(ActionScope.row) && action.visibleFor(target, { session }))
   const select = (value: string) => {
     if (value === openValue) onOpen?.(row)

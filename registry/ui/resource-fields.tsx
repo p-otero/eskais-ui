@@ -76,10 +76,10 @@ function useFieldRules<T>(field: ResolvedField<T>, context: FieldContext<T>) {
 
 function useBlurCheck<T>(field: ResolvedField<T>, context: FieldContext<T>) {
   const form = useFormInstance()
-  const { i18n, session } = useDataLayer()
+  const { locale, session } = useDataLayer()
   if (!field.validate) return undefined
   return () => {
-    const message = checkField(field, form.getValues(), i18n, { row: context.row, session })
+    const message = checkField(field, form.getValues(), locale, { row: context.row, session })
     if (message !== undefined) form.setError(field.key, { type: checkType, message })
     else if (form.getFieldState(field.key).error?.type === checkType) form.clearErrors(field.key)
   }

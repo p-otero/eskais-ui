@@ -8,7 +8,7 @@ import {
   Operation,
   ServiceErrorKind,
 } from "../core/constants.ts"
-import { checkContext, type CallContext, type CheckContext, type RunOptions } from "../core/contracts.ts"
+import { type CallContext, type CheckContext, type RunOptions } from "../core/contracts.ts"
 import { ServiceFailure, serviceError, type ServiceError } from "../core/errors.ts"
 import { classifyError } from "../errors/define-errors.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
@@ -171,8 +171,6 @@ export type Action<T = unknown, I = void, R = unknown> = {
   readonly confirm: ActionConfirm | undefined
   /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
   confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  check(target: ActionTarget<T>, session: Session | undefined, notAllowed?: string): Allowed
   check(target: ActionTarget<T>, context?: CheckContext): Allowed
   /**
    * Whether `visible` shows it for the target: for one of its rows at least, with `undefined` for no target, and always
@@ -376,8 +374,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
       },
       locale,
       successText: (result: R, count: number) => textOf(options.success, locale, { count }, result, count),
-      check(target: ActionTarget<T>, given?: CheckContext | Session, legacyNotAllowed?: string): Allowed {
-        const { session, notAllowed = "" } = checkContext(given, legacyNotAllowed)
+      check(target: ActionTarget<T>, { session, notAllowed = "" }: CheckContext = {}): Allowed {
         if (!offered(target, session))
           return { allowed: false, reason: packageText("actionNotOffered", undefined, locale) }
         const rows = rowsOf(target)

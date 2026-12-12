@@ -20,7 +20,7 @@ type ActionTargetContext = {
   resource: AnyResource | undefined
   selection: (() => ActionTarget<unknown>) | undefined
   client: QueryClient
-  layer: Pick<DataLayerValue, "session" | "errors" | "labels" | "i18n">
+  layer: Pick<DataLayerValue, "session" | "errors" | "labels" | "locale">
 }
 
 const targetShapes = 'run({ target: { id } }), run({ target: { ids: [...] } }) or run({ target: "selection" })'
@@ -56,7 +56,7 @@ async function resolveActionTarget(raw: unknown, context: ActionTargetContext): 
       if (layer.errors.classify(error).kind === ServiceErrorKind.notFound)
         throw unavailableError(
           action.id,
-          refuseUnknown(RefusalSubject.record, String(given), layer.i18n).reason,
+          refuseUnknown(RefusalSubject.record, String(given), layer.locale).reason,
           layer.labels.refusal,
         )
       throw error

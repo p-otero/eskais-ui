@@ -23,11 +23,7 @@ export function leaveConfirm(dialogs: Dialogs, labels: DataLabels): () => Promis
       .catch(() => globalThis.confirm(labels.unsavedChanges))
 }
 
-export type DraftState<V> = DraftSnapshot & {
-  draft: Draft<V> | undefined
-  /** @deprecated Read the fields beside it. */
-  snapshot: DraftSnapshot
-}
+export type DraftState<V> = DraftSnapshot & { draft: Draft<V> | undefined }
 
 /**
  * Loads what a previous visit stored, guards the tab (and, with `guard`, in-app navigation through the `DataLayer`'s
@@ -67,7 +63,7 @@ export function useDraft<V>(options: DraftOptions | undefined): DraftState<V> {
     return undefined
   }, [draft])
   useEffect(() => draft?.attach({ router, session, ask }), [draft, router, session, ask])
-  return { ...snapshot, draft, snapshot }
+  return { ...snapshot, draft }
 }
 
 const idle: DraftSnapshot = { dirty: false, stored: undefined, status: DraftStatus.idle, error: undefined }

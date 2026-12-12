@@ -18,8 +18,8 @@ export type UseFlowOptions = {
  * and saves at once on the flow's `flushOn` events.
  */
 export function useFlow<V>(flow: Flow<V>, options: UseFlowOptions = {}): FlowState<V> {
-  const { router, session, dialogs, labels, i18n } = useDataLayer()
-  const [run] = useState(() => flow.open({ locale: i18n, labels, session, key: options.key }))
+  const { router, session, dialogs, labels, locale } = useDataLayer()
+  const [run] = useState(() => flow.open({ locale, labels, session, key: options.key }))
   const snapshot = useSyncExternalStore(run.subscribe, run.getSnapshot, run.getSnapshot)
   const ask = useMemo(() => leaveConfirm(dialogs, labels), [dialogs, labels])
   useEffect(() => {

@@ -374,8 +374,8 @@ type RelationLinkMaker = (path: string) => { href: string; follow: () => void }
 
 /** A `define…`'s text (a string, `msg(…)` or a function of `t`) in the `DataLayer`'s locale. */
 function useResolveText() {
-  const { i18n } = useDataLayer()
-  return useCallback((text: Text | undefined) => resolveText(text, i18n), [i18n])
+  const { locale } = useDataLayer()
+  return useCallback((text: Text | undefined) => resolveText(text, locale), [locale])
 }
 
 /** A definition's `icon` that draws here: a component taking a `className`, like lucide's. */

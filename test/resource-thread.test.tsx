@@ -1,6 +1,5 @@
 import {
   createSession,
-  dataLabelsEs,
   defineResource,
   defineThread,
   isPagePosition,
@@ -31,6 +30,7 @@ import { z } from "zod"
 import { ResourceThread, ResourceThreadComposer } from "@/components/ui/resource-thread"
 import { resourceThread, type ResourceThreadHandle } from "@/components/ui/resource-thread-primitive"
 import { parseActionRefusal } from "@/lib/action-refusal"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -121,8 +121,7 @@ function Layer({ children, session, client }: { children: ReactNode; session?: S
       client={client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       router={memoryRouter("/threadTickets/1")}
       session={session}
-      labels={dataLabelsEs}
-      locale="es"
+      locale={spanish}
     >
       {children}
     </DataLayer>

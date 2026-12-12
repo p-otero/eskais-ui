@@ -13,8 +13,6 @@ export type UseUploadOptions<Ref> = {
   existing?: number
   /** Runs once a file is stored, with its reference. */
   onSuccess?: (item: UploadItem<Ref>) => void
-  /** @deprecated Use `onSuccess`. */
-  onDone?: (item: UploadItem<Ref>) => void
   /** Given to the transport with each file chosen from now on: the id of the record the file belongs to. */
   target?: unknown
 }
@@ -27,7 +25,7 @@ export type UploadState<Ref> = UploadSnapshot<Ref> &
  * `resource`, each reference (the record the server answered with) is written into that resource's cache.
  */
 export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Ref> = {}): UploadState<Ref> {
-  const { errors, session, i18n, labels } = useDataLayer()
+  const { errors, session, locale, labels } = useDataLayer()
   const client = useQueryClient()
   const [queue] = useState(() => upload.open())
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
@@ -36,7 +34,6 @@ export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Re
     const resource = upload.options.resource?.()
     if (resource && item.ref !== undefined) writeRow(client, resource, item.ref)
     options.onSuccess?.(item)
-    options.onDone?.(item)
   })
   const target = options.target
 
@@ -44,13 +41,13 @@ export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Re
     queue.configure({
       errors,
       ...(session ? { session } : {}),
-      locale: i18n,
+      locale,
       labels,
       existing,
       ...(target === undefined ? {} : { target }),
       onSuccess,
     })
-  }, [queue, errors, session, i18n, labels, target])
+  }, [queue, errors, session, locale, labels, target])
 
   useEffect(() => () => queue.close(), [queue])
 

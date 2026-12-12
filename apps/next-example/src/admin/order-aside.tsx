@@ -77,7 +77,7 @@ function OrderLease({ order }: { order: Order }) {
 
 function OrderReminder({ order }: { order: Order }) {
   const t = useTranslations("app.order")
-  const { labels, locale } = useDataLayer()
+  const { labels, localeCode } = useDataLayer()
   const target = useMemo(() => ({ kind: ActionTargetKind.row, row: order }), [order])
   const remind = useAction(remindOrder, target)
   const cooldown = useCooldown(remind.result?.nextAvailableAt ?? remind.error?.retryAt)
@@ -109,7 +109,7 @@ function OrderReminder({ order }: { order: Order }) {
         onClick={() => void remind.run().catch(() => undefined)}
       >
         <MailIcon />
-        {waiting ? labels.work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), locale) : t("remind")}
+        {waiting ? labels.work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), localeCode) : t("remind")}
       </Button>
       {note === undefined ? null : (
         <p aria-live="polite" className="text-body-sm text-muted-foreground">
@@ -153,14 +153,14 @@ function OrderLinesLink({ path }: { path: string }) {
 // Spec: anyone who can write takes an order with "Assign to me"; a manager hands it to someone else or to nobody.
 function OrderAssigneeField({ order, assignee }: { order: Order; assignee: typeof orderAssignee }) {
   const t = useTranslations("app.order")
-  const { i18n } = useDataLayer()
+  const { locale } = useDataLayer()
   const mutations = useResourceMutations(assignee.resource())
   const reassign = usePermission(Op.approve)
   return (
     <div data-slot="order-assignee" className="flex flex-col items-start gap-inline">
       <NativeSelect
         aria-label={t("assignee")}
-        options={assignee.fieldOptions(teamOptions, i18n)}
+        options={assignee.fieldOptions(teamOptions, locale)}
         value={String(order.assigneeId ?? "")}
         disabled={reassign !== true}
         title={reassign === true ? undefined : reassign.reason}

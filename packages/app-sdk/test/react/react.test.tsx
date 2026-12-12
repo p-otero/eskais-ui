@@ -8,7 +8,6 @@ import {
   ActionTargetKind,
   AppActionRefusedError,
   createSession,
-  dataLabelsEs,
   defineAction,
   defineNav,
   ErrorReason,
@@ -32,13 +31,14 @@ import {
   useView,
 } from "../../src/react/index.ts"
 import { backoffice, CustomerStatus, type Customer } from "../fixtures.ts"
+import { spanish } from "../fixtures/locales.ts"
 
 function layer(router: RouterAdapter = memoryRouter("/customers")) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const session = createSession({ user: { name: "Ana" } })
   function wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer client={client} session={session} router={router} labels={dataLabelsEs}>
+      <DataLayer locale={spanish} client={client} session={session} router={router}>
         {children}
       </DataLayer>
     )

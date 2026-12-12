@@ -152,8 +152,8 @@ export type ActionState<R> = {
 }
 
 export function useErrorText(): (error: AppError) => string {
-  const { errors, i18n, labels } = useDataLayer()
-  return useCallback((error) => errors.text(error, i18n, labels.errors), [errors, i18n, labels.errors])
+  const { errors, locale, labels } = useDataLayer()
+  return useCallback((error) => errors.text(error, locale, labels.errors), [errors, locale, labels.errors])
 }
 
 type InFlight<R> = { promise: Promise<R>; session: Session | undefined; print: string | undefined }
@@ -165,7 +165,7 @@ const idle = { status: ActionStatus.idle, result: undefined, error: undefined }
 export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarget<T>): ActionState<R> {
   const layer = useDataLayer()
   const { session: layerSession, labels, errors, approvals, audit } = layer
-  const action = useMemo(() => source.in(layer.i18n), [source, layer.i18n])
+  const action = useMemo(() => source.in(layer.locale), [source, layer.locale])
   const client = useQueryClient()
   const errorText = useErrorText()
   const [state, setState] = useState<Run<R>>(idle)

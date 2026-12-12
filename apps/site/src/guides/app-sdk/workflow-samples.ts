@@ -67,8 +67,8 @@ import { useWorkflow } from "@eskais/app-sdk/react"
 <ResourceStatus workflow={orderWorkflow} row={order} transitions={StatusTransitions.menu} />
 
 // Or your own: each transition with allowed and the reason, in the DataLayer's language
-const { label, tone, transitions, run } = useWorkflow(orderWorkflow, order)
-transitions.map((step) => [step.label, step.reason]) // [["Mark as shipped", undefined], …]
+const { label, tone, steps, run } = useWorkflow(orderWorkflow, order)
+steps.map((step) => [step.label, step.reason]) // [["Mark as shipped", undefined], …]
 await run("ship")`
 
 export const boardCode = `import { Board, BoardColumn } from "@/components/ui/board"
@@ -106,7 +106,7 @@ export const orders = defineResource<Order>()({
 
 // A select whose "Unassigned" is "" and is saved as null
 <NativeSelect
-  options={orderAssignee.fieldOptions(teamOptions, i18n)}
+  options={orderAssignee.fieldOptions(teamOptions, locale)}
   value={String(order.assigneeId ?? "")}
   onValueChange={(raw) => void update(order.id, { assigneeId: orderAssignee.value(raw) })}
 />

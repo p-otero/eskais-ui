@@ -41,7 +41,7 @@ Eskais UI has two, one on top of the other. Pick one per app:
 
 - App SDK sits on `server-data`: `ResourceTable` is a `ServerDataTable`, `ResourceList` a `ServerList`, `ResourceCombobox` a `ServerCombobox`, and `DataLayer client={createDataClient()}` is the same query cache. An existing `PageSource` becomes a service with `fromPageSource`.
 - **Don't mix them for the same resource.** A `useServerQuery`, `useSourceMutation` or `ServerDataTable` over records that are also a resource skips its session scope, permissions, error policy and refreshes. Drop to a single block or a hook of App SDK instead (see "Every level is an exit" below).
-- `server-data`'s `defineServerResource` (deprecated name `defineResource`) declares one cached query. App SDK's `defineResource` declares a kind of record. Import the one of the layer you chose.
+- `server-data`'s `defineServerResource` declares one cached query. App SDK's `defineResource` declares a kind of record. Import the one of the layer you chose.
 - **Decide the data layer in the first step that touches data, even a small one** (a shell with sign-in, one list). Later steps build on that decision. If the app will have screens over data, install App SDK in that first step; "not a dependency yet" isn't a decision to keep.
 - **If the app has no resources yet, define them now, even if earlier code uses `fetch` + `useState`.** Move that code onto resources as you touch it. Don't extend a hand-written fetch pattern because it's "the established architecture": each screen added on it is one more to move later, without the cache, session scope, permissions, error policy or refreshes. `references/data-and-services.md`, "Moving fetch + useState onto a resource", has the recipe.
 

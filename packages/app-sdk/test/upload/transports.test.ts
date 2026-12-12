@@ -43,7 +43,7 @@ async function sendOne<Ref>(transport: UploadTransport<Ref>, file: File, options
   const progress: number[] = []
   queue.subscribe(() => {
     const item = queue.getSnapshot().items[0]
-    if (item?.state === JobState.running) progress.push(item.loaded)
+    if (item?.status === JobState.running) progress.push(item.loaded)
   })
   queue.add([file])
   const snapshot = await queue.idle()
@@ -98,16 +98,16 @@ describe("signed URL PUT", () => {
     stub(() => ({ status: 403, body: "<Error><Code>AccessDenied</Code></Error>" }))
     const transport = signedUrlTransport({ sign: () => Promise.resolve({ url: "https://bucket.test/a", ref: "a" }) })
     const { item } = await sendOne(transport, bytes(4))
-    expect(item.state).toBe(JobState.failed)
+    expect(item.status).toBe(JobState.failed)
     expect(item.error?.reason).toBe(ErrorReason.forbidden)
 
     stub(() => FakeFailure.hang)
     const queue = defineUpload({ transport }).open({ session })
     queue.add([bytes(4)])
-    await vi.waitFor(() => expect(queue.getSnapshot().items[0]?.state).toBe(JobState.running))
+    await vi.waitFor(() => expect(queue.getSnapshot().items[0]?.status).toBe(JobState.running))
     await new Promise((resolve) => setTimeout(resolve, 0))
     queue.cancel(queue.getSnapshot().items[0]!.id)
-    expect((await queue.idle()).items[0]?.state).toBe(JobState.cancelled)
+    expect((await queue.idle()).items[0]?.status).toBe(JobState.cancelled)
   })
 })
 
@@ -208,7 +208,7 @@ describe("inline", () => {
     const queue = defineUpload({ transport: inline, maxSize: 100 }).open()
     queue.add([new File(["hola"], "b.txt")])
     const refused = (await queue.idle()).items[0]
-    expect(refused?.state).toBe(JobState.failed)
+    expect(refused?.status).toBe(JobState.failed)
     expect(refused?.error?.reason).toBe(ErrorReason.validation)
     expect(refused?.attempts).toBe(1)
   })

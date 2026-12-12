@@ -1,6 +1,6 @@
 import { packageText } from "../i18n/app-locale.ts"
 import { NavMatch, ResourceAction, ResourceScreen } from "../core/constants.ts"
-import { checkContext, type AttachContext, type CheckContext } from "../core/contracts.ts"
+import type { AttachContext, CheckContext } from "../core/contracts.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import { firstRefusal, RefusalSubject, refuse, refuseUnknown, type Allowed, type Refusal } from "../core/refusal.ts"
@@ -63,8 +63,6 @@ export type NavOptions<Route = unknown> = {
    */
   router?: RouterAdapter
   items: readonly (NavGroup | NavItem)[]
-  /** @deprecated Attach one with `nav.attach({ session })`, or pass it to a check as `{ session }`. */
-  session?: Session
   preferences?: PreferencesStore
   title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
   routes?: NavRouteBuilder<Route>
@@ -83,7 +81,7 @@ export type NavSnapshot = {
 export type Nav<Route = unknown> = {
   /** The attached router, else the options' one, else a memory router. */
   readonly router: RouterAdapter
-  /** The attached session, else the options' one. */
+  /** The attached session. */
   readonly session: Session | undefined
   readonly options: NavOptions<Route>
   groups(): readonly NavGroup[]
@@ -95,8 +93,6 @@ export type Nav<Route = unknown> = {
   find(id: string): NavItem | undefined
   /** The item's `can`; the nav's session by default. */
   check(item: NavItem, context?: CheckContext): Allowed
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  checkPath(pathname: string | undefined, session: Session | undefined, notAllowed?: string): Allowed
   /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
   checkPath(pathname?: string, context?: CheckContext): Allowed
   /** Whether the session may open the page; the nav's session by default. */
@@ -123,8 +119,6 @@ export type Nav<Route = unknown> = {
    * `router` and `session` are the context's. Returns the detach.
    */
   attach(context?: AttachContext): () => void
-  /** @deprecated Use `nav.attach({ router })`, or `useNav`, which attaches the `DataLayer`'s router. */
-  withRouter(router: RouterAdapter): Nav<Route>
   /**
    * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
    * the manifest's own, run under this nav's router.
@@ -187,7 +181,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
   const bindings: Binding[] = []
   const bound = <K extends keyof Binding>(key: K) => bindings.findLast((binding) => binding[key] !== undefined)?.[key]
   const routerNow = () => bound("router") ?? ownRouter
-  const sessionNow = () => bound("session") ?? options.session
+  const sessionNow = () => bound("session")
   const limit = options.recents ?? 5
   let snapshot: NavSnapshot = { favorites: [], recents: [], collapsed: [] }
   const listeners = new Set<() => void>()
@@ -352,8 +346,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       ),
     find,
     check,
-    checkPath(given?: string, context?: CheckContext | Session, legacyNotAllowed?: string) {
-      const { session: asking = sessionNow(), notAllowed = "" } = checkContext(context, legacyNotAllowed)
+    checkPath(given, { session: asking = sessionNow(), notAllowed = "" } = {}) {
       const path = pathname(given)
       for (const resource of resourcesAndScoped()) {
         const match = resource.match(path)
@@ -435,7 +428,6 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
         if (binding.router !== undefined || binding.session !== undefined) write({})
       }
     },
-    withRouter: (next) => defineNav({ ...options, router: next }),
     shortcuts() {
       const pages: ShortcutDef[] = flatten(visible(groups().flatMap((group) => group.items))).flatMap((item) =>
         item.shortcut === undefined
@@ -453,7 +445,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
             ],
       )
       const own = options.shortcuts ?? []
-      const entries = [...pages, ...entriesOf(own)].map(({ when, can = when, ...entry }) => ({
+      const entries = [...pages, ...entriesOf(own)].map(({ can, ...entry }) => ({
         ...entry,
         ...(can ? { can: (session: Session | undefined) => can(session ?? sessionNow()) } : {}),
         run: (context: Parameters<ShortcutDef["run"]>[0]) =>

@@ -6,9 +6,7 @@ import { localPreferences, memoryPreferences, type PreferencesStore } from "../p
 import { refuse, unavailableError, type Allowed } from "../core/refusal.ts"
 import type { AttachContext, ListenerTarget } from "../core/contracts.ts"
 import { classifyError, type AppError } from "../errors/define-errors.ts"
-import type { RouterAdapter } from "../navigation/router.ts"
 import { onSessionEnd } from "../session/session-end.ts"
-import type { Session } from "../session/session.ts"
 
 export const DraftStatus = { idle: "idle", dirty: "dirty", saving: "saving", saved: "saved", error: "error" } as const
 export type DraftStatus = (typeof DraftStatus)[keyof typeof DraftStatus]
@@ -51,14 +49,6 @@ export type DraftSnapshot = {
   error: AppError | undefined
 }
 
-/** @deprecated Use `AttachContext` with `attach`. */
-export type DraftSources = {
-  router?: RouterAdapter | undefined
-  session?: Session | undefined
-  /** Default the page's window. */
-  target?: ListenerTarget | undefined
-}
-
 export type Draft<V> = {
   readonly options: DraftOptions
   key(): string
@@ -86,10 +76,6 @@ export type Draft<V> = {
    * `FlushOn.routeChange`.
    */
   attach(context?: AttachContext): () => void
-  /** @deprecated Use `attach({ router, ask })`. */
-  guard(router: RouterAdapter | undefined, ask?: () => Promise<boolean>): () => void
-  /** @deprecated Use `attach({ router, session, target })`. */
-  watch(sources: DraftSources): () => void
 }
 
 const sessionDrafts = memoryPreferences()
@@ -191,7 +177,7 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
   const flush = () => (latest && latest.text !== held ? enqueue(latest) : drained)
   const flushNow = () => void flush()
 
-  function guard(router: RouterAdapter | undefined, ask = options.ask) {
+  function guardLeaving({ router, ask = options.ask }: AttachContext) {
     if (options.guard === false) return () => {}
     const unblock = router?.block && ask ? router.block(() => snapshot.dirty, ask) : undefined
     const stop = listen(browserTarget(), "beforeunload", onBeforeUnload)
@@ -201,7 +187,7 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
     }
   }
 
-  function watch({ router, session, target = browserTarget() }: DraftSources) {
+  function flushOnEvents({ router, session, target = browserTarget() }: AttachContext) {
     const stops: (() => void)[] = []
     if (flushOn.has(FlushOn.routeChange) && router) {
       let at = router.location()
@@ -281,15 +267,13 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
       write({ stored: undefined, dirty: false, status: DraftStatus.idle, error: undefined })
     },
     attach(context = {}) {
-      const unguard = guard(context.router, context.ask ?? options.ask)
-      const unwatch = watch(context)
+      const stopGuarding = guardLeaving(context)
+      const stopFlushing = flushOnEvents(context)
       return () => {
-        unguard()
-        unwatch()
+        stopGuarding()
+        stopFlushing()
       }
     },
-    guard,
-    watch,
   }
 }
 

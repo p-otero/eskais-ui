@@ -65,7 +65,6 @@ describe("backendSession", () => {
     const account = backendSession<BenchUser>()
     const forwarding = createBackendClient({ fetch: server.handle, headers: () => ({ cookie: "sid=s9" }) })
     await expect(account.read({ backend: forwarding, signal: new AbortController().signal })).resolves.toEqual(avery)
-    await expect(account.read(forwarding)).resolves.toEqual(avery)
   })
 
   test("signing in posts the email and resolves with the user", async () => {

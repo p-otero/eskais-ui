@@ -12,7 +12,7 @@ export const signInPath = "/sign-in"
 // Spec: the session words its refusals in the app's language, which on the server is the request's (`requestLocale`
 // in the layout and the pages, `resourceHandler`'s `locale` in the route handlers).
 export const { getSession, payload } = nextPermissionSession(permissions, async ({ cookies }) => {
-  const user = await account.read(serverBackend)
+  const user = await account.read({ backend: serverBackend })
   if (user === null) return undefined
   const stored = cookies.get(roleCookie)?.value
   const role = isRole(stored) ? stored : user.role

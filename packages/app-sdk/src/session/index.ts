@@ -32,7 +32,6 @@ export { createSessionHolds, sessionHolds, type SessionHolds } from "./holds.ts"
 export {
   createIdleTimeout,
   isIdleTimeout,
-  IdlePhase,
   IdleStatus,
   type IdleSnapshot,
   type IdleTimeout,
@@ -60,4 +59,4 @@ export {
   type SessionOptions,
   withActAs,
 } from "./session.ts"
-export { onTabMessage, tabChannel, type TabChannel, type TabChannelLike } from "./tab-channel.ts"
+export { tabChannel, type TabChannel } from "./tab-channel.ts"

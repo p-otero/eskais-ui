@@ -84,8 +84,6 @@ export type PermissionTarget = { resource?: string | { readonly key: string } | 
 
 export type GrantedPermissions<Claims, Operation extends string> = {
   readonly claims: Claims
-  /** @deprecated Pass `{ notAllowed }`. */
-  check(operation: Operation, target: PermissionTarget | undefined, notAllowed: string): Allowed
   /** The claims are the subject, so the context holds only the refusal text. */
   check(operation: Operation, target?: PermissionTarget, context?: Pick<CheckContext, "notAllowed">): Allowed
   can(use: string, subject?: PermissionSubject): boolean | Refusal
@@ -96,8 +94,6 @@ export type SessionPayload<User, Claims> = {
   user: User | null
   claims: Claims
   tenant?: string | undefined
-  /** @deprecated Pass `tenant`. */
-  organization?: string | undefined
 }
 
 export type PermissionSessionOptions<User, Claims> = SessionPayload<User, Claims> & {
@@ -205,15 +201,8 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
   function granted(claims: Claims, locale?: Locale, tenant?: string): GrantedPermissions<Claims, Operation> {
     return {
       claims,
-      check: (
-        operation: Operation,
-        target: PermissionTarget = {},
-        context?: string | Pick<CheckContext, "notAllowed">,
-      ) =>
-        toAllowed(
-          decide(claims, tenant, operation, operation, keyOf(target.resource), target.row, locale),
-          (isString(context) ? context : context?.notAllowed) ?? "",
-        ),
+      check: (operation, target = {}, { notAllowed = "" } = {}) =>
+        toAllowed(decide(claims, tenant, operation, operation, keyOf(target.resource), target.row, locale), notAllowed),
       can(use, subject) {
         const operation = operationOf(use)
         if (operation === undefined) return false
@@ -230,13 +219,11 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
       granted(target.claims, target.locale, target.tenant).check(operation, target, { notAllowed: target.notAllowed }),
     for: granted,
     session<User>(given: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims> {
-      const tenant = given.tenant ?? given.organization
-      const answers = granted(given.claims, given.locale, tenant)
+      const answers = granted(given.claims, given.locale, given.tenant)
       const session: PermissionSession<User, Claims> = {
         user: given.user,
         claims: given.claims,
-        tenant,
-        organization: tenant,
+        tenant: given.tenant,
         can: answers.can,
         ...(given.token ? { token: given.token } : {}),
         ...(given.subscribe ? { subscribe: given.subscribe } : {}),
@@ -276,6 +263,6 @@ export function sessionPayload<User, Claims>(
   return {
     user: session.user,
     claims: session.claims,
-    ...(tenant === undefined ? {} : { tenant, organization: tenant }),
+    ...(tenant === undefined ? {} : { tenant }),
   }
 }

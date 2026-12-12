@@ -72,9 +72,9 @@ type NavNotFoundProps = {
  * `not-found.tsx` inside the app's shell.
  */
 function NavNotFound({ resource, title, description, headingLevel = 1, className }: NavNotFoundProps) {
-  const { i18n } = useDataLayer()
+  const { locale } = useDataLayer()
   const labels = useLabels(resource)
-  const heading = title ?? (resource ? labels.notFound(resource.in(i18n).label(1)) : labels.notFoundPage)
+  const heading = title ?? (resource ? labels.notFound(resource.in(locale).label(1)) : labels.notFoundPage)
   return (
     <Empty size="page" data-slot="nav-not-found" className={className}>
       <EmptyHeader>

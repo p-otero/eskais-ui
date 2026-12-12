@@ -181,7 +181,7 @@ describe("useIdleTimeout", () => {
   })
 
   test("useIdleHold holds the page's session while mounted", () => {
-    const { unmount, rerender } = renderHook(({ active }) => useIdleHold("upload", active), {
+    const { unmount, rerender } = renderHook(({ active }) => useIdleHold("upload", { enabled: active }), {
       initialProps: { active: true },
     })
     expect(sessionHolds.getSnapshot()).toEqual(["upload"])

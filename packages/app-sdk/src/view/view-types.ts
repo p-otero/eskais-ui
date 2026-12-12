@@ -1,15 +1,7 @@
 import type { ActionTarget } from "../action/action.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
 import type { SelectionKind, SelectionMode } from "../core/constants.ts"
-import type {
-  AttachContext,
-  CallContext,
-  CheckContext,
-  Query,
-  RunOptions,
-  SortSpec,
-  Target,
-} from "../core/contracts.ts"
+import type { AttachContext, CheckContext, Query, RunOptions, SortSpec, Target } from "../core/contracts.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { SavedView, ViewStore } from "./saved-views.ts"
 import type { ViewAudienceEntry, ViewSharing } from "./view-sharing.ts"
@@ -138,8 +130,6 @@ export type View<T, F, Id = unknown> = {
     list(): readonly SavedView<F>[]
     /** Applies the default view when the state is still the initial one. */
     load(options?: RunOptions): Promise<readonly SavedView<F>[]>
-    /** @deprecated Pass `{ shared, isDefault, ...run }`. */
-    save(label: string, context: CallContext, extra: Pick<SavedView<F>, "shared" | "isDefault">): Promise<SavedView<F>>
     /** Applies the new view. */
     save(label: string, options?: SaveViewOptions): Promise<SavedView<F>>
     apply(id: string): Allowed
@@ -171,6 +161,4 @@ export type View<T, F, Id = unknown> = {
    * effect.
    */
   attach(context?: AttachContext): () => void
-  /** @deprecated Use `attach({ router })`. */
-  attach(router: RouterAdapter): () => void
 }

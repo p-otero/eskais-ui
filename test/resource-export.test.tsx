@@ -1,5 +1,4 @@
 import {
-  dataLabelsEs,
   defineExport,
   defineJob,
   ExportFormat,
@@ -21,6 +20,7 @@ import { ToastStack } from "@/components/ui/toast"
 import { queryToast } from "@/lib/test-utils"
 
 import { backoffice, CustomerStatus } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -32,7 +32,7 @@ afterEach(() => {
 function Layer({ children, session }: { children: ReactNode; session: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} session={session} locale={spanish}>
       {children}
       <ToastStack />
     </DataLayer>
@@ -117,6 +117,6 @@ describe("ResourceTable with a defineExport", () => {
     expect(lines.slice(1).toSorted()).toEqual(blocked.map((row) => row.name).toSorted())
     const refused = await agent.act({ steps: [{ ref, action: "export", args: [{ format: "pdf" }] }] })
     expect(refused.ok).toBe(false)
-    expect(refused.error?.message).toContain('no format named "pdf"')
+    expect(refused.error?.message).toContain("no hay ningún formato «pdf»")
   })
 })

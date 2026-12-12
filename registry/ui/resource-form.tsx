@@ -159,7 +159,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   refused = RefusedEdit.view,
   className,
 }: ResourceFormProps<T, Id, F, Create>) {
-  const { labels, resource, i18n, session, errors, localeCode } = useResourceLayer(resourceProp)
+  const { labels, resource, locale, session, errors, localeCode } = useResourceLayer(resourceProp)
   const stage = id === undefined ? FormStage.create : FormStage.edit
   const record = useResource(resource, id)
   const rows: Resource<T, Id, F> = resource
@@ -180,7 +180,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   const [conflict, setConflict] = useState<{ error: EditConflict<T>; values: Values }>()
   const [readFor, setReadFor] = useState<{ formKey: number; version: Version | undefined; values: Values }>()
   const one = resource.label(1)
-  const shown = permitted(pickFields(resource.fields(stage), chosen, i18n), session, resource)
+  const shown = permitted(pickFields(resource.fields(stage), chosen, locale), session, resource)
   const keys = shown.map((field) => field.key)
   const series = stage === FormStage.create ? shown.find((field) => field.kind === FieldKind.recurrence) : undefined
   const children = useResourceChildren(shown, id)
@@ -188,9 +188,9 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   const schema = formFieldsSchema(formSchemaOf(resource, stage, keys) ?? passThrough, shown)
   const words: ServerWords = {
     failed: labels.failed,
-    code: (failure) => errors.codeText(failure.code, i18n),
+    code: (failure) => errors.codeText(failure.code, locale),
     fields: (failure) =>
-      errors.fieldTexts(failure, i18n, (path) => fieldLabel(shown, path), { resource: resource.key }),
+      errors.fieldTexts(failure, locale, (path) => fieldLabel(shown, path), { resource: resource.key }),
   }
   const conflictMode = conflictProp ?? resource.options.concurrency?.mode ?? ConflictMode.dialog
   const conflictValues = useRef<{ values: Values; sent: readonly string[] }>({ values: {}, sent: [] })
@@ -257,7 +257,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
 
   const submit = async (values: Values, helpers: { form: { getValues: () => Values } }) => {
     const skip = seriesCreate.takeSkip()
-    const checked = checkFields(shown, { ...helpers.form.getValues(), ...values }, i18n, { row, session })
+    const checked = checkFields(shown, { ...helpers.form.getValues(), ...values }, locale, { row, session })
     if (Object.keys(checked).length > 0) throw new FormServerError("", checked)
     const unshown = Object.fromEntries(
       Object.entries(isRecord(defaults) ? defaults : {}).filter(([key]) => !keys.includes(key)),

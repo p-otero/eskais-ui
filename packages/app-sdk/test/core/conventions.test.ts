@@ -25,7 +25,6 @@ import {
   memoryService,
   navItem,
   settingsItem,
-  settingsTitle,
   UploadTransportKind,
 } from "../../src/index.ts"
 import { backoffice, CustomerStatus, type Customer } from "../fixtures.ts"
@@ -53,21 +52,16 @@ describe("definitions mirror their options and name themselves by id", () => {
     expect(consent.id).toBe("terms")
   })
 
-  test("settings take an id, and the deprecated key still names them", () => {
+  test("settings name their page after their id", () => {
     const schema = z.object({ dense: z.boolean() })
     const settings = defineSettings({ id: "look", schema, defaults: { dense: false }, storage: memoryPreferences() })
     expect(settings.id).toBe("look")
-    expect(settings.key).toBe("look")
     expect(settingsItem(settings, { to: "/settings" }).id).toBe("settings.look")
-    const legacy = defineSettings({ key: "old", schema, defaults: { dense: false }, storage: memoryPreferences() })
-    expect(legacy.id).toBe("old")
-    expect(settingsItem(legacy, { to: "/settings" }).id).toBe("settings.old")
-    expect(settingsTitle(legacy, undefined)).toBe(settingsTitle(settings, undefined))
   })
 })
 
 describe("uploads partition and say why a file is too large", () => {
-  test("partition and issueOf answer what the deprecated check and checkSize did", async () => {
+  test("partition and issueOf check the files, and prepare takes a signal", async () => {
     const upload = defineUpload<string>({
       accept: ["text/plain"],
       maxSize: 4,
@@ -77,14 +71,11 @@ describe("uploads partition and say why a file is too large", () => {
     const parted = upload.partition(files)
     expect(parted.accepted.map((entry) => entry.name)).toEqual(["a.txt"])
     expect(parted.rejected.map((issue) => issue.file)).toEqual(["b.png", "c.txt"])
-    expect(upload.check(files)).toEqual(parted)
     expect(upload.issueOf(file("c.txt", 9))?.file).toBe("c.txt")
     expect(upload.issueOf(file("a.txt", 2))).toBeUndefined()
-    expect(upload.checkSize(file("c.txt", 9))).toEqual(upload.issueOf(file("c.txt", 9)))
     const prepared = file("a.txt", 2)
     expect(await upload.prepare(prepared, { signal: new AbortController().signal })).toBe(prepared)
     expect(await upload.prepare(prepared)).toBe(prepared)
-    expect(await upload.prepare(prepared, new AbortController().signal)).toBe(prepared)
   })
 })
 
@@ -133,7 +124,7 @@ describe("acts run their checks", () => {
 })
 
 describe("predicates get the session", () => {
-  test("a nav item's can and a shortcut's when get the session, and may answer a message", () => {
+  test("a nav item's can and a shortcut's can get the session, and may answer a message", () => {
     const admin = createSession({ user: "admin" })
     const can = (session: unknown) =>
       session === admin ? true : { allowed: false as const, reason: () => "Admins only." }
@@ -143,7 +134,7 @@ describe("predicates get the session", () => {
     expect(nav.visibleItems().map((item) => item.id)).toEqual([])
     expect(nav.visibleItems({ session: admin }).map((item) => item.id)).toEqual(["audit"])
     const ran = vi.fn()
-    const shortcuts = defineShortcuts([{ id: "audit", keys: "g a", label: "Audit", when: can, run: ran }])
+    const shortcuts = defineShortcuts([{ id: "audit", keys: "g a", label: "Audit", can, run: ran }])
     expect(shortcuts.check("audit")).toEqual({ allowed: false, reason: "Admins only." })
     expect(shortcuts.run("audit", { session: admin })).toBe(true)
     expect(ran).toHaveBeenCalledWith(expect.objectContaining({ session: admin }))
@@ -176,7 +167,6 @@ describe("predicates get the session", () => {
     expect(transfer.check(undefined)).toEqual({ allowed: false, reason: "Only the owner." })
     expect(transfer.state(undefined)).toEqual({
       allowed: { allowed: false, reason: "Only the owner." },
-      enabled: false,
       reason: "Only the owner.",
     })
   })

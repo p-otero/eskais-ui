@@ -160,13 +160,15 @@ function NavCommandGroups<Route>({
   query = "",
   pages = true,
 }: NavCommandGroupsProps<Route>) {
-  const { labels, i18n, session } = useDataLayer()
+  const { labels, locale, session } = useDataLayer()
   const text = useResolveText()
   const state = useNav(nav)
   const byId = new Map(state.items.map((item) => [item.id, item]))
   const pick = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? [])
   const shownActions = actions.filter((action) => action.visibleFor({ kind: ActionTargetKind.none }, { session }))
-  const shownCommands = commands.filter((command) => command.visibleFor({ session })).map((command) => command.in(i18n))
+  const shownCommands = commands
+    .filter((command) => command.visibleFor({ session }))
+    .map((command) => command.in(locale))
   const shortcutGroup = (entry: ShortcutDef) => {
     const name = text(entry.group)
     return name === undefined || name === "" ? labels.actions : name

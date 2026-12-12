@@ -13,7 +13,6 @@ import type { Errors } from "../errors/define-errors.ts"
 import type { Session } from "../session/session.ts"
 import type { TenantTransport } from "../tenant/tenant.ts"
 import type { AggregateQuery, AggregateResult } from "../metric/aggregate.ts"
-import { isFunction, isRecord } from "./guards.ts"
 
 export type CallContext = {
   signal: AbortSignal
@@ -38,18 +37,6 @@ export type RunOptions = {
   errors?: Errors | undefined
   /** A new one per run by default. */
   idempotencyKey?: string | undefined
-}
-
-/** A `Session` always has `can`; a `CheckContext` never does. */
-export function isSession(value: unknown): value is Session {
-  return isRecord(value) && isFunction(value.can)
-}
-
-/** Reads a check's last arguments in the bag form or the deprecated positional `(session?, notAllowed?)`. */
-export function checkContext(given: CheckContext | Session | undefined, notAllowed?: string): CheckContext {
-  if (given === undefined || isSession(given))
-    return { session: given, ...(notAllowed === undefined ? {} : { notAllowed }) }
-  return given
 }
 
 /** Runs `call` with the run's signal (its own when none is given) and session, through `errors` when given. */
@@ -188,11 +175,3 @@ export type AttachContext = {
   /** Resolves true to leave unsaved changes. */
   ask?: (() => Promise<boolean>) | undefined
 }
-
-/** Tells a router passed alone, as before `attach` took an `AttachContext`, from a context. */
-export const isRouterAdapter = (value: object): value is RouterAdapter =>
-  "navigate" in value && isFunction(value.navigate)
-
-/** Tells an event target passed alone, as before `attach` took an `AttachContext`, from a context. */
-export const isListenerTarget = (value: object): value is ListenerTarget =>
-  "addEventListener" in value && isFunction(value.addEventListener)
