@@ -266,6 +266,54 @@ test("primitive: every scroll area shares one ResizeObserver, which watches a sc
   }
 })
 
+test("primitive: in one resize frame, every scroll area reads its sizes before any of them writes", () => {
+  const observers: ResizeObserverCallback[] = []
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(notify: ResizeObserverCallback) {
+        observers.push(notify)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  try {
+    const areas = [mountArea(), mountArea()]
+    const log: string[] = []
+    areas.forEach(({ view, viewport }, index) => {
+      const sizes = { client: 100, scroll: 400 + index }
+      layOut(viewport, sizes)
+      Object.defineProperty(viewport, "scrollHeight", {
+        configurable: true,
+        get: () => {
+          log.push(`read ${String(index)}`)
+          return sizes.scroll
+        },
+      })
+      const setProperty = view.root.style.setProperty.bind(view.root.style)
+      view.root.style.setProperty = (...args: Parameters<CSSStyleDeclaration["setProperty"]>) => {
+        log.push(`write ${String(index)}`)
+        setProperty(...args)
+      }
+    })
+    const [notify] = observers as [ResizeObserverCallback]
+    act(() =>
+      notify(
+        areas.map(({ viewport }) => sized(viewport, 100, 100)),
+        {} as ResizeObserver,
+      ),
+    )
+    const firstWrite = log.findIndex((entry) => entry.startsWith("write"))
+    expect(firstWrite).toBeGreaterThan(0)
+    expect(log.slice(0, firstWrite)).toEqual(["read 0", "read 1"])
+    expect(log.slice(firstWrite).some((entry) => entry.startsWith("read"))).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 test("controller and agents scroll to either end", async () => {
   const controller = createScrollAreaController()
   render(

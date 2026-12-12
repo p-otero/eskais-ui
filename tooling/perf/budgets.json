@@ -28,7 +28,7 @@
     },
     "board": {
       "renders": 37,
-      "forcedLayouts": 10.1,
+      "forcedLayouts": 9.6,
       "forcedSlack": 0.3
     },
     "board:arrows": {
