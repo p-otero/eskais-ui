@@ -679,6 +679,8 @@ type ResourceCapabilities = SourceCapabilities & {
   /** `update` replaces the whole record (a `PUT`), so a form sends every field it shows, not only the changed ones. */
   replaces?: boolean
   bulkByQuery?: boolean
+  /** How each request carries the session's tenant (`restService`'s `tenant`); `undefined` when it carries none. */
+  tenant?: TenantTransport
 }
 
 type ExportResult =
@@ -715,6 +717,8 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
   /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
 }
+
+type AnyService = ResourceService<any, any, any, any, any>
 
 type PageSourceLike<T, F> = {
   key: readonly unknown[]
@@ -3079,6 +3083,8 @@ type Permissions<Ops extends Operations, Claims> = {
   session<User>(options: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims>
 }
 
+type AnyPermissions = Permissions<Operations, any>
+
 /** Any of the roles passes. */
 declare function hasRole(...roles: readonly string[]): (context: { readonly roles: readonly string[] }) => boolean
 
@@ -5100,10 +5106,11 @@ declare function useText(): (key: string | MessageRef, values?: MessageValues) =
 
 Warnings exit with 0, or 1 with `--strict`:
 
-| Code                 | Means                                                                                                                      |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `standard-duplicate` | a key of the app whose words are, in every language, the package's for a `std`, `stdField` or `stdState` key: use that key |
-| `repeated`           | a short text (three words or fewer) worded the same in every language under two or more namespaces: keep one key for it    |
+| Code                  | Means                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `standard-duplicate`  | a key of the app whose words are, in every language, the package's for a `std`, `stdField` or `stdState` key: use that key                  |
+| `repeated`            | a short text (three words or fewer) worded the same in every language under two or more namespaces: keep one key for it                     |
+| `machine-translation` | a language's machine translations (`app-sdk i18n translate`) still listed in its `<code>.meta.json`: review them, then delete their entries |
 
 ```sh
 npx app-sdk i18n check
@@ -5111,6 +5118,57 @@ npx app-sdk i18n check --messages src/messages --src src --max-action-words 3 --
 ```
 
 `--json` prints `{ ok, errors, warnings, keysInCode, catalogs, problems }`, each problem with its `severity`, `code`, `message`, `key` (or `keys`), `locale`, `file`, `line` and `suggestion`.
+
+### 7.9 Machine translations: `app-sdk i18n translate` and `audit`
+
+`app-sdk i18n translate` fills the keys the default language has and other languages lack, by asking a provider you name. The package bundles no AI SDK, sends nothing without `--provider` and holds no API key: the provider is a command you run (it reads its own keys from its environment) or an `http(s)://` endpoint.
+
+```sh
+npx app-sdk i18n translate --to fr,de --provider "node scripts/translate.mjs"
+npx app-sdk i18n translate --to pt --provider https://translate.internal/v1 --dry-run --json
+```
+
+A command gets the request as JSON on its standard input and prints the answer on its standard output; an endpoint gets the same JSON as a `POST` body and answers with it. A non-zero exit, a failed status or an answer that isn't JSON leaves the keys missing and exits with 1. Requests go one at a time, `--batch` messages each (40 by default), with a `--timeout` in milliseconds (120 000):
+
+```json
+{
+  "task": "translate-messages",
+  "from": "en",
+  "to": "fr",
+  "messages": [
+    { "key": "orders.count", "text": "{count, plural, one {# order} other {# orders}}", "placeholders": ["count"] }
+  ]
+}
+```
+
+```json
+{ "translations": { "orders.count": "{count, plural, one {# commande} other {# commandes}}" } }
+```
+
+Each translation must be valid ICU MessageFormat with the default language's placeholders and rich-text tags; one that isn't is rejected with why, nothing is written for it, and the command exits with 1. A key the answer leaves out is reported as unanswered. Accepted translations go into `<code>.json` in its groups (flat when its keys are dotted at the top level), with its indentation, and each is listed in a sidecar beside it, `<code>.meta.json`:
+
+```json
+{ "machine": { "orders.count": { "source": "{count, plural, one {# order} other {# orders}}", "provider": "node" } } }
+```
+
+`source` is the default language's text it was translated from; `provider` is the command's program or the endpoint's origin, never its arguments or query. The catalog itself stays plain messages, so loaders and `i18n check` read it as before: a sidecar rather than a `"$machine": true` entry, which would be a value that isn't a message. `i18n check` warns with `machine-translation` while a language has entries, and names the ones whose default-language text changed since. A person reviews each translation, then deletes its entry (or the file).
+
+`app-sdk i18n audit` prints suggestions and never writes. Without `--ai` it reports short labels (three words or fewer) whose translation is half again as long as the default language's, where a button or a menu may cut it. With `--ai --provider <command|url>` it also sends each language's pairs to the provider, which answers what it finds in tone, register or length:
+
+```json
+{
+  "task": "review-translations",
+  "from": "en",
+  "to": "fr",
+  "messages": [{ "key": "orders.title", "text": "Orders", "translation": "Liste des commandes" }]
+}
+```
+
+```json
+{ "suggestions": [{ "key": "orders.title", "issue": "longer than the tab it names", "suggestion": "Commandes" }] }
+```
+
+A suggested text that breaks the placeholders or tags is printed with why. `--to` limits both commands to some languages, `--messages` and `--default` work as in `i18n check`, and `--json` prints `{ ok, dryRun, results }` (each result with `written`, `rejected`, `unanswered` and `errors`) or `{ ok, suggestions, errors }`. `audit` exits with 1 only when the provider failed.
 
 ## 8. Resources and relations
 
@@ -12870,6 +12928,8 @@ declare function useNextRouter(options?: NextRouterOptions): RouterAdapter
 <!-- reference /next/server next/server -->
 
 ```ts
+type AnyService = ResourceService<any, any, any, any, any>
+
 type NextScreen = {
   resource: AnyResource
   screen: ResourceScreen
@@ -13007,6 +13067,11 @@ type ResourceHandler = {
 }
 
 type ResourceHandlerOptions = {
+  /**
+   * The app's `defineApp(…)`: its service for the resource (`services[key]`), its tenant unless `shared` lists the
+   * resource, and its languages, when these options leave them out.
+   */
+  app?: AnyApp
   /** The resource's own by default. */
   service?: AnyService
   /** With `tenant`, it gets the tenant the request names, for a session whose roles follow it. */
@@ -13144,6 +13209,8 @@ type NextMetadata = {
 
 type NextPageOptions = {
   render: (screen: NextScreen) => ReactNode
+  /** The app's `defineApp(…)`: its `tenant` and `services` when these options leave them out. */
+  app?: AnyApp
   /** Services get it in their `CallContext`. With `tenant`, it gets the tenant the request names. */
   session?: (context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>
   /**
@@ -13177,8 +13244,11 @@ type NextPage = {
   generateMetadata: (props: NextPageProps) => Promise<NextMetadata>
 }
 
-/** For an optional catch-all. An unknown path or record is `notFound()`; the bare root redirects to the first page. */
-declare function navPage<Route>(nav: Nav<Route>, options: NextPageOptions): NextPage
+/**
+ * For an optional catch-all. An unknown path or record is `notFound()`; the bare root redirects to the first page. Given
+ * the app (`defineApp`), it reads the app's nav, and its tenant and services unless `options` name their own.
+ */
+declare function navPage<Route>(source: Nav<Route> | AnyApp, options: NextPageOptions): NextPage
 
 /** Without `screen` it reads the screen from a catch-all's segments; with it, the record's id from the `id` param. */
 declare function resourcePage(
@@ -13187,8 +13257,6 @@ declare function resourcePage(
     screen?: ResourceScreen
   },
 ): NextPage
-
-type AnyService = ResourceService<any, any, any, any, any>
 
 type PrefetchOptions = {
   session?: Session | undefined
@@ -13720,6 +13788,178 @@ export function AdminScreen() {
 - "Mark paid" on order rows, in bulk and for agents, off with the catalog's reason on an order that isn't pending, shown at once and put back if it fails.
 - Deleting an active customer refused with the catalog's `customers.blockFirst` in the buttons, the palette and an agent's step.
 - Creating an order sends one `Idempotency-Key`, so a retry after a network failure doesn't create it twice.
+
+### 18.4 One definition: `defineApp`
+
+`defineApp` gathers what the app defines in one object. It's declarative: every definition keeps working on its own, and code that doesn't use it doesn't change. `navPage`, `resourcePage` and `resourceHandler` read it when given, and `app-sdk check` checks it.
+
+```ts
+// admin/app.ts
+import { defineApp } from "@eskais/app-sdk"
+
+export const app = defineApp({
+  resources: [customers, orders, countries],
+  actions: [exportAll],
+  nav,
+  permissions,
+  tenant: workspaces,
+  shared: [countries],
+  i18n: locales,
+  services: backend,
+})
+```
+
+| Option        | Means                                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `resources`   | every resource of the app                                                                                                |
+| `actions`     | actions of no resource, and any other the app runs; each resource's own `actions` join them in `app.actions`             |
+| `nav`         | the `defineNav` manifest                                                                                                 |
+| `permissions` | the `definePermissions` result                                                                                           |
+| `tenant`      | the `defineTenant` result: every resource is the tenant's, unless `shared` lists it                                      |
+| `shared`      | resources every tenant reads alike, whose requests carry no tenant                                                       |
+| `i18n`        | the `defineLocales` result                                                                                               |
+| `services`    | the server's services by resource key (the database instead of the browser's REST service); the resources' own otherwise |
+
+`navPage(app, options)` reads the app's nav, and its `tenant` and `services` unless the options name their own; `resourcePage(resource, { app })` does the same. `resourceHandler(resource, { app })` takes `app.serviceOf(resource)`, the app's tenant unless `shared` lists the resource, and its languages:
+
+```tsx
+// app/api/orders/[[...id]]/route.ts
+export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, { app, session: getSession })
+
+// app/(admin)/[[...path]]/page.tsx
+const page = navPage(app, { render: () => <AdminScreen />, session: getSession })
+```
+
+`restService(base, { tenant })` (and so `springService`) says how it sends the tenant in `capabilities.tenant`, the `TenantTransport` it uses.
+
+<!-- reference . app -->
+
+```ts
+declare const ProblemSeverity: {
+  readonly error: "error"
+  readonly warning: "warning"
+}
+type ProblemSeverity = (typeof ProblemSeverity)[keyof typeof ProblemSeverity]
+
+declare const AppProblemCode: {
+  readonly resourceWithoutPermissions: "resource-without-permissions"
+  readonly unknownRuleResource: "unknown-rule-resource"
+  readonly actionLabel: "action-label"
+  readonly literalLabel: "literal-label"
+  readonly refusalWithoutReason: "refusal-without-reason"
+  readonly navMissingResource: "nav-missing-resource"
+  readonly destructiveWithoutConfirm: "destructive-without-confirm"
+  readonly fieldLabel: "field-label"
+  readonly rawFetch: "raw-fetch"
+  readonly tenantTransport: "tenant-transport"
+  readonly tenantField: "tenant-field"
+  readonly tenantUndeclared: "tenant-undeclared"
+  readonly appModule: "app-module"
+}
+type AppProblemCode = (typeof AppProblemCode)[keyof typeof AppProblemCode]
+
+type AppProblem = {
+  severity: ProblemSeverity
+  code: AppProblemCode
+  message: string
+  resource?: string
+  action?: string
+  /** A nav item's id. */
+  item?: string
+  key?: string
+  locales?: readonly string[]
+  file?: string
+  line?: number
+  suggestion?: string
+}
+
+/**
+ * What the app's definitions leave open: permissions, labels in every language, confirmations, the nav's resources
+ * and the tenant's transport. Deterministic, with no I/O; `app-sdk check` adds the catalogs and the sources.
+ */
+declare function checkApp(app: AnyApp): AppProblem[]
+
+type AppOptions<Route = unknown> = {
+  /** Names the app in reports: `app` by default. */
+  id?: string
+  resources: readonly AnyResource[]
+  /** Actions of no resource, and any other the app runs; each resource's own `actions` join them. */
+  actions?: readonly AnyAction[]
+  nav: Nav<Route>
+  permissions: AnyPermissions
+  /** The app's `defineTenant(…)`: every resource is the tenant's, unless `shared` lists it. */
+  tenant?: AnyTenant
+  /** Resources every tenant reads alike (countries, plans), whose requests carry no tenant. */
+  shared?: readonly AnyResource[]
+  i18n: AppLocales
+  /** The server's services by resource key (a database instead of the browser's REST service); the resources' own otherwise. */
+  services?: Readonly<Record<string, AnyService>>
+}
+
+/** One app's definitions together, for the Next.js helpers, the route handlers and `app-sdk check`. */
+type App<Route = unknown> = {
+  readonly id: string
+  readonly options: AppOptions<Route>
+  readonly resources: readonly AnyResource[]
+  /** `options.actions`, then each resource's, once each. */
+  readonly actions: readonly AnyAction[]
+  readonly nav: Nav<Route>
+  readonly permissions: AnyPermissions
+  readonly tenant: AnyTenant | undefined
+  readonly i18n: AppLocales
+  readonly services: Readonly<Record<string, AnyService>>
+  resource(key: string): AnyResource | undefined
+  /** The server's service for `resource`: `services[resource.key]`, else its own. */
+  serviceOf(resource: { readonly key: string; readonly service: AnyService }): AnyService
+  /** Whether requests for `resource` belong to the active tenant: with a `tenant`, unless `shared` lists it. */
+  tenantScoped(resource: { readonly key: string }): boolean
+}
+
+type AnyApp = App<any>
+
+/** Purely declarative: every definition keeps working on its own, and the app only gathers them. */
+declare function defineApp<Route = unknown>(options: AppOptions<Route>): App<Route>
+
+declare function isApp(value: unknown): value is AnyApp
+```
+
+<!-- /reference -->
+
+### 18.5 Checking the app: `app-sdk check`
+
+`npx app-sdk check` checks an app built on App SDK, offline and deterministically, for CI. It imports the module that exports `defineApp(…)`: `--app <module>`, or the first of `app.ts`, `src/app.ts`, `lib/app.ts` and `src/lib/app.ts`; its `app` export (`--export <name>` for another), its default one or the first app it exports. Node imports TypeScript without path aliases or JSX; when the module needs them, run the bin through `tsx` (`npx tsx node_modules/@eskais/app-sdk/dist/cli/cli.js check`), or call `checkApp(app)` in a test. Then it runs every check of `app-sdk i18n check`, and reads the sources (`--src`, the project by default, without tests). Errors exit with 1, and warnings too with `--strict`:
+
+| Code                           | Severity      | Means                                                                                                                                                          |
+| ------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resource-without-permissions` | error         | nothing decides who may use the resource: `permissions` has no `rules.roles`, `otherwise` or `grants`, no `rules.resources.<key>`, and the resource no `can`   |
+| `unknown-rule-resource`        | warning       | `rules.resources` names a key no resource has                                                                                                                  |
+| `action-label`                 | error         | an action's label key (`label: msg(…)`, or `resources.<resource>.actions.<id>`) some language lacks, or an action with neither: it shows its id                |
+| `literal-label`                | warning       | an action's label, or a field's in an app with several languages, written as text, the same in every language                                                  |
+| `refusal-without-reason`       | warning       | a resource's or an action's `can` whose source never names a reason (`refuse(…)`, `{ allowed: false, reason }`, `msg(…)`): its `false` refuses generically     |
+| `nav-missing-resource`         | error         | a nav item for a resource `resources` lacks, or one that asks for a `ResourceAction` at a path no resource has                                                 |
+| `destructive-without-confirm`  | error/warning | an action whose id starts with a destructive verb (`delete`, `remove`, `purge`, `revoke`, `cancel`…) with neither `confirm` nor `undo`; `confirm: false` warns |
+| `field-label`                  | error/warning | a field or column label (`resources.<key>.fields.<field>`, `fields.<field>`, or its `msg`) some language lacks; a warning when no language has it              |
+| `tenant-transport`             | error         | a tenant's resource whose service sends no tenant (`capabilities.tenant`): pass the tenant to its service, or list the resource in `shared`                    |
+| `tenant-field`                 | warning       | a tenant's resource with a server service that gets no tenant, and a tenant without the `field` `resourceHandler` filters by                                   |
+| `tenant-undeclared`            | warning       | a service sends a tenant, and `defineApp` has none                                                                                                             |
+| `raw-fetch`                    | error         | `fetch("/api…")` by hand outside a resource, as `eskais/data-through-resource` reports it, with the same escape hatch                                          |
+| `app-module`                   | error         | the app module can't be found or imported, or exports no app                                                                                                   |
+
+```sh
+npx app-sdk check
+npx app-sdk check --app src/admin/app.ts --src src --strict --json
+```
+
+`--json` prints `{ ok, errors, warnings, app, problems }`; a problem has its `severity`, `code`, `message` and `suggestion` and, as they apply, `resource`, `action`, `item` (a nav item's id), `key`, `locales`, `file` and `line`. The i18n problems are those of `i18n check`. The check changes no file: each finding needs a word, a rule or a decision only a person can give. In a test, `checkApp(app)` returns the definitions' problems, with no I/O:
+
+```ts
+import { checkApp } from "@eskais/app-sdk"
+import { app } from "@/admin/app"
+
+test("the app's definitions are complete", () => {
+  expect(checkApp(app)).toEqual([])
+})
+```
 
 ## 19. Design decisions
 

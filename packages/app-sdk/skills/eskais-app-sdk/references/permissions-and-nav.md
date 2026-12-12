@@ -409,3 +409,44 @@ export function PeriodSwitch({ label }: { label: string }) {
 A Next.js server component reads the same values with `dashboardState.parse(await searchParams)`.
 
 A URL a spec fixed takes `params`, by field: `defineUrlState(calendar, { params: { past: flagParam(), date: { name: "day" } } })` reads `?day=2027-03-20&past=1`. The schema still validates and sets the defaults; `omitDefault: false` keeps a default in the URL. Give `useUrlState` the same `params` object, declared once outside the component. See "Matching a backend's URL grammar" in `references/data-and-services.md`.
+
+## One app definition and its check
+
+`defineApp` gathers the definitions in one object, beside them (`admin/app.ts`). It changes nothing about how each works; the Next.js helpers read it (`navPage(app, …)`, `resourceHandler(resource, { app })`) and `app-sdk check` checks it.
+
+```ts
+// admin/app.ts
+import { defineApp } from "@eskais/app-sdk"
+
+import { backend } from "./backend"
+import { appLocales } from "./locale"
+import { nav } from "./nav"
+import { permissions } from "./permissions"
+import { countries, customers, orders } from "./resources"
+
+export const app = defineApp({
+  resources: [customers, orders, countries],
+  nav,
+  permissions,
+  i18n: appLocales,
+  services: backend,
+})
+```
+
+`actions` adds actions of no resource (each resource's own join them). With workspaces (`references/multi-tenancy.md`), `tenant: tenants` makes every resource the tenant's, and `shared: [countries]` lists those every tenant reads alike, whose requests carry none. `services` are the server's, by resource key.
+
+Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource, an action, a nav item or a language, and in CI. It imports `app.ts`, `src/app.ts`, `lib/app.ts` or `src/lib/app.ts` (`--app <module>` for another; through `npx tsx node_modules/@eskais/app-sdk/dist/cli/cli.js check` when the module uses path aliases), then runs `i18n check` and reads the sources. Errors fail it; `--strict` fails on warnings too.
+
+| Code                           | Fix                                                                                                                        |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `resource-without-permissions` | give `definePermissions` role rules (`rules.roles`), a `rules.resources.<key>` entry, or the resource a `can`              |
+| `action-label`                 | add `resources.<resource>.actions.<id>` (or the `msg` key the label names) to every catalog; a global action needs `label` |
+| `literal-label`                | replace the text with a catalog key                                                                                        |
+| `refusal-without-reason`       | return `refuse(reason)` or `{ allowed: false, reason: msg("…") }` instead of a bare `false`                                |
+| `nav-missing-resource`         | add the resource to `defineApp`, or give the item its own `can`                                                            |
+| `destructive-without-confirm`  | `confirm: { tone: "destructive", … }` (its button carries `data-agent-confirm`), or an `undo`                              |
+| `field-label`                  | add `resources.<key>.fields.<field>` (or a shared `fields.<field>`) to the languages it names                              |
+| `tenant-transport`             | `restService(base, { tenant })`, or list the resource in `shared`                                                          |
+| `raw-fetch`                    | read the records through a resource; a call that isn't records keeps its escape-hatch comment                              |
+
+A finding the check can't see through (a `can` that calls a helper returning a refusal) is a warning: read the code before you change it. In a test, `expect(checkApp(app)).toEqual([])` checks the definitions with no I/O.

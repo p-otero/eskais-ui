@@ -128,6 +128,9 @@ export type Permissions<Ops extends Operations, Claims> = {
   session<User>(options: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims>
 }
 
+// oxlint-disable-next-line typescript/no-explicit-any -- Spec: the permissions of any app, whatever its claims; `defineApp` only reads them.
+export type AnyPermissions = Permissions<Operations, any>
+
 const fallbackUse: Readonly<Partial<Record<string, ResourceAction>>> = {
   [ResourceAction.get]: ResourceAction.list,
   [ResourceAction.restore]: ResourceAction.remove,

@@ -118,6 +118,15 @@ Run `npx app-sdk i18n check` (`pnpm exec`, `bunx`) after any step that adds or c
 - Errors fail it: a key one language lacks or only one has, a key the code uses that no catalog has, ICU syntax, and placeholders that differ between languages. Fix every one; a step with an error isn't done.
 - Warnings name a key that repeats a shipped word (use the `std`, `stdField` or `stdState` key it names, or delete the resource's field key) and a short text worded in several places (keep one key). Fix them unless the words only look alike ("Address" of a web page isn't a postal address). `--strict` fails on them too.
 - `--max-action-words 3` also fails on long action labels; `--json` prints the problems for a tool.
+- `machine-translation` warns while a language still lists machine translations in its `<code>.meta.json` (below): review them before you report.
+
+### Machine translations need a person
+
+`npx app-sdk i18n translate --to fr,de --provider <command|url>` fills the keys the default language has and those languages lack. The package ships no AI SDK and no key, and sends nothing without `--provider`: the provider is the project's own command (it gets the request as JSON on standard input, reads its keys from its environment and prints `{ "translations": { "<key>": "…" } }`) or an `http(s)://` endpoint that takes the same JSON as a POST. Never put an API key in the command line or in code.
+
+- A translation that breaks ICU, changes the placeholders or drops a rich-text tag is rejected and the key stays missing: fix the provider or word it yourself. `--dry-run` shows what it would write.
+- Each translation it writes is listed in `<code>.meta.json` beside the catalog (`{ "machine": { "<key>": { "source", "provider" } } }`). It stays a draft: a person reads each one in context, then deletes its entry. Don't delete entries you didn't review, and don't report a step done while `i18n check` still warns `machine-translation`.
+- `npx app-sdk i18n audit` prints short labels whose translation is much longer than the default language's; `--ai --provider <command|url>` also asks the provider about tone and length. It never writes: apply what you agree with by hand.
 
 ### When a block's sentence isn't the one you need
 

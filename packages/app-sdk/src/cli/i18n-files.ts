@@ -1,8 +1,16 @@
-import { readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 
 import { isRecord, isString } from "../core/guards.ts"
-import { ProblemCode, Severity, type CatalogSet, type KeyUse, type LocaleCatalog, type Problem } from "./i18n-check.ts"
+import {
+  ProblemCode,
+  Severity,
+  type CatalogSet,
+  type KeyUse,
+  type LocaleCatalog,
+  type MachineMark,
+  type Problem,
+} from "./i18n-check.ts"
 
 /** Folders a project keeps its catalogs in, each with one `<code>.json` per language. */
 export const catalogFolders: readonly string[] = ["messages", "locales", "locale", "i18n", "lang", "translations"]
@@ -87,7 +95,8 @@ export function readCatalogSet(dir: string, cwd: string, problems: Problem[]): C
         file,
         message: `${key} in ${file} isn't a string or a group of messages`,
       })
-    locales.push({ code, file, messages: read.messages })
+    const machine = readMachineMarks(dir, code)
+    locales.push({ code, file, messages: read.messages, ...(Object.keys(machine).length === 0 ? {} : { machine }) })
   }
   return { dir: relative(cwd, dir).replaceAll("\\", "/") || ".", locales }
 }
@@ -141,4 +150,78 @@ export function shippedCatalogs(): Map<string, Record<string, string>> {
     if (code !== undefined && !(read instanceof Error)) found.set(code, read.messages)
   }
   return found
+}
+
+/** The sidecar beside `<code>.json` that lists its machine translations until a person reviews them. */
+export const machineFile = (dir: string, code: string) => join(dir, `${code}.meta.json`)
+
+/** The keys of `<code>.json` a provider translated and nobody reviewed yet: `<code>.meta.json`'s `machine`. */
+export function readMachineMarks(dir: string, code: string): Record<string, MachineMark> {
+  const file = machineFile(dir, code)
+  if (!existsSync(file)) return {}
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"))
+    const machine = isRecord(parsed) ? parsed.machine : undefined
+    if (!isRecord(machine)) return {}
+    const marks: Record<string, MachineMark> = {}
+    for (const [key, mark] of Object.entries(machine))
+      if (isRecord(mark) && isString(mark.source) && isString(mark.provider))
+        marks[key] = { source: mark.source, provider: mark.provider }
+    return marks
+  } catch {
+    return {}
+  }
+}
+
+function indentOf(text: string): string {
+  const found = /^\{\r?\n([ \t]+)/u.exec(text)
+  return found?.[1] ?? "  "
+}
+
+function writeJson(file: string, value: unknown, indent = "  ") {
+  writeFileSync(file, `${JSON.stringify(value, null, indent)}\n`)
+}
+
+export function writeMachineMarks(dir: string, code: string, marks: Readonly<Record<string, MachineMark>>) {
+  const file = machineFile(dir, code)
+  const before = existsSync(file) ? readFileSync(file, "utf8") : ""
+  let parsed: unknown = {}
+  try {
+    parsed = before === "" ? {} : JSON.parse(before)
+  } catch {
+    parsed = {}
+  }
+  const rest = isRecord(parsed) ? parsed : {}
+  const sorted = Object.fromEntries(Object.entries(marks).toSorted(([a], [b]) => a.localeCompare(b)))
+  writeJson(file, { ...rest, machine: sorted }, before === "" ? "  " : indentOf(before))
+}
+
+function place(into: Record<string, unknown>, path: readonly string[], message: string) {
+  const [head, ...rest] = path
+  if (head === undefined) return
+  if (rest.length === 0) {
+    into[head] = message
+    return
+  }
+  const next = into[head]
+  if (next === undefined) into[head] = {}
+  const group = into[head]
+  if (isRecord(group)) place(group, rest, message)
+  else into[path.join(".")] = message
+}
+
+/**
+ * Adds `messages` (dotted keys) to the catalog at `file`, nested in its groups, or flat when its keys are dotted at the
+ * top level; it keeps what's there and its indentation. A missing file starts empty.
+ */
+export function addMessages(file: string, messages: Readonly<Record<string, string>>) {
+  const before = existsSync(file) ? readFileSync(file, "utf8") : ""
+  const parsed: unknown = before === "" ? {} : JSON.parse(before)
+  const catalog = isRecord(parsed) ? parsed : {}
+  const flat = Object.keys(catalog).some((key) => key.includes("."))
+  for (const [key, message] of Object.entries(messages)) {
+    if (flat) catalog[key] = message
+    else place(catalog, key.split("."), message)
+  }
+  writeJson(file, catalog, before === "" ? "  " : indentOf(before))
 }

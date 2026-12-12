@@ -1,6 +1,7 @@
 export * from "./constants.ts"
 export {
   isPagePosition,
+  type AnyService,
   type AttachContext,
   type CallContext,
   type CheckContext,

@@ -382,6 +382,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       ...(options.updateMethod === HttpMethod.put ? { replaces: true } : {}),
       ...(options.bulkByQuery === true ? { bulkByQuery: true } : {}),
       ...(options.restore === true ? { restore: true } : {}),
+      ...(options.tenant ? { tenant: options.tenant.send.transport } : {}),
       ...(isRecord(options.batch) && options.batch.size !== undefined ? { batchSize: options.batch.size } : {}),
     },
     async list(query, context) {

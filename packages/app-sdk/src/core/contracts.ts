@@ -10,6 +10,7 @@ import type {
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Errors } from "../errors/define-errors.ts"
 import type { Session } from "../session/session.ts"
+import type { TenantTransport } from "../tenant/tenant.ts"
 import { isFunction, isRecord } from "./guards.ts"
 
 export type CallContext = {
@@ -112,6 +113,8 @@ export type ResourceCapabilities = SourceCapabilities & {
   /** `update` replaces the whole record (a `PUT`), so a form sends every field it shows, not only the changed ones. */
   replaces?: boolean
   bulkByQuery?: boolean
+  /** How each request carries the session's tenant (`restService`'s `tenant`); `undefined` when it carries none. */
+  tenant?: TenantTransport
 }
 
 export type ExportResult = { download: string } | { job: string }
@@ -137,6 +140,9 @@ export interface ResourceService<
   /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
 }
+
+// oxlint-disable-next-line typescript/no-explicit-any -- Spec: a service of any resource, as `AnyResource` holds one.
+export type AnyService = ResourceService<any, any, any, any, any>
 
 export type PageSourceLike<T, F> = {
   key: readonly unknown[]

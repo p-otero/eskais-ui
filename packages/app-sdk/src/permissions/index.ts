@@ -5,6 +5,7 @@ export {
   hasRole,
   permitted,
   sessionPayload,
+  type AnyPermissions,
   type GrantedPermissions,
   type Grants,
   type OperationOf,
