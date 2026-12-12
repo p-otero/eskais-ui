@@ -27,6 +27,8 @@ import { isSignedIn } from "./session-guard.ts"
 import { requestTenant, tenantSession } from "./tenant.ts"
 import { tenantOf } from "../../session/scope.ts"
 import type { AnyTenant } from "../../tenant/tenant.ts"
+import { parseAggregateSpec, type AggregateResult } from "../../metric/aggregate.ts"
+import { aggregateByReading } from "./aggregate.ts"
 
 export type NextRouteContext = { params: Promise<RouteParams> }
 
@@ -391,11 +393,44 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
 
   const filterable = (fixed: Readonly<Record<string, unknown>>) => filterableKeys(resource, fixed, options.filterable)
 
+  function listQuery(params: URLSearchParams, fixed: Readonly<Record<string, unknown>>) {
+    const query = queryOfSearch(resource, params, maxPageSize, options.query)
+    const filter = isRecord(query.filter) ? query.filter : {}
+    const allowed = filterable(fixed)
+    const refused = Object.keys(filter).find((key) => !allowed.has(key))
+    if (refused !== undefined) fail(ServiceErrorKind.validation, said("notAFilter", { key: refused }))
+    return { query, filter, allowed }
+  }
+
+  async function aggregateOf(
+    request: Request,
+    raw: string,
+    params: URLSearchParams,
+    session: Session | undefined,
+    fixed: Readonly<Record<string, unknown>>,
+  ): Promise<AggregateResult> {
+    const spec = parseAggregateSpec(raw)
+    if (!spec) fail(ServiceErrorKind.validation, said("notAnAggregate"))
+    const rest = new URLSearchParams(params)
+    rest.delete("aggregate")
+    const { query, filter, allowed } = listQuery(rest, fixed)
+    // Security: a metric reads only what the resource shows or declares, never a field it keeps hidden.
+    const keys = [spec.field, spec.groupBy, spec.bucket?.field, spec.range?.field]
+    const hidden = keys.find((key) => key !== undefined && !allowed.has(key))
+    if (hidden !== undefined) fail(ServiceErrorKind.validation, said("notAggregable", { key: hidden }))
+    const scoped = { filter: { ...filter, ...fixed }, search: query.search }
+    if (service.aggregate) return service.aggregate({ ...spec, ...scoped }, ctx(request, session))
+    // Security: without the service's own aggregate, rows a row rule in `can` hides don't count.
+    return aggregateByReading(service, scoped, spec, ctx(request, session), (row) => readable(row, session))
+  }
+
   return {
     GET: handle(async (request, id, session, fixed) => {
       if (id === undefined) {
         demand(ResourceAction.list, undefined, session)
         const params = new URL(request.url).searchParams
+        const aggregate = params.get("aggregate")
+        if (aggregate !== null) return Response.json(await aggregateOf(request, aggregate, params, session, fixed))
         const ids = params.getAll("ids")
         if (ids.length > 0) {
           const parsed: unknown[] = ids.slice(0, maxPageSize).map((raw): unknown => resource.parseId(raw))
@@ -407,11 +442,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
           for (const row of rows) demand(ResourceAction.get, row, session)
           return Response.json(rows)
         }
-        const query = queryOfSearch(resource, params, maxPageSize, options.query)
-        const filter = isRecord(query.filter) ? query.filter : {}
-        const allowed = filterable(fixed)
-        const refused = Object.keys(filter).find((key) => !allowed.has(key))
-        if (refused !== undefined) fail(ServiceErrorKind.validation, said("notAFilter", { key: refused }))
+        const { query, filter } = listQuery(params, fixed)
         const skip = (offsetOf(params, options.query) ?? 0) % query.size
         const page: Page<unknown> = await listFromOffset(
           service,

@@ -459,7 +459,8 @@
     "readOnly": "cette ressource est en lecture seule",
     "noSoftDelete": "cette ressource ne conserve pas les éléments supprimés",
     "noHistory": "cette ressource ne conserve pas d'historique",
-    "importFormats": "cet import accepte les fichiers {formats}"
+    "importFormats": "cet import accepte les fichiers {formats}",
+    "columnFull": "{column} a atteint sa limite de {limit}"
   },
   "handler": {
     "noPath": "Ce chemin n'existe pas.",
@@ -470,6 +471,8 @@
     "idChanged": "L'identifiant ne peut pas changer.",
     "keyChanged": "\"{key}\" ne peut pas changer.",
     "notAFilter": "\"{key}\" n'est pas un filtre de cette ressource.",
+    "notAnAggregate": "Le paramètre aggregate n'est pas valide pour cette ressource.",
+    "notAggregable": "\"{key}\" ne peut pas être agrégé dans cette ressource.",
     "changed": "L'enregistrement a changé depuis sa lecture.",
     "updateNeedsId": "Une mise à jour nécessite un identifiant.",
     "createOnCollection": "Pour créer, envoyez un POST à la collection.",

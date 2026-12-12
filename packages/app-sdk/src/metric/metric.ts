@@ -1,0 +1,285 @@
+import { assumeType } from "../core/assume.ts"
+import { Operation, ResourceAction } from "../core/constants.ts"
+import { callWith, type CallContext, type CheckContext, type RunOptions } from "../core/contracts.ts"
+import { isFunction, isRecord } from "../core/guards.ts"
+import { isRefusal, unavailableError, type Allowed } from "../core/refusal.ts"
+import { localeOr } from "../i18n/app-locale.ts"
+import { format } from "../i18n/fmt.ts"
+import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
+import { listAll } from "../resource/list-all.ts"
+import type { Path, Resource } from "../resource/resource-types.ts"
+import { defineView, type View, type ViewUrlOptions } from "../view/view.ts"
+import {
+  aggregateRows,
+  type Aggregate,
+  type AggregateGroup,
+  type AggregatePoint,
+  type AggregateQuery,
+  type AggregateResult,
+  type TimeBucket,
+} from "./aggregate.ts"
+
+/** How a metric's value reads: `currency` in the metric's `currency` or the locale's, `percent` from a ratio. */
+export const MetricFormat = { number: "number", currency: "currency", percent: "percent" } as const
+export type MetricFormat = (typeof MetricFormat)[keyof typeof MetricFormat]
+
+/** What a metric's value is compared with. */
+export const Compare = { previousPeriod: "previousPeriod" } as const
+export type Compare = (typeof Compare)[keyof typeof Compare]
+
+/** The last `days` up to now, over the rows' date `field`. */
+export type MetricPeriod = { field: string; days: number }
+
+export type MetricOptions<T, F, Id = unknown> = {
+  id: string
+  /** Default `resources.<key>.metrics.<id>` in the locale, else the id. */
+  label?: Text
+  description?: Text
+  aggregate: Aggregate
+  /** The numeric field; `Aggregate.count` without one counts rows. */
+  field?: Path<T> | (string & {})
+  /** Only rows that match it count; the tile's link opens the list with it. */
+  filter?: Partial<F>
+  /** A value per value of this field beside the total: a bar per status. */
+  groupBy?: Path<T> | (string & {})
+  /** A value per step of `period`: a line over the last 30 days. Needs `period`. */
+  timeBucket?: TimeBucket
+  /** Only rows in the last `days` count. */
+  period?: MetricPeriod
+  /** `Compare.previousPeriod`: the same aggregate over the `days` before. Needs `period`. */
+  compare?: Compare
+  /** Default `MetricFormat.number`; a function gets the value and the locale. */
+  format?: MetricFormat | ((value: number, locale: Locale) => string)
+  /** For `MetricFormat.currency`: the ISO 4217 code; the locale's by default. */
+  currency?: string
+  /** A goal: the value's `progress` is its share of it. */
+  target?: number
+  /** Lower is better (costs, failures): a rise is the bad direction. */
+  invert?: boolean
+  /** Where the tile links: a `defineView` of the resource by default. */
+  view?: View<T, F, Id>
+}
+
+export type MetricLoadOptions = RunOptions & {
+  /** The end of the period: now by default. Pass the same one to a server render and the browser. */
+  now?: Date | number | undefined
+}
+
+export type MetricValue = {
+  readonly id: string
+  readonly value: number | null
+  readonly formatted: string
+  /** With `compare`: the aggregate over the period before. */
+  readonly previous?: number | null | undefined
+  /** With `compare`: `(value - previous) / |previous|`, `null` when there's nothing to compare with. */
+  readonly change?: number | null | undefined
+  readonly target?: number | undefined
+  /** With `target`: `value / target`. */
+  readonly progress?: number | null | undefined
+  readonly groups?: readonly AggregateGroup[] | undefined
+  readonly series?: readonly AggregatePoint[] | undefined
+  /** With `period`: the window it covers, ISO instants. */
+  readonly range?: { readonly from: string; readonly to: string } | undefined
+  /** The rows it counted. */
+  readonly count: number
+  /** Computed in the browser from the first rows of a larger set. */
+  readonly truncated: boolean
+}
+
+export type MetricUrlOptions = ViewUrlOptions & { now?: Date | number | undefined }
+
+export type Metric<T, F = Record<string, unknown>, Id = unknown> = {
+  readonly id: string
+  readonly options: MetricOptions<T, F, Id>
+  readonly resource: Resource<T, Id, F>
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  readonly label: string
+  readonly description: string | undefined
+  /** A copy worded in `locale`, cached. */
+  in(locale: Locale | undefined): Metric<T, F, Id>
+  /** What it asks the service for: the period's window ends at `now`. */
+  query(options?: { now?: Date | number | undefined }): AggregateQuery<F>
+  /** Whether the session may read the resource's list. */
+  check(context?: CheckContext): Allowed
+  /**
+   * Through the service's `aggregate`, else by reading the rows (up to `metricRowsMax`) and computing it here. A
+   * session that can't read the list rejects with the tagged refusal.
+   */
+  load(options?: MetricLoadOptions): Promise<MetricValue>
+  /** `null` reads as an empty value: "–". */
+  format(value: number | null): string
+  /** The list filtered as the metric counts: its filter and, where the resource filters on it, the period. */
+  url(options?: MetricUrlOptions): string
+}
+
+// oxlint-disable-next-line typescript/no-explicit-any -- a dashboard holds metrics over resources of any row type; nothing reads their rows through this type
+export type AnyMetric = Metric<any, any, any>
+
+/** How many rows a metric reads to compute itself in the browser, without the service's `aggregate`. */
+export const metricRowsMax = 10_000
+
+const day = 86_400_000
+const empty = "–"
+
+function timeOf(now: Date | number | undefined) {
+  if (now instanceof Date) return now.getTime()
+  return now ?? Date.now()
+}
+
+function changeOf(value: number | null, previous: number | null): number | null {
+  if (value === null || previous === null || previous === 0) return null
+  return (value - previous) / Math.abs(previous)
+}
+
+const iso = (time: number) => new Date(time).toISOString()
+
+/**
+ * A number from a resource's rows: `count`, `sum`, `avg`, `min` or `max` of a field, filtered, over a period, grouped
+ * or per time step, compared with the period before. The service computes it where it has `aggregate`
+ * (`resourceHandler` answers `restService({ aggregate: true })`); otherwise it's computed from the rows.
+ */
+export function defineMetric<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  options: MetricOptions<NoInfer<T>, NoInfer<F>, NoInfer<Id>>,
+): Metric<T, F, Id> {
+  if ((options.timeBucket !== undefined || options.compare !== undefined) && options.period === undefined)
+    throw new TypeError(`The metric "${options.id}" needs a period for its timeBucket or compare.`)
+  let ownView: View<T, F, Id> | undefined
+  const viewOf = (): View<T, F, Id> => {
+    if (options.view) return options.view
+    ownView ??= defineView(resource)
+    return ownView
+  }
+
+  function query(given: { now?: Date | number | undefined } = {}): AggregateQuery<F> {
+    const now = timeOf(given.now)
+    const period = options.period
+    return {
+      aggregate: options.aggregate,
+      filter: resource.filterOf({ ...options.filter }),
+      ...(options.field === undefined ? {} : { field: options.field }),
+      ...(options.groupBy === undefined ? {} : { groupBy: options.groupBy }),
+      ...(options.timeBucket === undefined || period === undefined
+        ? {}
+        : { bucket: { field: period.field, unit: options.timeBucket } }),
+      ...(period === undefined
+        ? {}
+        : { range: { field: period.field, from: iso(now - period.days * day), to: iso(now) } }),
+    }
+  }
+
+  const check = (context: CheckContext = {}) => resource.check(ResourceAction.list, undefined, context)
+
+  async function compute(asked: AggregateQuery<F>, context: CallContext): Promise<AggregateResult> {
+    const service = resource.service
+    if (service.aggregate) return service.aggregate(asked, context)
+    const read = await listAll(resource, context, {
+      filter: asked.filter,
+      ...(asked.search === undefined ? {} : { search: asked.search }),
+      max: metricRowsMax,
+    })
+    const result = aggregateRows(read.rows, asked)
+    return read.truncated ? { ...result, truncated: true } : result
+  }
+
+  const localized = new WeakMap<Locale, Metric<T, F, Id>>()
+
+  function make(locale: Locale | undefined): Metric<T, F, Id> {
+    const formatValue = (value: number | null) => {
+      if (value === null) return empty
+      const words = localeOr(locale)
+      const chosen = options.format
+      if (isFunction(chosen)) return chosen(value, words)
+      const formatter = format(words)
+      if (chosen === MetricFormat.currency) return formatter.currency(value, options.currency)
+      if (chosen === MetricFormat.percent) return formatter.percent(value, 1)
+      return formatter.number(value, { maximumFractionDigits: 2 })
+    }
+    const label =
+      resolveText(options.label, locale) ??
+      lookup(locale, `resources.${resource.key}.metrics.${options.id}`) ??
+      options.id
+    return {
+      id: options.id,
+      options,
+      resource,
+      locale,
+      label,
+      description: resolveText(options.description, locale),
+      in: (next) => {
+        if (!next) return definition
+        const known = localized.get(next)
+        if (known) return known
+        const fresh = make(next)
+        localized.set(next, fresh)
+        return fresh
+      },
+      query,
+      check,
+      format: formatValue,
+      async load(run = {}) {
+        const allowed = check({ session: run.session })
+        if (isRefusal(allowed)) throw unavailableError(options.id, allowed.reason)
+        const asked = query({ now: run.now })
+        const range = asked.range
+        const previousQuery =
+          options.compare === undefined || range === undefined || options.period === undefined
+            ? undefined
+            : {
+                ...asked,
+                bucket: undefined,
+                groupBy: undefined,
+                range: {
+                  ...range,
+                  from: iso(new Date(range.from).getTime() - options.period.days * day),
+                  to: range.from,
+                },
+              }
+        const [current, before] = await Promise.all([
+          callWith(run, Operation.query, (context) => compute(asked, context)),
+          previousQuery === undefined
+            ? undefined
+            : callWith(run, Operation.query, (context) => compute(previousQuery, context)),
+        ])
+        const target = options.target
+        return {
+          id: options.id,
+          value: current.value,
+          formatted: formatValue(current.value),
+          ...(before === undefined ? {} : { previous: before.value, change: changeOf(current.value, before.value) }),
+          ...(target === undefined
+            ? {}
+            : { target, progress: current.value === null || target === 0 ? null : current.value / target }),
+          ...(current.groups === undefined ? {} : { groups: current.groups }),
+          ...(current.series === undefined ? {} : { series: current.series }),
+          ...(range === undefined ? {} : { range: { from: range.from, to: range.to } }),
+          count: current.count,
+          truncated: current.truncated === true || before?.truncated === true,
+        }
+      },
+      url(given = {}) {
+        const view = viewOf()
+        const { now, ...urlOptions } = given
+        const own = isRecord(options.filter) ? options.filter : {}
+        const period = options.period
+        const time = timeOf(now)
+        const dated =
+          period === undefined
+            ? {}
+            : {
+                [period.field]: {
+                  from: iso(time - period.days * day).slice(0, 10),
+                  to: iso(time).slice(0, 10),
+                },
+              }
+        const entries = Object.entries({ ...own, ...dated }).filter(([key]) => view.checkFilter(key) === true)
+        // Workaround: the keys passed the view's `checkFilter`, so they're filters of `F`.
+        return view.url({ filter: assumeType<Partial<F>>(Object.fromEntries(entries)) }, urlOptions)
+      },
+    }
+  }
+
+  const definition = make(undefined)
+  return definition
+}

@@ -1,0 +1,218 @@
+import type { Action } from "../action/action.ts"
+import { assumeType } from "../core/assume.ts"
+import { ResourceAction } from "../core/constants.ts"
+import type { CallContext, CheckContext } from "../core/contracts.ts"
+import { firstRefusal, refuse, type Allowed } from "../core/refusal.ts"
+import { packageText } from "../i18n/app-locale.ts"
+import type { Locale } from "../i18n/locale.ts"
+import type { RegisteredOperation } from "../permissions/permissions.ts"
+import type { Path, ResolvedColumn, Resource, ToneName } from "../resource/resource-types.ts"
+import type { Values } from "../values/values.ts"
+import type { ViewOptions } from "../view/view.ts"
+import {
+  defineWorkflow,
+  type MoveInput,
+  type TransitionDef,
+  type TransitionInputs,
+  type Workflow,
+} from "../workflow/workflow.ts"
+
+/** How a board's cards move when it isn't given a `defineWorkflow`. */
+export type BoardMoveOptions<T, V extends string = string> = {
+  /** By column, the columns its cards may go to; every other column by default. */
+  allowed?: Readonly<Partial<Record<V, readonly V[]>>>
+  /** Asked of the session for every move; by default the resource's `update` on the card. */
+  requires?: RegisteredOperation
+  /** The move itself; by default the service's update of `groupBy`, with the card's version. */
+  run?: (row: T, to: V, context: CallContext) => Promise<unknown>
+}
+
+export type BoardOptions<T, F, V extends string> = {
+  /** Default `<resource>.board`. */
+  id?: string
+  /** The field whose value is the card's column. */
+  groupBy: keyof T & string
+  /**
+   * The columns, in order, with their labels and tones (`defineValues`). Default the workflow's states, else the
+   * `values` of the resource's column or field named `groupBy`.
+   */
+  columns?: Values<V>
+  /** The fields under each card's title, by key: their column's label and kind render them. */
+  card?: readonly (Path<T> | (string & {}))[]
+  /** The most cards a column holds: a card from elsewhere can't enter a full column. */
+  wipLimits?: Readonly<Partial<Record<V, number>>>
+  /** A `defineWorkflow` over `groupBy`, or which columns go to which. */
+  // oxlint-disable-next-line typescript/no-explicit-any -- a workflow's transition inputs aren't part of the board's type; it moves through `move`
+  move?: Workflow<T, V, any> | BoardMoveOptions<T, V>
+  /** Its filters and search, in the URL like a list's (`defineView`). */
+  view?: ViewOptions<F>
+  /** The most cards it reads. Default 500. */
+  max?: number
+}
+
+export type BoardColumn = {
+  readonly value: string
+  readonly label: string
+  readonly tone: ToneName | undefined
+  readonly limit: number | undefined
+}
+
+/** What a move is checked with: the cards on the board now, for the WIP limits. */
+export type BoardCheckContext<T> = CheckContext & { rows?: readonly T[] | undefined }
+
+export type Board<T, F = Record<string, unknown>, Id = unknown> = {
+  readonly id: string
+  readonly options: BoardOptions<T, F, string>
+  readonly resource: Resource<T, Id, F>
+  readonly field: string
+  readonly max: number
+  readonly workflow: Workflow<T, string, TransitionInputs>
+  /** The workflow's `move`, `{ to }`: optimistic, refused with why. */
+  readonly move: Action<T, MoveInput, unknown>
+  /** `undefined` for the definition itself. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached. */
+  in(locale: Locale | undefined): Board<T, F, Id>
+  columns(): readonly BoardColumn[]
+  /** `undefined` for a card in no column. */
+  columnOf(row: T): string | undefined
+  /** Every column's cards, in order; a card in no column is left out. */
+  group(rows: readonly T[]): Readonly<Record<string, readonly T[]>>
+  /** The resource's columns the card shows, in `card`'s order. */
+  cardFields(): readonly ResolvedColumn<T>[]
+  /**
+   * Whether the card may go to the column: the resource's `update` on it, the workflow's way there and, with the
+   * board's `rows`, the column's WIP limit.
+   */
+  checkMove(row: T, to: string, context?: BoardCheckContext<T>): Allowed
+}
+
+const isWorkflow = <T, V extends string>(
+  // oxlint-disable-next-line typescript/no-explicit-any -- as `BoardOptions.move`
+  move: Workflow<T, V, any> | BoardMoveOptions<T, V> | undefined,
+  // oxlint-disable-next-line typescript/no-explicit-any -- as above
+): move is Workflow<T, V, any> => move !== undefined && "checkMove" in move
+
+function columnValues<T, Id, F, V extends string>(
+  resource: Resource<T, Id, F>,
+  options: BoardOptions<T, F, V>,
+): Values<V> {
+  if (options.columns) return options.columns
+  if (isWorkflow(options.move)) return options.move.states
+  const column = resource.options.columns?.find((entry) => entry.key === options.groupBy)
+  const field = resource.options.fields?.find((entry) => "key" in entry && entry.key === options.groupBy)
+  const found = column?.values ?? (field && "values" in field ? field.values : undefined)
+  if (found) return found
+  throw new TypeError(
+    `The board over "${resource.key}" needs its columns: pass \`columns: defineValues(…)\`, a workflow, or \`values\` on the "${options.groupBy}" column.`,
+  )
+}
+
+function builtWorkflow<T, Id, F, V extends string>(
+  resource: Resource<T, Id, F>,
+  field: keyof T & string,
+  states: Values<V>,
+  move: BoardMoveOptions<T, V>,
+): Workflow<T, V, TransitionInputs> {
+  const list = states.list
+  const transitions = Object.fromEntries(
+    list.map((to): [string, TransitionDef<T, V, unknown>] => {
+      const run = move.run
+      return [
+        to,
+        {
+          from: list.filter((from) => from !== to && (move.allowed?.[from]?.includes(to) ?? true)),
+          to,
+          requires: move.requires ?? false,
+          ...(run ? { run: (row: T, _input: unknown, context: CallContext) => run(row, to, context) } : {}),
+        },
+      ]
+    }),
+  )
+  return defineWorkflow<T, Id, F, V, TransitionInputs>({
+    resource,
+    field,
+    states,
+    transitions,
+    ...(move.requires === undefined
+      ? { when: (row: T, session) => resource.check(ResourceAction.update, row, { session }) }
+      : {}),
+  })
+}
+
+/**
+ * A kanban over a resource: a column per value of `groupBy`, each card a record. A move is the workflow's `move`, a
+ * real update: optimistic, put back on failure, refused with why (the resource's `update`, the way there, a full
+ * column). `ResourceBoard` renders it; `useBoard` reads its cards.
+ */
+export function defineBoard<T, Id, F, V extends string = string>(
+  resource: Resource<T, Id, F>,
+  options: BoardOptions<NoInfer<T>, NoInfer<F>, V>,
+): Board<T, F, Id> {
+  const states = columnValues(resource, options)
+  const workflow: Workflow<T, string, TransitionInputs> = isWorkflow(options.move)
+    ? options.move
+    : builtWorkflow(resource, options.groupBy, states, options.move ?? {})
+  const id = options.id ?? `${resource.key}.board`
+  const field = options.groupBy
+  const keys = new Set(options.card ?? [])
+  const limits: Readonly<Partial<Record<string, number>>> = options.wipLimits ?? {}
+
+  const localized = new WeakMap<Locale, Board<T, F, Id>>()
+
+  function make(locale: Locale | undefined): Board<T, F, Id> {
+    const words = states.in(locale)
+    const flow = workflow.in(locale)
+    const local = resource.in(locale)
+    const columns = (): BoardColumn[] =>
+      words.list.map((value) => ({ value, label: words.label(value), tone: words.tone(value), limit: limits[value] }))
+    const columnOf = (row: T) => words.parse(row[field])
+    return {
+      id,
+      // Workaround: `V` types the caller's column names only; the board reads them as strings, and a `run` that takes
+      // a `V` is only ever called with one of the columns.
+      options: assumeType<BoardOptions<T, F, string>>(options),
+      resource: local,
+      field,
+      max: options.max ?? 500,
+      workflow: flow,
+      move: flow.move,
+      locale,
+      in: (next) => {
+        if (!next) return definition
+        const known = localized.get(next)
+        if (known) return known
+        const fresh = make(next)
+        localized.set(next, fresh)
+        return fresh
+      },
+      columns,
+      columnOf,
+      group(rows) {
+        const lists: Record<string, T[]> = Object.fromEntries(words.list.map((value) => [value, []]))
+        for (const row of rows) {
+          const column = columnOf(row)
+          if (column !== undefined) lists[column]?.push(row)
+        }
+        return lists
+      },
+      cardFields: () => {
+        const all = local.columns()
+        return [...keys].flatMap((key) => all.filter((column) => column.key === key))
+      },
+      checkMove(row, to, context = {}) {
+        const { rows, ...check } = context
+        const limit = limits[to]
+        const held = rows?.filter((each) => columnOf(each) === to && each !== row).length ?? 0
+        const full =
+          limit !== undefined && rows !== undefined && columnOf(row) !== to && held >= limit
+            ? refuse(packageText("refusals.columnFull", { column: words.label(to), limit }, locale))
+            : true
+        return firstRefusal(local.check(ResourceAction.update, row, check), flow.checkMove(row, to, check), full)
+      },
+    }
+  }
+
+  const definition = make(undefined)
+  return definition
+}

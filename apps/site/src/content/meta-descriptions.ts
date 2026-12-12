@@ -262,6 +262,10 @@ const metaDescriptions: Record<string, string> = {
     "A React table for an App SDK resource: server search and filters, saved views, columns, CSV export, row menus and bulk actions.",
   "resource-list":
     "A React card list for an App SDK resource that loads as you scroll, each card from the columns' mobile slots and its status.",
+  "resource-board":
+    "A React kanban for an App SDK resource: cards moved by drag or keyboard are saved at once, reverted on failure, within WIP limits.",
+  "resource-dashboard":
+    "A React dashboard of App SDK metrics: stat tiles with change and target, bar and line charts, each linked to its filtered list.",
   "resource-form":
     "A React form for an App SDK resource: fields from its Zod schema, server errors on their fields, drafts, dialogs and drawers.",
   "resource-action-form":

@@ -287,6 +287,10 @@ export type DataLabels = {
     /** An update that moves a route param or the scope's key. */
     keyChanged: (key: string) => string
     notAFilter: (key: string) => string
+    /** An `aggregate` parameter it can't read. */
+    notAnAggregate: string
+    /** A metric over a field the resource keeps hidden. */
+    notAggregable: (key: string) => string
     changed: string
     updateNeedsId: string
     createOnCollection: string
@@ -321,6 +325,8 @@ export type DataLabels = {
     noHistory: string
     /** A file an import doesn't read: "this import takes csv, xlsx files". */
     importFormats: (formats: string) => string
+    /** A board column that holds as many cards as its WIP limit. */
+    columnFull: (column: string, limit: number) => string
   }
   settingsScreen: {
     title: string
@@ -688,6 +694,7 @@ export const dataLabelsEn: DataLabels = {
     noSoftDelete: "this resource has no soft delete",
     noHistory: "this resource keeps no history",
     importFormats: (formats) => `this import takes ${formats} files`,
+    columnFull: (column, limit) => `${column} is at its limit of ${String(limit)}`,
   },
   handler: {
     noPath: "No such path.",
@@ -698,6 +705,8 @@ export const dataLabelsEn: DataLabels = {
     idChanged: "The id can't change.",
     keyChanged: (key) => `"${key}" can't change.`,
     notAFilter: (key) => `"${key}" isn't a filter of this resource.`,
+    notAnAggregate: "The aggregate parameter isn't one this resource reads.",
+    notAggregable: (key) => `"${key}" can't be aggregated in this resource.`,
     changed: "The record changed since it was read.",
     updateNeedsId: "Updates need an id.",
     createOnCollection: "Create posts to the collection.",
@@ -1057,6 +1066,7 @@ export const dataLabelsEs: DataLabels = {
     noSoftDelete: "este recurso no guarda lo eliminado para restaurarlo",
     noHistory: "este recurso no guarda historial",
     importFormats: (formats) => `esta importación admite archivos ${formats}`,
+    columnFull: (column, limit) => `${column} está en su límite de ${String(limit)}`,
   },
   handler: {
     noPath: "Esa ruta no existe.",
@@ -1067,6 +1077,8 @@ export const dataLabelsEs: DataLabels = {
     idChanged: "El id no puede cambiar.",
     keyChanged: (key) => `"${key}" no puede cambiar.`,
     notAFilter: (key) => `"${key}" no es un filtro de este recurso.`,
+    notAnAggregate: "El parámetro aggregate no es válido para este recurso.",
+    notAggregable: (key) => `"${key}" no se puede agregar en este recurso.`,
     changed: "El registro ha cambiado desde que se leyó.",
     updateNeedsId: "Para actualizar hace falta un id.",
     createOnCollection: "Para crear, envía un POST a la colección.",

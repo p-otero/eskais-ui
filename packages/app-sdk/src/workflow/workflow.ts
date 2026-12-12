@@ -31,8 +31,8 @@ export type TransitionDef<T, V extends string, I = void> = {
   /** Default `resources.<key>.actions.<transition>` in the locale, else "Move to <state>". */
   label?: Text
   description?: Text
-  /** Asked of the session instead of the action's id. */
-  requires?: RegisteredOperation
+  /** Asked of the session instead of the action's id; `false` asks it nothing, leaving the rule to `when`. */
+  requires?: RegisteredOperation | false
   /** After the state and the session: a record or ownership rule. A refusal's reason may be a message. */
   when?: (row: T, session: Session | undefined) => boolean | Refusal | TextRefusal
   capabilities?: readonly Capability<T>[]

@@ -459,7 +459,8 @@
     "readOnly": "diese Ressource ist schreibgeschützt",
     "noSoftDelete": "diese Ressource bewahrt Gelöschtes nicht zum Wiederherstellen auf",
     "noHistory": "diese Ressource führt keinen Verlauf",
-    "importFormats": "dieser Import akzeptiert Dateien im Format {formats}"
+    "importFormats": "dieser Import akzeptiert Dateien im Format {formats}",
+    "columnFull": "{column} hat sein Limit von {limit} erreicht"
   },
   "handler": {
     "noPath": "Diesen Pfad gibt es nicht.",
@@ -470,6 +471,8 @@
     "idChanged": "Die ID kann nicht geändert werden.",
     "keyChanged": "\"{key}\" kann nicht geändert werden.",
     "notAFilter": "\"{key}\" ist kein Filter dieser Ressource.",
+    "notAnAggregate": "Der Parameter aggregate ist für diese Ressource ungültig.",
+    "notAggregable": "\"{key}\" kann in dieser Ressource nicht aggregiert werden.",
     "changed": "Der Datensatz wurde seit dem Lesen geändert.",
     "updateNeedsId": "Aktualisierungen brauchen eine ID.",
     "createOnCollection": "Zum Anlegen per POST an die Sammlung senden.",

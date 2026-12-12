@@ -362,6 +362,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       noSoftDelete: t("refusals.noSoftDelete"),
       noHistory: t("refusals.noHistory"),
       importFormats: (formats) => t("refusals.importFormats", { formats }),
+      columnFull: (column, limit) => t("refusals.columnFull", { column, limit }),
     },
     handler: {
       noPath: t("handler.noPath"),
@@ -372,6 +373,8 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       idChanged: t("handler.idChanged"),
       keyChanged: (key) => t("handler.keyChanged", { key }),
       notAFilter: (key) => t("handler.notAFilter", { key }),
+      notAnAggregate: t("handler.notAnAggregate"),
+      notAggregable: (key) => t("handler.notAggregable", { key }),
       changed: t("handler.changed"),
       updateNeedsId: t("handler.updateNeedsId"),
       createOnCollection: t("handler.createOnCollection"),

@@ -17,6 +17,8 @@ const clientOnlyExamples: Record<string, { wide: number; narrow: number }> = {
   "resource-schedule": { wide: 420, narrow: 420 },
   "resource-thread": { wide: 520, narrow: 600 },
   "resource-list": { wide: 384, narrow: 384 },
+  "resource-board": { wide: 384, narrow: 384 },
+  "resource-dashboard": { wide: 838, narrow: 962 },
   "resource-page": { wide: 900, narrow: 900 },
   "resource-table": { wide: 820, narrow: 900 },
   "invitation-panel": { wide: 403, narrow: 617 },

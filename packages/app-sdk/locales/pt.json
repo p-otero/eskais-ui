@@ -459,7 +459,8 @@
     "readOnly": "este recurso é só de leitura",
     "noSoftDelete": "este recurso não guarda os elementos eliminados para os restaurar",
     "noHistory": "este recurso não guarda histórico",
-    "importFormats": "esta importação aceita ficheiros {formats}"
+    "importFormats": "esta importação aceita ficheiros {formats}",
+    "columnFull": "{column} atingiu o seu limite de {limit}"
   },
   "handler": {
     "noPath": "Esse caminho não existe.",
@@ -470,6 +471,8 @@
     "idChanged": "O id não pode mudar.",
     "keyChanged": "\"{key}\" não pode mudar.",
     "notAFilter": "\"{key}\" não é um filtro deste recurso.",
+    "notAnAggregate": "O parâmetro aggregate não é válido para este recurso.",
+    "notAggregable": "\"{key}\" não pode ser agregado neste recurso.",
     "changed": "O registo mudou desde que foi lido.",
     "updateNeedsId": "Para atualizar é preciso um id.",
     "createOnCollection": "Para criar, envie um POST para a coleção.",

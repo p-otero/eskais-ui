@@ -366,6 +366,7 @@ export const catalogEn: Catalog = {
     noSoftDelete: "this resource has no soft delete",
     noHistory: "this resource keeps no history",
     importFormats: "this import takes {formats} files",
+    columnFull: "{column} is at its limit of {limit}",
   },
   handler: {
     noPath: "No such path.",
@@ -376,6 +377,8 @@ export const catalogEn: Catalog = {
     idChanged: "The id can't change.",
     keyChanged: '"{key}" can\'t change.',
     notAFilter: '"{key}" isn\'t a filter of this resource.',
+    notAnAggregate: "The aggregate parameter isn't one this resource reads.",
+    notAggregable: '"{key}" can\'t be aggregated in this resource.',
     changed: "The record changed since it was read.",
     updateNeedsId: "Updates need an id.",
     createOnCollection: "Create posts to the collection.",

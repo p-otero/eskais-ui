@@ -712,6 +712,11 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
   ): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
   export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
+  /**
+   * A metric's value computed where the rows are (`restService({ aggregate: true })` asks `resourceHandler`); without
+   * it `defineMetric` reads the rows and computes it in the browser.
+   */
+  aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
   /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
 }
@@ -1051,6 +1056,10 @@ type DataLabels = {
     /** An update that moves a route param or the scope's key. */
     keyChanged: (key: string) => string
     notAFilter: (key: string) => string
+    /** An `aggregate` parameter it can't read. */
+    notAnAggregate: string
+    /** A metric over a field the resource keeps hidden. */
+    notAggregable: (key: string) => string
     changed: string
     updateNeedsId: string
     createOnCollection: string
@@ -1085,6 +1094,8 @@ type DataLabels = {
     noHistory: string
     /** A file an import doesn't read: "this import takes csv, xlsx files". */
     importFormats: (formats: string) => string
+    /** A board column that holds as many cards as its WIP limit. */
+    columnFull: (column: string, limit: number) => string
   }
   settingsScreen: {
     title: string
@@ -1713,6 +1724,7 @@ type ReadService<T, Id = string, F = Record<string, unknown>> = {
   count?(filter: F, context: CountContext): Promise<number>
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
+  aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
   versionOf?(row: T): Version | undefined
 }
 
@@ -1840,6 +1852,11 @@ type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
       }
   /** The server has `POST /x/restore` with `{ ids }`. */
   restore?: boolean
+  /**
+   * The server computes metrics: `GET /x?aggregate={"fn":"sum","field":"total"}` with the filter's parameters answers
+   * `{ value, count, groups?, series? }`, as `resourceHandler` does. Without it `defineMetric` reads the rows.
+   */
+  aggregate?: boolean
   mapError?: (error: ServiceError) => ServiceError
   /**
    * The app's `defineTenant(…)`: every request carries the session's tenant as its `send` says (the `X-Tenant-Id`
@@ -7886,8 +7903,8 @@ type TransitionDef<T, V extends string, I = void> = {
   /** Default `resources.<key>.actions.<transition>` in the locale, else "Move to <state>". */
   label?: Text
   description?: Text
-  /** Asked of the session instead of the action's id. */
-  requires?: RegisteredOperation
+  /** Asked of the session instead of the action's id; `false` asks it nothing, leaving the rule to `when`. */
+  requires?: RegisteredOperation | false
   /** After the state and the session: a record or ownership rule. A refusal's reason may be a message. */
   when?: (row: T, session: Session | undefined) => boolean | Refusal | TextRefusal
   capabilities?: readonly Capability<T>[]
@@ -8080,6 +8097,82 @@ Under `refresh.newRows: NewRows.hold` (the default, see [Refresh policy](#82-ref
 - `heldRead(client, resource, queryKey, newRows, read)` does that inside a page query; `newRowsOf(client, queryKey)` counts what's held and `applyNewRows(client, queryKey)` shows it (`false` when nothing was held).
 - `markOwnChange(client, resource.key)` makes the resource's next reloads show every row at once: a change made in this browser shows its own new row.
 - `useHeldSource(resource, source, newRows)` wraps a `PageSource` (a `ServerDataTable`'s) the same way, and `useNewRows(queryKey)` gives `{ count, apply }` for its "Show N new rows" button.
+
+### 10.4 `defineBoard`: a kanban that saves
+
+A board shows a resource's records as cards in columns, one column per value of a field, and moving a card is the record's update.
+
+```tsx
+import { defineBoard, defineValues } from "@eskais/app-sdk"
+
+export const TaskStage = { todo: "todo", doing: "doing", review: "review", done: "done" } as const
+
+export const taskStage = defineValues(TaskStage, {
+  labels: { todo: "To do", doing: "Doing", review: "Review", done: "Done" },
+  tones: { doing: "info", review: "warning", done: "success" },
+})
+
+export const taskBoard = defineBoard(tasks, {
+  groupBy: "stage",
+  columns: taskStage,
+  card: ["assignee", "due"],
+  wipLimits: { doing: 3 },
+  move: { allowed: { done: [] } },
+  view: { baseFilter: { archived: false } },
+})
+```
+
+- **Columns.** `columns` gives them in order with their labels and tones; without it, a `defineWorkflow` passed as `move` gives its states, else the `values` of the resource's column or field named `groupBy`. A card whose value is in no column is left out.
+- **Moves.** `move` is a `defineWorkflow` over `groupBy` (its transitions, guards and `run`), or `{ allowed, requires, run }`: `allowed` lists, by column, where its cards may go (a column it doesn't name may go anywhere, `[]` keeps them there), `requires` an operation asked of the session (the resource's `update` on the card by default), `run` the write (the service's update of `groupBy` with the card's version by default). Either way `board.move` is the workflow's `move` (`tasks.setStage`, `{ to }`).
+- **Checks.** `checkMove(row, to, { session, rows })` asks the resource's `update`, the way there and, with the board's rows, the column's `wipLimits`: a full column refuses with "Doing is at its limit of 3" (`refusals.columnFull`). The first refusal comes back with its reason.
+- **Reading.** `columns()`, `columnOf(row)`, `group(rows)` (each column's cards) and `cardFields()` (the resource's columns the cards show). `in(locale)` words it in another language. It reads at most `max` cards (500).
+- **React.** `useBoard(board, { view, filter })` reads the board's cards through the `DataLayer` with the view's filters and search, kept in the URL like a list's, and follows the resource's live updates. It returns `{ columns, lists, rows, truncated, isLoading, error, refetch, checkMove, move }`: `lists` has each column's cards, and `move(row, to)` refuses with `AppActionRefusedError` before it writes, then moves the card at once in every cached copy and puts it back if the write fails.
+- **Block.** `resource-board` draws it: `<ResourceBoard board={taskBoard} />` renders the columns on `Board`, with counts and limits, cards that open the record, keyboard moves on each card's handle, a toast when a move fails and is reverted, and handles turned off for cards the session can't update. Agents get a group with each column's cards (`cards`), `move` and `open`, each refused with why.
+
+Workflow transitions take `requires: false` to ask the session nothing and leave the rule to `when`: the board's own transitions use it with the resource's `update` check.
+
+### 10.5 `defineMetric` and `defineDashboard`: figures from the server
+
+A metric is one aggregate of a resource's rows: a count, sum, average, minimum or maximum, optionally by group or over time, compared with the period before. A dashboard lays metrics out as tiles.
+
+```tsx
+import { Aggregate, Compare, defineDashboard, defineMetric, MetricFormat, TimeBucket } from "@eskais/app-sdk"
+
+export const revenue = defineMetric(orders, {
+  id: "revenue",
+  aggregate: Aggregate.sum,
+  field: "total",
+  filter: { status: [OrderStatus.paid] },
+  period: { field: "placedAt", days: 30 },
+  compare: Compare.previousPeriod,
+  format: MetricFormat.currency,
+  target: 50_000,
+})
+
+export const ordersByDay = defineMetric(orders, {
+  id: "ordersByDay",
+  aggregate: Aggregate.count,
+  period: { field: "placedAt", days: 30 },
+  timeBucket: TimeBucket.day,
+})
+
+export const salesDashboard = defineDashboard({
+  id: "sales",
+  metrics: [revenue, ordersByDay],
+  layout: [{ metric: "revenue" }, { metric: "ordersByDay", span: 2 }],
+})
+```
+
+- **What counts.** `filter` keeps the rows that match it; `period` keeps those whose `field` falls in the last `days` (up to `now`, a `MetricLoadOptions` value, so a server render and the browser can agree). `Aggregate.count` without a `field` counts rows, with one the rows that have a value; a sum over nothing is 0, and an average, minimum or maximum over nothing is `null`, shown as "–".
+- **Groups and series.** `groupBy` adds a value per value of a field (`groups`, each `{ group, value }`, in order); `timeBucket` adds one per day, week (from Monday) or month of the period, in UTC, every step filled (`series`). Both need `period` for `timeBucket` and `compare`; `defineMetric` throws otherwise.
+- **Comparison and target.** `compare: Compare.previousPeriod` aggregates the same days before and gives `previous` and `change` (`(value - previous) / |previous|`); `invert` says lower is better. `target` gives `progress`, the value's share of it.
+- **Loading.** `metric.load({ session, now })` asks the resource's `list` permission first and refuses with `AppActionRefusedError`. With a service that has `aggregate` (`restService(base, { aggregate: true })`), the server computes it; otherwise it reads up to `metricRowsMax` rows (10,000) with `list` and aggregates them in the browser, which suits in-memory and fixture services. Either way the answer is a `MetricValue`: `value`, `formatted`, `previous`, `change`, `target`, `progress`, `groups`, `series`, `range`, `count` and `truncated` (more rows than were read).
+- **Format and link.** `format` is `MetricFormat.number`, `currency` (with `currency`) or `percent`, or a function of the value and locale. `metric.url({ now, router })` is its list with the metric's filter and period, through the resource's view (or `view`), keeping only the filters that view reads.
+- **Dashboards.** `defineDashboard({ id, metrics, layout })` checks the ids; a tile is `{ metric, as, span }`, `as` a `TileKind`: `stat`, `bars` or `line` (line with a `timeBucket`, bars with a `groupBy`, a stat otherwise). `tiles({ session })` leaves out the metrics the session can't list, `checkMetric(id, context)` says why, and `load(run)` loads every permitted one.
+- **React.** `useDashboard(dashboard, { now })` loads each tile's metric through the `DataLayer` (`metricQuery` for a prefetch), refused tiles left out, with `now` fixed at mount. It returns `{ tiles, isLoading, now, refetch }`, each tile `{ tile, value, isLoading, error }`.
+- **Block.** `resource-dashboard` draws it: `<ResourceDashboard dashboard={salesDashboard} />` renders stat tiles (value, change, target) and bar or line charts in the series tokens, each titled with a link to its filtered list. Agents read each metric's `value` (with its list's URL) and `open` its list.
+
+**The aggregate request.** With `aggregate: true`, `restService` asks `GET /orders?status=paid&aggregate={"fn":"sum","field":"total","range":{"field":"placedAt","from":"…","to":"…"}}`, the filter and search in their usual parameters, and reads `{ value, count, groups?, series?, truncated? }` (`groups` as `[{ group, value }]`, `series` as `[{ bucket, value }]`). `resourceHandler` ([16.3](#163-route-handlers-resourcehandler)) answers it after the `list` permission, scoped by the route's params and the resource's scope like a list, and refuses with a 422 a field, group, bucket or range field the resource doesn't show or declare (`handler.notAggregable`), so a hidden field can't be summed. A service with its own `aggregate` (a SQL `GROUP BY`) gets the filter with the tenant and scope in it and must apply the resource's row rules itself; without one, the handler reads the rows, drops those `can` refuses and aggregates up to 10,000 of them.
 
 <!-- reference . view -->
 
@@ -8433,6 +8526,441 @@ type NewRowsState = {
 
 /** The rows held back for a page query (`sourcePageKey` or `resourcePageKey`). */
 declare function useNewRows(queryKey: QueryKey): NewRowsState
+```
+
+<!-- /reference -->
+
+<!-- reference . board -->
+
+```ts
+/** How a board's cards move when it isn't given a `defineWorkflow`. */
+type BoardMoveOptions<T, V extends string = string> = {
+  /** By column, the columns its cards may go to; every other column by default. */
+  allowed?: Readonly<Partial<Record<V, readonly V[]>>>
+  /** Asked of the session for every move; by default the resource's `update` on the card. */
+  requires?: RegisteredOperation
+  /** The move itself; by default the service's update of `groupBy`, with the card's version. */
+  run?: (row: T, to: V, context: CallContext) => Promise<unknown>
+}
+
+type BoardOptions<T, F, V extends string> = {
+  /** Default `<resource>.board`. */
+  id?: string
+  /** The field whose value is the card's column. */
+  groupBy: keyof T & string
+  /**
+   * The columns, in order, with their labels and tones (`defineValues`). Default the workflow's states, else the
+   * `values` of the resource's column or field named `groupBy`.
+   */
+  columns?: Values<V>
+  /** The fields under each card's title, by key: their column's label and kind render them. */
+  card?: readonly (Path<T> | (string & {}))[]
+  /** The most cards a column holds: a card from elsewhere can't enter a full column. */
+  wipLimits?: Readonly<Partial<Record<V, number>>>
+  /** A `defineWorkflow` over `groupBy`, or which columns go to which. */
+  move?: Workflow<T, V, any> | BoardMoveOptions<T, V>
+  /** Its filters and search, in the URL like a list's (`defineView`). */
+  view?: ViewOptions<F>
+  /** The most cards it reads. Default 500. */
+  max?: number
+}
+
+type BoardColumn = {
+  readonly value: string
+  readonly label: string
+  readonly tone: ToneName | undefined
+  readonly limit: number | undefined
+}
+
+/** What a move is checked with: the cards on the board now, for the WIP limits. */
+type BoardCheckContext<T> = CheckContext & {
+  rows?: readonly T[] | undefined
+}
+
+type Board<T, F = Record<string, unknown>, Id = unknown> = {
+  readonly id: string
+  readonly options: BoardOptions<T, F, string>
+  readonly resource: Resource<T, Id, F>
+  readonly field: string
+  readonly max: number
+  readonly workflow: Workflow<T, string, TransitionInputs>
+  /** The workflow's `move`, `{ to }`: optimistic, refused with why. */
+  readonly move: Action<T, MoveInput, unknown>
+  /** `undefined` for the definition itself. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached. */
+  in(locale: Locale | undefined): Board<T, F, Id>
+  columns(): readonly BoardColumn[]
+  /** `undefined` for a card in no column. */
+  columnOf(row: T): string | undefined
+  /** Every column's cards, in order; a card in no column is left out. */
+  group(rows: readonly T[]): Readonly<Record<string, readonly T[]>>
+  /** The resource's columns the card shows, in `card`'s order. */
+  cardFields(): readonly ResolvedColumn<T>[]
+  /**
+   * Whether the card may go to the column: the resource's `update` on it, the workflow's way there and, with the
+   * board's `rows`, the column's WIP limit.
+   */
+  checkMove(row: T, to: string, context?: BoardCheckContext<T>): Allowed
+}
+
+/**
+ * A kanban over a resource: a column per value of `groupBy`, each card a record. A move is the workflow's `move`, a
+ * real update: optimistic, put back on failure, refused with why (the resource's `update`, the way there, a full
+ * column). `ResourceBoard` renders it; `useBoard` reads its cards.
+ */
+declare function defineBoard<T, Id, F, V extends string = string>(
+  resource: Resource<T, Id, F>,
+  options: BoardOptions<NoInfer<T>, NoInfer<F>, V>,
+): Board<T, F, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-board -->
+
+```ts
+type BoardRead<T, F, Id> = {
+  /** Its filters and search; a `defineView` with the board's `view` options, in the URL, by default. */
+  view?: View<T, F, Id>
+  /** Always applies, under the view's. */
+  filter?: Partial<F>
+  enabled?: boolean
+}
+
+type BoardState<T, F, Id> = {
+  /** Worded in the layer's language. */
+  board: Board<T, F, Id>
+  view: View<T, F, Id>
+  columns: readonly BoardColumn[]
+  /** Each column's cards, in order, the moves in flight already shown. */
+  lists: Readonly<Record<string, readonly T[]>>
+  rows: readonly T[]
+  /** More cards matched than the board's `max`. */
+  truncated: boolean
+  isLoading: boolean
+  error: ServiceError | undefined
+  refetch: () => void
+  /** `board.checkMove` with the session and the cards on the board. */
+  checkMove(row: T, to: string): Allowed
+  /**
+   * Moves the card at once and saves it; a failure puts it back and rejects with the `ServiceFailure`, a refusal
+   * rejects with the tagged `AppActionRefusedError` before anything changes.
+   */
+  move(row: T, to: string): Promise<unknown>
+}
+
+/**
+ * A board's cards, read whole (up to its `max`) under the view's filters and search and grouped by column; cached
+ * under the resource's key, so a save, a live event or `invalidateResource` reloads it.
+ */
+declare function useBoard<T, Id, F>(source: Board<T, F, Id>, read?: BoardRead<T, F, Id>): BoardState<T, F, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference . metric -->
+
+```ts
+/** What a metric computes over the matching rows' `field`; `count` counts rows (or, with a field, its set values). */
+declare const Aggregate: {
+  readonly count: "count"
+  readonly sum: "sum"
+  readonly avg: "avg"
+  readonly min: "min"
+  readonly max: "max"
+}
+type Aggregate = (typeof Aggregate)[keyof typeof Aggregate]
+
+/** A series' step, in UTC: a week starts on Monday. */
+declare const TimeBucket: {
+  readonly day: "day"
+  readonly week: "week"
+  readonly month: "month"
+}
+type TimeBucket = (typeof TimeBucket)[keyof typeof TimeBucket]
+
+/** A time window over a row's date field: `from` included, `to` left out, both ISO instants. */
+type AggregateRange = {
+  field: string
+  from: string
+  to: string
+}
+
+/** What to compute, as the URL's `aggregate` parameter carries it: everything but the filter and the search. */
+type AggregateSpec = {
+  aggregate: Aggregate
+  /** The numeric field; `count` without one counts rows. */
+  field?: string | undefined
+  groupBy?: string | undefined
+  bucket?:
+    | {
+        field: string
+        unit: TimeBucket
+      }
+    | undefined
+  range?: AggregateRange | undefined
+}
+
+/**
+ * What `ResourceService.aggregate` computes: one value over the rows that match `filter` and `search` (and fall in
+ * `range`), with a value per `groupBy` value or per `bucket` of a date field beside it.
+ */
+type AggregateQuery<F = Record<string, unknown>> = AggregateSpec & {
+  filter: F
+  search?: string | undefined
+}
+
+type AggregateGroup = {
+  group: string
+  value: number | null
+}
+
+/** `bucket` is the step's first day, `2026-12-01`. */
+type AggregatePoint = {
+  bucket: string
+  value: number | null
+}
+
+/** `null` where there is nothing to average or compare: no rows, or none with a value. */
+type AggregateResult = {
+  value: number | null
+  /** The rows it read. */
+  count: number
+  groups?: readonly AggregateGroup[] | undefined
+  series?: readonly AggregatePoint[] | undefined
+  /** The client read only the first rows of a larger set (`listAll`'s cap). */
+  truncated?: boolean | undefined
+}
+
+/**
+ * The aggregate over rows in memory, as a server computes it: for a service without `aggregate` (the client reads
+ * the rows and computes it), for `memoryService` and for a backend of your own.
+ */
+declare function aggregateRows<F>(rows: readonly unknown[], query: AggregateQuery<F>): AggregateResult
+
+/** Reads the `aggregate` parameter `restService` writes; `undefined` for anything else. */
+declare function parseAggregateSpec(raw: string): AggregateSpec | undefined
+
+/** How a tile draws its metric: a number, bars per `groupBy` value, or a line per `timeBucket` step. */
+declare const TileKind: {
+  readonly stat: "stat"
+  readonly bars: "bars"
+  readonly line: "line"
+}
+type TileKind = (typeof TileKind)[keyof typeof TileKind]
+
+/** One tile of the layout, by its metric's id. */
+type DashboardTile = {
+  metric: string
+  /** Default `line` for a metric with a `timeBucket`, `bars` for one with a `groupBy`, else `stat`. */
+  as?: TileKind
+  /** Columns it spans in the grid. Default 1, 2 for a chart. */
+  span?: 1 | 2
+}
+
+type DashboardOptions = {
+  id: string
+  label?: Text
+  metrics: readonly AnyMetric[]
+  /** In order; every metric as its default tile by default. */
+  layout?: readonly DashboardTile[]
+}
+
+type ResolvedTile = {
+  readonly metric: AnyMetric
+  readonly as: TileKind
+  readonly span: 1 | 2
+}
+
+type Dashboard = {
+  readonly id: string
+  readonly options: DashboardOptions
+  readonly label: string | undefined
+  readonly locale: Locale | undefined
+  readonly metrics: readonly AnyMetric[]
+  /** A copy worded in `locale`, its metrics too. */
+  in(locale: Locale | undefined): Dashboard
+  metric(id: string): AnyMetric | undefined
+  /** The layout's tiles whose resource the session may list; the others leave the dashboard. */
+  tiles(context?: CheckContext): readonly ResolvedTile[]
+  /** An unknown metric, or one the session can't read, with why. */
+  checkMetric(id: string, context?: CheckContext): Allowed
+  /** Every tile's value, by metric id, loaded together; a metric that fails rejects the whole load. */
+  load(options?: MetricLoadOptions): Promise<Readonly<Record<string, MetricValue>>>
+}
+
+/** Metrics laid out as tiles: stats, bars and lines, each linking to the list it counts. */
+declare function defineDashboard(options: DashboardOptions): Dashboard
+
+/** How a metric's value reads: `currency` in the metric's `currency` or the locale's, `percent` from a ratio. */
+declare const MetricFormat: {
+  readonly number: "number"
+  readonly currency: "currency"
+  readonly percent: "percent"
+}
+type MetricFormat = (typeof MetricFormat)[keyof typeof MetricFormat]
+
+/** What a metric's value is compared with. */
+declare const Compare: {
+  readonly previousPeriod: "previousPeriod"
+}
+type Compare = (typeof Compare)[keyof typeof Compare]
+
+/** The last `days` up to now, over the rows' date `field`. */
+type MetricPeriod = {
+  field: string
+  days: number
+}
+
+type MetricOptions<T, F, Id = unknown> = {
+  id: string
+  /** Default `resources.<key>.metrics.<id>` in the locale, else the id. */
+  label?: Text
+  description?: Text
+  aggregate: Aggregate
+  /** The numeric field; `Aggregate.count` without one counts rows. */
+  field?: Path<T> | (string & {})
+  /** Only rows that match it count; the tile's link opens the list with it. */
+  filter?: Partial<F>
+  /** A value per value of this field beside the total: a bar per status. */
+  groupBy?: Path<T> | (string & {})
+  /** A value per step of `period`: a line over the last 30 days. Needs `period`. */
+  timeBucket?: TimeBucket
+  /** Only rows in the last `days` count. */
+  period?: MetricPeriod
+  /** `Compare.previousPeriod`: the same aggregate over the `days` before. Needs `period`. */
+  compare?: Compare
+  /** Default `MetricFormat.number`; a function gets the value and the locale. */
+  format?: MetricFormat | ((value: number, locale: Locale) => string)
+  /** For `MetricFormat.currency`: the ISO 4217 code; the locale's by default. */
+  currency?: string
+  /** A goal: the value's `progress` is its share of it. */
+  target?: number
+  /** Lower is better (costs, failures): a rise is the bad direction. */
+  invert?: boolean
+  /** Where the tile links: a `defineView` of the resource by default. */
+  view?: View<T, F, Id>
+}
+
+type MetricLoadOptions = RunOptions & {
+  /** The end of the period: now by default. Pass the same one to a server render and the browser. */
+  now?: Date | number | undefined
+}
+
+type MetricValue = {
+  readonly id: string
+  readonly value: number | null
+  readonly formatted: string
+  /** With `compare`: the aggregate over the period before. */
+  readonly previous?: number | null | undefined
+  /** With `compare`: `(value - previous) / |previous|`, `null` when there's nothing to compare with. */
+  readonly change?: number | null | undefined
+  readonly target?: number | undefined
+  /** With `target`: `value / target`. */
+  readonly progress?: number | null | undefined
+  readonly groups?: readonly AggregateGroup[] | undefined
+  readonly series?: readonly AggregatePoint[] | undefined
+  /** With `period`: the window it covers, ISO instants. */
+  readonly range?:
+    | {
+        readonly from: string
+        readonly to: string
+      }
+    | undefined
+  /** The rows it counted. */
+  readonly count: number
+  /** Computed in the browser from the first rows of a larger set. */
+  readonly truncated: boolean
+}
+
+type MetricUrlOptions = ViewUrlOptions & {
+  now?: Date | number | undefined
+}
+
+type Metric<T, F = Record<string, unknown>, Id = unknown> = {
+  readonly id: string
+  readonly options: MetricOptions<T, F, Id>
+  readonly resource: Resource<T, Id, F>
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  readonly label: string
+  readonly description: string | undefined
+  /** A copy worded in `locale`, cached. */
+  in(locale: Locale | undefined): Metric<T, F, Id>
+  /** What it asks the service for: the period's window ends at `now`. */
+  query(options?: { now?: Date | number | undefined }): AggregateQuery<F>
+  /** Whether the session may read the resource's list. */
+  check(context?: CheckContext): Allowed
+  /**
+   * Through the service's `aggregate`, else by reading the rows (up to `metricRowsMax`) and computing it here. A
+   * session that can't read the list rejects with the tagged refusal.
+   */
+  load(options?: MetricLoadOptions): Promise<MetricValue>
+  /** `null` reads as an empty value: "–". */
+  format(value: number | null): string
+  /** The list filtered as the metric counts: its filter and, where the resource filters on it, the period. */
+  url(options?: MetricUrlOptions): string
+}
+
+type AnyMetric = Metric<any, any, any>
+
+/** How many rows a metric reads to compute itself in the browser, without the service's `aggregate`. */
+declare const metricRowsMax = 10000
+
+/**
+ * A number from a resource's rows: `count`, `sum`, `avg`, `min` or `max` of a field, filtered, over a period, grouped
+ * or per time step, compared with the period before. The service computes it where it has `aggregate`
+ * (`resourceHandler` answers `restService({ aggregate: true })`); otherwise it's computed from the rows.
+ */
+declare function defineMetric<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  options: MetricOptions<NoInfer<T>, NoInfer<F>, NoInfer<Id>>,
+): Metric<T, F, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-dashboard -->
+
+```ts
+type DashboardRead = {
+  /** The end of every period: the time it mounted by default. */
+  now?: Date | number
+  enabled?: boolean
+}
+
+type DashboardTileState = ResolvedTile & {
+  value: MetricValue | undefined
+  isLoading: boolean
+  error: ServiceError | undefined
+}
+
+type DashboardState = {
+  /** Worded in the layer's language. */
+  dashboard: Dashboard
+  /** The tiles the session may read, each with its value. */
+  tiles: readonly DashboardTileState[]
+  isLoading: boolean
+  /** The end of the periods the values cover. */
+  now: number
+  refetch: () => void
+}
+
+/** The query a metric's value is cached under: below its resource's key, so a save to the resource reloads it. */
+declare function metricQuery(
+  metric: AnyMetric,
+  now: number,
+  layer: MetricLayer,
+): {
+  queryKey: unknown[]
+  queryFn: ({ signal }: { signal: AbortSignal }) => Promise<MetricValue>
+  retry: boolean
+  staleTime: number
+}
+
+/** Every tile of a dashboard the session may read, each metric loaded and cached on its own. */
+declare function useDashboard(source: Dashboard, read?: DashboardRead): DashboardState
 ```
 
 <!-- /reference -->
@@ -13342,6 +13870,8 @@ The npm package is headless. The screens are registry items, copied into the pro
 | `resource-page`        | `ResourcePage`                                                     | A resource's whole screen: header with New, import and export, scopes as tabs with counts, `ResourceTable` (`ResourceList` on narrow screens), create and edit forms                  |
 | `resource-table`       | `ResourceTable`                                                    | `ServerDataTable` with the resource's columns, search, filters, a view kept in the URL, saved views, row and bulk actions, "N new rows"                                               |
 | `resource-list`        | `ResourceList`                                                     | `ServerList` of `ListItem` cards from the columns' `mobile` slots, loading as it scrolls                                                                                              |
+| `resource-board`       | `ResourceBoard`                                                    | A `defineBoard` on `Board`: columns with counts and WIP limits, cards that open the record, keyboard moves saved at once and reverted on failure, its agent group                     |
+| `resource-dashboard`   | `ResourceDashboard`                                                | A `defineDashboard`: stat tiles with change and target, bar and line charts in the series tokens, each linked to its filtered list; agents read the values                            |
 | `resource-form`        | `ResourceForm`, `ResourceQuickCreate`                              | Create or edit a record inline, in a dialog or a drawer, with server errors on their fields, a draft, and the conflict dialog or alert; the record's values to a role that can't edit |
 | `resource-record`      | `ResourceRecord`                                                   | A record's values formatted as its columns show them, in cards of description lists, without a form                                                                                   |
 | `resource-action-form` | `ActionForm`, `ActionFormDialog`                                   | A form bound to a `defineAction` with `input`: the server's field errors on their fields, a partial answer with a retry, the success sentence                                         |

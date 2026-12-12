@@ -12836,6 +12836,11 @@
           "target": "~/.agents/skills/eskais-app-sdk/references/files.md"
         },
         {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/boards-and-dashboards.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/boards-and-dashboards.md"
+        },
+        {
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/history.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/history.md"
@@ -13667,6 +13672,75 @@
       "files": [
         {
           "path": "registry/ui/resource-list.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-board",
+      "type": "registry:ui",
+      "title": "Resource Board",
+      "description": "An App SDK defineBoard as a kanban: a column per value of its groupBy field, cards with their fields, moves by drag or keyboard that save at once and are put back on failure, columns that refuse a card (the way there, a WIP limit) skipped, cards the session can't update locked, and agents' move, open and cards refused with why.",
+      "docs": "`const board = defineBoard(tasks, { groupBy: \"stage\", card: [\"owner\", \"due\"], wipLimits: { doing: 3 }, move: { allowed: { todo: [\"doing\"], doing: [\"review\", \"todo\"], done: [] } } })`, then `<ResourceBoard board={board} />`. A move is the workflow's `move` (pass `move: defineWorkflow(…)` for transitions with their own rules), so it updates the record through the service, optimistically, and a failure puts the card back with a toast. Cards move by their handle (Space, then the arrows, then Space; or drag), so the title stays a link to the record. The view's filters and search live in the URL (`defineView`), and agents get them on \"Tasks list\"; \"Tasks cards\" has `move(card, column)`, `open(card)` and `cards(column?)`, by id or name. `labels` names the board and the agents' group and writes a column's count with its limit.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/resource-table",
+        "@eskais/board",
+        "@eskais/link",
+        "@eskais/toast",
+        "@eskais/relative-time",
+        "@eskais/action-refusal",
+        "@eskais/narrow",
+        "@eskais/tone",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-board-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-board.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-dashboard",
+      "type": "registry:ui",
+      "title": "Resource Dashboard",
+      "description": "An App SDK defineDashboard as stat tiles and chart cards: each metric's value, its change against the period before and its target, bars per group and lines per day, week or month, each titled by a link to the list it counts, and agents' value and open.",
+      "docs": "`const revenue = defineMetric(orders, { id: \"revenue\", aggregate: Aggregate.sum, field: \"total\", filter: { status: \"paid\" }, period: { field: \"createdAt\", days: 30 }, compare: Compare.previousPeriod, format: MetricFormat.currency, target: 50_000 })`, `defineDashboard({ id: \"sales\", label: \"Sales\", metrics: [revenue, byStatus, daily] })`, then `<ResourceDashboard dashboard={sales} />`. The service computes each metric where it has `aggregate` (`restService({ aggregate: true })` asks `resourceHandler`, scoped to the session's permissions and tenant); otherwise the browser reads the rows. Tiles of a resource the session can't list leave the dashboard. Lines and bars use `--chart-1`, a target is a dashed `--series-target` line, and a change reads up or down in words, its tone flipped by the metric's `invert`; each chart has a table for screen readers. Agents get \"Sales metrics\" with `value(metric)` and `open(metric)`. Pass `now` so a server render and the browser count the same period.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1",
+        "recharts@3.10.1"
+      ],
+      "registryDependencies": [
+        "@eskais/dashboard-grid",
+        "@eskais/chart",
+        "@eskais/stat",
+        "@eskais/link",
+        "@eskais/action-refusal",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-dashboard-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-dashboard.tsx",
           "type": "registry:ui"
         }
       ]

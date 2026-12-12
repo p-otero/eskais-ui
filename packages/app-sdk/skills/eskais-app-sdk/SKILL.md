@@ -126,7 +126,7 @@ What it brings:
 - `zod`, for the schemas (any Standard Schema library works);
 - the blocks' source files, and this skill.
 
-Add more as needed: `resource-actions`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-notifications`, `nav-idle-timeout`, `nav-settings`, `nav-appearance` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
+Add more as needed: `resource-actions`, `resource-board`, `resource-dashboard`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-notifications`, `nav-idle-timeout`, `nav-settings`, `nav-appearance` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
 
 ### Next.js App Router
 
@@ -207,7 +207,10 @@ export function App() {
 | Edit conflicts                                                            | `concurrency`, `isEditConflict`                                         | `ResourceConflictDialog` (inside `ResourceForm`)       | `references/actions-and-errors.md`    |
 | Replies and internal notes on a record (a ticket's conversation)          | `defineThread`, `restThread`, `useThread`                               | `ResourceThread`, `ResourceThreadComposer`             | `references/data-and-services.md`     |
 | A record that repeats: daily or weekly, taken dates, this and following   | `FieldKind.recurrence`, `seriesConflictsOf`, `seriesScopeField`         | `ResourceForm` (`RecurrenceField`), action forms       | `references/forms-flows-drafts.md`    |
-| Who changed a record, and what (the backend's audit)                      | `audit.history`, `restHistory`, `useResourceHistory`                    | `ResourceHistory`, a row action and a detail tab       | `references/history.md`               |
+| Cards in columns that save a move: a kanban, a pipeline                   | `defineBoard`, `useBoard`                                               | `ResourceBoard`                                        | `references/boards-and-dashboards.md` |
+| Figures and charts: counts, sums, change over the last 30 days            | `defineMetric`, `defineDashboard`, `useDashboard`                       | `ResourceDashboard`                                    | `references/boards-and-dashboards.md` |
+| Who changed a record, and what (the backend's audit)                      | `audit.history`, `restHistory`, `useResourceHistory`                    | `ResourceHistory`, a row action and a detail tab       | `references/boards-and-dashboards.md` | a board of cards that saves a move, metrics computed on the server or in the browser, a dashboard of tiles and charts |
+| `references/history.md`                                                   |
 | Roles and per-record rules                                                | `definePermissions`, `usePermission`, `betterAuthSession`               | every block turns controls off with the reason         | `references/permissions-and-nav.md`   |
 | Sidebar, breadcrumb, ⌘K, shortcuts                                        | `defineNav`, `navItem`, `count`, `defineShortcuts`                      | `NavShell`, `NavBreadcrumb`, `NavCommand`, `NavScreen` | `references/permissions-and-nav.md`   |
 | Breadcrumb, document title or menu in a shell of your own                 | `useNav`, `useDocumentTitle`, `nav.trail`                               | `NavBreadcrumb`, `NavCommand`                          | `references/permissions-and-nav.md`   |

@@ -151,6 +151,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "refusal.refused": [["start"]],
   "refusal.refusedBecause": [["update", "el registro ha cambiado"]],
   "refusals.importFormats": [["csv, xlsx"]],
+  "refusals.columnFull": [["Haciendo", 3]],
   "handler.notAFilter": [["secret"]],
   "session.idleCountdown": [["0:42"]],
   "controls.filters.chip": [

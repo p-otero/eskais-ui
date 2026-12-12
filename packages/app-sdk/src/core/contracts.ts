@@ -10,6 +10,7 @@ import type {
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Errors } from "../errors/define-errors.ts"
 import type { Session } from "../session/session.ts"
+import type { AggregateQuery, AggregateResult } from "../metric/aggregate.ts"
 import { isFunction, isRecord } from "./guards.ts"
 
 export type CallContext = {
@@ -134,6 +135,11 @@ export interface ResourceService<
   remove(target: Target<Id, F>, context: CallContext & { version?: Version | undefined }): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
   export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
+  /**
+   * A metric's value computed where the rows are (`restService({ aggregate: true })` asks `resourceHandler`); without
+   * it `defineMetric` reads the rows and computes it in the browser.
+   */
+  aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
   /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
 }

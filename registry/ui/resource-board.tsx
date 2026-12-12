@@ -1,0 +1,237 @@
+"use client"
+
+import { ResourceAction, type Board as BoardDefinition, type View } from "@eskais/app-sdk"
+import { useBoard, useResourceLayer } from "@eskais/app-sdk/react"
+import { createParts } from "@ui-sdk/react/primitive"
+import { useMemo, type ReactNode } from "react"
+
+import { Board, BoardColumn, BoardItem, BoardItemHandle } from "@/components/ui/board"
+import { Link } from "@/components/ui/link"
+import { renderCell } from "@/components/ui/resource-cell"
+import { resourceBoard, type ResourceBoardHandle } from "@/components/ui/resource-board-primitive"
+import { reasonOf, useCanRead, useRecordLink } from "@/components/ui/resource-kit"
+import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
+import { toast } from "@/components/ui/toast"
+import { useNow } from "@/components/ui/use-now"
+import { isOneOf } from "@/lib/narrow"
+import type { Tone } from "@/lib/tone"
+import { cn } from "@/lib/utils"
+
+const { Root: AgentRoot } = createParts(resourceBoard, { root: "span" })
+
+const tones = ["neutral", "info", "success", "warning", "destructive", "violet"] as const satisfies readonly Tone[]
+
+type ResourceBoardLabels = {
+  /** The board's name: "Tasks board". */
+  board: (resources: string) => string
+  /** The agents' group of moves: "Tasks cards". */
+  agent: (resources: string) => string
+  /** A column's count with its WIP limit: "2/3". */
+  limit: (count: number, limit: number) => string
+}
+
+const resourceBoardLabels: ResourceBoardLabels = {
+  board: (resources) => `${resources} board`,
+  agent: (resources) => `${resources} cards`,
+  limit: (count, limit) => `${String(count)}/${String(limit)}`,
+}
+
+type ResourceBoardProps<T, F, Id> = {
+  board: BoardDefinition<T, F, Id>
+  view?: View<T, F, Id>
+  /** Always applies, under the view's filters. */
+  filter?: Partial<F>
+  /** The card's body under its title: the board's `card` fields by default. */
+  card?: (row: T) => ReactNode
+  /** Opening a card: its record's page through the router by default. */
+  onCardOpen?: (row: T) => void
+  labels?: Partial<ResourceBoardLabels>
+  className?: string
+}
+
+/**
+ * A `defineBoard` as columns of cards: drag a card by its handle, or press Space on the handle and use the arrows,
+ * and the move is saved at once and put back if it fails. Columns that refuse the card (the way there, a full
+ * column) are skipped, and cards the session can't update can't be picked up. Agents get "Tasks cards" with `move`,
+ * `open` and `cards`, refused with why, and the view's filters and search on "Tasks list".
+ */
+function ResourceBoard<T, F, Id>({
+  board: given,
+  view: viewProp,
+  filter,
+  card,
+  onCardOpen,
+  labels: labelsProp,
+  className,
+}: ResourceBoardProps<T, F, Id>) {
+  const state = useBoard(given, { ...(viewProp ? { view: viewProp } : {}), ...(filter ? { filter } : {}) })
+  const { board, lists, rows, columns, view } = state
+  const { labels: data, session, localeCode: locale, errors, i18n, resource } = useResourceLayer(board.resource)
+  const labels = { ...resourceBoardLabels, ...labelsProp }
+  const other = resource.label(2)
+  const record = useRecordLink(resource)
+  const canRead = useCanRead()
+  const now = useNow()
+  const fields = board.cardFields()
+  const byId = useMemo(() => new Map(rows.map((row) => [resource.idKey(resource.idOf(row)), row])), [rows, resource])
+  const value = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(lists).map(([column, cards]) => [
+          column,
+          cards.map((row) => resource.idKey(resource.idOf(row))),
+        ]),
+      ),
+    [lists, resource],
+  )
+  const disabledKeys = rows
+    .filter((row) => resource.check(ResourceAction.update, row, { session }) !== true)
+    .map((row) => resource.idKey(resource.idOf(row)))
+  const open =
+    onCardOpen ??
+    (record
+      ? (row: T) => {
+          record(row).follow()
+        }
+      : undefined)
+
+  const columnOf = (raw: unknown) => {
+    const text = typeof raw === "string" ? raw.trim() : ""
+    const found = columns.find(
+      (column) => column.value === text || column.label.toLocaleLowerCase() === text.toLocaleLowerCase(),
+    )
+    if (!found) throw new RangeError(`No column "${text}". Columns: ${columns.map((entry) => entry.label).join(", ")}.`)
+    return found
+  }
+  const cardOf = (raw: unknown) => {
+    const text = typeof raw === "string" || typeof raw === "number" ? String(raw).trim() : ""
+    const found =
+      byId.get(text) ?? rows.find((row) => resource.title(row).toLocaleLowerCase() === text.toLocaleLowerCase())
+    if (found === undefined) throw new RangeError(`No card "${text}" on the board.`)
+    return found
+  }
+  const fail = (raw: unknown) => {
+    const error = errors.classify(raw)
+    toast.error(data.failed, { description: `${errors.text(error, i18n, data.errors)} ${data.reverted}` })
+  }
+  const moveRow = (row: T, to: string) =>
+    state.move(row, to).catch((raw: unknown) => {
+      fail(raw)
+      throw raw
+    })
+
+  const handle: ResourceBoardHandle = {
+    refusal: data.refusal,
+    checkMove: (raw, column) => reasonOf(state.checkMove(cardOf(raw), columnOf(column).value)),
+    move: (raw, column) => moveRow(cardOf(raw), columnOf(column).value),
+    checkOpen: (raw) => {
+      cardOf(raw)
+      return open ? undefined : "this board has no page per card"
+    },
+    open: (raw) => open?.(cardOf(raw)),
+    cards: (column) => {
+      const shown = column === undefined || column === null || column === "" ? columns : [columnOf(column)]
+      return shown.flatMap((entry) =>
+        (lists[entry.value] ?? []).map((row) => ({
+          id: resource.idKey(resource.idOf(row)),
+          title: resource.title(row),
+          column: entry.label,
+        })),
+      )
+    },
+    items: () =>
+      columns.flatMap((entry) =>
+        (lists[entry.value] ?? []).map((row) => ({
+          value: resource.idKey(resource.idOf(row)),
+          label: `${resource.title(row)} (${entry.label})`,
+        })),
+      ),
+  }
+
+  const body = (row: T) =>
+    card ? (
+      card(row)
+    ) : fields.length > 0 ? (
+      <dl
+        data-slot="resource-board-card-fields"
+        className="flex flex-col gap-inline text-caption text-muted-foreground"
+      >
+        {fields.map((column) => (
+          <div key={column.key} className="flex min-w-0 items-center gap-inline">
+            <dt className="sr-only">{column.label}</dt>
+            <dd className="min-w-0 truncate">{renderCell(column, row, { labels: data, locale, now, canRead })}</dd>
+          </div>
+        ))}
+      </dl>
+    ) : null
+
+  return (
+    <div data-slot="resource-board" className={cn("flex min-w-0 flex-col gap-items", className)}>
+      <ResourceViewAgent view={view} />
+      <AgentRoot handle={handle} aria-label={labels.agent(other)} className="sr-only" />
+      <Board
+        aria-label={labels.board(other)}
+        value={value}
+        order={columns.map((column) => column.value)}
+        accepts={(key, list) => {
+          const row = byId.get(key)
+          return row !== undefined && (board.columnOf(row) === list || state.checkMove(row, list) === true)
+        }}
+        disabledKeys={disabledKeys}
+        handle
+        agentMoves={false}
+        itemLabel={(key) => {
+          const row = byId.get(key)
+          return row === undefined ? undefined : resource.title(row)
+        }}
+        listLabel={(list) => columns.find((column) => column.value === list)?.label}
+        onValueChange={(_lists, details) => {
+          const row = byId.get(details.key)
+          if (row === undefined || details.from === details.to) return
+          moveRow(row, details.to).catch(() => undefined)
+        }}
+      >
+        {columns.map((column) => {
+          const count = lists[column.value]?.length ?? 0
+          return (
+            <BoardColumn
+              key={column.value}
+              value={column.value}
+              title={column.label}
+              {...(column.tone !== undefined && isOneOf(tones, column.tone) ? { tone: column.tone } : {})}
+              {...(column.limit === undefined ? {} : { count: labels.limit(count, column.limit) })}
+              data-full={column.limit !== undefined && count >= column.limit ? "" : undefined}
+            >
+              {(ids) =>
+                ids.map((id) => {
+                  const row = byId.get(id)
+                  if (row === undefined) return null
+                  const title = resource.title(row)
+                  const link = record?.(row)
+                  return (
+                    <BoardItem key={id} value={id} data-slot="resource-board-card">
+                      <BoardItemHandle label={title} />
+                      <div className="flex min-w-0 flex-1 flex-col gap-inline">
+                        {link && !onCardOpen ? (
+                          <Link href={link.href} onFollow={link.follow} variant="nav" className="truncate font-medium">
+                            {title}
+                          </Link>
+                        ) : (
+                          <span className="truncate font-medium">{title}</span>
+                        )}
+                        {body(row)}
+                      </div>
+                    </BoardItem>
+                  )
+                })
+              }
+            </BoardColumn>
+          )
+        })}
+      </Board>
+    </div>
+  )
+}
+
+export { ResourceBoard, resourceBoardLabels }
+export type { ResourceBoardLabels, ResourceBoardProps }

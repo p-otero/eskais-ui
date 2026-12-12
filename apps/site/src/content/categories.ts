@@ -153,6 +153,8 @@ const categories = [
       "resource-page",
       "resource-table",
       "resource-list",
+      "resource-board",
+      "resource-dashboard",
       "resource-form",
       "resource-action-form",
       "resource-record",

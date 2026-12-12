@@ -4,6 +4,20 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: `defineBoard(resource, { groupBy, columns, card, wipLimits, move, view })`, a kanban whose moves are the record's update. Columns come from `columns`, a `defineWorkflow`'s states or the `values` of the `groupBy` column or field; `move` is a workflow or `{ allowed, requires, run }`. `checkMove(row, to, { session, rows })` asks the resource's `update`, the way there and the column's WIP limit (`refusals.columnFull`, "Doing is at its limit of 3"). `useBoard(board, { view, filter })` reads the cards with the view's filters and search in the URL, follows live updates, and `move(row, to)` refuses with why before it writes, moves the card in every cached copy at once and puts it back when the write fails.
+- `resource-board`: `ResourceBoard`, a `defineBoard` on `Board`: columns with their tone, count and WIP limit, cards that open the record with the resource's cells under the title, keyboard moves on each card's handle, a toast when a move fails and is reverted, and handles turned off for cards the session can't update. Agents get a group with each column's cards (`cards`), `move` and `open`, each refused with why.
+- App SDK: `defineMetric(resource, { aggregate, field, filter, groupBy, timeBucket, period, compare, format, target, invert })`, one figure over a resource's rows: `Aggregate.count`, `sum`, `avg`, `min` or `max`, by group or by `TimeBucket.day`, `week` or `month`, compared with the period before (`Compare.previousPeriod`), formatted (`MetricFormat.number`, `currency`, `percent`) and linked to its filtered list (`metric.url()`). `load()` asks the resource's `list` permission and uses the service's `aggregate` when it has one, otherwise reads the rows and aggregates them in the browser (`aggregateRows`, up to `metricRowsMax`). `defineDashboard({ id, metrics, layout })` lays metrics out as tiles (`TileKind.stat`, `bars`, `line`) and leaves out those the session can't list; `useDashboard(dashboard)` loads them through the `DataLayer`.
+- App SDK: aggregates on the server. `restService(base, { aggregate: true })` gives the service `aggregate(query, context)`, a `GET` of the list with an `aggregate` parameter, and `resourceHandler` answers it after the `list` permission, within the tenant and the route's scope, over fields the resource shows or declares only (`handler.notAggregable`, a 422); without a service `aggregate` of its own it reads the rows, drops those `can` refuses and aggregates them. `ResourceService.aggregate` is the new optional method.
+- `resource-dashboard`: `ResourceDashboard`, a `defineDashboard` as stat tiles (value, change, target) and bar or line charts in the series tokens, each tile titled with a link to its filtered list, with a table of each chart's data for screen readers. Agents read a metric's `value` (with its list's URL) and `open` its list.
+
+### Changed
+
+- App SDK: a workflow transition's `requires` takes `false` to ask the session nothing and leave the rule to `when`.
+
 ## 0.2.37 (2026-12-12)
 
 ### Added

@@ -64,6 +64,14 @@ export {
   type BulkSelection,
 } from "./hooks/use-bulk-action.ts"
 export { useView, type ViewHookState } from "./hooks/use-view.ts"
+export { useBoard, type BoardRead, type BoardState } from "./hooks/use-board.ts"
+export {
+  metricQuery,
+  useDashboard,
+  type DashboardRead,
+  type DashboardState,
+  type DashboardTileState,
+} from "./hooks/use-dashboard.ts"
 export { useDocumentTitle, useNav, useRoutedNav, type DocumentTitleOptions, type NavState } from "./hooks/use-nav.ts"
 export { leaveConfirm, useDraft, type DraftState } from "./hooks/use-draft.ts"
 export { useFlow, type FlowState, type UseFlowOptions } from "./hooks/use-flow.ts"
