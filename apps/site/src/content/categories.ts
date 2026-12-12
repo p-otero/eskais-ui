@@ -30,6 +30,7 @@ const categories = [
       "otp-input",
       "search-field",
       "voice-input",
+      "signature-pad",
       "inline-edit",
       "select",
       "native-select",

@@ -517,6 +517,18 @@ const itemNotes: Record<string, ItemNotes> = {
     ],
     related: ["input", "field"],
   },
+  "signature-pad": {
+    usage:
+      "Reach for it to collect a signature in a form: delivery, consent or a lease. Keep the value in state and turn it into an image with signatureToPng or signatureToSvg when you save.",
+    a11y: [
+      'The drawing surface is an image named by its state, like "Signature, drawn in 3 strokes"; drawing itself needs a pointer.',
+      "Type is the keyboard's way to sign: a text field for the name, drawn in a script face on the pad.",
+      "Undo and Clear are buttons with names and tooltips; inside a Field, the label names the pad and required blocks an empty one.",
+    ],
+    agent:
+      "Agents call type with a name and undo on the pad, refused with why on an empty or read-only one; clear sits on Clear signature, which waits for a person.",
+    related: ["field", "input", "form"],
+  },
   "search-field": {
     a11y: [
       "A search landmark: Enter runs onSearch, Escape clears.",

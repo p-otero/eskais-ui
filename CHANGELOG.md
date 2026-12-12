@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `signature-pad`: `SignaturePad`, a signature drawn with a mouse, pen or finger on a canvas, where a pen's pressure sets each curve's width, or typed as a name for anyone who can't draw (the Draw/Type switch; `typeable={false}` hides it). Undo and Clear, a `Field` label and `required`, the SVG data URL submitted under `name`, and `signatureToPng`, `signatureToSvg` and `signatureToSvgDataUrl` to make an image. The value is `null`, `{ kind: "drawn", strokes, aspect }` or `{ kind: "typed", text }`. Agents `type` a name and `undo`, refused with why on an empty or read-only pad; `clear` is on "Clear signature", with `data-agent-confirm`.
+
 ## 0.2.37 (2026-12-12)
 
 ### Added

@@ -15,6 +15,8 @@ const metaDescriptions: Record<string, string> = {
     "A React text input with groups, inline addons and a clear button that gives focus back to the field it empties.",
   "password-input":
     "A React password field with a reveal toggle that keeps its name, a tooltip, floating labels and FormField binding.",
+  "signature-pad":
+    "A React signature pad: draw with a pen, mouse or finger with pressure-aware strokes, or type a name, with undo and PNG or SVG export.",
   "search-field":
     "A React search landmark: Enter runs the search, Escape clears only when there is text, and AI agents get a submit action.",
   "voice-input":

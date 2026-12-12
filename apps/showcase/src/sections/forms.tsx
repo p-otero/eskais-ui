@@ -20,6 +20,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup } from "@/components/ui/toggle-group"
 
 import { Section } from "../section"
+import { SignaturePadSection } from "./signature-pad"
 import { VoiceInputSection } from "./voice-input"
 
 const plans = [
@@ -157,6 +158,7 @@ function FormsSection() {
     <>
       <FormControlsSection />
       <VoiceInputSection />
+      <SignaturePadSection />
     </>
   )
 }

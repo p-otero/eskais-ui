@@ -2659,6 +2659,42 @@
       ]
     },
     {
+      "name": "signature-pad",
+      "type": "registry:ui",
+      "title": "Signature Pad",
+      "description": "A signature drawn with a mouse, pen or finger on a canvas (a pen's pressure sets the width), or typed as a name for anyone who can't draw. Undo and Clear, a Field label and required, an SVG data URL submitted with the form, and PNG or SVG export. Agents type a signature and undo; clearing needs a person.",
+      "docs": "`<Field><FieldLabel>Signature</FieldLabel><SignaturePad name=\"signature\" required placeholder=\"Sign here\" onValueChange={setSignature} /></Field>`. The value is `null`, `{ kind: \"drawn\", strokes, aspect }` (points as fractions of the pad, each with its pressure) or `{ kind: \"typed\", text }`; `signatureToPng(value, { width, color })` and `signatureToSvg`/`signatureToSvgDataUrl` make an image of it, and a form gets the SVG data URL under `name`. The drawing surface is an image named by its state (\"Signature, drawn in 3 strokes\"); the keyboard's way in is the typed name, behind the Draw/Type switch (`typeable={false}` hides it). `mode`/`onModeChange` control the switch, `lineWidth` the stroke at middle pressure, `fontFamily` the typed name. Agents call `type(\"Ada Lovelace\")` and `undo` on the pad, refused with why on an empty or read-only pad; `clear` is on \"Clear signature\", with `data-agent-confirm`, so it waits for a person.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/action-refusal",
+        "@eskais/narrow",
+        "@eskais/field",
+        "@eskais/input",
+        "@eskais/button",
+        "@eskais/segmented-control"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/signature-pad-strokes.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/signature-pad-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/signature-pad.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "dialog",
       "type": "registry:ui",
       "title": "Dialog",
