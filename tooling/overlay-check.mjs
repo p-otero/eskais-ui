@@ -19,7 +19,7 @@ async function focusedName(page) {
   return page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent)
 }
 
-async function pressWhileClosing(page, { open, name, close, known }) {
+async function pressWhileClosing(page, { open, name, close }) {
   await page.getByRole("button", { name: open }).click()
   await page.getByRole("dialog", { name }).or(page.getByRole("alertdialog", { name })).waitFor()
   await page.waitForTimeout(1600)
@@ -39,13 +39,7 @@ async function pressWhileClosing(page, { open, name, close, known }) {
     closing.length > 0 && closing.every((value) => value.endsWith("=none")),
     closing.join(" "),
   )
-  const reached = after === before + 1
-  if (known && !reached) {
-    console.log(`known ${name}: a press while it closes is lost (${known})`)
-    return
-  }
-  if (known) console.log(`note  ${name}: the known issue is gone, drop \`known\` here`)
-  check(`${name}: a press while it closes reaches the page`, reached, `count ${before} -> ${after}`)
+  check(`${name}: a press while it closes reaches the page`, after === before + 1, `count ${before} -> ${after}`)
 }
 
 await withShowcaseDemo(async (page) => {
@@ -67,7 +61,6 @@ await withShowcaseDemo(async (page) => {
     open: "Open drawer",
     name: "Plain drawer",
     close: escape,
-    known: "UI SDK 0.1.0-beta.10's Drawer cancels pointerdown on the page while it slides out",
   })
 
   await page.getByRole("button", { name: "Open unmounting dialog" }).click()

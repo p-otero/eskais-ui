@@ -1,8 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, type FocusEvent, type RefObject } from "react"
-
-type FocusMemory = { opener: HTMLElement | null; movedBeforeOpen: boolean }
+import { useEffect, useRef, type FocusEvent, type RefObject } from "react"
 
 function focusedElement() {
   const active = document.activeElement
@@ -22,26 +20,6 @@ function openModals() {
 function mayReturnFocus(own: Element | null, active: Element | null = focusedElement()) {
   if (active) return own?.contains(active) ?? false
   return !openModals().some((modal) => modal !== own && !own?.contains(modal))
-}
-
-/** Records the focused element once, on mount. */
-function useRecordOpener(memoryRef: RefObject<FocusMemory>) {
-  const recorded = useRef(false)
-  useLayoutEffect(() => {
-    if (recorded.current) return
-    recorded.current = true
-    memoryRef.current = { opener: focusedElement(), movedBeforeOpen: false }
-  }, [memoryRef])
-}
-
-/** Notes, once, whether focus moved away from the recorded opener between the two markers' layout effects. */
-function useRecordFocusMove(memoryRef: RefObject<FocusMemory>) {
-  const checked = useRef(false)
-  useLayoutEffect(() => {
-    if (checked.current) return
-    checked.current = true
-    memoryRef.current = { ...memoryRef.current, movedBeforeOpen: focusedElement() !== memoryRef.current.opener }
-  }, [memoryRef])
 }
 
 /**
@@ -122,11 +100,10 @@ function pageLocked() {
   return scrollLocked(document.documentElement) || scrollLocked(document.body)
 }
 
-/**
- * Puts the page back where it was when something scrolls it while the dialog is open and the page is locked. WebKit
- * scrolls it for the text selection UI SDK makes in a field it focuses (0.1.0-beta.10, opening by controller, as
- * from a menu item), although the field is in a fixed dialog, so the page moves under the backdrop.
- */
+// Workaround: iOS Safari scrolls the locked page for the text selection UI SDK makes in a field it focuses (seen with
+// 0.1.0-beta.10, opening by controller, as from a menu item), although the field is in a fixed dialog, so the page
+// moves under the backdrop. Playwright's WebKit doesn't reproduce it, so it stays until beta.25 is checked on an
+// iPhone. Puts the page back where it was when something scrolls it while the dialog is open and the page is locked.
 function useKeepPageStill(contentRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     let x = window.scrollX
@@ -146,13 +123,4 @@ function useKeepPageStill(contentRef: RefObject<HTMLElement | null>) {
   }, [contentRef])
 }
 
-export {
-  focusedElement,
-  mayReturnFocus,
-  useFocusAboveKeyboard,
-  useKeepPageStill,
-  useRecordFocusMove,
-  useRecordOpener,
-  useRevealFocused,
-}
-export type { FocusMemory }
+export { focusedElement, mayReturnFocus, useFocusAboveKeyboard, useKeepPageStill, useRevealFocused }

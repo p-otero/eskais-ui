@@ -99,9 +99,21 @@ test("an agent finds the file input by its label", async () => {
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Contracts Browse")
   expect(entry).toBeTruthy()
-  // Workaround: UI SDK 0.1.0-beta.10 drops the actions that would need a File from an agent; clearing stays.
-  expect(entry?.actions).toEqual(expect.arrayContaining(["clear"]))
+  expect(entry?.actions).toEqual(expect.arrayContaining(["addFiles", "removeFile", "clear"]))
   const result = await act(() => agent.act({ steps: [{ ref: "Contracts Browse", action: "clear" }] }))
   expect(result.ok, result.error?.message).toBe(true)
   expect(screen.queryByText("lease.pdf")).toBeNull()
+})
+
+test("an agent removes one file by its name", async () => {
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
+  const { container } = render(<Upload />)
+  await user.upload(fileInputOf(container), [pdf("lease.pdf", 100), pdf("deed.pdf", 100)])
+  await settle()
+  const result = await act(() =>
+    agent.act({ steps: [{ ref: "Contracts Browse", action: "removeFile", args: ["lease.pdf"] }] }),
+  )
+  expect(result.ok, result.error?.message).toBe(true)
+  expect(screen.queryByText("lease.pdf")).toBeNull()
+  expect(screen.getByText("deed.pdf")).toBeTruthy()
 })

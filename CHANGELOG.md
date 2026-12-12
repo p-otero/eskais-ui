@@ -4,6 +4,16 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Fixed
+
+- `command`: a Command's rows mount in its first render, so the server's HTML holds them and opening a palette takes one render fewer. They waited a commit for UI SDK to register them as data commands, which UI SDK beta.25 does on its own.
+
+### Changed
+
+- `dialog`, `drawer`, `confirm-dialog`, `pill-dialog`: focus goes back to the opener after a React `autoFocus` field inside took it through UI SDK alone, which handles it since beta.25 (`node tooling/overlay-check.mjs` checks it; it failed without our markers up to beta.12). The two empty components that recorded the opener before and after the content's children are gone.
+
 ## 0.2.37 (2026-12-12)
 
 ### Added
