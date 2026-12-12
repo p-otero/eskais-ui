@@ -6,7 +6,7 @@
 2. Run the type check, which finds almost every row below. Search by hand for names in plain JavaScript and in options built away from their type.
 3. Run `npx app-sdk check`.
 
-Catalog keys, agent action names, URLs, saved views, drafts, settings, cookies and what the services send and read don't change.
+Catalog keys, agent action names, URLs, saved views, drafts, settings, cookies and what the services send and read don't change, except that a session's `organization` is no longer read (see "Session").
 
 ## Arguments are options
 

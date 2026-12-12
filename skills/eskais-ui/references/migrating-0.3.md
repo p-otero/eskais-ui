@@ -77,7 +77,6 @@ A hook, a context or a controller answers `isLoading` (a first read, nothing to 
 | An activity log store's snapshot                                                              | `busy`           | `isPending`          |
 | `DataTable`                                                                                   | `busy`           | `fetching`           |
 | `ConfirmDialog`, `PillDialog`                                                                 | `triggerPending` | `pending`            |
-| `ServerCombobox`                                                                              | `valuesPending`  | `valuesLoading`      |
 | `ResourceUpload`                                                                              | `onBusyChange`   | `onPendingChange`    |
 | `ConversationMessage`                                                                         | `streaming`      | `status="streaming"` |
 
