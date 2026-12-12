@@ -164,7 +164,9 @@ describe("permissions in the blocks", () => {
       })
     const lacking = await run(active.id)
     expect(lacking.ok).toBe(false)
-    expect(lacking.error?.message).toContain("customers.approve isn't available: No tienes permiso")
+    expect(lacking.error?.message).toBe(
+      "customers.approve no está disponible: No tienes permiso. [unavailable:customers.approve]",
+    )
     expect(parseActionRefusal(lacking.error)).toMatchObject({ action: "customers.approve", kind: "unavailable" })
     view.unmount()
 
@@ -190,7 +192,42 @@ describe("permissions in the blocks", () => {
       steps: [{ ref: refOf("resource"), action: "create", args: [{ values: { name: "X" } }] }],
     })
     expect(create.ok).toBe(false)
-    expect(create.error?.message).toContain("create isn't available: No tienes permiso")
+    expect(create.error?.message).toContain("create no está disponible: No tienes permiso.")
+  })
+
+  test("a role's otherwise reason fails an agent's step, worded in the layer's language", async () => {
+    const office = backoffice({ count: 6 })
+    const viewerOnly = definePermissions({
+      ...permissions.options,
+      rules: {
+        roles: { ...permissions.options.rules?.roles, [Role.viewer]: { view: true } },
+        otherwise: { [Role.viewer]: () => ({ allowed: false, reason: "Tu rol solo puede consultar." }) },
+      },
+    })
+    const { customers, approveCustomer } = audited(office)
+    render(
+      <Layer
+        router={memoryRouter("/customers")}
+        session={viewerOnly.session({ user: { name: "Ana" }, claims: { roles: [Role.viewer] } })}
+      >
+        <ResourceTable resource={customers} actions={[approveCustomer]} />
+      </Layer>,
+    )
+    await screen.findByRole("table", { name: "Clientes" })
+    const id = office.customerService.rows()[0]!.id
+    const result = await agent.act({
+      steps: [{ ref: refOf("resource-action", "customers.approve"), action: "run", args: [{ target: { id } }] }],
+    })
+    expect(result.ok).toBe(false)
+    expect(result.error?.message).toBe(
+      "customers.approve no está disponible: Tu rol solo puede consultar. [unavailable:customers.approve]",
+    )
+    expect(parseActionRefusal(result.error)).toEqual({
+      action: "customers.approve",
+      kind: "unavailable",
+      text: "customers.approve no está disponible: Tu rol solo puede consultar.",
+      reason: undefined,
+    })
   })
 })
 

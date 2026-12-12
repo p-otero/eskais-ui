@@ -58,6 +58,11 @@ type ResourceComboboxBaseProps<T, Id, F> = {
   createValues?: (text: string) => Partial<T>
   onCreated?: (row: T) => void
   /**
+   * Titles of chosen ids already at hand, by id: what the edited row embeds under its relation. A chosen id without
+   * one is read from the query cache or through the service, and shows a loading state meanwhile, never the id.
+   */
+  valueLabels?: Readonly<Record<string, string>>
+  /**
    * For a small resource: every matching row read once (`useResourceOptions`) and offered in a `Select`, not searched
    * on the server. `create` doesn't apply.
    */
@@ -73,21 +78,36 @@ type ResourceComboboxProps<T, Id, F> = ResourceComboboxBaseProps<T, Id, F> &
 const none: readonly string[] = []
 const noLabels: Readonly<Record<string, string>> = {}
 
-function useChosenLabels<T, Id, F>(resource: Resource<T, Id, F>, ids: readonly string[]) {
+function useChosenLabels<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  ids: readonly string[],
+  given: Readonly<Record<string, string>> | undefined,
+) {
   const { session } = useDataLayer()
+  const client = useQueryClient()
+  const scope = sessionScope(session)
+  const cached: Record<string, string> = {}
+  const missing: string[] = []
+  for (const id of ids) {
+    const known = given?.[id]
+    const row = known === undefined ? client.getQueryData<T>(resourceDetailKey(resource, id, scope)) : undefined
+    if (known !== undefined) cached[id] = known
+    else if (row !== undefined) cached[id] = resource.title(row)
+    else missing.push(id)
+  }
   const result = useQuery({
-    queryKey: [...resourceDetailKey(resource, "many", sessionScope(session)), ids],
+    queryKey: [...resourceDetailKey(resource, "many", scope), missing],
     queryFn: async ({ signal }) => {
-      const parsed = ids.map((id) => resource.parseId(id))
+      const parsed = missing.map((id) => resource.parseId(id))
       const rows = resource.service.getMany
         ? await resource.service.getMany(parsed, { signal, session })
         : await Promise.all(parsed.map((id) => resource.service.get(id, { signal, session })))
       return Object.fromEntries(rows.map((row) => [resource.idKey(resource.idOf(row)), resource.title(row)]))
     },
-    enabled: ids.length > 0,
+    enabled: missing.length > 0,
     staleTime: resource.staleTime,
   })
-  return result.data
+  return { labels: { ...cached, ...result.data }, pending: missing.length > 0 && result.isPending }
 }
 
 function modeOf(create: ResourceComboboxBaseProps<unknown, unknown, unknown>["create"]) {
@@ -147,6 +167,7 @@ function useQuickCreate<T, Id, F>(
   }
 
   const handle: ResourceQuickCreateHandle = {
+    refusal: labels.refusal,
     gate: () => refused,
     create(args) {
       if (isRecord(args) && isRecord(args.values)) return save(args.values)
@@ -222,9 +243,15 @@ function ServerResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>
     } else props.onValueChange?.(resource.parseId(id))
   }
   const quick = useQuickCreate(resource, props, choose)
-  const fetched = useChosenLabels(resource, ids)
-  const valueLabels = quick.created === noLabels ? fetched : { ...quick.created, ...fetched }
-  const labels = { ...text.controls.combobox, create: text.createOption, creating: text.creatingOption, ...own }
+  const chosen = useChosenLabels(resource, ids, props.valueLabels)
+  const valueLabels = quick.created === noLabels ? chosen.labels : { ...quick.created, ...chosen.labels }
+  const labels = {
+    ...text.controls.combobox,
+    loading: text.loading,
+    create: text.createOption,
+    creating: text.creatingOption,
+    ...own,
+  }
   const shared = {
     source,
     getLabel,
@@ -232,6 +259,7 @@ function ServerResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>
     disabled,
     labels,
     valueLabels,
+    valuesPending: chosen.pending,
     "aria-label": name,
     ...(quick.enabled ? { create: { onCreate: quick.onCreate } } : {}),
   }

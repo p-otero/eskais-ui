@@ -35,6 +35,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
   const { labels, session, i18n } = useDataLayer()
   const handle = useMemo<ResourceViewHandle>(
     () => ({
+      refusal: labels.refusal,
       filter(field, value) {
         const key = String(field)
         const refused = reasonOf(view.checkFilter(key))
@@ -88,17 +89,18 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
         return undefined
       },
     }),
-    [view, pageCount, sortable, session],
+    [view, pageCount, sortable, session, labels.refusal],
   )
   const remover = useMemo<ResourceViewRemoveHandle>(
     () => ({
+      refusal: labels.refusal,
       gate: (id) => reasonOf(view.views.checkSaved(String(id))),
       async removeView(id) {
         await view.views.remove(String(id), { session })
         return true
       },
     }),
-    [view, session],
+    [view, session, labels.refusal],
   )
   const other = view.resource.in(i18n).label(2)
   return (

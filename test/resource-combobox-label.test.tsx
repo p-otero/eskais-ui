@@ -1,0 +1,187 @@
+import { belongsTo, dataLabelsEs, defineResource, memoryRouter, memoryService, sessionScope } from "@eskais/app-sdk"
+import { DataLayer, resourceDetailKey } from "@eskais/app-sdk/react"
+import { QueryClient } from "@tanstack/react-query"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { createAgent } from "@ui-sdk/react/agent"
+import type { ReactNode } from "react"
+import { afterEach, describe, expect, test } from "vitest"
+import { z } from "zod"
+
+import { ResourceCombobox } from "@/components/ui/resource-combobox"
+import { ResourceForm } from "@/components/ui/resource-form"
+
+const agent = createAgent()
+
+afterEach(cleanup)
+
+const customer = z.object({ id: z.number(), name: z.string().meta({ title: "Nombre" }) })
+type Customer = z.infer<typeof customer>
+
+function deferred<V>() {
+  return Promise.withResolvers<V>()
+}
+
+function setup() {
+  const base = memoryService(customer, { rows: [{ id: 29, name: "Prisma Lince S.A." }] })
+  const gate = deferred<undefined>()
+  let reads = 0
+  const service: typeof base = {
+    ...base,
+    async get(id, context) {
+      reads += 1
+      await gate.promise
+      return base.get(id, context)
+    },
+    async list(query, context) {
+      await gate.promise
+      return base.list(query, context)
+    },
+    getMany: undefined,
+  }
+  const customers = defineResource<Customer>()({
+    key: "customers",
+    label: { one: "Cliente", other: "Clientes" },
+    schema: customer,
+    service,
+    title: (row) => row.name,
+  })
+  return { customers, release: () => gate.resolve(undefined), reads: () => reads }
+}
+
+function Layer({ children, client }: { children: ReactNode; client: QueryClient }) {
+  return (
+    <DataLayer client={client} router={memoryRouter("/")} labels={dataLabelsEs} locale="es">
+      {children}
+    </DataLayer>
+  )
+}
+
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+function field() {
+  const input = screen.getByRole("combobox", { name: "Cliente" })
+  if (!(input instanceof HTMLInputElement)) throw new Error("The combobox isn't an input.")
+  return input
+}
+
+function comboboxEntry() {
+  const entry = agent.snapshot().find((item) => item.component === "combobox" && !item.offPage)
+  if (!entry) throw new Error("No combobox on the page.")
+  return entry
+}
+
+describe("ResourceCombobox's chosen label", () => {
+  test("reads the chosen record's title through the service and never shows the id meanwhile", async () => {
+    const { customers, release, reads } = setup()
+    render(
+      <Layer client={newClient()}>
+        <ResourceCombobox resource={customers} value={29} aria-label="Cliente" />
+      </Layer>,
+    )
+    const input = field()
+    expect(input.value).toBe("")
+    expect(input.placeholder).toBe(dataLabelsEs.loading)
+    expect(input.getAttribute("aria-busy")).toBe("true")
+    expect(comboboxEntry().query ?? "").toBe("")
+    release()
+    await waitFor(() => expect(field().value).toBe("Prisma Lince S.A."))
+    expect(reads()).toBe(1)
+    expect(field().placeholder).not.toBe(dataLabelsEs.loading)
+    expect(field().disabled).toBe(false)
+  })
+
+  test("a related record the row already holds shows at once, with no fetch", () => {
+    const { customers, reads } = setup()
+    render(
+      <Layer client={newClient()}>
+        <ResourceCombobox
+          resource={customers}
+          value={29}
+          valueLabels={{ 29: "Prisma Lince S.A." }}
+          aria-label="Cliente"
+        />
+      </Layer>,
+    )
+    expect(field().value).toBe("Prisma Lince S.A.")
+    expect(reads()).toBe(0)
+  })
+
+  test("a record already in the query cache shows at once, with no fetch", () => {
+    const { customers, reads } = setup()
+    const client = newClient()
+    client.setQueryData(resourceDetailKey(customers, "29", sessionScope(undefined)), {
+      id: 29,
+      name: "Prisma Lince S.A.",
+    })
+    render(
+      <Layer client={client}>
+        <ResourceCombobox resource={customers} value={29} aria-label="Cliente" />
+      </Layer>,
+    )
+    expect(field().value).toBe("Prisma Lince S.A.")
+    expect(reads()).toBe(0)
+  })
+
+  test("an agent reads the field's value as the label, not the id", async () => {
+    const { customers, release } = setup()
+    render(
+      <Layer client={newClient()}>
+        <ResourceCombobox resource={customers} value={29} aria-label="Cliente" />
+      </Layer>,
+    )
+    release()
+    await waitFor(() => expect(field().value).toBe("Prisma Lince S.A."))
+    expect(comboboxEntry()).toMatchObject({ label: "Cliente", query: "Prisma Lince S.A." })
+  })
+
+  test("editing a record in a ResourceForm, the related title shows from the row, or after its read, never the id", async () => {
+    const { customers, release, reads } = setup()
+    const order = z.object({
+      id: z.number(),
+      number: z.string().meta({ title: "Número" }),
+      customerId: z.number(),
+      customer: z.object({ name: z.string() }).optional(),
+    })
+    type Order = z.infer<typeof order>
+    const rows: Order[] = [
+      { id: 1, number: "SO-1158", customerId: 29 },
+      { id: 2, number: "SO-1159", customerId: 29, customer: { name: "Prisma Lince S.A." } },
+    ]
+    const orders = defineResource<Order>()({
+      key: "orders",
+      label: { one: "Pedido", other: "Pedidos" },
+      schema: order,
+      service: memoryService(order, { rows }),
+      relations: { customer: belongsTo(() => customers, { key: "customerId", snapshot: ["name"] }) },
+      fields: [{ key: "number" }, { key: "customer", label: "Cliente" }],
+    })
+    const embedded = render(
+      <Layer client={newClient()}>
+        <ResourceForm resource={orders} id={2} draft={false} />
+      </Layer>,
+    )
+    const form = await screen.findByRole("form")
+    await waitFor(() => expect(within(form).getByRole("combobox", { name: /Cliente/u })).toBeTruthy())
+    const held = within(form).getByRole("combobox", { name: /Cliente/u })
+    expect(held instanceof HTMLInputElement && held.value).toBe("Prisma Lince S.A.")
+    expect(reads()).toBe(0)
+    embedded.unmount()
+
+    render(
+      <Layer client={newClient()}>
+        <ResourceForm resource={orders} id={1} draft={false} />
+      </Layer>,
+    )
+    const fetched = await screen.findByRole("form")
+    const pick = () => {
+      const input = within(fetched).getByRole("combobox", { name: /Cliente/u })
+      if (!(input instanceof HTMLInputElement)) throw new Error("The combobox isn't an input.")
+      return input
+    }
+    await waitFor(() => expect(pick().placeholder).toBe(dataLabelsEs.loading))
+    expect(pick().value).toBe("")
+    release()
+    await waitFor(() => expect(pick().value).toBe("Prisma Lince S.A."))
+    expect(reads()).toBe(1)
+  })
+})

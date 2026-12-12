@@ -10061,8 +10061,8 @@
       "name": "lint-rules",
       "type": "registry:file",
       "title": "Lint Rules (optional)",
-      "description": "Optional oxlint config for Eskais UI consumers: the React, React Compiler and spacing-token presets of @p-otero/oxlint-rules, the @shadcn/lint design-system rules with no-unknown-classes (a class your Tailwind generates no CSS for), eskais/theme-utilities (a theme token on a root it has no utility for, like p-inset-item), eskais/icon-button-needs-label (an icon-only Button or Toggle takes size=\"icon\" and an aria-label, so it shows a tooltip), eskais/no-ignored-props (a prop a component ignores under another prop's value, like PageLayout's width with variant=\"workspace\"), eskais/data-through-resource (in a project with App SDK only: a fetch to the app's /api, a QueryClient of its own or a useEffect + fetch + useState load instead of a resource), and as warnings eskais/action-label (an action button named in more than three words), eskais/action-order (the primary action away from the end of a footer or action row), eskais/scroll-area (a bare overflow-auto or overflow-scroll class: scroll in a ScrollArea), eskais/no-inline-icons (a hand-drawn <svg>) and the layout-stability rules eskais/no-layout-transition (a width, height, inset or margin transition), eskais/viewport-units (100vh, 100vw, h-screen), eskais/no-hover-font-weight, eskais/skeleton-line-height (a text-line Skeleton shorter than its line), eskais/image-size (an image without its size) and eskais/no-mount-gate (if (!mounted) return null), and eskais/floating-elevation (shadow-floating or surface-floating on a card, panel or page section). Extend it from your .oxlintrc.json.",
-      "docs": "Extend it: `{ \"extends\": [\"./eskais-ui.oxlintrc.json\"] }` in `.oxlintrc.json`, then run `npx oxlint` (or your lint script, if it runs oxlint with that config) before you finish a change. Rules you set in your own config win, so each option below goes there.\n\n- `shadcn/no-unknown-classes` (error) compiles every class it finds with your project's Tailwind and stylesheet: Tailwind ignores an unknown class without a warning, so a typo or a token that doesn't exist styles nothing. For classes outside className, `cn()` and `cva()` (a plain string, an `.html` or `.vue` file), run `bun .agents/tools/eskais-mockup/cli.ts classes` from `@eskais/eskais-mockup-cli`.\n- `eskais/theme-utilities` (error) knows every utility the Eskais theme defines, so it flags a theme token on a root that has none, in any variant, negative or important form: `p-inset-item` (the item and chip insets exist only as `px-inset-item py-inset-item` and `px-inset-chip py-inset-chip`, there is no `p-` shorthand), `rounded-inline`, `z-items`. `--fix` writes both axes for a shorthand. Options: `allow` (classes you define yourself), `functions` (merge functions besides `cn`, `cva`, `clsx`, `cnState`…).\n- `eskais/action-label` (warn): a Button, ConfirmButton or FormActions label written in the code has at most `maxWords` words (3): a verb first, like \"Save\", \"Discard\", \"Delete project\"; the explanation goes in the description or a tooltip. Translations and variables are skipped. Options: `maxWords`, `allow` (labels you keep, like \"Back to sign in\"), `components` (`{ \"SettingsDangerAction\": [\"trigger\"] }`: the props or `children` to read; adds to the defaults).\n- `eskais/action-order` (warn): in a `DialogFooter`, `DrawerFooter`, `CardFooter` (and shadcn's alert dialog and sheet footers) or a `flex … justify-end` row of buttons, the one primary action (the `type=\"submit\"` button, or else the one with the default or destructive variant) comes last, at the row's logical end: bottom right in a left-to-right page, bottom left in right-to-left. `FormActions` and `DialogFooter` already lay them out that way. Options: `primary: \"start\"` for a project that puts it first, `footers` (your own footer components, replacing the list), `actions` (button components, `Button` and `ConfirmButton` by default), `primaryComponents` (components of yours that are always the primary, like a submit button).\n- `eskais/no-ignored-props` (error): a prop a component documents as having no effect under another prop's value, which it drops without an error: `PageLayout variant=\"workspace\"` with `width` (workspace has no padding or cap), `Section surface=\"none\"` with `padding`, `SidebarBrand menu` with `href` or `link`, `ServerDataTable toolbar` with `filterUi`, `Badge tone` with `variant`, `UsageTable columns` with `usage`, `VoiceInput elapsed` with `startedAt` and either without `variant=\"bar\"`, a selectable `List` (`value`, `defaultValue`, `onValueChange`) with `sortable`, `SidebarGroup collapsible` without `label` and `open`, `defaultOpen` or `onOpenChange` without `collapsible`, `DataTable total` or `pageCount` without `manual`, `Select aria-label`, `size` or `triggerProps` without `options` and `clearable` with `multiple`, `CommandItem onFollow` or `fast` without `href`. It checks components imported from those files, counts a condition only when its value is written (a literal, `PageLayoutVariant.workspace`, JSX), and skips an element whose spread could set it. Option: `cases`, your own `{ component, when: { prop, value } | { prop, present: true } | { prop, absent: true }, ignored, message }`.\n- `eskais/data-through-resource` (error) runs only in a project that depends on `@eskais/app-sdk` or has the `eskais-app-sdk` skill in `.agents/skills`, read from the nearest `package.json` above each file; elsewhere it does nothing. It reports a `fetch` whose URL starts with `/api` or with `${anything}/api` (a server component calling the backend included), through a constant too; a `new QueryClient()` outside `createDataClient`; and a `useEffect` that calls `fetch` and stores the answer with a `useState` setter. Route handlers (`app/api/**`, `pages/api/**`) and files that import `@eskais/app-sdk` (where services are defined) may fetch. The message names the resource to declare. A call that isn't records (sign-in with a provider, an upload, a third-party API) keeps its `fetch` with `// oxlint-disable-next-line eskais/data-through-resource -- <why>` on the line before. Option: `appSdk: true` turns it on where detection can't see App SDK (a monorepo package that gets it from the root), `false` turns it off.\n- `eskais/icon-button-needs-label` (error), `eskais/scroll-area` and `eskais/no-inline-icons` (warn): see Button, ScrollArea and the icon rules in the skill.\n- `eskais/no-layout-transition`, `eskais/viewport-units`, `eskais/no-hover-font-weight`, `eskais/skeleton-line-height`, `eskais/image-size` and `eskais/no-mount-gate` (warn): layout stability; see the perf skill.\n- `eskais/floating-elevation` (warn): `shadow-floating`, `surface-floating`, `bg-floating` and `backdrop-floating` are for what floats above the page (popovers, menus, list popups, toasts, dialogs and drawers, tooltips, `Floating` bars, command palettes); cards, panels, stat tiles and page sections take `shadow-surface`. It reports them beside `bg-card`, `rounded-surface`, a `Card` or a card, panel, tile, stat or section `data-slot`, and on any element that isn't placed over the page (`fixed`, `absolute`, `sticky`, a `z-popover`, `z-toast`, `z-overlay` or `z-sticky` layer, `pointer-events-auto`), named like a floating part (`PopoverContent`, `…Menu`, `…Tooltip`, `…Dialog`…) or in a file named like one (`popover`, `menu`, `tooltip`, `toast`, `dialog`…). A drag state (`data-moving:shadow-floating`) is fine. Options: `components` (your own floating components) and `files` (regular expressions on the file name).\n\nSet a preference once in your `.oxlintrc.json`: `\"eskais/action-order\": [\"warn\", { \"primary\": \"start\" }]`, `\"eskais/action-label\": [\"error\", { \"maxWords\": 2 }]`.\n\nFor a strict type-aware pass, the type-checked rules of typescript-eslint's `strict-type-checked` that oxlint runs (`no-unnecessary-condition`, `no-unsafe-*`, `no-floating-promises`, `no-deprecated`, `unbound-method`, `no-confusing-void-expression`…, as errors), extend `./eskais-ui-strict.oxlintrc.json` as well and run `npx oxlint --type-aware` (it needs `oxlint-tsgolint`). Eskais UI's files pass it under `strict` and `noUncheckedIndexedAccess`; without `noUncheckedIndexedAccess`, `no-unnecessary-condition` reports the guards on an index those files keep.",
+      "description": "Optional oxlint config for Eskais UI consumers: the React, React Compiler and spacing-token presets of @p-otero/oxlint-rules, the @shadcn/lint design-system rules with no-unknown-classes (a class your Tailwind generates no CSS for), eskais/theme-utilities (a theme token on a root it has no utility for, like p-inset-item), eskais/icon-button-needs-label (an icon-only Button or Toggle takes size=\"icon\" and an aria-label, so it shows a tooltip), eskais/no-ignored-props (a prop a component ignores under another prop's value, like PageLayout's width with variant=\"workspace\"), and as warnings eskais/action-label (an action button named in more than three words), eskais/action-order (the primary action away from the end of a footer or action row), eskais/scroll-area (a bare overflow-auto or overflow-scroll class: scroll in a ScrollArea), eskais/no-inline-icons (a hand-drawn <svg>) and the layout-stability rules eskais/no-layout-transition (a width, height, inset or margin transition), eskais/viewport-units (100vh, 100vw, h-screen), eskais/no-hover-font-weight, eskais/skeleton-line-height (a text-line Skeleton shorter than its line), eskais/image-size (an image without its size) and eskais/no-mount-gate (if (!mounted) return null), and eskais/floating-elevation (shadow-floating or surface-floating on a card, panel or page section). Extend it from your .oxlintrc.json.",
+      "docs": "Extend it: `{ \"extends\": [\"./eskais-ui.oxlintrc.json\"] }` in `.oxlintrc.json`, then run `npx oxlint` (or your lint script, if it runs oxlint with that config) before you finish a change. Rules you set in your own config win, so each option below goes there.\n\n- `shadcn/no-unknown-classes` (error) compiles every class it finds with your project's Tailwind and stylesheet: Tailwind ignores an unknown class without a warning, so a typo or a token that doesn't exist styles nothing. For classes outside className, `cn()` and `cva()` (a plain string, an `.html` or `.vue` file), run `bun .agents/tools/eskais-mockup/cli.ts classes` from `@eskais/eskais-mockup-cli`.\n- `eskais/theme-utilities` (error) knows every utility the Eskais theme defines, so it flags a theme token on a root that has none, in any variant, negative or important form: `p-inset-item` (the item and chip insets exist only as `px-inset-item py-inset-item` and `px-inset-chip py-inset-chip`, there is no `p-` shorthand), `rounded-inline`, `z-items`. `--fix` writes both axes for a shorthand. Options: `allow` (classes you define yourself), `functions` (merge functions besides `cn`, `cva`, `clsx`, `cnState`…).\n- `eskais/action-label` (warn): a Button, ConfirmButton or FormActions label written in the code has at most `maxWords` words (3): a verb first, like \"Save\", \"Discard\", \"Delete project\"; the explanation goes in the description or a tooltip. Translations and variables are skipped. Options: `maxWords`, `allow` (labels you keep, like \"Back to sign in\"), `components` (`{ \"SettingsDangerAction\": [\"trigger\"] }`: the props or `children` to read; adds to the defaults).\n- `eskais/action-order` (warn): in a `DialogFooter`, `DrawerFooter`, `CardFooter` (and shadcn's alert dialog and sheet footers) or a `flex … justify-end` row of buttons, the one primary action (the `type=\"submit\"` button, or else the one with the default or destructive variant) comes last, at the row's logical end: bottom right in a left-to-right page, bottom left in right-to-left. `FormActions` and `DialogFooter` already lay them out that way. Options: `primary: \"start\"` for a project that puts it first, `footers` (your own footer components, replacing the list), `actions` (button components, `Button` and `ConfirmButton` by default), `primaryComponents` (components of yours that are always the primary, like a submit button).\n- `eskais/no-ignored-props` (error): a prop a component documents as having no effect under another prop's value, which it drops without an error: `PageLayout variant=\"workspace\"` with `width` (workspace has no padding or cap), `Section surface=\"none\"` with `padding`, `SidebarBrand menu` with `href` or `link`, `ServerDataTable toolbar` with `filterUi`, `Badge tone` with `variant`, `UsageTable columns` with `usage`, `VoiceInput elapsed` with `startedAt` and either without `variant=\"bar\"`, a selectable `List` (`value`, `defaultValue`, `onValueChange`) with `sortable`, `SidebarGroup collapsible` without `label` and `open`, `defaultOpen` or `onOpenChange` without `collapsible`, `DataTable total` or `pageCount` without `manual`, `Select aria-label`, `size` or `triggerProps` without `options` and `clearable` with `multiple`, `CommandItem onFollow` or `fast` without `href`. It checks components imported from those files, counts a condition only when its value is written (a literal, `PageLayoutVariant.workspace`, JSX), and skips an element whose spread could set it. Option: `cases`, your own `{ component, when: { prop, value } | { prop, present: true } | { prop, absent: true }, ignored, message }`.\n- `eskais/icon-button-needs-label` (error), `eskais/scroll-area` and `eskais/no-inline-icons` (warn): see Button, ScrollArea and the icon rules in the skill.\n- `eskais/no-layout-transition`, `eskais/viewport-units`, `eskais/no-hover-font-weight`, `eskais/skeleton-line-height`, `eskais/image-size` and `eskais/no-mount-gate` (warn): layout stability; see the perf skill.\n- `eskais/floating-elevation` (warn): `shadow-floating`, `surface-floating`, `bg-floating` and `backdrop-floating` are for what floats above the page (popovers, menus, list popups, toasts, dialogs and drawers, tooltips, `Floating` bars, command palettes); cards, panels, stat tiles and page sections take `shadow-surface`. It reports them beside `bg-card`, `rounded-surface`, a `Card` or a card, panel, tile, stat or section `data-slot`, and on any element that isn't placed over the page (`fixed`, `absolute`, `sticky`, a `z-popover`, `z-toast`, `z-overlay` or `z-sticky` layer, `pointer-events-auto`), named like a floating part (`PopoverContent`, `…Menu`, `…Tooltip`, `…Dialog`…) or in a file named like one (`popover`, `menu`, `tooltip`, `toast`, `dialog`…). A drag state (`data-moving:shadow-floating`) is fine. Options: `components` (your own floating components) and `files` (regular expressions on the file name).\n\nSet a preference once in your `.oxlintrc.json`: `\"eskais/action-order\": [\"warn\", { \"primary\": \"start\" }]`, `\"eskais/action-label\": [\"error\", { \"maxWords\": 2 }]`.\n\nFor a strict type-aware pass, the type-checked rules of typescript-eslint's `strict-type-checked` that oxlint runs (`no-unnecessary-condition`, `no-unsafe-*`, `no-floating-promises`, `no-deprecated`, `unbound-method`, `no-confusing-void-expression`…, as errors), extend `./eskais-ui-strict.oxlintrc.json` as well and run `npx oxlint --type-aware` (it needs `oxlint-tsgolint`). Eskais UI's files pass it under `strict` and `noUncheckedIndexedAccess`; without `noUncheckedIndexedAccess`, `no-unnecessary-condition` reports the guards on an index those files keep.",
       "devDependencies": [
         "oxlint@1.93.0",
         "@shadcn/lint@0.2.5",
@@ -10114,11 +10114,6 @@
           "path": "registry/rules/eskais-theme-utilities.js",
           "type": "registry:file",
           "target": "~/eskais-theme-utilities.js"
-        },
-        {
-          "path": "registry/rules/eskais-data-through-resource.js",
-          "type": "registry:file",
-          "target": "~/eskais-data-through-resource.js"
         }
       ]
     },
@@ -12306,7 +12301,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12372,7 +12367,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12397,7 +12392,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "react-hook-form@7.91.0",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
@@ -12435,7 +12430,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12462,7 +12457,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "react-hook-form@7.91.0",
@@ -12554,7 +12549,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12580,7 +12575,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12618,7 +12613,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12653,7 +12648,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12689,7 +12684,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12714,7 +12709,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12752,7 +12747,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@standard-schema/spec@1.1.0",
         "@tanstack/react-query@5.107.1"
       ],
@@ -12789,7 +12784,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0"
       ],
@@ -12831,7 +12826,7 @@
       "docs": "`<ResourceStatus workflow={orderWorkflow} row={order} />` draws the state and one `ResourceActionButton` per transition leaving it (`transitions=\"menu\"` lists them in one menu, `\"none\"` shows the pill alone). A transition with `input` opens a dialog for it, one with a destructive `confirm` needs a person's approval for agents, and one the session refuses is off with the reason. Put the workflow's `all()` in the resource's `actions` so agents also get `move({ to })`. `<ValueBadge values={ticketStatus} value={row.status} />` shows any `defineValues` value with its label and tone.",
       "dependencies": [
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12859,7 +12854,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -12916,7 +12911,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -12942,7 +12937,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -12990,7 +12985,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -13032,7 +13027,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
       ],
@@ -13073,7 +13068,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -13106,7 +13101,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "@tanstack/react-router@1.170.46"
       ],
@@ -13135,7 +13130,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13159,7 +13154,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13185,7 +13180,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
       ],
@@ -13220,7 +13215,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13245,7 +13240,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13272,7 +13267,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13317,7 +13312,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13360,7 +13355,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -13414,7 +13409,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13443,7 +13438,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13474,7 +13469,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13497,7 +13492,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.12",
         "@ui-sdk/react@0.1.0-beta.12",
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13509,104 +13504,6 @@
         {
           "path": "registry/ui/nav-screen.tsx",
           "type": "registry:ui"
-        }
-      ]
-    },
-    {
-      "name": "app-next-backend",
-      "type": "registry:block",
-      "title": "App on Next.js over a Backend",
-      "description": "The whole App SDK wiring of a Next.js App Router app against a backend you don't write, in one step: sign-in against the backend's cookie session, the shell with its sidebar and palette, the first list with its record and form pages fetched on the server as the person, and the same-origin /api proxy. You then edit one resource file, admin/resources.ts.",
-      "docs": "`npx shadcn@latest add @eskais/app-next-backend` writes 15 files under `src/` (or the project root without one): `admin/` (the resource, session, server backend, nav, providers, screens) and `app/` (`sign-in/page.tsx`, the `(app)` layout, the `[...path]` catch-all page and the `api/[...path]` proxy). Set `BACKEND_URL` (`http://localhost:4010` by default), then edit `admin/resources.ts`: rename `projects` to your first resource, its schema to the backend's record and `/api/projects` to its path; `springService` and `ErrorFormat.spring` for Spring. The session reads `GET /api/session` (`{ user }` or 401), signs in with `POST` and out with `DELETE`; change `account.ts` for another shape. `/` stays your `app/page.tsx`; signing in goes to the first resource's list. Every list renders on the server as the person and hydrates. Each further resource is one `defineResource` in `admin/resources.ts` and its service in `services()`. The eskais-app-sdk skill's `references/nextjs.md` explains each file.",
-      "dependencies": [
-        "@eskais/app-sdk@0.9.2",
-        "@tanstack/react-query@5.107.1",
-        "zod@4.6.7"
-      ],
-      "registryDependencies": [
-        "@eskais/nav-shell",
-        "@eskais/nav-sign-in",
-        "@eskais/nav-screen",
-        "@eskais/resource-page",
-        "@eskais/server-data",
-        "@eskais/toast",
-        "@eskais/eskais-app-sdk-skill"
-      ],
-      "files": [
-        {
-          "path": "registry/blocks/app-next-backend/admin/resources.ts",
-          "type": "registry:file",
-          "target": "admin/resources.ts"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/admin/account.ts",
-          "type": "registry:file",
-          "target": "admin/account.ts"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/admin/server-backend.ts",
-          "type": "registry:file",
-          "target": "admin/server-backend.ts"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/admin/server-services.ts",
-          "type": "registry:file",
-          "target": "admin/server-services.ts"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/admin/session.ts",
-          "type": "registry:file",
-          "target": "admin/session.ts"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/admin/nav.ts",
-          "type": "registry:file",
-          "target": "admin/nav.ts"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/admin/messages.ts",
-          "type": "registry:file",
-          "target": "admin/messages.ts"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/admin/backend-errors.ts",
-          "type": "registry:file",
-          "target": "admin/backend-errors.ts"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/admin/providers.tsx",
-          "type": "registry:file",
-          "target": "admin/providers.tsx"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/admin/screen.tsx",
-          "type": "registry:file",
-          "target": "admin/screen.tsx"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/admin/sign-in-screen.tsx",
-          "type": "registry:file",
-          "target": "admin/sign-in-screen.tsx"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/app/sign-in/page.tsx",
-          "type": "registry:file",
-          "target": "app/sign-in/page.tsx"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/app/(app)/layout.tsx",
-          "type": "registry:file",
-          "target": "app/(app)/layout.tsx"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/app/(app)/[...path]/page.tsx",
-          "type": "registry:file",
-          "target": "app/(app)/[...path]/page.tsx"
-        },
-        {
-          "path": "registry/blocks/app-next-backend/app/api/[...path]/route.ts",
-          "type": "registry:file",
-          "target": "app/api/[...path]/route.ts"
         }
       ]
     }

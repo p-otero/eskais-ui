@@ -77,6 +77,8 @@ export {
   refusedError,
   toAllowed,
   unavailableError,
+  type ActionRefusalDetail,
   type Allowed,
   type Refusal,
+  type RefusalWording,
 } from "./refusal.ts"

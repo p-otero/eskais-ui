@@ -159,7 +159,7 @@ Every failure becomes a `ServiceError`: a `kind` (`ServiceErrorKind`), a `messag
 
 `Allowed` is `true` or a `Refusal`, `{ allowed: false, reason }`, whose reason reaches both the person (a disabled button's tooltip) and an agent (the step's error). `refuse(reason)` makes one, `toAllowed(answer, fallback)` turns a `boolean | Refusal` into one, `firstRefusal(...answers)` keeps the first that refuses, and `isRefusal` checks.
 
-An action called from code or by an agent that doesn't run throws an `AppActionRefusedError` whose message ends with the `[refused:action]` or `[unavailable:action]` tag Eskais UI's `parseActionRefusal` reads: `unavailableError(action, why)` for a state that doesn't offer it, `refusedError(action, why)` for a change the app refused. `failedError(action, why, cause)` reports a step that ran and failed.
+An action called from code or by an agent that doesn't run throws an `AppActionRefusedError` whose message ends with the `[refused:action]` or `[unavailable:action]` tag Eskais UI's `parseActionRefusal` reads: `unavailableError(action, why)` for a state that doesn't offer it, `refusedError(action, why)` for a change the app refused. `failedError(action, why, cause)` reports a step that ran and failed. The sentence around the reason is the catalog's `refusal` group, in the app's language ("orders.markPaid no está disponible: Tu rol solo puede consultar." in Spanish); pass a layer's `labels.refusal` as the last argument to follow labels it overrides. The error also carries the refusal in fields, `error.refusal` (`{ action, code, reason }`, also its `toJSON()`), so code reads it without parsing the message; over the agent bridge only the message travels.
 
 ### 2.6 Constants
 
@@ -900,6 +900,17 @@ type DataLabels = {
   forbiddenPage: string
   /** The heading of a path no screen has. */
   notFoundPage: string
+  /**
+   * The sentence an agent's step or the calling code reads when an action doesn't run. `reason` comes without its
+   * full stop, in the app's language when it comes from a permission rule: "orders.markPaid isn't available: …".
+   */
+  refusal: {
+    unavailable: (action: string, reason: string) => string
+    /** "start was refused." */
+    refused: (action: string) => string
+    /** "update was refused: the record changed since it was read." */
+    refusedBecause: (action: string, reason: string) => string
+  }
   newRows: (count: number, locale?: string) => string
   /** Confirm's yes and alert's button. */
   confirm: string
@@ -1317,21 +1328,39 @@ declare function firstRefusal(...answers: Allowed[]): Allowed
 
 declare function clause(reason: string): string
 
+/** What a refusal says without its sentence, for an agent or code to read without parsing the message. */
+type ActionRefusalDetail = {
+  readonly action: string
+  readonly code: RefusalKind
+  /** Why, without the full stop: the permission rule's reason or the state that doesn't offer it. */
+  readonly reason: string | undefined
+}
+
+/** How a refusal is worded: `DataLabels["refusal"]`. */
+type RefusalWording = DataLabels["refusal"]
+
 /**
  * Thrown when an action called from code or by an agent doesn't run. Its message ends with the `[refused:action]` or
- * `[unavailable:action]` tag that Eskais UI's `parseActionRefusal` reads.
+ * `[unavailable:action]` tag that Eskais UI's `parseActionRefusal` reads; `refusal` holds the same in fields.
  */
 declare class AppActionRefusedError extends Error {
   name: string
   readonly action: string
   readonly kind: RefusalKind
+  /** The sentence without the tag, in the app's language. */
   readonly text: string
-  constructor(action: string, kind: RefusalKind, text: string)
+  readonly reason: string | undefined
+  constructor(action: string, kind: RefusalKind, text: string, reason?: string)
+  get refusal(): ActionRefusalDetail
+  toJSON(): ActionRefusalDetail & {
+    message: string
+  }
 }
 
-declare function unavailableError(action: string, why: string): AppActionRefusedError
+/** `wording` defaults to the package's catalog in the app's language; pass `labels.refusal` to follow a layer's labels. */
+declare function unavailableError(action: string, why: string, wording?: RefusalWording): AppActionRefusedError
 
-declare function refusedError(action: string, why?: string): AppActionRefusedError
+declare function refusedError(action: string, why?: string, wording?: RefusalWording): AppActionRefusedError
 
 declare function failedError(action: string, why: string, cause?: unknown): Error
 
@@ -2848,8 +2877,9 @@ export const permissions = definePermissions({
     roles: {
       [Role.admin]: { read: true, write: true, approve: true },
       [Role.clerk]: { read: true, write: true },
-      [Role.viewer]: { read: true, write: () => ({ allowed: false, reason: msg("permissions.readOnly") }) },
+      [Role.viewer]: { read: true },
     },
+    otherwise: { [Role.viewer]: () => ({ allowed: false, reason: msg("permissions.readOnly") }) },
     resources: {
       orders: { approve: (context, row?: Order) => row === undefined || row.total <= 5_000 },
     },
@@ -2861,7 +2891,7 @@ const session = permissions.session({ user, claims, locale })
 
 - `uses` maps each built-in use to an operation. `get`, `restore` and `import` follow `list`, `remove` and `create` when they aren't mapped. A use that is itself an operation needs no entry. A use nothing maps (an action's id without `requires`) is refused.
 - A rule is `true`, `false` or a function `(context, row?)` that may return a `Refusal` whose reason is a `msg()`, worded in the session's `locale`. Without a row it answers for the resource as a whole (the New button, a column, a route); with one, for that record.
-- `rules.roles` grant operations by role: any role that grants it passes. `rules.resources` narrow them per resource, so an operation a resource's rule names needs both. Without `rules.roles` and `grants`, roles limit nothing and only the resources' rules count.
+- `rules.roles` grant operations by role: any role that grants it passes. `rules.resources` narrow them per resource, so an operation a resource's rule names needs both. `rules.otherwise` answers, by role, the operations that role's entry doesn't name: above, the viewer refuses `write` and `approve` with its read-only reason rather than the generic `notAllowed`. Without `rules.roles`, `rules.otherwise` and `grants`, roles limit nothing and only the resources' rules count.
 - `grants(claims)` adds operations a server sent in the claims, by resource key, or `GrantScope.everyResource` for all of them.
 - Ownership ("only the author can edit", "its owner or an admin can cancel") is a resource rule over the row and an id in the claims: `bookings: { cancel: (context, row?: Booking) => row === undefined || row.userId === context.claims.id || notYours }`. With a backend that owns the session, the user it reads can be the claims: `roles: (user: User) => user.role` and `permissions.session({ user, claims: user })`, rather than `createSession({ can })` over a hand-written check.
 - `defineAction({ requires: Op.approve })` asks for an operation instead of the action's id. Columns and fields take `requires` too: without it they aren't there, in tables, lists, forms, the record page and agents' exports.
@@ -2939,6 +2969,11 @@ type OperationRules<Claims, Operation extends string> = {
 /** An operation a resource's rule names needs both a role that grants it and the rule. */
 type PermissionRules<Claims, Operation extends string> = {
   readonly roles?: Readonly<Record<string, OperationRules<Claims, Operation>>>
+  /**
+   * By role, what it answers for an operation its `roles` entry doesn't name, so one reason covers them all:
+   * `{ viewer: readOnly }`. A role without one refuses such an operation with `notAllowed`.
+   */
+  readonly otherwise?: Readonly<Record<string, PermissionRule<Claims, Operation>>>
   readonly resources?: Readonly<Record<string, OperationRules<Claims, Operation>>>
 }
 

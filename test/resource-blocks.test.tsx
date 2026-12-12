@@ -123,7 +123,7 @@ describe("ResourceTable", () => {
       steps: [{ ref: refOf("resource"), action: "create", args: [{ values: { name: "X" } }] }],
     })
     expect(result.ok).toBe(false)
-    expect(result.error?.message).toContain("create isn't available: Solo lectura")
+    expect(result.error?.message).toContain("create no está disponible: Solo lectura.")
     expect(parseActionRefusal(result.error)).toMatchObject({ action: "create", kind: "unavailable" })
     expect(screen.queryByRole("group", { name: "Borrar clientes" })).toBeNull()
   })
@@ -344,8 +344,10 @@ describe("ResourceCombobox", () => {
         <ResourceCombobox resource={office.countries} value={34} aria-label="País" />
       </Layer>,
     )
-    const input = await screen.findByRole("combobox", { name: "País" })
-    await waitFor(() => expect((input as HTMLInputElement).value).toBe("España"))
+    await waitFor(() => {
+      const input = screen.getByRole("combobox", { name: "País" })
+      expect(input instanceof HTMLInputElement && input.value).toBe("España")
+    })
   })
 })
 

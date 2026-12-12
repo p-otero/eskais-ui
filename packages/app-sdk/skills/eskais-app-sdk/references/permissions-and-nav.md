@@ -50,8 +50,9 @@ export const permissions = definePermissions({
       [Role.admin]: { read: true, write: true, approve: true, configure: true },
       [Role.manager]: { read: true, write: true, approve: true, configure: () => adminOnly },
       [Role.clerk]: { read: true, write: true, configure: () => adminOnly },
-      [Role.viewer]: { read: true, write: () => readOnly, configure: () => adminOnly },
+      [Role.viewer]: { read: true, configure: () => adminOnly },
     },
+    otherwise: { [Role.viewer]: () => readOnly },
     resources: {
       orders: {
         approve: (context, row?: Order) =>
@@ -78,6 +79,7 @@ declare module "@eskais/app-sdk" {
   - without a row it answers for the resource as a whole (the New button, a column, a route);
   - with one, it answers for that record.
 - `rules.resources` narrow per resource: an operation a resource rule names needs both the role's grant and that rule.
+- `rules.otherwise` answers, by role, every operation that role's entry doesn't name: the viewer above refuses `write`, `approve` and any operation added later with the same "read-only" reason. A role without one refuses those with the generic `notAllowed`, so give every role that refuses for one reason an `otherwise`.
 - Columns and fields take `requires: Op.x`. Without the operation they aren't there, in tables, forms, the record page and exports.
 - Registering `Register` types every `requires` with your operations.
 

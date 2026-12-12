@@ -27,6 +27,11 @@
   "actionNotOffered": "Esta acción no se aplica a este registro",
   "forbiddenPage": "No tienes acceso a esta página.",
   "notFoundPage": "Página no encontrada",
+  "refusal": {
+    "unavailable": "{action} no está disponible: {reason}.",
+    "refused": "Se ha rechazado {action}.",
+    "refusedBecause": "Se ha rechazado {action}: {reason}."
+  },
   "newRows": "Mostrar {count} {count, plural, one {fila nueva} other {filas nuevas}}",
   "confirm": "Confirmar",
   "ok": "Aceptar",

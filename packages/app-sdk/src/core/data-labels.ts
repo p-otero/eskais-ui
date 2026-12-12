@@ -143,6 +143,17 @@ export type DataLabels = {
   forbiddenPage: string
   /** The heading of a path no screen has. */
   notFoundPage: string
+  /**
+   * The sentence an agent's step or the calling code reads when an action doesn't run. `reason` comes without its
+   * full stop, in the app's language when it comes from a permission rule: "orders.markPaid isn't available: …".
+   */
+  refusal: {
+    unavailable: (action: string, reason: string) => string
+    /** "start was refused." */
+    refused: (action: string) => string
+    /** "update was refused: the record changed since it was read." */
+    refusedBecause: (action: string, reason: string) => string
+  }
   newRows: (count: number, locale?: string) => string
   /** Confirm's yes and alert's button. */
   confirm: string
@@ -390,6 +401,11 @@ export const dataLabelsEn: DataLabels = {
   actionNotOffered: "This action doesn't apply to this record",
   forbiddenPage: "You don't have access to this page.",
   notFoundPage: "Page not found",
+  refusal: {
+    unavailable: (action, reason) => `${action} isn't available: ${reason}.`,
+    refused: (action) => `${action} was refused.`,
+    refusedBecause: (action, reason) => `${action} was refused: ${reason}.`,
+  },
   newRows: (value, locale) => `Show ${count(value, locale)} new ${value === 1 ? "row" : "rows"}`,
   confirm: "Confirm",
   ok: "OK",
@@ -735,6 +751,11 @@ export const dataLabelsEs: DataLabels = {
   actionNotOffered: "Esta acción no se aplica a este registro",
   forbiddenPage: "No tienes acceso a esta página.",
   notFoundPage: "Página no encontrada",
+  refusal: {
+    unavailable: (action, reason) => `${action} no está disponible: ${reason}.`,
+    refused: (action) => `Se ha rechazado ${action}.`,
+    refusedBecause: (action, reason) => `Se ha rechazado ${action}: ${reason}.`,
+  },
   newRows: (value, locale) => `Mostrar ${count(value, locale)} ${value === 1 ? "fila nueva" : "filas nuevas"}`,
   confirm: "Confirmar",
   ok: "Aceptar",

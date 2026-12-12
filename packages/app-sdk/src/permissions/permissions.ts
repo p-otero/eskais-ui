@@ -52,6 +52,11 @@ export type OperationRules<Claims, Operation extends string> = {
 /** An operation a resource's rule names needs both a role that grants it and the rule. */
 export type PermissionRules<Claims, Operation extends string> = {
   readonly roles?: Readonly<Record<string, OperationRules<Claims, Operation>>>
+  /**
+   * By role, what it answers for an operation its `roles` entry doesn't name, so one reason covers them all:
+   * `{ viewer: readOnly }`. A role without one refuses such an operation with `notAllowed`.
+   */
+  readonly otherwise?: Readonly<Record<string, PermissionRule<Claims, Operation>>>
   readonly resources?: Readonly<Record<string, OperationRules<Claims, Operation>>>
 }
 
@@ -139,8 +144,9 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
   const declared = new Set<string>(Object.values(options.operations))
   const isOperation = (value: string): value is Operation => declared.has(value)
   const roleRules = options.rules?.roles
+  const otherwise = options.rules?.otherwise
   const resourceRules = options.rules?.resources
-  const byRole = roleRules !== undefined || options.grants !== undefined
+  const byRole = roleRules !== undefined || otherwise !== undefined || options.grants !== undefined
 
   function operationOf(use: string): Operation | undefined {
     const mapped = options.uses[use]
@@ -172,7 +178,7 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
           (scope) => sent[scope]?.includes(operation) === true,
         )
       if (!fromServer) {
-        const answers = roles.map((role) => answer(roleRules?.[role]?.[operation]))
+        const answers = roles.map((role) => answer(roleRules?.[role]?.[operation] ?? otherwise?.[role]))
         if (!answers.includes(true)) return answers.find(isRefusal) ?? false
       }
     }
