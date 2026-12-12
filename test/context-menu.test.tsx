@@ -22,7 +22,7 @@ function TaskRow({ onAction = noop }: { onAction?: (value: string) => void }) {
   return (
     <main>
       <ContextMenu onAction={onAction}>
-        <ContextMenuTrigger aria-label="Task Index the docs" className="block p-surface">
+        <ContextMenuTrigger aria-label="Task Index the docs" className="block p-inset-surface">
           Index the docs
         </ContextMenuTrigger>
         <ContextMenuContent>

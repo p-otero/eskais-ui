@@ -23,7 +23,6 @@ const sources = registry.items.flatMap((item) =>
 )
 
 const exported = new Set<string>()
-const deprecated = new Set<string>()
 for (const source of sources) {
   for (const [, list = ""] of source.matchAll(/export\s*(?:type\s*)?\{([^}]*)\}/g))
     for (const part of list.split(",")) {
@@ -36,8 +35,6 @@ for (const source of sources) {
     }
   for (const [, name = ""] of source.matchAll(/export\s+(?:async\s+)?(?:function|const|class|type|interface)\s+(\w+)/g))
     exported.add(name)
-  for (const [, name = ""] of source.matchAll(/@deprecated[^/]*\*\/\s*(?:export\s+)?(?:function|const|type)\s+(\w+)/g))
-    deprecated.add(name)
 }
 
 const external = new Set([
@@ -75,10 +72,9 @@ const docs = [
   { where: "skills/eskais-ui/SKILL.md", text: readFileSync(join(root, "skills/eskais-ui/SKILL.md"), "utf8") },
 ]
 
-test("the scan finds the registry's exports and its deprecated ones", () => {
+test("the scan finds the registry's exports", () => {
   expect(exported).toContain("useVirtualRows")
   expect(exported).toContain("SidebarTrigger")
-  expect(deprecated).toEqual(new Set(["ChevronIcon", "PanelIcon", "Resource", "ResourceDefinition", "defineResource"]))
 })
 
 test("item docs and the skill name only exports that exist", () => {
@@ -88,15 +84,6 @@ test("item docs and the skill name only exports that exist", () => {
       .map((name) => `${where}: ${name}`),
   )
   expect([...new Set(missing)]).toEqual([])
-})
-
-test("item docs and the skill don't recommend deprecated exports", () => {
-  const used = docs.flatMap(({ where, text }) =>
-    namesIn(text)
-      .filter((name) => deprecated.has(name))
-      .map((name) => `${where}: ${name}`),
-  )
-  expect(used).toEqual([])
 })
 
 test("SidebarTrigger's docs describe what it does on narrow screens", () => {

@@ -89,7 +89,7 @@ test("a ConfirmDialog unmounted while open returns focus", async () => {
     <Opener>
       {(open, close) =>
         open ? (
-          <ConfirmDialog open title="Archive?" confirmLabel="Archive" cancelLabel="Keep" onConfirm={close} />
+          <ConfirmDialog open title="Archive?" confirmLabel="Archive" labels={{ cancel: "Keep" }} onConfirm={close} />
         ) : null
       }
     </Opener>,

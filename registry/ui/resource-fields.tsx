@@ -39,8 +39,6 @@ type Values = Readonly<Record<string, unknown>>
 type FieldContext<T> = {
   /** The record the form edits; `undefined` in a create. */
   row: T | undefined
-  /** @deprecated Fields read the form's values as they change. */
-  values?: Partial<T>
   disabled?: boolean
   /** Where a nested field's values start: the key of the object field it's in. */
   path?: string

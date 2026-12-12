@@ -50,8 +50,6 @@ type DataClientOptions = {
    * `false` never retries, as `0` does.
    */
   retry?: number | false | RetryRule
-  /** @deprecated Use `retry`. */
-  retries?: number
   /** How long a result counts as fresh, in ms. Default 30 s. */
   staleTime?: number
   /**
@@ -88,17 +86,20 @@ function retryRule(retry: number | false | RetryRule): RetryRule {
  * Mutations never retry: a write that failed may still have reached the server.
  * Pass it to your own `QueryClientProvider`, or let `DataProvider` make one.
  */
-function createDataClient(clientOptions: DataClientOptions = {}): QueryClient {
-  // Workaround: `typescript/no-deprecated` flags reading `retries`, which is deprecated and still honoured; this
-  // type reads it without the tag.
-  const options: Omit<DataClientOptions, "retries"> & { retries?: number } = clientOptions
-  const { retries = 2, staleTime = 30_000, refetchOnWindowFocus = false, retryDelay, networkMode } = options
-  const { refetchOnReconnect, refetchOnMount } = options
+function createDataClient({
+  retry = 2,
+  staleTime = 30_000,
+  refetchOnWindowFocus = false,
+  refetchOnReconnect,
+  refetchOnMount,
+  retryDelay,
+  networkMode,
+}: DataClientOptions = {}): QueryClient {
   const mode = networkMode === undefined ? {} : { networkMode }
   const config: QueryClientConfig = {
     defaultOptions: {
       queries: {
-        retry: retryRule(options.retry ?? retries),
+        retry: retryRule(retry),
         staleTime,
         refetchOnWindowFocus,
         ...(refetchOnReconnect === undefined ? {} : { refetchOnReconnect }),

@@ -344,7 +344,7 @@ function ChartsSection() {
       title="Charts"
       description="Recharts v3 composed with theme colors, popover tooltips and legends. Each chart is a named figure with its data in a table for screen readers and agents."
     >
-      <div className="grid w-full gap-surface md:grid-cols-2">
+      <div className="grid w-full gap-inset-surface md:grid-cols-2">
         <StackedAreaChart />
         <InteractiveBarChart />
         <MultiLineChart />

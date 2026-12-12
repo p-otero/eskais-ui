@@ -136,11 +136,6 @@ type ServerResource<P, T> = ServerResourceDefinition<P, T> & {
   seed: (params: P, data: T) => ResourceSeed
 }
 
-/** @deprecated Use `ServerResourceDefinition`. */
-export type ResourceDefinition<P, T> = ServerResourceDefinition<P, T>
-/** @deprecated Use `ServerResource`. */
-export type Resource<P, T> = ServerResource<P, T>
-
 /**
  * A query declared once, for every screen that reads it: its key, its fetch, its options and the queries its answer
  * seeds. Read it with `useServerResource(resource, params)`. Not App SDK's `defineResource`, which declares a kind of
@@ -149,9 +144,6 @@ export type Resource<P, T> = ServerResource<P, T>
 function defineServerResource<P, T>(definition: ServerResourceDefinition<P, T>): ServerResource<P, T> {
   return { ...definition, seed: (params, data) => ({ key: definition.key(params), data }) }
 }
-
-/** @deprecated Use `defineServerResource`: App SDK's `defineResource` is another thing. */
-export const defineResource = defineServerResource
 
 const definedKeys = [
   "staleTime",

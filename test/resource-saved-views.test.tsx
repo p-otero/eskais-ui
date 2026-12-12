@@ -163,7 +163,7 @@ describe("saved views", () => {
     expect(view.views.list()).toHaveLength(1)
     approve = true
     const unknown = await agentStep(remover, "removeView", "nope")
-    expect(unknown.error?.message).toContain('no hay ninguna vista «nope»')
+    expect(unknown.error?.message).toContain("no hay ninguna vista «nope»")
     expect((await agentStep(remover, "removeView", id)).ok).toBe(true)
     expect(view.views.list()).toHaveLength(0)
   })

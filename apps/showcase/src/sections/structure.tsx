@@ -88,7 +88,7 @@ function TaskTable() {
             </TableCell>
             <TableCell>{task.owner}</TableCell>
             <TableCell>
-              <Badge variant={task.status === "Done" ? "success" : "info"}>{task.status}</Badge>
+              <Badge tone={task.status === "Done" ? "success" : "info"}>{task.status}</Badge>
             </TableCell>
           </TableRow>
         ))}

@@ -6,7 +6,7 @@ Tables, lists and comboboxes over any backend, with no app around them.
 
 - Decide the data layer in the first step that touches data; later steps build on it.
 - Don't mix the two for the same records: a `useServerQuery` beside a resource skips its session scope, permissions, error policy and refreshes.
-- Two names differ. Here, `defineServerResource({ key, fetch })` declares one cached query (`defineResource` is its deprecated name). App SDK's `defineResource<T>()({ key, schema, service })` declares a kind of record.
+- Two names differ. Here, `defineServerResource({ key, fetch })` declares one cached query. App SDK's `defineResource<T>()({ key, schema, service })` declares a kind of record.
 
 Four layers, each its own registry item:
 

@@ -141,7 +141,6 @@
       "spacing-group": "var(--gap-group)",
       "spacing-section": "var(--gap-section)",
       "spacing-inset-surface": "var(--surface-padding)",
-      "spacing-surface": "var(--surface-padding)",
       "spacing-floating": "var(--floating-offset)",
       "spacing-control-inset": "calc((var(--control-height) - var(--control-height-sm)) / 2)",
       "shadow-surface": "var(--surface-shadow)",

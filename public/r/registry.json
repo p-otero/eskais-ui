@@ -1843,7 +1843,6 @@
           "spacing-group": "var(--gap-group)",
           "spacing-section": "var(--gap-section)",
           "spacing-inset-surface": "var(--surface-padding)",
-          "spacing-surface": "var(--surface-padding)",
           "spacing-floating": "var(--floating-offset)",
           "spacing-control-inset": "calc((var(--control-height) - var(--control-height-sm)) / 2)",
           "shadow-surface": "var(--surface-shadow)",
@@ -1996,7 +1995,7 @@
       "name": "theme-compact",
       "type": "registry:theme",
       "title": "Compact theme",
-      "description": "Compact density: denser controls, spacing and type under data-density=\"compact\" on any element, apart from the radius; data-density=\"default\" restores the defaults inside it. data-theme=\"compact\" is an alias for compact density with the md radius and flatter surfaces. Also holds AgentTaskBoard's density: compact spacing and controls under data-board-density=\"compact\", or data-board-density=\"auto\" while the board is 75rem wide or less.",
+      "description": "Compact density: denser controls, spacing and type under data-density=\"compact\" on any element, apart from the radius; data-density=\"default\" restores the defaults inside it. data-theme=\"compact\" is a preset: compact density with the md radius and flatter surfaces. Also holds AgentTaskBoard's density: compact spacing and controls under data-board-density=\"compact\", or data-board-density=\"auto\" while the board is 75rem wide or less.",
       "registryDependencies": [
         "@eskais/theme"
       ],
@@ -2831,7 +2830,7 @@
           "type": "registry:ui"
         }
       ],
-      "docs": "`<ConfirmDialog trigger title description confirmLabel onConfirm>`: a returned Promise keeps it open and pending, a rejection shows its message (`renderError`). `tone=\"destructive\"` requires `agentConfirm`. Children render as a callout under the description, an Alert in the dialog's tone (`destructive`, or `info` for the default tone; `calloutTone` overrides) that screen readers hear with the description. `labels={{ cancel }}` names the cancel button, \"Cancel\" by default; `cancelLabel` is deprecated. `triggerDisabled` stops the trigger and `triggerPending` shows `Button loading`'s spinner with `aria-busy` while the trigger keeps focus, for work already running; while either is set the dialog refuses to open, an agent's `setOpen` included."
+      "docs": "`<ConfirmDialog trigger title description confirmLabel onConfirm>`: a returned Promise keeps it open and pending, a rejection shows its message (`renderError`). `tone=\"destructive\"` requires `agentConfirm`. Children render as a callout under the description, an Alert in the dialog's tone (`destructive`, or `info` for the default tone; `calloutTone` overrides) that screen readers hear with the description. `labels={{ cancel }}` names the cancel button, \"Cancel\" by default. `triggerDisabled` stops the trigger and `triggerPending` shows `Button loading`'s spinner with `aria-busy` while the trigger keeps focus, for work already running; while either is set the dialog refuses to open, an agent's `setOpen` included."
     },
     {
       "name": "confirm-button",
@@ -3046,7 +3045,7 @@
       "name": "badge",
       "type": "registry:ui",
       "title": "Badge",
-      "description": "Presentational badge: tone (neutral, info, success, warning, destructive) for meaning, variant (default, secondary, outline) for an untoned look. Tone values passed as variant still work but are deprecated.",
+      "description": "Presentational badge: tone (neutral, info, success, warning, destructive) for meaning, variant (default, secondary, outline) for an untoned look.",
       "dependencies": [
         "@ui-sdk/react@0.1.0-beta.25",
         "class-variance-authority@0.7.1"
@@ -4965,7 +4964,7 @@
           "type": "registry:ui"
         }
       ],
-      "docs": "Put an optional icon (`aria-hidden`), `AlertTitle` and `AlertDescription` inside. `action` takes a trailing Button; it moves below the text when the alert is narrower than 28rem. An alert is not a live region by default: pass `live` for one that appears after the page loads, and it becomes `role=\"alert\"` for warning and destructive tones and `role=\"status\"` otherwise. `announce` still works and is deprecated."
+      "docs": "Put an optional icon (`aria-hidden`), `AlertTitle` and `AlertDescription` inside. `action` takes a trailing Button; it moves below the text when the alert is narrower than 28rem. An alert is not a live region by default: pass `live` for one that appears after the page loads, and it becomes `role=\"alert\"` for warning and destructive tones and `role=\"status\"` otherwise."
     },
     {
       "name": "calendar",

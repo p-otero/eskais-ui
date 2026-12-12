@@ -149,8 +149,5 @@ function SidebarTrigger({
   )
 }
 
-/** @deprecated Import `PanelLeftIcon` from `lucide-react`. */
-export const PanelIcon = PanelLeftIcon
-
 export { defaultNarrowQuery, setSidebarDrawerOpen, SidebarTrigger, sidebarLabels, useSidebarDrawerOpen }
 export type { SidebarLabels, SidebarTriggerProps }

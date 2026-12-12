@@ -4,7 +4,7 @@ Part of the `eskais-ui` skill.
 
 ## Spacing
 
-Pick spacing by the relationship between the things it separates, never by a number; each role tightens under `data-density="compact"` (or the `data-theme="compact"` alias).
+Pick spacing by the relationship between the things it separates, never by a number; each role tightens under `data-density="compact"` (or the `data-theme="compact"` preset).
 
 | Utility                           | Role                                                                             |
 | --------------------------------- | -------------------------------------------------------------------------------- |
@@ -15,7 +15,7 @@ Pick spacing by the relationship between the things it separates, never by a num
 | `px-inset-chip` / `py-inset-chip` | pills, badges, chips, kbd                                                        |
 | `px-inset-item` / `py-inset-item` | menu and list items, small cards, table cells                                    |
 | `px-control-x`                    | buttons, inputs, selects                                                         |
-| `p-inset-surface`                 | cards, dialogs, panels, popovers (`p-surface` is an alias)                       |
+| `p-inset-surface`                 | cards, dialogs, panels, popovers                                                 |
 | `p-control-inset`                 | the rim of a control-height bar around `-sm` items (tab list, segmented control) |
 
 - Components never set their own outer margin; the parent spaces children with `gap-*`. Pass margin through `className` only when composing.
@@ -38,7 +38,7 @@ Two checks catch the rest. With `@eskais/lint-rules`, `eskais/theme-utilities` f
 
 ## Tone
 
-Status meaning has one vocabulary across Badge, Alert, StatusPill, StatusDot, Progress, Meter and Toast: `tone` is `neutral`, `info`, `success`, `warning` or `destructive` (`Tone` from `@/lib/tone`). Badge's `variant` is only its untoned look (`default`, `secondary`, `outline`); `variant="success"` and friends still work but are deprecated. A toast's tone comes from its type (`toastTone`: `error` is `destructive`).
+Status meaning has one vocabulary across Badge, Alert, StatusPill, StatusDot, Progress, Meter and Toast: `tone` is `neutral`, `info`, `success`, `warning` or `destructive` (`Tone` from `@/lib/tone`). Badge's `variant` is only its untoned look (`default`, `secondary`, `outline`). A toast's tone comes from its type (`toastTone`: `error` is `destructive`).
 
 ## Elevation
 

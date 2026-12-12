@@ -53,8 +53,6 @@ type ConfirmDialogProps = ConfirmTone & {
   controls?: ReactNode
   confirmLabel: ReactNode
   labels?: ConfirmDialogLabels
-  /** @deprecated Use `labels.cancel`. */
-  cancelLabel?: ReactNode
   /** Runs before the dialog closes. A returned Promise keeps it open and pending; a rejection keeps it open. */
   onConfirm: ConfirmAction
   /** Content of the button that opens the dialog. Omit it when opening through `open` or `controller`. */
@@ -102,39 +100,32 @@ function defaultRenderError(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-// Workaround: `typescript/no-deprecated` flags reading a deprecated prop the component still honours; this type
-// reads it without the tag.
-type ConfirmDialogInput = Omit<ConfirmDialogProps, "cancelLabel"> & { cancelLabel?: ReactNode }
-
-function ConfirmDialog(dialogProps: ConfirmDialogProps) {
-  const input: ConfirmDialogInput = dialogProps
-  const {
-    title,
-    description,
-    children,
-    calloutTone,
-    controls,
-    confirmLabel,
-    labels,
-    cancelLabel,
-    onConfirm,
-    tone = "default",
-    agentConfirm,
-    trigger,
-    triggerVariant,
-    triggerSize,
-    triggerDisabled = false,
-    triggerPending,
-    renderError = defaultRenderError,
-    className,
-    ...root
-  } = input
+function ConfirmDialog({
+  title,
+  description,
+  children,
+  calloutTone,
+  controls,
+  confirmLabel,
+  labels,
+  onConfirm,
+  tone = "default",
+  agentConfirm,
+  trigger,
+  triggerVariant,
+  triggerSize,
+  triggerDisabled = false,
+  triggerPending,
+  renderError = defaultRenderError,
+  className,
+  ...root
+}: ConfirmDialogProps) {
   const destructive = tone === "destructive"
   const variant = triggerVariant ?? (destructive ? "destructive" : "outline")
   const blocked = trigger !== undefined && (triggerDisabled || triggerPending === true)
   const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(undefined)
   const press = usePrimitive(confirmTriggerPress, {})
-  const cancel = labels?.cancel ?? cancelLabel ?? "Cancel"
+  const cancel = labels?.cancel ?? "Cancel"
   const callout =
     children === undefined || children === null ? null : (
       <Alert data-slot="confirm-dialog-callout" tone={calloutTone ?? (destructive ? "destructive" : "info")}>

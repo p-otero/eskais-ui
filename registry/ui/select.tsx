@@ -249,9 +249,6 @@ function Select<T = string, Multiple extends boolean | undefined = false>(props:
 
 floatingLabelControls.add(Select)
 
-/** @deprecated Import `ChevronDownIcon` from `lucide-react`. */
-export const ChevronIcon = ChevronDownIcon
-
 export {
   CheckIcon,
   Select,

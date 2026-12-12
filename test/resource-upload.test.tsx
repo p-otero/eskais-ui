@@ -193,7 +193,7 @@ describe("ResourceUpload", () => {
     expect(removed.ok).toBe(true)
     await waitFor(() => expect(values.at(-1)).toEqual(["https://files.test/side.png"]))
     const missing = await agent.act({ steps: [{ ref, action: "retry", args: ["nope.png"] }] })
-    expect(missing.error?.message).toContain('no hay ningún archivo «nope.png»')
+    expect(missing.error?.message).toContain("no hay ningún archivo «nope.png»")
   })
   test("a field's own words and the record's name as the image's text alternative", async () => {
     const productImage = defineUpload<string>({
