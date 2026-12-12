@@ -109,7 +109,7 @@ function NotificationsPage<Kind extends string>({ notifications, size, className
         <Select
           aria-label={words.kinds}
           size="sm"
-          clearable={words.all}
+          emptyOption={words.all}
           placeholder={words.all}
           options={definition.kinds.map((value) => ({ value, label: definition.kindLabel(value) }))}
           value={kind}

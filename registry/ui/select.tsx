@@ -129,7 +129,7 @@ type SelectProps<T = string, Multiple extends boolean | undefined = false> = Wit
   /** The choices as data, flat or in groups. Without children, the trigger and list render from them. */
   options?: SelectOptions<T>
   /** The label of a first "none" choice that sets the value to `null`, like "No team". Single selects only. */
-  clearable?: string
+  emptyOption?: string
   /** Names the trigger when no `FieldLabel` or `SelectLabel` does. Used only when rendering from `options`. */
   "aria-label"?: string
   /** The trigger's height when rendering from `options`: `sm` for toolbars and filters (not with a floating label). */
@@ -145,7 +145,7 @@ const noneValue = "\u0000eskais-select-none"
 const isGroup = <T,>(option: SelectOption<T> | SelectOptionGroup<T>): option is SelectOptionGroup<T> =>
   "options" in option
 
-function toListData<T>(options: SelectOptions<T>, clearable?: string): ListData<T> {
+function toListData<T>(options: SelectOptions<T>, emptyOption?: string): ListData<T> {
   const items: ListData<T> = options.map((option) =>
     isGroup(option)
       ? {
@@ -155,10 +155,10 @@ function toListData<T>(options: SelectOptions<T>, clearable?: string): ListData<
         }
       : { value: option.value, label: option.label, disabled: option.disabled },
   )
-  if (clearable === undefined) return items
+  if (emptyOption === undefined) return items
   // Workaround: a sentinel the list holds in T's place for the "none" choice; it is never reported, since onValueChange
   // maps it to null, so a T that isn't a string never meets it.
-  return [{ value: assumeType<T>(noneValue), label: clearable }, ...items]
+  return [{ value: assumeType<T>(noneValue), label: emptyOption }, ...items]
 }
 
 function OptionItem<T>({ option }: { option: SelectOption<T> }) {
@@ -177,18 +177,18 @@ function OptionItem<T>({ option }: { option: SelectOption<T> }) {
   )
 }
 
-function OptionList<T>({ options, clearable }: { options: SelectOptions<T>; clearable?: string }) {
+function OptionList<T>({ options, emptyOption }: { options: SelectOptions<T>; emptyOption?: string }) {
   return (
     <SelectContent>
-      {clearable === undefined ? null : (
+      {emptyOption === undefined ? null : (
         <SelectItem value={noneValue} className="text-muted-foreground">
-          {clearable}
+          {emptyOption}
         </SelectItem>
       )}
       {options.map((option, index) =>
         isGroup(option) ? (
           <Fragment key={`group:${option.label}`}>
-            {index > 0 || clearable !== undefined ? <SelectSeparator /> : null}
+            {index > 0 || emptyOption !== undefined ? <SelectSeparator /> : null}
             <SelectGroup>
               <SelectGroupLabel>{option.label}</SelectGroupLabel>
               {option.options.map((item) => (
@@ -204,9 +204,9 @@ function OptionList<T>({ options, clearable }: { options: SelectOptions<T>; clea
   )
 }
 
-/** UI SDK's Select, plus `options` and `clearable`. With children it renders them, as the parts API always has. */
+/** UI SDK's Select, plus `options` and `emptyOption`. With children it renders them, as the parts API always has. */
 function Select<T = string, Multiple extends boolean | undefined = false>(props: SelectProps<T, Multiple>) {
-  const { options, clearable, "aria-label": ariaLabel, size, triggerProps, children, ...root } = props
+  const { options, emptyOption, "aria-label": ariaLabel, size, triggerProps, children, ...root } = props
   // Workaround: `Omit` over UI SDK's props, which distribute over a generic `Multiple`, can't be put back together by TypeScript;
   // `root` is those props less ours, with `items` readonly, which UI SDK only reads.
   const primitive = assumeType<SelectPrimitiveProps<T, Multiple>>(root)
@@ -214,7 +214,7 @@ function Select<T = string, Multiple extends boolean | undefined = false>(props:
   const one = assumeType<SingleSelectProps<T>>(root)
   const single = primitive.multiple !== true
   const [own, setOwn] = useState<SingleSelectProps<T>["value"] | T>(() => one.defaultValue ?? null)
-  const items = options ? toListData(options, single ? clearable : undefined) : primitive.items
+  const items = options ? toListData(options, single ? emptyOption : undefined) : primitive.items
   const rendered =
     children ??
     (options ? (
@@ -222,11 +222,11 @@ function Select<T = string, Multiple extends boolean | undefined = false>(props:
         <SelectTrigger aria-label={ariaLabel} size={size} {...triggerProps}>
           <SelectValue />
         </SelectTrigger>
-        <OptionList<T> options={options} clearable={single ? clearable : undefined} />
+        <OptionList<T> options={options} emptyOption={single ? emptyOption : undefined} />
       </>
     ) : null)
 
-  if (clearable === undefined || !single) {
+  if (emptyOption === undefined || !single) {
     return (
       <SelectPrimitive<T, Multiple> {...primitive} items={items}>
         {rendered}

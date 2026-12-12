@@ -154,7 +154,7 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
           <Select
             aria-label={text.outcomeFilter}
             size="sm"
-            clearable={text.anyOutcome}
+            emptyOption={text.anyOutcome}
             placeholder={text.anyOutcome}
             value={outcome}
             onValueChange={(next) => {

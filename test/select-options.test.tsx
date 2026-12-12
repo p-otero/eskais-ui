@@ -46,7 +46,7 @@ test("renders the trigger and grouped options from data", async () => {
   expect(await axeViolations(container)).toEqual([])
 })
 
-test("clearable adds a none choice that sets null", async () => {
+test("emptyOption adds a none choice that sets null", async () => {
   const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   function Controlled() {
@@ -56,7 +56,7 @@ test("clearable adds a none choice that sets null", async () => {
         aria-label="Team"
         options={teams}
         placeholder="No team"
-        clearable="No team"
+        emptyOption="No team"
         value={value}
         onValueChange={(next) => {
           onValueChange(next)
@@ -75,13 +75,13 @@ test("clearable adds a none choice that sets null", async () => {
   expect(trigger.textContent).toContain("No team")
 })
 
-test("uncontrolled clearable, agents choose by label, and it binds inside a FormField", async () => {
+test("uncontrolled emptyOption, agents choose by label, and it binds inside a FormField", async () => {
   const onSubmit = vi.fn()
   const schema = z.object({ team: z.string().nullable() })
   render(
     <Form schema={schema} defaultValues={{ team: "web" }} onSubmit={onSubmit} label="Assign">
       <FormField name="team" label="Owning team">
-        <Select options={teams} clearable="Unassigned" />
+        <Select options={teams} emptyOption="Unassigned" />
       </FormField>
       <FormActions submitLabel="Assign" />
     </Form>,

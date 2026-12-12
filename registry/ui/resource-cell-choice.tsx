@@ -70,7 +70,7 @@ function SelectEditor<T>({ opening, field, value, label, onChoose, onOpenChange 
       onValueChange={(next) => {
         onChoose({ value: next, label: options.find((option) => option.value === next)?.label ?? labels.notSet })
       }}
-      {...(field.required ? {} : { clearable: labels.notSet })}
+      {...(field.required ? {} : { emptyOption: labels.notSet })}
       aria-label={label}
       triggerProps={{ className: editorClassName }}
     />

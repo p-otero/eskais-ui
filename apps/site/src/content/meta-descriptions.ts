@@ -71,9 +71,9 @@ const metaDescriptions: Record<string, string> = {
   toast:
     "React toasts in an announced region: a tone icon per type, actions, cancel and timed dismissal, from toast() or your own toaster.",
   select:
-    "An accessible React select: items with a check, groups, a clearable none choice, or options as data. AI agents choose by label.",
+    "An accessible React select: items with a check, groups, an optional none choice, or options as data. AI agents choose by label.",
   "native-select":
-    "A styled native select for mobile-heavy React forms, with a placeholder, a clearable none choice and the same options as Select.",
+    "A styled native select for mobile-heavy React forms, with a placeholder, an optional none choice and the same options as Select.",
   combobox:
     "A React combobox: a filtering input with clear and trigger buttons and a popup list, inside a field, that agents choose from by label.",
   autocomplete:
