@@ -2,54 +2,62 @@
 
 An agent that drives the app works for a signed-in person. Four pieces keep it in bounds, and they compose: the agent's session is the person's narrowed (`session.actAs`), an action can say what it would change (`preview`), some calls wait for a person (`defineApproval`), and every call is recorded (`defineAudit`).
 
-## Narrow the agent: `session.actAs`
+## The whole setup in one file
 
 ```ts
-import { AgentAccess, ResourceAction } from "@eskais/app-sdk"
+// admin/governance.ts
+import {
+  ActionTargetKind,
+  AgentAccess,
+  createSession,
+  defineAction,
+  defineApproval,
+  defineAudit,
+  defineResource,
+  isRecord,
+  memoryApprovalStore,
+  memoryAuditSink,
+  memoryService,
+  ResourceAction,
+  type Session,
+} from "@eskais/app-sdk"
+import { z } from "zod"
 
-const readOnly = session.actAs({ id: "assistant", name: "Assistant" }, { permissions: AgentAccess.readOnly })
-const refunds = session.actAs(
-  { id: "assistant", name: "Assistant" },
-  { permissions: [refund.id, ResourceAction.update] },
-)
-```
+const OrderState = { open: "open", refunded: "refunded" } as const
+const order = z.object({ id: z.number(), number: z.string(), total: z.number(), state: z.enum(OrderState) })
+type Order = z.infer<typeof order>
 
-- The agent's `can` asks the person's first, then the grant: it never gets more than the person. `AgentAccess.readOnly` allows `list`, `get`, `history` and `export`; a list allows those uses; `{ readOnly: true, allow: [...] }` combines them. No `permissions` keeps the person's.
-- Refusals say the grant is why, in the app's language: "Assistant acts for you read-only", "Assistant wasn't granted orders.remove for you".
-- `session.actors` is the chain, agent first. `actAs` on an agent's session narrows again.
-- In React, give the `DataLayer` `agent={{ id: "assistant", name: "Assistant", permissions: AgentAccess.readOnly }}`. The registry's agent groups (`ResourceActionAgent` inside `ResourceTable` and `ResourceDetail`) run as that agent; `useAgentSession()` gives the same session to your own agent tools.
-- On the server, build the agent's session in the handler's `session` option from its token: `permissions.session({ user, claims }).actAs(agent, { permissions })`.
+const service = memoryService(order, { rows: [{ id: 1, number: "A-1", total: 120, state: OrderState.open }] })
+export const orders = defineResource<Order>()({ key: "orders", schema: order, service, title: (row) => row.number })
 
-## Say what it would change: `preview`
-
-```ts
 export const refund = defineAction<Order, { reason: string }, Order>({
   id: "orders.refund",
+  label: "Refund",
   resource: orders,
   input: z.object({ reason: z.string() }),
   confirm: { title: "Refund this order?" },
   preview: (target, input) => {
     const rows = target.kind === ActionTargetKind.row ? [target.row] : []
     return Promise.resolve({
-      summary: `${rows.length} refund: ${input.reason}`,
+      summary: `${String(rows.length)} refund: ${input.reason}`,
       records: rows.map((row) => ({
         id: String(row.id),
-        changes: [{ path: "state", before: row.state, after: "refunded" }],
+        changes: [{ path: "state", before: row.state, after: OrderState.refunded }],
       })),
     })
   },
-  run: (target, input, context) => api.refund(target, input, context),
+  run: (target, _input, context) => {
+    if (target.kind !== ActionTargetKind.row) throw new TypeError("Refund one order at a time.")
+    return service.update(target.row.id, { state: OrderState.refunded }, context)
+  },
 })
-```
 
-- `preview` returns `{ summary, records }`; each record's `changes` are `{ path, before, after }`, worded with the resource's labels. It must not write anything.
-- `ResourceActionButton` shows it in the confirm step. An agent calls the action group's `preview({ target: { id }, input })` and reads `preview` from its snapshot. `useActionPreview(action, target, input)` reads it under your own markup; `actionHandler` answers `{ preview: true }`.
-- `action.preview` checks the session like a run. An action without `preview` refuses with "it has no preview".
+const isManager = (session: Session | undefined) => isRecord(session?.user) && session.user.role === "manager"
 
-## Wait for a person: `defineApproval`
+export const audit = defineAudit({ sink: memoryAuditSink(), resources: [orders], redact: ["card.number"] })
 
-```ts
 export const approvals = defineApproval({
+  store: memoryApprovalStore(),
   audit,
   rules: [
     {
@@ -61,7 +69,27 @@ export const approvals = defineApproval({
     { resource: orders, operations: [ResourceAction.remove], when: ({ agent }) => agent },
   ],
 })
+
+const person = createSession({ user: { id: "ana", name: "Ana Ruiz", role: "clerk" }, can: () => true })
+export const readOnly = person.actAs?.({ id: "assistant", name: "Assistant" }, { permissions: AgentAccess.readOnly })
+export const refunds = person.actAs?.({ id: "assistant", name: "Assistant" }, { permissions: [refund.id] })
 ```
+
+## Narrow the agent: `session.actAs`
+
+- The agent's `can` asks the person's first, then the grant: it never gets more than the person. `AgentAccess.readOnly` allows `list`, `get`, `history` and `export`; a list allows those uses; `{ readOnly: true, allow: [...] }` combines them. No `permissions` keeps the person's.
+- Refusals say the grant is why, in the app's language: "Assistant acts for you read-only", "Assistant wasn't granted orders.remove for you".
+- `session.actors` is the chain, agent first. `actAs` on an agent's session narrows again.
+- In React, give the `DataLayer` `agent={{ id: "assistant", name: "Assistant", permissions: AgentAccess.readOnly }}`. The registry's agent groups (`ResourceActionAgent` inside `ResourceTable` and `ResourceDetail`) run as that agent; `useAgentSession()` gives the same session to your own agent tools.
+- On the server, build the agent's session in the handler's `session` option from its token: `permissions.session({ user, claims }).actAs(agent, { permissions })`.
+
+## Say what it would change: `preview`
+
+- `preview` returns `{ summary, records }`; each record's `changes` are `{ path, before, after }`, worded with the resource's labels. It must not write anything.
+- `ResourceActionButton` shows it in the confirm step. An agent calls the action group's `preview({ target: { id }, input })` and reads `preview` from its snapshot. `useActionPreview(action, target, input)` reads it under your own markup; `actionHandler` answers `{ preview: true }`.
+- `action.preview` checks the session like a run. An action without `preview` refuses with "it has no preview".
+
+## Wait for a person: `defineApproval`
 
 - Give it to the `DataLayer` (`approvals={approvals}`) and to `resourceHandler` and `actionHandler` on the server. A covered call stores a pending approval with its preview and fails with an `ApprovalRefusedError`: "orders.refund isn't available: it's waiting for a person's approval.", `because: RefusalCause.approvalPending`. Over HTTP it's a 202 that `restService` turns back into the same error. Don't retry it: tell the person it waits.
 - A person approves in `ResourceApprovals` (registry item `resource-approvals`) or with `useApprovalDecision().approve(approval)`. Approving runs the call once, even if two people approve at once; the requester's next identical call gets that result. A rejection comes back as a refusal with the person's note. Pending approvals expire (`expiresIn`, a day by default).
@@ -70,10 +98,6 @@ export const approvals = defineApproval({
 - In the browser of a server-backed app, `restApprovals({ url: "/api/approvals" })` talks to `approvalsHandler(approvals, { session, tenant })`, and `<ResourceApprovals source={…} />` reads it.
 
 ## Record everything: `defineAudit`
-
-```ts
-export const audit = defineAudit({ sink: memoryAuditSink(), resources: [orders, customers], redact: ["card.number"] })
-```
 
 - An entry has who (`actors`, the agent then the person), the tenant, the resource and operation, the ids, the input with password fields and `redact` paths as `"[redacted]"`, the outcome (`AuditOutcome`) and its reason, and the approval's id.
 - `resourceHandler({ audit })`, `actionHandler({ audit })` and the `DataLayer`'s `audit` record writes and actions on their own; `audited(audit, entry, run)` records anything else.
