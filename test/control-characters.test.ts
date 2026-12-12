@@ -25,8 +25,9 @@ test("source files hold no raw control characters other than tab, LF and CR", ()
   const files = sourceFiles()
   expect(files.length).toBeGreaterThan(100)
   const found = files.flatMap((file) => {
-    const lines = readFileSync(join(root, file), "utf8").split("\n")
-    return lines.flatMap((line, index) => {
+    const source = readFileSync(join(root, file), "utf8")
+    if (!control.test(source)) return []
+    return source.split("\n").flatMap((line, index) => {
       const match = control.exec(line)
       if (!match) return []
       const code = match[0].codePointAt(0)!.toString(16).padStart(4, "0")
