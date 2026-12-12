@@ -177,16 +177,10 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
   const other = view.resource.in(i18n).label(2)
   return (
     <>
-      <ViewRoot
-        handle={handle}
-        aria-label={labels.listTool(other)}
-        data-slot="resource-view-agent"
-        className="sr-only"
-      />
+      <ViewRoot handle={handle} aria-label={labels.listTool(other)} className="sr-only" />
       <ViewRemoveRoot
         handle={remover}
         aria-label={labels.removeViews(other)}
-        data-slot="resource-view-remove-agent"
         data-agent-confirm={labels.removeViews(other)}
         className="sr-only"
       />

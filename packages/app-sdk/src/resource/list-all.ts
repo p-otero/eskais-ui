@@ -1,5 +1,6 @@
+import type { RelationContext } from "./relations.ts"
 import { CursorDirection, PagePositionKind } from "../core/constants.ts"
-import type { CallContext, PagePosition, SortSpec } from "../core/contracts.ts"
+import type { PagePosition, SortSpec } from "../core/contracts.ts"
 import type { Resource } from "./resource-types.ts"
 
 /** How many rows `listAll` and `useResourceOptions` read by default before they stop. */
@@ -19,6 +20,8 @@ export type ListAllOptions<F> = {
   max?: number | undefined
   /** Default the service's `maxPageSize`, else 100. */
   pageSize?: number
+  /** The columns shown, as `listWith` takes them: each row brings the related records they read. */
+  paths?: readonly string[]
 }
 
 export type ListAll<T> = { rows: T[]; truncated: boolean }
@@ -29,7 +32,7 @@ export type ListAll<T> = { rows: T[]; truncated: boolean }
  */
 export async function listAll<T, Id, F>(
   resource: Resource<T, Id, F>,
-  context: CallContext,
+  context: RelationContext,
   options: ListAllOptions<F> = {},
 ): Promise<ListAll<T>> {
   const limit = Math.max(1, options.limit ?? options.max ?? listAllLimit)
@@ -41,9 +44,10 @@ export async function listAll<T, Id, F>(
   let position: PagePosition = byCursor ? { cursor: null, direction: CursorDirection.forward } : { page: 1 }
   for (let pageNumber = 2; ; pageNumber += 1) {
     // oxlint-disable-next-line no-await-in-loop -- Perf: one page at a time, not to flood the server
-    const page = await resource.service.list(
+    const page = await resource.listWith(
       { filter, search: options.search, sort: options.sort ?? resource.defaultSort, size, position },
       context,
+      options.paths,
     )
     rows.push(...page.items)
     if (rows.length > limit) return { rows: rows.slice(0, limit), truncated: true }

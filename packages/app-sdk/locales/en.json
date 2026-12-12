@@ -681,5 +681,17 @@
     "altered": "it isn't the request you read any more",
     "requesterUnknown": "the permissions of whoever asked can't be checked here",
     "requesterRefused": "whoever asked can't do it any more: {reason}"
+  },
+  "editCell": "Press Enter or F2 to edit",
+  "board": {
+    "name": "{Other} board",
+    "cards": "{Other} cards",
+    "wip": "{count}/{limit}"
+  },
+  "dashboard": {
+    "figures": "{name} figures",
+    "metrics": "{name} metrics",
+    "target": "Target {target}",
+    "comparison": "vs the period before"
   }
 }

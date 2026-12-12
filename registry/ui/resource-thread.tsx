@@ -290,7 +290,6 @@ function ResourceThread<P, Id, F>({
       handle={handle}
       aria-label={name}
       aria-busy={state.isLoading || state.isLoadingMore || state.isPosting ? "true" : undefined}
-      data-slot="resource-thread"
       className={cn("flex min-w-0 flex-col gap-group", className)}
     >
       {refusal === undefined && state.hasMore ? (
@@ -325,7 +324,7 @@ function ResourceThreadComposer<P, Id, F>({ thread, id, row, size, className }: 
   const handle = useHandle(thread, { ...state, hasMore: false }, composing)
   const name = row === undefined ? labels.thread.title : labels.thread.of(thread.resource.title(row))
   return (
-    <ThreadRoot handle={handle} aria-label={name} data-slot="resource-thread" className={cn("min-w-0", className)}>
+    <ThreadRoot handle={handle} aria-label={name} className={cn("min-w-0", className)}>
       <Composer composer={composing} kinds={thread.kinds} />
     </ThreadRoot>
   )

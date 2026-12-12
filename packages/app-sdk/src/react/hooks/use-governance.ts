@@ -1,6 +1,6 @@
 "use client"
 
-import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import { ApprovalDecision, type Approval, type ApprovalQuery, type ApprovalSource } from "../../approval/approval.ts"
@@ -14,6 +14,7 @@ import { actAs } from "../../session/actor.ts"
 import { sessionScope } from "../../session/scope.ts"
 import type { Session } from "../../session/session.ts"
 import { useDataLayer } from "../data-layer.tsx"
+import { keptData } from "../kept-data.ts"
 import { approvalsKey, auditKey } from "../keys.ts"
 import { invalidateAfter } from "./use-action.ts"
 
@@ -155,11 +156,12 @@ export function useAuditLog(audit?: Audit, filters: AuditFilters = {}): AuditLog
   const [size, setSize] = useState(step)
   const query = { ...filters, size }
   const base = auditKey(given)
+  const logKey = [...base, sessionScope(session)]
   const listable = given?.listable === true
   const result = useQuery({
-    queryKey: [...base, sessionScope(session), query],
+    queryKey: [...logKey, query],
     enabled: listable,
-    placeholderData: keepPreviousData,
+    placeholderData: keptData(logKey),
     queryFn: ({ signal }): Promise<Page<AuditEntry>> =>
       given ? given.list({ ...query, page: 1 }, { signal, session }) : Promise.resolve({ items: [] }),
   })

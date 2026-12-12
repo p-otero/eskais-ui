@@ -66,7 +66,7 @@ function NavLocale({ label, size = "sm", className }: NavLocaleProps) {
   }
 
   return (
-    <LocaleRoot handle={handle} aria-label={name} data-slot="nav-locale" className={cn("flex", className)}>
+    <LocaleRoot handle={handle} aria-label={name} className={cn("flex", className)}>
       <Select
         items={languages}
         value={current.code}

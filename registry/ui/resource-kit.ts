@@ -2,20 +2,21 @@
 
 import {
   includeOf,
+  RelationKind,
   resolveText,
   ResourceAction,
   searchKey,
   sessionScope,
-  warnInDevelopment,
   type AnyResource,
   type DataLabels,
+  type ResolvedField,
   type Resource,
   type RouterAdapter,
   type Session,
   type Text,
   type View,
 } from "@eskais/app-sdk"
-import { resourceDetailKey, resourceSourceKey, useDataLayer } from "@eskais/app-sdk/react"
+import { relationContext, resourceSourceKey, useDataLayer } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, type ComponentType } from "react"
 
@@ -33,18 +34,6 @@ import {
 } from "@/lib/page-source"
 import { Tone, tones } from "@/lib/tone"
 import type { UrlLocation, UrlRouter } from "@/lib/url-router"
-
-function relationContext(client: QueryClient, session: Session | undefined) {
-  const scope = sessionScope(session)
-  return {
-    known: (target: AnyResource, id: string) => client.getQueryData(resourceDetailKey(target, id, scope)),
-    seed: (target: AnyResource, record: unknown) => {
-      client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record)
-    },
-    warn: warnInDevelopment,
-    canRead: (target: AnyResource) => target.check(ResourceAction.get, undefined, { session }) === true,
-  }
-}
 
 function sourceOf<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -95,6 +84,42 @@ function useResourceSource<T, Id, F>(
     () => sourceOf(resource, session, fixedKey, pathsKey === "" ? undefined : { paths: pathsKey.split("|"), client }),
     [resource, session, fixedKey, pathsKey, client],
   )
+}
+
+/** A date control's words from the `DataLayer`'s labels. */
+function dateLabels(labels: DataLabels) {
+  const { date, time } = labels.controls
+  return {
+    clear: date.clear,
+    previousMonth: date.previousMonth,
+    nextMonth: date.nextMonth,
+    start: date.start,
+    end: date.end,
+    time,
+  }
+}
+
+/** The titles of the related records the row embeds under a relation field, by id: what its combobox shows at once. */
+function embeddedTitles<T>(field: ResolvedField<T>, row: T | undefined): Record<string, string> | undefined {
+  const relation = field.relation
+  if (relation === undefined || !isRecord(row)) return undefined
+  const target = relation.target()
+  const titleOf = (record: unknown) => {
+    const title: unknown = isRecord(record) ? target.title(record) : undefined
+    return typeof title === "string" && title !== "" ? title : undefined
+  }
+  const held = row[relation.name]
+  if (relation.kind === RelationKind.belongsTo) {
+    const id = row[relation.key]
+    const title = titleOf(held)
+    return id === undefined || id === null || title === undefined ? undefined : { [target.idKey(id)]: title }
+  }
+  if (relation.kind !== RelationKind.manyToMany || !Array.isArray(held)) return undefined
+  const entries = held.flatMap((record: unknown): [string, string][] => {
+    const title = titleOf(record)
+    return title === undefined ? [] : [[target.idKey(target.idOf(record)), title]]
+  })
+  return entries.length === 0 ? undefined : Object.fromEntries(entries)
 }
 
 function useRelationLink(): RelationLinkMaker | undefined {
@@ -383,8 +408,9 @@ function isScreen<Props>(value: unknown): value is ComponentType<Props> {
 }
 
 export {
+  dateLabels,
+  embeddedTitles,
   chipLabels,
-  relationContext,
   pageOfLabel,
   rangeLabel,
   recordOwner,

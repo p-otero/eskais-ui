@@ -139,7 +139,6 @@ function NavNotificationMatrix({ kinds, columns, locked, labels: own, className 
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- each kind stacks into a group on a narrow screen, which table elements lose their role for
         role="table"
         aria-label={own?.table ?? kindsLabel}
-        data-slot="nav-notification-matrix"
         className={cnState("table w-full border-collapse text-body narrow:flex narrow:flex-col", className)}
       >
         <div

@@ -681,5 +681,17 @@
     "altered": "ce n'est plus la demande que vous avez lue",
     "requesterUnknown": "les droits de la personne qui l'a demandée ne peuvent pas être vérifiés ici",
     "requesterRefused": "la personne qui l'a demandée n'en a plus le droit : {reason}"
+  },
+  "editCell": "Appuyez sur Entrée ou F2 pour modifier",
+  "board": {
+    "name": "Tableau des {other}",
+    "cards": "Cartes des {other}",
+    "wip": "{count}/{limit}"
+  },
+  "dashboard": {
+    "figures": "Chiffres de {name}",
+    "metrics": "Indicateurs de {name}",
+    "target": "Objectif : {target}",
+    "comparison": "par rapport à la période précédente"
   }
 }

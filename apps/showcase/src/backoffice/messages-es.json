@@ -46,6 +46,7 @@
         "status": "Estado",
         "total": "Total",
         "placedAt": "Fecha",
+        "deliverOn": "Entrega",
         "lines": "Líneas",
         "shipping": { "label": "Envío", "street": "Calle", "city": "Ciudad", "postcode": "Código postal" }
       },
@@ -62,7 +63,7 @@
     "cancelDescription": "Cancela el pedido",
     "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}"
   },
-  "nav": { "operations": "Operación", "catalog": "Catálogo", "reference": "Datos maestros" },
+  "nav": { "operations": "Operación", "board": "Tablero", "catalog": "Catálogo", "reference": "Datos maestros" },
   "commands": {
     "refresh": "Volver a leer los datos",
     "permissions": "Revisar los permisos",

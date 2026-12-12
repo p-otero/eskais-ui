@@ -275,20 +275,12 @@ function useNavCommand<Route>(
           onConfirm={() => runCommand(command, session)}
         />
       )}
-      {tools ? (
-        <PaletteAgent
-          handle={handle}
-          aria-label={labels.palette.tool}
-          data-slot="nav-command-agent"
-          className="sr-only"
-        />
-      ) : null}
+      {tools ? <PaletteAgent handle={handle} aria-label={labels.palette.tool} className="sr-only" /> : null}
       {commands.some((one) => one.confirm !== undefined) ? (
         <ConfirmAgent
           handle={handle}
           aria-label={labels.palette.confirmTool}
           data-agent-confirm={labels.palette.confirmTool}
-          data-slot="nav-command-confirm-agent"
           className="sr-only"
         />
       ) : null}

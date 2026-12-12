@@ -145,7 +145,6 @@ function useDialogWindow({
           >
             <ControlTooltip label={maximized ? labels.restore : labels.maximize}>
               <DialogWindowToggle
-                data-slot="dialog-maximize"
                 aria-label={maximized ? labels.restore : labels.maximize}
                 className={cn(iconButtonClassName, "rtl:[&_svg]:-scale-x-100")}
               >

@@ -11,13 +11,12 @@ import {
   type Session,
   type StandardIssue,
 } from "@eskais/app-sdk"
-import { invalidateResource, useAgentSession, useResourceLayer } from "@eskais/app-sdk/react"
+import { invalidateResource, relationContext, useAgentSession, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 
 import { issueFromSchema, resolveFormMessage } from "@/components/ui/form-messages"
 import { resourceImport, type ResourceImportHandle } from "@/components/ui/resource-import-primitive"
-import { relationContext } from "@/components/ui/resource-kit"
 import { isRecord } from "@/lib/narrow"
 
 const { Root: ImportRoot } = createParts(resourceImport, { root: "span" })
@@ -60,14 +59,7 @@ function ResourceImportAgent<T, Id, F>({ importer }: { importer: Import<T, Id, F
       return result
     },
   }
-  return (
-    <ImportRoot
-      handle={handle}
-      aria-label={labels.importTool(resource.label(2))}
-      data-slot="resource-import-agent"
-      className="sr-only"
-    />
-  )
+  return <ImportRoot handle={handle} aria-label={labels.importTool(resource.label(2))} className="sr-only" />
 }
 
 export { importChecking, ResourceImportAgent }

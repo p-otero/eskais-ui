@@ -82,7 +82,6 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
       handle={handle}
       actionId={action.id}
       aria-label={action.id}
-      data-slot="resource-action-agent"
       className="sr-only"
       {...(action.destructive ? { "data-agent-confirm": action.confirm?.description ?? action.label } : {})}
     />

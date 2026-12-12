@@ -23,6 +23,7 @@ import {
   ComboboxItemIndicator,
   ComboboxList,
   ComboboxTrigger,
+  type ComboboxProps,
 } from "@/components/ui/combobox"
 import { Spinner } from "@/components/ui/spinner"
 import { useLocale } from "@/lib/locale"
@@ -99,6 +100,10 @@ type ServerComboboxBaseProps<T> = {
   /** Writes the count in the status; the page's `<html lang>` by default (`useLocale`). */
   locale?: string
   create?: ServerComboboxCreate
+  /** Opens and closes the list, and focuses the input, from outside. */
+  controller?: ComboboxProps["controller"]
+  defaultOpen?: boolean
+  onOpenChange?: ComboboxProps["onOpenChange"]
   className?: string
 }
 
@@ -176,6 +181,8 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     filter: false as const,
     status: options.status,
     disabled,
+    controller: props.controller,
+    onOpenChange: props.onOpenChange,
     itemToLabel: labelOf,
     onQueryChange: (query: string) => {
       options.setQuery(query)

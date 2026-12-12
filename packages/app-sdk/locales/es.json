@@ -681,5 +681,17 @@
     "altered": "ya no es la petición que leíste",
     "requesterUnknown": "aquí no se pueden comprobar los permisos de quien lo pidió",
     "requesterRefused": "quien lo pidió ya no puede hacerlo: {reason}"
+  },
+  "editCell": "Pulsa Intro o F2 para editar",
+  "board": {
+    "name": "Tablero de {other}",
+    "cards": "Tarjetas de {other}",
+    "wip": "{count}/{limit}"
+  },
+  "dashboard": {
+    "figures": "Cifras de {name}",
+    "metrics": "Métricas de {name}",
+    "target": "Objetivo: {target}",
+    "comparison": "frente al periodo anterior"
   }
 }

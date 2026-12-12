@@ -181,12 +181,7 @@ function ResourceUpload<Ref>({
   }
 
   return (
-    <UploadRoot
-      handle={handle}
-      aria-label={text.tool(label)}
-      data-slot="resource-upload"
-      className={cn("flex flex-col gap-items", className)}
-    >
+    <UploadRoot handle={handle} aria-label={text.tool(label)} className={cn("flex flex-col gap-items", className)}>
       {files.length > 0 ? (
         <ul data-slot="resource-upload-files" className="flex flex-wrap gap-items">
           {files.map((entry) => (

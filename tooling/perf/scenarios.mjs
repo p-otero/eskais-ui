@@ -217,6 +217,20 @@ const keyScenarios = [
     held: "ArrowDown",
   },
   {
+    id: "resource-board",
+    label: "ResourceBoard, 200 cards (↓/↑, ←/→ across the handles)",
+    focus: '[data-slot="board-transfer-handle"]',
+    keys: [...repeat("ArrowDown", 12), ...repeat("ArrowRight", 3), ...repeat("ArrowUp", 8), ...repeat("ArrowLeft", 3)],
+    held: "ArrowDown",
+  },
+  {
+    id: "resource-board",
+    phase: "move",
+    label: "ResourceBoard, 200 cards (carry a card: ↓, →)",
+    focus: '[data-slot="board-transfer-handle"]',
+    keys: ["Space", ...repeat("ArrowDown", 10), ...repeat("ArrowRight", 3), ...repeat("ArrowUp", 5), "Space"],
+  },
+  {
     id: "calendar",
     label: "Calendar, 2 months (←↑→↓)",
     focus: '[data-slot="calendar-day"][tabindex="0"]',

@@ -305,7 +305,6 @@ function ResourceLines({
       handle={handle}
       aria-labelledby={labelId}
       aria-describedby={description === undefined ? undefined : descriptionId}
-      data-slot="resource-lines"
       data-layout={layout}
       data-invalid={listMessage === undefined ? undefined : ""}
       className={cn("flex min-w-0 flex-col gap-items sm:col-span-2", className)}

@@ -42,7 +42,6 @@ function RelatedRecord({
       <HoverCardTrigger
         href={to.href}
         aria-label={`${options.columnLabel}: ${title}`}
-        data-slot="resource-relation-link"
         onClick={(event) => {
           if (!isPlainClick(event)) return
           event.preventDefault()
@@ -51,7 +50,7 @@ function RelatedRecord({
       >
         {title}
       </HoverCardTrigger>
-      <HoverCardContent data-slot="resource-relation-preview">
+      <HoverCardContent>
         <p className="font-medium">{title}</p>
         {description === undefined ? null : <p className="text-muted-foreground">{description}</p>}
         <RelatedName target={target} />

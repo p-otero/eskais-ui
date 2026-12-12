@@ -209,7 +209,6 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
   return (
     <AgentTaskBoardRoot
       aria-label={labels.board}
-      data-slot="agent-task-board"
       data-mode={mode}
       controller={controller}
       tasks={tasks}

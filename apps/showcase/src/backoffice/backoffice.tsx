@@ -19,12 +19,13 @@ import {
   RouterProvider,
 } from "@tanstack/react-router"
 import type { AnyRoute } from "@tanstack/react-router"
-import { EraserIcon, RefreshCwIcon, ShieldIcon } from "lucide-react"
+import { EraserIcon, RefreshCwIcon, ShieldIcon, SquareKanbanIcon } from "lucide-react"
 
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavShell } from "@/components/ui/nav-shell"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
+import { ResourceBoard } from "@/components/ui/resource-board"
 import { ResourceImport } from "@/components/ui/resource-import"
 import { NarrowLayout, ResourcePage } from "@/components/ui/resource-page"
 import { tanstackRoutes } from "@/components/ui/resource-routes"
@@ -32,7 +33,7 @@ import { createDataClient } from "@/components/ui/server-data"
 import { ToastStack } from "@/components/ui/toast"
 
 import { locale } from "./locale"
-import { countries, customerImport, customers, orders, products, session, tags } from "./resources"
+import { countries, customerImport, customers, orderBoard, orders, products, session, tags } from "./resources"
 import { OrderStatus } from "./schemas"
 import { shellLabels } from "./shell-labels"
 
@@ -49,6 +50,7 @@ const nav: Nav<AnyRoute> = defineNav({
       label: msg("nav.operations"),
       items: [
         navItem(orders, { mobile: true, badge: count(orders, { status: [OrderStatus.pending] }) }),
+        { id: "orders-board", label: msg("nav.board"), to: "/orders-board", icon: SquareKanbanIcon },
         navItem(customers, { mobile: true }),
       ],
     },
@@ -124,19 +126,32 @@ function Home() {
   )
 }
 
+function OrdersBoard() {
+  return (
+    <PageLayout header={<PageHeader title={locale.t("nav.board")} />}>
+      <ResourceBoard board={orderBoard} />
+    </PageLayout>
+  )
+}
+
 function OrdersTable() {
   return <ResourcePage resource={orders} narrow={NarrowLayout.table} />
 }
 
 const rootRoute = createRootRoute({ component: Root })
 const home = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Home })
+const ordersBoard = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/orders-board",
+  component: OrdersBoard,
+})
 const ordersTable = createRoute({
   getParentRoute: () => rootRoute,
   path: "/orders-table",
   component: OrdersTable,
 })
 const router = createRouter({
-  routeTree: rootRoute.addChildren([home, ordersTable, ...nav.routes()]),
+  routeTree: rootRoute.addChildren([home, ordersBoard, ordersTable, ...nav.routes()]),
   history: createHashHistory(),
 })
 

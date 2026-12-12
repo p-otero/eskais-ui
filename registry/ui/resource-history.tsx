@@ -171,7 +171,6 @@ function ResourceHistory<T, Id, F>({
       handle={handle}
       aria-label={name}
       aria-busy={history.isLoading || history.isLoadingMore ? "true" : undefined}
-      data-slot="resource-history"
       className={cn("flex min-w-0 flex-col gap-items", className)}
     >
       {body()}
@@ -210,7 +209,7 @@ function ResourceHistoryDialog<T, Id, F>({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogBackdrop />
-      <DialogContent size="lg" data-slot="resource-history-dialog">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{labels.history.of(resource.title(row))}</DialogTitle>
         </DialogHeader>

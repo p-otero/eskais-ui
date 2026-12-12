@@ -151,7 +151,6 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
           variant="ghost"
           size="icon"
           aria-label={name}
-          data-slot="nav-jobs-trigger"
           data-running={running > 0 ? "" : undefined}
           className={cn("relative", className)}
         >
@@ -165,7 +164,7 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
             </span>
           )}
         </PopoverTrigger>
-        <PopoverContent data-slot="nav-jobs" className="w-80">
+        <PopoverContent className="w-80">
           <PopoverTitle>{work.jobs}</PopoverTitle>
           {runs.length === 0 ? (
             <p className="text-body-sm text-muted-foreground">{work.noJobs}</p>
@@ -178,7 +177,7 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
           )}
         </PopoverContent>
       </Popover>
-      <JobsRoot handle={handle} aria-label={work.jobs} data-slot="nav-jobs-agent" className="sr-only" />
+      <JobsRoot handle={handle} aria-label={work.jobs} className="sr-only" />
     </>
   )
 }

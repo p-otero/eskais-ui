@@ -7,7 +7,8 @@ import { packageText } from "../i18n/app-locale.ts"
 import type { Locale } from "../i18n/locale.ts"
 import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Path, ResolvedColumn, Resource, ToneName } from "../resource/resource-types.ts"
-import type { Values } from "../values/values.ts"
+import { valueLabelsIn } from "../resource/resource-relations.ts"
+import { defineValues, type AnyValues, type Values } from "../values/values.ts"
 import type { ViewOptions } from "../view/view.ts"
 import {
   defineWorkflow,
@@ -34,7 +35,8 @@ export type BoardOptions<T, F, V extends string> = {
   groupBy: keyof T & string
   /**
    * The columns, in order, with their labels and tones (`defineValues`). Default the workflow's states, else the
-   * `values` of the resource's column or field named `groupBy`.
+   * `values` of the resource's column or field named `groupBy`, else that field's enum in the schema, with its labels
+   * from `valueLabels` or the catalog and its column's `tones`.
    */
   columns?: Values<V>
   /** The fields under each card's title, by key: their column's label and kind render them. */
@@ -94,6 +96,18 @@ const isWorkflow = <T, V extends string>(
   // oxlint-disable-next-line typescript/no-explicit-any -- as above
 ): move is Workflow<T, V, any> => move !== undefined && "checkMove" in move
 
+function enumValues<T, Id, F>(resource: Resource<T, Id, F>, key: string): Values | undefined {
+  const values = resource.properties().find((property) => property.key === key)?.enum
+  if (!values) return undefined
+  const labels = valueLabelsIn(resource.options, key)
+  const tones = resource.options.columns?.find((entry) => entry.key === key)?.tones
+  return defineValues<Record<string, string>>(Object.fromEntries(values.map((value) => [value, value])), {
+    messages: `resources.${resource.key}.values.${key}`,
+    ...(labels ? { labels } : {}),
+    ...(tones ? { tones } : {}),
+  })
+}
+
 function columnValues<T, Id, F, V extends string>(
   resource: Resource<T, Id, F>,
   options: BoardOptions<T, F, V>,
@@ -102,10 +116,11 @@ function columnValues<T, Id, F, V extends string>(
   if (isWorkflow(options.move)) return options.move.states
   const column = resource.options.columns?.find((entry) => entry.key === options.groupBy)
   const field = resource.options.fields?.find((entry) => "key" in entry && entry.key === options.groupBy)
-  const found = column?.values ?? (field && "values" in field ? field.values : undefined)
+  const found: AnyValues | undefined =
+    column?.values ?? (field && "values" in field ? field.values : undefined) ?? enumValues(resource, options.groupBy)
   if (found) return found
   throw new TypeError(
-    `The board over "${resource.key}" needs its columns: pass \`columns: defineValues(…)\`, a workflow, or \`values\` on the "${options.groupBy}" column.`,
+    `The board over "${resource.key}" needs its columns: "${options.groupBy}" isn't an enum in the schema, so pass \`columns: defineValues(…)\`, a workflow, or \`values\` on its column.`,
   )
 }
 
@@ -202,10 +217,7 @@ export function defineBoard<T, Id, F, V extends string = string>(
         }
         return lists
       },
-      cardFields: () => {
-        const all = local.columns()
-        return [...keys].flatMap((key) => all.filter((column) => column.key === key))
-      },
+      cardFields: () => local.columns([...keys]),
       checkMove(row, to, context = {}) {
         const { rows, ...check } = context
         const limit = limits[to]

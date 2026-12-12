@@ -93,6 +93,12 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   link?: boolean
   /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
   currency?: string
+  /**
+   * A table edits the cell in place with the editor of the form's field of the same key (for a relation, its id's
+   * field), through the resource's update op: text, textarea, email, number, currency, select, radio, date and
+   * `belongsTo` fields. The field's own `readOnly` and the session's `update` still apply.
+   */
+  editable?: boolean
 }
 
 export type FieldDef<T> = {
@@ -430,6 +436,7 @@ export type ResolvedColumn<T> = {
   requires?: string
   link?: boolean
   currency?: string
+  editable?: boolean
 }
 
 export type ResolvedField<T> = {
@@ -539,7 +546,11 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   sourceFor(options?: SourceOptions): PageSourceLike<T, F & { q?: string | undefined }>
   /** Relations the server didn't embed are read in batches. */
   listWith(query: Query<F>, context: RelationContext, paths?: readonly string[]): Promise<Page<T>>
-  columns(): ResolvedColumn<T>[]
+  /**
+   * The resource's columns, or `chosen`'s in their order: a key as the resource declares it, or a definition over its
+   * own. A key the resource doesn't declare is resolved too, with its relation, kind and label.
+   */
+  columns(chosen?: readonly (string | ColumnDef<T>)[]): ResolvedColumn<T>[]
   /**
    * An `embeds` relation's fields as columns: its `columns`, or every field of its schema, kinds from the form's
    * `fields` (`FieldKind.currency`) or the schema's types. Empty for any other relation.

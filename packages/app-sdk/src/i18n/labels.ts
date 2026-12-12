@@ -1,6 +1,7 @@
 import { refusalLabelsOf } from "./refusal-labels.ts"
 import { tenantLabelsOf } from "./tenant-labels.ts"
 import { paletteLabelsOf } from "./palette-messages.ts"
+import { boardLabelsOf, dashboardLabelsOf } from "./board-messages.ts"
 import { handlerLabelsOf } from "./handler-messages.ts"
 import { viewSharingLabelsOf } from "./view-sharing-labels.ts"
 import { governanceLabelsOf } from "../core/governance-labels.ts"
@@ -341,6 +342,9 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     palette: paletteLabelsOf(t),
     upload: uploadOf(t),
     lines: linesLabelsOf(t),
+    board: boardLabelsOf(t, other),
+    dashboard: dashboardLabelsOf(t),
+    editCell: t("editCell"),
     schedule: scheduleLabelsOf(t),
     history: historyLabelsOf(t),
     thread: threadLabelsOf(t),

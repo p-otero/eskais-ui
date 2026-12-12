@@ -1,6 +1,7 @@
 import { replaceEqualDeep, type QueryClient } from "@tanstack/react-query"
 
 import { isRecord } from "../core/guards.ts"
+import { withoutStaleRelations, type Relations } from "../resource/relations.ts"
 
 type Change = { readonly id: string; readonly shown: unknown; readonly before: unknown }
 
@@ -11,7 +12,12 @@ export type CacheSnapshot = {
   idOf(row: unknown): string | undefined
 }
 
-type Rows<T, Id> = { readonly queryKey: readonly unknown[]; idOf(row: T): Id; idKey(id: Id): string }
+type Rows<T, Id> = {
+  readonly queryKey: readonly unknown[]
+  readonly relations?: Relations
+  idOf(row: T): Id
+  idKey(id: Id): string
+}
 
 function isCachedRow<T>(value: unknown): value is T {
   return isRecord(value)
@@ -59,7 +65,7 @@ export async function changeCachedRows<T, Id>(
       if (!isCachedRow<T>(row)) return row
       const id = resource.idKey(resource.idOf(row))
       if (!wanted.has(id)) return row
-      const shown = change(row)
+      const shown = withoutStaleRelations(resource.relations ?? {}, row, change(row))
       if (shown !== row) changes.push({ id, shown, before: row })
       return shown
     })

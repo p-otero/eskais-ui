@@ -178,7 +178,6 @@ function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProp
     <ActionFormRoot
       handle={handle}
       aria-label={action.labelFor(rowOf(target))}
-      data-slot="action-form-agent"
       className="sr-only"
       {...(action.destructive
         ? { "data-agent-confirm": action.confirmFor(target)?.description ?? action.labelFor(rowOf(target)) }

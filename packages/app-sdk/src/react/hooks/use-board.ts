@@ -12,6 +12,8 @@ import { sessionScope } from "../../session/scope.ts"
 import type { Session } from "../../session/session.ts"
 import type { View } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
+import { keptData } from "../kept-data.ts"
+import { relationContext } from "../relation-context.ts"
 import { runAction } from "./use-action.ts"
 import { useView } from "./use-view.ts"
 
@@ -39,6 +41,7 @@ export type BoardState<T, F, Id> = {
   /** More cards matched than the board's `limit`. */
   truncated: boolean
   isLoading: boolean
+  isFetching: boolean
   error: ServiceError | undefined
   refetch: () => void
   /** `board.checkMove` with the cards on the board, for the `DataLayer`'s session or an agent's. */
@@ -69,16 +72,28 @@ export function useBoard<T, Id, F>(
   const client = useQueryClient()
   const filter = board.resource.filterOf({ ...view.filter(), ...read.filter })
   const search = state.search === "" ? undefined : state.search
+  const scope = sessionScope(session)
+  const boardKey = [...board.resource.queryKey, "board", board.id]
   const result = useQuery({
-    queryKey: [...board.resource.queryKey, "board", board.id, filter, search, board.limit, sessionScope(session)],
+    queryKey: [...boardKey, filter, search, board.limit, scope],
     queryFn: async ({ signal }): Promise<BoardPage<T>> => {
       const all = await errors.run(
         (context) =>
-          listAll(board.resource, context, { filter, ...(search === undefined ? {} : { search }), limit: board.limit }),
+          listAll(
+            board.resource,
+            { ...relationContext(client, session), ...context },
+            {
+              filter,
+              ...(search === undefined ? {} : { search }),
+              limit: board.limit,
+              paths: board.cardFields().map((column) => column.key),
+            },
+          ),
         { operation: Operation.query, signal, session },
       )
       return { items: all.rows, truncated: all.truncated }
     },
+    placeholderData: keptData(boardKey, [scope]),
     retry: false,
     staleTime: board.resource.staleTime,
     enabled: read.enabled !== false,
@@ -96,6 +111,7 @@ export function useBoard<T, Id, F>(
     rows,
     truncated: result.data?.truncated ?? false,
     isLoading: result.isPending && read.enabled !== false,
+    isFetching: result.isFetching,
     error: result.error === null ? undefined : toServiceError(result.error),
     refetch: () => void refetch(),
     checkMove,

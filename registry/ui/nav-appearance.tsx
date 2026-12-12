@@ -292,12 +292,7 @@ function NavAppearance<Theme extends string, Palette extends string>({
   }
 
   return (
-    <AppearanceRoot
-      handle={handle}
-      aria-label={words.title}
-      data-slot="nav-appearance"
-      className={cn("flex flex-col gap-section", className)}
-    >
+    <AppearanceRoot handle={handle} aria-label={words.title} className={cn("flex flex-col gap-section", className)}>
       {organization && denied === undefined ? (
         <AppearanceLevel
           appearance={appearance}

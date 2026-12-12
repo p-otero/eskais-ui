@@ -3,7 +3,6 @@
 import {
   checkField,
   FieldKind,
-  RelationKind,
   valueAt,
   type DataLabels,
   type Option,
@@ -23,14 +22,8 @@ import { Label } from "@/components/ui/label"
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
-import {
-  choosesNumbers,
-  dateLabels,
-  kindControl,
-  numberChoice,
-  timeControl,
-} from "@/components/ui/resource-field-controls"
-import { useCanRead } from "@/components/ui/resource-kit"
+import { choosesNumbers, kindControl, numberChoice, timeControl } from "@/components/ui/resource-field-controls"
+import { dateLabels, embeddedTitles, useCanRead } from "@/components/ui/resource-kit"
 import { ResourceLines } from "@/components/ui/resource-lines"
 import { RecurrenceControl } from "@/components/ui/resource-recurrence"
 import { Select } from "@/components/ui/select"
@@ -101,28 +94,6 @@ function withBlur(control: ReactElement<BlurProps>, onBlur: (() => void) | undef
       onBlur()
     },
   })
-}
-
-function embeddedTitles<T>(field: ResolvedField<T>, row: T | undefined): Record<string, string> | undefined {
-  const relation = field.relation
-  if (relation === undefined || !isRecord(row)) return undefined
-  const target = relation.target()
-  const titleOf = (record: unknown) => {
-    const title: unknown = isRecord(record) ? target.title(record) : undefined
-    return typeof title === "string" && title !== "" ? title : undefined
-  }
-  const held = row[relation.name]
-  if (relation.kind === RelationKind.belongsTo) {
-    const id = row[relation.key]
-    const title = titleOf(held)
-    return id === undefined || id === null || title === undefined ? undefined : { [target.idKey(id)]: title }
-  }
-  if (relation.kind !== RelationKind.manyToMany || !Array.isArray(held)) return undefined
-  const entries = held.flatMap((record: unknown): [string, string][] => {
-    const title = titleOf(record)
-    return title === undefined ? [] : [[target.idKey(target.idOf(record)), title]]
-  })
-  return entries.length === 0 ? undefined : Object.fromEntries(entries)
 }
 
 function controlFor<T>(

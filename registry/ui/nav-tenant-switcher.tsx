@@ -123,7 +123,6 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
       handle={handle}
       active={activeId ?? null}
       aria-label={name}
-      data-slot="nav-tenant-switcher"
       className={cn("flex min-w-0", inSidebar && "w-full", className)}
     >
       <DropdownMenu>

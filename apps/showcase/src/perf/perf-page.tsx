@@ -14,6 +14,7 @@ const collections = () => import("./perf-collections")
 const blocks = () => import("./perf-blocks")
 const overlays = () => import("./perf-overlays")
 const server = () => import("./perf-server")
+const resources = () => import("./perf-resources")
 const prism = () => import("./perf-prism")
 const instruments = () => import("./perf-instruments")
 const sky = () => import("./perf-live-sky")
@@ -59,6 +60,8 @@ const scenarios: Record<string, () => Promise<Render>> = {
     blocks().then(({ MarkdownViewScenario }) => () => <MarkdownViewScenario />),
   "server-data-table": () =>
     server().then(({ ServerDataTableScenario }) => () => <ServerDataTableScenario />),
+  "resource-board": () =>
+    resources().then(({ ResourceBoardScenario }) => () => <ResourceBoardScenario />),
   "prism-picker": () =>
     prism().then(({ PrismPickerScenario }) => () => <PrismPickerScenario />),
   "sun-arc": () =>

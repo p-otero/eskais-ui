@@ -197,11 +197,7 @@ function ResourceImport<T, Id, F>({
           )}
         </DialogTrigger>
         <DialogBackdrop />
-        <DialogContent
-          size="lg"
-          data-slot="resource-import"
-          {...frameProps({ closeButton, maximizable, dialogLabels })}
-        >
+        <DialogContent size="lg" {...frameProps({ closeButton, maximizable, dialogLabels })}>
           <DialogHeader>
             <DialogTitle>{labels.importTitle(other)}</DialogTitle>
             {preview && stage === ImportStage.preview ? (

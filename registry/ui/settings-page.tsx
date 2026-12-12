@@ -355,7 +355,7 @@ function SettingsRow({ label, description, field = true, className, children, ..
     )
   }
   return (
-    <Field data-slot="settings-row" data-settings-row="" className={cn(rowClassName, className)} {...props}>
+    <Field data-settings-row="" className={cn(rowClassName, className)} {...props}>
       <div className={rowTextClassName}>
         <FieldLabel>{label}</FieldLabel>
         {description !== undefined && <FieldDescription>{description}</FieldDescription>}

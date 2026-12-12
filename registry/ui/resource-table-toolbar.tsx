@@ -21,7 +21,13 @@ import {
   type View,
   type ViewSnapshot,
 } from "@eskais/app-sdk"
-import { useErrorText, useLocalized, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
+import {
+  relationContext,
+  useErrorText,
+  useLocalized,
+  useResourceLayer,
+  useResourceMutations,
+} from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ChevronDownIcon, Columns3Icon, DownloadIcon } from "lucide-react"
 import { useState } from "react"
@@ -38,7 +44,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { actionOf, formOf, type ActionEntry } from "@/components/ui/resource-action-entry"
 import { ResourceActionButton } from "@/components/ui/resource-actions"
-import { relationContext } from "@/components/ui/resource-kit"
 import { exporterOf, tableCells, type ExporterOption } from "@/components/ui/resource-export"
 import { ResourceSavedViews } from "@/components/ui/resource-saved-views"
 import { toast } from "@/components/ui/toast"

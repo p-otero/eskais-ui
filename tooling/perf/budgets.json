@@ -36,6 +36,15 @@
       "forcedLayouts": 4.85,
       "forcedSlack": 0.3
     },
+    "resource-board": {
+      "renders": 2,
+      "forcedLayouts": 2.1
+    },
+    "resource-board:move": {
+      "renders": 462,
+      "forcedLayouts": 4.1,
+      "forcedSlack": 0.3
+    },
     "master-detail": {
       "renders": 10,
       "forcedLayouts": 4.45,

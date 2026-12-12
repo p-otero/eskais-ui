@@ -62,7 +62,7 @@ function StatusMenu<T>({ steps, row }: StepsProps<T>) {
           select(value)
         }}
       >
-        <DropdownMenuTrigger size="sm" data-slot="resource-status-menu">
+        <DropdownMenuTrigger size="sm">
           {labels.workflow.change}
           <ChevronDownIcon />
         </DropdownMenuTrigger>

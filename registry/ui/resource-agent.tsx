@@ -31,6 +31,7 @@ import {
   type Target,
 } from "@eskais/app-sdk"
 import {
+  relationContext,
   resourceDetailKey,
   resourceRecordKey,
   useAgentSession,
@@ -50,7 +51,6 @@ import {
   type ResourceRemoveHandle,
 } from "@/components/ui/resource-primitive"
 import { exporterOf, isExportFormat, tableCells, type ExporterOption } from "@/components/ui/resource-export"
-import { relationContext } from "@/components/ui/resource-kit"
 import { isOneOf, isRecord, isStringArray, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
@@ -401,7 +401,6 @@ function ResourceAgent<T, Id, F>({
       handle={handle}
       resourceKey={resource.key}
       aria-label={labels.records(other)}
-      data-slot="resource-agent"
       className={cn("flex min-w-0 flex-col gap-group", className)}
     >
       {canRemove ? (
@@ -409,7 +408,6 @@ function ResourceAgent<T, Id, F>({
           handle={remove}
           aria-label={labels.removeRecords(other)}
           data-agent-confirm={labels.removeAgentConfirm(other.toLocaleLowerCase())}
-          data-slot="resource-remove"
           className="sr-only"
         />
       ) : null}

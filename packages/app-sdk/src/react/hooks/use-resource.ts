@@ -1,6 +1,6 @@
 "use client"
 
-import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 
 import { assumeType } from "../../core/assume.ts"
@@ -15,15 +15,16 @@ export type { WriteOptions }
 import type { Errors } from "../../errors/define-errors.ts"
 import { dependentsOf, refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
 import type { ResolvedRefresh, ResourceInputs } from "../../resource/resource-types.ts"
-import { includeOf, resolveRelations } from "../../resource/relations.ts"
+import { includeOf, resolveRelations, withoutStaleRelations } from "../../resource/relations.ts"
 import { parentFilter } from "../../resource/scope.ts"
-import { warnInDevelopment } from "../../navigation/shortcuts.ts"
 import { sessionScope, type SessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
+import { keptData } from "../kept-data.ts"
 import { isStaleScope, resourceDetailKey, resourceDetailWithKey, resourcePageKey, resourceRecordKey } from "../keys.ts"
 import { heldRead, markOwnChange } from "../new-rows.ts"
 import { changeCachedRows, restoreCache } from "../optimistic.ts"
+import { relationContext } from "../relation-context.ts"
 import { politeInterval, politeRead } from "../polling.ts"
 import { useNewRows } from "./use-new-rows.ts"
 import { useNewRowsCount } from "./use-new-rows-count.ts"
@@ -88,9 +89,6 @@ export function refreshOptions(policy: ResolvedRefresh) {
 
 const emptyFilter = {}
 
-const sameScope = (key: unknown, scope: SessionScope) =>
-  Array.isArray(key) && key.length === scope.length && key.every((part, index) => part === scope[index])
-
 export function useResourceList<T, Id, F>(
   resource: Resource<T, Id, F>,
   options: UseResourceListOptions<T, F, Id> = {},
@@ -138,10 +136,7 @@ export function useResourceList<T, Id, F>(
     retry: false,
     enabled: options.enabled !== false,
     ...refreshOptions(policy),
-    placeholderData: (previous, previousQuery) =>
-      previousQuery !== undefined && sameScope(previousQuery.queryKey.at(-1), scope)
-        ? keepPreviousData(previous)
-        : undefined,
+    placeholderData: keptData(resource.queryKey, [scope]),
     meta: pageMeta,
   })
   const held = useNewRows(queryKey)
@@ -217,13 +212,9 @@ export function useResource<T, Id, F>(
       if (id === undefined) return Promise.reject(new TypeError("No id."))
       if (include.length === 0) return read(layer, signal, (context) => resource.service.get(id, context))
       const [row] = await resolveRelations(resource, [await readPlain()], options.paths ?? [], {
+        ...relationContext(client, session),
         signal,
         session,
-        known: (target, related) => client.getQueryData(resourceDetailKey(target, related, scope)),
-        seed: (target, record) =>
-          client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record),
-        warn: warnInDevelopment,
-        canRead: (target) => target.check(ResourceAction.get, undefined, { session }) === true,
       })
       if (row === undefined) throw new TypeError("No record.")
       return row
@@ -280,7 +271,8 @@ export function writeRow<T, Id, F>(
   if (from !== undefined && isStaleScope(client, from)) return
   const id = resource.idKey(resource.idOf(row))
   if (own) markOwnChange(client, resource.key)
-  const merged = (old: unknown) => (isRecord(old) && isRecord(row) ? { ...old, ...row } : row)
+  const merged = (old: unknown) =>
+    isRecord(old) && isRecord(row) ? withoutStaleRelations(resource.relations, old, { ...old, ...row }) : row
   if (scope !== undefined) client.setQueryData(resourceDetailKey(resource, id, scope), row)
   const plain = resourceDetailKey(resource, id).length
   for (const [queryKey, old] of client.getQueriesData<unknown>({ queryKey: resourceRecordKey(resource, id) }))

@@ -226,7 +226,6 @@ function NavNotifications<Kind extends string>({
           variant="ghost"
           size="icon"
           aria-label={name}
-          data-slot="nav-notifications-trigger"
           data-unseen={unseen > 0 ? "" : undefined}
           className={cn("relative", className)}
         >
@@ -241,10 +240,7 @@ function NavNotifications<Kind extends string>({
             </span>
           )}
         </PopoverTrigger>
-        <PopoverContent
-          data-slot="nav-notifications"
-          className="flex w-96 max-w-(--available-width) flex-col gap-items"
-        >
+        <PopoverContent className="flex w-96 max-w-(--available-width) flex-col gap-items">
           <div className="flex items-center justify-between gap-items">
             <PopoverTitle>{definition.label}</PopoverTitle>
             <div className="flex items-center gap-inline">
@@ -309,12 +305,7 @@ function NavNotifications<Kind extends string>({
           )}
         </PopoverContent>
       </Popover>
-      <NotificationsRoot
-        handle={handle}
-        aria-label={definition.label}
-        data-slot="nav-notifications-agent"
-        className="sr-only"
-      />
+      <NotificationsRoot handle={handle} aria-label={definition.label} className="sr-only" />
     </>
   )
 }

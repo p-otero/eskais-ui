@@ -13848,7 +13848,7 @@
       "type": "registry:ui",
       "title": "Resource Table",
       "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, export (CSV, Excel, JSON or a defineExport), a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
-      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells; `exporter={defineExport(customers, { formats, columns, filename, limit, background: { job } })}` exports the view through it: a file, a link from the service or a background job, refused past its `limit`. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView`, `setDefaultView` and `shareView(id, [\"sales\"])`; `removeView` is on \"Delete customers views\", which needs a person. With `defineView({ store: restViews(), sharing: defineViewSharing() })`, a view's menu shares it with the tenant, a role or a team, the bar says with whom, and only its owner renames, shares or deletes it; a refused share fails with why. The backend keeps the views, as App SDK's OpenAPI contract describes. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`. A column with `editable: true` (text, textarea, email, number or currency field) edits in place: Enter or F2 opens it, Enter saves, Escape puts it back, Tab saves and moves to the next editable cell. The value is checked against the field and the schema, shows at once through the update op and goes back with a toast if the service refuses it; a session that can't update gets the cell disabled with the reason. Agents call `editCell(id, column, value)` on the list, with the same checks.",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells; `exporter={defineExport(customers, { formats, columns, filename, limit, background: { job } })}` exports the view through it: a file, a link from the service or a background job, refused past its `limit`. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView`, `setDefaultView` and `shareView(id, [\"sales\"])`; `removeView` is on \"Delete customers views\", which needs a person. With `defineView({ store: restViews(), sharing: defineViewSharing() })`, a view's menu shares it with the tenant, a role or a team, the bar says with whom, and only its owner renames, shares or deletes it; a refused share fails with why. The backend keeps the views, as App SDK's OpenAPI contract describes. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`. A column with `editable: true` edits in place: Enter or F2 opens it and Escape puts it back. A text, textarea, email, number or currency field saves with Enter, and with Tab on the way to the next editable cell; an enum (`Select`), a date (`DatePicker`) and a belongsTo relation (`ResourceCombobox`) open their field's own picker and save what is chosen. The value is checked against the field and the schema, shows at once through the update op and goes back with a toast if the service refuses it; a session that can't update gets the cell disabled with the reason. Agents call `editCell(id, column, value)` on the list, with the same checks.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13876,6 +13876,13 @@
         "@eskais/page-source",
         "@eskais/resource-history",
         "@eskais/inline-edit",
+        "@eskais/resource-combobox",
+        "@eskais/resource-form",
+        "@eskais/date-picker",
+        "@eskais/calendar",
+        "@eskais/filter-search",
+        "@eskais/filter-chips",
+        "@eskais/filter-panel",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -13905,6 +13912,14 @@
         },
         {
           "path": "registry/ui/resource-cell-edit.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-filters.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-cell-choice.tsx",
           "type": "registry:ui"
         },
         {
@@ -13944,7 +13959,7 @@
       "type": "registry:ui",
       "title": "Resource Board",
       "description": "An App SDK defineBoard as a kanban: a column per value of its groupBy field, cards with their fields, moves by drag or keyboard that save at once and are put back on failure, columns that refuse a card (the way there, a WIP limit) skipped, cards the session can't update locked, and agents' move, open and cards refused with why.",
-      "docs": "`const board = defineBoard(tasks, { groupBy: \"stage\", card: [\"owner\", \"due\"], wipLimits: { doing: 3 }, move: { allowed: { todo: [\"doing\"], doing: [\"review\", \"todo\"], done: [] } } })`, then `<ResourceBoard board={board} />`. A move is the workflow's `move` (pass `move: defineWorkflow(…)` for transitions with their own rules), so it updates the record through the service, optimistically, and a failure puts the card back with a toast. Cards move by their handle (Space, then the arrows, then Space; or drag), so the title stays a link to the record. The view's filters and search live in the URL (`defineView`), and agents get them on \"Tasks list\"; \"Tasks cards\" has `move(card, column)`, `open(card)` and `cards(column?)`, by id or name. `labels` names the board and the agents' group and writes a column's count with its limit.",
+      "docs": "`const board = defineBoard(tasks, { groupBy: \"stage\", card: [\"owner\", \"due\"], wipLimits: { doing: 3 }, move: { allowed: { todo: [\"doing\"], doing: [\"review\", \"todo\"], done: [] } } })`, then `<ResourceBoard board={board} />`. A move is the workflow's `move` (pass `move: defineWorkflow(…)` for transitions with their own rules), so it updates the record through the service, optimistically, and a failure puts the card back with a toast. Cards move by their handle (Space, then the arrows, then Space; or drag), so the title stays a link to the record. Above the columns are a `ResourceTable`'s saved views, search and filters (`toolbar`, `filterUi`), kept in the URL (`defineView`), and agents get them on \"Tasks list\"; \"Tasks cards\" has `move(card, column)`, `open(card)` and `cards(column?)`, by id or name. `labels` names the board and the agents' group and writes a column's count with its limit.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13962,6 +13977,8 @@
         "@eskais/narrow",
         "@eskais/tone",
         "@eskais/utils",
+        "@eskais/states",
+        "@eskais/skeleton",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [

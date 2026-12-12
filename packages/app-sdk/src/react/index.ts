@@ -95,6 +95,7 @@ export {
   type UseResourceHistoryOptions,
   type ResourceHistoryState,
 } from "./hooks/use-resource-history.ts"
+export { relationContext } from "./relation-context.ts"
 export { changeCachedRows, restoreCache, type CacheSnapshot } from "./optimistic.ts"
 export type { UpdateOptions } from "./hooks/use-resource.ts"
 export { usePollUntil, type PollState, type UsePollUntilOptions } from "./hooks/use-poll-until.ts"

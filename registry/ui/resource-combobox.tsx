@@ -26,7 +26,12 @@ import { createContext, use, useState } from "react"
 
 import { formControlAdapters } from "@/components/ui/form"
 import { Select } from "@/components/ui/select"
-import { ServerCombobox, type ServerComboboxLabels } from "@/components/ui/server-combobox"
+import {
+  ServerCombobox,
+  type ServerComboboxChange,
+  type ServerComboboxLabels,
+  type ServerComboboxProps,
+} from "@/components/ui/server-combobox"
 import { checkedValues } from "@/components/ui/resource-agent"
 import { useResourceSource } from "@/components/ui/resource-kit"
 import { resourceQuickCreate, type ResourceQuickCreateHandle } from "@/components/ui/resource-primitive"
@@ -70,12 +75,20 @@ type ResourceComboboxBaseProps<T, Id, F> = {
    * on the server. `create` doesn't apply.
    */
   all?: boolean
+  controller?: ServerComboboxProps<T>["controller"]
+  onOpenChange?: ServerComboboxProps<T>["onOpenChange"]
+  className?: string
 }
 
 type ResourceComboboxProps<T, Id, F> = ResourceComboboxBaseProps<T, Id, F> &
   (
-    | { multiple?: false | undefined; value?: Id | null; onValueChange?: (value: Id | null) => void }
-    | { multiple: true; value?: readonly Id[]; onValueChange?: (value: Id[]) => void }
+    | {
+        multiple?: false | undefined
+        value?: Id | null
+        /** `change.labels` has the chosen record's title by its id, when it was chosen from the search. */
+        onValueChange?: (value: Id | null, change?: ServerComboboxChange) => void
+      }
+    | { multiple: true; value?: readonly Id[]; onValueChange?: (value: Id[], change?: ServerComboboxChange) => void }
   )
 
 const none: readonly string[] = []
@@ -265,15 +278,14 @@ function ServerResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>
     valueLabels,
     valuesPending: chosen.pending,
     "aria-label": name,
+    controller: props.controller,
+    onOpenChange: props.onOpenChange,
+    // oxlint-disable-next-line shadcn/require-static-classes -- the caller's className, passed through
+    className: props.className,
     ...(quick.enabled ? { create: { onCreate: quick.onCreate } } : {}),
   }
   const agent = quick.offered ? (
-    <QuickCreateRoot
-      handle={quick.handle}
-      aria-label={quick.groupLabel}
-      data-slot="resource-quick-create-agent"
-      className="sr-only"
-    />
+    <QuickCreateRoot handle={quick.handle} aria-label={quick.groupLabel} className="sr-only" />
   ) : null
   if (props.multiple === true) {
     const { onValueChange } = props
@@ -283,7 +295,12 @@ function ServerResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>
           {...shared}
           multiple
           value={ids}
-          onValueChange={(next) => onValueChange?.(next.map((id) => resource.parseId(id)))}
+          onValueChange={(next, change) =>
+            onValueChange?.(
+              next.map((id) => resource.parseId(id)),
+              change,
+            )
+          }
         />
         {agent}
       </>
@@ -295,7 +312,7 @@ function ServerResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>
       <ServerCombobox
         {...shared}
         value={ids[0] ?? null}
-        onValueChange={(next) => onValueChange?.(next === null ? null : resource.parseId(next))}
+        onValueChange={(next, change) => onValueChange?.(next === null ? null : resource.parseId(next), change)}
       />
       {agent}
     </>

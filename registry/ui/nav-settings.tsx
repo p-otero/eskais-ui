@@ -129,12 +129,7 @@ function NavSettings<Values>({
   }
 
   return (
-    <SettingsRoot
-      handle={handle}
-      aria-label={title}
-      data-slot="nav-settings"
-      className={cn("flex flex-col gap-group", className)}
-    >
+    <SettingsRoot handle={handle} aria-label={title} className={cn("flex flex-col gap-group", className)}>
       {denied === undefined ? null : (
         <Alert tone="info">
           <AlertDescription>{denied}</AlertDescription>

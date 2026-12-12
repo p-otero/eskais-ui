@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import en from "../../locales/en.json"
 import {
   ActionTargetKind,
   createSession,
   defineBoard,
+  defineLocale,
   defineResource,
   defineValues,
   defineWorkflow,
@@ -51,9 +53,30 @@ const viewer = createSession({
 })
 
 describe("defineBoard", () => {
+  test("reads a schema's enum as its columns, with the table column's labels and tones", () => {
+    const { service } = setup()
+    const tasks = defineResource<Task>()({
+      key: "tasks",
+      schema: task,
+      service,
+      columns: [{ key: "stage", valueLabels: { todo: "Waiting" }, tones: { done: "success" } }],
+    })
+    const board = defineBoard(tasks, { groupBy: "stage" })
+    const english = defineLocale("en", {
+      base: en,
+      messages: { resources: { tasks: { values: { stage: { doing: "In progress" } } } } },
+    })
+    expect(board.in(english).columns()).toMatchObject([
+      { value: "todo", label: "Waiting" },
+      { value: "doing", label: "In progress" },
+      { value: "review", label: "review" },
+      { value: "done", label: "done", tone: "success" },
+    ])
+  })
+
   test("takes its columns from the groupBy column's values and groups the cards in order", () => {
     const { tasks, service } = setup()
-    const board = defineBoard(tasks, { groupBy: "stage", card: ["owner", "missing"] })
+    const board = defineBoard(tasks, { groupBy: "stage", card: ["owner"] })
     expect(board.id).toBe("tasks.board")
     expect(board.columns()).toEqual([
       { value: "todo", label: "To do", tone: undefined, wipLimit: undefined },

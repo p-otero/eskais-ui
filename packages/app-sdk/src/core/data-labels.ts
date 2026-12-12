@@ -1,6 +1,14 @@
 import { ConflictChoice } from "../concurrency/concurrency.ts"
 import type { ErrorReason, JobState } from "./constants.ts"
 import {
+  boardLabelsEn,
+  boardLabelsEs,
+  dashboardLabelsEn,
+  dashboardLabelsEs,
+  type BoardLabels,
+  type DashboardLabels,
+} from "./board-labels.ts"
+import {
   consentLabelsEn,
   consentLabelsEs,
   flowLabelsEn,
@@ -381,6 +389,10 @@ export type DataLabels = {
   palette: PaletteLabels
   upload: UploadLabels
   lines: LinesLabels
+  board: BoardLabels
+  dashboard: DashboardLabels
+  /** Read by screen readers on a table's editable cell: how to start editing. */
+  editCell: string
   schedule: ScheduleLabels
   history: HistoryLabels
   thread: ThreadLabels
@@ -692,6 +704,9 @@ export const dataLabelsEn: DataLabels = {
     },
   },
   lines: linesLabelsEn,
+  board: boardLabelsEn,
+  dashboard: dashboardLabelsEn,
+  editCell: "Press Enter or F2 to edit",
   schedule: scheduleLabelsEn,
   history: historyLabelsEn,
   thread: threadLabelsEn,
@@ -1097,6 +1112,9 @@ export const dataLabelsEs: DataLabels = {
     },
   },
   lines: linesLabelsEs,
+  board: boardLabelsEs,
+  dashboard: dashboardLabelsEs,
+  editCell: "Pulsa Intro o F2 para editar",
   schedule: scheduleLabelsEs,
   history: historyLabelsEs,
   thread: threadLabelsEs,

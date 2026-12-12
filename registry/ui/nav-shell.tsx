@@ -200,7 +200,7 @@ function NavShell<Route>({
       }
       labels={{ goTo: text.goTo, ...labels }}
     >
-      <NavRoot handle={handle} aria-label={text.pages} data-slot="nav-agent" className="sr-only" />
+      <NavRoot handle={handle} aria-label={text.pages} className="sr-only" />
       {children}
       {command.dialogs}
       <NavDialogs />

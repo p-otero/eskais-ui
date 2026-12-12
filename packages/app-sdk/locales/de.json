@@ -681,5 +681,17 @@
     "altered": "es ist nicht mehr die Anfrage, die du gelesen hast",
     "requesterUnknown": "die Berechtigungen der anfragenden Person können hier nicht geprüft werden",
     "requesterRefused": "wer sie angefragt hat, darf das nicht mehr: {reason}"
+  },
+  "editCell": "Zum Bearbeiten Eingabe oder F2 drücken",
+  "board": {
+    "name": "Board der {Other}",
+    "cards": "Karten der {Other}",
+    "wip": "{count}/{limit}"
+  },
+  "dashboard": {
+    "figures": "Kennzahlen: {name}",
+    "metrics": "Metriken: {name}",
+    "target": "Ziel: {target}",
+    "comparison": "gegenüber dem vorherigen Zeitraum"
   }
 }

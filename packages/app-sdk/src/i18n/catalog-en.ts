@@ -3,7 +3,7 @@ import { governanceEn } from "./catalog-en-governance.ts"
 import { historyEn } from "./catalog-en-history.ts"
 import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import { appearanceScreenEn } from "./catalog-en-appearance.ts"
-import { seriesEn, threadEn } from "./catalog-en-records.ts"
+import { boardEn, dashboardEn, seriesEn, threadEn } from "./catalog-en-records.ts"
 import { tenantEn } from "./catalog-en-tenant.ts"
 import { paletteEn } from "./catalog-en-palette.ts"
 import { viewSharingEn } from "./catalog-en-views.ts"
@@ -380,4 +380,7 @@ export const catalogEn: Catalog = {
   appearanceScreen: appearanceScreenEn,
   notificationsScreen: notificationsScreenEn,
   palette: paletteEn,
+  editCell: "Press Enter or F2 to edit",
+  board: boardEn,
+  dashboard: dashboardEn,
 }
