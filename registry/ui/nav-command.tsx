@@ -35,6 +35,12 @@ const recentPrefix = "nav:recent:"
 const actionPrefix = "nav:action:"
 const shortcutPrefix = "nav:shortcut:"
 
+/** The palette value of a page and of a global action, as `RunCommand` takes them. */
+const navCommandValue = {
+  page: (id: string) => `${pagePrefix}${id}`,
+  action: (id: string) => `${actionPrefix}${id}`,
+}
+
 function isIcon(value: unknown): value is ComponentType<{ className?: string }> {
   return typeof value === "function" || (typeof value === "object" && value !== null && "$$typeof" in value)
 }
@@ -330,5 +336,5 @@ function NavCommand<Route>({
   )
 }
 
-export { NavCommand, NavCommandGroups, NavShortcuts, useNavCommand }
+export { NavCommand, NavCommandGroups, navCommandValue, NavShortcuts, useNavCommand }
 export type { NavCommandGroupsProps, NavCommandProps, RunCommand }

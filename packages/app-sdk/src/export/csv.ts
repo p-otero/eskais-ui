@@ -1,4 +1,4 @@
-import type { Query } from "../core/contracts.ts"
+import type { Page, Query } from "../core/contracts.ts"
 import type { RelationContext } from "../resource/relations.ts"
 import { isBoolean, isNumber, isString } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
@@ -11,7 +11,7 @@ export type CsvColumn<T> = {
   format?: (row: T) => string
 }
 
-function cellText(value: unknown): string {
+export function cellText(value: unknown): string {
   if (value === undefined || value === null) return ""
   if (isString(value)) return value
   if (isNumber(value) || isBoolean(value)) return String(value)
@@ -29,13 +29,16 @@ function escapeCell(text: string) {
   return needsQuotes.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
+/** One RFC 4180 line, without its line end. */
+export function csvLine(cells: readonly string[]): string {
+  return cells.map(escapeCell).join(",")
+}
+
 /** RFC 4180, with CRLF line ends. */
 export function toCsv<T>(rows: readonly T[], columns: readonly CsvColumn<T>[]): string {
-  const header = columns.map((column) => escapeCell(column.label)).join(",")
+  const header = csvLine(columns.map((column) => column.label))
   const lines = rows.map((row) =>
-    columns
-      .map((column) => escapeCell(column.format ? column.format(row) : cellText(valueAt(row, column.key))))
-      .join(","),
+    csvLine(columns.map((column) => (column.format ? column.format(row) : cellText(valueAt(row, column.key))))),
   )
   return [header, ...lines].join("\r\n")
 }
@@ -52,32 +55,50 @@ export type CsvExportOptions<T> = {
   onProgress?: (done: number, total: number | undefined) => void
 }
 
+export type ExportPage<T> = { items: readonly T[]; total: number | undefined }
+
+/** Each page of `query` in turn, until the last; `size` is capped at the service's `maxPageSize`. */
+export async function* exportPages<T, F>(
+  list: (query: Query<F>) => Promise<Page<T>>,
+  query: ExportQuery<F>,
+  size: number,
+): AsyncGenerator<ExportPage<T>, void, undefined> {
+  let read = 0
+  let total: number | undefined
+  for (let page = 1; ; page += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- Perf: one page at a time, not to flood the server
+    const result = await list({ ...query, size, position: { page } })
+    total = result.total ?? total
+    read += result.items.length
+    yield { items: result.items, total }
+    const more = result.hasMore ?? (total === undefined ? result.items.length === size : read < total)
+    if (!more || result.items.length === 0) return
+  }
+}
+
+export function exportPageSize(service: { capabilities: { maxPageSize?: number | undefined } }, size = 500): number {
+  return Math.min(size, service.capabilities.maxPageSize ?? Number.POSITIVE_INFINITY)
+}
+
 export async function readExportRows<T, Id, F>(
   resource: Resource<T, Id, F>,
   query: ExportQuery<F>,
-  options: Omit<CsvExportOptions<T>, "columns"> & { columns: readonly { key: string }[] },
+  options: Omit<CsvExportOptions<T>, "columns"> & { columns: readonly { key: string }[]; limit?: number },
   tooLarge: (count: number, limit: number) => string,
 ): Promise<T[] | Refusal> {
-  const limit = resource.exportLimit
-  const size = Math.min(options.pageSize ?? 500, resource.service.capabilities.maxPageSize ?? Number.POSITIVE_INFINITY)
+  const limit = options.limit ?? resource.exportLimit
+  const paths = options.paths ?? options.columns.map((column) => column.key)
   const rows: T[] = []
-  let page = 1
-  let total: number | undefined
-  for (;;) {
-    // oxlint-disable-next-line no-await-in-loop -- Perf: one page at a time, not to flood the server
-    const result = await resource.listWith(
-      { ...query, size, position: { page } },
-      options.context,
-      options.paths ?? options.columns.map((column) => column.key),
-    )
-    total = result.total ?? total
-    if (total !== undefined && total > limit) return refuse(tooLarge(total, limit))
-    rows.push(...result.items)
-    options.onProgress?.(rows.length, total)
+  const pages = exportPages(
+    (page: Query<F>) => resource.listWith(page, options.context, paths),
+    query,
+    exportPageSize(resource.service, options.pageSize),
+  )
+  for await (const page of pages) {
+    if (page.total !== undefined && page.total > limit) return refuse(tooLarge(page.total, limit))
+    rows.push(...page.items)
+    options.onProgress?.(rows.length, page.total)
     if (rows.length > limit) return refuse(tooLarge(rows.length, limit))
-    const more = result.hasMore ?? (total === undefined ? result.items.length === size : rows.length < total)
-    if (!more || result.items.length === 0) break
-    page += 1
   }
   return rows
 }

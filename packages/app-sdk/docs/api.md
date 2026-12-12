@@ -371,6 +371,14 @@ declare const FileFormat: {
 }
 type FileFormat = (typeof FileFormat)[keyof typeof FileFormat]
 
+/** What `defineExport` writes: `FileFormat` and JSON. */
+declare const ExportFormat: {
+  readonly csv: "csv"
+  readonly xlsx: "xlsx"
+  readonly json: "json"
+}
+type ExportFormat = (typeof ExportFormat)[keyof typeof ExportFormat]
+
 declare const ImportMode: {
   readonly create: "create"
   readonly upsert: "upsert"
@@ -713,7 +721,17 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
     },
   ): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
-  export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
+  /**
+   * Exports on the server: a link to the file, or the id of the job making it. `restService` answers the link of the
+   * contract's `?export=` query (see the OpenAPI contract), with `columns` in their order.
+   */
+  export?(
+    query: Omit<Query<F>, "position" | "size">,
+    format: ExportFormat,
+    context: CallContext & {
+      columns?: readonly string[] | undefined
+    },
+  ): Promise<ExportResult>
   /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
 }
@@ -1089,6 +1107,9 @@ type DataLabels = {
     noHistory: string
     /** A file an import doesn't read: "this import takes csv, xlsx files". */
     importFormats: (formats: string) => string
+    /** A format an export doesn't write: "this export takes csv, xlsx files". */
+    exportFormats: (formats: string) => string
+    exportTooLarge: (count: number, limit: number, locale?: string) => string
   }
   settingsScreen: {
     title: string
@@ -1106,6 +1127,10 @@ type DataLabels = {
   exportXlsx: string
   /** The export menu's button, when it offers more than one format. */
   exportFile: string
+  exportJson: string
+  /** A large export that went to a background job. */
+  exportStarted: string
+  palette: PaletteLabels
   upload: UploadLabels
   lines: LinesLabels
   schedule: ScheduleLabels
@@ -1716,7 +1741,7 @@ type ReadService<T, Id = string, F = Record<string, unknown>> = {
   get(id: Id, context: CallContext): Promise<T>
   count?(filter: F, context: CountContext): Promise<number>
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
-  export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
+  export?: ResourceService<T, Id, F>["export"]
   versionOf?(row: T): Version | undefined
 }
 
@@ -4242,6 +4267,223 @@ declare function defineUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,
   options?: UrlStateOptions<NoInfer<Values>>,
 ): UrlState<Values>
+```
+
+<!-- /reference -->
+
+### 6.3 Commands and search: `defineCommand` and `defineSearch`
+
+A palette offers more than pages: commands of the app's own and the records a search finds. `defineCommand` and `defineSearch` describe them; the `app-command-palette` block (17.2) shows them with the pages and global actions.
+
+```ts
+import { CommandRefused, defineCommand, defineSearch, msg } from "@eskais/app-sdk"
+
+export const clearCache = defineCommand({
+  id: "cache.clear",
+  label: msg("commands.clearCache"),
+  group: msg("commands.groups.maintenance"),
+  shortcut: "mod+shift+x",
+  when: (session) => session?.can("cache.clear") ?? false,
+  refused: CommandRefused.disable,
+  destructive: true,
+  confirm: { title: msg("commands.clearCache.title"), description: msg("commands.clearCache.description") },
+  run: ({ signal }) => api.post("/api/cache/clear", {}, { signal }),
+})
+
+export const search = defineSearch({
+  resources: [{ resource: customers, fields: ["name", "email"], weight: 1.2 }, orders],
+  limit: 20,
+})
+```
+
+- `label`, `group` and a `confirm`'s texts are `Text`: a `msg(…)` from the catalogs or a plain string. `when(session)` answers `true`, `false` or a refusal with its reason; `check({ session })` asks it. A refused command is disabled with its reason (`refused: CommandRefused.disable`, the default) or left out (`CommandRefused.hide`), and `execute` rejects with an `AppActionRefusedError` that says why.
+- `confirm: true` asks before running, with the label as the title; `destructive` asks too, in the destructive tone, and an agent needs a person's approval.
+- `defineSearch` asks each resource's own search (`list` with `search` and a small page, `perResource`, 5 by default) under the session, so the service scopes it to the tenant, and leaves out a resource or a row the session can't `get`. A resource that fails is in `failed` while the others answer; an aborted signal rejects the whole search.
+- A hit scores 1 when a field equals the text, 0.8 when it starts with it, 0.6 when a word does, 0.4 when it holds it and 0.2 when only the server matched, times the source's `weight`; `rank(hit, text)` replaces the score. Groups follow their best hit, and `limit` caps the hits across them.
+- `useSearch(search, text)` waits `debounce` (200 ms) after the last key, cancels the request a newer text replaces, keeps the previous results while the next load and clears them below `minLength` (2) characters. It reads through the `DataLayer`'s query cache, keyed by the session and the language.
+
+<!-- reference . palette -->
+
+```ts
+/** How a palette shows a command its `when` refuses: off, with the reason (`disable`, the default), or not at all. */
+declare const CommandRefused: {
+  readonly disable: "disable"
+  readonly hide: "hide"
+}
+type CommandRefused = (typeof CommandRefused)[keyof typeof CommandRefused]
+
+type CommandContext = {
+  readonly session: Session | undefined
+  readonly router: RouterAdapter | undefined
+  readonly signal: AbortSignal
+}
+
+type CommandConfirm = {
+  title: Text
+  description?: Text | undefined
+  /** The command's label by default. */
+  confirmLabel?: Text | undefined
+}
+
+type CommandOptions = {
+  /** Stable: the palette's value, the agents' `run` id and the shortcut's id. */
+  id: string
+  /** `msg("commands.archiveDone")`. */
+  label: Text
+  /** The palette's group; "Actions" by default. */
+  group?: Text | undefined
+  keywords?: readonly string[] | undefined
+  icon?: unknown
+  /** `"mod+shift+a"`: runs it while the palette is mounted, never while typing in a field. */
+  shortcut?: string | undefined
+  when?: ((session: Session | undefined) => boolean | Refusal | TextRefusal) | undefined
+  /** Default `CommandRefused.disable`. */
+  refused?: CommandRefused | undefined
+  /** A person confirms first. `true` asks with the label. */
+  confirm?: boolean | CommandConfirm | undefined
+  /** Confirms in the destructive tone, and an agent's run waits for a person's approval (`data-agent-confirm`). */
+  destructive?: boolean | undefined
+  run: (context: CommandContext) => unknown
+}
+
+type CommandRunOptions = RunOptions & {
+  router?: RouterAdapter | undefined
+  notAllowed?: string | undefined
+}
+
+type ResolvedConfirm = {
+  title: string
+  description: string | undefined
+  confirmLabel: string
+}
+
+type Command = {
+  readonly id: string
+  readonly options: CommandOptions
+  readonly destructive: boolean
+  readonly shortcut: string | undefined
+  /** In the app's language unless given a `locale`. */
+  label(locale?: Locale): string
+  group(locale?: Locale): string | undefined
+  /** `undefined` for a command that runs at once. */
+  confirm(locale?: Locale): ResolvedConfirm | undefined
+  check(context?: CheckContext): Allowed
+  /** Whether a palette lists it: a refused command with `refused: hide` isn't. */
+  listed(context?: CheckContext): boolean
+  /** Runs its check first: rejects with an `AppActionRefusedError` when `when` refuses. Asks no one: the palette does. */
+  execute(options?: CommandRunOptions): Promise<unknown>
+}
+
+type AnyCommand = Command
+
+/** An app-wide command for the palette and its shortcut, with a rule, a confirmation and a destructive tone. */
+declare function defineCommand(options: CommandOptions): Command
+
+type SearchSource = {
+  resource: AnyResource
+  /** The fields a hit is ranked by, best first. Default the resource's title field. */
+  fields?: readonly string[] | undefined
+  /** Multiplies its hits' scores. Default 1. */
+  weight?: number | undefined
+  /** Hits read from it. Default the search's `perResource`. */
+  limit?: number | undefined
+}
+
+type SearchHit = {
+  /** `<resource key>:<id>`: unique across the results. */
+  key: string
+  resource: string
+  id: string
+  title: string
+  description: string | undefined
+  /** The record's own page. */
+  path: string
+  /** Higher ranks first: 1 for a field equal to the text, down to 0.2 for a match the server found elsewhere. */
+  score: number
+  row: unknown
+}
+
+type SearchGroup = {
+  resource: string
+  label: string
+  hits: readonly SearchHit[]
+}
+
+type SearchResults = {
+  text: string
+  /** Best group first, each with its best hit first. */
+  groups: readonly SearchGroup[]
+  /** Every hit, best first. */
+  hits: readonly SearchHit[]
+  /** The resources whose search failed; the others still answer. */
+  failed: readonly {
+    resource: string
+    error: unknown
+  }[]
+}
+
+type SearchOptions = {
+  /** Default `search`. */
+  id?: string
+  resources: readonly (AnyResource | SearchSource)[]
+  /** Hits across every resource. Default 20. */
+  limit?: number
+  /** Default 5. */
+  perResource?: number
+  /** Shorter text searches nothing. Default 2. */
+  minLength?: number
+  /** How long typing pauses before a search, in ms. Default 200. */
+  debounce?: number
+  /** A hit's score from its default one. */
+  rank?: (hit: SearchHit, text: string) => number
+}
+
+type SearchQueryOptions = RunOptions & {
+  locale?: Locale | undefined
+}
+
+type Search = {
+  readonly id: string
+  readonly options: SearchOptions
+  readonly limit: number
+  readonly minLength: number
+  readonly debounce: number
+  /** The sources the session may list. */
+  sources(context?: CheckContext): readonly SearchSource[]
+  /**
+   * Each source's search (`q`) in parallel, as the session (its tenant included), cancelled with `signal`. Rows the
+   * session can't read are left out; a source that fails is listed in `failed`.
+   */
+  query(text: string, options?: SearchQueryOptions): Promise<SearchResults>
+}
+
+/** Global search over resources' own search endpoints, ranked and grouped by resource, for the palette. */
+declare function defineSearch(options: SearchOptions): Search
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-search -->
+
+```ts
+type SearchHookOptions = {
+  /** Default true. */
+  enabled?: boolean | undefined
+}
+
+type SearchState = {
+  /** The last answer, kept while the next one loads. */
+  results: SearchResults | undefined
+  /** Typing hasn't paused yet, or the search is reading; `results.text` is the text it answered. */
+  pending: boolean
+  error: ServiceError | undefined
+}
+
+/**
+ * Searches as the `DataLayer`'s session once typing pauses for the search's `debounce`. A newer text cancels the
+ * request before it; the answer is cached per session and tenant.
+ */
+declare function useSearch(search: Search, text: string, options?: SearchHookOptions): SearchState
 ```
 
 <!-- /reference -->
@@ -10542,7 +10784,7 @@ declare function readImportFile(
 
 <!-- /reference -->
 
-### 13.2 Export: CSV and Excel from a resource
+### 13.2 Export: CSV, Excel and JSON from a resource
 
 `exportCsv` and `exportXlsx` read a resource's pages with a query (its filter and sort, without the position) and give the file's contents. `ResourceTable` and `ResourcePage` use them for their Export button (`exporter`), with the visible columns and their labels in the `DataLayer`'s language.
 
@@ -10568,6 +10810,42 @@ if (!isRefusal(file)) download(file, xlsxMediaType)
 - Both read at most the resource's `exportLimit` rows (10 000 by default). Over it, they answer with a refusal worded by `tooLarge(count, limit)` before reading the rest.
 - `pageSize` is 500 by default; `paths` names the relations to read with each page (the columns' keys by default).
 - `toCsv(rows, columns)` writes RFC 4180 with CRLF line ends. `toXlsx(rows, columns, { sheet })` gives a `Blob`: a header row in bold and frozen with a filter, numbers, booleans and dates as typed cells (`SheetColumn.value`), and text as inline strings, never as a formula. A sheet name has at most 31 characters.
+
+#### `defineExport`: the current view as a file, a link or a job
+
+`defineExport` says how a resource exports: the formats it offers, its columns, the file's name, how many rows it allows and when it runs as a background job. The same definition serves the browser (`ResourceTable exporter`, the agents' `export`) and the backend, which answers the contract's `?export=` query (see the OpenAPI contract).
+
+```ts
+import { defineExport, defineJob, ExportFormat, type ExportJobInput } from "@eskais/app-sdk"
+
+const exportJob = defineJob<ExportJobInput<OrderFilter>, { download: string }>({
+  id: "orders.export",
+  start: (input, context) => api.post("/api/jobs/export", input, context),
+  status: (id, context) => api.get(`/api/jobs/export/${id}`, context),
+})
+
+export const ordersExport = defineExport(orders, {
+  formats: [ExportFormat.csv, ExportFormat.xlsx, ExportFormat.json],
+  columns: [
+    { key: "number" },
+    { key: "total", value: (row) => row.total },
+    { key: "margin", label: "fields.margin", requires: "orders.finance" },
+  ],
+  filename: ({ format, date }) => `orders-${date.toISOString().slice(0, 10)}.${format}`,
+  limit: 50_000,
+  background: { job: exportJob, over: 5_000 },
+})
+
+const outcome = await ordersExport.run(view.query(), { format: ExportFormat.csv, session, locale, signal })
+if (outcome.kind === ExportOutcomeKind.file) download(outcome.file, outcome.filename)
+```
+
+- `run(query, options)` exports the query a list shows (its filter, search, sort and scope; never its page) and answers with one of three outcomes: `file` (a `Blob` with its name, media type and row count), `link` (a URL from the service's `export`, with `server: true`) or `job` (the run's id, when the count is over `background.over`, 2 000 by default).
+- It refuses with an `AppActionRefusedError` (`isRefusal`) before reading anything when the session's `can` refuses `export`, when the format isn't one of `formats`, or when the count is over `limit` (the resource's `exportLimit` by default), worded by `refusals.exportTooLarge` in the session's language. A job is started only within the limit.
+- Columns are the resource's columns in the given language, or the ones listed, each with a header from the catalogs (`label` is a key or text); a column whose `requires` the session lacks is left out, from the header and every row. `columns(options)` lists them; `keys` picks and orders them as a table shows them.
+- `stream(query, options)` gives a `ReadableStream` of the file, one page at a time (`pageSize`, 500 by default): CSV and JSON never hold more than a page, Excel writes once it has the rows. The handler uses it.
+- A job gets `ExportJobInput`: the export's id, the resource's key, the format, the query, the columns, the file name and the language, everything a worker needs to make the same file with `stream`. Its progress, Cancel and Download are `defineJob`'s (12.5), so `NavJobs` shows it.
+- `exportMediaType[format]` is the content type, `exportParams` the query params `restService` sends and the OpenAPI contract describes (`export`, `columns`).
 
 <!-- reference . export -->
 
@@ -10600,6 +10878,184 @@ declare function exportCsv<T, Id, F>(
   options: CsvExportOptions<T>,
   tooLarge: (count: number, limit: number) => string,
 ): Promise<string | Refusal>
+
+declare const ExportOutcomeKind: {
+  readonly file: "file"
+  readonly link: "link"
+  readonly job: "job"
+}
+type ExportOutcomeKind = (typeof ExportOutcomeKind)[keyof typeof ExportOutcomeKind]
+
+type ExportColumnDef<T> = {
+  key: string
+  /** The resource's column label in the catalog, else its field's, else the key. */
+  label?: Text
+  /** What JSON keeps and Excel types; the row's value at `key` by default. */
+  value?: (row: T) => unknown
+  /** What CSV writes; an option's label, else `value` as text, by default. */
+  format?: (row: T, locale: Locale | undefined) => string
+  /** A permission the session must have (`definePermissions`), checked like a column's. */
+  requires?: string
+}
+
+/** What a background export's job gets: enough for the server to make the same file with `stream`. */
+type ExportJobInput<F> = {
+  export: string
+  resource: string
+  format: ExportFormat
+  query: ExportQuery<F>
+  columns: readonly string[]
+  filename: string
+  /** The language code the headers are worded in. */
+  locale: string | undefined
+}
+
+type ExportBackground<F> = {
+  /** Started with an `ExportJobInput`: its `download` is the file. */
+  job: Job<ExportJobInput<F>, unknown>
+  /** An export of more rows runs as the job. Default 2 000. */
+  over?: number
+}
+
+type ExportFilenameContext = {
+  format: ExportFormat
+  resource: string /** `2026-12-12`. */
+  date: string
+}
+
+type ExportOptions<T, F> = {
+  /** Default `<resource key>.export`. */
+  id?: string
+  /** The first is the default. */
+  formats: readonly ExportFormat[]
+  /** By key (`"customer.name"`) or with its own label and cells. Default: the resource's shown columns. */
+  columns?: readonly (string | ExportColumnDef<T>)[]
+  /** Default `<resource key>-<date>.<format>`. */
+  filename?: string | ((context: ExportFilenameContext) => string)
+  /** The most rows an export reads. Default the resource's `exportLimit`. */
+  limit?: number
+  /** Default 500. */
+  pageSize?: number
+  /** Exports over `over` rows start this job instead. */
+  background?: ExportBackground<F>
+  /**
+   * The service exports on the server (its `export`): `run` answers the link it gives, or the id of its job.
+   * `restService`'s link is the list URL with `?export=` and `columns`, which the backend's contract describes.
+   */
+  server?: boolean
+}
+
+type ExportColumn<T> = ExportBodyColumn<T> & {
+  /** The resource's column it shows, when it is one. */
+  column: ResolvedColumn<T> | undefined
+  /** Its definition gives its own `value` or `format`, which a block's `cell` leaves as they are. */
+  custom: boolean
+}
+
+type ExportColumnsOptions = CheckContext & {
+  locale?: Locale | undefined
+  /** The view's shown columns, in their order; all the export's by default. */
+  keys?: readonly string[] | undefined
+}
+
+type ExportRunOptions<T> = RunOptions & {
+  /** Default the first of `formats`. */
+  format?: ExportFormat | undefined
+  /** The view's shown columns, in their order; all the export's by default. */
+  columns?: readonly string[] | undefined
+  /** The headers' language; the app's by default. */
+  locale?: Locale | undefined
+  /** A cell of a block's own, for a column it shows: `undefined` keeps the export's. */
+  cell?: ((column: ExportColumn<T>, row: T) => ExportCell | undefined) | undefined
+  /** The `DataLayer`'s cache, to read related records from. */
+  context?: Omit<RelationContext, "signal" | "session"> | undefined
+  onProgress?: ((done: number, total: number | undefined) => void) | undefined
+  /** The `notAllowed` wording for a refused permission. */
+  notAllowed?: string | undefined
+}
+
+type ExportStreamOptions<T, F> = ExportRunOptions<T> & {
+  /** Reads one page: the resource's `listWith` by default; a route handler passes its own, scoped to the request. */
+  list?: ((query: Query<F>, context: CallContext) => Promise<Page<T>>) | undefined
+}
+
+type ExportFile = {
+  kind: typeof ExportOutcomeKind.file
+  file: Blob
+  filename: string
+  mediaType: string
+  rows: number
+}
+
+type ExportLink = {
+  kind: typeof ExportOutcomeKind.link
+  url: string
+  filename: string
+  mediaType: string
+}
+
+/** `run` is the `background` job's run; a service's own job has only its `id`. */
+type ExportJob = {
+  kind: typeof ExportOutcomeKind.job
+  id: string
+  run: JobRun | undefined
+}
+
+type ExportOutcome = ExportFile | ExportLink | ExportJob
+
+type ExportStream = {
+  body: ReadableStream<Uint8Array>
+  filename: string
+  mediaType: string
+  total: number | undefined
+}
+
+type Export<T, Id = unknown, F = unknown> = {
+  readonly id: string
+  readonly resource: Resource<T, Id, F>
+  readonly options: ExportOptions<T, F>
+  readonly formats: readonly ExportFormat[]
+  readonly limit: number
+  /** The resource's `export` permission. */
+  check(context?: CheckContext): Allowed
+  checkFormat(format: ExportFormat): Allowed
+  /** Worded in `locale`, the ones the session may see, in the order of `keys`. */
+  columns(options?: ExportColumnsOptions): ExportColumn<T>[]
+  filename(format: ExportFormat, now?: Date): string
+  /**
+   * The file made here, the service's link or job with `server`, or the `background` job once there are more than
+   * `over` rows. Rejects with an `AppActionRefusedError` for a refused permission or format, or more rows than `limit`.
+   */
+  run(query: ExportQuery<F>, options?: ExportRunOptions<T>): Promise<ExportOutcome>
+  /** The file as a stream, for a route handler or a job: reads the first page before it answers, to refuse the same. */
+  stream(query: ExportQuery<F>, options?: ExportStreamOptions<T, F>): Promise<ExportStream>
+}
+
+type AnyExport = Export<any, any, any>
+
+/**
+ * An export of a resource's list, the current view's filter, search, sort and columns: CSV, Excel or JSON, made in the
+ * browser, streamed by the resource's route handler, or run as a job when it's large. Headers come from the catalogs.
+ */
+declare function defineExport<T, Id, F>(resource: Resource<T, Id, F>, options: ExportOptions<T, F>): Export<T, Id, F>
+
+/** The params a list URL names an export with: `?export=csv&columns=number,total`. */
+declare const exportParams: {
+  readonly format: string
+  readonly columns: string
+}
+
+/** `text` is what CSV writes; `value` what JSON keeps and what Excel types (a number, a boolean, a `Date`). */
+type ExportCell = {
+  text: string
+  value: unknown
+}
+
+declare const exportMediaType: {
+  readonly csv: "text/csv;charset=utf-8"
+  readonly xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  readonly json: "application/json;charset=utf-8"
+}
 
 /** `value` keeps a number, a boolean or a `Date` as a typed cell. */
 type SheetColumn<T> = CsvColumn<T> & {
@@ -13478,18 +13934,19 @@ Main props:
 
 ### 17.2 Navigation blocks
 
-| Item                | Exports                                                           | Renders                                                                                                           |
-| ------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `nav-shell`         | `NavShell`                                                        | `Shell` from the manifest: sidebar groups with favourites, live counts, the mobile bar, the palette, the dialogs  |
-| `nav-command`       | `NavCommand`, `NavCommandGroups`, `NavShortcuts`, `useNavCommand` | A ⌘K palette: favourites, recents, every page, global actions, shortcuts                                          |
-| `nav-breadcrumb`    | `NavBreadcrumb`                                                   | The trail to the current page, with a record's title where the path has its id                                    |
-| `nav-screen`        | `NavScreen`, `NavGuard`, `NavForbidden`, `NavNotFound`            | The current path's screen for one catch-all route; a guard for pages of your own                                  |
-| `nav-dialogs`       | `NavDialogs`                                                      | `useDialogs`' confirms, alerts and prompts with `AlertDialog` parts, one at a time                                |
-| `nav-jobs`          | `NavJobs`                                                         | `defineJob` runs in a popover: progress, Cancel, Download, Dismiss, a toast when one ends                         |
-| `nav-idle-timeout`  | `NavIdleTimeout`                                                  | The idle warning with its countdown, "Stay signed in" and "Sign out"                                              |
-| `nav-settings`      | `NavSettings`                                                     | A `defineSettings` screen with the resource form's fields                                                         |
-| `nav-notifications` | `NavNotifications`, `NotificationsPage`                           | A `defineNotifications` bell: unseen badge, Inbox and Archived, kind actions, read, archive, snooze, mute, toasts |
-| `nav-locale`        | `NavLocale`                                                       | The app's languages in a select, each named in itself; choosing one switches the app without a reload             |
+| Item                  | Exports                                                           | Renders                                                                                                           |
+| --------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `nav-shell`           | `NavShell`                                                        | `Shell` from the manifest: sidebar groups with favourites, live counts, the mobile bar, the palette, the dialogs  |
+| `nav-command`         | `NavCommand`, `NavCommandGroups`, `NavShortcuts`, `useNavCommand` | A ⌘K palette: favourites, recents, every page, global actions, shortcuts                                          |
+| `app-command-palette` | `AppCommandPalette`, `useAppCommand`                              | The app's ⌘K palette: pages, global actions, `defineCommand` commands and `defineSearch` records                  |
+| `nav-breadcrumb`      | `NavBreadcrumb`                                                   | The trail to the current page, with a record's title where the path has its id                                    |
+| `nav-screen`          | `NavScreen`, `NavGuard`, `NavForbidden`, `NavNotFound`            | The current path's screen for one catch-all route; a guard for pages of your own                                  |
+| `nav-dialogs`         | `NavDialogs`                                                      | `useDialogs`' confirms, alerts and prompts with `AlertDialog` parts, one at a time                                |
+| `nav-jobs`            | `NavJobs`                                                         | `defineJob` runs in a popover: progress, Cancel, Download, Dismiss, a toast when one ends                         |
+| `nav-idle-timeout`    | `NavIdleTimeout`                                                  | The idle warning with its countdown, "Stay signed in" and "Sign out"                                              |
+| `nav-settings`        | `NavSettings`                                                     | A `defineSettings` screen with the resource form's fields                                                         |
+| `nav-notifications`   | `NavNotifications`, `NotificationsPage`                           | A `defineNotifications` bell: unseen badge, Inbox and Archived, kind actions, read, archive, snooze, mute, toasts |
+| `nav-locale`          | `NavLocale`                                                       | The app's languages in a select, each named in itself; choosing one switches the app without a reload             |
 
 ```tsx
 <NavShell
@@ -13511,6 +13968,7 @@ Main props:
 
 - `NavShell` takes `Shell`'s props (but its routes, groups and palette, which come from `nav`), plus `actions`, `commands` (global actions for the palette), `account`, and `documentTitle` (`false` where the framework titles pages, as Next.js metadata does). It registers the manifest's shortcuts and renders `NavDialogs`. Agents `navigate`, `pin` and `unpin` by item id and read `pages` through the "Pages" group.
 - `NavCommand` is the palette for an app without `NavShell`: `nav`, `actions`, `trigger`, `shortcut`, `title`, `placeholder`, and `shortcuts` (registers the pages' and actions' keys; true by default, leave it off beside a `NavShell`). An action that confirms or takes input opens its dialog.
+- `AppCommandPalette`: `nav`, `actions`, `commands`, `search`, `trigger`, `shortcut` (`mod+k`), `title`, `placeholder` and `shortcuts` (registers the commands' keys too; leave it off beside a `NavShell` or `NavCommand`). A disabled entry shows why; records come grouped by resource and open their page. Agents `search(text)` and `run(value)` through "Command palette", read the matches as `entries`, and need a person for a destructive or confirming command.
 - `NavBreadcrumb`: `nav`, `className`.
 - `NavScreen`: `nav`, `form` (`ResourceFormMode.page` by default), `fallback` for a path no resource has (`NavNotFound`, the catalog's `notFoundPage` heading, by default), `forbidden(reason)` for a screen the session may not open (`NavForbidden` by default), and `lists`, a list screen of your own by resource key. `NavGuard` wraps a page of your own (`/settings`) with the same check. `NavNotFound` takes `title` and `description`, or `resource` for a record's page (the catalog's `notFound`, or `resources.<key>.notFound`); `NavForbidden` takes `title` and `reason`.
 - `NavJobs`: `jobs` (keep the array stable), `notify` (a toast when a run ends; true by default). Agents cancel or dismiss a run by its label.

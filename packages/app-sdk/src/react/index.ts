@@ -130,3 +130,4 @@ export {
   type LocaleState,
 } from "./locale.tsx"
 export { useValues, useWorkflow, type WorkflowState } from "./hooks/use-workflow.ts"
+export { useSearch, type SearchHookOptions, type SearchState } from "./hooks/use-search.ts"

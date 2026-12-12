@@ -23,6 +23,7 @@ import {
 } from "./workflow-labels.ts"
 import { notificationsLabelsEn, notificationsLabelsEs, type NotificationsScreenLabels } from "./notifications-labels.ts"
 import { appearanceLabelsEn, appearanceLabelsEs, type AppearanceScreenLabels } from "./appearance-labels.ts"
+import { paletteLabelsEn, paletteLabelsEs, type PaletteLabels } from "./palette-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -321,6 +322,9 @@ export type DataLabels = {
     noHistory: string
     /** A file an import doesn't read: "this import takes csv, xlsx files". */
     importFormats: (formats: string) => string
+    /** A format an export doesn't write: "this export takes csv, xlsx files". */
+    exportFormats: (formats: string) => string
+    exportTooLarge: (count: number, limit: number, locale?: string) => string
   }
   settingsScreen: {
     title: string
@@ -338,6 +342,10 @@ export type DataLabels = {
   exportXlsx: string
   /** The export menu's button, when it offers more than one format. */
   exportFile: string
+  exportJson: string
+  /** A large export that went to a background job. */
+  exportStarted: string
+  palette: PaletteLabels
   upload: UploadLabels
   lines: LinesLabels
   schedule: ScheduleLabels
@@ -628,6 +636,9 @@ export const dataLabelsEn: DataLabels = {
   sheet: "Sheet",
   exportXlsx: "Export Excel",
   exportFile: "Export",
+  exportJson: "Export JSON",
+  exportStarted: "Export started",
+  palette: paletteLabelsEn,
   upload: {
     tool: (label) => `${label} uploads`,
     waiting: "Waiting",
@@ -688,6 +699,9 @@ export const dataLabelsEn: DataLabels = {
     noSoftDelete: "this resource has no soft delete",
     noHistory: "this resource keeps no history",
     importFormats: (formats) => `this import takes ${formats} files`,
+    exportFormats: (formats) => `this export takes ${formats} files`,
+    exportTooLarge: (value, limit, locale) =>
+      `${count(value, locale)} rows exceed this export's limit of ${count(limit, locale)}`,
   },
   handler: {
     noPath: "No such path.",
@@ -997,6 +1011,9 @@ export const dataLabelsEs: DataLabels = {
   sheet: "Hoja",
   exportXlsx: "Exportar Excel",
   exportFile: "Exportar",
+  exportJson: "Exportar JSON",
+  exportStarted: "Exportación iniciada",
+  palette: paletteLabelsEs,
   upload: {
     tool: (label) => `Subidas de ${label}`,
     waiting: "En espera",
@@ -1057,6 +1074,9 @@ export const dataLabelsEs: DataLabels = {
     noSoftDelete: "este recurso no guarda lo eliminado para restaurarlo",
     noHistory: "este recurso no guarda historial",
     importFormats: (formats) => `esta importación admite archivos ${formats}`,
+    exportFormats: (formats) => `esta exportación admite archivos ${formats}`,
+    exportTooLarge: (value, limit, locale) =>
+      `${count(value, locale)} filas superan el límite de ${count(limit, locale)} de esta exportación`,
   },
   handler: {
     noPath: "Esa ruta no existe.",

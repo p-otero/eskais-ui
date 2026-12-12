@@ -53,6 +53,7 @@ const guideItems = [
   "resource-history",
   "resource-routes",
   "nav-command",
+  "app-command-palette",
   "app-next-backend",
   "elapsed-seconds",
   "announce-change",

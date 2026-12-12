@@ -151,6 +151,9 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "refusal.refused": [["start"]],
   "refusal.refusedBecause": [["update", "el registro ha cambiado"]],
   "refusals.importFormats": [["csv, xlsx"]],
+  "refusals.exportFormats": [["csv, json"]],
+  "refusals.exportTooLarge": [[23_410, 10_000]],
+  "palette.noResults": [["acme"]],
   "handler.notAFilter": [["secret"]],
   "session.idleCountdown": [["0:42"]],
   "controls.filters.chip": [
@@ -220,6 +223,7 @@ const takesLocale = new Set([
   "importing",
   "importSummary",
   "exportTooLarge",
+  "refusals.exportTooLarge",
   "removed",
   "restored",
   "draftFound",

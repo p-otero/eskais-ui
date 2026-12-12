@@ -302,6 +302,8 @@
   "sheet": "Sheet",
   "exportXlsx": "Export Excel",
   "exportFile": "Export",
+  "exportJson": "Export JSON",
+  "exportStarted": "Export started",
   "upload": {
     "tool": "{label} uploads",
     "waiting": "Waiting",
@@ -459,7 +461,9 @@
     "readOnly": "this resource is read-only",
     "noSoftDelete": "this resource has no soft delete",
     "noHistory": "this resource keeps no history",
-    "importFormats": "this import takes {formats} files"
+    "importFormats": "this import takes {formats} files",
+    "exportFormats": "this export takes {formats} files",
+    "exportTooLarge": "{count} rows exceed this export's limit of {limit}"
   },
   "handler": {
     "noPath": "No such path.",
@@ -573,5 +577,15 @@
       "notKinds": "Choose kinds from the list.",
       "notBoolean": "Choose on or off."
     }
+  },
+  "palette": {
+    "title": "Search",
+    "placeholder": "Search pages, commands and records…",
+    "commands": "Commands",
+    "searching": "Searching…",
+    "noResults": "Nothing matches “{text}”",
+    "searchFailed": "Some results couldn't load.",
+    "tool": "Command palette",
+    "confirmTool": "Commands that need approval"
   }
 }

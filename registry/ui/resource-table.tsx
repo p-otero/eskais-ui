@@ -44,8 +44,8 @@ import {
   ResourceSelectionBar,
   ResourceTableToolbar,
   SelectionBarVisibility,
-  type ExporterOption,
 } from "@/components/ui/resource-table-toolbar"
+import type { ExporterOption } from "@/components/ui/resource-export"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
 import {
   ServerDataTable,
@@ -96,8 +96,11 @@ type ResourceTableProps<T, Id, F> = {
    * `SelectionBarVisibility.always` also with none, its actions off and "0 selected".
    */
   selectionBar?: SelectionBarVisibility
-  /** Shows "Export CSV" (`true`, the default), or a menu of `formats`: `{ formats: [FileFormat.csv, FileFormat.xlsx] }`. */
-  exporter?: ExporterOption
+  /**
+   * Shows "Export CSV" (`true`, the default), a menu of `formats` (`{ formats: [ExportFormat.csv, ExportFormat.xlsx] }`),
+   * or a `defineExport` of the resource; the view's filter, search, sort and shown columns go with it.
+   */
+  exporter?: ExporterOption<T, Id, F>
   pageSize?: number
   /** The footer's status: `ServerDataTableFooter.range` (default) "Showing 21–40 of 312", `ServerDataTableFooter.page` "Page 2 of 16", in the layer's language. */
   footer?: ServerDataTableFooter
@@ -274,7 +277,7 @@ function ResourceTable<T, Id, F>({
   const bulkTarget = () => countedTarget(view.selection.actionTarget(rows), view.selection.count(total))
 
   return (
-    <ResourceAgent resource={resource} className={cn("gap-items", className)}>
+    <ResourceAgent resource={resource} exporter={exporter} className={cn("gap-items", className)}>
       <ResourceViewAgent
         view={view}
         pageCount={pageCount}

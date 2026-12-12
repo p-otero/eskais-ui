@@ -4,6 +4,7 @@ import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import { appearanceScreenEn } from "./catalog-en-appearance.ts"
 import { seriesEn, threadEn } from "./catalog-en-records.ts"
 import { tenantEn } from "./catalog-en-tenant.ts"
+import { paletteEn } from "./catalog-en-palette.ts"
 import type { Catalog } from "./locale.ts"
 
 /** `locales/en.json`, for the language an app falls back to; a test keeps the two equal. */
@@ -283,6 +284,8 @@ export const catalogEn: Catalog = {
   sheet: "Sheet",
   exportXlsx: "Export Excel",
   exportFile: "Export",
+  exportJson: "Export JSON",
+  exportStarted: "Export started",
   upload: {
     tool: "{label} uploads",
     waiting: "Waiting",
@@ -366,6 +369,8 @@ export const catalogEn: Catalog = {
     noSoftDelete: "this resource has no soft delete",
     noHistory: "this resource keeps no history",
     importFormats: "this import takes {formats} files",
+    exportFormats: "this export takes {formats} files",
+    exportTooLarge: "{count} rows exceed this export's limit of {limit}",
   },
   handler: {
     noPath: "No such path.",
@@ -390,4 +395,5 @@ export const catalogEn: Catalog = {
   },
   appearanceScreen: appearanceScreenEn,
   notificationsScreen: notificationsScreenEn,
+  palette: paletteEn,
 }

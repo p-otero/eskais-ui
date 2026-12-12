@@ -29,6 +29,7 @@ import { fillPath, hasPlaceholders, pathSegment, type FilledPath } from "./path-
 import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encoding.ts"
 import type { AnyTenant } from "../tenant/tenant.ts"
 import { tenantRoute } from "./tenant-transport.ts"
+import { exportParams } from "../export/export-body.ts"
 
 export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
 export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
@@ -460,6 +461,16 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
             return countOf(await json(await call(HttpMethod.get, url("", params, root.path), context)))
           },
         }),
+    export(query, format, context) {
+      const root = fromValues(paths.list, query.filter, query.filter)
+      const params = new URLSearchParams()
+      filterParams(params, query.filter, root.used)
+      if (query.search !== undefined && query.search !== "") params.set(searchName, query.search)
+      sortParams(params, query.sort)
+      params.set(exportParams.format, format)
+      if (context.columns) params.set(exportParams.columns, context.columns.join(","))
+      return Promise.resolve({ download: url("", params, root.path) })
+    },
     versionOf,
   }
   return service
