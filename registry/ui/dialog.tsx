@@ -32,7 +32,6 @@ import {
   focusedElement,
   mayReturnFocus,
   useFocusAboveKeyboard,
-  useKeepPageStill,
   useRevealFocused,
 } from "@/components/ui/use-dialog-focus"
 import { useVisualViewportBox } from "@/components/ui/use-dialog-viewport"
@@ -122,7 +121,6 @@ function OpenGuards({
 }) {
   useVisualViewportBox(contentRef, parentClassName)
   useFocusAboveKeyboard(contentRef)
-  useKeepPageStill(contentRef)
   return null
 }
 

@@ -92,35 +92,4 @@ function useRevealFocused() {
   }
 }
 
-function scrollLocked(element: Element) {
-  return /hidden|clip/.test(getComputedStyle(element).overflow)
-}
-
-function pageLocked() {
-  return scrollLocked(document.documentElement) || scrollLocked(document.body)
-}
-
-// Workaround: iOS Safari scrolls the locked page for the text selection UI SDK makes in a field it focuses (seen with
-// 0.1.0-beta.10, opening by controller, as from a menu item), although the field is in a fixed dialog, so the page
-// moves under the backdrop. Playwright's WebKit doesn't reproduce it, so it stays until beta.25 is checked on an
-// iPhone. Puts the page back where it was when something scrolls it while the dialog is open and the page is locked.
-function useKeepPageStill(contentRef: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    let x = window.scrollX
-    let y = window.scrollY
-    const restore = () => {
-      if (contentRef.current?.hasAttribute("data-open") && pageLocked()) {
-        if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y)
-        return
-      }
-      x = window.scrollX
-      y = window.scrollY
-    }
-    window.addEventListener("scroll", restore)
-    return () => {
-      window.removeEventListener("scroll", restore)
-    }
-  }, [contentRef])
-}
-
-export { focusedElement, mayReturnFocus, useFocusAboveKeyboard, useKeepPageStill, useRevealFocused }
+export { focusedElement, mayReturnFocus, useFocusAboveKeyboard, useRevealFocused }
