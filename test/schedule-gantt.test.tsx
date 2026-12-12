@@ -197,9 +197,8 @@ test("months, weekends and the range cross a year's end", () => {
   ])
   expect(weekendDays("2026-12-11", 4, [0, 6])).toEqual([false, true, true, false])
   expect(weekendDays("2026-12-11", 2, [])).toEqual([false, false])
-  expect(formatDays("2026-12-28", "2027-01-03", "en-US", { month: "short", day: "numeric", year: "numeric" })).toMatch(
-    /Dec 28, 2026.+Jan 3, 2027/,
-  )
+  const dated = { month: "short", day: "numeric", year: "numeric" } as const
+  expect(formatDays("2026-12-28", "2027-01-03", "en-US", dated)).toBe("Dec 28, 2026 – Jan 3, 2027")
 })
 
 test("keys move by rows and pages, past rows with no bar, and stop at the chart's ends", () => {

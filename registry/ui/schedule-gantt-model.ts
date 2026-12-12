@@ -248,7 +248,10 @@ function formatDays(
   options: Intl.DateTimeFormatOptions = shortDay,
 ): string {
   const format = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })
-  return format.formatRange(new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`))
+  // Workaround: Node writes thin spaces around a range's dash and Chrome plain ones, so a server's text wouldn't hydrate.
+  return format
+    .formatRange(new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`))
+    .replaceAll(/[\u2009\u202f]/g, " ")
 }
 
 /** A bar's name, with its days in `locale`. */
