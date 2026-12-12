@@ -192,6 +192,7 @@ const categories = [
     name: "Agent tasks",
     items: [
       "conversation",
+      "prompt-composer",
       "conversation-markdown",
       "tool-approval",
       "memory-card",

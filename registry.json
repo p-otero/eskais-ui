@@ -2603,6 +2603,45 @@
       ]
     },
     {
+      "name": "prompt-composer",
+      "type": "registry:ui",
+      "title": "Prompt Composer",
+      "description": "A chat prompt on UI SDK's TokenInput and TriggerMenu: @ mentions and / commands become tokens, files attach by button, drop or paste, an optional model picker and microphone slot, and Send that turns into Stop while a reply streams. Agents write, mention, run commands, attach text files, send and stop.",
+      "docs": "`<PromptComposer onSend={(message) => …} mentions commands attachments models status onStop />`. `onSend` gets `{ text, value, mentions, commands, attachments, model }`: `text` as people read it (`/translate Ask @Rosa Díaz…`), `value` with the tokens, and the mention and command tokens apart. The composer empties once `onSend` returns or its Promise resolves; return `false` to keep it, and a rejection keeps it and shows `error(error, \"send\")`. `mentions` is a list of `{ value, label, description }` or a loader `(query, { signal })`; `commands` are `{ value, label, description, arguments, submit }`, offered only at the start, and `onCommand(value, args)` runs when one is chosen (`submit` sends at once). `attachments` (`true` or `{ accept, maxFiles, maxSize }`) adds a paperclip, takes drops on the composer and pasted files, and lists them as chips with a remove button. `models` (Select options) with `model`/`defaultModel`/`onModelChange` adds a picker. `onVoice({ insertText })` adds a microphone button and ships no speech service; `voice` puts a control of your own there, like a `VoiceInput`. While `status` isn't `ready` the field takes text but nothing sends, and Send becomes Stop with `onStop` (focus stays). Enter sends and Shift+Enter starts a line (`submitShortcut=\"mod+enter\"` for Cmd/Ctrl+Enter); an open suggestion list or an input method takes Enter first. Agents get `setText(text)`, `mention(name)`, `runCommand(command, ...args)`, `attach(name, text, type)` (a text file they write: agents can't pick files), `send()` and `stop()`, each refused with why: an empty message, a reply on its way, no reply to stop, a name or command that isn't listed, a missing argument, a file over the limits. Labels are overridable.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/file-input",
+        "@eskais/select",
+        "@eskais/token-input"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/prompt-composer.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/prompt-composer-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/prompt-composer-model.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/prompt-composer-menu.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "elapsed-seconds",
       "type": "registry:ui",
       "title": "Elapsed Seconds",

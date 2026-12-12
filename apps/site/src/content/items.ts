@@ -529,6 +529,18 @@ const itemNotes: Record<string, ItemNotes> = {
       "Agents call type with a name and undo on the pad, refused with why on an empty or read-only one; clear sits on Clear signature, which waits for a person.",
     related: ["field", "input", "form"],
   },
+  "prompt-composer": {
+    usage:
+      "Reach for it as the input of an assistant or a team chat where people point at someone or something with @, start a command with /, attach files and pick a model. For a plain text box, ConversationComposer is lighter.",
+    a11y: [
+      "UI SDK's TokenInput: mentions and commands move and delete as one piece, with undo, and each reads its label.",
+      "The suggestions open at the caret, are announced with their count, and take arrows, Enter and Tab; Escape closes them before anything else.",
+      "Attach, Dictate, Model and Send have names and tooltips; Send becomes Stop in the same place, so focus stays while a reply streams.",
+    ],
+    agent:
+      "Agents call setText, mention, runCommand, attach (a text file they write), send and stop on the composer; each fails with why when it isn't available, like send on an empty message or stop with no reply on its way.",
+    related: ["conversation", "token-input", "file-input", "voice-input"],
+  },
   "json-viewer": {
     usage:
       "Reach for it to show an API response, a config or an event payload someone needs to read and copy from. For code to read as text, use CodeBlock instead.",

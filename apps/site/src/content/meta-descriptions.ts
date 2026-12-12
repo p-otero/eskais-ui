@@ -346,6 +346,8 @@ const metaDescriptions: Record<string, string> = {
   "markdown-editor-languages":
     "Every code language CodeMirror knows for the React Markdown editor's fenced blocks, each loaded when a block first names it.",
   link: "A React text link that never relies on colour: variants, external and new-tab handling, router links and press navigation.",
+  "prompt-composer":
+    "A React chat prompt with @ mentions and / commands as tokens, file attachments, a model picker, a voice slot and Send that turns into Stop.",
   "json-viewer":
     "A React JSON viewer: a collapsible tree with syntax colours, search across keys and values, copy path or value and virtualized rows.",
   "code-block":
