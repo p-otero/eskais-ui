@@ -4,6 +4,27 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: `session.actAs(agent, { permissions })`, an agent acting for a person. Its `can` asks the person's first and then the agent's grant, so it never does more than the person: `AgentAccess.readOnly` (the read uses), a list of uses, or `{ readOnly, allow }`. A refusal names the agent and says the grant is why ("Assistant acts for you read-only", "Assistant wasn't granted orders.remove for you"), in English, Spanish, French, German and Portuguese. `session.actors` is the chain, the agent first; `actAs` again narrows it again. `definePermissions`' sessions, `createSession`, `fromCasl` and `tenants.viewIn` have it, an action with `requires: false` still asks the grant, and the `DataLayer`'s `agent` with `useAgentSession()` is the page's agent.
+- App SDK: an action's `preview(target, input, context)` says what it would change, a `summary` and the `records` it touches with their changes, without committing. `action.preview` checks the session like `execute`, `useActionPreview` reads it, and `actionHandler` answers it for `{ preview: true }`; an action without one refuses with why.
+- App SDK: `defineApproval`, calls that wait for a person. A rule covers actions or a resource's operations when `when` says so (an agent, an amount), names who may approve (`approvers`) and why. A covered call stores a pending approval with its preview and fails with an `ApprovalRefusedError` (an `AppActionRefusedError` with `because: RefusalCause.approvalPending`, the approval's id and expiry): "orders.refund isn't available: it's waiting for a person's approval.". Approving runs the call once, also when two people approve at once, and the requester's next identical call gets its result; a rejection comes back as a refusal with the note, and a pending approval expires. Only a person decides. `ApprovalStatus` (pending, approved, rejected, expired), a pluggable `ApprovalStore` (`memoryApprovalStore()` by default, `transition` a compare-and-set), `restApprovals` for the browser, and `useApprovals` and `useApprovalDecision` in React.
+- App SDK: `defineAudit`, an append-only log of who (the actor chain, the tenant) did what (a resource's operation or an action, the ids, the input) and how it ended (`AuditOutcome`), with password fields and `redact` paths replaced. `memoryAuditSink()` keeps frozen entries and lists them filtered, `restAuditSink` posts them, and a sink of your own needs `append`. `audited`, `executeAction`, the `DataLayer`'s `audit` and the route handlers record calls on their own; `useAuditLog` reads the log a page at a time.
+- App SDK, Next.js: `resourceHandler` takes `approvals` (a covered write answers 202 with the refusal, which `restService` throws back) and `audit`; `actionHandler` serves actions over HTTP (`POST` with `{ target, input, preview }`, rows read in the request's tenant) and `approvalsHandler` lists and decides the tenant's approvals for `restApprovals`.
+- `resource-approvals`: `ResourceApprovals`, the calls waiting for a person, each with who asked (an agent for a person), why, what it would change and when it expires, and Approve and Reject. Approve carries `data-agent-confirm`, so an agent presses it only with its person's say-so; Reject doesn't, since nothing runs. A person the rule doesn't name sees why on the disabled buttons.
+- `resource-audit-log`: `ResourceAuditLog`, a `defineAudit` log, newest first, with an outcome select, a people-or-agents segmented control, a search and Load more; secret values show as hidden, and a sink that only writes says the log is kept elsewhere.
+- `resource-actions`: an action with `preview` shows what it would change in its confirm step (`ActionPreviewPanel` and `ActionPreviewView`, in the new `resource-action-preview.tsx`), and its agent group has `preview({ target, input })`, which puts it in the snapshot as `preview`.
+
+### Changed
+
+- `resource-actions`: `ResourceActionAgent` runs and previews as the `DataLayer`'s agent acting for the person, so the agent's grant and the app's approval rules apply. It moved to `resource-action-agent.tsx`, a new file of the item, and `resource-actions` still exports it. `resource-history`'s change rows moved to `resource-change-rows.tsx`, a new file of that item, which `resource-actions` now depends on.
+
+### Fixed
+
+- App SDK: `useAction`'s `run` and `runAction` reject with an action's refusal itself when it refuses during the run, classified as forbidden, where they wrapped it in a retryable server error.
+
 ## 0.2.37 (2026-12-12)
 
 ### Added

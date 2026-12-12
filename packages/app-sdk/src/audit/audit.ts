@@ -165,7 +165,14 @@ function matches(entry: AuditEntry, query: AuditQuery): boolean {
   if (query.tenant !== undefined && entry.tenant !== query.tenant) return false
   const search = lower(query.search).trim()
   if (search === "") return true
-  const words = [entry.operation, entry.label, entry.detail, ...entry.actors.flatMap((actor) => [actor.id, actor.name])]
+  const words = [
+    entry.operation,
+    entry.label,
+    entry.detail,
+    entry.resource,
+    ...(entry.ids ?? []),
+    ...entry.actors.flatMap((actor) => [actor.id, actor.name]),
+  ]
   return words.some((word) => lower(word).includes(search))
 }
 

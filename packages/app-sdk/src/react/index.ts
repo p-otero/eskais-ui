@@ -132,10 +132,12 @@ export {
 } from "./locale.tsx"
 export { useValues, useWorkflow, type WorkflowState } from "./hooks/use-workflow.ts"
 export {
+  useActionPreview,
   useAgentSession,
   useApprovalDecision,
   useApprovals,
   useAuditLog,
+  type ActionPreviewState,
   type ApprovalDecisionState,
   type ApprovalsOptions,
   type ApprovalsState,

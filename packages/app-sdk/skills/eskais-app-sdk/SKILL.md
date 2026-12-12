@@ -126,7 +126,7 @@ What it brings:
 - `zod`, for the schemas (any Standard Schema library works);
 - the blocks' source files, and this skill.
 
-Add more as needed: `resource-actions`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-notifications`, `nav-idle-timeout`, `nav-settings`, `nav-appearance` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
+Add more as needed: `resource-actions`, `resource-approvals`, `resource-audit-log`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-notifications`, `nav-idle-timeout`, `nav-settings`, `nav-appearance` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
 
 ### Next.js App Router
 
@@ -209,6 +209,10 @@ export function App() {
 | A record that repeats: daily or weekly, taken dates, this and following   | `FieldKind.recurrence`, `seriesConflictsOf`, `seriesScopeField`         | `ResourceForm` (`RecurrenceField`), action forms       | `references/forms-flows-drafts.md`    |
 | Who changed a record, and what (the backend's audit)                      | `audit.history`, `restHistory`, `useResourceHistory`                    | `ResourceHistory`, a row action and a detail tab       | `references/history.md`               |
 | Roles and per-record rules                                                | `definePermissions`, `usePermission`, `betterAuthSession`               | every block turns controls off with the reason         | `references/permissions-and-nav.md`   |
+| An agent acting for a person, with fewer permissions                      | `session.actAs`, the `DataLayer`'s `agent`, `useAgentSession`           | the agent groups of every block                        | `references/agent-governance.md`      |
+| Show what an action would change before it runs                           | `defineAction`'s `preview`, `useActionPreview`                          | `ResourceActionButton`'s confirm step                  | `references/agent-governance.md`      |
+| A person approves what an agent (or a big amount) asks                    | `defineApproval`, `useApprovals`, `useApprovalDecision`                 | `ResourceApprovals`                                    | `references/agent-governance.md`      |
+| Who did what, and how it ended: an audit log                              | `defineAudit`, `useAuditLog`                                            | `ResourceAuditLog`                                     | `references/agent-governance.md`      |
 | Sidebar, breadcrumb, ⌘K, shortcuts                                        | `defineNav`, `navItem`, `count`, `defineShortcuts`                      | `NavShell`, `NavBreadcrumb`, `NavCommand`, `NavScreen` | `references/permissions-and-nav.md`   |
 | Breadcrumb, document title or menu in a shell of your own                 | `useNav`, `useDocumentTitle`, `nav.trail`                               | `NavBreadcrumb`, `NavCommand`                          | `references/permissions-and-nav.md`   |
 | A link to a filtered, sorted page of a list (an email, an agent's answer) | `view.url(state)`; agents call the list's `link`                        |                                                        | `references/data-and-services.md`     |
