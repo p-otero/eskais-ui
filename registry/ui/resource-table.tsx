@@ -26,6 +26,7 @@ import { actionOf, type ActionEntry } from "@/components/ui/resource-action-entr
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
+import { editableCell, resourceCellLabels, type ResourceCellLabels } from "@/components/ui/resource-cell-edit"
 import {
   chipLabels,
   pageOfLabel,
@@ -54,6 +55,7 @@ import {
   type ServerDataTableLabels,
 } from "@/components/ui/server-data-table"
 import { useNow } from "@/components/ui/use-now"
+import { cellsForAgents, useResourceCellEdit } from "@/components/ui/resource-cell-editor"
 import { pageKey } from "@/components/ui/use-server-data"
 import { type PageResult } from "@/lib/page-source"
 import { cn } from "@/lib/utils"
@@ -65,11 +67,19 @@ function rowActionsCell<T, Id, F>(props: ResourceRowActionsProps<T, Id, F>) {
   return <ResourceRowActions {...props} />
 }
 
+/**
+ * A column of the table: `editable: true` edits the cell in place with the field's editor (text, textarea, email,
+ * number or currency), through the resource's update op.
+ */
+type ResourceTableColumn<T> = ColumnDef<T> & { editable?: boolean }
+
 type ResourceTableProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   view?: View<T, F, Id>
   filter?: Partial<F>
-  columns?: readonly (string | ColumnDef<T>)[]
+  columns?: readonly (string | ResourceTableColumn<T>)[]
+  /** The editable cells' screen-reader hint. */
+  cellLabels?: Partial<ResourceCellLabels>
   /** Each an action, or `{ action, fields, form }` to open its input form with those fields. */
   actions?: readonly ActionEntry[] | false
   selection?: SelectionMode
@@ -181,6 +191,7 @@ function ResourceTable<T, Id, F>({
   pageSize,
   footer,
   labels: labelOverrides,
+  cellLabels,
   refresh,
   className,
 }: ResourceTableProps<T, Id, F>) {
@@ -204,6 +215,12 @@ function ResourceTable<T, Id, F>({
     [resource, chosen, canRead, i18n, session],
   )
   const visible = snapshot.state.columns ?? all.filter((column) => !column.hidden).map((column) => column.key)
+  const editableKeys = useMemo(
+    () => (chosen ?? []).flatMap((entry) => (typeof entry !== "string" && entry.editable === true ? [entry.key] : [])),
+    [chosen],
+  )
+  const editor = useResourceCellEdit(resource, editableKeys)
+  const cellText = { ...resourceCellLabels, ...cellLabels }
   const policy = refreshPolicy(resource, refresh)
   const source = useHeldSource(resource, useResourceSource(resource, fixed, visible), policy.newRows)
   const schema = useFilterSchema(resource)
@@ -250,7 +267,10 @@ function ResourceTable<T, Id, F>({
     .map((column) => ({
       id: column.key,
       header: column.label,
-      cell: (row: T) => renderCell(column, row, { labels, locale, now, link, canRead, record }),
+      cell: (row: T) =>
+        editableCell({ editor, column, row, title: resource.title(row), labels: cellText }, (shown) =>
+          renderCell(shown, row, { labels, locale, now, link, canRead, record }),
+        ),
       ...(column.sortField === undefined ? {} : { sortField: column.sortField }),
       ...(column.align === Align.end ? { align: "end" as const } : {}),
     }))
@@ -282,6 +302,7 @@ function ResourceTable<T, Id, F>({
         view={view}
         pageCount={pageCount}
         sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
+        cells={editor && cellsForAgents(editor, rows, (row) => resource.idKey(resource.idOf(row)), labels.refusal)}
       />
       {rowActions.map(actionOf).map((action) => (
         <ResourceActionAgent key={action.id} action={action} resource={resource} selection={bulkTarget} />
@@ -370,4 +391,4 @@ function ResourceTable<T, Id, F>({
 }
 
 export { ResourceTable, SelectionBarVisibility }
-export type { ResourceTableProps }
+export type { ResourceTableColumn, ResourceTableProps }

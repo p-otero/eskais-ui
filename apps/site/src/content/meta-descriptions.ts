@@ -15,6 +15,8 @@ const metaDescriptions: Record<string, string> = {
     "A React text input with groups, inline addons and a clear button that gives focus back to the field it empties.",
   "password-input":
     "A React password field with a reveal toggle that keeps its name, a tooltip, floating labels and FormField binding.",
+  "signature-pad":
+    "A React signature pad: draw with a pen, mouse or finger with pressure-aware strokes, or type a name, with undo and PNG or SVG export.",
   "search-field":
     "A React search landmark: Enter runs the search, Escape clears only when there is text, and AI agents get a submit action.",
   "voice-input":
@@ -163,6 +165,8 @@ const metaDescriptions: Record<string, string> = {
     "An accessible React calendar: full keyboard support, single, multiple or range selection, several months, limits, locale and time zone.",
   "day-schedule":
     "An accessible React day schedule: time slots by room or person, bookings by start and end, keyboard grid, agent actions and locale times.",
+  "schedule-gantt":
+    "A React gantt schedule: tasks by person across days or weeks, drag or keyboard to move and resize, lanes, a today line and agent actions.",
   "date-picker":
     "A React date picker: type a date in the locale's format or pick one or a range from a calendar, with ISO values.",
   "date-input":
@@ -348,6 +352,10 @@ const metaDescriptions: Record<string, string> = {
   "markdown-editor-languages":
     "Every code language CodeMirror knows for the React Markdown editor's fenced blocks, each loaded when a block first names it.",
   link: "A React text link that never relies on colour: variants, external and new-tab handling, router links and press navigation.",
+  "prompt-composer":
+    "A React chat prompt with @ mentions and / commands as tokens, file attachments, a model picker, a voice slot and Send that turns into Stop.",
+  "json-viewer":
+    "A React JSON viewer: a collapsible tree with syntax colours, search across keys and values, copy path or value and virtualized rows.",
   "code-block":
     "React code blocks with syntax highlighting at 4.5:1: a filename, copy, line numbers, marked lines, wrapping and tabs.",
   diff: "A dependency-free line diff in TypeScript: histogram or Myers, word changes, whitespace options and a Web Worker for long text.",

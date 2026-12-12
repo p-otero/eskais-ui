@@ -517,6 +517,54 @@ const itemNotes: Record<string, ItemNotes> = {
     ],
     related: ["input", "field"],
   },
+  "signature-pad": {
+    usage:
+      "Reach for it to collect a signature in a form: delivery, consent or a lease. Keep the value in state and turn it into an image with signatureToPng or signatureToSvg when you save.",
+    a11y: [
+      'The drawing surface is an image named by its state, like "Signature, drawn in 3 strokes"; drawing itself needs a pointer.',
+      "Type is the keyboard's way to sign: a text field for the name, drawn in a script face on the pad.",
+      "Undo and Clear are buttons with names and tooltips; inside a Field, the label names the pad and required blocks an empty one.",
+    ],
+    agent:
+      "Agents call type with a name and undo on the pad, refused with why on an empty or read-only one; clear sits on Clear signature, which waits for a person.",
+    related: ["field", "input", "form"],
+  },
+  "schedule-gantt": {
+    usage:
+      "Reach for it to plan work over days or weeks by person, team or machine: a release, a shoot, a rota. For one day by the hour, use DaySchedule.",
+    a11y: [
+      "A grid with one tab stop: a row per resource, a cell per task, named with its title, resource and days; arrows move between tasks, Home and End to a row's ends.",
+      "Alt with Left or Right moves a task by a day (a week when zoomed out), Alt with Up or Down to the next resource, Shift with Left or Right changes its end; each task says so once.",
+      "Locked tasks read Locked and don't move; the date header and the today line are drawn for the eye, since every task names its days.",
+    ],
+    agent:
+      "Agents call move(task, start, resource), resize(task, end, start), select(task) and setZoom; a locked task, a read-only chart, an end before the start or a change the app cancels fails with why.",
+    related: ["day-schedule", "calendar", "agent-task-board"],
+  },
+  "prompt-composer": {
+    usage:
+      "Reach for it as the input of an assistant or a team chat where people point at someone or something with @, start a command with /, attach files and pick a model. For a plain text box, ConversationComposer is lighter.",
+    a11y: [
+      "UI SDK's TokenInput: mentions and commands move and delete as one piece, with undo, and each reads its label.",
+      "The suggestions open at the caret, are announced with their count, and take arrows, Enter and Tab; Escape closes them before anything else.",
+      "Attach, Dictate, Model and Send have names and tooltips; Send becomes Stop in the same place, so focus stays while a reply streams.",
+    ],
+    agent:
+      "Agents call setText, mention, runCommand, attach (a text file they write), send and stop on the composer; each fails with why when it isn't available, like send on an empty message or stop with no reply on its way.",
+    related: ["conversation", "token-input", "file-input", "voice-input"],
+  },
+  "json-viewer": {
+    usage:
+      "Reach for it to show an API response, a config or an event payload someone needs to read and copy from. For code to read as text, use CodeBlock instead.",
+    a11y: [
+      "UI SDK's Tree: arrows move and open, Home and End jump, typing finds a key, and each row reads its key, value and type.",
+      "Find in JSON is a search field: Enter and Shift+Enter step through matches, Escape clears, and the count is announced.",
+      "Copy path and Copy value are buttons for the selected row; colour is never the only sign of a type, which each row also reads.",
+    ],
+    agent:
+      "Agents expand and collapse a path, select one, find text and copy a path or value; an unknown path, a value that doesn't open or a search with no match fails with why.",
+    related: ["code-block", "git-tree", "log-viewer"],
+  },
   "search-field": {
     a11y: [
       "A search landmark: Enter runs onSearch, Escape clears.",

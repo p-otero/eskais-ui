@@ -97,6 +97,9 @@ type ResourceViewHandle = Worded & {
   checkLink(state: unknown): Gate
   /** The absolute URL of the view now, or of `state` over the list's initial one. */
   link(state: unknown): string
+  /** Why the cell of the row with `id` on this page can't be edited (no such row or editable column, no permission), or nothing. */
+  checkCell(id: unknown, column: unknown): Gate
+  editCell(id: unknown, column: unknown, value: unknown): Promise<unknown>
 }
 
 function settle(action: string, gate: Gate, wording?: UnavailableWording) {
@@ -162,6 +165,12 @@ const resourceView = definePrimitive({
         if (!current) return unavailable("link", notReady)
         return gated("link", current.checkLink(state), () => current.link(state), current.refusal)
       },
+      editCell(id?: unknown, column?: unknown, value?: unknown) {
+        const current = handle()
+        if (!current) return unavailable("editCell", notReady)
+        const gate = current.checkCell(id, column)
+        return gated("editCell", gate, () => current.editCell(id, column, value), current.refusal)
+      },
     }
   },
   slots: (slot) => ({ root: slot({ role: "group" }) }),
@@ -181,6 +190,7 @@ const resourceView = definePrimitive({
       "selectAllMatching",
       "clearSelection",
       "link",
+      "editCell",
     ],
   },
 })

@@ -30,6 +30,7 @@ const categories = [
       "otp-input",
       "search-field",
       "voice-input",
+      "signature-pad",
       "inline-edit",
       "select",
       "native-select",
@@ -46,6 +47,7 @@ const categories = [
       "segmented-control",
       "calendar",
       "day-schedule",
+      "schedule-gantt",
       "date-picker",
       "date-input",
       "date-time-picker",
@@ -193,6 +195,7 @@ const categories = [
     name: "Agent tasks",
     items: [
       "conversation",
+      "prompt-composer",
       "conversation-markdown",
       "tool-approval",
       "memory-card",
@@ -261,6 +264,7 @@ const categories = [
     name: "Editor",
     items: [
       "code-block",
+      "json-viewer",
       "log-viewer",
       "terminal",
       "ansi",

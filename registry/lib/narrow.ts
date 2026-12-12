@@ -36,6 +36,7 @@ type ElementTypes = {
   HTMLInputElement: HTMLInputElement
   HTMLSelectElement: HTMLSelectElement
   HTMLImageElement: HTMLImageElement
+  HTMLCanvasElement: HTMLCanvasElement
   HTMLTextAreaElement: HTMLTextAreaElement
 }
 
