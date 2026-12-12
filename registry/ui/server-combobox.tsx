@@ -266,7 +266,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
   const chosen = props.value ?? props.defaultValue ?? null
   const resolving = valuesPending && chosen !== null && valueLabels?.[chosen] === undefined
   return (
-    // Workaround: UI SDK's Combobox (0.1.0-beta.12) puts a label that arrives later in the input only while it shows
+    // Workaround: UI SDK's Combobox (0.1.0-beta.25) puts a label that arrives later in the input only while it shows
     // the raw value, so it waits disabled until the label is known and mounts again with it.
     <Combobox
       key={resolving ? "resolving" : "resolved"}

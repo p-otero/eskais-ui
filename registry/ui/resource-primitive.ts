@@ -271,7 +271,7 @@ const resourceAction = definePrimitive({
 
 /**
  * A menu item that runs an action, so an agent's press on it waits for the run and fails with why it didn't run.
- * Workaround: UI SDK's bridge (0.1.0-beta.12) waits after a press only for a component whose root is the pressed
+ * Workaround: UI SDK's bridge (0.1.0-beta.25) waits after a press only for a component whose root is the pressed
  * element, and a menu item is a part of its menu; this root, on the item's element, carries the run's state. Agents
  * don't see it as a component of its own: they press the item in its menu.
  */

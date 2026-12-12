@@ -28,12 +28,13 @@ export type AgentRefusal = {
 
 const tagKinds = [RefusalKind.refused, RefusalKind.unavailable] as const
 // Spec: Eskais UI's `ActionRefusedError` and App SDK's `AppActionRefusedError` end their message in
-// `[refused:<action>]` or `[unavailable:<action>]`; a structured refusal may add its code as a third segment.
-const refusalTag = /\s*\[([a-z-]+):([^\]\s:]+)(?::([^\]\s]+))?\]\s*$/u
-// Spec: UI SDK's bridge words these failures itself (0.1.0-beta.12).
+// `[refused:<action>]` or `[unavailable:<action>]`, after the sentence in the app's language.
+const refusalTag = /\s*\[([a-z-]+):([^\]\s]+)\]\s*$/u
+// Spec: UI SDK's bridge words these failures itself (0.1.0-beta.25), and puts this before the error of a press.
 const needsPerson = /^Needs a person: "(.*)"\./su
 const declined = /^The person said no to "(.*)"\./su
 const blocked = /^The app refused (\S+) on /u
+const pressFailed = /^Pressed "[^"]*"(?:, after opening \S+)?, and its action failed: /u
 
 const textOf = (value: unknown) => (isString(value) ? value : undefined)
 
@@ -57,8 +58,8 @@ export function agentRefusalOf(failure: unknown): AgentRefusal | null {
     return {
       kind: tagKind,
       action: structured.action ?? tag[2],
-      code: structured.code ?? tag[3],
-      reason: structured.reason ?? message.slice(0, tag.index),
+      code: structured.code,
+      reason: structured.reason ?? message.slice(0, tag.index).replace(pressFailed, ""),
       message,
     }
   const person = needsPerson.exec(message) ?? declined.exec(message)

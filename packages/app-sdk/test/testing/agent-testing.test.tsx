@@ -8,6 +8,7 @@ import { useState } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 
 import { refusedError, unavailableError } from "../../src/core/refusal.ts"
+import { dataLabelsEs } from "../../src/index.ts"
 import {
   agentApprovalGate,
   AgentExpectationError,
@@ -117,7 +118,7 @@ describe("expectAgentAllowed and expectAgentRefused", () => {
 })
 
 describe("agentRefusalOf", () => {
-  test("reads today's tag, a tag with a code, and a structured refusal with a localized prefix", () => {
+  test("reads the tag, the error in fields, and the step of a press", () => {
     expect(agentRefusalOf({ step: 0, message: "start isn't available while listening. [unavailable:start]" })).toEqual({
       kind: AgentRefusalKind.unavailable,
       action: "start",
@@ -125,22 +126,51 @@ describe("agentRefusalOf", () => {
       reason: "start isn't available while listening.",
       message: "start isn't available while listening. [unavailable:start]",
     })
-    expect(agentRefusalOf("Eliminar no está disponible: es de solo lectura. [refused:remove:read-only]")).toMatchObject(
-      {
-        action: "remove",
-        code: "read-only",
-      },
-    )
-    expect(
-      agentRefusalOf({
-        message: "Rechazado: este recurso es de solo lectura.",
-        action: "remove",
-        code: "read-only",
-        reason: "este recurso es de solo lectura",
-        kind: AgentRefusalKind.refused,
-      }),
-    ).toMatchObject({ action: "remove", code: "read-only", reason: "este recurso es de solo lectura" })
+    const spanish = unavailableError("orders.markPaid", "Tu rol solo puede consultar.", dataLabelsEs.refusal)
+    const sentence = "orders.markPaid no está disponible: Tu rol solo puede consultar."
+    expect(agentRefusalOf({ step: 0, message: spanish.message })).toMatchObject({
+      kind: AgentRefusalKind.unavailable,
+      action: "orders.markPaid",
+      reason: sentence,
+    })
+    expect(agentRefusalOf(spanish.toJSON())).toMatchObject({
+      kind: AgentRefusalKind.unavailable,
+      action: "orders.markPaid",
+      code: AgentRefusalKind.unavailable,
+      reason: "Tu rol solo puede consultar",
+    })
+    expect(agentRefusalOf(`Pressed "Mark as paid", and its action failed: ${spanish.message}`)).toMatchObject({
+      action: "orders.markPaid",
+      reason: sentence,
+    })
     expect(agentRefusalOf({ message: '"Name" names 2 components: c1, c4. Use a ref.' })).toBeNull()
+  })
+
+  test("a refusal worded in the app's language matches by its action, kind and words", async () => {
+    views.push(
+      mount(
+        definePrimitive({
+          name: "orders-es",
+          options: {},
+          state: () => ({}),
+          api: () => ({
+            markPaid: () => {
+              throw unavailableError("orders.markPaid", "Tu rol solo puede consultar.", dataLabelsEs.refusal)
+            },
+          }),
+          slots: (slot) => ({ root: slot({ attrs: () => ({ role: "group" }) }) }),
+          agent: { actions: ["markPaid"] },
+        }),
+        {},
+        `<root aria-label="Pedidos"></root>`,
+      ),
+    )
+    const refusal = await expectAgentRefused(
+      agent,
+      { ref: "Pedidos", action: "markPaid" },
+      { action: "orders.markPaid", code: AgentRefusalKind.unavailable, reason: "solo puede consultar" },
+    )
+    expect(refusal.reason).toBe("orders.markPaid no está disponible: Tu rol solo puede consultar.")
   })
 })
 
