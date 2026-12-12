@@ -1,8 +1,8 @@
-import { act, render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { checkServer, mount } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
-import { expect, test, vi } from "vitest"
+import { afterAll, beforeAll, expect, test, vi } from "vitest"
 
 import { PromptComposer, type PromptCommand, type PromptMention } from "@/components/ui/prompt-composer"
 import { promptComposer, type PromptComposerBridge } from "@/components/ui/prompt-composer-primitive"
@@ -144,4 +144,70 @@ test("a person's Send keeps the message when onSend rejects and shows the error"
   expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ text: "heard words" }))
   expect(screen.getByRole("alert").textContent).toBe("Not sent: offline")
   expect(screen.getByRole("group", { name: "Message" }).textContent).toContain("heard words")
+})
+
+const crew: PromptMention[] = [
+  { value: "rosa", label: "Rosa Díaz", kind: "person" },
+  { value: "plan", label: "plan.md", description: "Edited today", kind: "file" },
+  { value: "ops", label: "Ops", icon: <img alt="" src="ops.png" /> },
+]
+
+// jsdom has no layout, so a Range has no box to open the suggestions at.
+beforeAll(() => {
+  Range.prototype.getBoundingClientRect = () => new DOMRect()
+})
+afterAll(() => {
+  Reflect.deleteProperty(Range.prototype, "getBoundingClientRect")
+})
+
+async function suggestions(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("textbox", { name: "Message" }))
+  await user.keyboard("@")
+  return screen.findAllByRole("option")
+}
+
+test("the suggestions tell a person from a file, by picture and by name", async () => {
+  render(<PromptComposer onSend={vi.fn()} mentions={crew} />)
+  const [rosa, plan, ops] = await suggestions(userEvent.setup({ delay: null }))
+  expect(rosa?.querySelector("[data-slot=prompt-mention-tile]")?.textContent).toBe("RD")
+  expect(rosa?.textContent).toContain("person")
+  expect(plan?.querySelector("[data-slot=prompt-mention-tile] svg")).toBeTruthy()
+  expect(plan?.textContent).toContain("file")
+  expect(plan?.textContent).toContain("Edited today")
+  expect(ops?.querySelector("img")).toBeTruthy()
+})
+
+test("mentions without a kind or a picture show none", async () => {
+  render(<PromptComposer onSend={vi.fn()} mentions={people} />)
+  const options = await suggestions(userEvent.setup({ delay: null }))
+  expect(options[0]?.querySelector("[data-slot=prompt-mention-tile]")).toBeNull()
+})
+
+test("a loader's mentions keep their description, kind and picture, chosen or mentioned by an agent", async () => {
+  const onSend = vi.fn()
+  render(
+    <PromptComposer
+      onSend={onSend}
+      mentions={(query) =>
+        Promise.resolve(crew.filter((entry) => entry.label.toLowerCase().includes(query.toLowerCase())))
+      }
+    />,
+  )
+  const user = userEvent.setup({ delay: null })
+  await suggestions(user)
+  await settle()
+  expect(screen.getByText("Edited today")).toBeTruthy()
+  await user.keyboard("plan")
+  await waitFor(() => {
+    expect(screen.getAllByRole("option")).toHaveLength(1)
+  })
+  await user.keyboard("{Enter}")
+  expect((await step("mention", "Ops")).ok).toBe(true)
+  await settle()
+  expect(screen.getByRole("textbox", { name: "Message" }).querySelector("img")).toBeTruthy()
+  expect((await step("send")).ok).toBe(true)
+  expect(onSend.mock.lastCall?.[0].mentions).toEqual([
+    expect.objectContaining({ value: "plan", label: "plan.md", data: expect.objectContaining({ kind: "file" }) }),
+    expect.objectContaining({ value: "ops", label: "Ops" }),
+  ])
 })

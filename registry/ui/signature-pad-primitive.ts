@@ -1,5 +1,6 @@
 import { createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
+import { SIGNATURE_FONT, onInkChange, paintTyped } from "@/components/ui/signature-pad-ink"
 import {
   SignatureKind,
   isEmptySignature,
@@ -42,12 +43,11 @@ type SignaturePadOptions = {
   readOnly?: boolean
   /** A stroke's width at middle pressure, in CSS px. @defaultValue 2.5 */
   lineWidth?: number
-  /** The family a typed name is drawn in. @defaultValue "cursive" */
+  /** The family a typed name is drawn in. @defaultValue the system's handwriting face */
   fontFamily?: string
 }
 
 const DEFAULT_LINE_WIDTH = 2.5
-const DEFAULT_FONT = "cursive"
 
 const isMode = (value: unknown): value is SignatureMode => value === SignatureMode.draw || value === SignatureMode.type
 
@@ -60,18 +60,6 @@ function initialMode(options: SignaturePadOptions): SignatureMode {
 
 const callOf = (event: Event | undefined, reason: SignaturePadReason) =>
   ({ reason: event ? reason : SignaturePadReason.imperative, event }) satisfies ActionCall
-
-function paintTyped(
-  context: CanvasRenderingContext2D,
-  text: string,
-  box: { width: number; height: number },
-  family: string,
-) {
-  context.font = `${String(Math.round(box.height * 0.42))}px ${family}`
-  context.textAlign = "center"
-  context.textBaseline = "middle"
-  context.fillText(text, box.width / 2, box.height / 2, box.width * 0.92)
-}
 
 /**
  * A signature: strokes drawn with a mouse, pen or finger (a pen's pressure sets the width), or a typed name for
@@ -98,7 +86,7 @@ const signaturePad = definePrimitive({
     disabled: options.disabled ?? false,
     readOnly: options.readOnly ?? false,
     lineWidth: options.lineWidth ?? DEFAULT_LINE_WIDTH,
-    fontFamily: options.fontFamily ?? DEFAULT_FONT,
+    fontFamily: options.fontFamily ?? SIGNATURE_FONT,
   }),
   sync: (options) => ({
     ...(options.value === undefined ? {} : { value: options.value }),
@@ -106,7 +94,7 @@ const signaturePad = definePrimitive({
     disabled: options.disabled ?? false,
     readOnly: options.readOnly ?? false,
     lineWidth: options.lineWidth ?? DEFAULT_LINE_WIDTH,
-    fontFamily: options.fontFamily ?? DEFAULT_FONT,
+    fontFamily: options.fontFamily ?? SIGNATURE_FONT,
   }),
   controlled: ["value", "mode"],
   api: (context) => {
@@ -230,7 +218,7 @@ const signaturePad = definePrimitive({
           context2d.strokeStyle = color
           context2d.fillStyle = color
           if (value?.kind === SignatureKind.typed) {
-            paintTyped(context2d, value.text, box, part.store.get().fontFamily)
+            paintTyped(context2d, value, box, part.store.get().fontFamily)
           } else if (value) {
             paintStrokes(context2d, value.strokes, box, { color, lineWidth: lineWidth() })
           }
@@ -304,6 +292,7 @@ const signaturePad = definePrimitive({
         const unsubscribe = part.store.subscribe(repaint)
         const observer = typeof ResizeObserver === "function" ? new ResizeObserver(repaint) : undefined
         observer?.observe(canvas)
+        const stopInk = onInkChange(canvas, repaint)
         canvas.addEventListener("pointerdown", down)
         canvas.addEventListener("pointermove", move)
         canvas.addEventListener("pointerup", end)
@@ -311,6 +300,7 @@ const signaturePad = definePrimitive({
         return () => {
           unsubscribe()
           observer?.disconnect()
+          stopInk()
           canvas.removeEventListener("pointerdown", down)
           canvas.removeEventListener("pointermove", move)
           canvas.removeEventListener("pointerup", end)

@@ -37,7 +37,7 @@ function SignaturePadSection() {
             Export PNG
           </Button>
           {exported ? (
-            <img src={exported} alt="Exported signature" width={150} height={50} className="rounded-control border" />
+            <img src={exported} alt="Exported signature" width={150} height={50} className="rounded-md border bg-white" />
           ) : null}
         </div>
       </div>

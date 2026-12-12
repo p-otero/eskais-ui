@@ -212,6 +212,35 @@ test("an agent signs by typing, can't undo an empty pad, and clears only with a 
   expect(screen.getByRole("img", { name: "Signature, empty" })).toBeTruthy()
 })
 
+test("a read-only pad shows the signature without controls", () => {
+  render(<SignaturePad readOnly defaultValue={{ kind: SignatureKind.typed, text: "Ada" }} />)
+  expect(screen.getByRole("img", { name: "Signature, typed as Ada" })).toBeTruthy()
+  expect(screen.queryByRole("button")).toBeNull()
+  expect(screen.queryByRole("radio")).toBeNull()
+  expect(screen.queryByRole("textbox")).toBeNull()
+})
+
+test("the ink is drawn again when the theme changes, not while transitions are off around a switch", async () => {
+  render(<SignaturePad defaultValue={drawn(1)} />)
+  await settle()
+  calls.length = 0
+  document.documentElement.setAttribute("data-appearance-switching", "")
+  await settle()
+  document.documentElement.removeAttribute("data-appearance-switching")
+  await settle()
+  expect(calls).toEqual([])
+  document.documentElement.classList.add("dark")
+  await settle()
+  document.documentElement.classList.remove("dark")
+  expect(calls.some((call) => call.startsWith("quadraticCurveTo"))).toBe(true)
+})
+
+test("a long typed name is set smaller in the image, never squeezed", () => {
+  const sizeOf = (text: string) =>
+    Number(/font-size="([\d.]+)"/.exec(signatureToSvg({ kind: SignatureKind.typed, text }))?.[1])
+  expect(sizeOf("Maximiliana Featherstonehaugh-Cholmondeley")).toBeLessThan(sizeOf("Ada"))
+})
+
 test("signatureToSvg draws one path per curve and a typed name as text", () => {
   const svg = signatureToSvg(drawn(2), { width: 300, color: "#123" })
   expect(svg).toContain('width="300" height="100"')

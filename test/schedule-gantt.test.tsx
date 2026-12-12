@@ -6,7 +6,8 @@ import { useState } from "react"
 import { beforeEach, expect, test, vi } from "vitest"
 
 import { ScheduleGantt, type GanttResource, type GanttTask } from "@/components/ui/schedule-gantt"
-import { layoutGantt } from "@/components/ui/schedule-gantt-model"
+import { formatDays, layoutGantt, monthColumns, weekendDays } from "@/components/ui/schedule-gantt-model"
+import { barAfterKey } from "@/components/ui/schedule-gantt-navigation"
 import { scheduleGantt, type GanttTaskChange } from "@/components/ui/schedule-gantt-primitive"
 
 const agent = createAgent()
@@ -152,4 +153,128 @@ test("an agent moves, resizes and selects tasks, and hears why when it can't", a
   expect(bar(/^API draft/).getAttribute("aria-selected")).toBe("true")
   expect((await step("setZoom", "week")).ok).toBe(true)
   expect(screen.getByRole("radio", { name: "Week" }).getAttribute("aria-checked")).toBe("true")
+})
+
+test("a title too long for its bar goes to the free days beside it, and is marked cut when they're too few", () => {
+  const titled = (tasks: [title: string, start: number, end: number][], days = 14) =>
+    layoutGantt({
+      resources: resources.slice(0, 1),
+      tasks: tasks.map(([title, start, end], at) => ({
+        id: String(at),
+        title,
+        resource: "ana",
+        start: `2026-12-${String(6 + start).padStart(2, "0")}`,
+        end: `2026-12-${String(6 + end).padStart(2, "0")}`,
+      })),
+      first: "2026-12-07",
+      days,
+      zoom: "day",
+    }).rows[0]?.bars.map((entry) => [entry.title, entry.cut])
+  expect(titled([["Copy", 1, 3]])).toEqual([["inside", false]])
+  expect(titled([["Code freeze", 5, 5]])).toEqual([["after", false]])
+  expect(titled([["Code freeze", 14, 14]])).toEqual([["before", false]])
+  expect(
+    titled(
+      [
+        ["Regression pass", 1, 1],
+        ["Copy", 2, 4],
+      ],
+      4,
+    ),
+  ).toEqual([
+    ["inside", true],
+    ["inside", false],
+  ])
+  expect(titled([["A title longer than the four days its bar takes", 1, 4]])).toEqual([["inside", true]])
+})
+
+test("months, weekends and the range cross a year's end", () => {
+  expect(monthColumns("2026-12-28", 40).map((month) => [month.day, month.from, month.days])).toEqual([
+    ["2026-12-28", 0, 4],
+    ["2027-01-01", 4, 31],
+    ["2027-02-01", 35, 5],
+  ])
+  expect(weekendDays("2026-12-11", 4, [0, 6])).toEqual([false, true, true, false])
+  expect(weekendDays("2026-12-11", 2, [])).toEqual([false, false])
+  expect(formatDays("2026-12-28", "2027-01-03", "en-US", { month: "short", day: "numeric", year: "numeric" })).toMatch(
+    /Dec 28, 2026.+Jan 3, 2027/,
+  )
+})
+
+test("keys move by rows and pages, past rows with no bar, and stop at the chart's ends", () => {
+  const many = Array.from({ length: 40 }, (_, at) => ({ id: `r${String(at)}`, label: `Row ${String(at)}` }))
+  const layout = layoutGantt({
+    resources: many,
+    tasks: many
+      .filter((_, at) => at !== 10 && at !== 39)
+      .map(({ id }) => ({ id: `task-${id}`, title: id, resource: id, start: "2026-12-07", end: "2026-12-08" })),
+    first: "2026-12-07",
+    days: 14,
+    zoom: "day",
+  })
+  const after = (key: string, from: string, init: Partial<KeyboardEvent> = {}) =>
+    barAfterKey(
+      { key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...init },
+      { rows: layout.rows, id: `task-${from}`, rtl: false },
+    )
+  expect(after("PageDown", "r0")).toBe("task-r11")
+  expect(after("PageUp", "r25")).toBe("task-r15")
+  expect(after("PageDown", "r35")).toBe("task-r38")
+  expect(after("PageUp", "r3")).toBe("task-r0")
+  expect(after("ArrowDown", "r9")).toBe("task-r11")
+  expect(after("ArrowDown", "r38")).toBeUndefined()
+  expect(after("End", "r5", { ctrlKey: true })).toBe("task-r38")
+  expect(after("Home", "r20", { metaKey: true })).toBe("task-r0")
+  expect(after("ArrowDown", "r5", { altKey: true })).toBeUndefined()
+})
+
+test("in a virtualized chart, Ctrl+End and Page Down focus bars that weren't rendered", async () => {
+  const many = Array.from({ length: 300 }, (_, at) => ({ id: `r${String(at)}`, label: `Crew ${String(at)}` }))
+  render(
+    <ScheduleGantt
+      label="Crews"
+      resources={many}
+      tasks={many.map(({ id, label }) => ({
+        id,
+        title: `Job ${label}`,
+        resource: id,
+        start: "2026-12-07",
+        end: "2026-12-09",
+      }))}
+      start="2026-12-07"
+      days={14}
+      locale="en-US"
+    />,
+  )
+  const user = userEvent.setup({ delay: null })
+  expect(screen.queryByRole("gridcell", { name: /^Job Crew 299,/ })).toBeNull()
+  await user.click(bar(/^Job Crew 0,/))
+  await user.keyboard("{Control>}{End}{/Control}")
+  expect(document.activeElement).toBe(bar(/^Job Crew 299,/))
+  await user.keyboard("{PageUp}")
+  expect(document.activeElement).toBe(bar(/^Job Crew 289,/))
+  await user.keyboard("{Control>}{Home}{/Control}")
+  expect(document.activeElement).toBe(bar(/^Job Crew 0,/))
+})
+
+test("the range reads above the chart, and a chart with no resources says so", () => {
+  render(<ScheduleGantt label="Plan" resources={[]} tasks={[]} start="2026-12-07" days={14} locale="en-US" />)
+  expect(screen.getByText(/Dec 7.+20, 2026/)).toBeTruthy()
+  expect(screen.getByText("Nothing to schedule yet")).toBeTruthy()
+})
+
+test("Escape puts a dragged bar back", () => {
+  const onChange = vi.fn((_change: GanttTaskChange): boolean | void => undefined)
+  render(<Planner onChange={onChange} />)
+  const target = bar(/^Wireframes/)
+  const track = target.closest<HTMLElement>("[data-slot=schedule-gantt-track]")
+  if (!track) throw new Error("no track")
+  track.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 14 * 40, height: 40 })
+  document.elementFromPoint = () => target
+  fireEvent.pointerDown(target, { pointerId: 1, button: 0, clientX: 10, clientY: 5 })
+  fireEvent.pointerMove(target, { pointerId: 1, clientX: 90, clientY: 5 })
+  fireEvent.keyDown(target, { key: "Escape" })
+  fireEvent.pointerUp(target, { pointerId: 1, clientX: 90, clientY: 5 })
+  expect(onChange).not.toHaveBeenCalled()
+  expect(bar(/^Wireframes, Ana Ruiz, Dec 7 to Dec 9$/)).toBeTruthy()
 })

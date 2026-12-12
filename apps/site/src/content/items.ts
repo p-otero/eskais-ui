@@ -533,9 +533,9 @@ const itemNotes: Record<string, ItemNotes> = {
     usage:
       "Reach for it to plan work over days or weeks by person, team or machine: a release, a shoot, a rota. For one day by the hour, use DaySchedule.",
     a11y: [
-      "A grid with one tab stop: a row per resource, a cell per task, named with its title, resource and days; arrows move between tasks, Home and End to a row's ends.",
+      "A grid with one tab stop: a row per resource, a cell per task, named with its title, resource and days; arrows move between tasks, Page Up and Page Down by ten rows, Home and End to a row's ends, and focus reaches rows that aren't rendered yet.",
       "Alt with Left or Right moves a task by a day (a week when zoomed out), Alt with Up or Down to the next resource, Shift with Left or Right changes its end; each task says so once.",
-      "Locked tasks read Locked and don't move; the date header and the today line are drawn for the eye, since every task names its days.",
+      "Locked tasks read Locked and don't move; the range above the chart reads the dates and today, and the calendar behind the bars is drawn for the eye, since every task names its days. A cut title shows whole in a tooltip on focus too.",
     ],
     agent:
       "Agents call move(task, start, resource), resize(task, end, start), select(task) and setZoom; a locked task, a read-only chart, an end before the start or a change the app cancels fails with why.",
@@ -546,6 +546,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "Reach for it as the input of an assistant or a team chat where people point at someone or something with @, start a command with /, attach files and pick a model. For a plain text box, ConversationComposer is lighter.",
     a11y: [
       "UI SDK's TokenInput: mentions and commands move and delete as one piece, with undo, and each reads its label.",
+      "A mention reads its kind after its name, so a person and a file differ beyond their picture.",
       "The suggestions open at the caret, are announced with their count, and take arrows, Enter and Tab; Escape closes them before anything else.",
       "Attach, Dictate, Model and Send have names and tooltips; Send becomes Stop in the same place, so focus stays while a reply streams.",
     ],

@@ -134,3 +134,12 @@ test("an agent expands, finds, selects and copies by path, and hears why when it
   expect((await step("find", "zzz")).error?.message).toContain('found no key or value holding "zzz"')
   expect((await step("copy", "$.id", "size")).error?.message).toContain('copies "path" or "value"')
 })
+
+test("an object or array that holds nothing says so", () => {
+  const { rerender } = render(<JsonViewer aria-label="Order" value={{}} />)
+  expect(screen.getByText("No entries")).toBeTruthy()
+  rerender(<JsonViewer aria-label="Order" value={[]} labels={{ empty: "Sin datos" }} />)
+  expect(screen.getByText("Sin datos")).toBeTruthy()
+  rerender(<JsonViewer aria-label="Order" value={null} />)
+  expect(screen.queryByText("No entries")).toBeNull()
+})

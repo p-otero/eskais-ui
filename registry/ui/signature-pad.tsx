@@ -181,7 +181,6 @@ function SignaturePadBody({
   const { empty, value } = state
   const drawn = value?.kind === SignatureKind.drawn ? value.strokes.length : 0
   const typedText = value?.kind === SignatureKind.typed ? value.text : ""
-  const locked = disabled || readOnly
   const surface = usePart(
     handle,
     "surface",
@@ -189,17 +188,17 @@ function SignaturePadBody({
     {
       "aria-label": surfaceName(value, labels),
       className:
-        "absolute inset-0 block size-full touch-none rounded-surface text-foreground data-drawable:cursor-crosshair",
+        "absolute inset-0 block size-full rounded-surface text-foreground data-drawable:cursor-crosshair data-drawable:touch-none",
     },
     "canvas",
   )
   return (
     <>
-      {typeable ? (
+      {typeable && !readOnly ? (
         <SegmentedControl<SignatureMode>
           aria-label={labels.method}
           value={state.mode}
-          disabled={locked}
+          disabled={disabled}
           onValueChange={(next, details) => {
             if (next) handle.api.setMode(next, details.event)
           }}
@@ -225,7 +224,7 @@ function SignaturePadBody({
           <span
             aria-hidden="true"
             data-slot="signature-pad-placeholder"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center text-body-sm text-muted-foreground"
+            className="pointer-events-none absolute inset-x-inset-surface bottom-1/4 truncate pb-inline text-center text-body-sm text-muted-foreground"
           >
             {placeholder}
           </span>
@@ -233,57 +232,58 @@ function SignaturePadBody({
         <span
           aria-hidden="true"
           data-slot="signature-pad-baseline"
-          className="pointer-events-none absolute inset-x-inset-surface bottom-1/4 border-b border-border"
+          className="pointer-events-none absolute inset-x-inset-surface bottom-1/4 border-b border-input"
         />
       </div>
-      <div data-slot="signature-pad-actions" className="flex flex-wrap items-center gap-items">
-        {typeable && state.mode === SignatureMode.type ? (
-          <Input
-            aria-label={labels.typedName}
-            value={typedText}
-            disabled={disabled}
-            readOnly={readOnly}
-            autoComplete="name"
-            onValueChange={(text, details) => {
-              handle.api.setText(text, details.event)
-            }}
-            className="min-w-0 flex-1"
-          />
-        ) : (
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={labels.undo}
-            disabled={locked || drawn === 0}
-            onClick={(event) => {
-              handle.api.undo(event.nativeEvent)
-            }}
-          >
-            <Undo2Icon />
-          </Button>
-        )}
-        <SignaturePadClearRoot
-          empty={empty}
-          onClear={(event) => handle.api.clear(event)}
-          aria-label={labels.clear}
-          data-agent-confirm={labels.confirmClear}
-          data-slot="signature-pad-clear"
-          className="contents"
-        >
-          <Button
-            variant="outline"
-            size="icon"
+      {!readOnly && (
+        <div data-slot="signature-pad-actions" className="flex items-center justify-end gap-items">
+          {typeable && state.mode === SignatureMode.type ? (
+            <Input
+              aria-label={labels.typedName}
+              value={typedText}
+              disabled={disabled}
+              autoComplete="name"
+              onValueChange={(text, details) => {
+                handle.api.setText(text, details.event)
+              }}
+              className="min-w-0 flex-1"
+            />
+          ) : (
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={labels.undo}
+              disabled={disabled || drawn === 0}
+              onClick={(event) => {
+                handle.api.undo(event.nativeEvent)
+              }}
+            >
+              <Undo2Icon />
+            </Button>
+          )}
+          <SignaturePadClearRoot
+            empty={empty}
+            onClear={(event) => handle.api.clear(event)}
             aria-label={labels.clear}
-            data-agent-hidden=""
-            disabled={locked || empty}
-            onClick={(event) => {
-              handle.api.clear(event.nativeEvent)
-            }}
+            data-agent-confirm={labels.confirmClear}
+            data-slot="signature-pad-clear"
+            className="contents"
           >
-            <EraserIcon />
-          </Button>
-        </SignaturePadClearRoot>
-      </div>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={labels.clear}
+              data-agent-hidden=""
+              disabled={disabled || empty}
+              onClick={(event) => {
+                handle.api.clear(event.nativeEvent)
+              }}
+            >
+              <EraserIcon />
+            </Button>
+          </SignaturePadClearRoot>
+        </div>
+      )}
       {/* oxlint-disable-next-line eskais/no-bare-interactive -- the Field reads validity from a native input: hidden, out of the tab order, never operated */}
       <input
         type="text"

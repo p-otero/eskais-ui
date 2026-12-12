@@ -1,3 +1,5 @@
+import { SIGNATURE_FONT, estimatedSize, paintTyped, typedBaseline } from "@/components/ui/signature-pad-ink"
+
 /** A point of a stroke: `x` and `y` as fractions of the pad's width and height, `pressure` from 0 to 1. */
 type SignaturePoint = { x: number; y: number; pressure: number }
 
@@ -22,7 +24,7 @@ type SignatureImageOptions = {
   color?: string
   /** A stroke's width at middle pressure, in px of a 600 px wide image. @defaultValue 2.5 */
   lineWidth?: number
-  /** The family a typed name is set in. @defaultValue "cursive" */
+  /** The family a typed name is set in. @defaultValue the system's handwriting face */
   fontFamily?: string
 }
 
@@ -130,9 +132,9 @@ function signatureToSvg(value: SignatureValue, options: SignatureImageOptions = 
   const lineWidth = (options.lineWidth ?? 2.5) * scale
   const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(box.width)}" height="${String(box.height)}" viewBox="0 0 ${String(box.width)} ${String(box.height)}">`
   if (value.kind === SignatureKind.typed) {
-    const family = escapeXml(options.fontFamily ?? "cursive")
-    const size = round(box.height * 0.5)
-    return `${open}<text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="${family}" font-size="${String(size)}" fill="${color}">${escapeXml(value.text)}</text></svg>`
+    const family = escapeXml(options.fontFamily ?? SIGNATURE_FONT)
+    const size = round(estimatedSize(value.text, box))
+    return `${open}<text x="50%" y="${String(round(typedBaseline(size, box)))}" text-anchor="middle" font-family="${family}" font-size="${String(size)}" fill="${color}">${escapeXml(value.text)}</text></svg>`
   }
   const paths = value.strokes.flatMap((stroke) =>
     segmentsOf(stroke).map((segment) => {
@@ -160,10 +162,7 @@ function signatureToPng(value: SignatureValue, options: SignatureImageOptions = 
   const scale = box.width / REFERENCE_WIDTH
   if (value.kind === SignatureKind.typed) {
     prepare(context, color)
-    context.font = `${String(Math.round(box.height * 0.5))}px ${options.fontFamily ?? "cursive"}`
-    context.textAlign = "center"
-    context.textBaseline = "middle"
-    context.fillText(value.text, box.width / 2, box.height / 2, box.width * 0.95)
+    paintTyped(context, value, box, options.fontFamily ?? SIGNATURE_FONT)
   } else {
     paintStrokes(context, value.strokes, box, { color, lineWidth: (options.lineWidth ?? 2.5) * scale })
   }
