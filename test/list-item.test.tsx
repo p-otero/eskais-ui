@@ -241,6 +241,9 @@ test("an agent selects a row by id, in either kind of list", async () => {
   expect(screen.getByRole("status").textContent).toBe("ENG-415")
 })
 
+const selectIn = (ref: string, id: string) =>
+  agent.act({ steps: [{ ref, action: "select", args: [id] }] }).then(({ ok, error }) => error?.message ?? ok)
+
 test("an agent's select fails with why when the app cancels it or the row opens nothing", async () => {
   render(
     <>
@@ -254,11 +257,9 @@ test("an agent's select fails with why when the app cancels it or the row opens 
     </>,
   )
   await settle()
-  const select = (list: string, id: string) =>
-    agent.act({ steps: [{ ref: list, action: "select", args: [id] }] }).then(({ ok, error }) => error?.message ?? ok)
-  expect(await select("Locked queue", "web")).toBe(true)
-  expect(await select("Locked queue", "api")).toContain("select was refused by the app.")
-  expect(await select("Read only", "note")).toContain("select isn't available: this row opens nothing.")
+  expect(await selectIn("Locked queue", "web")).toBe(true)
+  expect(await selectIn("Locked queue", "api")).toContain("select was refused by the app.")
+  expect(await selectIn("Read only", "note")).toContain("select isn't available: this row opens nothing.")
   expect(screen.getByRole("option", { name: "Web" }).getAttribute("aria-selected")).toBe("true")
 })
 

@@ -225,6 +225,8 @@ test("agents run each action by its label with the row's id; destructive ones ne
   approve = false
 })
 
+const selectRow = (id: string) => agent.act({ steps: [{ ref: "Environments", action: "select", args: [id] }] })
+
 test("an agent selects a row by id, and hears why when the row isn't there or the app refuses", async () => {
   const onValueChange = vi.fn<(id: string | null, details: { cancel: () => void }) => void>()
   render(
@@ -238,18 +240,16 @@ test("an agent selects a row by id, and hears why when the row isn't there or th
       <ListItem id="api" title="API staging" />
     </List>,
   )
-  const select = (id: string) => agent.act({ steps: [{ ref: "Environments", action: "select", args: [id] }] })
-
-  expect((await select("api")).ok).toBe(true)
+  expect((await selectRow("api")).ok).toBe(true)
   expect(rowOf("API staging").getAttribute("aria-selected")).toBe("true")
 
-  const missing = await select("docs")
+  const missing = await selectRow("docs")
   expect(missing.error?.message).toContain('No row "docs". Rows: web, api.')
 
   onValueChange.mockImplementation((_id, details) => {
     details.cancel()
   })
-  const refused = await select("web")
+  const refused = await selectRow("web")
   expect(refused.error?.message).toContain("select was refused by the app.")
   expect(rowOf("API staging").getAttribute("aria-selected")).toBe("true")
 })
