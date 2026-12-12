@@ -222,7 +222,12 @@ async function runnerScenario(page, tools, width) {
     `${via}: the refusal is announced`,
     (await runner.locator("output").innerText()).includes("Your role can only look."),
   )
-  check(`${via}: the step shows the refusal's sentence, not its tag`, !refused.includes("[unavailable:"), refused)
+  const sentence = await lastStep(runner).locator("[data-slot=agent-runner-error]").innerText()
+  check(
+    `${via}: the step shows the refusal's sentence, not its tag`,
+    sentence.includes("Your role can only look.") && !sentence.includes("[unavailable:"),
+    sentence,
+  )
 
   await runner.getByRole("button", { name: /Switch to Spanish/ }).click()
   await finished(page)

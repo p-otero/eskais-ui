@@ -244,6 +244,9 @@ function ResourceDetail<T, Id, F>({
 
   return (
     <ResourceAgent resource={resource} className={className}>
+      {own.map((action) => (
+        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={() => target} />
+      ))}
       <PageHeader
         title={title}
         eyebrow={one}
@@ -358,9 +361,6 @@ function ResourceDetail<T, Id, F>({
           ))}
         </DescriptionList>
       ) : null}
-      {own.map((action) => (
-        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={() => target} />
-      ))}
     </ResourceAgent>
   )
 }

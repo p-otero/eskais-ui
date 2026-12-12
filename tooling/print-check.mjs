@@ -26,6 +26,13 @@ const appearances = [
   { name: "system dark", className: "", theme: undefined, colorScheme: "dark" },
 ]
 
+// Spec: a page hears a media query change at its next rendering update, when the showcase's appearance controller
+// writes its own choice back to <html>; changing <html> before that frame would be undone.
+async function emulate(page, media) {
+  await page.emulateMedia(media)
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+}
+
 async function setAppearance(page, { className, theme }) {
   await page.evaluate(
     ([nextClass, nextTheme]) => {
@@ -105,7 +112,7 @@ await withShowcaseDemo(async (page) => {
   await page.getByText("Invoice sent").waitFor()
 
   for (const appearance of appearances) {
-    await page.emulateMedia({ media: "screen", colorScheme: appearance.colorScheme ?? "light" })
+    await emulate(page, { media: "screen", colorScheme: appearance.colorScheme ?? "light" })
     await setAppearance(page, appearance)
     const onScreen = await page.evaluate(measurePrintedPage)
     check(`${appearance.name}: the screen is dark before printing`, onScreen.page < 0.1, onScreen.page.toFixed(3))
@@ -141,7 +148,7 @@ await withShowcaseDemo(async (page) => {
     }
   }
 
-  await page.emulateMedia({ media: "screen", colorScheme: "light" })
+  await emulate(page, { media: "screen", colorScheme: "light" })
   await setAppearance(page, { className: "dark", theme: "glass" })
   await page.getByRole("button", { name: "Open invoice" }).click()
   const dialog = page.getByRole("dialog", { name: "Invoice INV-1000" })

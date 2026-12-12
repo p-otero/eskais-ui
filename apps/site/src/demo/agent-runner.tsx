@@ -99,7 +99,10 @@ function StepItem({ step, number }: { step: RunnerStep; number: number }) {
         </p>
       )}
       {error !== undefined && (
-        <p className="rounded-control border border-destructive-border bg-destructive-soft px-inset-item py-inset-item font-mono text-caption wrap-anywhere text-destructive-soft-foreground">
+        <p
+          data-slot="agent-runner-error"
+          className="rounded-control border border-destructive-border bg-destructive-soft px-inset-item py-inset-item font-mono text-caption wrap-anywhere text-destructive-soft-foreground"
+        >
           {error}
         </p>
       )}

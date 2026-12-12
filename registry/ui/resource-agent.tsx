@@ -314,7 +314,6 @@ function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }
       data-slot="resource-agent"
       className={cn("flex min-w-0 flex-col gap-group", className)}
     >
-      {children}
       {canRemove ? (
         <RemoveRoot
           handle={remove}
@@ -324,6 +323,7 @@ function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }
           className="sr-only"
         />
       ) : null}
+      {children}
     </AgentRoot>
   )
 }
