@@ -27,6 +27,10 @@ import { isSignedIn } from "./session-guard.ts"
 import { requestTenant, tenantSession } from "./tenant.ts"
 import { tenantOf } from "../../session/scope.ts"
 import type { AnyTenant } from "../../tenant/tenant.ts"
+import type { Approvals } from "../../approval/approval.ts"
+import type { Audit } from "../../audit/audit.ts"
+import { AppActionRefusedError } from "../../core/refusal.ts"
+import { governedWrites, refusalResponse } from "./handler-governance.ts"
 
 export type NextRouteContext = { params: Promise<RouteParams> }
 
@@ -78,6 +82,13 @@ export type ResourceHandlerOptions = {
   locales?: AppLocales
   /** The request's language code when the profile decides it too: the app's `nextLocale(…)`. */
   locale?: () => string | Promise<string>
+  /**
+   * The app's `defineApproval(…)`: a write a rule covers (`{ resource, operations }`) is stored as pending and answers
+   * 202 with the refusal (`because: approval-pending`) until a person approves it; approving runs it once.
+   */
+  approvals?: Approvals
+  /** The app's `defineAudit(…)`: every write, refused or not, is recorded with who made it and in which tenant. */
+  audit?: Audit
 }
 
 const statusOf = {
@@ -235,7 +246,7 @@ export function queryOfSearch(
   }
 }
 
-async function bodyOf(request: Request): Promise<unknown> {
+export async function bodyOf(request: Request): Promise<unknown> {
   const raw = await request.text()
   const body = raw === "" ? undefined : parseJson(raw)
   if (body === undefined) fail(ServiceErrorKind.validation, said("notJson"))
@@ -244,7 +255,12 @@ async function bodyOf(request: Request): Promise<unknown> {
 
 const ctx = (request: Request, session: Session | undefined) => ({ signal: request.signal, session })
 
-async function inTenant(tenant: AnyTenant, session: Session | undefined, id: string | undefined, request: Request) {
+export async function inTenant(
+  tenant: AnyTenant,
+  session: Session | undefined,
+  id: string | undefined,
+  request: Request,
+) {
   if (id === undefined) fail(ServiceErrorKind.forbidden, packageText("tenant.none"))
   const member = await tenantSession(tenant, session, id, request.signal)
   // Security: a tenant the session doesn't belong to answers as missing, so its existence stays unknown.
@@ -283,6 +299,8 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
     if (allowed !== true) fail(ServiceErrorKind.forbidden, allowed.reason === "" ? notAllowed : allowed.reason)
   }
 
+  const { write, refusedWrite } = governedWrites(resource, options)
+
   const readable = (row: unknown, session: Session | undefined) =>
     resource.check(ResourceAction.get, row, { session }) === true
 
@@ -316,6 +334,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
         const scoped = field === undefined ? fixed : { ...fixed, [field]: tenantOf(session) }
         return await run(request, id, session, scoped)
       } catch (error) {
+        if (error instanceof AppActionRefusedError) return refusalResponse(error)
         return errorResponse(safeError(error), request)
       }
     }
@@ -377,15 +396,21 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
   const update = handle(async (request, id, session, fixed) => {
     if (id === undefined) fail(ServiceErrorKind.notFound, said("updateNeedsId"))
     const current = await existing(id, request, session, fixed)
-    demand(ResourceAction.update, current, session)
+    const call = { ids: [id], rows: [current] }
+    await refusedWrite(ResourceAction.update, session, call, () => demand(ResourceAction.update, current, session))
     const version = request.headers.get("if-match")
     demandVersion(current, version)
     const patch = await bodyOf(request)
-    demand(ResourceAction.update, demandSameKeys(current, patch, fixed), session)
-    const row: unknown = await service.update(resource.parseId(id), patch, {
-      ...ctx(request, session),
-      ...sentVersion(current, version),
-    })
+    const merged = demandSameKeys(current, patch, fixed)
+    await refusedWrite(ResourceAction.update, session, { ...call, input: patch }, () =>
+      demand(ResourceAction.update, merged, session),
+    )
+    const row: unknown = await write(ResourceAction.update, session, { ...call, input: patch }, () =>
+      service.update(resource.parseId(id), patch, {
+        ...ctx(request, session),
+        ...sentVersion(current, version),
+      }),
+    )
     return withVersion(row)
   })
 
@@ -430,8 +455,11 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
       if (id !== undefined) fail(ServiceErrorKind.notFound, said("createOnCollection"))
       const input = await bodyOf(request)
       const body = Object.keys(fixed).length === 0 ? input : { ...(isRecord(input) ? input : {}), ...fixed }
-      demand(ResourceAction.create, body, session)
-      const row: unknown = await service.create(body, ctx(request, session))
+      const call = { ids: [], rows: [], input: body }
+      await refusedWrite(ResourceAction.create, session, call, () => demand(ResourceAction.create, body, session))
+      const row: unknown = await write(ResourceAction.create, session, call, () =>
+        service.create(body, ctx(request, session)),
+      )
       return withVersion(row, { status: 201 })
     }),
     PATCH: update,
@@ -439,12 +467,15 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
     DELETE: handle(async (request, id, session, fixed) => {
       if (id === undefined) fail(ServiceErrorKind.validation, said("removeById"))
       const current = await existing(id, request, session, fixed)
-      demand(ResourceAction.remove, current, session)
+      const call = { ids: [id], rows: [current] }
+      await refusedWrite(ResourceAction.remove, session, call, () => demand(ResourceAction.remove, current, session))
       const version = request.headers.get("if-match")
       demandVersion(current, version)
-      await service.remove(
-        { kind: TargetKind.ids, ids: [resource.parseId(id)] },
-        { ...ctx(request, session), ...sentVersion(current, version) },
+      await write(ResourceAction.remove, session, call, () =>
+        service.remove(
+          { kind: TargetKind.ids, ids: [resource.parseId(id)] },
+          { ...ctx(request, session), ...sentVersion(current, version) },
+        ),
       )
       return new Response(null, { status: 204 })
     }),

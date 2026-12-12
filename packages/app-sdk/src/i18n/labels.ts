@@ -1,4 +1,5 @@
 import { tenantLabelsOf } from "./tenant-labels.ts"
+import { governanceLabelsOf } from "../core/governance-labels.ts"
 import { ConflictChoice } from "../concurrency/concurrency.ts"
 import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
@@ -338,6 +339,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     series: seriesLabelsOf(t),
     workflow: workflowLabelsOf(t),
     assignee: assigneeLabelsOf(t),
+    governance: governanceLabelsOf(t),
     session: {
       idleTitle: t("session.idleTitle"),
       idleCountdown: (time) => t("session.idleCountdown", { time }),

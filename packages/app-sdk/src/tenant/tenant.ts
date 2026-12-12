@@ -6,6 +6,7 @@ import { packageText } from "../i18n/app-locale.ts"
 import { refusalIn, type Locale, type TextRefusal } from "../i18n/locale.ts"
 import { tenantOf } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
+import { actAs, type ActAsOptions, type AgentIdentity } from "../session/actor.ts"
 
 /**
  * Where the active tenant lives: `path`, a segment (`/t/acme/orders`); `subdomain`, the host's first label
@@ -335,10 +336,15 @@ export function defineTenant<T extends TenantRecord = TenantRecord, Values = und
 }
 
 function viewIn<S extends Session>(session: S, id: string | undefined): S {
-  return new Proxy(session, {
-    get: (target, name, receiver): unknown =>
-      name === "tenant" || name === "organization" ? id : Reflect.get(target, name, receiver),
+  const view: S = new Proxy(session, {
+    get: (target, name, receiver): unknown => {
+      if (name === "tenant" || name === "organization") return id
+      if (name === "actAs" && target.actAs !== undefined)
+        return (agent: AgentIdentity, options?: ActAsOptions) => actAs(view, agent, options)
+      return Reflect.get(target, name, receiver)
+    },
   })
+  return view
 }
 
 /** A view of `session` in tenant `id`, so its cache scope and what its services send follow the URL's tenant. */

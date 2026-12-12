@@ -5,6 +5,7 @@ export {
   useLocalized,
   useResourceLayer,
   useSession,
+  type DataLayerAgent,
   type DataLayerProps,
   type DataLayerValue,
   type SessionAccount,
@@ -130,3 +131,13 @@ export {
   type LocaleState,
 } from "./locale.tsx"
 export { useValues, useWorkflow, type WorkflowState } from "./hooks/use-workflow.ts"
+export {
+  useAgentSession,
+  useApprovalDecision,
+  useApprovals,
+  useAuditLog,
+  type ApprovalDecisionState,
+  type ApprovalsOptions,
+  type ApprovalsState,
+  type AuditLogState,
+} from "./hooks/use-governance.ts"

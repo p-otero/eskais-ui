@@ -4,6 +4,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useRef, useState } from "react"
 
 import type { Action, ActionTarget } from "../../action/action.ts"
+import { executeAction } from "../../approval/governed.ts"
 import { assumeType } from "../../core/assume.ts"
 import {
   ActionStatus,
@@ -20,6 +21,7 @@ import { unavailableError, type Allowed } from "../../core/refusal.ts"
 import type { AppError } from "../../errors/define-errors.ts"
 import { idempotencyKey } from "../../errors/idempotency.ts"
 import type { AnyResource } from "../../resource/resource.ts"
+import type { Session } from "../../session/session.ts"
 import { useDataLayer, type DataLayerValue } from "../data-layer.tsx"
 import { changeCachedRows, restoreCache, type CacheSnapshot } from "../optimistic.ts"
 import { invalidateResource } from "./use-resource.ts"
@@ -44,7 +46,7 @@ export async function invalidateAfter(client: QueryClient, action: { refreshes()
 
 type Outcome<R> = { ok: true; result: R } | { ok: false; error: AppError; failure: ServiceFailure }
 
-type Layer = Pick<DataLayerValue, "session" | "errors">
+type Layer = Pick<DataLayerValue, "session" | "errors"> & Partial<Pick<DataLayerValue, "approvals" | "audit">>
 
 async function perform<T, I, R>(
   client: QueryClient,
@@ -61,10 +63,12 @@ async function perform<T, I, R>(
     const optimistic = action.options.optimistic
     if (optimistic && resource)
       snapshot = await applyOptimistic(client, resource, action.rowsOf(target), optimistic, parsed)
-    const result = await action.execute(target, parsed, {
+    const result = await executeAction(action, target, parsed, {
       session: layer.session,
       errors: layer.errors,
       idempotencyKey: key,
+      approvals: layer.approvals,
+      audit: layer.audit,
     })
     await invalidateAfter(client, action)
     return { ok: true, result }
@@ -101,6 +105,8 @@ function fingerprint(target: ActionTarget<unknown>, input: unknown) {
 
 export type ActionSubmitOptions = {
   target?: ActionTarget<unknown>
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
+  session?: Session | undefined
   /** The submit's key; by default one per submit, kept when the same input runs again after a failure. */
   idempotencyKey?: string
 }
@@ -134,7 +140,7 @@ const idle = { status: ActionStatus.idle, result: undefined, error: undefined }
 
 export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarget<T>): ActionState<R> {
   const layer = useDataLayer()
-  const { session, labels, errors } = layer
+  const { session: layerSession, labels, errors, approvals, audit } = layer
   const action = useMemo(() => source.in(layer.i18n), [source, layer.i18n])
   const client = useQueryClient()
   const errorText = useErrorText()
@@ -142,7 +148,7 @@ export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarge
   const inFlight = useRef<Promise<R> | undefined>(undefined)
   const lastFailed = useRef<{ print: string; key: string } | undefined>(undefined)
   const fixed: ActionTarget<T> = target ?? noTarget
-  const allowed = action.check(fixed, { session, notAllowed: labels.notAllowed })
+  const allowed = action.check(fixed, { session: layerSession, notAllowed: labels.notAllowed })
   const guarded = (action.options.concurrency ?? Concurrency.block) === Concurrency.block
 
   const keyFor = useCallback(
@@ -161,6 +167,7 @@ export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarge
       if (guarded && inFlight.current) return inFlight.current
       // Workaround: a target passed to `run` is for this action's rows; React hooks can't carry `T` through options.
       const chosen = options.target ? assumeType<ActionTarget<T>>(options.target) : fixed
+      const session = options.session ?? layerSession
       const permitted = action.check(chosen, { session, notAllowed: labels.notAllowed })
       if (permitted !== true) {
         const refusal = { ...serviceError(ServiceErrorKind.forbidden, permitted.reason), reason: ErrorReason.forbidden }
@@ -169,21 +176,23 @@ export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarge
       }
       const { key, print } = keyFor(chosen, input, options.idempotencyKey)
       setState({ status: ActionStatus.pending, result: undefined, error: undefined })
-      const running = perform(client, action, chosen, input, { session, errors }, key).then((outcome) => {
-        inFlight.current = undefined
-        if (outcome.ok) {
-          lastFailed.current = undefined
-          setState({ status: ActionStatus.success, result: outcome.result, error: undefined })
-          return outcome.result
-        }
-        lastFailed.current = key !== undefined && print !== undefined ? { print, key } : undefined
-        setState({ status: ActionStatus.error, result: undefined, error: outcome.error })
-        throw outcome.failure
-      })
+      const running = perform(client, action, chosen, input, { session, errors, approvals, audit }, key).then(
+        (outcome) => {
+          inFlight.current = undefined
+          if (outcome.ok) {
+            lastFailed.current = undefined
+            setState({ status: ActionStatus.success, result: outcome.result, error: undefined })
+            return outcome.result
+          }
+          lastFailed.current = key !== undefined && print !== undefined ? { print, key } : undefined
+          setState({ status: ActionStatus.error, result: undefined, error: outcome.error })
+          throw outcome.failure
+        },
+      )
       inFlight.current = running
       return running
     },
-    [action, client, errors, fixed, guarded, keyFor, labels.notAllowed, labels.refusal, session],
+    [action, approvals, audit, client, errors, fixed, guarded, keyFor, labels.notAllowed, labels.refusal, layerSession],
   )
 
   const reset = useCallback(() => setState(idle), [])

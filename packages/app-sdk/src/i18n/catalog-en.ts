@@ -1,4 +1,5 @@
 import { fieldsEn, statesEn } from "./catalog-en-fields.ts"
+import { governanceEn } from "./catalog-en-governance.ts"
 import { historyEn } from "./catalog-en-history.ts"
 import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import { appearanceScreenEn } from "./catalog-en-appearance.ts"
@@ -361,6 +362,7 @@ export const catalogEn: Catalog = {
     onServer: "On the server, each request decides its language; switch it in the browser.",
   },
   tenant: tenantEn,
+  governance: governanceEn,
   refusals: {
     readOnly: "this resource is read-only",
     noSoftDelete: "this resource has no soft delete",

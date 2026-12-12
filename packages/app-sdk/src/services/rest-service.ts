@@ -1,3 +1,4 @@
+import { approvalRefusalOf } from "../approval/approval-refusal.ts"
 import { assumeType } from "../core/assume.ts"
 import {
   CursorDirection,
@@ -286,6 +287,15 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       const error = parseError(failure)
       const stale = versioned(extra, body) ? staleWrite(error, failure.body, options.version) : undefined
       throw fail(stale ?? error)
+    }
+    if (response.status === 202) {
+      const refusal = approvalRefusalOf(
+        await response
+          .clone()
+          .json()
+          .catch(() => undefined),
+      )
+      if (refusal) throw refusal
     }
     return response
   }
