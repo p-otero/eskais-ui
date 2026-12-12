@@ -2607,7 +2607,7 @@
       "type": "registry:ui",
       "title": "Prompt Composer",
       "description": "A chat prompt on UI SDK's TokenInput and TriggerMenu: @ mentions and / commands become tokens, files attach by button, drop or paste, an optional model picker and microphone slot, and Send that turns into Stop while a reply streams. Agents write, mention, run commands, attach text files, send and stop.",
-      "docs": "`<PromptComposer onSend={(message) => …} mentions commands attachments models status onStop />`. `onSend` gets `{ text, value, mentions, commands, attachments, model }`: `text` as people read it (`/translate Ask @Rosa Díaz…`), `value` with the tokens, and the mention and command tokens apart. The composer empties once `onSend` returns or its Promise resolves; return `false` to keep it, and a rejection keeps it and shows `error(error, \"send\")`. `mentions` is a list of `{ value, label, description }` or a loader `(query, { signal })`; `commands` are `{ value, label, description, arguments, submit }`, offered only at the start, and `onCommand(value, args)` runs when one is chosen (`submit` sends at once). `attachments` (`true` or `{ accept, maxFiles, maxSize }`) adds a paperclip, takes drops on the composer and pasted files, and lists them as chips with a remove button. `models` (Select options) with `model`/`defaultModel`/`onModelChange` adds a picker. `onVoice({ insertText })` adds a microphone button and ships no speech service; `voice` puts a control of your own there, like a `VoiceInput`. While `status` isn't `ready` the field takes text but nothing sends, and Send becomes Stop with `onStop` (focus stays). Enter sends and Shift+Enter starts a line (`submitShortcut=\"mod+enter\"` for Cmd/Ctrl+Enter); an open suggestion list or an input method takes Enter first. Agents get `setText(text)`, `mention(name)`, `runCommand(command, ...args)`, `attach(name, text, type)` (a text file they write: agents can't pick files), `send()` and `stop()`, each refused with why: an empty message, a reply on its way, no reply to stop, a name or command that isn't listed, a missing argument, a file over the limits. Labels are overridable.",
+      "docs": "`<PromptComposer onSend={(message) => …} mentions commands attachments models status onStop />`. `onSend` gets `{ text, value, mentions, commands, attachments, model }`: `text` as people read it (`/translate Ask @Rosa Díaz…`), `value` with the tokens, and the mention and command tokens apart. The composer empties once `onSend` returns or its Promise resolves; return `false` to keep it, and a rejection keeps it and shows `error(error, \"send\")`. `mentions` is a list of `{ value, label, description, kind, icon }` or a loader `(query, { signal })`: `kind` (`\"person\"`, `\"file\"`, `\"folder\"`, `\"channel\"`) shows initials or an icon in the suggestions and its icon in the token, and `icon` (an `<img>`, an icon) takes its place; the token's `data.kind` keeps it, for a draft you restore with `defaultValue`; `commands` are `{ value, label, description, arguments, submit }`, offered only at the start, and `onCommand(value, args)` runs when one is chosen (`submit` sends at once). `attachments` (`true` or `{ accept, maxFiles, maxSize }`) adds a paperclip, takes drops on the composer and pasted files, and lists them as chips with a remove button. `models` (Select options) with `model`/`defaultModel`/`onModelChange` adds a picker. `onVoice({ insertText })` adds a microphone button and ships no speech service; `voice` puts a control of your own there, like a `VoiceInput`. While `status` isn't `ready` the field takes text but nothing sends, and Send becomes Stop with `onStop` (focus stays). Enter sends and Shift+Enter starts a line (`submitShortcut=\"mod+enter\"` for Cmd/Ctrl+Enter); an open suggestion list or an input method takes Enter first. Agents get `setText(text)`, `mention(name)`, `runCommand(command, ...args)`, `attach(name, text, type)` (a text file they write: agents can't pick files), `send()` and `stop()`, each refused with why: an empty message, a reply on its way, no reply to stop, a name or command that isn't listed, a missing argument, a file over the limits. Labels are overridable.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -2617,6 +2617,7 @@
         "@eskais/utils",
         "@eskais/theme",
         "@eskais/action-refusal",
+        "@eskais/narrow",
         "@eskais/button",
         "@eskais/file-input",
         "@eskais/select",
@@ -2637,6 +2638,10 @@
         },
         {
           "path": "registry/ui/prompt-composer-menu.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/prompt-composer-mention.tsx",
           "type": "registry:ui"
         }
       ]
@@ -2702,7 +2707,7 @@
       "type": "registry:ui",
       "title": "Signature Pad",
       "description": "A signature drawn with a mouse, pen or finger on a canvas (a pen's pressure sets the width), or typed as a name for anyone who can't draw. Undo and Clear, a Field label and required, an SVG data URL submitted with the form, and PNG or SVG export. Agents type a signature and undo; clearing needs a person.",
-      "docs": "`<Field><FieldLabel>Signature</FieldLabel><SignaturePad name=\"signature\" required placeholder=\"Sign here\" onValueChange={setSignature} /></Field>`. The value is `null`, `{ kind: \"drawn\", strokes, aspect }` (points as fractions of the pad, each with its pressure) or `{ kind: \"typed\", text }`; `signatureToPng(value, { width, color })` and `signatureToSvg`/`signatureToSvgDataUrl` make an image of it, and a form gets the SVG data URL under `name`. The drawing surface is an image named by its state (\"Signature, drawn in 3 strokes\"); the keyboard's way in is the typed name, behind the Draw/Type switch (`typeable={false}` hides it). `mode`/`onModeChange` control the switch, `lineWidth` the stroke at middle pressure, `fontFamily` the typed name. Agents call `type(\"Ada Lovelace\")` and `undo` on the pad, refused with why on an empty or read-only pad; `clear` is on \"Clear signature\", with `data-agent-confirm`, so it waits for a person.",
+      "docs": "`<Field><FieldLabel>Signature</FieldLabel><SignaturePad name=\"signature\" required placeholder=\"Sign here\" onValueChange={setSignature} /></Field>`. The value is `null`, `{ kind: \"drawn\", strokes, aspect }` (points as fractions of the pad, each with its pressure) or `{ kind: \"typed\", text }`; `signatureToPng(value, { width, color })` and `signatureToSvg`/`signatureToSvgDataUrl` make an image of it, and a form gets the SVG data URL under `name`. The drawing surface is an image named by its state (\"Signature, drawn in 3 strokes\"); the keyboard's way in is the typed name, behind the Draw/Type switch (`typeable={false}` hides it). `mode`/`onModeChange` control the switch, `lineWidth` the stroke at middle pressure, `fontFamily` the typed name (the system's handwriting face by default; a long name is set smaller to fit). `readOnly` shows the signature alone, without its controls. The ink follows the theme. Agents call `type(\"Ada Lovelace\")` and `undo` on the pad, refused with why on an empty or read-only pad; `clear` is on \"Clear signature\", with `data-agent-confirm`, so it waits for a person.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -2729,6 +2734,10 @@
         },
         {
           "path": "registry/ui/signature-pad.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/signature-pad-ink.ts",
           "type": "registry:ui"
         }
       ]
@@ -5016,11 +5025,12 @@
       "name": "schedule-gantt",
       "type": "registry:ui",
       "title": "Schedule Gantt",
-      "description": "Several days of work by resource, the multi-day side of DaySchedule: a row per person or team, a bar per task, lanes where tasks overlap, Day and Week zoom and a line on today. Bars drag to move and resize, Alt and Shift with the arrows do it from the keyboard, rows render only in view, and agents move, resize and select tasks.",
-      "docs": "`<ScheduleGantt label=\"Release plan\" resources={[{ id: \"ana\", label: \"Ana Ruiz\" }]} tasks={[{ id: \"t1\", title: \"Wireframes\", resource: \"ana\", start: \"2026-12-07\", end: \"2026-12-09\" }]} start=\"2026-12-07\" days={28} today=\"2026-12-12\" onTaskChange={({ task, start, end, resource }, details) => …} />`. A task's `start` and `end` are its first and last days (plain days like `2026-12-07`); `locked` keeps it in place and `tone` colours it. `onTaskChange` gets the task and where it would go, from a drag, a key or an agent; `details.cancel()` refuses it, and without `onTaskChange` the chart is read-only. Dragging a bar moves it by whole days and to the row under the pointer; dragging its first or last edge resizes it. The grid has one tab stop: arrows move between bars (Left and Right follow the text direction), Home and End to a row's ends, Ctrl/⌘ with them to the first and last bar; Alt with Left or Right moves a bar by a day (a week in the week zoom), Alt with Up or Down to the next resource, Shift with Left or Right changes its end, Enter (or a double press) calls `onOpen`, Space selects. `zoom`/`defaultZoom`/`onZoomChange` switch a column per day or per week (`weekStart`, Monday by default). Pass `today` and `locale` so a server render matches. Rows virtualize past 200; the chart scrolls both ways in a `ScrollArea` capped at `max-h-128`, with the dates and the resources sticky. Agents get `move(task, start, resource?)`, `resize(task, end, start?)`, `select(task)` and `setZoom(\"day\" | \"week\")`, naming a task by id or title and a resource by id or label. It reuses `day-schedule-time` (now with `daysBetween`). Dependencies between tasks aren't drawn.",
+      "description": "Several days of work by resource, the multi-day side of DaySchedule: a row per person or team, a bar per task, lanes where tasks overlap, months and weekends in the calendar, Day and Week zoom and a line on today. Bars drag to move and resize, Alt and Shift with the arrows do it from the keyboard, rows render only in view, and agents move, resize and select tasks.",
+      "docs": "`<ScheduleGantt label=\"Release plan\" resources={[{ id: \"ana\", label: \"Ana Ruiz\" }]} tasks={[{ id: \"t1\", title: \"Wireframes\", resource: \"ana\", start: \"2026-12-07\", end: \"2026-12-09\" }]} start=\"2026-12-07\" days={28} today=\"2026-12-12\" onTaskChange={({ task, start, end, resource }, details) => …} />`. A task's `start` and `end` are its first and last days (plain days like `2026-12-07`); `locked` keeps it in place and `tone` colours it. `onTaskChange` gets the task and where it would go, from a drag, a key or an agent; `details.cancel()` refuses it, and without `onTaskChange` the chart is read-only. Dragging a bar moves it by whole days and to the row under the pointer; dragging its first or last edge resizes it, and Escape puts it back. The grid has one tab stop: arrows move between bars (Left and Right follow the text direction), Page Up and Page Down by ten rows, Home and End to a row's ends, Ctrl/⌘ with them to the first and last bar, also to rows that aren't rendered yet; Alt with Left or Right moves a bar by a day (a week in the week zoom), Alt with Up or Down to the next resource, Shift with Left or Right changes its end, Enter (or a double press) calls `onOpen`, Space selects. `zoom`/`defaultZoom`/`onZoomChange` switch a column per day or per week (`weekStart`, Monday by default). The range reads above the chart, months over the days, and `weekend` (`[0, 6]`: Sunday and Saturday by default, `[]` for none) shades the days off. Days stretch to fill the width. A title that doesn't fit its bar reads beside it, and a tooltip has the whole title, the resource and the days. `labels.empty` is the text with no resources. Pass `today` and `locale` so a server render matches. Rows virtualize past 200; the chart scrolls both ways in a `ScrollArea` capped at `max-h-128`, with the dates and the resources sticky. Agents get `move(task, start, resource?)`, `resize(task, end, start?)`, `select(task)` and `setZoom(\"day\" | \"week\")`, naming a task by id or title and a resource by id or label. It reuses `day-schedule-time` (now with `daysBetween`). Dependencies between tasks aren't drawn.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
-        "@ui-sdk/react@0.1.0-beta.25"
+        "@ui-sdk/react@0.1.0-beta.25",
+        "lucide-react"
       ],
       "registryDependencies": [
         "@eskais/utils",
@@ -5031,6 +5041,7 @@
         "@eskais/day-schedule",
         "@eskais/scroll-area",
         "@eskais/segmented-control",
+        "@eskais/tooltip",
         "@eskais/trail-rows",
         "@eskais/virtual-rows"
       ],
@@ -5049,6 +5060,26 @@
         },
         {
           "path": "registry/ui/schedule-gantt-drag.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/schedule-gantt-bar.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/schedule-gantt-header.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/schedule-gantt-navigation.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-gantt-day-width.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-gantt-reveal.ts",
           "type": "registry:ui"
         }
       ]
@@ -11266,7 +11297,7 @@
       "type": "registry:ui",
       "title": "JSON Viewer",
       "description": "A JSON value as a collapsible tree on UI SDK's Tree: keys and values in syntax tones, a search across keys and values that opens the way to each match, Copy path and Copy value, and rows that virtualize past 200. Agents expand, collapse, select, find and copy by path.",
-      "docs": "`<JsonViewer aria-label value />`. `value` is any JSON value (what `JSON.parse` returns); paths read like JSONPath (`$.lines[0].sku`, `$.customer[\"e-mail\"]`), and agents may leave out the `$`. The top level's own branches start open (`expandDepth`, default 1, or `defaultExpanded`); `expanded`/`onExpandedChange` and `selected`/`onSelectedChange` control them. Strings, numbers, booleans and null take the `--syntax-*` tones, keys `--syntax-property`, array indexes the muted foreground, and a branch shows its size (`{3}`, `[12]`); each row also reads its type. Find in JSON matches keys and values (case and accents aside), opens the branches around each match and selects it; Enter and Shift+Enter step, Escape clears. Copy path and Copy value write the selected row (Copy value the whole value when nothing is selected; a string as it is, anything else as indented JSON) and call `onCopy(text, { path, target })`. `toolbar={false}` hides search and copy. The tree scrolls in a `ScrollArea` capped at `max-h-96` (override with `className`), and past 200 rows only those in view render, through `virtual-rows`. Agents get `expand(path)`, `collapse(path)`, `select(path)`, `find(text)` and `copy(path, \"path\" | \"value\")`; an unknown path, a value that doesn't open, a search with no match or a page without clipboard access fails with why.",
+      "docs": "`<JsonViewer aria-label value />`. `value` is any JSON value (what `JSON.parse` returns); paths read like JSONPath (`$.lines[0].sku`, `$.customer[\"e-mail\"]`), and agents may leave out the `$`. The top level's own branches start open (`expandDepth`, default 1, or `defaultExpanded`); `expanded`/`onExpandedChange` and `selected`/`onSelectedChange` control them. Strings, numbers, booleans and null take the `--syntax-*` tones, keys `--syntax-property`, array indexes the muted foreground, and a branch shows its size (`{3}`, `[12]`); each row also reads its type. An object or array that holds nothing says so (`labels.empty`). Find in JSON matches keys and values (case and accents aside), opens the branches around each match and selects it; Enter and Shift+Enter step, Escape clears. Copy path and Copy value write the selected row (Copy value the whole value when nothing is selected; a string as it is, anything else as indented JSON) and call `onCopy(text, { path, target })`. `toolbar={false}` hides search and copy. The tree scrolls in a `ScrollArea` capped at `max-h-96` (override with `className`), and past 200 rows only those in view render, through `virtual-rows`. Agents get `expand(path)`, `collapse(path)`, `select(path)`, `find(text)` and `copy(path, \"path\" | \"value\")`; an unknown path, a value that doesn't open, a search with no match or a page without clipboard access fails with why.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",

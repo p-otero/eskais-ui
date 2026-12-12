@@ -142,6 +142,7 @@ const JsonViewerRow = memo(function JsonViewerRow({ item, level, at, context, me
           <span aria-hidden="true" className="size-3.5 shrink-0" />
         )}
         <span
+          dir="auto"
           data-slot="json-viewer-key"
           className={cn("max-w-1/2 shrink-0 truncate", index ? "text-muted-foreground" : "text-syntax-property")}
         >
@@ -150,7 +151,7 @@ const JsonViewerRow = memo(function JsonViewerRow({ item, level, at, context, me
         <span aria-hidden="true" className="-ms-inline text-syntax-punctuation">
           :
         </span>
-        <span data-slot="json-viewer-value" className={cn("min-w-0 truncate", valueClassNames[node.kind])}>
+        <span dir="auto" data-slot="json-viewer-value" className={cn("min-w-0 truncate", valueClassNames[node.kind])}>
           {previewOf(node)}
         </span>
         <span className="sr-only">, {context.labels.kind(node)}</span>
