@@ -3,16 +3,25 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 
+import { i18nCheck, i18nUsage } from "./i18n.ts"
 import { parseResource, routeFiles } from "./routes.ts"
 
-const usage = `app-sdk routes --from <module> --resource <name[:base[:create[:edit]]]>… [--dir src/routes] [--routes-module <module>] [--force]
+const routesUsage = `app-sdk routes --from <module> --resource <name[:base[:create[:edit]]]>… [--dir src/routes] [--routes-module <module>] [--force]
 
 Writes TanStack Router file routes for each resource: <base>/index.tsx, <base>/<create>.tsx,
 <base>/$id/index.tsx and <base>/$id/<edit>.tsx, one line each with resourceRoute. Existing files stay
 unless --force.`
 
+const usage = `${routesUsage}\n\n${i18nUsage}`
+
 export function main(argv: readonly string[], cwd: string, log: (line: string) => void): number {
   const [command, ...rest] = argv
+  if (command === "i18n") {
+    const [sub, ...options] = rest
+    if (sub === "check") return i18nCheck(options, cwd, log)
+    log(i18nUsage)
+    return sub === undefined || sub === "--help" ? 0 : 2
+  }
   if (command !== "routes") {
     log(usage)
     return command === undefined || command === "--help" ? 0 : 2
@@ -29,7 +38,7 @@ export function main(argv: readonly string[], cwd: string, log: (line: string) =
   })
   const resources = values.resource ?? []
   if (values.from === undefined || resources.length === 0) {
-    log(usage)
+    log(routesUsage)
     return 2
   }
   const files = routeFiles({

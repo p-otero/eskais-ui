@@ -308,3 +308,17 @@ export function formatMessage(message: string, values: MessageValues = {}, code 
 export function checkMessage(message: string): void {
   parse(message)
 }
+
+function collectArguments(parts: readonly Part[], into: Set<string>): Set<string> {
+  for (const part of parts) {
+    if (isString(part) || part.kind === PartKind.pound) continue
+    into.add(part.name)
+    if ("branches" in part) for (const branch of Object.values(part.branches)) collectArguments(branch, into)
+  }
+  return into
+}
+
+/** The names of `message`'s arguments, in plural and select branches too; throws like `checkMessage`. */
+export function messageArguments(message: string): readonly string[] {
+  return [...collectArguments(parse(message), new Set())].toSorted()
+}

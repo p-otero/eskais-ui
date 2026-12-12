@@ -4,6 +4,19 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK 0.10.0 (`@eskais/app-sdk`, pinned by every `resource-*` and `nav-*` item): a column, field or filter label falls back from `resources.<key>.fields.<field>` to the schema's title, then to a shared `fields.<field>`, then to the key. The shipped `en` and `es` catalogs word the fields most resources have (`name`, `email`, `status`, `createdAt`, `updatedAt`, `country`, `price`, `total`…), so a resource words only the fields whose word differs, and an app words a field it shares once at the top level. `defineLocale.strict` no longer requires a resource to word those fields. No key is renamed or removed.
+- App SDK: `std`, `stdField` and `stdState` name the shipped catalog's keys for common actions and answers (`msg(std.save)`, `t(std.cancel)`, `std.retry`, `std.export`…), shared fields (`stdField.status`) and the states that read differently from their verb (`stdState.open`, "Abierto" where `std.open` is "Abrir"; new `states.open` and `states.closed` keys).
+- App SDK: `app-sdk i18n check`, a deterministic, offline CLI command for CI. It reads the project's `messages/`, `locales/` or `i18n/` catalogs (`--messages`) and the `msg("…")` and `t("…")` keys of its sources (`--src`), and fails on keys one language lacks or only one has, keys the code uses that no catalog has, ICU syntax and placeholders that differ between languages; it warns about keys that repeat a shipped word (naming the `std` or `stdField` key to use) and short texts worded the same in several places, and with `--max-action-words` fails on long action labels. `--strict` fails on warnings, `--json` prints the report. The `eskais-app-sdk` skill runs it before a step is done, and tells agents to reuse the shipped words instead of adding keys.
+- `lint-rules`: `eskais/action-label` also checks a label written as `t("key")` or `msg("key")`, in every language of the nearest `messages/`, `locales/` or `i18n/` folder above the file (or the `messages` folders it's given; `messages: false` turns it off, `translators` names other functions). A catalog is read once and again only when it changes. It ships as a new file, `eskais-message-catalogs.js`, beside the plugin.
+
+### Changed
+
+- Docs site App SDK demo: its catalogs drop the field words the package now ships and the keys that repeated one another; `app-sdk i18n check` passes on it.
+
 ## 0.2.35 (2026-12-11)
 
 ### Added

@@ -3,21 +3,17 @@
   "resources": {
     "countries": {
       "one": "Country",
-      "other": "Countries",
-      "fields": { "code": "Code", "name": "Name" }
+      "other": "Countries"
     },
     "customers": {
       "one": "Customer",
       "other": "Customers",
       "fields": {
-        "name": "Name",
         "email": "Email",
         "countryId": "Country",
         "country": { "name": "Country" },
         "taxId": "Tax id",
-        "status": "Status",
-        "createdAt": "Joined",
-        "updatedAt": "Updated"
+        "createdAt": "Joined"
       },
       "values": { "status": { "active": "Active", "blocked": "Blocked" } },
       "actions": { "block": "Block", "issueInvoice": "Issue invoice" }
@@ -29,10 +25,7 @@
         "number": "Number",
         "customerId": "Customer",
         "customer": { "country": { "name": "Country" } },
-        "total": "Total",
-        "status": "Status",
-        "placedAt": "Placed",
-        "updatedAt": "Updated"
+        "placedAt": "Placed"
       },
       "values": {
         "status": {
@@ -45,8 +38,7 @@
       "actions": {
         "markPaid": "Mark as paid",
         "approve": "Approve",
-        "cancel": "Cancel order",
-        "export": "Export"
+        "cancel": "Cancel order"
       }
     },
     "products": {
@@ -55,10 +47,8 @@
       "fields": {
         "sku": "SKU",
         "name": "Product",
-        "price": "Price",
         "stock": "In stock",
-        "image": "Photo",
-        "updatedAt": "Updated"
+        "image": "Photo"
       }
     }
   },
@@ -156,7 +146,6 @@
       "dashboard": "Dashboard"
     },
     "shortcuts": {
-      "orders": "Orders",
       "newOrder": "New order",
       "pending": "Pending orders on the dashboard",
       "checkout": "A customer checks out"
@@ -169,14 +158,11 @@
     },
     "presets": { "bigOrders": "Biggest first" },
     "dashboard": {
-      "title": "Dashboard",
       "description": "The shop at a glance. The status and the period live in the address.",
-      "status": "Status",
       "all": "All statuses",
       "period": "Period",
       "periods": { "day": "Today", "week": "This week", "month": "This month" },
       "summary": "Summary",
-      "orders": "Orders",
       "revenue": "Revenue",
       "pending": "Waiting for payment",
       "latest": "Latest orders"

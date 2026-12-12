@@ -336,3 +336,6 @@ export const orders = defineResource<Order>()({
   key: "orders",
   routes: { create: { segment: "nuevo", screen: OrderWizard }, detail: OrderPage },
 })`
+
+export const i18nCheckCode = `npx app-sdk i18n check
+npx app-sdk i18n check --messages src/messages --src src --max-action-words 3 --json`

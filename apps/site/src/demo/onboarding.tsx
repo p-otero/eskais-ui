@@ -1,4 +1,4 @@
-import { defineConsent, defineFlow, DraftPersist, FlushOn, msg, type ConsentRecord } from "@eskais/app-sdk"
+import { defineConsent, defineFlow, DraftPersist, FlushOn, msg, stdField, type ConsentRecord } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
 import { z } from "zod"
 
@@ -102,7 +102,7 @@ export function NewCustomerScreen() {
         steps={{
           details: (
             <>
-              <FormField name="name" label={text("resources.customers.fields.name")}>
+              <FormField name="name" label={text(stdField.name)}>
                 <Input autoComplete="organization" />
               </FormField>
               <FormField name="email" label={text("resources.customers.fields.email")}>

@@ -66,7 +66,7 @@ export type OptionDef = { value: string; label: Text }
 export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   /** Through relations too (`"customer.country.name"`); `defineResource` checks it. */
   key: Key
-  /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, or the key. */
+  /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, the shared `fields.<column>`, or the key. */
   label?: Text
   as?: ColumnKind
   tones?: Partial<Record<string, ToneName>>
@@ -97,7 +97,7 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
 
 export type FieldDef<T> = {
   key: Path<T> | (string & {})
-  /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, or the key. */
+  /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, the shared `fields.<field>`, or the key. */
   label?: Text
   /** Default `resources.<key>.descriptions.<field>` in the locale, or the schema's description. */
   description?: Text

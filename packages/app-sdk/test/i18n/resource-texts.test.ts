@@ -91,11 +91,43 @@ describe("a resource in a locale", () => {
     expect(fields.map((field) => [field.label, field.group])).toEqual([
       ["Número", "Datos"],
       ["Estado", "Datos"],
-      ["notes", "Datos"],
+      ["Notas", "Datos"],
     ])
     expect(fields.find((field) => field.key === "notes")?.description).toBe("Solo para el almacén")
     expect(shown.filters()[0]?.label).toBe("Estado")
     expect(shown.detail.tabs[0]?.label).toBe("Historial")
+  })
+
+  test("words a field by the resource's key, then its schema's title, then the shared fields.<field>, then the key", () => {
+    const row = z.object({
+      id: z.number(),
+      name: z.string(),
+      status: z.string(),
+      code: z.string().meta({ title: "Referencia" }),
+      updatedAt: z.string(),
+      sku: z.string(),
+    })
+    const products = defineResource<z.infer<typeof row>>()({
+      key: "products",
+      service: memoryService(row, { rows: [] }),
+      schema: row,
+      filters: [{ key: "status" }, { key: "code" }],
+    })
+    const shown = products.in(
+      defineLocale("es", {
+        base: locale,
+        messages: {
+          fields: { updatedAt: "Última edición" },
+          resources: { products: { fields: { name: "Producto" } } },
+        },
+      }),
+    )
+    const labels = ["Producto", "Estado", "Referencia", "Última edición", "sku"]
+    expect(shown.columns().map((column) => column.label)).toEqual(labels)
+    expect(shown.fields(FormStage.create).map((field) => field.label)).toEqual(labels)
+    expect(shown.filters().map((filter) => filter.label)).toEqual(["Estado", "Referencia"])
+    expect(shown.fieldLabel("status")).toBe("Estado")
+    expect(products.in(defineLocale("es", { messages: {} })).columns()[1]?.label).toBe("status")
   })
 
   test("is cached per locale, keeps the definition's data and goes back with in(undefined)", () => {

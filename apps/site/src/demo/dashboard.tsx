@@ -1,4 +1,4 @@
-import { Granularity } from "@eskais/app-sdk"
+import { Granularity, stdField } from "@eskais/app-sdk"
 import {
   useDataLayer,
   useFormat,
@@ -50,7 +50,7 @@ function Stats({ filter, since }: { filter: StatusFilter; since: number }) {
   return (
     <StatGroup aria-label={text("demo.dashboard.summary")}>
       <Stat>
-        <StatLabel>{text("demo.dashboard.orders")}</StatLabel>
+        <StatLabel>{text("resources.orders.other")}</StatLabel>
         <StatValue value={inPeriod.length} locale={format.locale} />
         <StatMedia tone="info">
           <PackageIcon />
@@ -127,12 +127,12 @@ export function Dashboard() {
   const filter = statusFilter(state.status)
   return (
     <PageLayout
-      header={<PageHeader title={text("demo.dashboard.title")} description={text("demo.dashboard.description")} />}
+      header={<PageHeader title={text("demo.nav.dashboard")} description={text("demo.dashboard.description")} />}
     >
       <div className="flex flex-col gap-section">
         <div className="flex flex-wrap items-center gap-items">
           <Select
-            aria-label={text("demo.dashboard.status")}
+            aria-label={text(stdField.status)}
             size="sm"
             value={state.status}
             options={statuses.map((status) => ({
