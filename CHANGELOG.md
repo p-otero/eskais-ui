@@ -56,6 +56,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Fixed
 
+- `drawer`, `side-panel`: on UI SDK 0.1.0-beta.25, a bottom drawer no longer ends below the screen when the on-screen keyboard closes or the browser's toolbars move, and the field typed in stays in view on a phone held sideways.
 - `tree`, `git-tree`, `commit-history`: an open branch's arrow points down in right-to-left too; it pointed up.
 - `dialog`: `DialogBody` no longer clips the focus ring of a field or button at its top or bottom edge. It keeps `gap-inline` of padding there and takes it back with its margins, so the spacing stays the same; a `pt-*` or `pb-*` of yours replaces that padding. `data-dialog-flush` dialogs don't change.
 - App SDK: `useAction`'s `run` and `runAction` reject with an action's refusal itself when it refuses during the run, classified as forbidden, where they wrapped it in a retryable server error.

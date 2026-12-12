@@ -25,29 +25,34 @@ function mayReturnFocus(own: Element | null, active: Element | null = focusedEle
 /**
  * When the on-screen keyboard comes up, the content shrinks to the part of the page above it (`data-dialog-keyboard`
  * on a dialog's content, UI SDK's `data-keyboard` on a drawer's viewport), which can leave the field typed in below the fold of
- * the content's scroll area. Scrolls it back into view once the new size is laid out.
+ * the content's scroll area. Scrolls it back into view once the new size is laid out: in the next frame, or with
+ * `inDrawer` in the one after, since UI SDK lays a drawer out again at the end of the next.
  */
-function useFocusAboveKeyboard(contentRef: RefObject<HTMLElement | null>) {
+function useFocusAboveKeyboard(contentRef: RefObject<HTMLElement | null>, inDrawer = false) {
   useEffect(() => {
     const viewport = window.visualViewport
     if (!viewport) return undefined
     let frame = 0
     const reveal = () => {
+      const content = contentRef.current
+      const active = focusedElement()
+      if (active && content?.closest("[data-keyboard], [data-dialog-keyboard]") && content.contains(active)) {
+        active.scrollIntoView({ block: "nearest", inline: "nearest" })
+      }
+    }
+    const revealOnceLaidOut = () => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        const content = contentRef.current
-        const active = focusedElement()
-        if (active && content?.closest("[data-keyboard], [data-dialog-keyboard]") && content.contains(active)) {
-          active.scrollIntoView({ block: "nearest", inline: "nearest" })
-        }
+        if (inDrawer) frame = requestAnimationFrame(reveal)
+        else reveal()
       })
     }
-    viewport.addEventListener("resize", reveal)
+    viewport.addEventListener("resize", revealOnceLaidOut)
     return () => {
       cancelAnimationFrame(frame)
-      viewport.removeEventListener("resize", reveal)
+      viewport.removeEventListener("resize", revealOnceLaidOut)
     }
-  }, [contentRef])
+  }, [contentRef, inDrawer])
 }
 
 function scrollsToReveal(element: Element, scroller: Element) {

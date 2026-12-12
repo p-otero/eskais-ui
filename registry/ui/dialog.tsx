@@ -120,7 +120,7 @@ function OpenGuards({
   parentClassName?: string
 }) {
   useVisualViewportBox(contentRef, parentClassName)
-  useFocusAboveKeyboard(contentRef)
+  useFocusAboveKeyboard(contentRef, parentClassName !== undefined)
   return null
 }
 
