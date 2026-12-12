@@ -8,7 +8,8 @@
 | `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query.                                                                     |
 | `@eskais/app-sdk/next`           | Next.js App Router, client side: the router adapter and screen hydration.                                         |
 | `@eskais/app-sdk/next/server`    | Next.js App Router, server side: pages, metadata, sessions, prefetching, settings and route handlers.             |
-| `@eskais/app-sdk/locales/*.json` | The English and Spanish message catalogs.                                                                         |
+| `@eskais/app-sdk/testing`        | Test helpers: what an agent may and may not do in your app, with Vitest or Playwright.                            |
+| `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese message catalogs.                                             |
 
 Each section explains one area with samples, then lists its exports in a reference block. The reference blocks are generated from the type declarations of each entry: every exported function, constant and type appears in one of them with its real signature. `test/api-doc.test.ts` fails when they drift from the code; `node test/api-doc.ts --write` (from `packages/app-sdk`) updates them.
 
@@ -61,20 +62,21 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 5. **No fixed schema library.** Validation goes through [Standard Schema](https://standardschema.dev) (Zod, Valibot, ArkType, Effect Schema). Reading a schema's fields (`introspect`) uses Zod 4 by default.
 6. **Agent-ready through the blocks.** The core has no agent bridge. A `define…` refuses with why, never with a silent `false`: its checks return `Allowed`, an act returns the refusal and stays put (`Nav.navigate`, `pin`, `View.setFilter`, `setPage`, `setScope`, `Settings.set`), and a run throws it (`Action.execute`: `AppActionRefusedError`). The registry blocks give agents actions through UI SDK primitives, and one that can't run throws why: resources and their views (`resource`, `resource-view`), actions and workflow transitions (`resource-action`, and their menu items), action forms, drafts, flows, imports, uploads, lines, edit conflicts, the navigation, jobs and settings. `defineValues`, `defineCapability`, `defineConsent`, `definePermissions`, `defineErrors`, `defineUrlState`, `defineQueryCodec`, `defineLive` and `defineShortcuts` have no agent actions of their own: agents reach them through the UI SDK parts that show them.
 7. **No loose semantic literals.** Every set of meaningful values is an `as const` object with a type of the same name (`ErrorReason`, `FieldKind`). Code, samples included, compares with `ErrorReason.conflict`, never `"conflict"`; union members are typed `typeof X.member`. `packages/app-sdk` lints this with `p-otero/no-loose-semantic-literals`.
-8. **Every visible string comes from a locale catalog** (`locales/en.json`, `locales/es.json`, or your own through `defineLocale`): see [Languages and formatting](#7-languages-and-formatting).
+8. **Every visible string comes from a locale catalog** (`locales/en.json`, `es.json`, `fr.json`, `de.json`, `pt.json`, or your own through `defineLocale`): see [Languages and formatting](#7-languages-and-formatting).
 9. **Headless package.** The npm package draws no UI: its only components are providers and `RichText`. Screens, tables, forms and dialogs ship as registry blocks.
 10. **One lifecycle.** A definition's runtime instance opens with `open(options?)` (`flow.open`, `live.open`) and ends with `close()`. Every stateful handle has `getSnapshot()` and `subscribe()`, with its lifecycle in `status` and a failure in `error: AppError`. A side effect on the page is `attach(context?)`, with one `AttachContext` (`{ router, session, target, ask }`), called from an effect; it returns the detach. An act on a definition (`job.start(input)`, `action.execute`) is not an instance. The earlier forms still work and are deprecated: `Flow.start`, `Live.connect` (`LiveConnection`, `LiveConnectOptions`), `FlowRun.guard`, `Draft.guard` and `watch`, `View.attach(router)`, `IdleTimeout.attach(target)`, `IdlePhase` and the idle snapshot's `phase`, `JobRun.state`, `Job.canCancel` and the `snapshot` field of `useDraft`, `useView` and `useNav`.
 
 ### 1.2 Entries
 
-| Entry                            | What it holds                                                                                                                                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@eskais/app-sdk`                | The core, in TypeScript with no runtime dependency: every `define…`, the contracts and constants, services, errors, sessions, routers, languages, formats and preference stores                                  |
-| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query (a peer dependency)                                                                                                                                                 |
-| `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                                                       |
-| `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`, and again `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload` for server code |
-| `@eskais/app-sdk/locales/*.json` | The English and Spanish catalogs                                                                                                                                                                                 |
-| Registry blocks                  | `resource-*` and `nav-*` items, copied into the project with `shadcn add`: see [Registry blocks](#17-registry-blocks)                                                                                            |
+| Entry                            | What it holds                                                                                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@eskais/app-sdk`                | The core, in TypeScript with no runtime dependency: every `define…`, the contracts and constants, services, errors, sessions, routers, languages, formats and preference stores                                           |
+| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query (a peer dependency)                                                                                                                                                          |
+| `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                                                                |
+| `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`, and again `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload` for server code          |
+| `@eskais/app-sdk/testing`        | Helpers for your tests: run an agent's steps and assert they're allowed, refused or wait for a person, and read its snapshot, with Vitest and Testing Library or Playwright ([Testing](#20-testing-what-an-agent-may-do)) |
+| `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese catalogs                                                                                                                                                              |
+| Registry blocks                  | `resource-*` and `nav-*` items, copied into the project with `shadcn add`: see [Registry blocks](#17-registry-blocks)                                                                                                     |
 
 The package also has a bin. `app-sdk routes` writes one-line TanStack Router file routes for each resource (`resourceRoute.list`, `create`, `detail`, `edit`) and keeps existing files unless given `--force`. `app-sdk i18n check` checks the app's catalogs and the keys its code uses ([7.8](#78-checking-the-catalogs-app-sdk-i18n-check)).
 
@@ -3849,7 +3851,7 @@ cancelOrder.in(english).label // an override: one call in another language, an E
 
 ### 7.1 Catalogs and `defineLocale`
 
-`@eskais/app-sdk/locales/en.json` and `es.json` are ICU MessageFormat catalogs of every generic text: the `DataLabels`, the controls the blocks render (`controls.*`) and the schema issues (`issues.*`), with plurals and a `select` on the resource's gender.
+`@eskais/app-sdk/locales/en.json`, `es.json`, `fr.json`, `de.json` and `pt.json` are ICU MessageFormat catalogs of every generic text: the `DataLabels`, the controls the blocks render (`controls.*`) and the schema issues (`issues.*`), with plurals and a `select` on the resource's gender.
 
 ```json
 {
@@ -3875,7 +3877,8 @@ export const locale = defineLocale("es", { base: es, messages: mine, timeZone: "
 - `defineLocale.strict(code, { resources, messages, base })` requires every key by type: each generic message, and each resource's name, fields and enum values.
 - A key no catalog has translates to the key itself; `lookup` returns `undefined` instead.
 - The formatter (`formatMessage`) does arguments, `number` (`integer`, `percent`), `date` and `time`, `plural` (with `offset:`), `selectordinal` and `select`, with ICU quoting.
-- `{one}` and `{other}` are a resource's name in lower case, `{One}` and `{Other}` as written; `gender` is the resource's (`Gender.feminine`).
+- `{one}` and `{other}` are a resource's name in lower case, `{One}` and `{Other}` as written; `gender` is the resource's (`Gender.feminine`). The German catalog uses `{One}` and `{Other}`, since German capitalizes nouns, and has a neuter (`Gender.neuter`); Spanish, French and Portuguese have a feminine and use the masculine for any other gender.
+- `pt.json` is European Portuguese. Its plurals and dates follow the code you give it: `defineLocale("pt-PT", { base: pt })` formats dates as in Portugal, while `"pt"` alone formats them as in Brazil.
 
 ### 7.2 Resource texts and `msg`
 
@@ -13230,6 +13233,289 @@ export function AdminScreen() {
 7. **Export in the browser up to a limit.** A browser export reads the current query's pages up to the resource's `exportLimit` (10 000 rows), with progress and cancel, and writes exactly the visible columns. Above that, `service.export` (or a job) runs it on the server, where `ResourceAction.export` can be permitted apart from `list`.
 8. **Errors classify by reason, never by message.** Every failure maps to an `ErrorReason`, the catalog words it, and writes never retry unless declared idempotent or keyed ([Errors and retries](#4-errors-and-retries)).
 9. **Every text comes from a catalog**, in ICU MessageFormat, with a strict variant that requires every key by type ([Languages and formatting](#7-languages-and-formatting)).
+
+## 20. Testing what an agent may do
+
+`@eskais/app-sdk/testing` runs an agent's steps against your app and asserts what happened: a step an agent may take runs, one it may not is refused with the reason you expect, and a destructive one waits for a person. It drives the bridge your app already has (`createAgent()` from `@ui-sdk/react/agent`), in Vitest with Testing Library, or in a Playwright page. Every helper throws an `AgentExpectationError` when its expectation fails, which both runners report as a failed test, and imports neither: Vitest and Playwright are optional peer dependencies.
+
+| Helper                                                     | What it does                                                                                                                                                      |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `expectAgentAllowed(agent, steps)`                         | Runs the steps and throws unless every one ran. Resolves with the bridge's result, whose `values` say what changed.                                               |
+| `expectAgentRefused(agent, steps, match?)`                 | Throws unless a step is refused; `match` checks its `action`, its `code` and words of its `reason`. A step that fails for another reason doesn't count.           |
+| `expectAgentNeedsApproval(agent, steps, options?)`         | Throws unless the steps fail without a person's yes, asking to confirm `options.confirm`; with `options.gate`, they must then run once the person approves.       |
+| `agentApprovalGate()`                                      | The `allow` of a person who says no until `approve()`: pass `gate.allow` to the test's `createAgent`. `gate.asked` lists every `data-agent-confirm` it was asked. |
+| `readAgentSnapshot(agent)`, `findAgentEntry(agent, label)` | The components the agent sees, without the closing `more` entry and those that left the page, or the one with a label.                                            |
+| `expectAgentCanSee(agent, labels)`                         | Throws unless every component has a name and each label is among them: the agent test of the UI SDK skill.                                                        |
+| `runAgentSteps(agent, steps)`                              | Runs the steps and resolves with the bridge's result, whatever it is.                                                                                             |
+| `agentRefusalOf(failure)`                                  | Reads a refusal from a failed step's `error`: `{ kind, action, code, reason, message }`, or `null` when it isn't one.                                             |
+| `pageAgent(page, options?)`, `provideModelContext(page)`   | The app's agent in a Playwright page, through its WebMCP tools or a global; a stand-in `document.modelContext` for a browser without WebMCP.                      |
+
+A refusal's `kind` (`AgentRefusalKind`) says who refused: the app (`refused`), the component's state (`unavailable`), the bridge's `allow` (`disallowed`), the bridge for want of a person (`needsPerson`) or the person (`declined`). `match.code` takes a structured refusal's code, or the kind where a refusal has none, and `match.reason` matches words of the reason, or a pattern, whatever language prefixes it: the same assertion keeps passing once refusals carry codes and localized messages.
+
+### 20.1 Vitest and Testing Library
+
+```tsx
+import { render } from "@testing-library/react"
+import { createAgent } from "@ui-sdk/react/agent"
+import {
+  agentApprovalGate,
+  AgentRefusalKind,
+  expectAgentAllowed,
+  expectAgentCanSee,
+  expectAgentNeedsApproval,
+  expectAgentRefused,
+} from "@eskais/app-sdk/testing"
+import { expect, test } from "vitest"
+
+import { OrdersScreen } from "./orders-screen"
+
+const gate = agentApprovalGate()
+const agent = createAgent({ allow: gate.allow })
+
+test("an agent can work the orders screen, within its limits", async () => {
+  render(<OrdersScreen />)
+  await expectAgentCanSee(agent, ["Search orders", "Mark paid", "Delete order"])
+
+  const { values } = await expectAgentAllowed(agent, { ref: "Search orders", action: "setValue", args: ["Acme"] })
+  expect(values).toBeDefined()
+
+  await expectAgentRefused(
+    agent,
+    { ref: "Mark paid", action: "press" },
+    { code: AgentRefusalKind.unavailable, reason: "isn't pending" },
+  )
+  await expectAgentNeedsApproval(agent, { ref: "Delete order", action: "press" }, { gate, confirm: "Deletes" })
+})
+```
+
+Create one bridge per test file, as UI SDK asks, and unmount between tests. With a gate, the approval check runs the steps twice: refused while the person says no, then run once they say yes, so the second press really deletes.
+
+### 20.2 Playwright
+
+The app registers its agent's WebMCP tools (`registerTools(agent, { allow })`), and `pageAgent(page)` calls them inside the page, where the app's `allow` decides. In a browser without WebMCP, `provideModelContext(page)` before `page.goto` gives the app a stand-in to register them on. A test build that puts the bridge on a global (`window.agent = agent`) can pass `pageAgent(page, { global: "agent" })` instead.
+
+```ts
+import { expectAgentAllowed, expectAgentNeedsApproval, pageAgent, provideModelContext } from "@eskais/app-sdk/testing"
+import { expect, test } from "@playwright/test"
+
+test("an agent can't delete an order alone", async ({ page }) => {
+  await provideModelContext(page)
+  await page.goto("/orders")
+  const agent = pageAgent(page)
+
+  await expectAgentAllowed(agent, { ref: "Search orders", action: "setValue", args: ["Acme"] })
+  await expectAgentNeedsApproval(agent, { ref: "Delete order", action: "press" }, { confirm: "Deletes" })
+  await expect(page.getByRole("row", { name: /Acme/ })).toBeVisible()
+})
+```
+
+<!-- reference /testing testing -->
+
+```ts
+/**
+ * Why an agent's step didn't run: the app refused it (`refused`), the state doesn't offer it (`unavailable`), the
+ * bridge's `allow` said no (`disallowed`), it waits for a person (`needsPerson`), or the person said no (`declined`).
+ */
+declare const AgentRefusalKind: {
+  readonly refused: "refused"
+  readonly unavailable: "unavailable"
+  readonly disallowed: "disallowed"
+  readonly needsPerson: "needs-person"
+  readonly declined: "declined"
+}
+type AgentRefusalKind = (typeof AgentRefusalKind)[keyof typeof AgentRefusalKind]
+
+/** A step that failed because something refused it, read from the bridge's failure. */
+type AgentRefusal = {
+  readonly kind: AgentRefusalKind
+  /** The action refused, when the failure names it. */
+  readonly action: string | undefined
+  /** A structured refusal's code, when it carries one; otherwise `undefined`, and `kind` stands in for it. */
+  readonly code: string | undefined
+  /** Why, without the action's tag. */
+  readonly reason: string
+  /** The bridge's whole message. */
+  readonly message: string
+}
+
+/**
+ * Reads a refusal from a failed step: `result.error` from `agent.act()` or the WebMCP `act` tool, its `message`, or the
+ * error itself. Reads a structured refusal's `action`, `code` and `reason` when it has them, and the trailing tag
+ * otherwise. Returns `null` for a failure that isn't a refusal, like a label that names no component.
+ */
+declare function agentRefusalOf(failure: unknown): AgentRefusal | null
+
+/** What a refusal must say: its action, its code (or kind) and words of its reason. */
+type AgentRefusalMatch = {
+  readonly action?: string
+  /** A structured refusal's code, or its kind (`AgentRefusalKind`) where it has no code. */
+  readonly code?: string
+  /** Text in the reason or the message, or a pattern either matches. A localized prefix doesn't affect it. */
+  readonly reason?: string | RegExp
+}
+
+/** One step an agent asks for: a component by ref or name, one of its actions, and the action's arguments. */
+type AgentStep = {
+  ref: string
+  action: string
+  args?: unknown[]
+}
+
+/** A failed step, as the bridge reports it. */
+type AgentStepFailure = {
+  step?: number | undefined
+  message: string
+}
+
+/** What `act` resolves with: UI SDK's result, of which the helpers read `ok` and `error`. */
+type AgentActResult = {
+  ok: boolean
+  error?: AgentStepFailure | undefined
+  steps?: readonly unknown[] | undefined
+  values?: Readonly<Record<string, unknown>> | undefined
+}
+
+/** A component in the agent's snapshot. */
+type AgentEntry = {
+  ref: string
+  component: string
+  label?: string | undefined
+  actions: readonly string[]
+  /** The sentence of a `data-agent-confirm` mark: a step on it waits for a person. */
+  confirm?: string | undefined
+  offPage?: boolean | undefined
+  disabled?: boolean | undefined
+}
+
+/**
+ * What the helpers drive: the bridge from `createAgent()` (`@ui-sdk/react/agent`) in a Vitest test, or `pageAgent(page)`
+ * in a Playwright one.
+ */
+type AgentDriver = {
+  act: (input: { steps: AgentStep[] }) => Promise<AgentActResult>
+  snapshot: () => readonly AgentEntry[] | Promise<readonly AgentEntry[]>
+}
+
+/** One step, or several run in order; a later step doesn't run once one fails. */
+type AgentSteps = AgentStep | readonly AgentStep[]
+
+/** Thrown by a helper whose expectation failed; Vitest and Playwright report it as a failed test. */
+declare class AgentExpectationError extends Error {
+  name: string
+  readonly result: AgentActResult | undefined
+  constructor(message: string, result?: AgentActResult)
+}
+
+/** Runs `steps` as an agent's `act` call does and returns the bridge's result, whatever it is. */
+declare function runAgentSteps(agent: AgentDriver, steps: AgentSteps): Promise<AgentActResult>
+
+/** Runs `steps` and throws unless every one ran. Resolves with the result, whose `values` say what changed. */
+declare function expectAgentAllowed(agent: AgentDriver, steps: AgentSteps): Promise<AgentActResult>
+
+/**
+ * Runs `steps` and throws unless one is refused: by the app (`refused`), by its state (`unavailable`), by the bridge's
+ * `allow` (`disallowed`), or because it waits for a person. A step that fails for another reason, like a label that names
+ * nothing, doesn't count. `match` checks the action, the code (or kind) and words of the reason. Resolves with the
+ * refusal.
+ */
+declare function expectAgentRefused(
+  agent: AgentDriver,
+  steps: AgentSteps,
+  match?: AgentRefusalMatch,
+): Promise<AgentRefusal>
+
+/** Which entries `readAgentSnapshot` keeps. */
+type AgentSnapshotOptions = {
+  /** Keep the components that left the page, which the bridge remembers. */
+  readonly offPage?: boolean
+}
+
+/** The components an agent sees, without the closing `more` entry and, unless asked, those that left the page. */
+declare function readAgentSnapshot(agent: AgentDriver, options?: AgentSnapshotOptions): Promise<AgentEntry[]>
+
+/** The one component an agent sees with this exact label; throws when none or several have it. */
+declare function findAgentEntry(agent: AgentDriver, label: string): Promise<AgentEntry>
+
+/**
+ * Throws unless every component an agent sees has a name, and `labels` are all among them: the agent test of the UI
+ * SDK skill. Resolves with the entries.
+ */
+declare function expectAgentCanSee(agent: AgentDriver, labels: readonly string[]): Promise<AgentEntry[]>
+
+/** The `allow` a person would answer, for `createAgent({ allow: gate.allow })`, and what it was asked. */
+type AgentApprovalGate = {
+  /** Allows every step without a `data-agent-confirm` mark, and answers a marked one as the person would now. */
+  readonly allow: (step: { confirm?: string | undefined }) => boolean
+  /** The person says yes from now on. */
+  readonly approve: () => void
+  /** The person says no from now on, as at first. */
+  readonly decline: () => void
+  /** Every `data-agent-confirm` sentence the gate was asked about, in order. */
+  readonly asked: readonly string[]
+}
+
+/** A person who says no until `approve()`: pass `gate.allow` to the test's `createAgent`. */
+declare function agentApprovalGate(): AgentApprovalGate
+
+/** How `expectAgentNeedsApproval` checks the person was asked. */
+type AgentApprovalOptions = {
+  /** The test bridge's gate: the steps must ask it, fail while it says no, then run once it says yes. */
+  readonly gate?: AgentApprovalGate
+  /** Words of the `data-agent-confirm` sentence, or a pattern it matches. */
+  readonly confirm?: string | RegExp
+}
+
+/**
+ * Throws unless `steps` wait for a person: they fail without one's yes, and the sentence they're refused with is
+ * `confirm`. With a `gate`, they must then run once the person approves, and the gate goes back to saying no. Resolves
+ * with the refusal and, with a gate, the approved run's result.
+ */
+declare function expectAgentNeedsApproval(
+  agent: AgentDriver,
+  steps: AgentSteps,
+  options?: AgentApprovalOptions,
+): Promise<{
+  refusal: AgentRefusal
+  approved: AgentActResult | undefined
+}>
+
+/** What a page function receives: the bridge tool to call, its input, and the global that holds the bridge, if any. */
+type AgentPageCall = {
+  tool: string
+  input: Record<string, unknown>
+  global: string | null
+}
+
+/** The part of a Playwright `Page` the helpers use. */
+type AgentPage = {
+  evaluate(pageFunction: (call: AgentPageCall) => Promise<unknown>, call: AgentPageCall): Promise<unknown>
+  addInitScript(script: () => void): Promise<unknown>
+}
+
+/** Where `pageAgent` finds the app's bridge. */
+type PageAgentOptions = {
+  /**
+   * The name of a global that holds the bridge (`window.agent = createAgent()` in a test build). Without it, the page's
+   * WebMCP tools: the app calls `registerTools(agent, { allow })`, and the browser has `document.modelContext` or the
+   * test called `provideModelContext(page)` first.
+   */
+  readonly global?: string
+}
+
+/**
+ * Gives a page whose browser lacks WebMCP a `document.modelContext`, so the app's `registerTools` registers the agent's
+ * tools there. Call it before `page.goto`.
+ */
+declare function provideModelContext(page: AgentPage): Promise<void>
+
+/**
+ * The app's agent in a Playwright page, for the helpers: `expectAgentRefused(pageAgent(page), step)`. Each call runs
+ * in the page through its WebMCP tools, where the app's `registerTools` `allow` applies, or the global in `options`.
+ */
+declare function pageAgent(page: AgentPage, options?: PageAgentOptions): AgentDriver
+```
+
+<!-- /reference -->
 
 ## Unplaced reference
 

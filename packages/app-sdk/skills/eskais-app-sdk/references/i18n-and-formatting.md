@@ -1,6 +1,6 @@
 # Languages and formatting
 
-The language is the app's: define its languages once with `defineLocales`, give them to the `LocaleProvider` or the `DataLayer`, and never pass a locale to a method or a hook. Every visible string comes from a catalog. The package ships `@eskais/app-sdk/locales/en.json` and `es.json`, ICU MessageFormat catalogs of every generic text (buttons, empty states, errors, schema issues). Your catalog goes over it, key by key.
+The language is the app's: define its languages once with `defineLocales`, give them to the `LocaleProvider` or the `DataLayer`, and never pass a locale to a method or a hook. Every visible string comes from a catalog. The package ships `@eskais/app-sdk/locales/en.json`, `es.json`, `fr.json`, `de.json` and `pt.json` (European Portuguese: give it the code `pt-PT` for Portugal's date formats), ICU MessageFormat catalogs of every generic text (buttons, empty states, errors, schema issues). German words a resource's name with `{One}` and `{Other}` and has a neuter (`Gender.neuter`). Your catalog goes over it, key by key.
 
 ## Your catalog
 

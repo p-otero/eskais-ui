@@ -12141,6 +12141,11 @@
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/session-and-app-state.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/session-and-app-state.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/testing.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/testing.md"
         }
       ]
     },
