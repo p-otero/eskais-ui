@@ -72,7 +72,6 @@ import { AgentsSection } from "./sections/agents"
 import { AttemptsSection } from "./sections/attempts"
 import { AgentTaskBoardSection } from "./sections/agent-task-board"
 import { AgentWorkspaceSection } from "./sections/agent-workspace"
-import { PromptComposerSection } from "./sections/prompt-composer"
 import { DataSection } from "./sections/data"
 import { ChartsSection } from "./sections/charts"
 import { MarkdownSection } from "./sections/markdown"
@@ -426,8 +425,6 @@ function App() {
           <AgentTaskBoardSection />
 
           <AgentWorkspaceSection />
-
-          <PromptComposerSection />
 
           <DataSection />
 

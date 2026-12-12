@@ -13746,7 +13746,7 @@
       "type": "registry:ui",
       "title": "Resource Table",
       "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
-      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`.",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`. A column with `editable: true` (text, textarea, email, number or currency field) edits in place: Enter or F2 opens it, Enter saves, Escape puts it back, Tab saves and moves to the next editable cell. The value is checked against the field and the schema, shows at once through the update op and goes back with a toast if the service refuses it; a session that can't update gets the cell disabled with the reason. Agents call `editCell(id, column, value)` on the list, with the same checks.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13773,6 +13773,7 @@
         "@eskais/narrow",
         "@eskais/page-source",
         "@eskais/resource-history",
+        "@eskais/inline-edit",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -13790,6 +13791,14 @@
         },
         {
           "path": "registry/ui/resource-table-toolbar.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-cell-editor.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-cell-edit.tsx",
           "type": "registry:ui"
         },
         {

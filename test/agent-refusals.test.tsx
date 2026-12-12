@@ -1277,6 +1277,8 @@ test("App SDK list, draft and navigation: an unknown filter, a missing draft and
     clearSelection: () => undefined,
     checkLink: () => 'no filter named "color"',
     link: () => "https://example.test/customers",
+    checkCell: () => "You don't have permission",
+    editCell: async () => undefined,
   }
   mounted(mount(resourceView, { handle: view }, `<root aria-label="Customers list"></root>`))
   await failsWith("Customers list", "filter", `filter isn't available: no filter named "color".`, ["color", "red"])
@@ -1284,6 +1286,11 @@ test("App SDK list, draft and navigation: an unknown filter, a missing draft and
   await failsWith("Customers list", "updateView", `updateView isn't available: "es" is a preset from the code.`, ["es"])
   await failsWith("Customers list", "link", `link isn't available: no filter named "color".`, [
     { filter: { color: "red" } },
+  ])
+  await failsWith("Customers list", "editCell", "editCell isn't available: You don't have permission.", [
+    "7",
+    "name",
+    "Ada",
   ])
   mounted(
     mount(

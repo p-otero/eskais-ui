@@ -41,19 +41,28 @@ function linkState<T, F, Id>(view: View<T, F, Id>, value: unknown): Partial<View
   }
 }
 
+/** The page's cells that edit in place, for `editCell`. */
+type ResourceViewCells = {
+  check: (id: string, column: string) => string | undefined
+  edit: (id: string, column: string, value: unknown) => Promise<unknown>
+}
+
 type ResourceViewAgentProps<T, F, Id> = {
   view: View<T, F, Id>
   pageCount?: number
   sortable?: readonly string[]
+  cells?: ResourceViewCells | undefined
 }
 
+const noCells = "this list has no editable cells"
+
 /**
- * The view for agents, named "Customers list": `filter`, `search`, `sort`, `page`, `applyView`, `saveView`,
- * `updateView`, `renameView`, `setDefaultView`, `select`, `selectAllMatching`, `clearSelection` and `link` (the URL
- * of the view now, or of `{ filter, search, sort, page, scope }`), each refusing with why. `removeView` is on "Delete
- * customers views", which needs a person's approval.
+ * The view for agents, named "Customers list": `filter`, `search`, `sort`, `page`, the saved views, the selection,
+ * `link` (the URL of the view now, or of `{ filter, search, sort, page, scope }`) and `editCell(id, column, value)` for
+ * a table's editable columns, each refusing with why. `removeView` is on "Delete customers views", which needs a
+ * person's approval.
  */
-function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceViewAgentProps<T, F, Id>) {
+function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: ResourceViewAgentProps<T, F, Id>) {
   const { labels, session, i18n, router } = useDataLayer()
   const handle = useMemo<ResourceViewHandle>(
     () => ({
@@ -120,8 +129,11 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
         return checks.map(reasonOf).find((reason) => reason !== undefined)
       },
       link: (state) => new URL(view.url(linkState(view, state), { router }), document.baseURI).href,
+      checkCell: (id, column) => (cells ? cells.check(stringOf(id), stringOf(column)) : noCells),
+      editCell: (id, column, value) =>
+        cells ? cells.edit(stringOf(id), stringOf(column), value) : Promise.reject(new Error(noCells)),
     }),
-    [view, pageCount, sortable, session, labels.refusal, router],
+    [view, pageCount, sortable, session, labels.refusal, router, cells],
   )
   const remover = useMemo<ResourceViewRemoveHandle>(
     () => ({
@@ -155,4 +167,4 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
 }
 
 export { ResourceViewAgent }
-export type { ResourceViewAgentProps }
+export type { ResourceViewAgentProps, ResourceViewCells }
