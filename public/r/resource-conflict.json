@@ -4,8 +4,8 @@
   "title": "Resource Conflict",
   "description": "How an App SDK edit someone else saved first is settled: a dialog with each field that differs (yours, theirs and the original) and keep mine, take theirs or a merge chosen field by field; or one alert that says the record changed, with Reload and Save anyway. Agents settle either, refused with why.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.9.1",
     "@tanstack/react-query@5.107.1"
   ],

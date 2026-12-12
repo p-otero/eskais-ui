@@ -4,8 +4,8 @@
   "title": "Safe Vault",
   "description": "A photographic safe that opens with a combination: SafeDial on its door, and once the app checks the code and unlocks it, the bolts draw back, the door swings open and the camera moves in to a plaque on the back wall that holds your contents as real DOM, mapped onto the wall in perspective. A wrong code shakes the dial. The three.js scene draws in a worker, fading in over a poster of itself; without WebGL it is a drawn door with the contents under it.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react",
     "three@0.185.1"
   ],

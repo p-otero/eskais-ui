@@ -4,8 +4,8 @@
   "title": "Action Form",
   "description": "A form bound to an App SDK action that isn't a create or an update (invite a member, reply to a ticket, receive stock, cancel with a reason), inline or in a dialog: its input schema's fields, the server's field errors on their fields worded by code with their values, a partial answer that keeps it open with a retry, the action's success sentence, and back to its defaults. Agents submit and retry it, refused with why.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.9.1",
     "@standard-schema/spec@1.1.0",
     "@tanstack/react-query@5.107.1"

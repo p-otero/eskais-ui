@@ -4,6 +4,28 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Changed
+
+- UI SDK goes from 0.1.0-beta.12 to 0.1.0-beta.25 (`@ui-sdk/core` and `@ui-sdk/react`, exact pins in every item that installs them). What changes for a project:
+  - Size: UI SDK's own entries are larger, from 3.5 KB gzip (button) to 10 KB (dialog), 8.3 KB (tooltip) and 14 KB (combobox), so items that use them grow by as much, up to 22 KB for the App SDK screens.
+  - Agents: a step that changes nothing fails with `changed nothing`, and a `set` whose value didn't take fails, so a save after it doesn't run. A step finds a component on another tab or in a closed section and opens it, and the snapshot ends with a `closed` entry that names them. A closed tooltip isn't a component of its own: a step names its control by the tooltip's label. A list's items read by the labels their data gives, so `DocumentQuickOpen`'s items read as their label, without the folder and snippet. A `ConfirmDialog` whose trigger is disabled or pending is shut to agents by UI SDK ("has nothing to press now").
+  - An agent's step on a value that the app controls waits for the app to render it. A controlled `Sortable` (or any control) whose owner keeps the old value must call `details.cancel()`: UI SDK holds a dropped item where it landed for up to a second while a save could arrive, and warns in development when the value never follows.
+  - `model-scan-controls`: the view picker sits in the toolbar's single tab stop. The arrow keys move focus through the views and the buttons, and Space or Enter picks a view, as in the ARIA toolbar pattern (UI SDK's breaking change for a Segmented Control inside a Toolbar).
+  - `command`: a `CommandItem`'s `onSelect` gets `(event, details)`, with `details.source` saying how the item was chosen (`"agent"` among others). A link item passes both on.
+  - `carousel`: the state from `Carousel`'s render function adds `canPrevious` and `canNext`.
+  - `color-picker`: UI SDK commits a key's step on a thumb as the key comes up. A thumb stepped past the OKLCH gamut's edge still stays there, while the value is the closest colour inside it.
+  - Virtualized rows (`list`, `data-table`, `git-diff` and the others) keep reaching rows that aren't rendered with End, `scrollToIndex` and find in page: a list that scrolls with the page gives UI SDK's virtualizer the scroller's `scrollHeight` and computed style, which it now reads.
+  - `device-approval`: UI SDK no longer reads a name from text inside `data-agent-hidden`, where the visible approve button is, so the approve control takes its name from a hidden copy of the label.
+  - `scroll-area`: our primitive follows UI SDK's: a viewport that doesn't scroll takes `tabindex="-1"`, so Chromium doesn't stop on one that overflows by under a pixel. It still updates in the scroll event and checks only the nodes a mutation touched. UI SDK's own scroll area (beta.25) still asks for a frame on every scroll and reads every focusable element below the viewport twice on each tabindex change: with 3,000 rows, moving a roving tabindex 1,000 times takes 392 ms with UI SDK's and 4 ms with ours (2,012 and 27 ms at 4× CPU), and 200 scrolls ask for 199 frames against none, medians of 5 in Chrome.
+  - Upstream fixes that every item gets, among others: Escape closes an open tooltip or popup before a page shortcut runs it; Android's back gesture closes an open Select, Menu, Popover, Combobox or Date Picker; a modal no longer turns a scroll area, tabs panel or carousel behind it into a tab stop; a popup whose anchor stops rendering closes (`anchor-hidden`); a popup keeps focus when its focused element leaves; Enter and Space on a menu item click it; closing popups and toasts stop waiting for animations inside them; Date Picker opens on a month inside `min` and `max` and marks a date outside them invalid; a Field names a control by its own `aria-label`.
+
+### Fixed
+
+- `rating`: a read-only rating passes axe. UI SDK no longer leaves focusable radios inside its `role="img"`.
+- `scroll-area`: a viewport behind a modal is no longer a tab stop when a live region inside it keeps it out of the inert page. The modal made the rest of its content inert, so the viewport found nothing focusable below it and took `tabindex="0"`. Content a modal made inert now still counts, and the viewport takes `tabindex="-1"` until the modal closes, as UI SDK's own does.
+
 ## 0.2.36 (2026-12-11)
 
 ### Fixed

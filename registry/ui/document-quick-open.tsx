@@ -28,7 +28,7 @@ type DocumentQuickOpenItem = {
   description?: string
   /**
    * A passage of the note, like the one a search matched: a muted second line under the label, cut at two lines,
-   * with the query's words marked. Plain text; agents and screen readers read it with the label.
+   * with the query's words marked. Plain text; screen readers read it with the label, and agents read the label.
    */
   snippet?: string
   keywords?: readonly string[]

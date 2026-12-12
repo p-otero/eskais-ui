@@ -84,18 +84,15 @@ test("source: the server's snippet shows and marks the query", async () => {
   await waitFor(() => expect(marks(option)).toEqual(["beta"]))
 })
 
-test("agents read the label, the folder and the snippet as the item", async () => {
+test("agents read each item by the label its data gives, the one a step takes", async () => {
   render(<Workspace quickOpen={<DocumentQuickOpen items={notes.map(toItem)} filter={false} onOpen={vi.fn()} />} />)
   const agent = createAgent({ allow: () => true })
   await agent.act({ steps: [{ ref: "Quick open", action: "press" }] })
   const dialog = await screen.findByRole("dialog", { name: "Quick open" })
   await waitFor(() => expect(within(dialog).getAllByRole("option")).toHaveLength(3))
   const command = agent.snapshot().find((entry) => entry.component === "command" && !entry.offPage)
-  expect(command?.items?.[0]).toEqual({
-    value: "plan",
-    label: "Launch plan, Projects, The budget for the launch, and the Budget review",
-  })
-  expect(command?.items?.[1]).toEqual({ value: "goals", label: "Goals, Ship the beta" })
+  expect(command?.items?.[0]).toEqual({ value: "plan", label: "Launch plan" })
+  expect(command?.items?.[1]).toEqual({ value: "goals", label: "Goals" })
 })
 
 test("long lists with snippets stay virtualized", async () => {

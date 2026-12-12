@@ -4,8 +4,8 @@
   "title": "Timer Bar",
   "description": "A rest timer by absolute deadline: the time left in a role=\"timer\", a progress line, and buttons to adjust, pause, resume and skip. It catches up after a hidden or suspended tab, finishes once per deadline across remounts, and says whether it finished late. Pure helpers start, adjust, pause and resume a timer.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

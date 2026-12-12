@@ -4,8 +4,8 @@
   "title": "Prism Picker",
   "description": "A hue picker built on optics: a white beam refracts through a glass prism (Snell's law, a Cauchy dispersion curve), a dial turns the prism, and the wavelength that leaves through a fixed exit slit is the colour, from the CIE 1931 observer through OKLCH to sRGB. UI SDK's slider in nanometres, painted additively on a canvas only when it changes, with setWavelength and setHue for agents.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12"
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25"
   ],
   "registryDependencies": [
     "@eskais/utils",

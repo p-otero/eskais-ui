@@ -492,7 +492,9 @@ test("every control is named, and there are no axe violations", async () => {
       expiresAt={Date.now() + 60_000}
     />,
   )
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = components.map((entry) => entry.label)
   for (const label of ["Studio laptop", "Approve", "Deny"]) expect(labels).toContain(label)

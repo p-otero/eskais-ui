@@ -113,7 +113,9 @@ test("scrollable={false} keeps a plain list", () => {
 test("an agent sees only the tablist and selects a tab by name", async () => {
   render(<Views />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

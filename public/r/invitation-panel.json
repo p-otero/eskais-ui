@@ -4,8 +4,8 @@
   "title": "Invitation Panel",
   "description": "InvitationPanel: an admin creates an invitation and gets a one-time link, shown once with a copy button, a live expiry countdown that switches to expired, and a revoke behind a confirmation; below, the pending invitations with role, creator, expiry and revoke, through DataState. confirmRevoke={false} revokes on one press, with an optional Undo toast. Agents can create, copy and revoke, and never read the link.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@standard-schema/spec@1.1.0",
     "react-hook-form@7.91.0",
     "lucide-react"

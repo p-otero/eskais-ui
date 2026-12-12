@@ -17,7 +17,8 @@ let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 const user = () => userEvent.setup({ delay: null, pointerEventsCheck: 0 })
-const onPage = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+const onPage = () =>
+  agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
 const cardOf = (id: string) => document.querySelector<HTMLElement>(`[data-slot="task-card"][data-task-id="${id}"]`)
 const detail = () => document.querySelector<HTMLElement>("[data-task-detail], [data-slot='task-detail-panel']")
 const visibleIds = () =>

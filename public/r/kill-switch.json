@@ -4,8 +4,8 @@
   "title": "Kill Switch",
   "description": "KillSwitch: one stop for everything an agent does. The first press sends the order, with no confirmation, and never two at once. Offline, or when onStop rejects, it says plainly the order has not arrived (unsent) rather than pending, sends it again when the network returns only while it's on screen, and lets a person retry or take it back. It shows stopped only once the app says so. Resume asks for a confirmation and is hidden from agents; agents can stop. State changes are announced once each, assertively for unsent, stopped and unknown.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

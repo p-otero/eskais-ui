@@ -148,7 +148,9 @@ test("it has no axe violations", async () => {
 
 test("an agent finds the mixer, its faders and locks, and sets, splits and locks channels", async () => {
   render(<Mixer label="Budget" channels={channels} defaultValue={start} defaultLocked={["brand"]} />)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(entries.find((entry) => entry.label === "Budget")?.actions).toEqual(
     expect.arrayContaining(["setChannel", "setAll", "lock"]),

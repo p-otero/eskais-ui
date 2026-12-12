@@ -213,7 +213,9 @@ test("an agent selects a row by id, in either kind of list", async () => {
   const { unmount } = render(<Navigation onSelect={onSelect} />)
   await settle()
 
-  let components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  let components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const issuesList = components.find((entry) => entry.component === "list")
   expect(issuesList?.label).toBe("Issues")
@@ -227,7 +229,9 @@ test("an agent selects a row by id, in either kind of list", async () => {
 
   render(<Selectable />)
   await settle()
-  components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   const named = components.filter((entry) => entry.label === "Triage queue")
   expect(named.map((entry) => entry.component).toSorted()).toEqual(["list", "listbox"])
   expect(named.filter((entry) => entry.actions.includes("select"))).toHaveLength(1)

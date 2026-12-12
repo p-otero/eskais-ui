@@ -4,8 +4,8 @@
   "title": "Voice Input",
   "description": "A voice input whose visual follows the microphone level in real time, built with definePrimitive: a mic toggle with a ring that grows as you speak, or a composer bar with cancel, a live waveform and a timer. The level comes from a Web Audio AnalyserNode on one shared AudioContext, written as CSS custom properties on animation frames with no React render per frame; useAudioLevel gives it to your own visual and requestMicrophone maps getUserMedia's errors. It doesn't record or transcribe.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

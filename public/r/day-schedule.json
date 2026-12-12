@@ -4,8 +4,8 @@
   "title": "Day Schedule",
   "description": "One day as rows of time slots (start and end hour, slot minutes), with bookings placed by their start and end, side by side by column (rooms, people) and lane where they overlap. A roving grid with arrows, Home/End and Enter, right to left and compact density; a press on a free slot selects it and asks to create a booking, on a booking it opens it. Agents select slots, create and open bookings and move between days, refused with why. Time helpers for minutes of day, slots, overlaps, instants in a time zone and Intl formatting.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

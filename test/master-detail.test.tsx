@@ -198,7 +198,9 @@ test("MasterDetail: agents open and close items by the block's name", async () =
   render(<Devices />)
   await settle()
   const agent = createAgent()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toContain("Devices")
 
@@ -260,7 +262,9 @@ test("MasterDetail: agents collapse and expand a visible idle detail by name", a
   render(<Devices idleDetail="visible" />)
   await settle()
   const agent = createAgent()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   let result = await act(() => agent.act({ steps: [{ ref: "Collapse detail", action: "press" }] }))
   expect(result.ok, result.error?.message).toBe(true)

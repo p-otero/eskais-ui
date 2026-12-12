@@ -4,8 +4,8 @@
   "title": "Conversation",
   "description": "A chat or agent thread: a role=\"log\" that follows new messages while the reader is at the end, stops when they scroll up and shows a \"new below\" pill that jumps back (smooth unless reduced motion), keeps a streaming message in view, loads older messages above without moving the view, and server renders. ConversationMessage is an article named by its author, with avatar, relative time, data-from (user, assistant, agent, system, tool) and a status (pending, streaming, complete, interrupted, failed) with a status line and a Retry that stays busy until it settles. ConversationActivity is one row per thinking step or tool call, announced when it starts and ends; ConversationSeparator marks a day or the connection's state. ConversationComposer composes Textarea and Button: Send becomes Stop while a reply arrives, a draft that survives unmounting, Enter that starts a line on touch keyboards, and a bottom placement above the iOS keyboard. Agents read messages, call jumpToLatest and press Stop.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

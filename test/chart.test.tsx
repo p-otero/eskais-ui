@@ -297,7 +297,9 @@ describe("a full chart", () => {
 
   test("agents see the data table by name and no unnamed entries", async () => {
     await renderChart()
-    const entries = agent.snapshot().filter((item) => !item.offPage && item.component !== "more")
+    const entries = agent
+      .snapshot()
+      .filter((item) => !item.offPage && item.component !== "more" && item.component !== "closed")
     for (const item of entries) expect(item.label, `${item.component} ${item.ref} has no name`).toBeTruthy()
     expect(entries.map((item) => item.label)).toContain("Visitors by month")
   })
@@ -312,7 +314,9 @@ describe("the showcase charts", () => {
     }
     expect(await axeViolations(container)).toEqual([])
 
-    const entries = agent.snapshot().filter((item) => !item.offPage && item.component !== "more")
+    const entries = agent
+      .snapshot()
+      .filter((item) => !item.offPage && item.component !== "more" && item.component !== "closed")
     for (const item of entries) expect(item.label, `${item.component} ${item.ref} has no name`).toBeTruthy()
     const labels = entries.map((item) => item.label)
     for (const label of ["Device", "Show data", "Visitors by device and month", "Visitors by browser in June"]) {

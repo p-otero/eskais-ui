@@ -356,7 +356,9 @@ test("an agent finds the retry and details controls by name and retries", async 
       detailsLabel="Technical details"
     />,
   )
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const names = entries.map((entry) => entry.label)
   expect(names).toContain("Retry loading")

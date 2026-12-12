@@ -118,7 +118,9 @@ describe("NavSignIn", () => {
     const { session } = setup()
     const onSignedIn = vi.fn()
     render(<NavSignIn session={session} onSignedIn={onSignedIn} />, { wrapper: Layer })
-    const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const entries = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const names = entries.map((entry) => entry.label)
     expect(names).toContain("Correo electrónico")

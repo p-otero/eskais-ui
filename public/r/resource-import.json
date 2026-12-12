@@ -4,8 +4,8 @@
   "title": "Resource Import",
   "description": "Import a CSV or Excel (.xlsx) file into an App SDK resource: choose the file (and a workbook's sheet), pair its columns with fields (by name, label and aliases), preview every row checked with the resource's schema with its errors and a CSV of the invalid ones, then create (or upsert) the valid rows in batches with progress, Stop and a summary. Agents import rows through a group of their own.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.9.1",
     "@tanstack/react-query@5.107.1",
     "lucide-react"

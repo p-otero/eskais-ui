@@ -4,8 +4,8 @@
   "title": "Resource List",
   "description": "An App SDK resource as a ServerList of ListItem cards that loads as it scrolls, each from the columns' mobile slots (title, description, meta) and its status, for narrow screens and side panels.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.9.1",
     "@tanstack/react-query@5.107.1"
   ],

@@ -4,7 +4,6 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test, vi } from "vitest"
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { axeViolations } from "./axe"
 
@@ -173,15 +172,11 @@ test("triggerDisabled and triggerPending stop the trigger, and agents can't open
   approve = true
   let result = await agent.act({ steps: [{ ref: "Delete project", action: "press" }] })
   expect(result.ok).toBe(false)
-  expect(result.error?.message).toContain("disabled")
+  expect(result.error?.message).toContain("nothing to press")
   result = await agent.act({ steps: [{ ref: "Delete project", action: "press", args: ["Delete forever"] }] })
-  expect(parseActionRefusal(result.error)).toEqual({
-    action: "setOpen",
-    kind: "unavailable",
-    text: "setOpen isn't available while the trigger is pending.",
-  })
+  expect(result.error?.message).toContain("nothing to press")
   result = await act(() => agent.act({ steps: [{ ref: "Delete project", action: "setOpen", args: [true] }] }))
-  expect(parseActionRefusal(result.error)?.kind).toBe("unavailable")
+  expect(result.ok).toBe(false)
   approve = false
   expect(screen.queryByRole("alertdialog")).toBeNull()
   expect(onConfirm).not.toHaveBeenCalled()

@@ -72,7 +72,7 @@ Commands are written for npm; use the package manager the project's lockfile nam
 
 ### First: keep the pins exact
 
-Before the first `shadcn add`, tell the package manager to save exact versions. `shadcn add` installs each item's npm dependencies at the exact version it was built with, and without this npm saves them as `^` ranges, also over an exact pin the project already had (`"@ui-sdk/core": "0.1.0-beta.12"` becomes `"^0.1.0-beta.12"`); pnpm and bun save a versionless dependency (`lucide-react`) as a range.
+Before the first `shadcn add`, tell the package manager to save exact versions. `shadcn add` installs each item's npm dependencies at the exact version it was built with, and without this npm saves them as `^` ranges, also over an exact pin the project already had (`"@ui-sdk/core": "0.1.0-beta.25"` becomes `"^0.1.0-beta.25"`); pnpm and bun save a versionless dependency (`lucide-react`) as a range.
 
 | Package manager | File and line                                  |
 | --------------- | ---------------------------------------------- |

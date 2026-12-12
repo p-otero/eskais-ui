@@ -544,7 +544,9 @@ test("hydrates without a mismatch, and formats in the page's locale after", asyn
 test("an agent sets, completes, repeats, adds, removes after a person confirms, and undoes", async () => {
   render(<Demo />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const table = components.find((entry) => entry.component === "set-table")
   expect(table?.label).toBe("Bench press")

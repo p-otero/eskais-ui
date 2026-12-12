@@ -4,8 +4,8 @@
   "title": "Resource Upload",
   "description": "A file field that sends each file as it's chosen, through an App SDK defineUpload: the drop zone and picker, each file's progress with Cancel, Retry and Remove, the stored files, and why a file was left out, in the DataLayer's language. The value is the stored reference, never the bytes. Agents cancel, retry and remove files through a group of their own.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.9.1",
     "lucide-react",
     "@tanstack/react-query@5.107.1"

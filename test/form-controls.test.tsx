@@ -142,7 +142,9 @@ function ControlsForm({ onSubmit }: { onSubmit: (values: z.output<typeof schema>
 test("each registry control binds by name, and agents set them through their own parts", async () => {
   const onSubmit = vi.fn()
   const { container } = render(<ControlsForm onSubmit={onSubmit} />)
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = components.map((entry) => entry.label)
   for (const label of ["Notes", "Seats", "Tier", "Region", "Budget", "View", "Formats", "Settings"]) {

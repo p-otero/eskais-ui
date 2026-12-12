@@ -12,18 +12,27 @@ import { createDiffViewController, GitDiff } from "@/components/ui/git-diff"
 const patch = readFileSync(join(import.meta.dirname, "fixtures", "diff", "real.patch"), "utf8")
 
 const height = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight")!
+const scrollHeight = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!
 const scrollTo = vi.fn()
+const isViewport = (el: Element) => el instanceof HTMLElement && el.dataset.slot === "diff-view-viewport"
 beforeAll(() => {
   Element.prototype.scrollTo = scrollTo
   Object.defineProperty(Element.prototype, "clientHeight", {
     configurable: true,
     get(this: Element) {
-      return this instanceof HTMLElement && this.dataset.slot === "diff-view-viewport" ? 4000 : 0
+      return isViewport(this) ? 4000 : 0
+    },
+  })
+  Object.defineProperty(Element.prototype, "scrollHeight", {
+    configurable: true,
+    get(this: Element) {
+      return isViewport(this) ? 1_000_000 : 0
     },
   })
 })
 afterAll(() => {
   Object.defineProperty(Element.prototype, "clientHeight", height)
+  Object.defineProperty(Element.prototype, "scrollHeight", scrollHeight)
 })
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 10)))

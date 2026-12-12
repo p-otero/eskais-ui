@@ -163,7 +163,7 @@ const durationInput = definePrimitive({
         }
         return set(value, "setValue", call)
       },
-      // Workaround: UI SDK's bridge (0.1.0-beta.12) reads text for a numeric `setValue` as its leading number, so "1:30"
+      // Workaround: UI SDK's bridge (0.1.0-beta.25) reads text for a numeric `setValue` as its leading number, so "1:30"
       // would arrive as 1.
       /** Takes a time as a person types it, like `1:02:30`. */
       setText(text: unknown, event?: Event) {

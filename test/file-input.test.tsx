@@ -93,7 +93,9 @@ test("an agent finds the file input by its label", async () => {
   const { container } = render(<Upload />)
   await user.upload(fileInputOf(container), [pdf("lease.pdf", 100)])
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Contracts Browse")
   expect(entry).toBeTruthy()

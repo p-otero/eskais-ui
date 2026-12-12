@@ -100,7 +100,7 @@ function GlobalSearch({ controller }: { controller: CommandDialogController }) {
 ```
 
 - **Never put the dialog in a Topbar slot.** A dialog renders where it is placed (in the browser's top layer), and `center` is hidden on narrow screens once `centerCompact` is set, so a dialog inside it opens with no box. The same goes for any slot you hide with `narrow:hidden`. The triggers can live anywhere: the main trigger's `mod+k` still listens while its slot is hidden.
-- Every `options`, `items`, `stages`, `steps` and `columns` prop in the registry takes a readonly array, so `as const` data and `useAsyncOptions` results pass as they are. UI SDK 0.1.0-beta.12's `useAsyncOptions` itself still types its loader's result as a mutable array: return `[...rows]` from a loader whose source is readonly.
+- Every `options`, `items`, `stages`, `steps` and `columns` prop in the registry takes a readonly array, so `as const` data and `useAsyncOptions` results pass as they are. UI SDK 0.1.0-beta.25's `useAsyncOptions` itself still types its loader's result as a mutable array: return `[...rows]` from a loader whose source is readonly.
 - `filter={false}` keeps the server's order; `useAsyncOptions` debounces, aborts stale requests through `signal` and keeps the last results while loading. Pass `status` so the list gets `aria-busy` and `CommandStatus` announces counts.
 - Each open starts with an empty search (or the `Command`'s `defaultQuery`) on the first page, the first command highlighted and focus in the search, also when the closed content stays mounted (`keepMounted`). A `query` or `pages` you control is yours to reset.
 - `<CommandFooter>` after the `CommandList` is a line for hints, like the keys that move and close.

@@ -117,7 +117,9 @@ test("an agent can find the checkbox and check it", async () => {
   render(<ArchivedCheckbox onCheckedChange={onCheckedChange} />)
   await settle()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

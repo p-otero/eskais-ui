@@ -116,7 +116,9 @@ test("an alert slot shows in any status, beside the fields given as children", (
 test("agents press the primary action and the retry by name", async () => {
   const onAction = vi.fn()
   const { rerender } = render(<SignIn action={{ label: "Sign in with a passkey", onAction }} />)
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const first = await agent.act({ steps: [{ ref: "Sign in with a passkey", action: "press" }] })
   expect(first.ok, first.error?.message).toBe(true)

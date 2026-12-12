@@ -121,6 +121,11 @@ test("the carousel scrolls in a ScrollArea viewport that keeps its scroll snap, 
   expect(viewport.style.overflowY).toBe("hidden")
   expect(viewport.style.scrollSnapType).toBe("x mandatory")
   expect(viewport.style.getPropertyValue("scrollbar-width")).toBe("none")
+  expect(viewport.getAttribute("tabindex")).toBe("-1")
+  Object.defineProperties(viewport, { clientWidth: { value: 300 }, scrollWidth: { value: 900 } })
+  act(() => {
+    viewport.dispatchEvent(new Event("scroll"))
+  })
   expect(viewport.getAttribute("tabindex")).toBe("0")
   const scrollbar = area.querySelector<HTMLElement>("[data-slot=scroll-area-scrollbar]")!
   expect(scrollbar.dataset.orientation).toBe("horizontal")
@@ -162,7 +167,9 @@ test("a carousel has no axe violations and an agent can page it", async () => {
   const { container } = render(<Featured />)
   await settle()
   expect(await axeViolations(container)).toEqual([])
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

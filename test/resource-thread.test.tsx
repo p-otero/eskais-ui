@@ -260,7 +260,9 @@ describe("ResourceThread", () => {
       </Layer>,
     )
     await screen.findByText("Lo miramos")
-    const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const components = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const ref = refOf("resource-thread", "Conversación de #1042")
     expect(agent.snapshot().find((entry) => entry.ref === ref)?.items?.[0]).toEqual({

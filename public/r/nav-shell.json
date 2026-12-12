@@ -4,8 +4,8 @@
   "title": "Nav Shell",
   "description": "The app's frame from an App SDK navigation manifest: Shell with the sidebar's groups, favourites first, live counts beside items, the bottom bar, document.title and the palette's favourites, recents and actions; items the session can't see are left out. Agents navigate, pin and unpin by id and read the pages.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.9.1",
     "@tanstack/react-query@5.107.1"
   ],

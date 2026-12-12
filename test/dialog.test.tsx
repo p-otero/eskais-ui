@@ -87,7 +87,9 @@ test("an agent can open the dialog and edit its field", async () => {
   const opened = await agent.act({ steps: [{ ref: "Rename project", action: "open" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

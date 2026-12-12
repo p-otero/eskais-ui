@@ -172,7 +172,9 @@ test("an agent reads the viewer and pages through a workbook's sheets and matche
   render(<DocumentViewer source={new File([fixture("book.xlsx")], "book.xlsx")} label="Q1 workbook" />)
   await screen.findByRole("cell", { name: "North" })
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const viewer = components.find((entry) => entry.component === "document-viewer")
   expect(viewer?.label).toBe("Q1 workbook")

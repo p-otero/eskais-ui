@@ -1,5 +1,6 @@
 import { cleanup, configure } from "@testing-library/react"
-import { afterEach } from "vitest"
+import { overlays } from "@ui-sdk/core/overlays"
+import { afterEach, beforeEach } from "vitest"
 
 import { ignoreAnnouncer, resetAnnouncer } from "@/lib/test-utils"
 
@@ -12,6 +13,11 @@ globalThis.__UI_SDK_STRICT__ = true
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 configure({ defaultIgnore: ignoreAnnouncer })
+
+// Workaround: tests render components without the app's toast region, and the global toaster warns (a throw under
+// strict mode) when a toast stays open a second with no host: it fired in whichever later test ran then. This stands
+// in for the app's host.
+overlays.attachHost()
 
 // Workaround: jsdom gaps UI SDK needs filled (the ui-sdk skill's testing.md#jsdom).
 HTMLElement.prototype.showPopover = function showPopover() {}
@@ -32,6 +38,13 @@ globalThis.ResizeObserver ??= class {
 document.head.append(
   Object.assign(document.createElement("style"), { textContent: "[popover] { display: block !important }" }),
 )
+
+// Workaround: jsdom has no Element.scrollTo, which UI SDK calls to put back the boxes a popup's autofocus scrolled.
+// Tests that stub it delete theirs afterwards, so each test gets it again.
+function scrollElementTo() {}
+beforeEach(() => {
+  if (!Object.hasOwn(Element.prototype, "scrollTo")) Element.prototype.scrollTo = scrollElementTo
+})
 
 afterEach(() => {
   cleanup()
