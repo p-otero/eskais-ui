@@ -17,7 +17,7 @@ import {
   ServiceErrorKind,
 } from "../../core/constants.ts"
 import { ServiceFailure, serviceError } from "../../core/errors.ts"
-import { unavailableError, type Allowed } from "../../core/refusal.ts"
+import { AppActionRefusedError, unavailableError, type Allowed } from "../../core/refusal.ts"
 import type { AppError } from "../../errors/define-errors.ts"
 import { idempotencyKey } from "../../errors/idempotency.ts"
 import type { AnyResource } from "../../resource/resource.ts"
@@ -44,7 +44,9 @@ export async function invalidateAfter(client: QueryClient, action: { refreshes()
   await Promise.all(action.refreshes().map((entry) => invalidateResource(client, entry)))
 }
 
-type Outcome<R> = { ok: true; result: R } | { ok: false; error: AppError; failure: ServiceFailure }
+type Outcome<R> =
+  | { ok: true; result: R }
+  | { ok: false; error: AppError; failure: ServiceFailure | AppActionRefusedError }
 
 type Layer = Pick<DataLayerValue, "session" | "errors"> & Partial<Pick<DataLayerValue, "approvals" | "audit">>
 
@@ -74,6 +76,14 @@ async function perform<T, I, R>(
     return { ok: true, result }
   } catch (failure) {
     restoreCache(client, snapshot)
+    if (failure instanceof AppActionRefusedError) {
+      const reason = failure.refusal.reason ?? failure.message
+      return {
+        ok: false,
+        error: { ...serviceError(ServiceErrorKind.forbidden, reason), reason: ErrorReason.forbidden },
+        failure,
+      }
+    }
     const error = layer.errors.classify(failure)
     return { ok: false, error, failure: failure instanceof ServiceFailure ? failure : new ServiceFailure(error) }
   }
@@ -81,7 +91,8 @@ async function perform<T, I, R>(
 
 /**
  * Runs an action outside `useAction`: its `optimistic` change shown and put back on failure, through the
- * `DataLayer`'s error policy. Rejects with a `ServiceFailure` whose error has its reason.
+ * `DataLayer`'s error policy. Rejects with a `ServiceFailure` whose error has its reason, or with the action's refusal
+ * (an `ApprovalRefusedError` while it waits for a person).
  */
 export async function runAction<T, I, R>(
   client: QueryClient,
