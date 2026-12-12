@@ -66,7 +66,7 @@ export type ExportOptions<T, F> = {
   background?: ExportBackground<F>
   /**
    * The service exports on the server (its `export`): `run` answers the link it gives, or the id of its job.
-   * `restService`'s link is the one its `resourceHandler(resource, { export })` streams the file from.
+   * `restService`'s link is the list URL with `export` and `columns`, as the OpenAPI contract describes it.
    */
   server?: boolean
 }
@@ -180,7 +180,7 @@ const tooLarge = (count: number, limit: number) => packageText("refusals.exportT
 
 /**
  * An export of a resource's list, the current view's filter, search, sort and columns: CSV, Excel or JSON, made in the
- * browser, streamed by the resource's route handler, or run as a job when it's large. Headers come from the catalogs.
+ * browser, downloaded from the backend, or run as a job when it's large. Headers come from the catalogs.
  */
 export function defineExport<T, Id, F>(resource: Resource<T, Id, F>, options: ExportOptions<T, F>): Export<T, Id, F> {
   if (options.formats.length === 0) throw new TypeError(`defineExport: "${resource.key}" names no format.`)
