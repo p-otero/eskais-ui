@@ -91,7 +91,7 @@ describe("@eskais/app-sdk/react", () => {
       { wrapper },
     )
     await waitFor(() => expect(result.current.one.row?.id).toBe(1))
-    await act(() => result.current.write.update(1, { name: "Aaa primero" }))
+    await act(() => result.current.write.update(1, { name: "Aaa primero", status: CustomerStatus.blocked }))
     await waitFor(() => expect(result.current.list.rows[0]?.name).toBe("Aaa primero"))
     expect(result.current.one.row?.name).toBe("Aaa primero")
     await act(() => result.current.write.remove({ kind: TargetKind.ids, ids: [1] }))

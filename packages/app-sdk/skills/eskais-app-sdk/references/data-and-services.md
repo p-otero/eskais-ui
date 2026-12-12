@@ -815,7 +815,7 @@ export function PendingOrders() {
 }
 ```
 
-Write through `useResourceMutations`, never a bare `fetch`: it goes through the error policy, sends the version, and refreshes every list that shows the record.
+Write through `useResourceMutations`, never a bare `fetch`: it fails with the reason when the resource's `can` or the session refuses, goes through the error policy, sends the version, and refreshes every list that shows the record.
 
 ```tsx
 // admin/ship-switch.tsx

@@ -9,7 +9,7 @@ import { EditConflict, isEditConflictError } from "../../concurrency/concurrency
 import type { CallContext, Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isRecord } from "../../core/guards.ts"
-import { resourceWriter, type WriteOptions } from "../../resource/resource-writer.ts"
+import { checkWrite, resourceWriter, type WriteOptions } from "../../resource/resource-writer.ts"
 
 export type { WriteOptions }
 import type { Errors } from "../../errors/define-errors.ts"
@@ -21,9 +21,16 @@ import { sessionScope, type SessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { keptData } from "../kept-data.ts"
-import { isStaleScope, resourceDetailKey, resourceDetailWithKey, resourcePageKey, resourceRecordKey } from "../keys.ts"
+import {
+  inSessionScope,
+  isStaleScope,
+  resourceDetailKey,
+  resourceDetailWithKey,
+  resourcePageKey,
+  resourceRecordKey,
+} from "../keys.ts"
 import { heldRead, markOwnChange } from "../new-rows.ts"
-import { changeCachedRows, restoreCache } from "../optimistic.ts"
+import { cachedRows, changeCachedRows, restoreCache } from "../optimistic.ts"
 import { relationContext } from "../relation-context.ts"
 import { politeInterval, politeRead } from "../polling.ts"
 import { useNewRows } from "./use-new-rows.ts"
@@ -356,7 +363,14 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
           })
       return new EditConflict<T>(error, { current, base, mine })
     }
-    const write = resourceWriter(resource, { session, errors, audit })
+    const write = resourceWriter(resource, { session, errors, audit, labels })
+    const rowsOf = (ids: readonly Id[]) =>
+      cachedRows(
+        client,
+        resource,
+        ids.map((id) => resource.idKey(id)),
+        (key) => inSessionScope(key, scope),
+      )
     const idsOf = (target: Target<Id, F>): readonly Id[] => (target.kind === TargetKind.ids ? target.ids : [])
     return {
       async create(input, options = {}) {
@@ -372,15 +386,18 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
         const patch = resource.inputOf(given)
         const key = resource.idKey(id)
         const base = options.base ?? client.getQueryData<T>(resourceDetailKey(resource, key, scope))
+        const rows = base === undefined ? rowsOf([id]) : [base]
         const { optimistic = false } = options
+        const as = { session: options.session ?? session, notAllowed: labels.notAllowed }
+        const allowed = checkWrite(resource, ResourceAction.update, rows, as) === true
         const show = optimistic === true ? (row: T): T => Object.assign({}, row, patch) : optimistic
-        const snapshot = show === false ? undefined : await changeCachedRows(client, resource, [key], show)
+        const snapshot = show === false || !allowed ? undefined : await changeCachedRows(client, resource, [key], show)
         try {
           const row = await write(
             ResourceAction.update,
             options,
             (context) => resource.service.update(id, patch, { ...context, version: options.version }),
-            { ids: [id], input: patch },
+            { ids: [id], input: patch, rows },
           )
           writeRow(client, resource, row, { scope })
           void invalidateResource(client, resource)
@@ -396,7 +413,7 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
             ResourceAction.remove,
             options,
             (context) => resource.service.remove(target, { ...context, version: options.version }),
-            { ids: idsOf(target) },
+            { ids: idsOf(target), rows: rowsOf(idsOf(target)) },
           )
         } catch (error) {
           const [only] = target.kind === TargetKind.ids ? target.ids : []
@@ -413,9 +430,10 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
         if (!restore) throw new ServiceFailure(serviceError(ServiceErrorKind.forbidden, labels.refusals.noSoftDelete))
         await write(ResourceAction.restore, options, (context) => restore.call(resource.service, target, context), {
           ids: idsOf(target),
+          rows: rowsOf(idsOf(target)),
         })
         void invalidateResource(client, resource)
       },
     }
-  }, [client, resource, session, errors, audit, labels.refusals])
+  }, [client, resource, session, errors, audit, labels])
 }

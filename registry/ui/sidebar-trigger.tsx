@@ -5,7 +5,7 @@ import { PanelLeftIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import type { SidebarController } from "@/components/ui/sidebar-primitive"
-import { useMediaQuery } from "@/components/ui/use-media-query"
+import { narrowQuery as defaultNarrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
 import { cn } from "@/lib/utils"
 
 type SidebarLabels = {
@@ -24,8 +24,6 @@ const sidebarLabels: SidebarLabels = {
   open: "Open navigation",
   close: "Close navigation",
 }
-
-const defaultNarrowQuery = "(max-width: 767px)"
 
 type DrawerState = { open: boolean; listeners: Set<() => void> }
 

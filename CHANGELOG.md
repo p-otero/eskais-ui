@@ -44,6 +44,8 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
+- App SDK: `useResourceMutations` and `resourceWriter` ask `resource.check` before they write. A create, update, remove or restore the session may not make fails with the rule's reason, in the app's language, without calling the service, and the audit log records it as refused. A rule that reads the record gets the cached copy; without one it's asked with no record, as a bulk button does. `checkWrite` is exported, and `resourceWriter` takes the layer's `labels`.
+- `sidebar`: `Sidebar` and `SidebarTrigger` turn into the drawer at 760px, the theme's `narrow:` breakpoint, where they did at 767px. `narrowQuery="(max-width: 767px)"` on both keeps the old width.
 - `dialog`: the guard that put the page back when iOS Safari scrolled it behind an opening dialog is gone. UI SDK 0.1.0-beta.25 no longer needs it, checked on an iPhone with a dialog opened from a menu item.
 - `resource-kit`: the agents' `export` returns `{ url, filename, mediaType, rows, content }` (`content` holds the text of a CSV or JSON file) or `{ job, status }` for a background export, instead of the CSV text, and takes `filter`, `search`, `sort` and `columns` beside `format`. A format the list doesn't offer fails the step with why. The export goes through the table's `defineExport` when it has one. The item gains `resource-export.ts`.
 - App SDK: `ResourceService.export` takes an `ExportFormat` and, in its context, the `columns` to write.

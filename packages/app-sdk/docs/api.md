@@ -7238,14 +7238,34 @@ type WriteOptions = {
   session?: Session | undefined
 }
 
-/** A resource's writes through the layer's error policy, each recorded in its audit log without waiting for it. */
+type ResourceWriterLayer = {
+  session: Session | undefined
+  errors: Errors
+  audit: Audit | undefined
+  labels: Pick<DataLabels, "notAllowed" | "refusal">
+}
+
+/**
+ * Whether the session may run `action` on every one of `rows`, the records as the app holds them; without any, it asks
+ * `resource.check` in general, as a bulk button does.
+ */
+declare function checkWrite<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  action: ResourceAction,
+  rows: readonly T[],
+  context: {
+    session: Session | undefined
+    notAllowed: string
+  },
+): Allowed
+
+/**
+ * A resource's writes through the layer's error policy, each recorded in its audit log without waiting for it. One the
+ * session may not make fails with why, before it reaches the service.
+ */
 declare function resourceWriter<T, Id, F>(
   resource: Resource<T, Id, F>,
-  layer: {
-    session: Session | undefined
-    errors: Errors
-    audit: Audit | undefined
-  },
+  layer: ResourceWriterLayer,
 ): <Value>(
   action: ResourceAction,
   options: WriteOptions,
@@ -7253,6 +7273,7 @@ declare function resourceWriter<T, Id, F>(
   recorded?: {
     ids: readonly Id[]
     input?: unknown
+    rows?: readonly T[]
   },
 ) => Promise<Value>
 
@@ -15498,7 +15519,7 @@ function PendingOrders() {
 - `useResourceCount(resource, filter, { search, refresh, refetchIntervalInBackground, enabled, read })` reads a count (`count`, `error`, `isFetching`, `refetch`), for tabs and badges, through the service's `count`, else one row of `list` and its `total`. `search` (or a `q` in `filter`) counts what that search shows. With the service's `count` it shares its cache entry and request with the total of a `ResourceTable` that shows the same filter and search. `refresh` takes the list's policy (`interval`, `onFocus`, `onReconnect`, `staleTime`), and it polls only with an `interval`; `refetchInterval` is its deprecated name. Polled with `refresh.interval` it backs a "3 new tickets" notice: a 429 keeps the last count and the next poll waits for its `Retry-After`. A backend's own "new since" endpoint goes in `read: { key, count(filter, context) }`, a count of its own that never becomes the table's total; `NewRows.hold` is for a list that holds back rows it read.
 - `useResourceOptions(resource, { filter, label, value, sort, limit, enabled })` gives every matching row of a small resource as `{ value, label }` options (`options`, `rows`, `truncated`, `isLoading`, `error`, `refetch`), for a native select, a radio group or a filter's choices. It reads all the pages at the service's `maxPageSize`, by page number or cursor, up to `limit` (`listAllLimit`, 1000), and development builds warn when it stops there. Its rows are cached per filter and session for the resource's `staleTime`; `resourceOptionsQuery(resource, read, layer)` is the same query for several resources at once, and `listAll(resource, context, options)` the read without React (its `paths` bring the related records those columns read).
 - The `resource-schedule` block shows one day of a resource on a `DaySchedule`: `ResourceSchedule resource day onDayChange start end column columns` reads the day with `useResourceOptions` and `filter(day)` (by default `{ [start]: { from: day, to: day } }`), and a free slot opens `ResourceForm` with its start and end (an instant on `timeZone`'s clock, or `"09:30"` for a `FieldKind.time` field) and its column (through the field's resource's `parseId`). Its words are `labels.schedule` (`ScheduleLabels`).
-- `useResourceMutations(resource)` gives `create`, `update`, `remove` and `restore`. Each goes through the error policy: an expired session signs in again and the write runs once more, and a network error retries only a write the resource declares `idempotency` for. `update(id, patch, { version, base, optimistic })` sends the version and rejects with an `EditConflict` when the server's record is newer ([Edit conflicts](#84-edit-conflicts)); `optimistic: true` merges the patch into every cached copy at once and puts it back on failure, as an action's `optimistic` does. `remove(target, { version })` sends one too. After a write the resource and its dependents refresh, also after a `remove` of several ids that failed part way, and the change counts as this browser's own, so held lists show it.
+- `useResourceMutations(resource)` gives `create`, `update`, `remove` and `restore`. Each asks `resource.check` first, with the cached record when there is one, and fails with the rule's reason when the session may not. Each goes through the error policy: an expired session signs in again and the write runs once more, and a network error retries only a write the resource declares `idempotency` for. `update(id, patch, { version, base, optimistic })` sends the version and rejects with an `EditConflict` when the server's record is newer ([Edit conflicts](#84-edit-conflicts)); `optimistic: true` merges the patch into every cached copy at once and puts it back on failure, as an action's `optimistic` does. `remove(target, { version })` sends one too. After a write the resource and its dependents refresh, also after a `remove` of several ids that failed part way, and the change counts as this browser's own, so held lists show it.
 - `writeRow(client, resource, row, { scope })` puts a record into every cached copy, and with the session's `scope` caches it in that scope too (`{ own: false }` leaves held lists holding); `invalidateResource(client, resource)` reloads a resource and the resources that show it through a relation; `refreshOptions(policy)` turns a resolved policy into TanStack Query options.
 
 ### 15.3 Feeds
