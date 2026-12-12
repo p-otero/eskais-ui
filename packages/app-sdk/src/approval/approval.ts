@@ -125,12 +125,12 @@ export function canGate(source: ApprovalSource): source is Approvals {
   return "execute" in source && isFunction(source.execute)
 }
 
+const instant = (at: number) => new Date(at).toISOString()
+
 /**
- * Which calls wait for a person, and who decides: a rule covers actions, for every caller or those its `when` picks (an
- * agent, an amount). A covered call is stored as pending with the action's `preview` and rejected with a structured
- * refusal until a person approves it; then it runs once. Approving checks it all again: that the requester may still
- * do it, that the records haven't changed since, and that it's the call the person read. One nobody decides expires
- * after `expiresIn`.
+ * Which calls wait for a person, and who decides: a rule covers actions, for every caller or those its `when` picks. A
+ * covered call is stored with the action's `preview` and refused until a person approves it, then runs once, if its
+ * requester may still do it and its records haven't changed. One nobody decides expires after `expiresIn`.
  */
 export function defineApprovals(options: ApprovalsOptions): Approvals {
   const store = options.store ?? memoryApprovalStore()
@@ -143,7 +143,6 @@ export function defineApprovals(options: ApprovalsOptions): Approvals {
 
   const ruleFor = (request: ApprovalRequest) => options.rules.find((rule) => coversCall(rule, request))
   const ruleOf = (approval: Approval) => options.rules.find((rule) => namesAction(rule, approval.action))
-  const instant = (at: number) => new Date(at).toISOString()
   const isOpen = (approval: Approval) => Date.parse(approval.expiresAt) > now()
 
   const record = (approval: Approval, outcome: AuditOutcome, actors: readonly Actor[], detail?: string) =>
@@ -175,7 +174,6 @@ export function defineApprovals(options: ApprovalsOptions): Approvals {
       ? Promise.resolve(approval)
       : expire(approval, context)
 
-  /** What a decided call answers its requester with, once; `undefined` when it has to ask again. */
   async function answered(existing: Approval, context: CallContext, locale: Locale | undefined) {
     if (existing.delivered === true || existing.status === ApprovalStatus.expired) return undefined
     const { outcome } = existing
@@ -264,7 +262,6 @@ export function defineApprovals(options: ApprovalsOptions): Approvals {
       : refuse(packageText("governance.requesterRefused", { reason: clause(allowed.reason) }, given.locale))
   }
 
-  /** The call ready to run, or why it doesn't any more: that approval is then spent, and the requester asks again. */
   async function prepared(approval: Approval, given: ApprovalDecideOptions, context: CallContext) {
     const { locale } = given
     const action = known.get(approval.action)

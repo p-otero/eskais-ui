@@ -5,7 +5,15 @@ import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, same } from "./view-url.ts"
 import { viewParams } from "./view-params.ts"
-import { firstRefusal, refuse, refusedError, unavailableError, type Allowed } from "../core/refusal.ts"
+import {
+  firstRefusal,
+  RefusalSubject,
+  refuse,
+  refusedError,
+  refuseUnknown,
+  unavailableError,
+  type Allowed,
+} from "../core/refusal.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import type { Session } from "../session/session.ts"
 import { defineViewSharing, type ViewAudienceEntry } from "./view-sharing.ts"
@@ -16,9 +24,9 @@ import type { SaveViewOptions, View, ViewOptions, ViewSnapshot, ViewState, ViewU
 export type * from "./view-types.ts"
 
 function checkPage(page: number, pageCount?: number): Allowed {
-  if (!Number.isInteger(page) || page < 1) return refuse("pages start at 1")
+  if (!Number.isInteger(page) || page < 1) return refuse(packageText("refusals.firstPage"))
   if (pageCount !== undefined && page > pageCount)
-    return refuse(pageCount === 1 ? "there is 1 page" : `there are ${String(pageCount)} pages`)
+    return refuse(packageText("refusals.pageCount", { count: pageCount }))
   return true
 }
 
@@ -87,11 +95,11 @@ export function defineView<T, Id, F>(
   const filterKeys = () => new Set(resource.filters().map((definition) => definition.key))
 
   function checkFilter(key: string): Allowed {
-    return filterKeys().has(key) ? true : refuse(`no filter named "${key}"`)
+    return filterKeys().has(key) ? true : refuseUnknown(RefusalSubject.filter, key)
   }
 
   function checkScope(id: string | undefined): Allowed {
-    return id === undefined || scopes.some((scope) => scope.id === id) ? true : refuse(`no scope named "${id}"`)
+    return id === undefined || scopes.some((scope) => scope.id === id) ? true : refuseUnknown(RefusalSubject.scope, id)
   }
 
   function scopeFilter(): Partial<F> {
@@ -215,7 +223,7 @@ export function defineView<T, Id, F>(
 
   const savedView = (id: string, action: string) => {
     const found = snapshot.views.find((view) => view.id === id)
-    if (!found) throw unavailableError(action, `there is no saved view named "${id}"`)
+    if (!found) throw unavailableError(action, refuseUnknown(RefusalSubject.view, id).reason)
     return found
   }
 
@@ -263,7 +271,7 @@ export function defineView<T, Id, F>(
     },
     apply(id) {
       const found = findView(id)
-      if (!found) return refuse(`no view named "${id}"`)
+      if (!found) return refuseUnknown(RefusalSubject.view, id)
       setState({ ...viewState(found.state), view: id })
       return true
     },
@@ -275,8 +283,8 @@ export function defineView<T, Id, F>(
     },
     checkSaved(id) {
       if (snapshot.views.some((view) => view.id === id)) return true
-      if (presets.some((preset) => preset.id === id)) return refuse(`"${id}" is a preset from the code`)
-      return refuse(`no view named "${id}"`)
+      if (presets.some((preset) => preset.id === id)) return refuse(packageText("refusals.presetView", { name: id }))
+      return refuseUnknown(RefusalSubject.view, id)
     },
     async update(id, run = {}) {
       savedView(id, "update")

@@ -61,7 +61,7 @@ function errorTest(isError: LogViewerOptions["isError"]) {
   return isErrorLevel
 }
 
-function reasonOf(options: unknown): { reason: LogViewerChangeReason; event?: Event } {
+function refusalReason(options: unknown): { reason: LogViewerChangeReason; event?: Event } {
   if (typeof options !== "object" || options === null) return { reason: "imperative" }
   const { reason = "imperative", event } = options as ChangeOptions<LogViewerChangeReason>
   return { reason, event: event instanceof Event ? event : undefined }
@@ -301,7 +301,7 @@ const logViewer = definePrimitive({
     }
 
     const setHiddenSources = (hidden: readonly string[], options?: ChangeOptions<LogViewerChangeReason>) => {
-      const call = reasonOf(options)
+      const call = refusalReason(options)
       const next = [...hidden]
       if (sameList(next, state.get().hiddenSources)) return true
       return settled(change("hiddenSources", next, call), "filter", call)
@@ -356,13 +356,13 @@ const logViewer = definePrimitive({
       setHiddenSources,
       /** Shows only the lines that contain this text, in any case; an empty one shows every line. */
       search(needle?: unknown, options?: ChangeOptions<LogViewerChangeReason>) {
-        const call = reasonOf(options)
+        const call = refusalReason(options)
         const next = needle === undefined || needle === null ? "" : stringOf(needle)
         if (next === state.get().query) return true
         return settled(change("query", next, call), "search", call)
       },
       setWrap(next: unknown, options?: ChangeOptions<LogViewerChangeReason>) {
-        const call = reasonOf(options)
+        const call = refusalReason(options)
         const value = next === true || next === "true"
         if (value === state.get().wrap) return true
         return settled(change("wrap", value, call), "setWrap", call)

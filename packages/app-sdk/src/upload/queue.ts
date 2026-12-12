@@ -1,6 +1,7 @@
+import { packageText } from "../i18n/app-locale.ts"
 import { ErrorReason, JobState, Operation } from "../core/constants.ts"
 import type { DataLabels } from "../core/data-labels.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
+import { RefusalSubject, refuse, refuseUnknown, type Allowed } from "../core/refusal.ts"
 import { appError } from "../errors/adapters.ts"
 import { defineErrors, type AppError, type Errors } from "../errors/define-errors.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
@@ -247,17 +248,18 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     },
     cancel(id) {
       const entry = find(id)
-      if (!entry) return refuse(`there's no file ${id}`)
-      if (!active.has(entry.item.status)) return refuse(`${entry.item.name} isn't waiting or uploading`)
+      if (!entry) return refuseUnknown(RefusalSubject.file, id)
+      if (!active.has(entry.item.status))
+        return refuse(packageText("refusals.uploadSettled", { name: entry.item.name }))
       if (entry.controller) entry.controller.abort()
       else update(entry, { status: JobState.cancelled })
       return true
     },
     retry(id) {
       const entry = find(id)
-      if (!entry) return refuse(`there's no file ${id}`)
+      if (!entry) return refuseUnknown(RefusalSubject.file, id)
       if (entry.item.status !== JobState.failed && entry.item.status !== JobState.cancelled)
-        return refuse(`${entry.item.name} hasn't failed or been cancelled`)
+        return refuse(packageText("refusals.uploadNotFailed", { name: entry.item.name }))
       const { error: _error, message: _message, ...rest } = entry.item
       entry.item = { ...rest, status: JobState.queued, state: JobState.queued, loaded: 0, progress: 0 }
       publish()
@@ -266,7 +268,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     },
     remove(id) {
       const entry = find(id)
-      if (!entry) return refuse(`there's no file ${id}`)
+      if (!entry) return refuseUnknown(RefusalSubject.file, id)
       entry.controller?.abort()
       if (entry.item.state !== JobState.done) entry.resume.clear()
       entries = entries.filter((candidate) => candidate !== entry)

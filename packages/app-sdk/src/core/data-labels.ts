@@ -346,6 +346,18 @@ export type DataLabels = {
     exportTooLarge: (count: number, limit: number, locale?: string) => string
     /** A board column that holds as many cards as its WIP limit. */
     columnFull: (column: string, limit: number) => string
+    noSelection: string
+    nothingSelected: string
+    /** "the record has no invoice". */
+    recordLacks: (name: string) => string
+    noExport: string
+    emptyText: string
+    stillLoading: string
+    alreadyRunning: string
+    fieldReadOnly: string
+    recordChanged: string
+    noRecordPage: string
+    nothingToRetry: string
   }
   settingsScreen: {
     title: string
@@ -743,6 +755,17 @@ export const dataLabelsEn: DataLabels = {
     exportTooLarge: (value, limit, locale) =>
       `${count(value, locale)} rows exceed this export's limit of ${count(limit, locale)}`,
     columnFull: (column, limit) => `${column} is at its limit of ${String(limit)}`,
+    noSelection: "there is no selection here",
+    nothingSelected: "nothing is selected",
+    recordLacks: (name) => `the record has no ${name}`,
+    noExport: "this list offers no export",
+    emptyText: "the text is empty",
+    stillLoading: "it's still loading; ask again in a moment",
+    alreadyRunning: "it's already running",
+    fieldReadOnly: "the field is read-only",
+    recordChanged: "the record changed since it was read",
+    noRecordPage: "these records have no page of their own",
+    nothingToRetry: "there's nothing to retry",
   },
   handler: {
     noPath: "No such path.",
@@ -1137,6 +1160,17 @@ export const dataLabelsEs: DataLabels = {
     exportTooLarge: (value, limit, locale) =>
       `${count(value, locale)} filas superan el límite de ${count(limit, locale)} de esta exportación`,
     columnFull: (column, limit) => `${column} está en su límite de ${String(limit)}`,
+    noSelection: "aquí no hay selección",
+    nothingSelected: "no hay nada seleccionado",
+    recordLacks: (name) => `el registro no tiene ${name}`,
+    noExport: "esta lista no se puede exportar",
+    emptyText: "el texto está vacío",
+    stillLoading: "todavía se está cargando; vuelve a preguntar en un momento",
+    alreadyRunning: "ya se está ejecutando",
+    fieldReadOnly: "el campo es de solo lectura",
+    recordChanged: "el registro ha cambiado desde que se leyó",
+    noRecordPage: "estos registros no tienen página propia",
+    nothingToRetry: "no hay nada que reintentar",
   },
   handler: {
     noPath: "Esa ruta no existe.",

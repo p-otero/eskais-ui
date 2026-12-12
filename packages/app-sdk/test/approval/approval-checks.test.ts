@@ -44,8 +44,7 @@ function setup(options: Partial<ApprovalsOptions> = {}, rule: Partial<ApprovalRu
   return { ...fixtures, store, sink, approvals, ask }
 }
 
-/** A person whose permissions change while their session stays. */
-function revocable() {
+function personWhosePermissionsChange() {
   const denied = new Set<string>()
   const base = person()
   const session: Session = {
@@ -57,7 +56,7 @@ function revocable() {
 
 describe("what approving checks again", () => {
   test("a requester who lost the permission meanwhile: the call doesn't run, and the approval is spent", async () => {
-    const ana = revocable()
+    const ana = personWhosePermissionsChange()
     const { approvals, ask, runs, store, sink } = setup()
     const pending = await ask(actAs(ana.session, assistant))
     ana.deny("orders.refund")
@@ -183,12 +182,10 @@ test("a requester who asks again while the approved call still runs waits: it ne
   const { approvals, ask, refund, service, runs } = setup()
   const agent = actAs(person(), assistant)
   const pending = await ask(agent)
-  let finish: () => void = () => undefined
+  const updates = Promise.withResolvers<void>()
   const update = service.update
   service.update = async (...given) => {
-    await new Promise<void>((resolve) => {
-      finish = resolve
-    })
+    await updates.promise
     return update.call(service, ...given)
   }
   const deciding = approvals.decide(pending.id, ApprovalDecision.approve, { session: bea })
@@ -199,7 +196,7 @@ test("a requester who asks again while the approved call still runs waits: it ne
     reason: "a person approved it and it's still running",
     approval: { id: pending.id, status: ApprovalStatus.approved },
   })
-  finish()
+  updates.resolve()
   await deciding
   expect(await approvals.execute(refund, target, input, { session: agent })).toMatchObject({
     state: OrderState.refunded,

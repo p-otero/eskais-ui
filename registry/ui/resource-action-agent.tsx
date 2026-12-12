@@ -5,6 +5,7 @@ import {
   AppActionRefusedError,
   failedError,
   isRefusal,
+  refusalReason,
   unavailableError,
   type AnyAction,
   type AnyResource,
@@ -16,7 +17,6 @@ import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo } from "react"
 
 import { resourceAction, type ResourceActionHandle } from "@/components/ui/resource-primitive"
-import { reasonOf } from "@/components/ui/resource-kit"
 import {
   actionTargetProblem,
   resolveActionTarget,
@@ -44,12 +44,18 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
   const client = useQueryClient()
   const state = useAction(action)
   const handle = useMemo<ResourceActionHandle>(() => {
-    const targeting: ActionTargetContext = { action, resource, selection, client, layer: { session, errors } }
+    const targeting: ActionTargetContext = {
+      action,
+      resource,
+      selection,
+      client,
+      layer: { session, errors, labels, i18n },
+    }
     return {
       refusal: labels.refusal,
       gate: (raw) =>
         actionTargetProblem(raw, targeting) ??
-        reasonOf(action.check({ kind: ActionTargetKind.none }, { session, notAllowed: labels.notAllowed })),
+        refusalReason(action.check({ kind: ActionTargetKind.none }, { session, notAllowed: labels.notAllowed })),
       async run(raw, input) {
         const target = await resolveActionTarget(raw, targeting)
         const allowed = action.check(target, { session, notAllowed: labels.notAllowed })

@@ -59,7 +59,7 @@ const VIEWS: readonly BoardView[] = ["board", "table", "backlog"]
 const FILTER_KEYS = ["project", "profile", "model", "query", "stage"] as const satisfies readonly (keyof TaskFilters)[]
 const CHOICE_KEYS = { project: "projects", profile: "profiles", model: "models" } as const
 
-function reasonOf<Reason extends string>(
+function refusalReason<Reason extends string>(
   options: ChangeOptions<Reason> | undefined,
 ): { reason: Reason | "imperative"; event?: Event } {
   // Spec: an agent's options arrive unchecked.
@@ -173,13 +173,13 @@ const agentTaskBoard = definePrimitive({
     return {
       setView(view: unknown, options?: ChangeOptions<ViewChangeReason>) {
         if (!isOneOf(VIEWS, view)) throw new TypeError(`setView takes one of: ${VIEWS.join(", ")}.`)
-        const call = reasonOf(options)
+        const call = refusalReason(options)
         return settled(change("view", view, call), "setView", call)
       },
       filter(partial: unknown, options?: ChangeOptions<FiltersChangeReason>) {
         const { stageIds, noStageLabel } = context.options()
         const next = checkFilters(partial, context.store.get().filters, tasks(), stageIds, noStageLabel)
-        const call = reasonOf(options)
+        const call = refusalReason(options)
         return settled(change("filters", next, call), "filter", call)
       },
       selectTask(id: unknown, options?: ChangeOptions<SelectReason>) {
@@ -187,7 +187,7 @@ const agentTaskBoard = definePrimitive({
         if (selected === undefined) {
           throw new RangeError(`No task "${String(id)}". Pass a task id from the board, or null to close it.`)
         }
-        const call = reasonOf(options)
+        const call = refusalReason(options)
         return settled(change("selectedTaskId", selected, call), "selectTask", call)
       },
       openThread(attemptId: unknown, options?: ChangeOptions<OpenThreadReason>) {
@@ -195,7 +195,7 @@ const agentTaskBoard = definePrimitive({
         if (!attempt) throw new RangeError(`No attempt "${String(attemptId)}" on the board.`)
         if (!attempt.thread) throw new RangeError(`Attempt "${attempt.id}" has no thread.`)
         if (!context.options().onOpenThread) throw new Error("This board doesn't open threads.")
-        const details = { ...reasonOf(options), attemptId: attempt.id }
+        const details = { ...refusalReason(options), attemptId: attempt.id }
         return settled(!dispatch(context, "onOpenThread", attempt.thread, details), "openThread", details)
       },
       openLink(taskId: unknown, link: unknown, options?: ChangeOptions<OpenLinkReason>) {
@@ -208,7 +208,7 @@ const agentTaskBoard = definePrimitive({
           throw new RangeError(`Task "${task.id}" has no link "${String(link)}". Links: ${choices}.`)
         }
         if (!context.options().onOpenLink) throw new Error("This board doesn't open links.")
-        const details = { ...reasonOf<OpenLinkReason>(options), taskId: task.id }
+        const details = { ...refusalReason<OpenLinkReason>(options), taskId: task.id }
         return settled(!dispatch(context, "onOpenLink", found, details), "openLink", details)
       },
       tasks: () => tasks().map((task) => ({ value: task.id, label: `${task.id} ${task.title}` })),

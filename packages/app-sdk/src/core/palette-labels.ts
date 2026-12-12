@@ -11,6 +11,9 @@ export type PaletteLabels = {
   tool: string
   /** The group whose `run` waits for a person's approval: the destructive commands. */
   confirmTool: string
+  /** Why the other group refuses a command, and where it runs: `tool` is that group's name. */
+  needsApproval: (tool: string) => string
+  needsNoApproval: (tool: string) => string
 }
 
 export const paletteLabelsEn: PaletteLabels = {
@@ -22,6 +25,8 @@ export const paletteLabelsEn: PaletteLabels = {
   searchFailed: "Some results couldn't load.",
   tool: "Command palette",
   confirmTool: "Commands that need approval",
+  needsApproval: (tool) => `it needs a person's approval: run it from “${tool}”`,
+  needsNoApproval: (tool) => `it needs no approval: run it from “${tool}”`,
 }
 
 export const paletteLabelsEs: PaletteLabels = {
@@ -33,4 +38,6 @@ export const paletteLabelsEs: PaletteLabels = {
   searchFailed: "Algunos resultados no se pudieron cargar.",
   tool: "Paleta de comandos",
   confirmTool: "Comandos que necesitan aprobación",
+  needsApproval: (tool) => `necesita la aprobación de una persona: ejecútalo desde «${tool}»`,
+  needsNoApproval: (tool) => `no necesita aprobación: ejecútalo desde «${tool}»`,
 }

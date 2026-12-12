@@ -3,23 +3,25 @@
 import {
   ActionScope,
   ActionTargetKind,
-  AppActionRefusedError,
-  type ActionTarget,
   ExportFormat,
   ExportOutcomeKind,
+  isBulkResult,
+  refusalReason,
   ResourceAction,
+  saveDownload,
+  saveFile,
   SelectionKind,
   TargetKind,
+  type ActionTarget,
+  type AnyAction,
   type ExportOutcome,
-  type Target,
   type ResolvedColumn,
   type Resource,
+  type Target,
   type View,
   type ViewSnapshot,
-  isBulkResult,
-  type AnyAction,
 } from "@eskais/app-sdk"
-import { useDataLayer, useLocalized, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
+import { useErrorText, useLocalized, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ChevronDownIcon, Columns3Icon, DownloadIcon } from "lucide-react"
 import { useState } from "react"
@@ -36,29 +38,10 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { actionOf, formOf, type ActionEntry } from "@/components/ui/resource-action-entry"
 import { ResourceActionButton } from "@/components/ui/resource-actions"
-import { reasonOf, relationContext } from "@/components/ui/resource-kit"
+import { relationContext } from "@/components/ui/resource-kit"
 import { exporterOf, tableCells, type ExporterOption } from "@/components/ui/resource-export"
 import { ResourceSavedViews } from "@/components/ui/resource-saved-views"
 import { toast } from "@/components/ui/toast"
-
-function download(name: string, content: Blob | string) {
-  const url = typeof content === "string" ? content : URL.createObjectURL(content)
-  const link = document.createElement("a")
-  link.href = url
-  link.download = name
-  link.click()
-  if (typeof content !== "string")
-    setTimeout(() => {
-      URL.revokeObjectURL(url)
-    }, 0)
-}
-
-const failure = (error: unknown, fallback: string) =>
-  error instanceof AppActionRefusedError
-    ? (error.reason ?? error.message)
-    : error instanceof Error
-      ? error.message
-      : fallback
 
 /** A "select all that match" target with the count the list knows, for a confirmation's `{count}`. */
 function countedTarget<T>(target: ActionTarget<T>, count: number | undefined): ActionTarget<T> {
@@ -93,18 +76,18 @@ function ResourceTableToolbar<T, Id, F>({
   visible,
   exporter,
 }: ToolbarProps<T, Id, F>) {
-  const { labels, session, localeCode: locale, resource } = useResourceLayer(resourceProp)
-  const { i18n } = useDataLayer()
+  const { labels, session, localeCode: locale, i18n, errors, resource } = useResourceLayer(resourceProp)
+  const errorText = useErrorText()
   const client = useQueryClient()
   const [exporting, setExporting] = useState(false)
-  const exportAllowed = reasonOf(
+  const exportAllowed = refusalReason(
     resource.check(ResourceAction.export, undefined, { session, notAllowed: labels.notAllowed }),
   )
   const offered = exporterOf(resource, exporter, columns)
   const formats = offered?.formats ?? []
-  const deliver = (outcome: ExportOutcome) => {
-    if (outcome.kind === ExportOutcomeKind.file) download(outcome.filename, outcome.file)
-    else if (outcome.kind === ExportOutcomeKind.link) download(outcome.filename, outcome.url)
+  const deliver = async (outcome: ExportOutcome) => {
+    if (outcome.kind === ExportOutcomeKind.file) saveFile(outcome.file, outcome.filename)
+    else if (outcome.kind === ExportOutcomeKind.link) await saveDownload(outcome.url, outcome)
     else toast.success(labels.exportStarted)
   }
   const runExport = (format: ExportFormat) => {
@@ -124,8 +107,9 @@ function ResourceTableToolbar<T, Id, F>({
           notAllowed: labels.notAllowed,
         },
       )
-      .then(deliver, (error: unknown) => {
-        toast.error(labels.failed, { description: failure(error, labels.failed) })
+      .then(deliver)
+      .catch((error: unknown) => {
+        toast.error(labels.failed, { description: errorText(errors.classify(error)) })
       })
       .then(() => {
         setExporting(false)
@@ -255,7 +239,7 @@ function ResourceSelectionBar<T, Id, F>({
   const other = resource.label(2)
   const allOnPage = rows.length > 0 && rows.every((row) => view.selection.has(resource.idKey(resource.idOf(row))))
   const byQuery = snapshot.selection.kind === SelectionKind.query
-  const canRemove = reasonOf(
+  const canRemove = refusalReason(
     resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }),
   )
   const shown = count ?? total ?? 0

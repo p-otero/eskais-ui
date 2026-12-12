@@ -2,11 +2,12 @@
 
 import {
   ActionScope,
-  ActionTargetKind,
   actionsOf,
+  ActionTargetKind,
   ColumnKind,
   FormStage,
   permitted,
+  refusalReason,
   RelationKind,
   ResourceAction,
   ResourceTab,
@@ -38,7 +39,7 @@ import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { ResourceActionButton, type AnyAction } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import { reasonOf, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
+import { useCanRead, useRelationLink } from "@/components/ui/resource-kit"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceRecord } from "@/components/ui/resource-record"
@@ -221,14 +222,16 @@ function ResourceDetail<T, Id, F>({
           router.navigate(resource.paths.edit(id))
         }
       : undefined)
-  const canEdit = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
+  const canEdit = refusalReason(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
   const asForm = (editable ?? resource.detail.editable) && canEdit === undefined
   const formKeys = asForm ? new Set(resource.fields(FormStage.edit).map((field) => field.key)) : undefined
   const ownSections = resource.detail.sections.filter((section) => section.content !== undefined)
   const embedded = formKeys
     ? Object.fromEntries(Object.entries(resource.relations).filter(([name]) => !formKeys.has(name)))
     : resource.relations
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
+  const canRemove = refusalReason(
+    resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }),
+  )
   const target = { kind: ActionTargetKind.row, row } as const
   const own = actions.filter((action) => action.scopes.includes(ActionScope.row))
   const audit = resource.audit

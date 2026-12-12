@@ -111,6 +111,7 @@ function NavNotificationMatrix({ kinds, columns, locked, labels: own, className 
   }
 
   const handle: NotificationMatrixHandle = {
+    refusal: catalog.refusal,
     kinds,
     columns: columns.map((column) => ({ value: column.key, label: column.label })),
     rows: () =>

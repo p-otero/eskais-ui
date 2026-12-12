@@ -29,6 +29,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
+import { ResourceAgent } from "@/components/ui/resource-agent"
+import { ResourceRowActions } from "@/components/ui/resource-row-actions"
+import { ToastRegion } from "@/components/ui/toast"
 import { ResourceActionButton } from "@/components/ui/resource-actions"
 import { ResourceApprovals } from "@/components/ui/resource-approvals"
 import { ResourceAuditLog } from "@/components/ui/resource-audit-log"
@@ -349,5 +352,70 @@ describe("ResourceAuditLog", () => {
     )
     expect(screen.getByText("This log is kept elsewhere and can't be read here.")).toBeTruthy()
     expect(screen.queryByRole("searchbox")).toBeNull()
+  })
+})
+
+async function entriesOf(sink: ReturnType<typeof memoryAuditSink>) {
+  const page = await sink.list?.({}, { signal: new AbortController().signal, session: person("Ana Ruiz") })
+  return page?.items.map((entry) => [entry.operation, actorsOf(entry).map((actor) => actor.name), entry.outcome])
+}
+
+describe("every way to write goes through the layer's audit and approvals", () => {
+  test("a record tool writes as the agent for the person, named in the log", async () => {
+    const { orders, sink, audit, service } = governed()
+    render(
+      <Layer audit={audit}>
+        <ResourceAgent resource={orders} />
+      </Layer>,
+    )
+    const { ref } = entryOf("resource", "Orders records")
+    const update = await agent.act({ steps: [{ ref, action: "update", args: [{ id: 1, values: { number: "A-9" } }] }] })
+    expect(update.ok, update.error?.message).toBe(true)
+    expect(service.rows()[0]!.number).toBe("A-9")
+    await waitFor(async () => {
+      expect(await entriesOf(sink)).toEqual([["update", ["Assistant", "Ana Ruiz"], AuditOutcome.done]])
+    })
+  })
+
+  test("a record tool is refused what the agent wasn't granted, though the person may", async () => {
+    const { orders, service } = governed()
+    render(
+      <Layer permissions={[]}>
+        <ResourceAgent resource={orders} />
+      </Layer>,
+    )
+    const { ref } = entryOf("resource", "Orders records")
+    const update = await agent.act({ steps: [{ ref, action: "update", args: [{ id: 1, values: { number: "A-9" } }] }] })
+    expect(update.error?.message).toContain("Assistant wasn't granted")
+    expect(service.rows()[0]!.number).toBe("A-1")
+  })
+
+  test("a row menu's action that needs approval asks for it instead of running, and the log says so", async () => {
+    const fixtures = shop()
+    const ship = defineAction<Order, undefined, Order>({
+      id: "orders.ship",
+      label: "Ship",
+      resource: fixtures.orders,
+      run: (target, _input, context) => {
+        if (target.kind !== ActionTargetKind.row) throw new TypeError("row only")
+        fixtures.runs(target.row.id)
+        return fixtures.service.update(target.row.id, { number: "shipped" }, context)
+      },
+    })
+    const sink = memoryAuditSink()
+    const audit = defineAudit({ sink, resources: [fixtures.orders] })
+    const approvals = defineApprovals({ audit, rules: [{ actions: [ship], when: () => true }] })
+    const [row] = fixtures.service.rows()
+    render(
+      <Layer audit={audit} approvals={approvals}>
+        <ResourceRowActions resource={fixtures.orders} row={row!} actions={[ship]} />
+        <ToastRegion />
+      </Layer>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Order A-1" }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ship" }))
+    expect(await screen.findByText("it's waiting for a person's approval")).toBeTruthy()
+    expect(fixtures.runs).not.toHaveBeenCalled()
+    expect(await entriesOf(sink)).toEqual([["orders.ship", ["Ana Ruiz"], AuditOutcome.awaitingApproval]])
   })
 })

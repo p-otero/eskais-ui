@@ -1,7 +1,17 @@
 "use client"
 
-import { ResourceAction, type Board as BoardDefinition, type View } from "@eskais/app-sdk"
-import { useBoard, useResourceLayer } from "@eskais/app-sdk/react"
+import {
+  AppActionRefusedError,
+  failedError,
+  refusalReason,
+  RefusalSubject,
+  refuseUnknown,
+  ResourceAction,
+  unavailableError,
+  type Board as BoardDefinition,
+  type View,
+} from "@eskais/app-sdk"
+import { useAgentSession, useBoard, useResourceLayer } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, type ReactNode } from "react"
 
@@ -9,7 +19,7 @@ import { Board, BoardColumn, BoardItem, BoardItemHandle } from "@/components/ui/
 import { Link } from "@/components/ui/link"
 import { renderCell } from "@/components/ui/resource-cell"
 import { resourceBoard, type ResourceBoardHandle } from "@/components/ui/resource-board-primitive"
-import { reasonOf, useCanRead, useRecordLink } from "@/components/ui/resource-kit"
+import { useCanRead, useRecordLink } from "@/components/ui/resource-kit"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
 import { toast } from "@/components/ui/toast"
 import { useNow } from "@/components/ui/use-now"
@@ -67,6 +77,7 @@ function ResourceBoard<T, F, Id>({
   const state = useBoard(given, { ...(viewProp ? { view: viewProp } : {}), ...(filter ? { filter } : {}) })
   const { board, lists, rows, columns, view } = state
   const { labels: data, session, localeCode: locale, errors, i18n, resource } = useResourceLayer(board.resource)
+  const agentSession = useAgentSession()
   const labels = { ...resourceBoardLabels, ...labelsProp }
   const other = resource.label(2)
   const record = useRecordLink(resource)
@@ -95,42 +106,53 @@ function ResourceBoard<T, F, Id>({
         }
       : undefined)
 
-  const columnOf = (raw: unknown) => {
+  const refuse = (action: string, reason: string) => unavailableError(action, reason, data.refusal)
+  const columnOf = (action: string, raw: unknown) => {
     const text = typeof raw === "string" ? raw.trim() : ""
     const found = columns.find(
       (column) => column.value === text || column.label.toLocaleLowerCase() === text.toLocaleLowerCase(),
     )
-    if (!found) throw new RangeError(`No column "${text}". Columns: ${columns.map((entry) => entry.label).join(", ")}.`)
+    if (!found)
+      throw refuse(
+        action,
+        refuseUnknown(
+          RefusalSubject.column,
+          text,
+          i18n,
+          columns.map((entry) => entry.label),
+        ).reason,
+      )
     return found
   }
-  const cardOf = (raw: unknown) => {
+  const cardOf = (action: string, raw: unknown) => {
     const text = typeof raw === "string" || typeof raw === "number" ? String(raw).trim() : ""
     const found =
       byId.get(text) ?? rows.find((row) => resource.title(row).toLocaleLowerCase() === text.toLocaleLowerCase())
-    if (found === undefined) throw new RangeError(`No card "${text}" on the board.`)
+    if (found === undefined) throw refuse(action, refuseUnknown(RefusalSubject.record, text, i18n).reason)
     return found
   }
   const fail = (raw: unknown) => {
     const error = errors.classify(raw)
     toast.error(data.failed, { description: `${errors.text(error, i18n, data.errors)} ${data.reverted}` })
   }
-  const moveRow = (row: T, to: string) =>
-    state.move(row, to).catch((raw: unknown) => {
-      fail(raw)
-      throw raw
-    })
-
   const handle: ResourceBoardHandle = {
     refusal: data.refusal,
-    checkMove: (raw, column) => reasonOf(state.checkMove(cardOf(raw), columnOf(column).value)),
-    move: (raw, column) => moveRow(cardOf(raw), columnOf(column).value),
+    checkMove: (raw, column) =>
+      refusalReason(state.checkMove(cardOf("move", raw), columnOf("move", column).value, { session: agentSession })),
+    move: (raw, column) =>
+      state
+        .move(cardOf("move", raw), columnOf("move", column).value, { session: agentSession })
+        .catch((error: unknown) => {
+          if (error instanceof AppActionRefusedError) throw error
+          throw failedError("move", errors.text(errors.classify(error), i18n, data.errors), error)
+        }),
     checkOpen: (raw) => {
-      cardOf(raw)
-      return open ? undefined : "this board has no page per card"
+      cardOf("open", raw)
+      return open ? undefined : data.refusals.noRecordPage
     },
-    open: (raw) => open?.(cardOf(raw)),
+    open: (raw) => open?.(cardOf("open", raw)),
     cards: (column) => {
-      const shown = column === undefined || column === null || column === "" ? columns : [columnOf(column)]
+      const shown = column === undefined || column === null || column === "" ? columns : [columnOf("cards", column)]
       return shown.flatMap((entry) =>
         (lists[entry.value] ?? []).map((row) => ({
           id: resource.idKey(resource.idOf(row)),
@@ -188,7 +210,7 @@ function ResourceBoard<T, F, Id>({
         onValueChange={(_lists, details) => {
           const row = byId.get(details.key)
           if (row === undefined || details.from === details.to) return
-          moveRow(row, details.to).catch(() => undefined)
+          state.move(row, details.to).catch(fail)
         }}
       >
         {columns.map((column) => {
@@ -199,8 +221,8 @@ function ResourceBoard<T, F, Id>({
               value={column.value}
               title={column.label}
               {...(column.tone !== undefined && isOneOf(tones, column.tone) ? { tone: column.tone } : {})}
-              {...(column.limit === undefined ? {} : { count: labels.limit(count, column.limit) })}
-              data-full={column.limit !== undefined && count >= column.limit ? "" : undefined}
+              {...(column.wipLimit === undefined ? {} : { count: labels.limit(count, column.wipLimit) })}
+              data-full={column.wipLimit !== undefined && count >= column.wipLimit ? "" : undefined}
             >
               {(ids) =>
                 ids.map((id) => {

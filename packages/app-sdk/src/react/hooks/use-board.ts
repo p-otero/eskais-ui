@@ -9,6 +9,7 @@ import { isRefusal, unavailableError, type Allowed } from "../../core/refusal.ts
 import type { Board, BoardColumn } from "../../board/board.ts"
 import { listAll } from "../../resource/list-all.ts"
 import { sessionScope } from "../../session/scope.ts"
+import type { Session } from "../../session/session.ts"
 import type { View } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { runAction } from "./use-action.ts"
@@ -22,6 +23,11 @@ export type UseBoardOptions<T, F, Id> = {
   enabled?: boolean
 }
 
+export type BoardMoveRun = {
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
+  session?: Session | undefined
+}
+
 export type BoardState<T, F, Id> = {
   /** Worded in the layer's language. */
   board: Board<T, F, Id>
@@ -30,18 +36,18 @@ export type BoardState<T, F, Id> = {
   /** Each column's cards, in order, the moves in flight already shown. */
   lists: Readonly<Record<string, readonly T[]>>
   rows: readonly T[]
-  /** More cards matched than the board's `max`. */
+  /** More cards matched than the board's `limit`. */
   truncated: boolean
   isLoading: boolean
   error: ServiceError | undefined
   refetch: () => void
-  /** `board.checkMove` with the session and the cards on the board. */
-  checkMove(row: T, to: string): Allowed
+  /** `board.checkMove` with the cards on the board, for the `DataLayer`'s session or an agent's. */
+  checkMove(row: T, to: string, options?: BoardMoveRun): Allowed
   /**
    * Moves the card at once and saves it; a failure puts it back and rejects with the `ServiceFailure`, a refusal
    * rejects with the tagged `AppActionRefusedError` before anything changes.
    */
-  move(row: T, to: string): Promise<unknown>
+  move(row: T, to: string, options?: BoardMoveRun): Promise<unknown>
 }
 
 type BoardPage<T> = { items: T[]; truncated: boolean }
@@ -49,7 +55,7 @@ type BoardPage<T> = { items: T[]; truncated: boolean }
 const noRows: readonly never[] = []
 
 /**
- * A board's cards, read whole (up to its `max`) under the view's filters and search and grouped by column; cached
+ * A board's cards, read whole (up to its `limit`) under the view's filters and search and grouped by column; cached
  * under the resource's key, so a save, a live event or `invalidateResource` reloads it.
  */
 export function useBoard<T, Id, F>(
@@ -64,11 +70,11 @@ export function useBoard<T, Id, F>(
   const filter = board.resource.filterOf({ ...view.filter(), ...read.filter })
   const search = state.search === "" ? undefined : state.search
   const result = useQuery({
-    queryKey: [...board.resource.queryKey, "board", board.id, filter, search, board.max, sessionScope(session)],
+    queryKey: [...board.resource.queryKey, "board", board.id, filter, search, board.limit, sessionScope(session)],
     queryFn: async ({ signal }): Promise<BoardPage<T>> => {
       const all = await errors.run(
         (context) =>
-          listAll(board.resource, context, { filter, ...(search === undefined ? {} : { search }), max: board.max }),
+          listAll(board.resource, context, { filter, ...(search === undefined ? {} : { search }), max: board.limit }),
         { operation: Operation.query, signal, session },
       )
       return { items: all.rows, truncated: all.truncated }
@@ -79,7 +85,8 @@ export function useBoard<T, Id, F>(
   })
   const rows = result.data?.items ?? noRows
   const lists = useMemo(() => board.group(rows), [board, rows])
-  const checkMove = (row: T, to: string) => board.checkMove(row, to, { session, notAllowed: labels.notAllowed, rows })
+  const checkMove = (row: T, to: string, options: BoardMoveRun = {}) =>
+    board.checkMove(row, to, { session: options.session ?? session, notAllowed: labels.notAllowed, rows })
   const { refetch } = result
   return {
     board,
@@ -92,10 +99,19 @@ export function useBoard<T, Id, F>(
     error: result.error === null ? undefined : toServiceError(result.error),
     refetch: () => void refetch(),
     checkMove,
-    async move(row, to) {
-      const allowed = checkMove(row, to)
+    async move(row, to, options = {}) {
+      const allowed = checkMove(row, to, options)
       if (isRefusal(allowed)) throw unavailableError(board.move.id, allowed.reason, labels.refusal)
-      return runAction(client, board.move, { kind: ActionTargetKind.row, row }, { to }, { session, errors })
+      return runAction(
+        client,
+        board.move,
+        { kind: ActionTargetKind.row, row },
+        { to },
+        {
+          ...layer,
+          session: options.session ?? session,
+        },
+      )
     },
   }
 }

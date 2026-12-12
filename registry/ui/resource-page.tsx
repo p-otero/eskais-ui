@@ -1,10 +1,11 @@
 "use client"
 
 import {
-  appShortcuts,
   ActionScope,
   actionsOf,
+  appShortcuts,
   defineView,
+  refusalReason,
   ResourceAction,
   ResourceDetailMode,
   ResourceFormMode,
@@ -28,7 +29,7 @@ import { PageLayout } from "@/components/ui/page-layout"
 import type { AnyAction } from "@/components/ui/resource-actions"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
-import { isScreen, reasonOf, useResolveText } from "@/components/ui/resource-kit"
+import { isScreen, useResolveText } from "@/components/ui/resource-kit"
 import { ResourceList } from "@/components/ui/resource-list"
 import type { ExporterOption } from "@/components/ui/resource-export"
 import { ResourceTable, type SelectionBarVisibility } from "@/components/ui/resource-table"
@@ -196,7 +197,8 @@ function ResourcePage<T, Id, F>({
   const other = resource.label(2)
   const match = location === undefined ? undefined : resource.match(location)
   const canCreate =
-    reasonOf(resource.check(ResourceAction.create, undefined, { session, notAllowed: labels.notAllowed })) === undefined
+    refusalReason(resource.check(ResourceAction.create, undefined, { session, notAllowed: labels.notAllowed })) ===
+    undefined
   const actions = [...rowActions, ...bulkActions.filter((action) => !rowActions.includes(action))]
   const toList = () => router?.navigate(resource.paths.list())
   const created = (row: T) => {

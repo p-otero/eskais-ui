@@ -27,7 +27,8 @@ export function useWorkflow<T, V extends string, Inputs extends TransitionInputs
   workflow: Workflow<T, V, Inputs>,
   row: T | undefined,
 ): WorkflowState<T, V> {
-  const { session, i18n, labels, errors } = useDataLayer()
+  const layer = useDataLayer()
+  const { session, i18n, labels } = layer
   const client = useQueryClient()
   const local = workflow.in(i18n)
   const steps = row === undefined ? [] : local.steps(row, { session, notAllowed: labels.notAllowed })
@@ -40,9 +41,11 @@ export function useWorkflow<T, V extends string, Inputs extends TransitionInputs
     transitions: steps,
     run: (transition, input) => {
       const step = steps.find((entry) => entry.id === transition)
-      if (!step || row === undefined) return Promise.reject(unavailableError(transition, labels.notAllowed))
-      if (isRefusal(step.allowed)) return Promise.reject(unavailableError(step.action.id, step.allowed.reason))
-      return runAction(client, step.action, { kind: ActionTargetKind.row, row }, input, { session, errors })
+      if (!step || row === undefined)
+        return Promise.reject(unavailableError(transition, labels.notAllowed, labels.refusal))
+      if (isRefusal(step.allowed))
+        return Promise.reject(unavailableError(step.action.id, step.allowed.reason, labels.refusal))
+      return runAction(client, step.action, { kind: ActionTargetKind.row, row }, input, layer)
     },
   }
 }

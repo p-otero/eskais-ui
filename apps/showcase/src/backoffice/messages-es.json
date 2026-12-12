@@ -63,6 +63,13 @@
     "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}"
   },
   "nav": { "operations": "Operación", "catalog": "Catálogo", "reference": "Datos maestros" },
+  "commands": {
+    "refresh": "Volver a leer los datos",
+    "permissions": "Revisar los permisos",
+    "clear": "Olvidar los filtros y vistas guardados",
+    "clearTitle": "¿Olvidar los filtros y las vistas guardados?",
+    "clearDescription": "Cada tabla vuelve a su vista inicial en este navegador."
+  },
   "app": {
     "adminOnly": "Solo administración.",
     "home": "Pedidos, clientes y catálogo sobre memoryService.",

@@ -1,4 +1,14 @@
-import { count, defineNav, localPreferences, msg, navItem, tanstackRouter, type Nav } from "@eskais/app-sdk"
+import {
+  count,
+  defineCommand,
+  defineNav,
+  defineSearch,
+  localPreferences,
+  msg,
+  navItem,
+  tanstackRouter,
+  type Nav,
+} from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import {
   createHashHistory,
@@ -9,6 +19,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router"
 import type { AnyRoute } from "@tanstack/react-router"
+import { EraserIcon, RefreshCwIcon, ShieldIcon } from "lucide-react"
 
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavShell } from "@/components/ui/nav-shell"
@@ -51,10 +62,50 @@ const nav: Nav<AnyRoute> = defineNav({
   ],
 })
 
+const search = defineSearch({
+  resources: [{ resource: customers, fields: ["name", "email"] }, { resource: orders, fields: ["number"] }, products],
+})
+
+const commands = [
+  defineCommand({
+    id: "data.refresh",
+    label: msg("commands.refresh"),
+    icon: RefreshCwIcon,
+    shortcut: "mod+shift+r",
+    run: () => client.invalidateQueries(),
+  }),
+  defineCommand({
+    id: "preferences.clear",
+    label: msg("commands.clear"),
+    icon: EraserIcon,
+    confirm: {
+      title: msg("commands.clearTitle"),
+      description: msg("commands.clearDescription"),
+      tone: "destructive",
+    },
+    run: () => {
+      localStorage.clear()
+    },
+  }),
+  defineCommand({
+    id: "permissions.review",
+    label: msg("commands.permissions"),
+    icon: ShieldIcon,
+    can: () => ({ allowed: false, reason: msg("app.adminOnly") }),
+    run: () => undefined,
+  }),
+]
+
 function Root() {
   return (
     <DataLayer client={client} session={session} router={nav.router} locale={locale}>
-      <NavShell nav={nav} brand={<span className="text-title-sm">Backoffice</span>} labels={shellLabels}>
+      <NavShell
+        nav={nav}
+        commands={commands}
+        search={search}
+        brand={<span className="text-title-sm">Backoffice</span>}
+        labels={shellLabels}
+      >
         <div className="flex flex-col gap-group p-inset-surface">
           <NavBreadcrumb nav={nav} />
           <Outlet />

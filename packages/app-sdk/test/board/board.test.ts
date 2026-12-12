@@ -56,10 +56,10 @@ describe("defineBoard", () => {
     const board = defineBoard(tasks, { groupBy: "stage", card: ["owner", "missing"] })
     expect(board.id).toBe("tasks.board")
     expect(board.columns()).toEqual([
-      { value: "todo", label: "To do", tone: undefined, limit: undefined },
-      { value: "doing", label: "Doing", tone: "info", limit: undefined },
-      { value: "review", label: "Review", tone: undefined, limit: undefined },
-      { value: "done", label: "Done", tone: "success", limit: undefined },
+      { value: "todo", label: "To do", tone: undefined, wipLimit: undefined },
+      { value: "doing", label: "Doing", tone: "info", wipLimit: undefined },
+      { value: "review", label: "Review", tone: undefined, wipLimit: undefined },
+      { value: "done", label: "Done", tone: "success", wipLimit: undefined },
     ])
     const lists = board.group(service.rows())
     expect(Object.fromEntries(Object.entries(lists).map(([key, cards]) => [key, cards.map((row) => row.id)]))).toEqual({
@@ -109,7 +109,7 @@ describe("defineBoard", () => {
     const { tasks, service } = setup()
     const board = defineBoard(tasks, { groupBy: "stage", wipLimits: { doing: 2 } })
     const rows = service.rows()
-    expect(board.columns()[1]).toMatchObject({ value: "doing", limit: 2 })
+    expect(board.columns()[1]).toMatchObject({ value: "doing", wipLimit: 2 })
     expect(board.checkMove(rows[0]!, "doing", { session: editor, rows })).toEqual({
       allowed: false,
       reason: "Doing is at its limit of 2",

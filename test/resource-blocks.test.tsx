@@ -200,7 +200,7 @@ describe("ResourceTable", () => {
     const shapeless = await run({ target: { row: active.id } })
     expect(shapeless.error?.message).toContain(`its target is { id }, { ids: [...] } or "selection"`)
     const missing = await run({ target: { id: 9999 } })
-    expect(missing.error?.message).toContain("there is no row with the id 9999")
+    expect(missing.error?.message).toContain('no record here named "9999"')
     expect(office.customerService.rows().find((row) => row.id === active.id)?.status).toBe(CustomerStatus.active)
     const done = await run({ target: { id: active.id } })
     expect(done.ok).toBe(true)

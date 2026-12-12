@@ -172,6 +172,8 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
   /** The search text each open of the palette starts from, when `searchQuery` doesn't control it. */
   defaultSearchQuery?: string
   onSearchQueryChange?: ShellSearchProps["onQueryChange"]
+  /** For `commandGroups` a search fills as you type: whether it is loading or failed, and what says so. */
+  searchStatus?: ShellSearchProps["status"]
   /** At the bottom of the palette, like key hints (`<Kbd>↑</Kbd><Kbd>↓</Kbd>` and their words). Nothing by default. */
   searchFooter?: ReactNode
   /** The palette's close button (X). On by default; `false` when Escape and a click outside are enough. */
@@ -250,6 +252,7 @@ function Shell<Route extends ShellRoute>({
   searchQuery,
   defaultSearchQuery,
   onSearchQueryChange,
+  searchStatus,
   searchFooter,
   searchCloseButton,
   searchMaximizable,
@@ -408,6 +411,7 @@ function Shell<Route extends ShellRoute>({
           query={searchQuery}
           defaultQuery={defaultSearchQuery}
           onQueryChange={onSearchQueryChange}
+          status={searchStatus}
           footer={searchFooter}
           closeButton={searchCloseButton}
           maximizable={searchMaximizable}

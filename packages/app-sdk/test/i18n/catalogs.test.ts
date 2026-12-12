@@ -43,8 +43,7 @@ function labelKeys(labels: DataLabels) {
 
 const sourceRoot = join(import.meta.dirname, "../../src")
 
-/** The sources that say a catalog's words, without the catalogs and the labels that define them. */
-const coreSource = () =>
+const sourceWithoutCatalogs = () =>
   readdirSync(sourceRoot, { recursive: true, encoding: "utf8" })
     .filter((file) => /\.tsx?$/u.test(file) && !/^i18n[\\/]catalog|labels/u.test(file))
     .map((file) => readFileSync(join(sourceRoot, file), "utf8"))
@@ -178,6 +177,8 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "refusals.exportFormats": [["csv, json"]],
   "refusals.exportTooLarge": [[23_410, 10_000]],
   "palette.noResults": [["acme"]],
+  "palette.needsApproval": [["Commands"]],
+  "palette.needsNoApproval": [["Commands"]],
   "refusals.columnFull": [["Haciendo", 3]],
   "handler.notAFilter": [["secret"]],
   "session.idleCountdown": [["0:42"]],
@@ -293,7 +294,7 @@ function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {
 describe("the shipped catalogs", () => {
   test("have every DataLabels text, and beyond them only the refusals the core words itself", () => {
     const keys = labelKeys(dataLabelsEn)
-    const source = coreSource()
+    const source = sourceWithoutCatalogs()
     const worded = (key: string) => source.includes(`"${key}"`) || source.includes(`"${key.split(".").at(-1)!}"`)
     for (const catalog of [typedEn, typedEs]) {
       const own = ownKeys(catalog)

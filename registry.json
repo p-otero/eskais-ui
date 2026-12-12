@@ -14093,6 +14093,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-import-agent.tsx",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-import.tsx",
           "type": "registry:ui"
         }
@@ -14205,8 +14209,8 @@
       "name": "nav-command",
       "type": "registry:ui",
       "title": "Nav Command",
-      "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page, the global actions (one that confirms or takes input opens its dialog) and the defineShortcuts commands by group; NavCommandGroups puts the same groups in Shell's palette, and navCommandValue names their entries.",
-      "docs": "`<NavCommand nav={nav} actions={[newCustomer]} trigger=\"Search\" shortcut=\"mod+k\" />`. `NavShell` uses `NavCommandGroups` in the Shell's palette instead. It registers `nav.shortcuts()` (each page's `shortcut`, then `defineNav({ shortcuts: defineShortcuts([...]) })`) and the actions' shortcuts, lists them in `ShortcutsDialog` under their `group` and shows them beside each entry; a shortcut whose `when` refuses lets the key through and leaves the palette. Pass `shortcuts={false}` beside a `NavShell`, which does it already. `closeButton={false}`, `maximizable` and `dialogLabels` change the palette's close and maximize buttons, which a `DialogLabelsProvider` names too.",
+      "description": "The app's ⌘K palette from an App SDK navigation manifest: favourites, recents, every page, the global actions and defineCommand commands (off, with why, when the session can't run them), the defineShortcuts by group, and the records a defineSearch finds as you type. Agents search and run through a group of their own; NavShell draws the same entries in the Shell's palette.",
+      "docs": "`<NavCommand nav={nav} actions={[newCustomer]} commands={[archive]} search={search} trigger=\"Search\" shortcut=\"mod+k\" />`, for an app without `NavShell`, which takes the same `commands` and `search` and opens on ⌘K itself. `const archive = defineCommand({ id: \"orders.archive\", label: msg(\"commands.archive\"), confirm: { tone: \"destructive\" }, run })` and `const search = defineSearch({ resources: [{ resource: customers, fields: [\"name\", \"email\"] }, { resource: orders }] })` come from `@eskais/app-sdk`. An action or command its `can` refuses is off, with the reason beside it; one whose `visible` is false isn't listed. One that confirms or takes input opens its dialog. It registers `nav.shortcuts()` (each page's `shortcut`, then `defineNav({ shortcuts: defineShortcuts([...]) })`) and the actions' and commands' shortcuts, lists them in `ShortcutsDialog` under their `group` and shows them beside each entry; pass `shortcuts={false}` beside a `NavShell`, which does it already. Agents use \"Command palette\": `search(\"acme\")` lists the entries and records that match (`entries` in the snapshot), and `run(value)` runs one as the `DataLayer`'s agent or fails with why; a command that confirms needs \"Commands that need approval\", which carries `data-agent-confirm`. `NavCommandGroups` and `useNavCommand` put it all in a palette of your own. `closeButton={false}`, `maximizable` and `dialogLabels` change the palette's close and maximize buttons, which a `DialogLabelsProvider` names too.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -14214,53 +14218,27 @@
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
-        "@eskais/command",
-        "@eskais/resource-actions",
-        "@eskais/eskais-app-sdk-skill"
-      ],
-      "files": [
-        {
-          "path": "registry/ui/nav-command.tsx",
-          "type": "registry:ui"
-        }
-      ]
-    },
-    {
-      "name": "app-command-palette",
-      "type": "registry:ui",
-      "title": "App Command Palette",
-      "description": "An app-wide ⌘K palette from App SDK: the navigation's pages, the global actions (disabled with the reason), defineCommand commands by group (one that confirms opens a dialog) and the records a defineSearch finds through each resource's search, debounced, cancelled and scoped to the session. Agents search and run through a group of their own.",
-      "docs": "`const archive = defineCommand({ id: \"orders.archive\", label: msg(\"commands.archive\"), destructive: true, confirm: true, run })` and `const search = defineSearch({ resources: [{ resource: customers, fields: [\"name\", \"email\"] }, { resource: orders }] })` from `@eskais/app-sdk`, then `<AppCommandPalette nav={nav} actions={[newCustomer]} commands={[archive]} search={search} trigger=\"Search\" />`. `shortcut` (`mod+k`) opens it; pass `shortcuts={false}` beside a `NavShell` or a `NavCommand`, which register the same keys. A command whose `when` refuses is disabled with the reason, or hidden under `refused: CommandRefused.hide`. Agents use \"Command palette\": `search(\"acme\")` lists the entries and records that match (`entries` in the snapshot), and `run(value)` runs one or fails with why when it is disabled; a destructive command or one that confirms needs \"Commands that need approval\", which carries `data-agent-confirm`.",
-      "dependencies": [
-        "@ui-sdk/core@0.1.0-beta.25",
-        "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.0",
-        "@tanstack/react-query@5.107.1"
-      ],
-      "registryDependencies": [
-        "@eskais/narrow",
         "@eskais/action-refusal",
         "@eskais/command",
-        "@eskais/dialog",
         "@eskais/confirm-dialog",
-        "@eskais/shortcuts",
-        "@eskais/toast",
-        "@eskais/nav-command",
+        "@eskais/dialog",
         "@eskais/resource-actions",
         "@eskais/resource-kit",
+        "@eskais/shortcuts",
+        "@eskais/toast",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
-          "path": "registry/ui/app-command-palette-primitive.ts",
+          "path": "registry/ui/nav-command-primitive.ts",
           "type": "registry:ui"
         },
         {
-          "path": "registry/ui/use-app-command.ts",
+          "path": "registry/ui/nav-command-groups.tsx",
           "type": "registry:ui"
         },
         {
-          "path": "registry/ui/app-command-palette.tsx",
+          "path": "registry/ui/nav-command.tsx",
           "type": "registry:ui"
         }
       ]
@@ -14587,7 +14565,7 @@
       "type": "registry:block",
       "title": "Nav Shell",
       "description": "The app's frame from an App SDK navigation manifest: Shell with the sidebar's groups, favourites first, live counts beside items, the bottom bar, document.title and the palette's favourites, recents and actions; items the session can't see are left out. Agents navigate, pin and unpin by id and read the pages.",
-      "docs": "`<NavShell nav={nav} brand={<Logo />} account={<AccountMenu … />} commands={[newCustomer]}>{children}</NavShell>` takes any other Shell prop. Agents use the \"Pages\" group: `navigate(\"customers\")`, `pin`, `unpin`, `pages()`; an unknown or forbidden page fails with why (`navigate isn't available: no page named \"x\".`). A `collapsible` group folds under its label, is remembered in the nav's `preferences` and opens by itself when the current page is in it. Each page's `shortcut` (`navItem(customers)` takes the resource's `shortcuts.list`) and each command's runs while the shell is mounted, never while typing in a field, shows in the palette and in `ShortcutsDialog`, and two owners of one key are reported in development.",
+      "docs": "`<NavShell nav={nav} brand={<Logo />} account={<AccountMenu … />} commands={[newCustomer, archive]} search={search}>{children}</NavShell>` takes any other Shell prop. `commands` holds global actions and `defineCommand`s, and `search` a `defineSearch` whose records the palette finds as you type: ⌘K opens the one palette, and agents search and run it through \"Command palette\" (see `nav-command`). Agents use the \"Pages\" group: `navigate(\"customers\")`, `pin`, `unpin`, `pages()`; an unknown or forbidden page fails with why (`navigate isn't available: no page named \"x\".`). A `collapsible` group folds under its label, is remembered in the nav's `preferences` and opens by itself when the current page is in it. Each page's `shortcut` (`navItem(customers)` takes the resource's `shortcuts.list`) and each command's runs while the shell is mounted, never while typing in a field, shows in the palette and in `ShortcutsDialog`, and two owners of one key are reported in development.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",

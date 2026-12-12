@@ -1,5 +1,5 @@
 import type { CheckContext } from "../core/contracts.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
+import { RefusalSubject, refuseUnknown, type Allowed } from "../core/refusal.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyMetric, MetricLoadOptions, MetricValue } from "./metric.ts"
 
@@ -91,7 +91,13 @@ export function defineDashboard(options: DashboardOptions): Dashboard {
       tiles,
       checkMetric(id, context = {}) {
         const found = metric(id)
-        if (!found) return refuse(`no metric named "${id}"; metrics: ${metrics.map((entry) => entry.id).join(", ")}`)
+        if (!found)
+          return refuseUnknown(
+            RefusalSubject.metric,
+            id,
+            locale,
+            metrics.map((entry) => entry.id),
+          )
         return found.check(context)
       },
       async load(run = {}) {

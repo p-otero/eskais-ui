@@ -7,4 +7,9 @@ export const paletteEn = {
   searchFailed: "Some results couldn't load.",
   tool: "Command palette",
   confirmTool: "Commands that need approval",
+  notOffered: "the palette offers nothing named “{id}”",
+  commandRefused: "the command “{id}” can't run here",
+  shortcutRefused: "the shortcut “{id}” can't run here",
+  needsApproval: "it needs a person's approval: run it from “{tool}”",
+  needsNoApproval: "it needs no approval: run it from “{tool}”",
 }

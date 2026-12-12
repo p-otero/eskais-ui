@@ -102,7 +102,7 @@ describe("NavShell", () => {
     expect(went.ok).toBe(true)
     expect(office.router.location().pathname).toBe("/countries")
     const unknown = await agent.act({ steps: [{ ref: pages, action: "navigate", args: ["x"] }] })
-    expect(unknown.error?.message).toContain('navigate isn\'t available: no page named "x"')
+    expect(unknown.error?.message).toContain('navigate no está disponible: no page named "x"')
     const forbidden = await agent.act({ steps: [{ ref: pages, action: "navigate", args: ["settings"] }] })
     expect(parseActionRefusal(forbidden.error)).toMatchObject({ action: "navigate", kind: "unavailable" })
     expect(forbidden.error?.message).toContain("Solo administración")
@@ -132,9 +132,13 @@ describe("NavCommand", () => {
       steps: [{ ref: refOf("command"), action: "run", args: ["nav:action:customers.reindex"] }],
     })
     expect(refused.ok).toBe(false)
-    expect(parseActionRefusal(refused.error)).toMatchObject({ action: "customers.reindex", kind: "unavailable" })
-    expect(refused.error?.message).toContain("customers.reindex isn't available: Solo administración.")
-    fireEvent.click(within(palette).getByRole("option", { name: "Reindexar" }))
+    expect(refused.error?.message).toContain("Solo administración.")
+    const viaTool = await agent.act({
+      steps: [{ ref: refOf("nav-command"), action: "run", args: ["nav:action:customers.reindex"] }],
+    })
+    expect(parseActionRefusal(viaTool.error)).toMatchObject({ action: "run", kind: "unavailable" })
+    expect(viaTool.error?.message).toContain("run no está disponible: Solo administración.")
+    fireEvent.click(within(palette).getByRole("option", { name: /Reindexar/u }))
     await act(() => Promise.resolve())
     expect(ran).not.toHaveBeenCalled()
   })

@@ -13,7 +13,15 @@ import { checkContext, type CallContext, type CheckContext } from "../core/contr
 import { extendFollowing, localeOr } from "../i18n/app-locale.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import { firstRefusal, isRefusal, refuse, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
+import {
+  firstRefusal,
+  isRefusal,
+  refusalReason,
+  refuse,
+  unavailableError,
+  type Allowed,
+  type Refusal,
+} from "../core/refusal.ts"
 import type { WorkflowLabels } from "../core/workflow-labels.ts"
 import { format, ListJoin } from "../i18n/fmt.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
@@ -340,7 +348,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
             toLabel: local.label(def.to),
             tone: local.tone(def.to),
             allowed,
-            reason: allowed === true ? undefined : allowed.reason,
+            reason: refusalReason(allowed),
             destructive: action.destructive,
             asks: def.input !== undefined,
           }

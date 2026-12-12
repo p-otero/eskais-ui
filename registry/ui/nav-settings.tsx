@@ -2,10 +2,11 @@
 
 import {
   fieldsSchema,
+  FormLayout,
   lookup,
+  refusalReason,
   schemaFields,
   settingsTitle,
-  FormLayout,
   type Locale,
   type ResolvedField,
   type Settings,
@@ -24,7 +25,6 @@ import {
 } from "@/components/ui/nav-notification-matrix"
 import { navSettingsAgent, type NavSettingsHandle } from "@/components/ui/nav-settings-primitive"
 import { ConflictAlert } from "@/components/ui/resource-conflict-alert"
-import { reasonOf } from "@/components/ui/resource-kit"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { toast } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
@@ -92,14 +92,15 @@ function NavSettings<Values>({
   const values: Record<string, unknown> =
     typeof current === "object" && current !== null ? Object.fromEntries(Object.entries(current)) : {}
   const defaultValues = Object.fromEntries(keys.map((key) => [key, values[key]]))
-  const denied = reasonOf(state.allowed)
+  const denied = refusalReason(state.allowed)
   const asking = { session, notAllowed: labels.notAllowed }
   const [reloads, setReloads] = useState(0)
 
   const handle: NavSettingsHandle = {
+    refusal: labels.refusal,
     values: () => values,
     set(input) {
-      const why = reasonOf(settings.checkApply(input, asking))
+      const why = refusalReason(settings.checkApply(input, asking))
       if (why === undefined) void settings.apply(input, asking)
       return why
     },

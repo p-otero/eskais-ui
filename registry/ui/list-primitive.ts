@@ -15,7 +15,7 @@ type ListOptions = {
   activate?: (id: string) => boolean
 }
 
-function reasonOf(options: unknown): { reason: ListSelectReason; event?: Event } {
+function refusalReason(options: unknown): { reason: ListSelectReason; event?: Event } {
   if (typeof options !== "object" || options === null) return { reason: "imperative" }
   const { reason = "imperative", event } = options as ChangeOptions<ListSelectReason>
   return { reason, event: event instanceof Event ? event : undefined }
@@ -35,7 +35,7 @@ const list = definePrimitive({
           const ids = entries().map((entry) => entry.value)
           throw new RangeError(`No row "${String(id)}". Rows: ${ids.join(", ")}.`)
         }
-        const details = reasonOf(options)
+        const details = refusalReason(options)
         if (dispatch(context, "onSelect", row.value, details)) return settled(false, "select", details)
         const pressAlreadyActivatedRow = Boolean(details.event)
         if (pressAlreadyActivatedRow) return true

@@ -123,12 +123,11 @@ describe("openApiDocument", () => {
       customers_block: { use: "customers.block", resource: "customers" },
     })
     const resourceKeys = app.resources.map((resource) => resource.key)
-    for (const { operation } of operationsOf(document))
-      if (
-        operation.tags?.some((tag) => resourceKeys.includes(tag)) === true &&
-        !operation.operationId.includes("message")
-      )
-        expect(operation["x-permission"], operation.operationId).toBeDefined()
+    const unstated = operationsOf(document)
+      .map(({ operation }) => operation)
+      .filter((operation) => operation.tags?.some((tag) => resourceKeys.includes(tag)) === true)
+      .filter((operation) => operation["x-permission"] === undefined && !operation.operationId.includes("message"))
+    expect(unstated.map((operation) => operation.operationId)).toEqual([])
   })
 
   test("states who is checked and when: permissions, rows behind a figure, tenants, approvals and the log", () => {

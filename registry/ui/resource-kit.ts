@@ -9,7 +9,6 @@ import {
   warnInDevelopment,
   type AnyResource,
   type DataLabels,
-  type Refusal,
   type Resource,
   type RouterAdapter,
   type Session,
@@ -225,10 +224,6 @@ function chipLabels(labels: DataLabels, other: string) {
   }
 }
 
-function reasonOf(answer: true | Refusal) {
-  return answer === true ? undefined : answer.reason
-}
-
 type Values = FilterValues<FilterSchema>
 
 const searchDelay = 250
@@ -378,6 +373,11 @@ function useResolveText() {
   return useCallback((text: Text | undefined) => resolveText(text, i18n), [i18n])
 }
 
+/** A definition's `icon` that draws here: a component taking a `className`, like lucide's. */
+function isIcon(value: unknown): value is ComponentType<{ className?: string }> {
+  return typeof value === "function" || (isRecord(value) && "$$typeof" in value)
+}
+
 function isScreen<Props>(value: unknown): value is ComponentType<Props> {
   return typeof value === "function"
 }
@@ -387,8 +387,8 @@ export {
   relationContext,
   pageOfLabel,
   rangeLabel,
-  reasonOf,
   recordOwner,
+  isIcon,
   isScreen,
   toneOf,
   toUrlRouter,

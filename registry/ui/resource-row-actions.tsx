@@ -1,8 +1,9 @@
 "use client"
 
 import {
-  ActionTargetKind,
   ActionScope,
+  ActionTargetKind,
+  refusalReason,
   ResourceAction,
   TargetKind,
   type AnyResource,
@@ -26,7 +27,6 @@ import {
 import { ResourceActionMenuItem } from "@/components/ui/resource-action-menu-item"
 import { actionOf, formOf, type ActionEntry } from "@/components/ui/resource-action-entry"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
-import { reasonOf } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
 
 const noActions: readonly ActionEntry[] = []
@@ -71,7 +71,8 @@ function ResourceRowActions<T, Id, F>({
   inline = false,
   history = true,
 }: ResourceRowActionsProps<T, Id, F>) {
-  const { labels, session, i18n, errors, resource } = useResourceLayer(resourceProp)
+  const layer = useResourceLayer(resourceProp)
+  const { labels, session, i18n, resource } = layer
   const mutations = useResourceMutations(resource)
   const client = useQueryClient()
   const [running, setRunning] = useState<{ action: AnyAction; entry: ActionEntry } | null>(null)
@@ -80,8 +81,12 @@ function ResourceRowActions<T, Id, F>({
   const title = resource.title(row)
   const id = resource.idOf(row)
   const canViewHistory = history && resource.check(ResourceAction.history, row, { session }) === true
-  const canUpdate = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
+  const canUpdate = refusalReason(
+    resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }),
+  )
+  const canRemove = refusalReason(
+    resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }),
+  )
   const target = { kind: ActionTargetKind.row, row } as const
   const rowActions = actions
     .map((entry) => ({ entry, action: actionOf(entry).in(i18n) }))
@@ -93,7 +98,7 @@ function ResourceRowActions<T, Id, F>({
     else if (value === historyValue) setViewingHistory(true)
     else setRunning(rowActions.find(({ action }) => action.id === value) ?? null)
   }
-  const runNow = (action: AnyAction) => () => runActionNow(client, action, target, { labels, session, i18n, errors })
+  const runNow = (action: AnyAction) => () => runActionNow(client, action, target, layer)
   const confirmRemove = (
     <ConfirmDialog
       tone="destructive"
@@ -190,7 +195,7 @@ function ResourceRowActions<T, Id, F>({
               key={action.id}
               {...(runsAtOnce(action) ? { run: runNow(action) } : { value: action.id })}
               shortcut={singleStep(action.options.shortcut)}
-              reason={reasonOf(action.check(target, { session, notAllowed: labels.notAllowed }))}
+              reason={refusalReason(action.check(target, { session, notAllowed: labels.notAllowed }))}
             >
               {action.labelFor(row)}
               {singleStep(action.options.shortcut) === undefined ? null : <DropdownMenuShortcut />}

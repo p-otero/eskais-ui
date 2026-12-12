@@ -1,3 +1,4 @@
+import { packageText } from "../i18n/app-locale.ts"
 import { ValueType } from "../core/constants.ts"
 import { isListenerTarget, type AttachContext, type ListenerTarget } from "../core/contracts.ts"
 import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
@@ -197,7 +198,7 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
       },
       activity,
       stay() {
-        if (snapshot.status === IdleStatus.idle) return refuse("the session has already ended")
+        if (snapshot.status === IdleStatus.idle) return refuse(packageText("refusals.sessionEnded"))
         lastPosted = 0
         touch(now())
         schedule()

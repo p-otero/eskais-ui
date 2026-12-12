@@ -115,7 +115,7 @@ describe("ResourceCombobox create", () => {
     await waitFor(() => expect(screen.getByRole("status", { name: "Elegida" }).textContent).not.toBe(""))
     const empty = await agent.act({ steps: [{ ref: quick, action: "create", args: [{ text: " " }] }] })
     expect(parseActionRefusal(empty.error)).toMatchObject({ action: "create", kind: "unavailable" })
-    expect(empty.error?.message).toContain("the text is empty")
+    expect(empty.error?.message).toContain("el texto está vacío")
     const invalid = await agent.act({ steps: [{ ref: quick, action: "create", args: [{ values: { name: "a" } }] }] })
     expect(invalid.ok).toBe(false)
     expect(invalid.error?.message).toContain("name")

@@ -1,12 +1,14 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"
 
 type TenantItem = { value: string; label: string; active: boolean; role?: string }
 
 type ActionCall = { reason?: string; event?: Event | undefined }
 
 type NavTenantSwitcherHandle = {
+  /** `labels.refusal`: the refusal's sentence in the reader's language. */
+  refusal?: UnavailableWording
   /** The user's tenants, the active one marked. */
   tenants(): readonly TenantItem[]
   /** Why `tenant` (an id or a name) can't be switched to now, or nothing. */
@@ -16,8 +18,6 @@ type NavTenantSwitcherHandle = {
   refuseCreate(): string | undefined
   create(name: string): void
 }
-
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
 
 // Security: the agent bridge passes arguments unchecked; the handle only switches to one of the user's own tenants.
 const navTenantSwitcher = definePrimitive({
@@ -33,7 +33,7 @@ const navTenantSwitcher = definePrimitive({
       const handle = context.options().handle
       if (!handle) return unavailable("switch", "isn't available: the tenants aren't ready", call)
       const why = handle.refuse(tenant)
-      if (why !== undefined) return unavailable("switch", `isn't available: ${sentence(why)}`, call)
+      if (why !== undefined) return unavailableBecause("switch", why, handle.refusal, call)
       handle.switch(tenant)
       return true
     },
@@ -41,7 +41,7 @@ const navTenantSwitcher = definePrimitive({
       const handle = context.options().handle
       if (!handle) return unavailable("create", "isn't available: the tenants aren't ready", call)
       const why = handle.refuseCreate()
-      if (why !== undefined) return unavailable("create", `isn't available: ${sentence(why)}`, call)
+      if (why !== undefined) return unavailableBecause("create", why, handle.refusal, call)
       if (typeof name !== "string" || name.trim() === "")
         return unavailable("create", "isn't available: give the new tenant a name", call)
       handle.create(name.trim())

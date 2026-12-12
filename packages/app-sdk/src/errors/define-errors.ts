@@ -10,6 +10,7 @@ import {
   type ServiceFieldError,
 } from "../core/errors.ts"
 import { isFunction } from "../core/guards.ts"
+import { AppActionRefusedError } from "../core/refusal.ts"
 import { lookup, resolveText, type Locale, type MessageValues, type Text } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
 import type { ErrorAdapter } from "./adapters.ts"
@@ -111,7 +112,7 @@ export type Errors = {
   /**
    * The code's message, `errors.codes.<code>` in the locale, the reason's, or `errors.<reason>` in the locale (or in
    * `fallback`); never the transport's raw message. Where `messageSource` is `server`, the error's `serverMessage`
-   * comes first. The locale is the app's unless given one.
+   * comes first, and a refusal says its own reason. The locale is the app's unless given one.
    */
   text(error: AppError, locale?: Locale, fallback?: Readonly<Record<ErrorReason, string>>): string
   /** The code's own message, else `errors.codes.<code>` in the locale; `undefined` when neither words it. */
@@ -290,6 +291,7 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
     options,
     classify,
     text(error, locale, fallback) {
+      if (error.cause instanceof AppActionRefusedError) return error.cause.reason ?? error.cause.text
       if (error.serverMessage !== undefined && messageSourceOf(error) === ErrorMessage.server)
         return error.serverMessage
       const coded = codeText(error.code, locale)

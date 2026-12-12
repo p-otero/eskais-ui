@@ -1,11 +1,20 @@
 "use client"
 
-import { SortDirection, isOneOf as isMember, type SortSpec, type View, type ViewState } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import {
+  isOneOf as isMember,
+  refusalReason,
+  RefusalSubject,
+  refuseUnknown,
+  SortDirection,
+  unavailableError,
+  type SortSpec,
+  type View,
+  type ViewState,
+} from "@eskais/app-sdk"
+import { useAgentSession, useDataLayer } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo } from "react"
 
-import { reasonOf } from "@/components/ui/resource-kit"
 import {
   resourceView,
   resourceViewRemove,
@@ -55,8 +64,6 @@ type ResourceViewAgentProps<T, F, Id> = {
   cells?: ResourceViewCells | undefined
 }
 
-const noCells = "this list has no editable cells"
-
 /**
  * The view for agents, named "Customers list": `filter`, `search`, `sort`, `page`, the saved views (`shareView` takes a
  * view's id and the groups' ids or names), the selection, `link` (the URL of the view now, or of
@@ -64,13 +71,15 @@ const noCells = "this list has no editable cells"
  * refusing with why. `removeView` is on "Delete customers views", which needs a person's approval.
  */
 function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: ResourceViewAgentProps<T, F, Id>) {
-  const { labels, session, i18n, router } = useDataLayer()
+  const { labels, i18n, router } = useDataLayer()
+  const session = useAgentSession()
   const handle = useMemo<ResourceViewHandle>(() => {
     const words = labels.viewSharing
+    const noColumn = (column: unknown) => refuseUnknown(RefusalSubject.editableColumn, stringOf(column), i18n).reason
     const resolve = (id: unknown, audience: unknown) => {
       const { audience: entries, missing } = audienceFromNames(audience, view.views.audiences({ session }), words)
       if (missing !== undefined) return { entries, refused: words.cantShareWith(missing) }
-      return { entries, refused: reasonOf(view.views.checkShare(String(id), entries, { session })) }
+      return { entries, refused: refusalReason(view.views.checkShare(String(id), entries, { session })) }
     }
     const audienceOf = (audience: unknown) =>
       audienceFromNames(audience, view.views.audiences({ session }), words).audience
@@ -78,7 +87,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
       refusal: labels.refusal,
       filter(field, value) {
         const key = String(field)
-        const refused = reasonOf(view.checkFilter(key))
+        const refused = refusalReason(view.checkFilter(key))
         if (refused === undefined) view.setFilter(key, value)
         return refused
       },
@@ -88,24 +97,25 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
       },
       sort(field, direction) {
         const key = String(field)
-        if (sortable && !sortable.includes(key)) return `no sortable column named "${key}"`
+        if (sortable && !sortable.includes(key)) return refuseUnknown(RefusalSubject.sortableColumn, key, i18n).reason
         view.setSort([sortOf(key, direction)])
         return undefined
       },
       page(page) {
         const number = Number(page)
-        const refused = reasonOf(view.checkPage(number, pageCount))
+        const refused = refusalReason(view.checkPage(number, pageCount))
         if (refused === undefined) view.setPage(number)
         return refused
       },
-      applyView: (id) => reasonOf(view.views.apply(String(id))),
+      applyView: (id) => refusalReason(view.views.apply(String(id))),
       async saveView(label) {
         const saved = await view.views.save(String(label), { session })
         return { id: saved.id, label: saved.label }
       },
       checkSaved: (id) =>
-        reasonOf(view.views.checkSaved(String(id))) ?? reasonOf(view.views.checkEdit(String(id), { session })),
-      checkShare: (id, audience) => reasonOf(view.views.checkSaved(String(id))) ?? resolve(id, audience).refused,
+        refusalReason(view.views.checkSaved(String(id))) ??
+        refusalReason(view.views.checkEdit(String(id), { session })),
+      checkShare: (id, audience) => refusalReason(view.views.checkSaved(String(id))) ?? resolve(id, audience).refused,
       async shareView(id, audience) {
         const shared = await view.views.share(String(id), audienceOf(audience), { session })
         return { id: shared.id, label: shared.label, audience: shared.audience ?? [] }
@@ -141,19 +151,22 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
           view.checkScope(scope),
           view.checkPage(page),
         ]
-        return checks.map(reasonOf).find((reason) => reason !== undefined)
+        return checks.map(refusalReason).find((reason) => reason !== undefined)
       },
       link: (state) => new URL(view.url(linkState(view, state), { router }), document.baseURI).href,
-      checkCell: (id, column) => (cells ? cells.check(stringOf(id), stringOf(column)) : noCells),
+      checkCell: (id, column) => (cells ? cells.check(stringOf(id), stringOf(column)) : noColumn(column)),
       editCell: (id, column, value) =>
-        cells ? cells.edit(stringOf(id), stringOf(column), value) : Promise.reject(new Error(noCells)),
+        cells
+          ? cells.edit(stringOf(id), stringOf(column), value)
+          : Promise.reject(unavailableError("editCell", noColumn(column), labels.refusal)),
     }
-  }, [view, pageCount, sortable, session, labels.refusal, labels.viewSharing, router, cells])
+  }, [view, pageCount, sortable, session, labels.refusal, labels.viewSharing, i18n, router, cells])
   const remover = useMemo<ResourceViewRemoveHandle>(
     () => ({
       refusal: labels.refusal,
       gate: (id) =>
-        reasonOf(view.views.checkSaved(String(id))) ?? reasonOf(view.views.checkRemove(String(id), { session })),
+        refusalReason(view.views.checkSaved(String(id))) ??
+        refusalReason(view.views.checkRemove(String(id), { session })),
       async removeView(id) {
         await view.views.remove(String(id), { session })
         return true

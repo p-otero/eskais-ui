@@ -162,7 +162,7 @@ export function useActionForm<T, I, R>(
       setShown(blank)
       setPending(true)
       const sent = isRecord(input) ? withoutTransient(fields, input) : input
-      const answer = await runAction(client, action, fixed, sent, { session, errors }).then(
+      const answer = await runAction(client, action, fixed, sent, layer).then(
         (result): ActionAnswer<R> => ({ result }),
         (failure: unknown): ActionAnswer<R> => ({ error: errors.classify(failure) }),
       )
@@ -192,9 +192,9 @@ export function useActionForm<T, I, R>(
       i18n,
       label,
       labels.errors,
+      layer,
       onSuccess,
       resource,
-      session,
       settle,
       values,
       setPending,

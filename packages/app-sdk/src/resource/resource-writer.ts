@@ -3,7 +3,7 @@ import { audited } from "../audit/audited.ts"
 import { Idempotency, Operation, type ResourceAction } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
 import type { Errors } from "../errors/define-errors.ts"
-import type { Resource } from "../resource/resource-types.ts"
+import type { Resource } from "./resource-types.ts"
 import type { Session } from "../session/session.ts"
 
 export type WriteOptions = {

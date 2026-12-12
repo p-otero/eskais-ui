@@ -12,5 +12,7 @@ export function paletteLabelsOf(t: (key: string, values?: MessageValues) => stri
     searchFailed: p("searchFailed"),
     tool: p("tool"),
     confirmTool: p("confirmTool"),
+    needsApproval: (tool) => p("needsApproval", { tool }),
+    needsNoApproval: (tool) => p("needsNoApproval", { tool }),
   }
 }

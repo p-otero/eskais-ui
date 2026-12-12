@@ -65,7 +65,7 @@ export {
   type BulkSelection,
 } from "./hooks/use-bulk-action.ts"
 export { useView, type ViewHookState } from "./hooks/use-view.ts"
-export { useBoard, type UseBoardOptions, type BoardState } from "./hooks/use-board.ts"
+export { useBoard, type UseBoardOptions, type BoardMoveRun, type BoardState } from "./hooks/use-board.ts"
 export {
   metricQuery,
   useDashboard,

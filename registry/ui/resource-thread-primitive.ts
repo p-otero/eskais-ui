@@ -1,8 +1,10 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"
 
 type ResourceThreadHandle = {
+  /** `labels.refusal`: the refusal's sentence in the reader's language. */
+  refusal?: UnavailableWording
   /** Why the conversation can't be used now (refused, still loading), in the app's language, or nothing. */
   gate(): string | undefined
   /** Why there's nothing earlier to read, or nothing. */
@@ -16,8 +18,6 @@ type ResourceThreadHandle = {
   messages(): readonly { value: string; label: string }[]
 }
 
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
-
 // Security: the agent bridge passes arguments unchecked; a post takes only a string, as the composer would.
 const resourceThread = definePrimitive({
   name: "resource-thread",
@@ -28,21 +28,21 @@ const resourceThread = definePrimitive({
       const handle = context.options().handle
       if (!handle) return unavailable(action, "isn't available")
       const why = handle.gate()
-      if (why !== undefined) return unavailable(action, `isn't available: ${sentence(why)}`)
+      if (why !== undefined) return unavailableBecause(action, why, handle.refusal)
       return handle
     }
     const post = (kind: string, text: unknown) => {
       const handle = ready(kind)
       const body = typeof text === "string" ? text : ""
       const why = handle.refusePost(kind, body)
-      if (why !== undefined) return unavailable(kind, `isn't available: ${sentence(why)}`)
+      if (why !== undefined) return unavailableBecause(kind, why, handle.refusal)
       return handle.post(kind, body).then(() => true)
     }
     return {
       loadMore() {
         const handle = ready("loadMore")
         const why = handle.refuseMore()
-        if (why !== undefined) return unavailable("loadMore", `isn't available: ${sentence(why)}`)
+        if (why !== undefined) return unavailableBecause("loadMore", why, handle.refusal)
         handle.loadMore()
         return true
       },

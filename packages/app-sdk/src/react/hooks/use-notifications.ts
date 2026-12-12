@@ -8,7 +8,7 @@ import { Granularity, LiveStatus } from "../../async/constants.ts"
 import { ActionTargetKind } from "../../core/constants.ts"
 import { isFunction, isString } from "../../core/guards.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
-import { isRefusal, unavailableError, type Allowed } from "../../core/refusal.ts"
+import { isRefusal, RefusalSubject, refuseUnknown, unavailableError, type Allowed } from "../../core/refusal.ts"
 import { defineLive } from "../../live/live.ts"
 import {
   NotificationSyncType,
@@ -215,7 +215,7 @@ export function useNotifications<Kind extends string>(
   function find(action: string, ids: NotificationIdsInput) {
     return listOf(ids).map((id) => {
       const row = feed.rows.find((entry) => entry.id === id)
-      if (!row) throw unavailableError(action, `there's no notification ${id} on show`)
+      if (!row) throw unavailableError(action, refuseUnknown(RefusalSubject.notification, id).reason)
       return row
     })
   }

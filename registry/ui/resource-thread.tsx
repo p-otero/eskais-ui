@@ -1,6 +1,12 @@
 "use client"
 
-import { AppActionRefusedError, ThreadMessageKind, type Thread, type ThreadMessage } from "@eskais/app-sdk"
+import {
+  AppActionRefusedError,
+  refusalReason,
+  ThreadMessageKind,
+  type Thread,
+  type ThreadMessage,
+} from "@eskais/app-sdk"
 import { useDataLayer, useErrorText, useThread, type ThreadState } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useState, type SyntheticEvent } from "react"
@@ -97,7 +103,7 @@ function Composer<P>({ composer, kinds }: { composer: ComposerState<P>; kinds: r
   const { kind, state, failure } = composer
   const note = kind === ThreadMessageKind.note
   const allowed = state.can(kind)
-  const refusal = allowed === true ? undefined : allowed.reason
+  const refusal = refusalReason(allowed)
   const submit = () => {
     if (composer.refuse(kind, composer.text) !== undefined) return
     composer.send(kind, composer.text).catch(() => undefined)
@@ -196,10 +202,11 @@ function useHandle<P, Id, F>(
   composer: ComposerState<P> | undefined,
 ): ResourceThreadHandle {
   const { labels } = useDataLayer()
-  const refusal = state.allowed === true ? undefined : state.allowed.reason
+  const refusal = refusalReason(state.allowed)
   const kindWord = (kind: ThreadMessageKind) =>
     kind === ThreadMessageKind.note ? labels.thread.internal : labels.thread.reply
   return {
+    refusal: labels.refusal,
     gate: () => refusal ?? (state.isLoading ? labels.loading : undefined),
     refuseMore: () => (state.hasMore ? (state.isLoadingMore ? labels.loading : undefined) : labels.thread.noMore),
     loadMore: () => {
@@ -238,7 +245,7 @@ function ResourceThread<P, Id, F>({
   const state = useThread(thread, id, { row, ...(size === undefined ? {} : { size }) })
   const composing = useComposer(thread, state)
   const handle = useHandle(thread, state, composer ? composing : undefined)
-  const refusal = state.allowed === true ? undefined : state.allowed.reason
+  const refusal = refusalReason(state.allowed)
   const name = row === undefined ? text.title : text.of(thread.resource.title(row))
   const shown = thread.kinds.filter((kind) => state.can(kind) === true)
 

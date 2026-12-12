@@ -47,14 +47,15 @@ export type BoardOptions<T, F, V extends string> = {
   /** Its filters and search, in the URL like a list's (`defineView`). */
   view?: ViewOptions<F>
   /** The most cards it reads. Default 500. */
-  max?: number
+  limit?: number
 }
 
 export type BoardColumn = {
   readonly value: string
   readonly label: string
   readonly tone: ToneName | undefined
-  readonly limit: number | undefined
+  /** The most cards it holds, from `wipLimits`. */
+  readonly wipLimit: number | undefined
 }
 
 /** What a move is checked with: the cards on the board now, for the WIP limits. */
@@ -65,7 +66,7 @@ export type Board<T, F = Record<string, unknown>, Id = unknown> = {
   readonly options: BoardOptions<T, F, string>
   readonly resource: Resource<T, Id, F>
   readonly field: string
-  readonly max: number
+  readonly limit: number
   readonly workflow: Workflow<T, string, TransitionInputs>
   /** The workflow's `move`, `{ to }`: optimistic, refused with why. */
   readonly move: Action<T, MoveInput, unknown>
@@ -165,7 +166,12 @@ export function defineBoard<T, Id, F, V extends string = string>(
     const flow = workflow.in(locale)
     const local = resource.in(locale)
     const columns = (): BoardColumn[] =>
-      words.list.map((value) => ({ value, label: words.label(value), tone: words.tone(value), limit: limits[value] }))
+      words.list.map((value) => ({
+        value,
+        label: words.label(value),
+        tone: words.tone(value),
+        wipLimit: limits[value],
+      }))
     const columnOf = (row: T) => words.parse(row[field])
     return {
       id,
@@ -174,7 +180,7 @@ export function defineBoard<T, Id, F, V extends string = string>(
       options: assumeType<BoardOptions<T, F, string>>(options),
       resource: local,
       field,
-      max: options.max ?? 500,
+      limit: options.limit ?? 500,
       workflow: flow,
       move: flow.move,
       locale,

@@ -178,6 +178,7 @@ function ResourceConflictDialog<T, Id, F>({
     return conflict.current
   }
   const handle: ResourceConflictHandle = {
+    refusal: labels.refusal,
     gate: () => (conflict === undefined ? text.noConflict : saving ? text.saving : undefined),
     refuse: (field, side) => {
       if (!differing.some((entry) => entry.key === field)) return text.noField(stringOf(field))

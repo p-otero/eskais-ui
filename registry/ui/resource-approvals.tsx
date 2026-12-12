@@ -3,7 +3,7 @@
 import {
   actorsName,
   ApprovalStatus,
-  isRefusal,
+  refusalReason,
   type AnyResource,
   type Approval,
   type ApprovalSource,
@@ -81,7 +81,7 @@ function ResourceApprovals({ source, status, resources = noResources, className 
       <ul className="flex flex-col gap-items">
         {list.approvals.map((approval) => {
           const allowed = decision.check(approval)
-          const why = isRefusal(allowed) ? allowed.reason : undefined
+          const why = refusalReason(allowed)
           const open = approval.status === ApprovalStatus.pending
           const busy = decision.decidingId === approval.id
           const titleId = `approval-${approval.id}`

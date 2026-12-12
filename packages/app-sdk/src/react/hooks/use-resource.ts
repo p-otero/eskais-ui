@@ -9,7 +9,7 @@ import { EditConflict, isEditConflictError } from "../../concurrency/concurrency
 import type { CallContext, Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isRecord } from "../../core/guards.ts"
-import { resourceWriter, type WriteOptions } from "../resource-writer.ts"
+import { resourceWriter, type WriteOptions } from "../../resource/resource-writer.ts"
 
 export type { WriteOptions }
 import type { Errors } from "../../errors/define-errors.ts"
@@ -343,16 +343,25 @@ function isServerRow<T>(value: unknown): value is T {
 export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
   resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
 ): ResourceMutations<T, Id, F, Create, Update> {
-  const { session, errors, audit } = useDataLayer()
+  const { session, errors, audit, labels } = useDataLayer()
   const client = useQueryClient()
   return useMemo(() => {
     const scope = sessionScope(session)
-    const conflictOf = async (raw: unknown, versioned: boolean, id: Id, base: T | undefined, mine: Partial<T>) => {
+    const conflictOf = async (
+      raw: unknown,
+      id: Id,
+      options: WriteOptions & { version?: Version | undefined },
+      base: T | undefined,
+      mine: Partial<T>,
+    ) => {
       const error = errors.classify(raw)
-      if (!isEditConflictError(error, versioned)) return raw
+      if (!isEditConflictError(error, options.version !== undefined)) return raw
       const current = isServerRow<T>(error.current)
         ? error.current
-        : await errors.run((context) => resource.service.get(id, context), { operation: Operation.query, session })
+        : await errors.run((context) => resource.service.get(id, context), {
+            operation: Operation.query,
+            session: options.session ?? session,
+          })
       return new EditConflict<T>(error, { current, base, mine })
     }
     const write = resourceWriter(resource, { session, errors, audit })
@@ -386,7 +395,7 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
           return row
         } catch (error) {
           restoreCache(client, snapshot)
-          throw await conflictOf(error, options.version !== undefined, id, base, patch)
+          throw await conflictOf(error, id, options, base, patch)
         }
       },
       async remove(target, options = {}) {
@@ -401,7 +410,7 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
           const [only] = target.kind === TargetKind.ids ? target.ids : []
           if (only === undefined) throw error
           const base = client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(only), scope))
-          throw await conflictOf(error, options.version !== undefined, only, base, {})
+          throw await conflictOf(error, only, options, base, {})
         } finally {
           // Spec: a delete of several ids that fails may still have removed some of them.
           void invalidateResource(client, resource)
@@ -409,13 +418,12 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
       },
       async restore(target, options = {}) {
         const restore = resource.service.restore
-        if (!restore)
-          throw new ServiceFailure(serviceError(ServiceErrorKind.forbidden, "This resource has no restore."))
+        if (!restore) throw new ServiceFailure(serviceError(ServiceErrorKind.forbidden, labels.refusals.noSoftDelete))
         await write(ResourceAction.restore, options, (context) => restore.call(resource.service, target, context), {
           ids: idsOf(target),
         })
         void invalidateResource(client, resource)
       },
     }
-  }, [client, resource, session, errors, audit])
+  }, [client, resource, session, errors, audit, labels.refusals])
 }

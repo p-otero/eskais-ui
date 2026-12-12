@@ -127,7 +127,7 @@ describe("useNotifications", () => {
     expect(result.current.unread).toBe(1)
     expect(result.current.rows[0]?.readAt ?? null).toBeNull()
     expect(() => result.current.markRead("nope")).toThrow(AppActionRefusedError)
-    expect(() => result.current.archive("nope")).toThrow("there's no notification nope on show")
+    expect(() => result.current.archive("nope")).toThrow('no notification on show named "nope"')
   })
 
   test("opening one marks it read and goes to its link", async () => {

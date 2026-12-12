@@ -153,7 +153,7 @@ describe("ResourceTable inline cell edit", () => {
     const status = await editCell([id, "status", "blocked"])
     expect(status.error).toContain(`editCell no está disponible: no editable column named "status".`)
     const missing = await editCell(["999", "name", "x"])
-    expect(missing.error).toContain("editCell no está disponible: no row with the id 999 on this page.")
+    expect(missing.error).toContain('editCell no está disponible: no record here named "999".')
     expect((await stored(office, first.id)).email).toBe(first.email)
   })
 

@@ -1,10 +1,12 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable, type ActionCall } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type ActionCall, type UnavailableWording } from "@/lib/action-refusal"
 
 type ResourceLinesAnswer = true | string
 
 type ResourceLinesHandle = {
+  /** `labels.refusal`: the refusal's sentence in the reader's language. */
+  refusal?: UnavailableWording
   /** Each line by its number from 1, with a label that names it and its values. */
   entries(): { value: string; label: string }[]
   add(values: unknown): ResourceLinesAnswer
@@ -12,8 +14,6 @@ type ResourceLinesHandle = {
   moveUp(line: string): ResourceLinesAnswer
   moveDown(line: string): ResourceLinesAnswer
 }
-
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
 
 const lineOf = (line: unknown) => (typeof line === "number" ? String(line) : typeof line === "string" ? line : "")
 
@@ -27,7 +27,7 @@ function act(
   const named = lineOf(line).trim()
   if (named === "") return unavailable(action, "isn't available: it needs a line's number", call)
   const answer = handle[action](named)
-  return answer === true ? true : unavailable(action, `isn't available: ${sentence(answer)}`, call)
+  return answer === true ? true : unavailableBecause(action, answer, handle.refusal, call)
 }
 
 // Security: the agent bridge passes arguments unchecked; the handle finds the line by its number and keeps only the
@@ -41,7 +41,7 @@ const resourceLines = definePrimitive({
       const handle = context.options().handle
       if (!handle) return unavailable("add", "isn't available: the lines aren't ready", call)
       const answer = handle.add(values)
-      return answer === true ? true : unavailable("add", `isn't available: ${sentence(answer)}`, call)
+      return answer === true ? true : unavailableBecause("add", answer, handle.refusal, call)
     },
     remove: (line?: unknown, call?: ActionCall) => act("remove", context.options().handle, line, call),
     moveUp: (line?: unknown, call?: ActionCall) => act("moveUp", context.options().handle, line, call),

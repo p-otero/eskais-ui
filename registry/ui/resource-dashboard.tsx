@@ -1,7 +1,16 @@
 "use client"
 
-import { TileKind, type AnyMetric, type Dashboard, type MetricValue } from "@eskais/app-sdk"
-import { useDashboard, useDataLayer, type DashboardTileState } from "@eskais/app-sdk/react"
+import {
+  refusalReason,
+  RefusalSubject,
+  refuseUnknown,
+  TileKind,
+  unavailableError,
+  type AnyMetric,
+  type Dashboard,
+  type MetricValue,
+} from "@eskais/app-sdk"
+import { useAgentSession, useDashboard, useDataLayer, type DashboardTileState } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import type { ReactNode } from "react"
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts"
@@ -129,7 +138,8 @@ function ResourceDashboard({
 }: ResourceDashboardProps) {
   const state = useDashboard(given, now === undefined ? {} : { now })
   const { dashboard, tiles } = state
-  const { router, localeCode: locale, session, errors, i18n, labels: data } = useDataLayer()
+  const { router, localeCode: locale, errors, i18n, labels: data } = useDataLayer()
+  const agentSession = useAgentSession()
   const labels = { ...resourceDashboardLabels, ...labelsProp }
   const name = label ?? dashboard.label ?? dashboard.id
   const stats = tiles.filter((tile) => tile.as === TileKind.stat)
@@ -151,32 +161,31 @@ function ResourceDashboard({
       metric.label
     )
 
-  const tileOf = (raw: unknown) => {
+  const tileOf = (action: string, raw: unknown) => {
     const text = typeof raw === "string" ? raw.trim().toLocaleLowerCase() : ""
     const found = tiles.find(
       (tile) => tile.metric.id.toLocaleLowerCase() === text || tile.metric.label.toLocaleLowerCase() === text,
     )
     if (found) return found
-    throw new RangeError(
-      `No metric "${text}". Metrics: ${tiles.map((tile) => tile.metric.label).join(", ") || "none"}.`,
-    )
+    const known = tiles.map((tile) => tile.metric.label)
+    throw unavailableError(action, refuseUnknown(RefusalSubject.metric, text, i18n, known).reason, data.refusal)
   }
 
   const handle: ResourceDashboardHandle = {
     refusal: data.refusal,
     check: (raw) => {
-      const tile = tileOf(raw)
-      const allowed = dashboard.checkMetric(tile.metric.id, { session })
+      const tile = tileOf("value", raw)
+      const allowed = dashboard.checkMetric(tile.metric.id, { session: agentSession })
       if (allowed !== true) return allowed.reason
       if (tile.error) return errors.text(errors.classify(tile.error), i18n, data.errors)
-      return tile.value === undefined ? "it is still loading; ask again in a moment" : undefined
+      return tile.value === undefined ? data.refusals.stillLoading : undefined
     },
     checkOpen: (raw) => {
-      const allowed = dashboard.checkMetric(tileOf(raw).metric.id, { session })
-      return allowed === true ? undefined : allowed.reason
+      const allowed = dashboard.checkMetric(tileOf("open", raw).metric.id, { session: agentSession })
+      return refusalReason(allowed)
     },
     value(raw) {
-      const { metric, value } = tileOf(raw)
+      const { metric, value } = tileOf("value", raw)
       if (value === undefined) return undefined
       return {
         metric: metric.id,
@@ -191,7 +200,7 @@ function ResourceDashboard({
       }
     },
     open: (raw) => {
-      const { metric } = tileOf(raw)
+      const { metric } = tileOf("open", raw)
       if (router) router.navigate(pathOf(metric))
       else window.location.assign(metric.url({ now: state.now }))
     },

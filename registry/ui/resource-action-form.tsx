@@ -151,6 +151,7 @@ function sentenceOf(outcome: ActionFormSubmit<unknown>) {
 
 function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProps) {
   const instance = useFormInstance<Values>()
+  const { labels } = useDataLayer()
   const settle = (outcome: ActionFormSubmit<unknown>) => {
     if (outcome.outcome !== FormOutcome.failed) return sentenceOf(outcome)
     for (const [name, message] of Object.entries(outcome.fields)) instance.setError(name, { type: "server", message })
@@ -158,8 +159,9 @@ function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProp
     throw new Error(`submit failed: ${why}`)
   }
   const handle: ActionFormHandle = {
-    gate: () => reason ?? (form.pending ? "it's already running" : undefined),
-    retryGate: () => (form.partial?.retryLabel === undefined ? "there's nothing to retry" : undefined),
+    refusal: labels.refusal,
+    gate: () => reason ?? (form.pending ? labels.refusals.alreadyRunning : undefined),
+    retryGate: () => (form.partial?.retryLabel === undefined ? labels.refusals.nothingToRetry : undefined),
     async submit(given) {
       for (const [name, value] of Object.entries(given)) instance.setValue(name, value, { shouldDirty: true })
       if (!(await instance.trigger())) {

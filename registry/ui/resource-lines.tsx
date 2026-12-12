@@ -233,6 +233,7 @@ function ResourceLines({
   }
 
   const handle: ResourceLinesHandle = {
+    refusal: labels.refusal,
     entries: () =>
       lines.fields.map((_field, index) => {
         const summary = lineSummary(shown, values[index])

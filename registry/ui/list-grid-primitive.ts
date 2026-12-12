@@ -41,7 +41,7 @@ function parseCell(key: string) {
   return { col: Number(key.slice(0, at)), id: key.slice(at + 1) }
 }
 
-function reasonOf(options: unknown): { reason: ListGridValueChangeReason; event?: Event } {
+function refusalReason(options: unknown): { reason: ListGridValueChangeReason; event?: Event } {
   if (typeof options !== "object" || options === null) return { reason: "imperative" }
   const { reason = "imperative", event } = options as ChangeOptions<ListGridValueChangeReason>
   return { reason, event: event instanceof Event ? event : undefined }
@@ -150,7 +150,7 @@ const listGrid = definePrimitive({
     })
 
     const setValue = (id: unknown, options?: ChangeOptions<ListGridValueChangeReason>) => {
-      const details = reasonOf(options)
+      const details = refusalReason(options)
       if (!context.store.get().selectable) {
         throw new Error("Rows of this list can't be selected; open one through its own link or button.")
       }

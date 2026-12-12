@@ -6,13 +6,13 @@ import type { PermissionTarget } from "../../permissions/permissions.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
 export type UseCapabilityOptions = {
-  /** What the capability's `permission` is asked about. */
+  /** What the capability's `requires` is asked about. */
   target?: PermissionTarget | undefined
 }
 
 const isHookOptions = (value: unknown): value is UseCapabilityOptions => isRecord(value) && "target" in value
 
-/** Asks the session for the capability's `permission` first; the reason is in the `DataLayer`'s locale. */
+/** Asks the session for the capability's `requires` first; the reason is in the `DataLayer`'s locale. */
 export function useCapability<S>(capability: Capability<S>, subject: S, options?: UseCapabilityOptions): CapabilityState
 /** @deprecated Pass `{ target }`. */
 export function useCapability<S>(capability: Capability<S>, subject: S, target: PermissionTarget): CapabilityState

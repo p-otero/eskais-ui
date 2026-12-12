@@ -25,6 +25,7 @@ export {
 } from "./relations.ts"
 export { schemaFields } from "./resource-schema.ts"
 export { parentFilter, scopedUnder } from "./scope.ts"
+export { resourceWriter, type WriteOptions } from "./resource-writer.ts"
 export { listAll, listAllMax, type ListAll, type ListAllOptions } from "./list-all.ts"
 export {
   defineResource,

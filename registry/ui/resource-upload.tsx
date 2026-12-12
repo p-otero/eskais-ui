@@ -2,6 +2,8 @@
 
 import {
   JobState,
+  RefusalSubject,
+  refuseUnknown,
   UploadLabel,
   type AnyResource,
   type Upload,
@@ -138,33 +140,35 @@ function ResourceUpload<Ref>({
   const pending = state.items
   const files = stored.map((ref, index) => ({ id: `stored-${String(index)}`, ref, file: upload.describe(ref) }))
 
+  const noFile = (key: string) => refuseUnknown(RefusalSubject.file, key, i18n).reason
   const find = (key: string) => pending.find((item) => item.id === key || item.name === key)
   const handle: ResourceUploadHandle = {
+    refusal: labels.refusal,
     entries: () => [
       ...pending.map((item) => ({ value: item.id, label: `${item.name} (${item.status})` })),
       ...files.map((entry) => ({ value: entry.id, label: `${entry.file.name} (${JobState.done})` })),
     ],
     cancel(key) {
       const item = find(key)
-      if (!item) return `there's no file ${key} being sent`
+      if (!item) return noFile(key)
       const answer = state.cancel(item.id)
       return answer === true ? true : answer.reason
     },
     retry(key) {
       const item = find(key)
-      if (!item) return `there's no file ${key} to send again`
+      if (!item) return noFile(key)
       const answer = state.retry(item.id)
       return answer === true ? true : answer.reason
     },
     remove(key) {
-      if (disabled) return "the field is read-only"
+      if (disabled) return labels.refusals.fieldReadOnly
       const item = find(key)
       if (item) {
         const answer = state.remove(item.id)
         return answer === true ? true : answer.reason
       }
       const kept = files.find((entry) => entry.id === key || entry.file.name === key)
-      if (!kept) return `there's no file ${key}`
+      if (!kept) return noFile(key)
       commit(current().filter((_ref, index) => `stored-${String(index)}` !== kept.id))
       return true
     },

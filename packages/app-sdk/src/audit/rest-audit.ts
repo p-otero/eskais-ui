@@ -1,9 +1,12 @@
 import type { Page } from "../core/contracts.ts"
 import { isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
-import { feedPageOf, restBase, restFeed, withQuery, type RestFeedOptions } from "../services/rest-json.ts"
+import { feedPageOf, restBase, restFeed, withQuery, type RestClientOptions } from "../services/rest-json.ts"
 import { AuditOutcome, type AuditEntry, type AuditQuery, type AuditSink } from "./audit.ts"
 
-export type RestAuditSinkOptions = Omit<RestFeedOptions, "cursor" | "params">
+export type RestAuditSinkOptions = RestClientOptions & {
+  /** Default 1. */
+  pageBase?: 0 | 1
+}
 
 const outcomes = valuesOf(AuditOutcome)
 

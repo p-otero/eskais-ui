@@ -29,9 +29,10 @@ import { fillPath, hasPlaceholders, pathSegment, type FilledPath } from "./path-
 import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encoding.ts"
 import { countOf, defaultRead, etagKey, json, throwIfAwaiting } from "./rest-read.ts"
 import type { AnyTenant } from "../tenant/tenant.ts"
+import { fileOf } from "../files/download.ts"
 import { HttpMethod } from "./http-method.ts"
 import { tenantRoute } from "./tenant-transport.ts"
-import { exportParams } from "../export/export-body.ts"
+import { exportMediaType, exportParams } from "../export/export-body.ts"
 import { aggregateParam, readAggregateResult, type AggregateQuery } from "../metric/aggregate.ts"
 
 export { HttpMethod }
@@ -428,7 +429,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
             return countOf(await json(await call(HttpMethod.get, url("", params, root.path), context)))
           },
         }),
-    export(query, format, context) {
+    async export(query, format, context) {
       const root = fromValues(paths.list, query.filter, query.filter)
       const params = new URLSearchParams()
       filterParams(params, query.filter, root.used)
@@ -436,7 +437,9 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       sortParams(params, query.sort)
       params.set(exportParams.format, format)
       if (context.columns) params.set(exportParams.columns, context.columns.join(","))
-      return Promise.resolve({ download: url("", params, root.path) })
+      const accept = exportMediaType[format]
+      const response = await call(HttpMethod.get, url("", params, root.path), context, undefined, { accept })
+      return { file: await fileOf(response, accept) }
     },
     ...(options.aggregate === true
       ? {

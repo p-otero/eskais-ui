@@ -1,3 +1,4 @@
+import { refusalLabelsOf } from "./refusal-labels.ts"
 import { tenantLabelsOf } from "./tenant-labels.ts"
 import { paletteLabelsOf } from "./palette-messages.ts"
 import { handlerLabelsOf } from "./handler-messages.ts"
@@ -367,15 +368,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     },
     tenant: tenantLabelsOf(t),
     viewSharing: viewSharingLabelsOf(t),
-    refusals: {
-      readOnly: t("refusals.readOnly"),
-      noSoftDelete: t("refusals.noSoftDelete"),
-      noHistory: t("refusals.noHistory"),
-      importFormats: (formats) => t("refusals.importFormats", { formats }),
-      exportFormats: (formats) => t("refusals.exportFormats", { formats }),
-      exportTooLarge: (count, limit) => t("refusals.exportTooLarge", { count, limit }),
-      columnFull: (column, limit) => t("refusals.columnFull", { column, limit }),
-    },
+    refusals: refusalLabelsOf(t),
     handler: handlerLabelsOf(t),
     settingsScreen: {
       title: t("settingsScreen.title"),

@@ -4,6 +4,7 @@ import {
   AppearanceChoice,
   AppearanceField,
   lookup,
+  refusalReason,
   SettingsScope,
   type AppearanceSettings,
   type AppearanceValues,
@@ -21,7 +22,6 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ConflictAlert } from "@/components/ui/resource-conflict-alert"
-import { reasonOf } from "@/components/ui/resource-kit"
 import { Select } from "@/components/ui/select"
 import { toast } from "@/components/ui/toast"
 import { useAppearanceTarget, useDroppedPreview } from "@/components/ui/use-nav-appearance"
@@ -264,7 +264,7 @@ function NavAppearance<Theme extends string, Palette extends string>({
   )
   const { user, organization } = appearance
   const asking = { session, notAllowed: labels.notAllowed }
-  const denied = organization ? reasonOf(organization.check(asking)) : undefined
+  const denied = organization ? refusalReason(organization.check(asking)) : undefined
   const inherited = user && theirs ? appearance.resolve({ organization: theirs }) : undefined
 
   const levelOf = (level: unknown) => {
@@ -275,6 +275,7 @@ function NavAppearance<Theme extends string, Palette extends string>({
   }
 
   const handle: NavAppearanceHandle = {
+    refusal: labels.refusal,
     values: () => ({
       effective,
       ...(user ? { user: user.getSnapshot().values } : {}),
@@ -284,7 +285,7 @@ function NavAppearance<Theme extends string, Palette extends string>({
     set(input, level) {
       const settings = levelOf(level)
       if (!settings) return `there's no ${String(level)} appearance`
-      const why = reasonOf(settings.checkApply(input, asking))
+      const why = refusalReason(settings.checkApply(input, asking))
       if (why === undefined) void settings.apply(input, asking)
       return why
     },

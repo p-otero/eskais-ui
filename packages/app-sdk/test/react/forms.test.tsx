@@ -104,7 +104,7 @@ describe("forms in React", () => {
   test("useCapability words the refusal in the DataLayer's locale", () => {
     const invoice = defineCapability<{ taxId?: string }>({
       id: "invoices.issue",
-      requires: (customer) => customer.taxId !== undefined,
+      can: (customer) => customer.taxId !== undefined,
       reason: "Add the customer's tax id first.",
     })
     const { result, rerender } = renderHook(({ customer }) => useCapability(invoice, customer), {

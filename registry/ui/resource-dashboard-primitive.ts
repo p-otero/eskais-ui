@@ -4,7 +4,7 @@ import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/
 
 type ResourceDashboardHandle = {
   refusal?: UnavailableWording | undefined
-  /** Why the metric can't be read now (refused, failed, loading), or `undefined`; a `RangeError` for an unknown one. */
+  /** Why the metric can't be read now (refused, failed, loading), or `undefined`; throws the refusal of an unknown one. */
   check(metric: unknown): string | undefined
   value(metric: unknown): unknown
   /** Why the metric's list can't open: refused, or unknown. */

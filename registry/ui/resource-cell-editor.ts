@@ -1,26 +1,30 @@
 "use client"
 
 import {
-  FieldKind,
-  FormStage,
-  ResourceAction,
   failedError,
+  FieldKind,
   formSchemaOf,
+  FormStage,
   isEditConflict,
+  refusalReason,
+  RefusalSubject,
   refusedError,
+  refuseUnknown,
+  ResourceAction,
   unavailableError,
-  valueAt,
   validate,
+  valueAt,
   type DataLabels,
+  type Locale,
   type Resource,
   type ResolvedField,
+  type Session,
 } from "@eskais/app-sdk"
 import { useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { useMemo } from "react"
 
 import type { ResourceViewCells } from "@/components/ui/resource-view-agent"
 import { issueFromSchema, resolveFormMessage, type FormIssue } from "@/components/ui/form-messages"
-import { reasonOf } from "@/components/ui/resource-kit"
 import { isOneOf, isRecord, stringOf } from "@/lib/narrow"
 
 const editableKinds = [
@@ -64,8 +68,8 @@ type CellCheck<T> = { field: ResolvedField<T>; reason?: undefined; shown?: undef
 type CellEditor<T> = {
   /** The columns that edit in place. */
   keys: ReadonlySet<string>
-  /** The field that edits the cell, or why the session can't edit it. */
-  check: (row: T, key: string) => CellCheck<T>
+  /** The field that edits the cell, or why the session (the person's, or the agent's given here) can't edit it. */
+  check: (row: T, key: string, as?: Session) => CellCheck<T>
   /** The text the editor starts from. */
   text: (row: T, key: string) => string
   /** Why `text` can't be saved in the field, checked as it's typed: empty when required, out of range. */
@@ -74,7 +78,7 @@ type CellEditor<T> = {
    * Checks the value with the resource's schema, then saves it through the update op: every cached copy shows it at
    * once and goes back if the save fails. Fails with a `CellEditError` that says why.
    */
-  save: (row: T, key: string, value: unknown) => Promise<T>
+  save: (row: T, key: string, value: unknown, as?: Session) => Promise<T>
   /** Turns typed text into the field's value: a number for a number or currency (text that isn't one stays, for the schema to refuse), `null` for empty. */
   parse: (field: ResolvedField<T>, text: string) => unknown
 }
@@ -123,16 +127,19 @@ function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, keys: r
         return message(field, { code: "max", params: { max: field.max } })
       return undefined
     }
-    const check = (row: T, key: string): CellCheck<T> => {
+    const check = (row: T, key: string, as = session): CellCheck<T> => {
       const field = fields.get(key)
-      if (!field) return { reason: `no editable column named "${key}"`, shown: false }
-      const refused = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
+      if (!field) return { reason: refuseUnknown(RefusalSubject.editableColumn, key, i18n).reason, shown: false }
+      const refused = refusalReason(
+        resource.check(ResourceAction.update, row, { session: as, notAllowed: labels.notAllowed }),
+      )
       if (refused !== undefined) return { reason: refused, shown: true }
-      if (field.readOnly(row, { row, values: row, session })) return { reason: "the field is read-only", shown: false }
+      if (field.readOnly(row, { row, values: row, session: as }))
+        return { reason: labels.refusals.fieldReadOnly, shown: false }
       return { field }
     }
-    const save = async (row: T, key: string, value: unknown) => {
-      const checked = check(row, key)
+    const save = async (row: T, key: string, value: unknown, as = session) => {
+      const checked = check(row, key, as)
       if (!checked.field) throw new CellEditError(CellFailure.unavailable, checked.reason)
       const values = { ...(isRecord(row) ? row : {}), [key]: value }
       const schema = formSchemaOf(resource, FormStage.edit, [key])
@@ -148,6 +155,7 @@ function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, keys: r
           optimistic: true,
           version: resource.versionOf(row),
           base: row,
+          session: as,
         })
       } catch (error) {
         const text = errors.text(errors.classify(error), i18n, labels.errors)
@@ -165,7 +173,14 @@ function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, keys: r
   }, [resource, keys, session, labels, errors, i18n, mutations])
 }
 
-function agentError(error: unknown, refusal: DataLabels["refusal"]) {
+type CellAgent = {
+  labels: Pick<DataLabels, "refusal" | "refusals">
+  locale: Locale
+  /** The agent's, from `useAgentSession`. */
+  session: Session | undefined
+}
+
+function agentError(error: unknown, { refusal, refusals }: CellAgent["labels"]) {
   if (!(error instanceof CellEditError)) return error
   switch (error.kind) {
     case CellFailure.unavailable:
@@ -173,7 +188,7 @@ function agentError(error: unknown, refusal: DataLabels["refusal"]) {
     case CellFailure.invalid:
       return new Error(`editCell isn't valid: ${error.message}`)
     case CellFailure.conflict:
-      return refusedError("editCell", "the record changed since it was read", refusal)
+      return refusedError("editCell", refusals.recordChanged, refusal)
     case CellFailure.failed:
       return failedError("editCell", error.message, error.cause)
   }
@@ -184,25 +199,25 @@ function cellsForAgents<T>(
   editor: CellEditor<T>,
   rows: readonly T[],
   idOf: (row: T) => string,
-  refusal: DataLabels["refusal"],
+  { labels, locale, session }: CellAgent,
 ): ResourceViewCells {
   const rowOf = (id: string) => rows.find((row) => idOf(row) === id)
+  const noRow = (id: string) => refuseUnknown(RefusalSubject.record, id, locale).reason
   return {
     check(id, key) {
       const row = rowOf(id)
-      if (row === undefined) return `no row with the id ${id} on this page`
-      return editor.check(row, key).reason
+      return row === undefined ? noRow(id) : editor.check(row, key, session).reason
     },
     async edit(id, key, given) {
       const row = rowOf(id)
-      const field = row === undefined ? undefined : editor.check(row, key).field
-      if (row === undefined || !field) throw unavailableError("editCell", `no row with the id ${id} on this page`)
+      const field = row === undefined ? undefined : editor.check(row, key, session).field
+      if (row === undefined || !field) throw unavailableError("editCell", noRow(id), labels.refusal)
       const issue = editor.issue(field, textOf(given))
       if (issue !== undefined) throw new Error(`editCell isn't valid: ${issue}`)
       try {
-        return await editor.save(row, key, typeof given === "string" ? editor.parse(field, given) : given)
+        return await editor.save(row, key, typeof given === "string" ? editor.parse(field, given) : given, session)
       } catch (error) {
-        throw agentError(error, refusal)
+        throw agentError(error, labels)
       }
     },
   }

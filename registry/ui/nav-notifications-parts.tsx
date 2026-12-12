@@ -3,6 +3,7 @@
 import {
   ActionTargetKind,
   NotificationAct,
+  refusalReason,
   SnoozePreset,
   type AnyAction,
   type Notification,
@@ -247,7 +248,7 @@ function NotificationRow<Kind extends string>({
   const actions = notifications.actionsFor(notification)
   const linked = notifications.pathOf(notification) !== undefined
   const allowed = linked ? inbox.checkOpen(notification) : true
-  const refusal = allowed === true ? undefined : allowed.reason
+  const refusal = refusalReason(allowed)
   return (
     <li
       data-slot="nav-notifications-item"

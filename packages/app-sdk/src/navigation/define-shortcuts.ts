@@ -1,7 +1,8 @@
 import { ValueType } from "../core/constants.ts"
 import { isRecord } from "../core/guards.ts"
 import type { CheckContext } from "../core/contracts.ts"
-import { refuse, type Allowed, type Refusal } from "../core/refusal.ts"
+import { RefusalSubject, refuse, refuseUnknown, type Allowed, type Refusal } from "../core/refusal.ts"
+import { packageText } from "../i18n/app-locale.ts"
 import { refusalIn, type Text, type TextRefusal } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
 import { keyHandler } from "./key-match.ts"
@@ -22,6 +23,8 @@ export type ShortcutDef = {
   keys: string
   run: (context: ShortcutContext) => void
   /** Checked on each press, with the session the manifest was attached or asked with. */
+  can?: (session: Session | undefined) => boolean | Refusal | TextRefusal
+  /** @deprecated Use `can`. */
   when?: (session: Session | undefined) => boolean | Refusal | TextRefusal
   label: Text
   group?: Text
@@ -32,7 +35,7 @@ export type ShortcutDef = {
 export type Shortcuts = {
   readonly entries: readonly ShortcutDef[]
   find(id: string): ShortcutDef | undefined
-  /** The entry's `when`, asked with `context.session`. */
+  /** The entry's `can`, asked with `context.session`. */
   check(id: string, context?: CheckContext): Allowed
   run(id: string, context?: Partial<ShortcutContext>): Allowed
   conflicts(): ShortcutConflict[]
@@ -42,10 +45,14 @@ export type Shortcuts = {
   attach(options?: { target?: EventTarget; router?: RouterAdapter; session?: Session | undefined }): () => void
 }
 
+const ruleOf = (def: ShortcutDef) => def.can ?? def.when
+
 function allowedOf(def: ShortcutDef, context: CheckContext = {}): Allowed {
-  const answer = refusalIn(def.when?.(context.session)) ?? true
+  const answer = refusalIn(ruleOf(def)?.(context.session)) ?? true
   if (answer === true) return true
-  return answer === false ? refuse(context.notAllowed ?? `the shortcut "${def.id}" isn't available here`) : answer
+  return answer === false
+    ? refuse(context.notAllowed ?? packageText("palette.shortcutRefused", { id: def.id }))
+    : answer
 }
 
 function isShortcuts(value: unknown): value is Shortcuts {
@@ -60,7 +67,7 @@ export function shortcutsOf(entries: readonly ShortcutDef[]): Shortcuts {
   const find = (id: string) => entries.find((entry) => entry.id === id)
   const check = (id: string, context?: CheckContext): Allowed => {
     const def = find(id)
-    return def ? allowedOf(def, context) : refuse(`no shortcut named "${id}"`)
+    return def ? allowedOf(def, context) : refuseUnknown(RefusalSubject.shortcut, id)
   }
   const conflicts = () => shortcutConflicts(entries.map((entry) => ({ keys: entry.keys, id: entry.id })))
   const shortcuts: Shortcuts = {

@@ -1,12 +1,9 @@
 import type { ActionTarget } from "../action/action.ts"
-import { ActionTargetKind } from "../core/constants.ts"
+import { ActionTargetKind, ValueType } from "../core/constants.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import { packageText } from "../i18n/app-locale.ts"
-import type { Locale } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource.ts"
-import { actorName, type Actor } from "../session/actor.ts"
+import type { Actor } from "../session/actor.ts"
 import type { ApprovalRequest, ApprovalRule, ApprovalSource } from "./approval.ts"
-import type { Approval } from "./approval-store.ts"
 
 export const day = 24 * 60 * 60 * 1000
 
@@ -14,7 +11,7 @@ export const day = 24 * 60 * 60 * 1000
 export function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`
   if (value instanceof Date) return JSON.stringify(value)
-  if (typeof Blob !== "undefined" && value instanceof Blob)
+  if (typeof Blob === ValueType.function && value instanceof Blob)
     return stable([value.type, value.size, "name" in value ? value.name : null])
   if (isRecord(value))
     return `{${Object.keys(value)
@@ -25,8 +22,16 @@ export function stable(value: unknown): string {
   return JSON.stringify(value) ?? "null"
 }
 
+type CallIdentity = {
+  action: string
+  tenant?: string | undefined
+  ids: readonly string[]
+  input?: unknown
+  requestedBy: readonly Actor[]
+}
+
 /** The fingerprint of a call: the same action on the same rows with the same input, by the same actors and tenant. */
-export function callKey(call: Pick<Approval, "action" | "tenant" | "ids" | "input" | "requestedBy">): string {
+export function callKey(call: CallIdentity): string {
   return stable([
     call.action,
     call.tenant ?? null,

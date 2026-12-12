@@ -1,12 +1,12 @@
+import type { ActionConfirm } from "../action/action.ts"
 import type { CheckContext, RunOptions } from "../core/contracts.ts"
+import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { refuse, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
+import { englishLocale, followAppLocale, packageText, perLocale } from "../i18n/app-locale.ts"
 import { refusalIn, resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
+import type { ToneName } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
-
-/** How a palette shows a command its `when` refuses: off, with the reason (`disable`, the default), or not at all. */
-export const CommandRefused = { disable: "disable", hide: "hide" } as const
-export type CommandRefused = (typeof CommandRefused)[keyof typeof CommandRefused]
 
 export type CommandContext = {
   readonly session: Session | undefined
@@ -14,11 +14,15 @@ export type CommandContext = {
   readonly signal: AbortSignal
 }
 
+/** As an action's `confirm`. */
 export type CommandConfirm = {
-  title: Text
-  description?: Text | undefined
-  /** The command's label by default. */
-  confirmLabel?: Text | undefined
+  /** The command's label by default, as the button's. */
+  title?: Text
+  description?: Text
+  /** `destructive`: an agent's run waits for a person's approval (`data-agent-confirm`). */
+  tone?: ToneName
+  confirmLabel?: Text
+  cancelLabel?: Text
 }
 
 export type CommandOptions = {
@@ -26,84 +30,113 @@ export type CommandOptions = {
   id: string
   /** `msg("commands.archiveDone")`. */
   label: Text
-  /** The palette's group; "Actions" by default. */
-  group?: Text | undefined
-  keywords?: readonly string[] | undefined
+  /** The palette's group; the catalog's `palette.commands` by default. */
+  group?: Text
+  keywords?: readonly string[]
   icon?: unknown
   /** `"mod+shift+a"`: runs it while the palette is mounted, never while typing in a field. */
-  shortcut?: string | undefined
-  when?: ((session: Session | undefined) => boolean | Refusal | TextRefusal) | undefined
-  /** Default `CommandRefused.disable`. */
-  refused?: CommandRefused | undefined
-  /** A person confirms first. `true` asks with the label. */
-  confirm?: boolean | CommandConfirm | undefined
-  /** Confirms in the destructive tone, and an agent's run waits for a person's approval (`data-agent-confirm`). */
-  destructive?: boolean | undefined
+  shortcut?: string
+  /** A refused command shows off, with the reason. */
+  can?: (session: Session | undefined) => boolean | Refusal | TextRefusal
+  /** Where it's false the palette doesn't list it, and an agent's `run` is refused. */
+  visible?: (session: Session | undefined) => boolean
+  /** A person confirms first; `true` asks with the label. */
+  confirm?: boolean | CommandConfirm
   run: (context: CommandContext) => unknown
 }
 
+/** `router` is the one `run` navigates with; `notAllowed` words a rule's bare `false`. */
 export type CommandRunOptions = RunOptions & { router?: RouterAdapter | undefined; notAllowed?: string | undefined }
-
-export type ResolvedConfirm = { title: string; description: string | undefined; confirmLabel: string }
 
 export type Command = {
   readonly id: string
   readonly options: CommandOptions
-  readonly destructive: boolean
-  readonly shortcut: string | undefined
-  /** In the app's language unless given a `locale`. */
-  label(locale?: Locale): string
-  group(locale?: Locale): string | undefined
+  readonly label: string
+  readonly group: string
   /** `undefined` for a command that runs at once. */
-  confirm(locale?: Locale): ResolvedConfirm | undefined
+  readonly confirm: ActionConfirm | undefined
+  readonly destructive: boolean
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  in(locale: Locale | undefined): Command
   check(context?: CheckContext): Allowed
-  /** Whether a palette lists it: a refused command with `refused: hide` isn't. */
-  listed(context?: CheckContext): boolean
-  /** Runs its check first: rejects with an `AppActionRefusedError` when `when` refuses. Asks no one: the palette does. */
+  visibleFor(context?: CheckContext): boolean
+  /** Runs its check first: rejects with an `AppActionRefusedError` when `can` refuses. Asks no one: the palette does. */
   execute(options?: CommandRunOptions): Promise<unknown>
 }
 
-export type AnyCommand = Command
-
-/** An app-wide command for the palette and its shortcut, with a rule, a confirmation and a destructive tone. */
-export function defineCommand(options: CommandOptions): Command {
-  const id = options.id
-  const label = (locale?: Locale) => resolveText(options.label, locale)
-  function check(context: CheckContext = {}): Allowed {
-    const answer = refusalIn(options.when?.(context.session)) ?? true
-    if (answer === true) return true
-    return answer === false ? refuse(context.notAllowed ?? `the command "${id}" isn't available here`) : answer
-  }
+function confirmOf(options: CommandOptions, locale: Locale | undefined): ActionConfirm | undefined {
+  const given = options.confirm
+  if (given === undefined || given === false) return undefined
+  const label = resolveText(options.label, locale)
+  if (given === true) return { title: label, confirmLabel: label }
+  const description = resolveText(given.description, locale)
+  const cancelLabel = resolveText(given.cancelLabel, locale)
   return {
+    title: resolveText(given.title, locale) ?? label,
+    confirmLabel: resolveText(given.confirmLabel, locale) ?? label,
+    ...(description === undefined ? {} : { description }),
+    ...(given.tone === undefined ? {} : { tone: given.tone }),
+    ...(cancelLabel === undefined ? {} : { cancelLabel }),
+  }
+}
+
+/** An app-wide command for the palette and its shortcut, with a rule and a confirmation like an action's. */
+export function defineCommand(options: CommandOptions): Command {
+  const { id, confirm } = options
+  const visibleFor = (context: CheckContext = {}) => options.visible?.(context.session) ?? true
+
+  const wordsIn = perLocale((locale: Locale) => ({
+    label: resolveText(options.label, locale),
+    group: resolveText(options.group, locale) ?? packageText("palette.commands", undefined, locale),
+    confirm: confirmOf(options, locale),
+  }))
+
+  function acts(locale: Locale | undefined) {
+    const check = (context: CheckContext = {}): Allowed => {
+      if (!visibleFor(context)) return refuse(packageText("palette.notOffered", { id }, locale))
+      const answer = refusalIn(options.can?.(context.session), locale) ?? true
+      if (answer === true) return true
+      return answer === false
+        ? refuse(context.notAllowed ?? packageText("palette.commandRefused", { id }, locale))
+        : answer
+    }
+    return {
+      locale,
+      check,
+      execute(given: CommandRunOptions = {}): Promise<unknown> {
+        const allowed = check({ session: given.session, notAllowed: given.notAllowed })
+        if (allowed !== true) return Promise.reject(unavailableError(id, allowed.reason))
+        const context = {
+          session: given.session,
+          router: given.router,
+          signal: given.signal ?? new AbortController().signal,
+        }
+        return new Promise<unknown>((resolve) => {
+          resolve(options.run(context))
+        })
+      },
+    }
+  }
+
+  const shared = {
     id,
     options,
-    destructive: options.destructive === true,
-    shortcut: options.shortcut,
-    label,
-    group: (locale) => resolveText(options.group, locale),
-    confirm(locale) {
-      const given = options.confirm
-      if (given === undefined || given === false) return undefined
-      if (given === true) return { title: label(locale), description: undefined, confirmLabel: label(locale) }
-      return {
-        title: resolveText(given.title, locale),
-        description: resolveText(given.description, locale),
-        confirmLabel: resolveText(given.confirmLabel, locale) ?? label(locale),
-      }
-    },
-    check,
-    listed: (context) => options.refused !== CommandRefused.hide || check(context) === true,
-    execute(given = {}) {
-      const allowed = check({ session: given.session, notAllowed: given.notAllowed })
-      if (allowed !== true) return Promise.reject(unavailableError(id, allowed.reason))
-      const context = {
-        session: given.session,
-        router: given.router,
-        signal: given.signal ?? new AbortController().signal,
-      }
-      return new Promise<unknown>((resolve) => {
-        resolve(options.run(context))
-      })
-    },
+    destructive: isRecord(confirm) && confirm.tone === "destructive",
+    visibleFor,
   }
+  const localized = perLocale((locale: Locale): Command => ({ ...shared, ...wordsIn(locale), ...acts(locale), in: at }))
+  function at(locale: Locale | undefined): Command {
+    return locale ? localized(locale) : command
+  }
+  const command = followAppLocale<Command, keyof ReturnType<typeof wordsIn>>(
+    { ...shared, ...wordsIn(englishLocale()), ...acts(undefined), in: at },
+    ["label", "group", "confirm"],
+    wordsIn,
+  )
+  return command
+}
+
+export function isCommand(value: unknown): value is Command {
+  return isRecord(value) && isString(value.id) && isFunction(value.visibleFor) && !("scopes" in value)
 }

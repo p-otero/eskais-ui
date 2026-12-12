@@ -18,7 +18,7 @@ export type SearchState = {
   /** The last answer, kept while the next one loads. */
   results: SearchResults | undefined
   /** Typing hasn't paused yet, or the search is reading; `results.text` is the text it answered. */
-  pending: boolean
+  isFetching: boolean
   error: ServiceError | undefined
 }
 
@@ -56,7 +56,7 @@ export function useSearch(search: Search, text: string, options: UseSearchOption
   const typing = long && settled !== text.trim()
   return {
     results: enabled && long ? query.data : undefined,
-    pending: typing || (enabled && query.isFetching),
+    isFetching: typing || (enabled && query.isFetching),
     error: query.error === null ? undefined : toServiceError(query.error),
   }
 }

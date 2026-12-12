@@ -97,10 +97,8 @@ async function callService<T, Id, F>(resource: Resource<T, Id, F>, id: Id, filte
   const query = queryOf(filter)
   const all = { kind: TargetKind.query, filter, search: "ana", except: [id], count: 2 } as const
   const ids = { kind: TargetKind.ids, ids: [id] } as const
-  const exported = await service.export?.(query, ExportFormat.csv, { ...context, columns: ["id"] })
-  if (exported && "download" in exported && isString(exported.download))
-    sent.push({ method: "GET", url: exported.download, headers: new Headers(), body: undefined })
   await recordRequests(
+    () => service.export?.(query, ExportFormat.csv, { ...context, columns: ["id"] }),
     () => service.list({ ...query, include: Object.keys(resource.relations) }, context),
     () => service.get(id, context),
     () => service.getMany?.([id], context),

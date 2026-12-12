@@ -10,7 +10,7 @@ import { sessionScope, type SessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 import type { View } from "../view/view.ts"
 
-/** The scope and the actors: what an agent may read isn't kept for its person, nor the other way round. */
+// Security: an agent's reads are keyed by its actors, so they never answer for its person, nor the other way round.
 const actingScope = (session: Session | undefined): readonly unknown[] => [
   sessionScope(session),
   actorsOf(session).map((actor) => `${actor.kind}:${actor.id}`),

@@ -6,6 +6,7 @@ import {
   LiveStatus,
   NotificationAct,
   NotificationBox,
+  refusalReason,
   SnoozePreset,
   unavailableError,
   type Notification,
@@ -101,6 +102,7 @@ function useAgentHandle<Kind extends string>(
       .find((action) => action.id === wanted || action.in(layer.i18n).labelFor(undefined) === wanted)
 
   return {
+    refusal: layer.labels.refusal,
     items: () =>
       shown.map((row) => {
         const title = notifications.title(row)
@@ -113,13 +115,13 @@ function useAgentHandle<Kind extends string>(
       if (action === NotificationAgentAction.markAllRead) return undefined
       if (action === NotificationAgentAction.mute) {
         const allowed = notifications.checkMute(String(wanted))
-        return allowed === true ? undefined : allowed.reason
+        return refusalReason(allowed)
       }
       const notification = find(wanted)
       if (!notification) return missing(wanted)
       if (action === NotificationAgentAction.open) {
         const allowed = inbox.checkOpen(notification)
-        return allowed === true ? undefined : allowed.reason
+        return refusalReason(allowed)
       }
       const act =
         action === NotificationAgentAction.archive || action === NotificationAgentAction.snooze ? action : undefined

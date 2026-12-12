@@ -5,8 +5,11 @@ import {
   ImportMode,
   JsonType,
   RelationKind,
+  ResourceAction,
   ServiceErrorKind,
 } from "../core/constants.ts"
+import type { Audit } from "../audit/audit.ts"
+import { audited } from "../audit/audited.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import type { Locale } from "../i18n/locale.ts"
@@ -99,7 +102,11 @@ export type ImportSummary = {
 /** A call's context with its own signal when none is given. */
 export type ImportCallOptions = Omit<CallContext, "signal"> & { signal?: AbortSignal | undefined }
 
-export type ImportRunOptions = ImportCallOptions & { onProgress?: (done: number, total: number) => void }
+export type ImportRunOptions = ImportCallOptions & {
+  onProgress?: (done: number, total: number) => void
+  /** Records the import as one entry, with how many rows it had: the `DataLayer`'s `audit`. */
+  audit?: Audit | undefined
+}
 
 const callContextOf = ({ signal, ...rest }: ImportCallOptions): CallContext => ({
   ...rest,
@@ -239,6 +246,48 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
     return Saved.created
   }
 
+  const save = async (
+    rows: readonly ImportRow<T>[],
+    { onProgress, ...given }: Omit<ImportRunOptions, "audit">,
+  ): Promise<ImportSummary> => {
+    const context = callContextOf(given)
+    if (options.server) return commitOnServer(options.server, rows, { ...context, onProgress })
+    const failed: { line: number; error: ServiceError }[] = []
+    const summary = { total: rows.length, created: 0, updated: 0, failed }
+    let done = 0
+    onProgress?.(0, rows.length)
+    for (let start = 0; start < rows.length; start += chunk) {
+      if (context.signal.aborted) return { ...summary, cancelled: true }
+      const batch = rows.slice(start, start + chunk)
+      if (options.run) {
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- Perf: one batch at a time, not to flood the server
+          const result = await options.run(
+            batch.map((row) => row.values),
+            context,
+          )
+          summary.created += result.ok
+          for (const failure of result.failed)
+            summary.failed.push({ line: batch[failure.index]?.line ?? 0, error: failure.error })
+        } catch (error) {
+          const failure = toServiceError(error)
+          if (failure.kind === ServiceErrorKind.aborted) return { ...summary, cancelled: true }
+          for (const row of batch) summary.failed.push({ line: row.line, error: failure })
+        }
+      } else {
+        // oxlint-disable-next-line no-await-in-loop -- Perf: one batch at a time, not to flood the server
+        const outcomes = await settleChunk(batch, (row) => saveRow(row, context))
+        for (const { outcome, line } of outcomes) {
+          if (outcome.ok) summary[outcome.value] += 1
+          else summary.failed.push({ line, error: toServiceError(outcome.error) })
+        }
+      }
+      done += batch.length
+      onProgress?.(done, rows.length)
+    }
+    return { ...summary, cancelled: context.signal.aborted && done < rows.length }
+  }
+
   return {
     resource,
     options,
@@ -319,43 +368,14 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
     },
     dryRun: async (preview, given = {}) =>
       options.server ? dryRunOnServer(options.server, preview, callContextOf(given)) : preview,
-    async run(rows, { onProgress, ...given } = {}) {
-      const context = callContextOf(given)
-      if (options.server) return commitOnServer(options.server, rows, { ...context, onProgress })
-      const failed: { line: number; error: ServiceError }[] = []
-      const summary = { total: rows.length, created: 0, updated: 0, failed }
-      let done = 0
-      onProgress?.(0, rows.length)
-      for (let start = 0; start < rows.length; start += chunk) {
-        if (context.signal.aborted) return { ...summary, cancelled: true }
-        const batch = rows.slice(start, start + chunk)
-        if (options.run) {
-          try {
-            // oxlint-disable-next-line no-await-in-loop -- Perf: one batch at a time, not to flood the server
-            const result = await options.run(
-              batch.map((row) => row.values),
-              context,
-            )
-            summary.created += result.ok
-            for (const failure of result.failed)
-              summary.failed.push({ line: batch[failure.index]?.line ?? 0, error: failure.error })
-          } catch (error) {
-            const failure = toServiceError(error)
-            if (failure.kind === ServiceErrorKind.aborted) return { ...summary, cancelled: true }
-            for (const row of batch) summary.failed.push({ line: row.line, error: failure })
-          }
-        } else {
-          // oxlint-disable-next-line no-await-in-loop -- Perf: one batch at a time, not to flood the server
-          const outcomes = await settleChunk(batch, (row) => saveRow(row, context))
-          for (const { outcome, line } of outcomes) {
-            if (outcome.ok) summary[outcome.value] += 1
-            else summary.failed.push({ line, error: toServiceError(outcome.error) })
-          }
-        }
-        done += batch.length
-        onProgress?.(done, rows.length)
+    run(rows, { audit, ...given } = {}) {
+      const entry = {
+        session: given.session,
+        resource: resource.key,
+        operation: ResourceAction.import,
+        input: { rows: rows.length },
       }
-      return { ...summary, cancelled: context.signal.aborted && done < rows.length }
+      return audited(audit, entry, () => save(rows, given), { wait: false })
     },
     errorsCsv(invalid, errorColumn, lineColumn) {
       const keys = [...new Set(invalid.flatMap((row) => Object.keys(isRecord(row.values) ? row.values : {})))]

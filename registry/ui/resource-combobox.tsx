@@ -4,17 +4,20 @@ import {
   CreateMode,
   failedError,
   FormStage,
+  refusalReason,
   ResourceAction,
   sessionScope,
-  toServiceError,
   unavailableError,
   type Resource,
+  type Session,
 } from "@eskais/app-sdk"
 import {
   invalidateResource,
   resourceDetailKey,
+  useAgentSession,
   useDataLayer,
   useResourceLayer,
+  useResourceMutations,
   useResourceOptions,
 } from "@eskais/app-sdk/react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -25,7 +28,7 @@ import { formControlAdapters } from "@/components/ui/form"
 import { Select } from "@/components/ui/select"
 import { ServerCombobox, type ServerComboboxLabels } from "@/components/ui/server-combobox"
 import { checkedValues } from "@/components/ui/resource-agent"
-import { reasonOf, useResourceSource } from "@/components/ui/resource-kit"
+import { useResourceSource } from "@/components/ui/resource-kit"
 import { resourceQuickCreate, type ResourceQuickCreateHandle } from "@/components/ui/resource-primitive"
 import { isRecord } from "@/lib/narrow"
 
@@ -121,12 +124,15 @@ function useQuickCreate<T, Id, F>(
   props: Pick<ResourceComboboxBaseProps<T, Id, F>, "create" | "createValues" | "onCreated">,
   choose: (id: string) => void,
 ) {
-  const { labels, session } = useResourceLayer(resource)
+  const { labels, session, i18n, errors } = useResourceLayer(resource)
+  const agentSession = useAgentSession()
+  const mutations = useResourceMutations(resource)
   const client = useQueryClient()
   const openForm = use(ResourceQuickCreateContext)
   const [created, setCreated] = useState<Readonly<Record<string, string>>>(noLabels)
   const mode = modeOf(props.create)
-  const refused = reasonOf(resource.check(ResourceAction.create, undefined, { session, notAllowed: labels.notAllowed }))
+  const refusedTo = (as: Session | undefined) =>
+    refusalReason(resource.check(ResourceAction.create, undefined, { session: as, notAllowed: labels.notAllowed }))
   const valuesOf = (text: string) => props.createValues?.(text) ?? resource.inputFromText(text)
 
   const accept = (row: T) => {
@@ -139,23 +145,21 @@ function useQuickCreate<T, Id, F>(
     return { id, title: resource.title(row) }
   }
 
-  const save = async (values: unknown) => {
+  const save = async (values: unknown, as: Session | undefined) => {
     const valid = await checkedValues(resource, FormStage.create, values)
     try {
-      return accept(
-        await resource.service.create(resource.inputOf(valid), { signal: new AbortController().signal, session }),
-      )
+      return accept(await mutations.create(resource.inputOf(valid), { session: as }))
     } catch (error) {
-      throw failedError("create", toServiceError(error).message, error)
+      throw failedError("create", errors.text(errors.classify(error), i18n, labels.errors), error)
     }
   }
 
-  const fromText = async (text: string) => {
+  const fromText = async (text: string, as: Session | undefined) => {
     const trimmed = text.trim()
-    if (trimmed === "") throw unavailableError("create", "the text is empty")
+    if (trimmed === "") throw unavailableError("create", labels.refusals.emptyText, labels.refusal)
     const values = valuesOf(trimmed)
     if (values === undefined) throw unavailableError("create", "no field takes the text; pass values")
-    return save(values)
+    return save(values, as)
   }
 
   const onCreate = async (text: string) => {
@@ -163,22 +167,22 @@ function useQuickCreate<T, Id, F>(
       await openForm({ resource, defaults: valuesOf(text.trim()) ?? {}, onSaved: accept })
       return
     }
-    await fromText(text)
+    await fromText(text, session)
   }
 
   const handle: ResourceQuickCreateHandle = {
     refusal: labels.refusal,
-    gate: () => refused,
+    gate: () => refusedTo(agentSession),
     create(args) {
-      if (isRecord(args) && isRecord(args.values)) return save(args.values)
+      if (isRecord(args) && isRecord(args.values)) return save(args.values, agentSession)
       const text = isRecord(args) ? args.text : args
       if (typeof text !== "string") throw unavailableError("create", "it needs { text } or { values }")
-      return fromText(text)
+      return fromText(text, agentSession)
     },
   }
 
   return {
-    enabled: mode !== undefined && refused === undefined,
+    enabled: mode !== undefined && refusedTo(session) === undefined,
     offered: mode !== undefined,
     onCreate,
     handle,

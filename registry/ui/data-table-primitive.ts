@@ -51,7 +51,7 @@ interface DataTableController {
   setPage: (page: number, options?: ChangeOptions<DataTablePageChangeReason>) => boolean | undefined
 }
 
-function reasonOf<Reason extends string>(
+function refusalReason<Reason extends string>(
   options: ChangeOptions<Reason> | undefined,
 ): { reason: Reason | "imperative"; event?: Event } {
   // Spec: an agent's options arrive unchecked.
@@ -99,13 +99,14 @@ const dataTable = definePrimitive({
     }
     const select = (next: string[], action: string, options?: ChangeOptions<DataTableSelectionChangeReason>) => {
       const shown = context.store.get().selection
-      const changed = change("selection", next, reasonOf(options))
+      const changed = change("selection", next, refusalReason(options))
       if (changed) selectionAwaitingRender = { shown, next }
-      return settled(changed, action, reasonOf(options))
+      return settled(changed, action, refusalReason(options))
     }
     return {
       sortBy(columnId: unknown, direction?: unknown, options?: ChangeOptions<DataTableSortChangeReason>) {
-        if (columnId === null) return settled(change("sort", null, reasonOf(options)), "sortBy", reasonOf(options))
+        if (columnId === null)
+          return settled(change("sort", null, refusalReason(options)), "sortBy", refusalReason(options))
         const sortable = context.options().sortableColumns ?? []
         if (typeof columnId !== "string" || !sortable.includes(columnId)) {
           throw new RangeError(`Can't sort by "${stringOf(columnId)}". Sortable columns: ${sortable.join(", ")}.`)
@@ -117,7 +118,11 @@ const dataTable = definePrimitive({
             : current?.columnId === columnId && current.direction === "ascending"
               ? "descending"
               : "ascending"
-        return settled(change("sort", { columnId, direction: next }, reasonOf(options)), "sortBy", reasonOf(options))
+        return settled(
+          change("sort", { columnId, direction: next }, refusalReason(options)),
+          "sortBy",
+          refusalReason(options),
+        )
       },
       setSelection(ids: unknown, options?: ChangeOptions<DataTableSelectionChangeReason>) {
         const known = new Set((context.options().rowItems ?? []).map((item) => item.value))
@@ -136,7 +141,7 @@ const dataTable = definePrimitive({
         if (typeof page !== "number" || !Number.isInteger(page) || page < 1 || page > pageCount) {
           throw new RangeError(`setPage takes a page from 1 to ${pageCount}.`)
         }
-        return settled(change("page", page, reasonOf(options)), "setPage", reasonOf(options))
+        return settled(change("page", page, refusalReason(options)), "setPage", refusalReason(options))
       },
       rows: () => context.options().rowItems ?? [],
     }

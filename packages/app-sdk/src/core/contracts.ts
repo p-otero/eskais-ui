@@ -119,7 +119,8 @@ export type ResourceCapabilities = SourceCapabilities & {
   tenant?: TenantTransport
 }
 
-export type ExportResult = { download: string } | { job: string }
+/** The file, a link to it (storage's, which the browser opens itself), or the id of the job making it. */
+export type ExportResult = { file: Blob } | { download: string } | { job: string }
 
 export interface ResourceService<
   T,
@@ -139,8 +140,8 @@ export interface ResourceService<
   remove(target: Target<Id, F>, context: CallContext & { version?: Version | undefined }): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
   /**
-   * Exports on the server: a link to the file, or the id of the job making it. `restService` answers the link of the
-   * contract's `?export=` query, with `columns` in their order.
+   * Exports on the server. `restService` reads the file from the contract's `?export=` query, with `columns` in their
+   * order and the headers of any other call, so an error rejects instead of reading as the file.
    */
   export?(
     query: Omit<Query<F>, "position" | "size">,

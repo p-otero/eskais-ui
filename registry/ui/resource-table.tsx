@@ -16,7 +16,14 @@ import {
   type View,
   type Locale,
 } from "@eskais/app-sdk"
-import { useHeldSource, useNewRows, useNewRowsCount, useResourceLayer, useView } from "@eskais/app-sdk/react"
+import {
+  useAgentSession,
+  useHeldSource,
+  useNewRows,
+  useNewRowsCount,
+  useResourceLayer,
+  useView,
+} from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
@@ -196,6 +203,7 @@ function ResourceTable<T, Id, F>({
   className,
 }: ResourceTableProps<T, Id, F>) {
   const { labels, localeCode: locale, session, router, resource, i18n } = useResourceLayer(resourceProp)
+  const agentSession = useAgentSession()
   const { view } = useView(resource, viewProp, pageSize === undefined ? undefined : { size: pageSize })
   const snapshot = view.getSnapshot()
   const other = resource.label(2)
@@ -302,7 +310,14 @@ function ResourceTable<T, Id, F>({
         view={view}
         pageCount={pageCount}
         sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
-        cells={editor && cellsForAgents(editor, rows, (row) => resource.idKey(resource.idOf(row)), labels.refusal)}
+        cells={
+          editor &&
+          cellsForAgents(editor, rows, (row) => resource.idKey(resource.idOf(row)), {
+            labels,
+            locale: i18n,
+            session: agentSession,
+          })
+        }
       />
       {rowActions.map(actionOf).map((action) => (
         <ResourceActionAgent key={action.id} action={action} resource={resource} selection={bulkTarget} />

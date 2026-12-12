@@ -6,7 +6,7 @@ import { useCallback, useMemo } from "react"
 import { Operation, ValueType } from "../../core/constants.ts"
 import type { CallContext } from "../../core/contracts.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
-import { unavailableError, type Allowed } from "../../core/refusal.ts"
+import { refusalReason, unavailableError, type Allowed } from "../../core/refusal.ts"
 import { queryRoot } from "../../resource/resource.ts"
 import { sessionScope, tenantOf, userScope } from "../../session/scope.ts"
 import {
@@ -116,8 +116,8 @@ export function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Valu
     async (input: TenantInput, options: { switch?: boolean } = {}): Promise<T> => {
       const allowed = checkCreate()
       const make = tenant.options.create
-      if (allowed !== true) throw unavailableError("create", allowed.reason)
-      if (!make) throw unavailableError("create", "")
+      if (allowed !== true || !make)
+        throw unavailableError("create", refusalReason(allowed) ?? layer.labels.tenant.noCreate)
       const made = await call(layer, new AbortController().signal, (context) => make(input, context))
       client.setQueryData<readonly T[]>(tenantsKey(tenant, user), (known) => [...(known ?? []), made])
       void client.invalidateQueries({ queryKey: tenantsKey(tenant, user) })

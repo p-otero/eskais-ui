@@ -1,10 +1,10 @@
 "use client"
 
-import { isFinished, JobState, type AnyJob, type JobRun } from "@eskais/app-sdk"
-import { useDataLayer, useErrorText, useJobs } from "@eskais/app-sdk/react"
+import { isFinished, JobState, saveDownload, type AnyJob, type JobRun } from "@eskais/app-sdk"
+import { useAgentSession, useDataLayer, useErrorText, useJobs } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ListChecksIcon, XIcon } from "lucide-react"
-import { useMemo } from "react"
+import { useMemo, type MouseEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Link } from "@/components/ui/link"
@@ -33,8 +33,11 @@ function useJobLabels(jobs: readonly AnyJob[]) {
   return useMemo(() => new Map(jobs.map((job) => [job.id, job.label(i18n)])), [jobs, i18n])
 }
 
+const plainClick = (event: MouseEvent) =>
+  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+
 function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob | undefined }) {
-  const { labels, localeCode: locale } = useDataLayer()
+  const { labels, errors, localeCode: locale } = useDataLayer()
   const errorText = useErrorText()
   const { work } = labels
   const total = run.progress?.total
@@ -42,6 +45,14 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
   const percent = total === undefined || total === 0 ? null : ((run.progress?.done ?? 0) / total) * 100
   const status =
     going && total !== undefined ? work.jobProgress(run.progress?.done ?? 0, total, locale) : work.jobStates[run.status]
+  const save = (event: MouseEvent, url: string) => {
+    if (!plainClick(event)) return
+    event.preventDefault()
+    saveDownload(url).catch((error: unknown) => {
+      toast.error(labels.failed, { description: errorText(errors.classify(error)) })
+    })
+  }
+  const { download } = run
   return (
     <li data-slot="nav-jobs-run" data-state={run.status} className="flex flex-col gap-inline">
       <Progress value={going ? percent : 100} tone={toneOf(run.status)} getValueLabel={() => status}>
@@ -55,8 +66,17 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
         <p className="text-body-sm text-muted-foreground">{run.message}</p>
       )}
       <div className="flex flex-wrap items-center justify-end gap-items">
-        {run.download === undefined ? null : (
-          <Link href={run.download} download fast={false} variant="standalone" className="text-body-sm">
+        {download === undefined ? null : (
+          <Link
+            href={download}
+            download
+            fast={false}
+            variant="standalone"
+            className="text-body-sm"
+            onClick={(event) => {
+              save(event, download)
+            }}
+          >
             {work.download(label)}
           </Link>
         )}
@@ -81,7 +101,8 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
  * its label through the `nav-jobs` group.
  */
 function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
-  const { labels, session, errors } = useDataLayer()
+  const { labels, errors } = useDataLayer()
+  const session = useAgentSession()
   const errorText = useErrorText()
   const names = useJobLabels(jobs)
   const { work } = labels
@@ -102,6 +123,7 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
   const find = (wanted: unknown) =>
     runs.find((run) => run.key === wanted) ?? runs.findLast((run) => labelOf(run) === wanted)
   const handle: NavJobsHandle = {
+    refusal: labels.refusal,
     runs: () => runs.map((run) => ({ value: run.key, label: `${labelOf(run)}: ${work.jobStates[run.status]}` })),
     refuseCancel(wanted) {
       const run = find(wanted)

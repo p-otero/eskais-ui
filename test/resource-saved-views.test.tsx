@@ -155,7 +155,7 @@ describe("saved views", () => {
     expect(view.views.defaultView()?.id).toBe(id)
     const preset = await agentStep(list, "renameView", "es", "X")
     expect(parseActionRefusal(preset.error)).toMatchObject({ action: "renameView", kind: "unavailable" })
-    expect(preset.error?.message).toContain("is a preset from the code")
+    expect(preset.error?.message).toContain("is one of the app's own views")
     const nameless = await agentStep(list, "renameView", id, " ")
     expect(nameless.error?.message).toContain("a view needs a name")
     const remover = refOf("resource-view-remove")

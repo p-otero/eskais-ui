@@ -450,7 +450,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
       }
       if (inFlight && concurrency === Concurrency.block)
         return Promise.reject(
-          new ServiceFailure(serviceError(ServiceErrorKind.conflict, `${options.id} is already running.`)),
+          new ServiceFailure(serviceError(ServiceErrorKind.conflict, packageText("refusals.alreadyRunning"))),
         )
       if (inFlight && concurrency === Concurrency.switch) inFlight.controller.abort()
       if (concurrency === Concurrency.queue) {

@@ -412,7 +412,7 @@ describe("what outlives a switch stays in its tenant", () => {
     await vi.waitFor(() => expect(reloaded.runs()).toHaveLength(1))
     expect(reloaded.runs()[0]!.tenant).toBe("acme")
     await expect(reloaded.cancel(reloaded.runs()[0]!.key, { session: globex })).rejects.toThrow(
-      "cancel isn't available: run export:r1 is another tenant's.",
+      "cancel isn't available: it belongs to another organisation.",
     )
     await vi.waitFor(() => expect(status).toHaveBeenCalled())
     expect(status.mock.calls.every(([, context]) => context.session?.tenant === "acme")).toBe(true)
