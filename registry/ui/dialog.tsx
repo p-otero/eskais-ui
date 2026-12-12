@@ -253,12 +253,19 @@ function DialogHeader({ className, render, ...props }: PartProps<"div">) {
 /**
  * Scrolls between the header and footer and clips the hidden inputs of Select and Checkbox. While its content
  * overflows, it ends `inset-surface` below the last child, and a focused field stops that far from its edges. Under
- * `data-dialog-flush` it drops its padding; keep the sides with `in-data-dialog-flush:px-inset-surface`.
+ * `data-dialog-flush` it drops its padding; keep the sides with `in-data-dialog-flush:px-inset-surface`. Its top and
+ * bottom padding leave room for a focus ring and its margins take it back, so the spacing around it stays the same.
  */
 function DialogBody({ className, render, ...props }: PartProps<"div">) {
   const revealFocused = useRevealFocused()
   return (
-    <ScrollArea className="-mx-inset-surface flex min-h-0 min-w-0 flex-1 flex-col in-data-dialog-flush:mx-0">
+    <ScrollArea
+      className={cn(
+        "-mx-inset-surface -mt-(--dialog-ring-room) flex min-h-0 min-w-0 flex-1 flex-col not-data-overflow-y:-mb-(--dialog-ring-room) in-data-dialog-flush:mx-0",
+        // oxlint-disable-next-line shadcn/no-arbitrary-values -- one value for the padding and the margins that cancel it, none in a flush dialog
+        "[--dialog-ring-room:var(--spacing-inline)] in-data-dialog-flush:[--dialog-ring-room:0px]",
+      )}
+    >
       <ScrollAreaViewport
         render={(viewport) =>
           renderElement(
@@ -266,7 +273,7 @@ function DialogBody({ className, render, ...props }: PartProps<"div">) {
             mergeProps(viewport, revealFocused, props, {
               "data-slot": "dialog-body",
               className: cn(
-                "relative flex h-auto min-h-0 min-w-0 flex-1 flex-col gap-group overscroll-contain scroll-py-inset-surface px-inset-surface not-in-data-dialog-flush:data-overflow-y:pb-inset-surface in-data-dialog-flush:px-0",
+                "relative flex h-auto min-h-0 min-w-0 flex-1 flex-col gap-group overscroll-contain scroll-py-inset-surface px-inset-surface py-(--dialog-ring-room) not-in-data-dialog-flush:data-overflow-y:pb-inset-surface in-data-dialog-flush:px-0",
                 className,
               ),
             }),
