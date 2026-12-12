@@ -325,8 +325,8 @@ function ResourceTable<T, Id, F>({
         {...(selectable
           ? {
               selectable: true,
-              selection: selected,
-              onSelectionChange: (next: string[]) => {
+              selected,
+              onSelectedChange: (next: string[]) => {
                 for (const id of pageIds) {
                   const on = next.includes(id)
                   if (on !== view.selection.has(id)) view.selection.toggle(id, on)

@@ -37,7 +37,7 @@ const typeChecks = {
   mobileNavOverflow: true satisfies Accepts<MobileNavProps["overflow"], readonly MobileNavProps["items"][number][]>,
   siteHeader: true satisfies Accepts<SiteHeaderProps["items"], readonly SiteHeaderItem[]>,
   dataTableRows: true satisfies Accepts<DataTableProps<Item>["rows"], readonly Item[]>,
-  dataTableSelection: true satisfies Accepts<DataTableProps<Item>["selection"], readonly string[]>,
+  dataTableSelected: true satisfies Accepts<DataTableProps<Item>["selected"], readonly string[]>,
   tokenInputLabels: true satisfies Accepts<TokenInputLabelProps["value"], readonly string[]>,
   tokenInputText: true satisfies Accepts<TokenInputTextProps["defaultValue"], readonly (string | Token)[]>,
   dependencyChips: true satisfies Accepts<

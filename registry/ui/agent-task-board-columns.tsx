@@ -20,7 +20,7 @@ import { isOneOf } from "@/lib/narrow"
 
 type AgentTaskBoardColumnsProps = {
   columns: StatusColumn[]
-  selectedTaskId: string | null
+  selected: string | null
   display: TaskDisplayOptions & { labels: AgentTaskBoardLabels }
   onCollapsedChange: (status: TaskStatus, collapsed: boolean) => void
   /** Each column's accent tone; none leaves the columns plain. */
@@ -70,7 +70,7 @@ function GroupCards({ group, render }: { group: Group; render: (id: string) => R
 type StatusColumnViewProps = {
   column: StatusColumn
   /** The selected task's id when this column can hold it, so a selection elsewhere leaves the column as it was. */
-  selectedTaskId: string | null
+  selected: string | null
   display: TaskDisplayOptions & { labels: AgentTaskBoardLabels }
   byId: ReadonlyMap<string, TaskView>
   movable: boolean
@@ -83,7 +83,7 @@ type StatusColumnViewProps = {
 // column leaves the others as they were.
 const StatusColumnView = memo(function StatusColumnView({
   column,
-  selectedTaskId,
+  selected,
   display,
   byId,
   movable,
@@ -96,7 +96,7 @@ const StatusColumnView = memo(function StatusColumnView({
     <TaskCard
       key={task.id}
       task={task}
-      selected={task.id === selectedTaskId}
+      selected={task.id === selected}
       renderActions={renderCardActions}
       movable={movable}
       {...display}
@@ -150,7 +150,7 @@ const StatusColumnView = memo(function StatusColumnView({
 
 function AgentTaskBoardColumns({
   columns,
-  selectedTaskId,
+  selected,
   display,
   onCollapsedChange,
   tones,
@@ -190,7 +190,7 @@ function AgentTaskBoardColumns({
     <StatusColumnView
       key={column.status}
       column={column}
-      selectedTaskId={movable || column.tasks.some((task) => task.id === selectedTaskId) ? selectedTaskId : null}
+      selected={movable || column.tasks.some((task) => task.id === selected) ? selected : null}
       display={display}
       byId={byId}
       movable={movable}

@@ -61,8 +61,8 @@ type ListProps<Item = unknown> = Omit<PartProps<"div">, "children" | "onSelect" 
   /** A row's estimated height in px before it is measured. */
   estimateSize?: number
   /** Rows checked for a bulk action: Space or `x` on a row toggles it, and each row shows a checkbox. */
-  checkedIds?: readonly string[]
-  onCheckedIdsChange?: (ids: string[]) => void
+  checked?: readonly string[]
+  onCheckedChange?: (ids: string[]) => void
   /** Rows reorder by a handle (drag, or Space and arrows). Needs data rows and no `value`; never virtualizes. */
   sortable?: boolean
   /** The new order of the row ids; pass `items` back in it. `details.cancel()` keeps the old one. */
@@ -132,8 +132,8 @@ function List<Item = unknown>({
   itemText: itemTextProp = defaultText,
   virtualize = "auto",
   estimateSize,
-  checkedIds,
-  onCheckedIdsChange,
+  checked,
+  onCheckedChange,
   sortable = false,
   onReorder,
   sortableLabels,
@@ -209,20 +209,18 @@ function List<Item = unknown>({
     },
   })
 
-  const checkedSet = useMemo(() => new Set(checkedIds), [checkedIds])
-  const checked = useMemo(
+  const checkedSet = useMemo(() => new Set(checked), [checked])
+  const checks = useMemo(
     () =>
-      onCheckedIdsChange && checkedIds
+      onCheckedChange && checked
         ? {
             has: (id: string) => checkedSet.has(id),
             toggle: (id: string) => {
-              onCheckedIdsChange(
-                checkedSet.has(id) ? checkedIds.filter((checkedId) => checkedId !== id) : [...checkedIds, id],
-              )
+              onCheckedChange(checkedSet.has(id) ? checked.filter((checkedId) => checkedId !== id) : [...checked, id])
             },
           }
         : undefined,
-    [checkedIds, checkedSet, onCheckedIdsChange],
+    [checked, checkedSet, onCheckedChange],
   )
 
   const gridHandle = useListGridInstance({
@@ -233,9 +231,9 @@ function List<Item = unknown>({
     defaultValue,
     onValueChange,
     entries,
-    onToggle: checked
+    onToggle: checks
       ? (id) => {
-          checked.toggle(id)
+          checks.toggle(id)
         }
       : undefined,
     reveal: (id) => {
@@ -248,9 +246,9 @@ function List<Item = unknown>({
 
   const navigation = useRowNavigation({
     ids,
-    onToggle: checked
+    onToggle: checks
       ? (id) => {
-          checked.toggle(id)
+          checks.toggle(id)
         }
       : undefined,
     reveal: (id) => {
@@ -265,7 +263,7 @@ function List<Item = unknown>({
       variant,
       selectable,
       grid,
-      checked,
+      checked: checks,
       sortable: sortableContext,
       register: (id, item) => {
         handles.current.set(id, item)
@@ -277,7 +275,7 @@ function List<Item = unknown>({
       },
       select: (id, event) => handle.api.select(id, { reason: "item-press", event }),
     }),
-    [variant, selectable, grid, checked, sortableContext, refresh, handle],
+    [variant, selectable, grid, checks, sortableContext, refresh, handle],
   )
 
   let rows: ReactNode = children
@@ -289,8 +287,8 @@ function List<Item = unknown>({
         ids={ids}
         indexOf={indexOf}
         textAt={textAt}
-        checkedIds={checkedIds}
-        onCheckedIdsChange={onCheckedIdsChange}
+        checked={checked}
+        onCheckedChange={onCheckedChange}
         onReorder={onReorder}
         labels={sortableLabels}
         renderRow={(index) => {

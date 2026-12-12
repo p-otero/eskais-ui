@@ -28,7 +28,7 @@ function Dirty({ onSelect }: { onSelect?: (id: string | null) => void }) {
       now={NOW}
       workingTree={{ staged: 2, unstaged: 3 }}
       selected={selected}
-      onSelect={(id) => {
+      onSelectedChange={(id) => {
         setSelected(id)
         onSelect?.(id)
       }}
@@ -98,7 +98,7 @@ test("agents see it as an item and select it by its id", async () => {
 
 test("without a working tree, its id selects nothing", async () => {
   const agent = createAgent()
-  render(<CommitHistory aria-label="History" commits={commits} now={NOW} onSelect={() => {}} />)
+  render(<CommitHistory aria-label="History" commits={commits} now={NOW} onSelectedChange={() => {}} />)
   const result = await agent.act({ steps: [{ ref: "History", action: "select", args: [WORKING_TREE] }] })
   expect(result.ok).toBe(false)
 })

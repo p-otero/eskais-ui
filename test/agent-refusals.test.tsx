@@ -133,7 +133,7 @@ test("agent task board: a refused view, filter, selection, thread or link fails 
         tasks: sampleTasks,
         onViewChange: refuseAgent,
         onFiltersChange: refuseAgent,
-        onSelectedTaskIdChange: refuseAgent,
+        onSelectedChange: refuseAgent,
         onOpenThread: refuseAgent,
         onOpenLink: refuseAgent,
       },
@@ -149,7 +149,7 @@ test("agent task board: a refused view, filter, selection, thread or link fails 
     await failsWith("Agent tasks", "openLink", "openLink was refused by the app.", [withLink.id, href])
   }
   expect(view.state.view).toBe("board")
-  expect(view.state.selectedTaskId).toBeNull()
+  expect(view.state.selected).toBeNull()
 })
 
 test("agent task moves and proposals: a refused move or decision fails the step", async () => {
@@ -332,7 +332,7 @@ test("data table: a refused sort, selection or page fails the step", async () =>
         rowItems: [{ value: "r1", label: "Row 1" }],
         pageCount: 3,
         onSortChange: refuseAgent,
-        onSelectionChange: refuseAgent,
+        onSelectedChange: refuseAgent,
         onPageChange: refuseAgent,
       },
       `<root aria-label="Users"></root>`,
@@ -341,7 +341,7 @@ test("data table: a refused sort, selection or page fails the step", async () =>
   await failsWith("Users", "sortBy", "sortBy was refused by the app.", ["name"])
   await failsWith("Users", "setSelection", "setSelection was refused by the app.", [["r1"]])
   await failsWith("Users", "setPage", "setPage was refused by the app.", [2])
-  expect(view.state).toMatchObject({ sort: null, selection: [], page: 1 })
+  expect(view.state).toMatchObject({ sort: null, selected: [], page: 1 })
 })
 
 test("form: reset without onResetRequest fails the step", async () => {
@@ -441,12 +441,12 @@ test("master detail: a refused open fails the step and keeps the detail closed",
   const view = mounted(
     mount(
       masterDetail,
-      { entries: [{ id: "a", label: "Alpha" }], onSelectedIdChange: refuseAgent },
+      { entries: [{ id: "a", label: "Alpha" }], onSelectedChange: refuseAgent },
       `<root aria-label="Inbox"></root>`,
     ),
   )
   await failsWith("Inbox", "open", "open was refused by the app.", ["a"])
-  expect(view.state.selectedId).toBeNull()
+  expect(view.state.selected).toBeNull()
 })
 
 test("model scan: a refused start, cancel, retry, restart or download fails the step; a stage that forbids one says so", async () => {

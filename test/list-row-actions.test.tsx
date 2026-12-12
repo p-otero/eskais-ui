@@ -280,7 +280,7 @@ test("in a MasterDetail, an action on another row doesn't change the detail", as
       <MasterDetail
         label="Environments"
         followFocus
-        defaultSelectedId="web"
+        defaultSelected="web"
         items={envs.map((env) => ({ id: env.id, label: env.name }))}
         renderList={(state) => (
           <List

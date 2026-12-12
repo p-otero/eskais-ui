@@ -130,7 +130,7 @@ type ListItemProps = {
   variant?: ListVariant
   /** `muted` fades the row's text, like a read message; `strong` sets it in a medium weight, like an unread one. */
   emphasis?: ListItemEmphasis
-  /** The checkbox's name in a list with `checkedIds`; English by default. */
+  /** The checkbox's name in a list with `checked`; English by default. */
   checkLabel?: string
   className?: string
 }

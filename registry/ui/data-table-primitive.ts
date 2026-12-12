@@ -23,9 +23,9 @@ type DataTableOptions = {
   sort?: DataTableSort | null
   defaultSort?: DataTableSort | null
   onSortChange?: (sort: DataTableSort | null, details: ChangeDetails<DataTableSortChangeReason>) => void
-  selection?: readonly string[]
-  defaultSelection?: readonly string[]
-  onSelectionChange?: (selection: string[], details: ChangeDetails<DataTableSelectionChangeReason>) => void
+  selected?: readonly string[]
+  defaultSelected?: readonly string[]
+  onSelectedChange?: (ids: string[], details: ChangeDetails<DataTableSelectionChangeReason>) => void
   page?: number
   defaultPage?: number
   onPageChange?: (page: number, details: ChangeDetails<DataTablePageChangeReason>) => void
@@ -69,9 +69,9 @@ const dataTable = definePrimitive({
     sort: "value",
     defaultSort: "value",
     onSortChange: "callback",
-    selection: "list",
-    defaultSelection: "list",
-    onSelectionChange: "callback",
+    selected: "list",
+    defaultSelected: "list",
+    onSelectedChange: "callback",
     page: "number",
     defaultPage: "number",
     onPageChange: "callback",
@@ -79,27 +79,27 @@ const dataTable = definePrimitive({
   },
   state: (options: DataTableOptions) => ({
     sort: options.sort !== undefined ? options.sort : (options.defaultSort ?? null),
-    selection: options.selection ?? options.defaultSelection ?? [],
+    selected: options.selected ?? options.defaultSelected ?? [],
     page: options.page ?? options.defaultPage ?? 1,
   }),
   sync: (options) => ({
     ...(options.sort === undefined ? {} : { sort: options.sort }),
-    ...(options.selection === undefined ? {} : { selection: options.selection }),
+    ...(options.selected === undefined ? {} : { selected: options.selected }),
     ...(options.page === undefined ? {} : { page: options.page }),
   }),
-  controlled: ["sort", "selection", "page"],
+  controlled: ["sort", "selected", "page"],
   api: (context) => {
     const change = createChange(context)
     let selectionAwaitingRender: { shown: readonly string[]; next: string[] } | null = null
     const latest = () => {
-      const shown = context.store.get().selection
+      const shown = context.store.get().selected
       return selectionAwaitingRender !== null && selectionAwaitingRender.shown === shown
         ? selectionAwaitingRender.next
         : shown
     }
     const select = (next: string[], action: string, options?: ChangeOptions<DataTableSelectionChangeReason>) => {
-      const shown = context.store.get().selection
-      const changed = change("selection", next, refusalReason(options))
+      const shown = context.store.get().selected
+      const changed = change("selected", next, refusalReason(options))
       if (changed) selectionAwaitingRender = { shown, next }
       return settled(changed, action, refusalReason(options))
     }
@@ -151,7 +151,7 @@ const dataTable = definePrimitive({
       role: "region",
       attrs: (state) => ({
         "data-sorted": state.sort ? "" : undefined,
-        "data-selected": state.selection.length > 0 ? "" : undefined,
+        "data-selected": state.selected.length > 0 ? "" : undefined,
       }),
     }),
   }),

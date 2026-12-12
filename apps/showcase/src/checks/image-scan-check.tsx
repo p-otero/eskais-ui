@@ -40,7 +40,7 @@ function ImageScanCheck() {
           height={600}
           status="result"
           regions={stillLifeRegions}
-          defaultSelectedRegion="mug"
+          defaultSelected="mug"
         />
       </section>
       <section className="w-full max-w-sm" data-testid="error" aria-label="Error">

@@ -19,8 +19,8 @@ function renderBoard(props: Partial<AgentTaskBoardProps> = {}) {
 
 describe("detail dialog (default)", () => {
   test("pressing a card opens a modal dialog named by the task id and title", async () => {
-    const onSelectTask = vi.fn()
-    renderBoard({ onSelectTask })
+    const onSelectedChange = vi.fn()
+    renderBoard({ onSelectedChange })
     await tick()
     await user().click(openButton("T-014"))
     const dialog = screen.getByRole("dialog", { name: "T-014 Index the docs for search" })
@@ -33,7 +33,7 @@ describe("detail dialog (default)", () => {
 
     await user().click(within(dialog).getByRole("button", { name: "Close task details" }))
     await tick()
-    expect(onSelectTask).toHaveBeenLastCalledWith(null)
+    expect(onSelectedChange).toHaveBeenLastCalledWith(null)
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(document.activeElement).toBe(openButton("T-014"))
   })
@@ -50,15 +50,15 @@ describe("detail dialog (default)", () => {
     expect(document.activeElement).toBe(openButton("T-012"))
   })
 
-  test("selectedTaskId drives it; a controlled board that keeps the selection keeps it open", async () => {
-    const onSelectTask = vi.fn()
-    const { rerender } = renderBoard({ selectedTaskId: "T-009", onSelectTask })
+  test("selected drives it; a controlled board that keeps the selection keeps it open", async () => {
+    const onSelectedChange = vi.fn()
+    const { rerender } = renderBoard({ selected: "T-009", onSelectedChange })
     await tick()
     expect(detail()?.getAttribute("data-task-id")).toBe("T-009")
     await user().keyboard("{Escape}")
-    expect(onSelectTask).toHaveBeenLastCalledWith(null)
+    expect(onSelectedChange).toHaveBeenLastCalledWith(null)
     expect(detail()?.getAttribute("data-task-id")).toBe("T-009")
-    rerender(<AgentTaskBoard tasks={sampleTasks} mode="snapshot" generatedAt={GENERATED_AT} selectedTaskId={null} />)
+    rerender(<AgentTaskBoard tasks={sampleTasks} mode="snapshot" generatedAt={GENERATED_AT} selected={null} />)
     await tick()
     expect(detail()).toBeNull()
   })
@@ -66,7 +66,7 @@ describe("detail dialog (default)", () => {
 
 describe("other presentations and density", () => {
   test("drawer presents the detail from the right without resizing the board", async () => {
-    renderBoard({ detailPresentation: "drawer", defaultSelectedTaskId: "T-014" })
+    renderBoard({ detailPresentation: "drawer", defaultSelected: "T-014" })
     await tick()
     const drawer = screen.getByRole("dialog", { name: "T-014 Index the docs for search" })
     expect(drawer.getAttribute("data-task-detail")).toBe("drawer")
@@ -77,7 +77,7 @@ describe("other presentations and density", () => {
   })
 
   test("side keeps the non-modal panel beside the board", async () => {
-    renderBoard({ detailPresentation: "side", defaultSelectedTaskId: "T-014" })
+    renderBoard({ detailPresentation: "side", defaultSelected: "T-014" })
     await tick()
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(document.querySelector('[data-slot="task-detail-panel"]')?.getAttribute("data-task-id")).toBe("T-014")

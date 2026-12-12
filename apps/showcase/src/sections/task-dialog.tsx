@@ -35,8 +35,8 @@ function TaskDialogPage({ params }: { params: URLSearchParams }) {
         generatedAt={TASK_DIALOG_NOW}
         timeZone="UTC"
         locale="en-US"
-        selectedTaskId={null}
-        onSelectTask={(id) => setOpen(id ?? "")}
+        selected={null}
+        onSelectedChange={(id) => setOpen(id ?? "")}
       />
       <TaskDialog
         task={boardTasks.find((task) => task.id === open)}

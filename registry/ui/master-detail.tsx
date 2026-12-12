@@ -70,9 +70,9 @@ type MasterDetailProps = Omit<PartProps<"div">, "children" | "aria-label" | "sty
   header?: ReactNode
   /** Under the header, like a search field or filters. */
   toolbar?: ReactNode
-  selectedId?: string | null
-  defaultSelectedId?: string | null
-  onSelectedIdChange?: (id: string | null, details: ChangeDetails<MasterDetailSelectReason>) => void
+  selected?: string | null
+  defaultSelected?: string | null
+  onSelectedChange?: (id: string | null, details: ChangeDetails<MasterDetailSelectReason>) => void
   /** The items agents may open, `{ id, label }`. Without them `open` takes any id and lists none. */
   items?: readonly MasterDetailEntry[]
   /** Keeps the selected id in the URL when uncontrolled: `createUrlParam("device")` from `@/lib/url-param`. */
@@ -159,9 +159,9 @@ function MasterDetail({
   height = "fill",
   header,
   toolbar,
-  selectedId: selectedIdProp,
-  defaultSelectedId,
-  onSelectedIdChange,
+  selected: selectedIdProp,
+  defaultSelected,
+  onSelectedChange,
   items,
   url,
   followFocus = false,
@@ -191,7 +191,7 @@ function MasterDetail({
   const [resize] = useState(createResizableController)
 
   const narrow = useNarrowerThan(root, stackBelowRem)
-  const [selectedId, apply] = useSelectedId(selectedIdProp, defaultSelectedId, url)
+  const [selectedId, apply] = useSelectedId(selectedIdProp, defaultSelected, url)
   const [storedCollapsed, storeCollapsed] = useStoredFlag(
     storageKey === undefined ? undefined : `${storageKey}:collapsed`,
     defaultCollapsed,
@@ -203,13 +203,19 @@ function MasterDetail({
     storeCollapsed(next)
     onCollapsedChange?.(next)
   }
-  const focus = useDetailFocus({ selectedId, stacked: narrow, list: listPane, detail: detailPane, getRowElement })
+  const focus = useDetailFocus({
+    selected: selectedId,
+    stacked: narrow,
+    list: listPane,
+    detail: detailPane,
+    getRowElement,
+  })
 
   const handle = usePrimitive(masterDetail, {
-    selectedId,
+    selected: selectedId,
     entries: items,
-    onSelectedIdChange: (id, details) => {
-      onSelectedIdChange?.(id, details)
+    onSelectedChange: (id, details) => {
+      onSelectedChange?.(id, details)
       if (!details.canceled) apply(id)
     },
   })
@@ -245,7 +251,7 @@ function MasterDetail({
   })
 
   const state: MasterDetailState = {
-    selectedId,
+    selected: selectedId,
     open,
     close: () => {
       close("imperative")

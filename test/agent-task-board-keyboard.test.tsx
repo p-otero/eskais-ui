@@ -25,7 +25,7 @@ const focusedTask = () =>
 test("the table's task buttons are one tab stop that j/k move through, and Enter opens the task", async () => {
   const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   const onSelect = vi.fn()
-  renderBoard({ defaultView: "table", onSelectTask: onSelect })
+  renderBoard({ defaultView: "table", onSelectedChange: onSelect })
   const buttons = [...document.querySelectorAll<HTMLElement>("[data-task-select]")]
   expect(buttons.filter((button) => button.tabIndex === 0)).toHaveLength(1)
   buttons.find((button) => button.tabIndex === 0)?.focus()
@@ -63,7 +63,7 @@ const columnCards = () =>
 test("the board's cards are one tab stop: ←/→ cross columns keeping the row, ↑/↓ and j/k stay in a column", async () => {
   const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   const onSelect = vi.fn()
-  renderBoard({ tasks: generateTasks(40, 7), onSelectTask: onSelect })
+  renderBoard({ tasks: generateTasks(40, 7), onSelectedChange: onSelect })
   const columns = columnCards()
   const cards = columns.flat()
   expect(columns.length).toBeGreaterThan(2)
@@ -95,7 +95,7 @@ const owned = (card: Element | null | undefined) =>
 
 test("only the card holding the stop keeps its own controls in the tab order", async () => {
   const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
-  renderBoard({ tasks: generateTasks(40, 7), onSelectTask: vi.fn() })
+  renderBoard({ tasks: generateTasks(40, 7), onSelectedChange: vi.fn() })
   const articles = [...document.querySelectorAll('[data-slot="task-card"]')]
   const withControls = articles.filter((article) => owned(article).length > 0)
   expect(withControls.length).toBeGreaterThan(1)

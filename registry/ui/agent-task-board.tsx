@@ -80,7 +80,7 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
   const [view, setView] = useControllable(props.view, props.defaultView ?? "board")
   const [filters, setFilters] = useControllable(props.filters, props.defaultFilters ?? NO_FILTERS)
   const [columns, setColumns] = useControllable(props.columns, NO_COLUMNS)
-  const [selectedId, setSelectedId] = useControllable(props.selectedTaskId, props.defaultSelectedTaskId ?? null)
+  const [selectedId, setSelectedId] = useControllable(props.selected, props.defaultSelected ?? null)
 
   const options = useMemo(() => filterOptions(tasks), [tasks])
   const ids = useMemo(() => new Set(tasks.map((task) => task.id)), [tasks])
@@ -181,12 +181,12 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
       />
     )
   } else if (view === "table") {
-    content = <AgentTaskBoardTable tasks={filtered} selectedTaskId={selectedId} display={display} />
+    content = <AgentTaskBoardTable tasks={filtered} selected={selectedId} display={display} />
   } else if (view === "backlog") {
     content = (
       <AgentTaskBoardBacklog
         tasks={filtered}
-        selectedTaskId={selectedId}
+        selected={selectedId}
         display={display}
         renderActions={renderBacklogActions}
       />
@@ -195,7 +195,7 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
     content = (
       <AgentTaskBoardColumns
         columns={grouped}
-        selectedTaskId={selectedId}
+        selected={selectedId}
         display={display}
         tones={columnAccent === "tint" ? tones : undefined}
         renderCardActions={renderCardActions}
@@ -224,10 +224,10 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
         setFilters(next)
         props.onFiltersChange?.(next)
       }}
-      selectedTaskId={selectedId}
-      onSelectTask={(id) => {
+      selected={selectedId}
+      onSelectedChange={(id) => {
         setSelectedId(id)
-        props.onSelectTask?.(id)
+        props.onSelectedChange?.(id)
       }}
       onOpenThread={
         onOpenThread &&

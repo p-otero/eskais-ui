@@ -20,7 +20,7 @@ test("with the detail dialog open, an agent reads it, opens a thread, uses board
       tasks={sampleTasks}
       mode="snapshot"
       generatedAt={GENERATED_AT}
-      defaultSelectedTaskId="T-014"
+      defaultSelected="T-014"
       onOpenThread={onOpenThread}
     />,
   )
@@ -71,7 +71,7 @@ test("inside the dialog, approving and rejecting a proposal follow agentApproval
       tasks={sampleTasks}
       mode="live"
       now={GENERATED_AT}
-      defaultSelectedTaskId="T-011"
+      defaultSelected="T-011"
       onApproveProposal={onApproveProposal}
       onRejectProposal={onRejectProposal}
     />,
@@ -99,7 +99,7 @@ test("inside the dialog, approving and rejecting a proposal follow agentApproval
 
 test("with allow, an agent approves inside the dialog without asking; with deny it sees no actions", async () => {
   const onApproveProposal = vi.fn()
-  const props = { tasks: sampleTasks, now: GENERATED_AT, defaultSelectedTaskId: "T-011", onApproveProposal }
+  const props = { tasks: sampleTasks, now: GENERATED_AT, defaultSelected: "T-011", onApproveProposal }
   const { unmount } = render(<AgentTaskBoard {...props} mode="live" agentApproval="allow" />)
   await tick()
   const allowed = await agent.act({ steps: [{ ref: "Approve proposal T-011", action: "press" }] })

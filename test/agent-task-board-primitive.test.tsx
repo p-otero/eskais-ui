@@ -21,7 +21,7 @@ test("primitive: view, filters and selection change with a reason, uncontrolled"
   const onViewChange = vi.fn()
   const view = mount(agentTaskBoard, { tasks: sampleTasks, onViewChange }, markup)
   try {
-    expect(view.state).toMatchObject({ view: "board", filters: {}, selectedTaskId: null })
+    expect(view.state).toMatchObject({ view: "board", filters: {}, selected: null })
     expect(view.api.setView("table")).toBe(true)
     expect(view.state.view).toBe("table")
     expect(onViewChange).toHaveBeenCalledWith("table", expect.objectContaining({ reason: "imperative" }))
@@ -32,10 +32,10 @@ test("primitive: view, filters and selection change with a reason, uncontrolled"
     expect(view.state.filters).toEqual({ model: "zai/glm-5.3" })
 
     view.api.selectTask("T-014", { reason: "item-press" })
-    expect(view.state.selectedTaskId).toBe("T-014")
-    expect(view.changes.at(-1)).toMatchObject({ key: "selectedTaskId", reason: "item-press" })
+    expect(view.state.selected).toBe("T-014")
+    expect(view.changes.at(-1)).toMatchObject({ key: "selected", reason: "item-press" })
     view.api.selectTask(null)
-    expect(view.state.selectedTaskId).toBeNull()
+    expect(view.state.selected).toBeNull()
   } finally {
     view.unmount()
   }
@@ -46,8 +46,8 @@ test("primitive: a canceled change and a controlled value keep the state", () =>
     agentTaskBoard,
     {
       tasks: sampleTasks,
-      selectedTaskId: "T-012",
-      onSelectedTaskIdChange: () => {},
+      selected: "T-012",
+      onSelectedChange: () => {},
       onViewChange: (_view, details) => details.cancel(),
     },
     markup,
@@ -57,7 +57,7 @@ test("primitive: a canceled change and a controlled value keep the state", () =>
     expect(view.api.setView("table", { reason: "item-press" })).toBe(false)
     expect(view.state.view).toBe("board")
     view.api.selectTask("T-014")
-    expect(view.state.selectedTaskId).toBe("T-012")
+    expect(view.state.selected).toBe("T-012")
   } finally {
     view.unmount()
   }
@@ -142,7 +142,7 @@ test("an agent can switch the view, filter, select a task and open a thread", as
   expect(agent.snapshot().find((entry) => entry.ref === board?.ref)).toMatchObject({
     view: "table",
     filters: { profile: "bounded" },
-    selectedTaskId: "T-011",
+    selected: "T-011",
   })
   expect(onOpenThread).toHaveBeenCalledWith(
     expect.objectContaining({ id: "th-2" }),

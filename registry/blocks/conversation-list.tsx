@@ -64,7 +64,7 @@ type ConversationListProps = {
   /** Names the list, for screen readers and agents. */
   label: string
   conversations: readonly ConversationListItem[]
-  currentId?: string
+  current?: string
   onSelect?: (id: string) => void
   /** Saves a new title; a rejection keeps the field open with the error. */
   onRename: (id: string, title: string) => unknown
@@ -210,7 +210,7 @@ function TitleEditor({
 function ConversationList({
   label,
   conversations,
-  currentId,
+  current: currentId,
   onSelect,
   onRename,
   onDelete,

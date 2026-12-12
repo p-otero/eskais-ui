@@ -62,9 +62,9 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   DataTableProps<T>,
   | "getRowLabel"
   | "selectable"
-  | "selection"
-  | "defaultSelection"
-  | "onSelectionChange"
+  | "selected"
+  | "defaultSelected"
+  | "onSelectedChange"
   | "onRowOpen"
   | "virtualize"
   | "estimateSize"

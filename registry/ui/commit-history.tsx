@@ -72,7 +72,7 @@ type CommitHistoryProps = Omit<PartProps<"div">, "children" | "onSelect"> & {
    */
   selected?: string | null
   defaultSelected?: string | null
-  onSelect?: CommitHistoryOptions["onSelectedChange"]
+  onSelectedChange?: CommitHistoryOptions["onSelectedChange"]
   /** Commits whose details show under their row. */
   details?: readonly string[]
   defaultDetails?: readonly string[]
@@ -153,7 +153,7 @@ function CommitHistory({
   onExpandedChange,
   selected,
   defaultSelected,
-  onSelect,
+  onSelectedChange,
   details,
   defaultDetails,
   onDetailsChange,
@@ -223,7 +223,7 @@ function CommitHistory({
     onExpandedChange,
     selected,
     defaultSelected,
-    onSelectedChange: onSelect,
+    onSelectedChange,
     details,
     defaultDetails,
     onDetailsChange,
@@ -307,7 +307,7 @@ function CommitHistory({
     return map
   }, [model])
 
-  const selectable = selected !== undefined || defaultSelected !== undefined || onSelect !== undefined
+  const selectable = selected !== undefined || defaultSelected !== undefined || onSelectedChange !== undefined
   const selectedAtPress = useRef<string | null>(null)
   const notePress = () => {
     selectedAtPress.current = state.selected

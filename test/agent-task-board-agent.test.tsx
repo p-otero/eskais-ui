@@ -18,7 +18,7 @@ function renderBesidePanel(onOpenThread = vi.fn()) {
       tasks={sampleTasks}
       mode="snapshot"
       generatedAt={GENERATED_AT}
-      defaultSelectedTaskId="T-014"
+      defaultSelected="T-014"
       detailPresentation="side"
       onOpenThread={onOpenThread}
     />,

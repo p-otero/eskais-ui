@@ -113,7 +113,7 @@ function GitMasterDemo({ initialRepo = "api", worktreeLayout = "toggle", wide = 
             }
             upstreamHead={upstreamHead}
             selected={selected}
-            onSelect={setSelected}
+            onSelectedChange={setSelected}
             hasMore
             loadingMore={loadingMore}
             onLoadMore={async () => {

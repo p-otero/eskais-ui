@@ -128,8 +128,8 @@ function Inbox({ items: initialItems, locale: localeProp, timeZone, className }:
                 items={items}
                 itemText={(item) => `${item.subject} ${item.from}`}
                 estimateSize={56}
-                checkedIds={checked}
-                onCheckedIdsChange={setChecked}
+                checked={checked}
+                onCheckedChange={setChecked}
                 onFocus={followFocus}
                 renderItem={(item) => (
                   <ListItem

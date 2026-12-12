@@ -194,7 +194,7 @@ function ThreadsView() {
       <ConversationList
         label="Conversations"
         conversations={items}
-        currentId={current}
+        current={current}
         onSelect={setCurrent}
         onRename={(id, title) => setItems((list) => list.map((item) => (item.id === id ? { ...item, title } : item)))}
         onDelete={(id) => setItems((list) => list.filter((item) => item.id !== id))}

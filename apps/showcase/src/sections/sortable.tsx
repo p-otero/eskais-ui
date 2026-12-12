@@ -113,8 +113,8 @@ function Steps() {
         items={steps}
         sortable
         onReorder={(ids) => setSteps(ids.flatMap((id) => steps.filter((step) => step.id === id)))}
-        checkedIds={checked}
-        onCheckedIdsChange={setChecked}
+        checked={checked}
+        onCheckedChange={setChecked}
         renderItem={(step) => <ListItem id={step.id} title={step.title} onSelect={() => {}} />}
       />
     </div>

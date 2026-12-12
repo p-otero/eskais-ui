@@ -201,9 +201,9 @@ type DataTableProps<Row> = {
   defaultSort?: DataTableSort | null
   onSortChange?: (sort: DataTableSort | null, details: ChangeDetails<DataTableSortChangeReason>) => void
   selectable?: boolean
-  selection?: readonly string[]
-  defaultSelection?: readonly string[]
-  onSelectionChange?: (selection: string[], details: ChangeDetails<DataTableSelectionChangeReason>) => void
+  selected?: readonly string[]
+  defaultSelected?: readonly string[]
+  onSelectedChange?: (ids: string[], details: ChangeDetails<DataTableSelectionChangeReason>) => void
   pageSize?: number
   /**
    * The server sorts and pages: `rows` is the current page as given, sort and page changes are only reported, and

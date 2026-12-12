@@ -94,7 +94,7 @@ function DataTable<Row>({
   const [ownController] = useState(createDataTableController)
   const controller = controllerProp ?? ownController
   const [sort, setSort] = useMirror(state.sort, state.defaultSort ?? null)
-  const [selection, setSelection] = useMirror(state.selection, state.defaultSelection ?? [])
+  const [selection, setSelection] = useMirror(state.selected, state.defaultSelected ?? [])
   const [requestedPage, setPage] = useMirror(state.page, state.defaultPage ?? 1)
 
   const pageCount = manual ? manualPageCount(pageCountProp, total, pageSize) : pageCountOf(rows.length, pageSize)
@@ -182,9 +182,9 @@ function DataTable<Row>({
         state.onSortChange?.(next, details)
         if (!details.canceled) setSort(next)
       }}
-      selection={selection}
-      onSelectionChange={(next, details) => {
-        state.onSelectionChange?.(next, details)
+      selected={selection}
+      onSelectedChange={(next, details) => {
+        state.onSelectedChange?.(next, details)
         if (!details.canceled) setSelection(next)
       }}
       page={page}

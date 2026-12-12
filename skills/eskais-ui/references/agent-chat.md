@@ -69,4 +69,4 @@ Part of the `eskais-ui` skill. A phone-first chat with an agent: the thread, its
 
 ## The list of conversations
 
-- `ConversationList label conversations currentId onSelect onRename onDelete text now locale` (the `conversation-list` block): rows with title, time, running and unread, a menu per row to rename in place or delete after a confirmation. There is no swipe or long press: the menu works the same everywhere.
+- `ConversationList label conversations current onSelect onRename onDelete text now locale` (the `conversation-list` block): rows with title, time, running and unread, a menu per row to rename in place or delete after a confirmation. There is no swipe or long press: the menu works the same everywhere.
