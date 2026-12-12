@@ -266,7 +266,6 @@ function SignaturePadBody({
             onClear={(event) => handle.api.clear(event)}
             aria-label={labels.clear}
             data-agent-confirm={labels.confirmClear}
-            data-slot="signature-pad-clear"
             className="contents"
           >
             <Button
