@@ -337,7 +337,7 @@ function ResourceActionButton({
         trigger={trigger}
         triggerVariant={variant}
         triggerDisabled={reason !== undefined}
-        triggerPending={state.pending}
+        pending={state.isPending}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         controls={
@@ -362,7 +362,7 @@ function ResourceActionButton({
       disabled={reason !== undefined}
       focusableWhenDisabled={reason !== undefined}
       tooltip={reason}
-      loading={state.pending}
+      loading={state.isPending}
       shortcut={action.options.shortcut}
       onClick={async () => finish(await state.run())}
     >

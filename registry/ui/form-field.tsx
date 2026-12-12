@@ -59,7 +59,7 @@ type FormFieldState = {
   /** The error's text, translated. */
   error?: string
   disabled: boolean
-  pending: boolean
+  isPending: boolean
 }
 
 const FormFieldContext = createContext<FormFieldState | null>(null)
@@ -193,9 +193,9 @@ function FormField<Values extends FieldValues = FieldValues>({
       invalid: Boolean(error),
       error: message,
       disabled: fieldDisabled,
-      pending: context.pending,
+      isPending: context.isPending,
     }),
-    [name, field.value, field.onChange, field.onBlur, field.ref, error, message, fieldDisabled, context.pending],
+    [name, field.value, field.onChange, field.onBlur, field.ref, error, message, fieldDisabled, context.isPending],
   )
 
   let control: ReactNode = render?.(state)

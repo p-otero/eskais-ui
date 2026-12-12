@@ -118,7 +118,7 @@ function PartialNotice({ form, retry }: { form: ActionFormState<unknown>; retry:
       <AlertDescription className="flex flex-wrap items-center gap-items">
         {partial.message}
         {partial.retryLabel === undefined ? null : (
-          <Button type="button" size="sm" variant="outline" loading={form.pending} onClick={() => void retry()}>
+          <Button type="button" size="sm" variant="outline" loading={form.isPending} onClick={() => void retry()}>
             {partial.retryLabel}
           </Button>
         )}
@@ -153,7 +153,7 @@ function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProp
   }
   const handle: ActionFormHandle = {
     refusal: labels.refusal,
-    gate: () => reason ?? (form.pending ? labels.refusals.alreadyRunning : undefined),
+    gate: () => reason ?? (form.isPending ? labels.refusals.alreadyRunning : undefined),
     retryGate: () => (form.partial?.retryLabel === undefined ? labels.refusals.nothingToRetry : undefined),
     async submit(given) {
       for (const [name, value] of Object.entries(given)) instance.setValue(name, value, { shouldDirty: true })

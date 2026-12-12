@@ -123,7 +123,7 @@ function useChosenLabels<T, Id, F>(
     enabled: missing.length > 0,
     staleTime: resource.staleTime,
   })
-  return { labels: { ...cached, ...result.data }, pending: missing.length > 0 && result.isPending }
+  return { labels: { ...cached, ...result.data }, isLoading: missing.length > 0 && result.isPending }
 }
 
 function modeOf(create: ResourceComboboxBaseProps<unknown, unknown, unknown>["create"]) {
@@ -276,7 +276,7 @@ function ServerResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>
     disabled,
     labels,
     valueLabels,
-    valuesPending: chosen.pending,
+    valuesLoading: chosen.isLoading,
     "aria-label": name,
     controller: props.controller,
     onOpenChange: props.onOpenChange,

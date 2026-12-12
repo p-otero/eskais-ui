@@ -33,7 +33,7 @@ type ResourceCellEditProps<T> = {
 type Pending<T> = {
   value: unknown
   label: string | undefined
-  saving: boolean
+  isPending: boolean
   /** The record as it was: the saved value stays shown until the table has a newer copy. */
   row: T
 }
@@ -53,18 +53,18 @@ function ResourceCellEdit<T>({ editor, row, column, title, hint, children }: Res
   const label = `${column.label}, ${title}`
   const refused = checked.reason
   const save = (value: unknown, shown: string | undefined) => {
-    setPending({ value, label: shown, saving: true, row })
+    setPending({ value, label: shown, isPending: true, row })
     editor
       .save(row, column.key, value)
       .then(() => {
-        setPending({ value, label: shown, saving: false, row })
+        setPending({ value, label: shown, isPending: false, row })
       })
       .catch((error: unknown) => {
         setPending(undefined)
         toast.error(error instanceof Error ? error.message : String(error))
       })
   }
-  const ahead = pending !== undefined && (pending.saving || pending.row === row)
+  const ahead = pending !== undefined && (pending.isPending || pending.row === row)
   const accept = (text: string) => {
     const issue = editor.issue(field, text)
     if (issue !== undefined) toast.error(issue)
@@ -117,7 +117,7 @@ function ResourceCellEdit<T>({ editor, row, column, title, hint, children }: Res
       }}
       onKeyDown={moveOnTab}
       data-resource-cell=""
-      data-pending={pending?.saving === true ? "" : undefined}
+      data-pending={pending?.isPending === true ? "" : undefined}
       className="-mx-inline data-pending:text-muted-foreground"
     >
       {ahead ? pending.label : children}

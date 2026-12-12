@@ -140,7 +140,7 @@ export type ActionState<R> = {
    */
   run(input?: unknown, options?: ActionSubmitOptions): Promise<R>
   status: ActionStatus
-  pending: boolean
+  isPending: boolean
   allowed: Allowed
   error: AppError | undefined
   errorText: string | undefined
@@ -246,7 +246,7 @@ export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarge
   return {
     run,
     status: state.status,
-    pending: state.status === ActionStatus.pending || action.running(),
+    isPending: state.status === ActionStatus.pending || action.running(),
     allowed,
     error,
     errorText: error ? errorText(error) : undefined,

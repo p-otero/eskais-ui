@@ -28,7 +28,7 @@ const noTarget = { kind: ActionTargetKind.none } as const
 
 function useUnguardedSessionAction<Input, Result>(action: Action<unknown, Input, Result>) {
   const { errors, session } = useDataLayer()
-  const [pending, setPending] = useState(false)
+  const [isPending, setPending] = useState(false)
   const run = (input: Input) => {
     setPending(true)
     const running = action.execute(noTarget, input, { errors, session })
@@ -38,7 +38,7 @@ function useUnguardedSessionAction<Input, Result>(action: Action<unknown, Input,
     void running.then(settle, settle)
     return running
   }
-  return { pending, run }
+  return { isPending, run }
 }
 
 function openPage(href: string) {
@@ -133,7 +133,7 @@ function NavSignIn<User>({
       {...page}
       className={className}
       title={<span id={titleId}>{title ?? text.signIn}</span>}
-      status={signIn.pending ? "working" : shown.form === undefined ? "idle" : "error"}
+      status={signIn.isPending ? "working" : shown.form === undefined ? "idle" : "error"}
       error={shown.form}
       workingLabel={text.signIn}
     >
@@ -170,7 +170,7 @@ function NavSignIn<User>({
             <FieldError>{passwordError}</FieldError>
           </Field>
         ) : null}
-        <Button type="submit" size="lg" className="w-full" loading={signIn.pending}>
+        <Button type="submit" size="lg" className="w-full" loading={signIn.isPending}>
           {text.signIn}
         </Button>
       </form>
@@ -209,7 +209,7 @@ function NavSignOut<User>({
       variant={variant}
       size={size}
       className={className}
-      loading={signOut.pending}
+      loading={signOut.isPending}
       data-agent-confirm={labels.session.signOut}
       render={(part) => <button {...part} data-slot="nav-sign-out" />}
       onClick={async () => {

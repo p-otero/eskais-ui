@@ -139,7 +139,7 @@ test("a default-tone callout is info; no children, no callout", async () => {
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy()
 })
 
-test("triggerDisabled and triggerPending stop the trigger, and agents can't open it either", async () => {
+test("triggerDisabled and pending stop the trigger, and agents can't open it either", async () => {
   const user = userEvent.setup({ delay: null })
   const onConfirm = vi.fn()
   const props = {
@@ -156,7 +156,7 @@ test("triggerDisabled and triggerPending stop the trigger, and agents can't open
   await user.click(trigger)
   expect(screen.queryByRole("alertdialog")).toBeNull()
 
-  rerender(<ConfirmDialog {...props} triggerPending />)
+  rerender(<ConfirmDialog {...props} pending />)
   trigger = screen.getByRole("button", { name: "Delete project" })
   expect(trigger.hasAttribute("data-pending")).toBe(true)
   expect(trigger.getAttribute("aria-busy")).toBe("true")
@@ -181,7 +181,7 @@ test("triggerDisabled and triggerPending stop the trigger, and agents can't open
   expect(screen.queryByRole("alertdialog")).toBeNull()
   expect(onConfirm).not.toHaveBeenCalled()
 
-  rerender(<ConfirmDialog {...props} triggerPending={false} />)
+  rerender(<ConfirmDialog {...props} pending={false} />)
   trigger = screen.getByRole("button", { name: "Delete project" })
   expect(trigger.hasAttribute("data-pending")).toBe(false)
   expect(trigger.hasAttribute("disabled")).toBe(false)

@@ -91,7 +91,7 @@ function ResourceConflictAlert<T, Id, F>({
       description={description ?? labels.editConflict.changedDescription}
       onReload={conflict.reload}
       {...(offered ? { onSaveAnyway: overwrite } : {})}
-      pending={conflict.pending}
+      pending={conflict.isPending}
       className={className}
     />
   )

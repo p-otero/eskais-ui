@@ -70,7 +70,7 @@ function useComposer<P, Id, F>(thread: Thread<P, Id, F>, state: ThreadState<P>):
     if (!isOneOf(thread.kinds, wanted)) return labels.thread.notAllowed
     const allowed = state.can(wanted)
     if (allowed !== true) return allowed.reason
-    if (state.isPosting) return labels.loading
+    if (state.isPending) return labels.loading
     if (body.trim() === "") return labels.thread.emptyMessage
     return undefined
   }
@@ -156,7 +156,7 @@ function Composer<P>({ composer, kinds }: { composer: ComposerState<P>; kinds: r
         <p data-slot="resource-thread-error" role="alert" className="min-w-0 flex-1 text-body-sm text-destructive">
           {failure.general ?? refusal ?? ""}
         </p>
-        <Button type="submit" size="sm" loading={state.isPosting} disabled={refusal !== undefined}>
+        <Button type="submit" size="sm" loading={state.isPending} disabled={refusal !== undefined}>
           {note ? text.addNote : text.sendReply}
         </Button>
       </div>
@@ -289,7 +289,7 @@ function ResourceThread<P, Id, F>({
     <ThreadRoot
       handle={handle}
       aria-label={name}
-      aria-busy={state.isLoading || state.isLoadingMore || state.isPosting ? "true" : undefined}
+      aria-busy={state.isLoading || state.isLoadingMore || state.isPending ? "true" : undefined}
       className={cn("flex min-w-0 flex-col gap-group", className)}
     >
       {refusal === undefined && state.hasMore ? (

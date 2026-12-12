@@ -140,7 +140,7 @@ function NavSettings<Values>({
           title={labels.settingsScreen.changed}
           onReload={() => void reload()}
           onSaveAnyway={saveAnyway}
-          pending={state.saving}
+          pending={state.isPending}
         />
       ) : null}
       <Form

@@ -110,7 +110,7 @@ const tree: GitTreeLookup = {
 
 test("activity log: undo and redo with nothing to take back fail the step", async () => {
   const log = {
-    getSnapshot: () => ({ entries: [], position: 0, busy: false }),
+    getSnapshot: () => ({ entries: [], position: 0, isPending: false }),
     subscribe: () => () => {},
     undo: vi.fn(async () => []),
     redo: vi.fn(async () => []),
@@ -277,7 +277,7 @@ test("confirm dialog: pressing a pending trigger fails the step with why, and th
     render(
       <ConfirmDialog
         trigger="Delete project"
-        triggerPending
+        pending
         title="Delete Apollo?"
         confirmLabel="Delete forever"
         tone="destructive"

@@ -66,7 +66,7 @@ type ConfirmDialogProps = ConfirmTone & {
    * Work the trigger stands for is running elsewhere, like a delete already sent: a spinner, `aria-busy`, and presses
    * ignored while the trigger keeps focus, as `Button loading` does. The dialog doesn't open meanwhile.
    */
-  triggerPending?: boolean
+  pending?: boolean
   renderError?: (error: unknown) => ReactNode
   className?: string
 } & Pick<
@@ -115,14 +115,14 @@ function ConfirmDialog({
   triggerVariant,
   triggerSize,
   triggerDisabled = false,
-  triggerPending,
+  pending,
   renderError = defaultRenderError,
   className,
   ...root
 }: ConfirmDialogProps) {
   const destructive = tone === "destructive"
   const variant = triggerVariant ?? (destructive ? "destructive" : "outline")
-  const blocked = trigger !== undefined && (triggerDisabled || triggerPending === true)
+  const blocked = trigger !== undefined && (triggerDisabled || pending === true)
   const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(undefined)
   const press = usePrimitive(confirmTriggerPress, {})
   const cancel = labels?.cancel ?? "Cancel"
@@ -143,7 +143,7 @@ function ConfirmDialog({
         press.api.refuse(null)
         if (open && blocked) {
           details.cancel()
-          const why = triggerPending
+          const why = pending
             ? "isn't available while the trigger is pending"
             : "isn't available while the trigger is disabled"
           if (details.source === "agent" && details.event)
@@ -159,12 +159,12 @@ function ConfirmDialog({
         // which refuses it with why (see confirmTriggerPress).
         <AlertDialogTrigger
           disabled={triggerDisabled}
-          data-pending={triggerPending ? "" : undefined}
-          aria-busy={triggerPending || undefined}
+          data-pending={pending ? "" : undefined}
+          aria-busy={pending || undefined}
           className={buttonVariants({ variant, size: triggerSize })}
           render={(part) => <TriggerPressRoot press={press} {...part} />}
         >
-          {triggerPending === undefined ? trigger : withPendingSpinner(trigger, false, variant, triggerPending)}
+          {pending === undefined ? trigger : withPendingSpinner(trigger, false, variant, pending)}
         </AlertDialogTrigger>
       )}
       <AlertDialogBackdrop className={backdropClassName} />

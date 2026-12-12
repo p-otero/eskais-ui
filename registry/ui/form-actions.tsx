@@ -105,7 +105,7 @@ function FormActions({
   useFormFlag(setBlocked, blocked)
   const reason = submitDisabled && submitDisabledReason !== "" ? submitDisabledReason : undefined
   useFormReason(setBlockedReason, reason)
-  const pending = context.pending || forcedPending
+  const pending = context.isPending || forcedPending
 
   return (
     <div

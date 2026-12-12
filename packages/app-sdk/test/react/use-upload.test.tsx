@@ -61,7 +61,7 @@ describe("useUpload", () => {
       "c.pdf no se ha añadido: como máximo 3 archivos.",
       "d.txt no es un tipo de archivo admitido.",
     ])
-    await waitFor(() => expect(result.current.busy).toBe(false))
+    await waitFor(() => expect(result.current.isPending).toBe(false))
     expect(result.current.refs).toEqual(["stored/a.pdf"])
     expect(result.current.items[1]).toMatchObject({
       status: JobState.failed,

@@ -239,7 +239,7 @@ export function MarkPaidMenuItem({ order }: { order: Order }) {
   const markPaid = useAction(markOrderPaid, { kind: ActionTargetKind.row, row: order })
   return (
     <DropdownMenuItem
-      disabled={markPaid.allowed !== true || markPaid.pending}
+      disabled={markPaid.allowed !== true || markPaid.isPending}
       title={isRefusal(markPaid.allowed) ? markPaid.allowed.reason : undefined}
       onClick={() => void markPaid.run().catch(() => undefined)}
     >

@@ -47,7 +47,7 @@ export type ActionFormState<R> = {
   allowed: Allowed
   /** The input's fields, in the app's language: the schema's with the action's `fields` over them. */
   fields: ResolvedField<Record<string, unknown>>[]
-  pending: boolean
+  isPending: boolean
   /** The last failure's field errors, worded by code, by form path. */
   fieldErrors: Record<string, string>
   /** The last failure's sentence for what isn't on a field. */
@@ -214,7 +214,7 @@ export function useActionForm<T, I, R>(
   return {
     allowed,
     fields,
-    pending,
+    isPending: pending,
     fieldErrors: shown.errors?.fields ?? {},
     rootError: shown.errors?.root,
     error: shown.error,

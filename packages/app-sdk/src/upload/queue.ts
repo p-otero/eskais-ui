@@ -32,7 +32,7 @@ export type UploadSnapshot<Ref> = {
   readonly items: readonly UploadItem<Ref>[]
   /** From the last `add`. */
   readonly rejected: readonly UploadIssue[]
-  readonly busy: boolean
+  readonly isPending: boolean
   /** In the order the files were added. */
   readonly refs: readonly Ref[]
 }
@@ -92,7 +92,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
   let options = given
   let entries: Entry<Ref>[] = []
   let rejected: readonly UploadIssue[] = []
-  let snapshot: UploadSnapshot<Ref> = { items: [], rejected, busy: false, refs: [] }
+  let snapshot: UploadSnapshot<Ref> = { items: [], rejected, isPending: false, refs: [] }
   const listeners = new Set<() => void>()
   const waiting = new Set<(value: UploadSnapshot<Ref>) => void>()
   const ownPolicy = defineErrors()
@@ -109,7 +109,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     snapshot = {
       items,
       rejected,
-      busy,
+      isPending: busy,
       refs: items.flatMap((item) => (item.status === JobState.done && item.ref !== undefined ? [item.ref] : [])),
     }
     for (const listener of listeners) listener()
@@ -269,7 +269,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     clear,
     close: clear,
     idle() {
-      if (!snapshot.busy) return Promise.resolve(snapshot)
+      if (!snapshot.isPending) return Promise.resolve(snapshot)
       return new Promise((resolve) => waiting.add(resolve))
     },
     configure(next) {

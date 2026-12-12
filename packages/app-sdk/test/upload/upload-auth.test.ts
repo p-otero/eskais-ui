@@ -124,7 +124,7 @@ describe("upload auth and the backend client", () => {
     })
     const queue = upload.open()
     queue.add([pdf()])
-    expect(queue.getSnapshot().busy).toBe(true)
+    expect(queue.getSnapshot().isPending).toBe(true)
     queue.close()
     expect((await queue.idle()).items).toEqual([])
     expect(upload.open().getSnapshot().items).toEqual([])

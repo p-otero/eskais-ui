@@ -103,7 +103,7 @@ function OrderReminder({ order }: { order: Order }) {
       <Button
         variant="outline"
         size="sm"
-        disabled={!cooldown.ready || remind.pending || refused !== undefined}
+        disabled={!cooldown.ready || remind.isPending || refused !== undefined}
         focusableWhenDisabled
         tooltip={refused}
         onClick={() => void remind.run().catch(() => undefined)}

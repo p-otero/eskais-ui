@@ -55,7 +55,7 @@ describe("defineSettings", () => {
     }
     const settings = defineSettings({ id: "appearance", schema, defaults, storage, crossTab: false })
     const saving = settings.set({ pageSize: 50 })
-    expect(settings.getSnapshot()).toMatchObject({ values: { pageSize: 50 }, saving: true })
+    expect(settings.getSnapshot()).toMatchObject({ values: { pageSize: 50 }, isPending: true })
     expect(await saving).toBe(true)
     expect(values.get("settings.appearance")).toEqual({ ...defaults, pageSize: 50 })
     const refused = await settings.set({ email: "not an email" })
@@ -66,7 +66,7 @@ describe("defineSettings", () => {
     expect(await failed).toEqual({ allowed: false, reason: "offline" })
     expect(settings.getSnapshot()).toMatchObject({
       values: { density: Density.comfortable, pageSize: 50 },
-      saving: false,
+      isPending: false,
       error: { kind: ServiceErrorKind.network },
     })
   })

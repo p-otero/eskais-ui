@@ -44,9 +44,9 @@ type ServerQueryState<T, TError = DefaultServerError> = {
   data: T | undefined
   status: ServerStatus
   /** A request is in flight, the first one or a refetch. */
-  fetching: boolean
+  isFetching: boolean
   /** The request in flight is a `refetchInterval` poll's, which a status shouldn't announce. */
-  polling: boolean
+  isPolling: boolean
   /** `data` is the previous key's (`keepPrevious`) or the `placeholder` while this one loads. */
   previous: boolean
   error: TError | null
@@ -107,8 +107,8 @@ function useServerQuery<T, TError = DefaultServerError, TSelected = T>(
   const state: ServerQueryState<TSelected, TError> = {
     data: query.data,
     status: query.status,
-    fetching: query.isFetching,
-    polling: query.isFetching && isPollFetch(client, key),
+    isFetching: query.isFetching,
+    isPolling: query.isFetching && isPollFetch(client, key),
     previous: query.isPlaceholderData,
     error: query.error,
     retry,

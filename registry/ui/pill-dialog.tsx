@@ -44,7 +44,7 @@ type PillDialogProps = {
   /** The trigger can't open the dialog; nor can an agent or a controller. */
   triggerDisabled?: boolean
   /** Work the trigger stands for is running elsewhere: a spinner, `aria-busy`, and the dialog doesn't open. */
-  triggerPending?: boolean
+  pending?: boolean
   renderError?: (error: unknown) => ReactNode
   className?: string
 } & Pick<
@@ -79,13 +79,13 @@ function PillDialog({
   trigger,
   triggerVariant = "outline",
   triggerDisabled = false,
-  triggerPending,
+  pending,
   renderError = defaultRenderError,
   className,
   ...root
 }: PillDialogProps) {
   const [choice, setChoice] = useState<PillChoice | undefined>()
-  const blocked = trigger !== undefined && (triggerDisabled || triggerPending === true)
+  const blocked = trigger !== undefined && (triggerDisabled || pending === true)
   const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(undefined)
   const cancel = labels?.cancel ?? "Cancel"
   return (
@@ -104,13 +104,13 @@ function PillDialog({
     >
       {trigger === undefined ? null : (
         <AlertDialogTrigger
-          disabled={triggerDisabled || triggerPending === true}
-          focusableWhenDisabled={triggerPending === true}
-          data-pending={triggerPending ? "" : undefined}
-          aria-busy={triggerPending || undefined}
+          disabled={triggerDisabled || pending === true}
+          focusableWhenDisabled={pending === true}
+          data-pending={pending ? "" : undefined}
+          aria-busy={pending || undefined}
           className={buttonVariants({ variant: triggerVariant })}
         >
-          {triggerPending === undefined ? trigger : withPendingSpinner(trigger, false, triggerVariant, triggerPending)}
+          {pending === undefined ? trigger : withPendingSpinner(trigger, false, triggerVariant, pending)}
         </AlertDialogTrigger>
       )}
       <AlertDialogBackdrop className={backdropClassName} />

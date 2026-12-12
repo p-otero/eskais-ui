@@ -217,7 +217,7 @@ function StepFormContent({
             <Button
               type="button"
               variant="ghost"
-              disabled={context.pending || validating}
+              disabled={context.isPending || validating}
               onClick={() => {
                 go(index - 1, "back")
               }}

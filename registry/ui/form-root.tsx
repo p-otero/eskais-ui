@@ -235,7 +235,7 @@ function Form<Schema extends StandardSchemaV1>({
       labelPlacement,
       requiredLabel,
       requires,
-      pending,
+      isPending: pending,
       disabled,
       fields,
       secrets,

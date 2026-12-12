@@ -55,7 +55,7 @@ export type SettingsSnapshot<Values> = {
   readonly values: Values
   /** Until then `values` are the defaults, or the server's. */
   readonly loaded: boolean
-  readonly saving: boolean
+  readonly isPending: boolean
   /** The last write's failure; its change was rolled back. */
   readonly error: AppError | undefined
   /** With `version`, the one the next write sends. */
@@ -118,7 +118,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
   let snapshot: SettingsSnapshot<Values> = {
     values: defaults,
     loaded: false,
-    saving: false,
+    isPending: false,
     error: undefined,
     version: undefined,
     conflict: undefined,
@@ -163,7 +163,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     versionField === undefined ? values : { ...values, [versionField]: snapshot.version }
 
   const loadSync = () => {
-    if (snapshot.loaded || snapshot.saving || typeof window === ValueType.undefined) return
+    if (snapshot.loaded || snapshot.isPending || typeof window === ValueType.undefined) return
     const stored = storage.get(storageKey)
     if (stored instanceof Promise) return
     confirmed = read(stored)
@@ -212,7 +212,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     const next = resolved.next
     write({
       values: next,
-      saving: true,
+      isPending: true,
       error: undefined,
       conflict: undefined,
     })
@@ -223,12 +223,12 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
       confirmed = next
       const version = versionOf(answer) ?? snapshot.version
       channel?.post({ values: next, version })
-      write(snapshot.values === next ? { saving: false, version } : { version })
+      write(snapshot.values === next ? { isPending: false, version } : { version })
       return true
     } catch (error) {
       const failure = classifyError(error, undefined)
       const settled = failed(failure, next)
-      write(snapshot.values === next ? { values: confirmed, saving: false, ...settled } : settled)
+      write(snapshot.values === next ? { values: confirmed, isPending: false, ...settled } : settled)
       return refuse(failure.message)
     }
   }
@@ -296,7 +296,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     let active = true
     void Promise.resolve(storage.get(storageKey)).then(
       (stored) => {
-        if (!active || snapshot.saving) return
+        if (!active || snapshot.isPending) return
         confirmed = read(stored)
         write({ values: confirmed, loaded: true, version: versionOf(stored) })
       },
@@ -308,7 +308,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     const off =
       channel &&
       channel.onMessage((message) => {
-        if (!isRecord(message) || snapshot.saving) return
+        if (!isRecord(message) || snapshot.isPending) return
         confirmed = read(message.values)
         const version = versionOf({ [versionField ?? ""]: message.version })
         write({

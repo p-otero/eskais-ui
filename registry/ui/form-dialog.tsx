@@ -43,7 +43,7 @@ type ReviewState<Values> = {
   values: Values
   /** What the last confirm threw, until the review opens again. */
   error: unknown
-  pending: boolean
+  isPending: boolean
 }
 
 type ReviewStep<Values, Input extends FieldValues = FieldValues> = {
@@ -293,7 +293,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
   const reviewing = Boolean(review && reviewStep)
   const editable =
     review && typeof reviewStep?.editable === "function"
-      ? reviewStep.editable({ values: review.values, error: review.error, pending })
+      ? reviewStep.editable({ values: review.values, error: review.error, isPending: pending })
       : reviewStep?.editable !== false
   const stepTitle = reviewStep?.title
   const shownTitle =

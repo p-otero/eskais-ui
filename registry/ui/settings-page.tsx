@@ -405,7 +405,7 @@ function SettingsDangerAction({
         trigger={trigger}
         triggerVariant="destructive"
         triggerDisabled={disabled}
-        triggerPending={pending}
+        pending={pending}
         tone="destructive"
         title={title}
         description={consequence}

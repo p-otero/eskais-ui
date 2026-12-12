@@ -51,7 +51,7 @@ type ResourceUploadProps<Ref> = {
   /** A stored file's text alternative, like the record's name; the upload's `alt`, then the file's name, by default. */
   alt?: string | ((file: UploadedFile) => string)
   /** `true` while a file waits or is being sent: a form holds its submit until then. */
-  onBusyChange?: (busy: boolean) => void
+  onPendingChange?: (busy: boolean) => void
   /**
    * The files this form sent that no save kept yet (`createUploadTracker`, which `ResourceForm` gives): a file it sent
    * and the person removes or replaces is deleted through the transport's `remove`. Without it nothing is deleted.
@@ -97,7 +97,7 @@ function ResourceUpload<Ref>({
   labels: ownLabels,
   resource,
   alt,
-  onBusyChange,
+  onPendingChange,
   tracker,
   className,
 }: ResourceUploadProps<Ref>) {
@@ -136,7 +136,7 @@ function ResourceUpload<Ref>({
       state.remove(item.id)
     },
   })
-  useUploadBusy(state.busy, onBusyChange)
+  useUploadBusy(state.isPending, onPendingChange)
   const pending = state.items
   const files = stored.map((ref, index) => ({ id: `stored-${String(index)}`, ref, file: upload.describe(ref) }))
 

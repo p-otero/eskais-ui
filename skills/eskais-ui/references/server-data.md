@@ -113,8 +113,8 @@ Every serializer escapes for its grammar, or throws `FilterSerializeError` for w
 ## Hooks without a component
 
 ```tsx
-const page = useServerPage(tasks, state.request) // items, status, fetching, polling, previous, total, navigation, error, retry
-const more = useServerInfinite(tasks, { filter, sort, size: 25 }) // items, loadMore, hasMore, loadingMore
+const page = useServerPage(tasks, state.request) // items, status, isFetching, isPolling, previous, total, navigation, error, retry
+const more = useServerInfinite(tasks, { filter, sort, size: 25 }) // items, loadMore, hasMore, isLoadingMore
 
 // A resource that isn't paged: a detail, a snapshot, a short list. Same shape, with `data`.
 // import { useServerQuery } from "@/components/ui/use-server-query"
@@ -227,10 +227,10 @@ const login = useServerQuery([...auth.key, "login", attempt], ({ signal }) => ap
 - Don't hand-write a timer that calls `retry` or invalidates: the option never overlaps requests, pauses with the tab, and shares one timer per key.
 - The next poll counts from when the last read settled, so requests never stack; any other read of the query (a mutation's refresh, a patch, `retry`) pushes it back, and a hold pauses it like any read.
 - It stops while the document is hidden (TanStack's `focusManager`, `visibilitychange`) and, visible again, reloads at once when an interval went by. `refetchIntervalInBackground: true` keeps it going.
-- A poll is a background refresh: data stays, `fetching` and `polling` are true, `status` stays `success`. A failed poll follows the retry rules and keeps the last data beside the error; a function can stop on `state.status === "error"`.
+- A poll is a background refresh: data stays, `isFetching` and `isPolling` are true, `status` stays `success`. A failed poll follows the retry rules and keeps the last data beside the error; a function can stop on `state.status === "error"`.
 - A poll the server rate limits (a 429, or App SDK's `rate-limited`) isn't an error: the data stays as a `success`, and the next poll waits for the `Retry-After` the error carries (App SDK's `retryAt`, a `headers` object with `Retry-After`, or `retryAfter` in seconds), then polls at the interval again. Throw an error with `status: 429` and `headers` from your fetch so it can read the wait; `rateLimitedUntil(error)` from `server-data-poll` reads it for your own UI.
 - Hooks that read the same key share one timer at the shortest interval any of them asks for; it stops when the last unmounts or changes key, and a new key starts its own.
-- The table and list don't mark rows busy or say "Loading…" for a poll. With your own status, leave polls out: `fetching={page.fetching && !page.polling}`.
+- The table and list don't mark rows busy or say "Loading…" for a poll. With your own status, leave polls out: `fetching={page.isFetching && !page.isPolling}`.
 - A page or infinite list polls its separate total (`fetchTotal`) at the same interval; an infinite list reloads every loaded page.
 
 ## Offline

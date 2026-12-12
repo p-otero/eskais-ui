@@ -6286,7 +6286,7 @@ type UseEditConflictOptions<T> = {
 type EditConflictState<T> = {
   /** A save that found a newer version, until Reload, Save anyway or `dismiss`. */
   conflict: EditConflict<T> | undefined
-  pending: boolean
+  isPending: boolean
   /**
    * Updates the record with the version it was read at (the cached one by default). A newer version on the server is
    * held as `conflict` and resolves `undefined`; any other failure rejects.
@@ -8027,7 +8027,7 @@ export const ticketMessages = defineThread(tickets, {
 - A source is any `{ list(id, query, context), post(id, input, context) }`. `list` answers a `Page<ThreadMessage>` newest first, by page or, with `cursor: true`, by cursor; `post` answers `{ message, record? }`. `restThread` reads `GET url(id)` and posts `POST url(id)` with `{ kind, body }` (`body` changes it), through the app's `backend` when given. A post may answer the message alone or `{ message, <recordKey> }`: the record a reply changed (a ticket that went from Pending to Open), which `useThread` writes into every cached copy before it refreshes the resource's lists.
 - `threadMessageOf` reads the usual message shapes: `{ id, kind | type | internal: true | visibility: "internal", body | text | content, at | createdAt, author: { id, name, role } | "id", authorName, authorRole | authorType }`, with `agent` read as `ThreadAuthorRole.staff` and `requester` or `contact` as `customer`. `map` reads any other, `read` any other page.
 - `thread.checkRead(row, { session })` is the record's `check(ResourceAction.get)`. `thread.check(kind, row, { session })` is the kind's `can` rule, or the record's `check(ResourceAction.update)` without one; a kind left out of `kinds` is refused. `thread.post(id, { kind, body }, { session, row })` checks first and trims; a refusal or an empty message rejects with `AppActionRefusedError` and sends nothing.
-- `useThread(thread, id, { row, size })` is the conversation oldest first, `allowed`, `can(kind)`, `hasMore`, `loadMore()` and `post(input)`, with `isPosting`. A failed post rejects with the `ServiceFailure`, its field errors under `body` (or `text`, `content`, `message`).
+- `useThread(thread, id, { row, size })` is the conversation oldest first, `allowed`, `can(kind)`, `hasMore`, `loadMore()` and `post(input)`, with `isPending`. A failed post rejects with the `ServiceFailure`, its field errors under `body` (or `text`, `content`, `message`).
 - `ResourceThread thread id row` draws the messages (notes marked "Internal note"), "Show earlier messages", and a composer that switches between Reply and Note, sends with Cmd/Ctrl+Enter, keeps the text on a failure and shows the server's field error under it. `composer={false}` leaves the composer out and `ResourceThreadComposer` draws it on its own. Agents use the conversation's group: `reply(text)`, `note(text)` and `loadMore()`. Its words are the catalog's `thread.*`.
 
 <!-- reference . thread -->
@@ -8211,7 +8211,7 @@ type ThreadState<P> = {
    * updates it in every cached copy and refreshes the resource's lists. Rejects as `thread.post` does.
    */
   post(input: ThreadPost): Promise<ThreadPosted<P>>
-  isPosting: boolean
+  isPending: boolean
 }
 
 /**
@@ -8337,7 +8337,7 @@ function MarkPaid({ order }: { order: Order }) {
 ```
 
 - `run(input, { target, idempotencyKey })` rejects with a `forbidden` `ServiceFailure` when the session or `can` refuses, and with the classified failure when the action fails; either way the state keeps the error. A second press while a `Concurrency.block` action runs gets the same promise.
-- The state has `status` (`ActionStatus`), `pending`, `allowed`, `result`, `error` (an `AppError`), `errorText` in the `DataLayer`'s language, `feedback` (where the error belongs) and `reset()`.
+- The state has `status` (`ActionStatus`), `isPending`, `allowed`, `result`, `error` (an `AppError`), `errorText` in the `DataLayer`'s language, `feedback` (where the error belongs) and `reset()`.
 - `useActionDialog(action, target?, { closeOnSuccess, onSuccess })` keeps the error inside the dialog instead of a toast, closes on success (by default) and refreshes what the action refreshes; `onSuccess(result, message)` gets the action's `success` message, as `useActionForm`'s does. Its `submit(input)` never rejects; the next submit of the same input keeps its idempotency key.
 - `useBulkAction(action, { selection })` runs a bulk action: the rows that failed stay selected, and `retryFailed()` runs them again, each with its own key.
 - `runAction(client, action, target, input, layer)` runs one outside a hook (the palette's commands, row menus), with its optimistic change; `invalidateAfter(client, action)` refreshes what it touches. `useErrorText()` words an `AppError` in the `DataLayer`'s language.
@@ -8643,7 +8643,7 @@ type ActionState<R> = {
    */
   run(input?: unknown, options?: ActionSubmitOptions): Promise<R>
   status: ActionStatus
-  pending: boolean
+  isPending: boolean
   allowed: Allowed
   error: AppError | undefined
   errorText: string | undefined
@@ -8754,7 +8754,7 @@ const outcome = await form.submit(values)
 - `submit(values)` never rejects. It resolves with what happened (`FormOutcome.done` with `result` and `message`, `FormOutcome.partial` with `partial`, or `FormOutcome.failed` with `error`, `fields` and `root`) and keeps it in the state: `fieldErrors`, `rootError`, `message`, `partial` and `result`. A refused action fails at once with the reason as `rootError`, without running.
 - `fieldErrors` are the server's field errors worded by `formErrorTexts`: `resources.<key>.errors.<field>.<code>` for the action's resource, else `errors.codes.<code>`, with `{field}` (`options.label`), the error's `params` and `options.values`; else the server's own message. `rootError` is everything else, worded by reason.
 - `partial(answer)` turns an answer that isn't done, `{ result }` or `{ error }`, into `{ message, retry? }`; the form stays open, and `retry()` sends the last values again with `retry.input` over them. A bulk result with failures is partial by default ("3 done, 1 failed").
-- `allowed` and `pending` drive the submit button; `reset()` forgets the errors, the sentence and the partial answer; `onSuccess(result, message)` runs once it's done.
+- `allowed` and `isPending` drive the submit button; `reset()` forgets the errors, the sentence and the partial answer; `onSuccess(result, message)` runs once it's done.
 - `fields` is the form's fields: the input schema's, with the action's `fields` over them, in the app's language (`actionFields(action)` reads them without React).
 
 An action's `fields` declare, by input path, what its form shows that the schema can't say, with a resource field's shape: `label`, `description`, `placeholder`, `as`, `options` (a list, or a function that loads them), `valueLabels` and `values`, `multiple`, `hidden`, `readOnly` and `colSpan`. A string with `format: "password"` is already masked.
@@ -8818,7 +8818,7 @@ type ActionFormState<R> = {
   allowed: Allowed
   /** The input's fields, in the app's language: the schema's with the action's `fields` over them. */
   fields: ResolvedField<Record<string, unknown>>[]
-  pending: boolean
+  isPending: boolean
   /** The last failure's field errors, worded by code, by form path. */
   fieldErrors: Record<string, string>
   /** The last failure's sentence for what isn't on a field. */
@@ -13372,7 +13372,7 @@ type UploadSnapshot<Ref> = {
   readonly items: readonly UploadItem<Ref>[]
   /** From the last `add`. */
   readonly rejected: readonly UploadIssue[]
-  readonly busy: boolean
+  readonly isPending: boolean
   /** In the order the files were added. */
   readonly refs: readonly Ref[]
 }
@@ -14156,7 +14156,7 @@ type SettingsSnapshot<Values> = {
   readonly values: Values
   /** Until then `values` are the defaults, or the server's. */
   readonly loaded: boolean
-  readonly saving: boolean
+  readonly isPending: boolean
   /** The last write's failure; its change was rolled back. */
   readonly error: AppError | undefined
   /** With `version`, the one the next write sends. */

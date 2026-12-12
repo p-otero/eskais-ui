@@ -157,7 +157,7 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
           title={labels.settingsScreen.changed}
           onReload={() => void reload()}
           onSaveAnyway={saveAnyway}
-          pending={state.saving}
+          pending={state.isPending}
         />
       ) : null}
       {failure === undefined ? null : (
@@ -211,7 +211,7 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
         )}
       </div>
       <div className="flex flex-wrap items-center gap-items">
-        <Button type="button" onClick={() => void save()} disabled={!changed} loading={state.saving}>
+        <Button type="button" onClick={() => void save()} disabled={!changed} loading={state.isPending}>
           {labels.save}
         </Button>
         {changed ? (
