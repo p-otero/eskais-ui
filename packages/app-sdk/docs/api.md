@@ -1164,6 +1164,7 @@ type DataLabels = {
   series: SeriesLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
+  governance: GovernanceLabels
   work: WorkLabels
   editConflict: EditConflictLabels
   /** When an optimistic change failed and was put back. */
@@ -2624,6 +2625,88 @@ A sign-out or an expiry in one tab reaches the others through `shareSessionEnd({
 <!-- reference . session -->
 
 ```ts
+/** Who did something: a person signed in, or an agent acting for one. */
+declare const ActorKind: {
+  readonly person: "person"
+  readonly agent: "agent"
+}
+type ActorKind = (typeof ActorKind)[keyof typeof ActorKind]
+
+type Actor = {
+  readonly kind: ActorKind
+  readonly id: string
+  readonly name?: string | undefined
+}
+
+/** An agent that acts for the session's user: an assistant, an automation. */
+type AgentIdentity = {
+  readonly id: string
+  /** As refusals and the audit log name it; the id without one. */
+  readonly name?: string | undefined
+}
+
+/** `readOnly`: the agent reads (`list`, `get`, `history`, `export`) and nothing else. */
+declare const AgentAccess: {
+  readonly readOnly: "read-only"
+}
+type AgentAccess = (typeof AgentAccess)[keyof typeof AgentAccess]
+
+/**
+ * What an agent may do of what its person may: reading only, the uses and action ids in `allow`, or both (it reads,
+ * and runs what `allow` names). An empty grant leaves the person's permissions as they are.
+ */
+type AgentGrant = {
+  readonly readOnly?: boolean | undefined
+  readonly allow?: readonly string[] | undefined
+}
+
+/** `AgentAccess.readOnly`, the uses and action ids it may run (`["list", "get", "orders.refund"]`), or a grant. */
+type AgentPermissions = AgentAccess | readonly string[] | AgentGrant
+
+type ActAsOptions = {
+  /** Intersected with the person's: the agent never gets more. Default: the person's, unattenuated. */
+  permissions?: AgentPermissions | undefined
+  /** The refusals' language. Default the app's. */
+  locale?: Locale | undefined
+}
+
+/** What `actorsOf` reads: a session, or its user and actors. */
+type ActorSource = {
+  readonly user?: unknown
+  readonly actors?: readonly Actor[] | undefined
+}
+
+/** Who acts, first, then whom each acts for: `[agent, person]` after `actAs`, `[person]` for a person's session. */
+declare function actorsOf(session: ActorSource | undefined): readonly Actor[]
+
+/** Whether an agent acts in the session, for an approval rule or a log. */
+declare function actsAsAgent(session: ActorSource | undefined): boolean
+
+/** How a chain reads in a log line or a refusal: "Assistant for Ana Ruiz". */
+declare function actorName(actor: Actor): string
+
+/** Why the agent's grant refuses `use`, or `true`: the attenuation alone, after the person's own permissions. */
+declare function attenuationAllows(
+  grant: AgentGrant,
+  use: string,
+  agent: string,
+  locale: Locale | undefined,
+): true | Refusal
+
+/**
+ * Only what the session's agent was granted: `true` for a person's session or a use the grant names. For a check
+ * that doesn't ask the session (`requires: false`), which the attenuation still limits.
+ */
+declare function agentAllows(session: Session | undefined, use: string): true | Refusal
+
+/**
+ * `session` as `agent` acting for its user: every `can` asks the person's permissions first, then the agent's grant,
+ * so the agent never gets more than the person. A refusal from the grant names the agent and the attenuation. Its
+ * `actors` hold the chain, agent first, for the audit log and approval rules; acting again (an agent that hands work
+ * to another) adds to it and narrows it further.
+ */
+declare function actAs<User>(session: Session<User>, agent: AgentIdentity, options?: ActAsOptions): Session<User>
+
 type BetterAuthSessionData<User = BetterAuthUser> = {
   user: User
   session: {
@@ -2864,6 +2947,12 @@ interface Session<User = unknown> {
   token?(): Promise<string | undefined>
   can(action: ResourceAction | string, subject?: PermissionSubject): boolean | Refusal
   subscribe?(listener: () => void): () => void
+  /** Who acts, then whom each acts for: `[agent, person]` after `actAs`. Read it with `actorsOf`. */
+  actors?: readonly Actor[] | undefined
+  /** An agent's grant, after the person's permissions: set by `actAs`, asked by checks that skip the session. */
+  attenuation?: ((use: string) => true | Refusal) | undefined
+  /** This session as `agent` acting for its user, with at most `permissions`: `actAs(session, agent, options)`. */
+  actAs?(agent: AgentIdentity, options?: ActAsOptions): Session<User>
 }
 
 type SessionOptions<User> = {
@@ -2876,6 +2965,9 @@ type SessionOptions<User> = {
   can?: (action: ResourceAction | string, subject?: PermissionSubject) => boolean | Refusal
   subscribe?: (listener: () => void) => () => void
 }
+
+/** Gives `session` its `actAs` method. */
+declare function withActAs<User>(session: Session<User>): Session<User>
 
 declare function createSession<User>(options: SessionOptions<User>): Session<User>
 
@@ -3890,6 +3982,26 @@ declare function useTenantInvitations<T extends TenantRecord, Values>(
 ```
 
 <!-- /reference -->
+
+### 5.6 An agent acting for a person: `session.actAs`
+
+An agent that works for a signed-in person gets their session, narrowed: `session.actAs(agent, { permissions })` returns a session whose `can` asks the person's first and then the agent's grant, so the agent never does more than the person may.
+
+```ts
+import { AgentAccess } from "@eskais/app-sdk"
+
+const assistant = session.actAs({ id: "assistant", name: "Assistant" }, { permissions: AgentAccess.readOnly })
+assistant.can("orders.refund") // { allowed: false, reason: "Assistant acts for you read-only" }
+
+const refunds = session.actAs({ id: "assistant", name: "Assistant" }, { permissions: [refund.id] })
+refunds.can("orders.remove") // { allowed: false, reason: "Assistant wasn't granted orders.remove for you" }
+```
+
+- `permissions` is `AgentAccess.readOnly` (the read uses: `list`, `get`, `history`, `export`), a list of the uses it may (`[refund.id, ResourceAction.update]`), or both (`{ readOnly: true, allow: [refund.id] }`). Without it the agent has the person's permissions.
+- A refusal names the agent and says the grant is why, in the request's or the layer's language (`governance.readOnlyAgent`, `governance.notGranted` in the catalogs). The person's own refusal comes first and keeps its reason.
+- `actors` lists the chain, the agent first and then the person (`actorsOf(session)` builds it for any session); `actAs` on an agent's session narrows it again and adds the next agent. Approvals and the audit log read the chain, and `actsAsAgent(session)` tells an agent's session apart.
+- An action with `requires: false` still asks the grant. `definePermissions`' sessions, `createSession`, `fromCasl` and `tenants.viewIn(session, id)` all have `actAs`.
+- In React, the `DataLayer`'s `agent={{ id, name, permissions }}` is the agent that drives the page, and `useAgentSession()` is the person's session as that agent: `ResourceActionAgent` runs and previews with it.
 
 ## 6. Routers and navigation
 
@@ -7877,6 +7989,26 @@ type ActionFieldContext<T> = {
  */
 declare function actionFields<T>(action: FieldSource<T>, context?: ActionFieldContext<T>): ResolvedField<Values>[]
 
+/** One record an action would change, and how: what a preview lists and an approval shows. */
+type PreviewRecord = {
+  readonly id: string
+  /** As the record reads: "Order 1042". */
+  readonly title?: string | undefined
+  /** The resource's key, when it isn't the action's. */
+  readonly resource?: string | undefined
+  /** `updated` by default. */
+  readonly kind?: RevisionKind | undefined
+  /** The fields it would change, before and after. */
+  readonly changes?: readonly RevisionChange[] | undefined
+}
+
+/** What an action would do, worked out without doing it. */
+type ActionPreview = {
+  /** One sentence for people: "Refunds 3 orders, 240 € in all." */
+  readonly summary?: string | undefined
+  readonly records?: readonly PreviewRecord[] | undefined
+}
+
 type ActionTarget<T> =
   | {
       kind: typeof ActionTargetKind.none
@@ -7960,6 +8092,11 @@ type ActionOptions<T, I, R> = {
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
   capabilities?: readonly Capability<T>[]
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
+  /**
+   * What `run` would change, without changing it: the records it touches and their fields, and a sentence. The
+   * confirmation shows it, an agent can ask for it, and an approval keeps it for the person who decides.
+   */
+  preview?: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<ActionPreview>
   /** Every cached copy of the target rows shows it while `run` goes, and goes back if it fails. Needs a `resource`. */
   optimistic?: (row: T, input: I) => T
   undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
@@ -7987,9 +8124,12 @@ type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run"> &
 
 type AnyAction = Action<any, any, any>
 
-/** `notAllowed` words a refusal of `check` when the session gives none. */
+/**
+ * `notAllowed` words a refusal of `check` when the session gives none. `approved` runs it without asking the session:
+ * a person approved the call after the requester's check passed. */
 type ActionRunOptions = RunOptions & {
   notAllowed?: string | undefined
+  approved?: boolean | undefined
 }
 
 type Action<T = unknown, I = void, R = unknown> = {
@@ -8024,6 +8164,12 @@ type Action<T = unknown, I = void, R = unknown> = {
   parseInput(input: unknown): Promise<I>
   /** Given a `session`, runs `check` first and rejects a refusal with the tagged `AppActionRefusedError`. */
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
+  /** Whether it declares a `preview`. */
+  readonly previews: boolean
+  /**
+   * What it would do, checked like `execute`; rejects with an `AppActionRefusedError` when it declares no `preview`.
+   */
+  preview(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<ActionPreview>
   running(): boolean
   countOf(target: ActionTarget<T>): number | undefined
   rowsOf(target: ActionTarget<T>): readonly T[]
@@ -8077,7 +8223,8 @@ declare function invalidateAfter(
 
 /**
  * Runs an action outside `useAction`: its `optimistic` change shown and put back on failure, through the
- * `DataLayer`'s error policy. Rejects with a `ServiceFailure` whose error has its reason.
+ * `DataLayer`'s error policy. Rejects with a `ServiceFailure` whose error has its reason, or with the action's refusal
+ * (an `ApprovalRefusedError` while it waits for a person).
  */
 declare function runAction<T, I, R>(
   client: QueryClient,
@@ -8091,6 +8238,8 @@ declare function runAction<T, I, R>(
 
 type ActionSubmitOptions = {
   target?: ActionTarget<unknown>
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
+  session?: Session | undefined
   /** The submit's key; by default one per submit, kept when the same input runs again after a failure. */
   idempotencyKey?: string
 }
@@ -8520,6 +8669,556 @@ declare function useWorkflow<T, V extends string, Inputs extends TransitionInput
 
 /** @deprecated Use `useLocalized(values)`. */
 declare function useValues<V extends string>(values: Values<V>): Values<V>
+```
+
+<!-- /reference -->
+
+### 9.6 Previews, approvals and the audit log
+
+An action can say what it would change before it runs, some calls can wait for a person's approval, and every call can be recorded.
+
+```ts
+import {
+  ActionTargetKind,
+  defineAction,
+  defineApproval,
+  defineAudit,
+  isRecord,
+  memoryApprovalStore,
+  memoryAuditSink,
+} from "@eskais/app-sdk"
+
+export const refund = defineAction<Order, { reason: string }, Order>({
+  id: "orders.refund",
+  resource: orders,
+  input: z.object({ reason: z.string() }),
+  preview: (target, input) => {
+    const rows = target.kind === ActionTargetKind.row ? [target.row] : []
+    return Promise.resolve({
+      summary: `${rows.length} refund: ${input.reason}`,
+      records: rows.map((row) => ({
+        id: String(row.id),
+        changes: [{ path: "state", before: row.state, after: "refunded" }],
+      })),
+    })
+  },
+  run: (target, input, context) => api.refund(target, input, context),
+})
+
+export const audit = defineAudit({ sink: memoryAuditSink(), resources: [orders], redact: ["card.number"] })
+
+export const approvals = defineApproval({
+  store: memoryApprovalStore(),
+  audit,
+  rules: [
+    {
+      actions: [refund],
+      when: ({ agent, rows }) => agent || rows.some((row) => isRecord(row) && Number(row.total) > 500),
+      approvers: (session) => isManager(session) || { allowed: false, reason: "a manager approves refunds" },
+      reason: "Refunds by an agent or over 500 need a manager",
+    },
+  ],
+})
+```
+
+- `preview(target, input, context)` returns an `ActionPreview`: a `summary` and the `records` it touches, each with its `changes` as a history revision has them. `action.preview(target, input, { session })` checks the session as `execute` does and commits nothing; an action without one refuses with why ("orders.archive isn't available: it has no preview."). `ResourceActionButton` shows it in the confirm step, `useActionPreview(action, target, input)` reads it, and an agent's `preview({ target, input })` puts it in the snapshot.
+- A rule covers `actions` when `when` says so; `when` gets `{ session, agent, actors, rows, input, action, resource }`. Run covered calls through `approvals.execute(action, target, input, { session })` (`executeAction` with `approvals`, and the `DataLayer`'s `approvals`, do it for you). The first call stores a pending `Approval` with the preview and rejects with an `ApprovalRefusedError`: kind `unavailable`, `because: RefusalCause.approvalPending`, the approval's id and expiry, and the message "orders.refund isn't available: it's waiting for a person's approval.". The same call again finds the same approval.
+- `approvals.decide(id, ApprovalDecision.approve, { session })` runs the call once, with the approver's session, and stores its outcome; two approvals at once still run it once, and deciding again answers the decision already made. Only a person decides (`checkDecision` refuses an agent's session), and `approvers` decides which person. The requester's next identical call gets the stored result once; a rejection reaches it as a refusal (`because: RefusalCause.approvalRejected`, with the note). A pending approval expires after `expiresIn` (a day by default) and then reads as `ApprovalStatus.expired`.
+- `ApprovalStore` is the storage: `memoryApprovalStore()` by default, or your own `add`, `get`, `find`, `list`, `transition` (compare-and-set from one status to the next) and `subscribe`. `restApprovals({ url })` is a source for approvals your backend keeps, over the routes [the backend contract](#38-the-backend-contract-app-sdk-openapi) describes. A backend that holds one of a resource's own writes for approval answers 202 with the refusal's JSON, and `restService` throws it as the same `ApprovalRefusedError`.
+- `defineAudit` records entries in a sink: who (the actor chain), the tenant, the resource and operation, the ids, the input with password fields and `redact` paths replaced by `"[redacted]"`, the outcome (`AuditOutcome.done`, `refused`, `failed`, `awaitingApproval`, `approved`, `rejected`) and its reason. `memoryAuditSink()` keeps frozen entries newest first and lists them filtered; `restAuditSink({ url })` posts them; a sink of your own needs `append`, and `list` to be read back. `audited(audit, entry, run)` records any call, `executeAction(action, target, input, { session, approvals, audit })` records an action's, and the `DataLayer`'s `audit` records its writes and actions on its own.
+- In React, `useApprovals(source?, { status })` lists approvals, `useApprovalDecision(source?)` decides them (`allowed(approval)` says why not first), and `useAuditLog(audit?, filters)` reads the log a page at a time. The registry items `resource-approvals` and `resource-audit-log` render them.
+
+<!-- reference . approval -->
+
+```ts
+/** Who asked, as one line: "Assistant for Ana Ruiz". */
+declare function requesterName(actors: readonly Actor[], locale?: Locale): string
+
+declare function isApprovalSource(value: unknown): value is ApprovalSource
+
+/** Where an approval stands. `approved` holds the run's outcome once it ran. */
+declare const ApprovalStatus: {
+  readonly pending: "pending"
+  readonly approved: "approved"
+  readonly rejected: "rejected"
+  readonly expired: "expired"
+}
+type ApprovalStatus = (typeof ApprovalStatus)[keyof typeof ApprovalStatus]
+
+/** Why a call that needs approval didn't run, for an agent or code to read without parsing the message. */
+declare const RefusalCause: {
+  readonly approvalPending: "approval-pending"
+  readonly approvalRejected: "approval-rejected"
+}
+type RefusalCause = (typeof RefusalCause)[keyof typeof RefusalCause]
+
+/** Which approval a refusal is about, and until when it can be decided. */
+type ApprovalTicket = {
+  readonly id: string
+  readonly status: ApprovalStatus
+  readonly expiresAt: number
+}
+
+/** A call that needs approval and didn't run: pending, or rejected. `approval` says which and until when. */
+declare class ApprovalRefusedError extends AppActionRefusedError {
+  readonly because: RefusalCause
+  readonly approval: ApprovalTicket
+  constructor(
+    action: string,
+    kind: RefusalKind,
+    text: string,
+    reason: string,
+    because: RefusalCause,
+    approval: ApprovalTicket,
+  )
+  toJSON(): {
+    action: string
+    code: RefusalKind
+    reason: string | undefined
+    message: string
+    text: string
+    because: RefusalCause
+    approval: ApprovalTicket
+  }
+}
+
+declare function isApprovalRefusal(error: unknown): error is ApprovalRefusedError
+
+/** The `ApprovalRefusedError` a server sent as JSON (`toJSON`'s shape), or `undefined` for any other body. */
+declare function approvalRefusalOf(body: unknown): ApprovalRefusedError | undefined
+
+/** The refusal of a call that waits for `approval`, worded in `locale`. */
+declare function pendingRefusal(
+  approval: ApprovalTicket & {
+    readonly action: string
+  },
+  locale?: Locale,
+): ApprovalRefusedError
+
+/** The refusal of a call a person rejected, with their note. */
+declare function rejectedRefusal(
+  approval: ApprovalTicket & {
+    readonly action: string
+    readonly note?: string | undefined
+  },
+  locale?: Locale,
+): ApprovalRefusedError
+
+type ApprovalOutcome =
+  | {
+      readonly ok: true
+      readonly result?: unknown
+    }
+  | {
+      readonly ok: false
+      readonly message: string
+    }
+
+/** One call that waits for, or had, a person's decision. JSON, so a store can keep it anywhere. */
+type Approval = {
+  readonly id: string
+  /** The same for the same call by the same actors: a repeated call finds its approval instead of asking again. */
+  readonly key: string
+  /** The action's id, or `<resource>.<operation>` for a resource's own write. */
+  readonly action: string
+  /** What it does, in words: the action's label for its target. */
+  readonly label: string
+  readonly resource?: string | undefined
+  /** A `ResourceAction`, for a resource's own write a backend holds. */
+  readonly operation?: string | undefined
+  /** The ids of the rows it runs on. */
+  readonly ids: readonly string[]
+  readonly target: ActionTarget<unknown>
+  readonly input?: unknown
+  readonly preview?: ActionPreview | undefined
+  /** Why it needs a person: the rule's `reason`. */
+  readonly reason?: string | undefined
+  /** Who asked, agent first, then whom it acts for. */
+  readonly requestedBy: readonly Actor[]
+  readonly tenant?: string | undefined
+  readonly status: ApprovalStatus
+  readonly requestedAt: number
+  readonly expiresAt: number
+  readonly decidedBy?: readonly Actor[] | undefined
+  readonly decidedAt?: number | undefined
+  readonly note?: string | undefined
+  readonly outcome?: ApprovalOutcome | undefined
+  /** The requester was told how it ended: its next identical call asks again. */
+  readonly delivered?: boolean | undefined
+}
+
+type ApprovalQuery = {
+  status?: ApprovalStatus | readonly ApprovalStatus[] | undefined
+  /** Only this tenant's; every tenant's when left out. */
+  tenant?: string | undefined
+}
+
+/**
+ * Where approvals live: `memoryApprovalStore()`, or a table of your own. `transition` writes only while the stored
+ * approval still has status `from`, so two people approving at once run the call once.
+ */
+type ApprovalStore = {
+  add(approval: Approval, context: CallContext): Promise<void>
+  get(id: string, context: CallContext): Promise<Approval | undefined>
+  /** The newest approval with this `key`. */
+  find(key: string, context: CallContext): Promise<Approval | undefined>
+  /** Newest first. */
+  list(query: ApprovalQuery, context: CallContext): Promise<readonly Approval[]>
+  /** Resolves whether it wrote `next`: `false` when the stored status wasn't `from` any more. */
+  transition(id: string, from: ApprovalStatus, next: Approval, context: CallContext): Promise<boolean>
+  subscribe?: ((listener: () => void) => () => void) | undefined
+}
+
+/** Keeps approvals in memory: for tests, a demo, or one server process. */
+declare function memoryApprovalStore(initial?: readonly Approval[]): ApprovalStore
+
+/** A call as `defineApproval` gates it, before it becomes an `Approval`. */
+type ApprovalCall = {
+  readonly action: string
+  readonly label: string
+  readonly resource?: string | undefined
+  readonly ids: readonly string[]
+  readonly target: ActionTarget<unknown>
+  readonly input?: unknown
+  readonly preview?: (() => Promise<ActionPreview>) | undefined
+}
+
+declare const ApprovalDecision: {
+  readonly approve: "approved"
+  readonly reject: "rejected"
+}
+type ApprovalDecision = (typeof ApprovalDecision)[keyof typeof ApprovalDecision]
+
+/** What a rule's `when` reads: the call, who makes it, and the rows it runs on. */
+type ApprovalRequest = {
+  readonly action: string
+  readonly resource: string | undefined
+  readonly actors: readonly Actor[]
+  /** The first actor is an agent. */
+  readonly agent: boolean
+  readonly input: unknown
+  readonly rows: readonly unknown[]
+  readonly session: Session | undefined
+}
+
+type ApprovalAnswer = boolean | Refusal | TextRefusal
+
+type ApprovalRule = {
+  /** The actions it covers, by definition or id. */
+  readonly actions: readonly (AnyAction | string)[]
+  /** Which calls need a person: every one by default. `({ agent }) => agent`, `({ input }) => amountOf(input) > 500`. */
+  readonly when?: ((request: ApprovalRequest) => boolean) | undefined
+  /** Who may decide; any person by default. Agents never decide. */
+  readonly approvers?: ((session: Session | undefined, approval: Approval) => ApprovalAnswer) | undefined
+  /** Why it needs a person, shown with the approval: "Refunds over 500 € need a second person." */
+  readonly reason?: Text | undefined
+  /** How long a decision may take, in milliseconds. Default the definition's. */
+  readonly expiresIn?: number | undefined
+}
+
+type ApprovalOptions = {
+  /** Names its queries: `approvals` by default. */
+  id?: string | undefined
+  rules: readonly ApprovalRule[]
+  /** Default `memoryApprovalStore()`. */
+  store?: ApprovalStore | undefined
+  /** Default 24 hours. */
+  expiresIn?: number | undefined
+  /** Records each request and decision. */
+  audit?: Audit | undefined
+  /** Default `Date.now`. */
+  now?: (() => number) | undefined
+}
+
+type ApprovalDecideOptions = {
+  session: Session | undefined
+  note?: string | undefined
+  signal?: AbortSignal | undefined
+  /** The refusals' language. Default the app's. */
+  locale?: Locale | undefined
+}
+
+/** What the approval inbox reads and decides through: `defineApproval(…)` itself, or `restApprovals(…)`. */
+type ApprovalSource = {
+  readonly id: string
+  list(query: ApprovalQuery, context: CallContext): Promise<readonly Approval[]>
+  decide(id: string, decision: ApprovalDecision, options: ApprovalDecideOptions): Promise<Approval>
+  /** Whether the session may decide `approval`; a source that can't tell answers `true` and its `decide` refuses. */
+  checkDecision(approval: Approval, context?: CheckContext): Allowed
+  /** The action an approval runs, to refresh its resources once it ran. */
+  actionOf?: ((approval: Approval) => AnyAction | undefined) | undefined
+  subscribe?: ((listener: () => void) => () => void) | undefined
+}
+
+type Approvals = ApprovalSource & {
+  readonly options: ApprovalOptions
+  readonly store: ApprovalStore
+  /** The rule a call falls under, or `undefined` when it runs without a person. */
+  ruleFor(request: ApprovalRequest): ApprovalRule | undefined
+  /**
+   * Runs the action, or asks a person first: a call a rule covers rejects with an `ApprovalRefusedError`
+   * (`because: approval-pending`) until someone approves it. Approving runs it once; the requester's next identical
+   * call resolves with that run's result, and a rejected one rejects with `approval-rejected`.
+   */
+  execute<T, I, R>(action: Action<T, I, R>, target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
+}
+
+/**
+ * Which calls wait for a person, and who decides: a rule covers actions, for every caller or those its `when` picks (an
+ * agent, an amount). A covered call is stored as pending with the action's `preview` and rejected with a structured
+ * refusal until a person approves it; then it runs once. One nobody decides expires after `expiresIn`.
+ */
+declare function defineApproval(options: ApprovalOptions): Approvals
+
+/** What a governed run adds to `ActionRunOptions`: the app's approvals and audit log, each optional. */
+type GovernedRunOptions = ActionRunOptions & {
+  approvals?: Approvals | undefined
+  audit?: Audit | undefined
+}
+
+/**
+ * Runs an action through the app's approvals (a covered call waits for a person) and records it in the audit log:
+ * done, refused, failed or waiting for approval, with who asked. Without either it is `action.execute`.
+ */
+declare function executeAction<T, I, R>(
+  action: Action<T, I, R>,
+  target: ActionTarget<T>,
+  input: I,
+  { approvals, audit, ...run }?: GovernedRunOptions,
+): Promise<R>
+
+type RestApprovalsOptions = Pick<RestFeedOptions, "backend" | "fetch" | "headers"> & {
+  /**
+   * The backend's route, as the OpenAPI contract describes it: `GET url?status=` lists, `POST url/<id>` with
+   * `{ decision, note }` decides.
+   */
+  url: string
+  /** Names its queries: `approvals` by default. */
+  id?: string
+}
+
+/** Whether a JSON value reads as an approval: its id, status, action, label and times. */
+declare function isApproval(value: unknown): value is Approval
+
+/**
+ * The approval inbox over HTTP: the backend keeps the approvals and runs what a person approves, as the OpenAPI
+ * contract describes. Agents never decide; the server checks every other rule.
+ */
+declare function restApprovals(options: RestApprovalsOptions): ApprovalSource
+```
+
+<!-- /reference -->
+
+<!-- reference . audit -->
+
+```ts
+/** How a call ended, as the audit log records it. */
+declare const AuditOutcome: {
+  readonly done: "done"
+  readonly refused: "refused"
+  readonly failed: "failed"
+  readonly awaitingApproval: "awaiting-approval"
+  readonly approved: "approved"
+  readonly rejected: "rejected"
+}
+type AuditOutcome = (typeof AuditOutcome)[keyof typeof AuditOutcome]
+
+/** What stands for a secret value in a recorded input. */
+declare const AuditRedacted = "[redacted]"
+
+/** One thing someone did, or tried to. Entries are never changed or removed once appended. */
+type AuditEntry = {
+  readonly id: string
+  /** Epoch milliseconds. */
+  readonly at: number
+  /** Who did it, agent first, then whom it acted for: `actorsOf(session)`. */
+  readonly actors: readonly Actor[]
+  readonly tenant?: string | undefined
+  readonly resource?: string | undefined
+  /** A `ResourceAction` (`update`) or an action's id (`orders.refund`). */
+  readonly operation: string
+  /** What it was, in words: the action's label, "Update · Order 1042". */
+  readonly label?: string | undefined
+  readonly ids?: readonly string[] | undefined
+  /** The input or body, with secret fields replaced by `AuditRedacted`. */
+  readonly input?: unknown
+  readonly outcome: AuditOutcome
+  /** The refusal's reason or the error's message. */
+  readonly detail?: string | undefined
+  /** The approval it asked for or ran under. */
+  readonly approval?: string | undefined
+}
+
+/** What `record` takes: the entry without its id and time, and either the session or its actors and tenant. */
+type AuditRecord = Omit<AuditEntry, "id" | "at" | "actors"> & {
+  readonly actors?: readonly Actor[] | undefined
+  readonly session?: Session | undefined
+}
+
+/** Which entries to read; `AuditQuery` adds the page. */
+type AuditFilters = {
+  outcome?: AuditOutcome | undefined
+  /** Only what people did, or only agents (the first actor). */
+  actor?: ActorKind | undefined
+  /** Only entries any actor of which has this id. */
+  actorId?: string | undefined
+  resource?: string | undefined
+  tenant?: string | undefined
+  /** Matches the operation, label, detail and actors' names. */
+  search?: string | undefined
+  /** Default 50. */
+  size?: number | undefined
+}
+
+type AuditQuery = AuditFilters & {
+  /** Default 1. */
+  page?: number | undefined
+}
+
+/** Where entries go: `memoryAuditSink()`, or a table, a log service, a SIEM. Append-only: it has no update. */
+type AuditSink = {
+  append(entry: AuditEntry, context: CallContext): Promise<void>
+  /** Newest first; a sink that only writes leaves it out, and the log view says so. */
+  list?: ((query: AuditQuery, context: CallContext) => Promise<Page<AuditEntry>>) | undefined
+  subscribe?: ((listener: () => void) => () => void) | undefined
+}
+
+type AuditOptions = {
+  /** Names its queries: `audit` by default. */
+  id?: string | undefined
+  /** Default `memoryAuditSink()`. */
+  sink?: AuditSink | undefined
+  /** Their password and transient fields, and those the schema marks as passwords, are never recorded. */
+  resources?: readonly AnyResource[] | undefined
+  /** More paths never recorded, in any input: `["card.number", "token"]`. */
+  redact?: readonly string[] | undefined
+  /** Default `Date.now`. */
+  now?: (() => number) | undefined
+}
+
+type Audit = {
+  readonly id: string
+  readonly options: AuditOptions
+  readonly sink: AuditSink
+  /** Appends one entry; secret fields are replaced first. Resolves once the sink took it. */
+  record(entry: AuditRecord, context?: CallContext): Promise<AuditEntry>
+  /** Runs `call` and records how it ended: `audited`'s, which takes an app without a log too. */
+  run<Value>(
+    entry: Omit<AuditRecord, "outcome">,
+    call: () => Promise<Value>,
+    options?: {
+      wait?: boolean
+    },
+  ): Promise<Value>
+  /** Rejects when the sink can't list. */
+  list(query: AuditQuery, context?: CallContext): Promise<Page<AuditEntry>>
+  readonly listable: boolean
+  /** `input` with the secret paths for `resource` replaced. */
+  redact(input: unknown, resource?: string): unknown
+  subscribe?: ((listener: () => void) => () => void) | undefined
+}
+
+/**
+ * How a refusal or failure goes into the log: the refusal's reason, the approval it waits for, or a service error's
+ * message. Any other exception records no detail, since its message can name tables or paths.
+ */
+declare function auditOutcomeOf(error: unknown): {
+  outcome: AuditOutcome
+  approval?: string
+  detail?: string
+}
+
+/** Keeps entries in memory, newest first, frozen: for tests, a demo, or alongside a sink that only writes. */
+declare function memoryAuditSink(initial?: readonly AuditEntry[]): AuditSink & {
+  entries(): readonly AuditEntry[]
+}
+
+/**
+ * An append-only log of who did what and when: a person or an agent (with whom it acted for), in which tenant, the
+ * resource operation or action, its input with secret fields replaced, and how it ended. The `DataLayer`'s actions and
+ * writes and `defineApproval` record into it once given it.
+ */
+declare function defineAudit(options?: AuditOptions): Audit
+
+/**
+ * Runs `run` and records how it ended: `done`, or the refusal, approval or failure `auditOutcomeOf` reads. With
+ * `wait: false` it doesn't wait for the sink (a browser's write); a record that fails never fails the call.
+ */
+declare function audited<Value>(
+  audit: Audit | undefined,
+  entry: Omit<AuditRecord, "outcome">,
+  run: () => Promise<Value>,
+  options?: {
+    wait?: boolean
+  },
+): Promise<Value>
+
+type RestAuditSinkOptions = Pick<RestFeedOptions, "backend" | "fetch" | "headers" | "pageBase"> & {
+  /** `POST url` appends an entry; `GET url?outcome=&actor=&resource=&q=&page=&size=` lists, newest first. */
+  url: string
+}
+
+/** An audit sink over HTTP: the browser's entries go to your backend, which keeps them. */
+declare function restAuditSink(options: RestAuditSinkOptions): AuditSink
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-governance -->
+
+```ts
+/**
+ * The session as the agent that drives the page: the `DataLayer`'s `agent` (its name and attenuated permissions)
+ * acting for the signed-in person. Agent tools run with it, so approval rules see an agent and refusals name it.
+ */
+declare function useAgentSession(): Session | undefined
+
+type ApprovalsState = {
+  /** Newest first. */
+  approvals: readonly Approval[]
+  isLoading: boolean
+  error: ServiceError | undefined
+  refetch(): void
+}
+
+type ApprovalsOptions = {
+  /** `pending` by default. */
+  status?: ApprovalQuery["status"]
+  /** The session's tenant's by default. */
+  tenant?: string | undefined
+}
+
+/** The approvals `source` (the `DataLayer`'s `approvals` by default) holds, kept fresh as it changes. */
+declare function useApprovals(source?: ApprovalSource, options?: ApprovalsOptions): ApprovalsState
+
+type ApprovalDecisionState = {
+  /** Approves or rejects; approving runs the call once and refreshes what it changed. Rejects with why it couldn't. */
+  decide(approval: Approval, decision: ApprovalDecision, note?: string): Promise<Approval>
+  approve(approval: Approval): Promise<Approval>
+  reject(approval: Approval, note?: string): Promise<Approval>
+  /** Whether the session may decide it, and why not. */
+  allowed(approval: Approval): Allowed
+  /** The id of the approval being decided. */
+  pending: string | undefined
+}
+
+declare function useApprovalDecision(source?: ApprovalSource): ApprovalDecisionState
+
+type AuditLogState = {
+  /** Newest first. */
+  entries: readonly AuditEntry[]
+  total: number | undefined
+  hasMore: boolean
+  /** Reads the next page's worth more. */
+  loadMore(): void
+  isLoading: boolean
+  error: ServiceError | undefined
+  /** The sink writes but can't list. */
+  listable: boolean
+}
+
+/** The audit log (the `DataLayer`'s `audit` by default), filtered by `query`, growing a page at a time. */
+declare function useAuditLog(audit?: Audit, query?: AuditFilters): AuditLogState
 ```
 
 <!-- /reference -->
@@ -13525,6 +14224,17 @@ type DataLayerValue = {
   timeZone: string | undefined
   errors: Errors
   dialogs: DialogQueue
+  /** Actions run through it: a call a rule covers waits for a person's approval. */
+  approvals: Approvals | undefined
+  /** Actions and writes are recorded in it. */
+  audit: Audit | undefined
+  /** The agent that drives the page through its agent tools, and what it may do of what the person may. */
+  agent: DataLayerAgent | undefined
+}
+
+/** An agent driving the page: its name in refusals and the audit log, and its attenuated permissions. */
+type DataLayerAgent = AgentIdentity & {
+  permissions?: AgentPermissions | undefined
 }
 
 type DataLayerProps = {
@@ -13546,6 +14256,15 @@ type DataLayerProps = {
   preferences?: PreferencesStore
   /** Default `defineErrors()`. */
   errors?: Errors
+  /** The app's `defineApproval(…)`: actions run through it, and the approval inbox reads it. */
+  approvals?: Approvals
+  /** The app's `defineAudit(…)`: actions and writes from this layer are recorded in it. */
+  audit?: Audit
+  /**
+   * The agent that drives the page through its agent tools (`ResourceActionAgent`, …): they act as it for the
+   * person, with at most `permissions`. Default an agent named by the catalog's `governance.agent`, unattenuated.
+   */
+  agent?: DataLayerAgent
   children: ReactNode
 }
 
@@ -13559,6 +14278,9 @@ declare function DataLayer({
   locales,
   timeZone,
   errors,
+  approvals,
+  audit,
+  agent,
   children,
 }: DataLayerProps): import("react").JSX.Element
 
@@ -14739,6 +15461,8 @@ The npm package is headless. The screens are registry items, copied into the pro
 | `resource-combobox`    | `ResourceCombobox`                                                 | `ServerCombobox` searched on the server, each option the record's title, with "Create “x”"                                                                                            |
 | `resource-detail`      | `ResourceDetail`                                                   | A record's page: title, status, edit, actions, delete behind a destructive confirmation, sections, tabs (its `hasMany` ones too), audit                                               |
 | `resource-actions`     | `ResourceActionButton`, `ResourceActionAgent`                      | Any `defineAction` as a button, behind a `ConfirmDialog` or an `ActionFormDialog`, with a toast and Undo; its agent group                                                             |
+| `resource-approvals`   | `ResourceApprovals`                                                | The calls waiting for a person (`defineApproval`): who asked, why, the preview and the expiry, with Approve (a person's say-so for an agent) and Reject                               |
+| `resource-audit-log`   | `ResourceAuditLog`                                                 | A `defineAudit` log, newest first: who did what and how it ended, filtered by outcome, people or agents and a search, with secrets hidden                                             |
 | `resource-status`      | `ResourceStatus`, `ValueBadge`                                     | A `defineWorkflow` record's state as a pill and the transitions leaving it as buttons or a menu, each with its dialog; one `defineValues` value as a pill                             |
 | `resource-import`      | `ResourceImport`                                                   | The four import steps of a `defineImport`: file and sheet, columns, preview with errors, run with progress and cancel                                                                 |
 | `resource-upload`      | `ResourceUpload`                                                   | A `defineUpload` field: drop zone and picker, each file's progress with Cancel, Retry and Remove, stored and refused files                                                            |
@@ -16395,6 +17119,35 @@ declare function defineAppearance<
 declare function useAppearance<Theme extends string, Palette extends string>(
   appearance: AppearanceSettings<Theme, Palette>,
 ): AppearanceValues<Theme, Palette>
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react use-action-preview -->
+
+```ts
+type ActionPreviewState = {
+  preview: ActionPreview | undefined
+  isLoading: boolean
+  /** Why there's no preview: the action declares none, the session can't run it, or its `preview` failed. */
+  error: ServiceError | undefined
+}
+
+/**
+ * What the action would change on `target` with `input`, nothing committed: its `preview`, checked like a run with the
+ * layer's session (or `options.session`, an agent's). Off while `enabled` is false, as a confirm step that isn't open.
+ */
+declare function useActionPreview(
+  action: AnyAction,
+  target: ActionTarget<unknown>,
+  input?: unknown,
+  options?: {
+    enabled?: boolean
+    session?: Session | undefined
+  },
+): ActionPreviewState
 ```
 
 <!-- /reference -->

@@ -12821,6 +12821,11 @@
           "target": "~/.agents/skills/eskais-app-sdk/references/actions-and-errors.md"
         },
         {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/agent-governance.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/agent-governance.md"
+        },
+        {
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/async-and-live.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/async-and-live.md"
@@ -12834,6 +12839,11 @@
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/files.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/files.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/boards-and-dashboards.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/boards-and-dashboards.md"
         },
         {
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/history.md",
@@ -13039,8 +13049,8 @@
       "name": "resource-kit",
       "type": "registry:ui",
       "title": "Resource kit",
-      "description": "What the App SDK's resource blocks share: a resource's PageSource with the DataLayer's session, its filters as a defineFilters schema, a view as the PageController ServerDataTable takes, cells by column kind (status pills, badges, dates, money, tags), and ResourceAgent, the group agents use to list, read, create, update, restore and export records, with remove behind a person's approval.",
-      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })`, `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format })`, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`. `useAppShortcut(keys, handler, { id, tracker: appShortcuts })` runs and tracks a shortcut so two owners of one key in the same screen are reported. Relations: a source with `paths` (the columns shown) reads their related records in one request per relation through the query cache; `renderCell` shows a related record as a link with a preview, named \"Customer: Acme\"; agents `openRelated({ id, relation })` and `get` returns `related` titles.",
+      "description": "What the App SDK's resource blocks share: a resource's PageSource with the DataLayer's session, its filters as a defineFilters schema, a view as the PageController ServerDataTable takes, cells by column kind (status pills, badges, dates, money, tags), and ResourceAgent, the group agents use to list, read, create, update, restore and export records (a file, a link or a background job), with remove behind a person's approval.",
+      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })`, `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format, filter, search, sort, columns })`, which returns `{ url, filename, mediaType, rows, content }` (`content` for CSV and JSON) or `{ job }` when a `defineExport` runs it in the background, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`. `useAppShortcut(keys, handler, { id, tracker: appShortcuts })` runs and tracks a shortcut so two owners of one key in the same screen are reported. Relations: a source with `paths` (the columns shown) reads their related records in one request per relation through the query cache; `renderCell` shows a related record as a link with a preview, named \"Customer: Acme\"; agents `openRelated({ id, relation })` and `get` returns `related` titles.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13097,6 +13107,10 @@
         },
         {
           "path": "registry/ui/use-app-shortcut.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-export.ts",
           "type": "registry:ui"
         }
       ]
@@ -13377,6 +13391,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-change-rows.tsx",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-history.tsx",
           "type": "registry:ui"
         }
@@ -13522,8 +13540,8 @@
       "name": "resource-actions",
       "type": "registry:ui",
       "title": "Resource Actions",
-      "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or an ActionFormDialog for its input (the server's field errors on its fields), off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
-      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. `ResourceActionMenuItem reason run` (in `resource-action-menu-item.tsx`) is an action's menu item: off with its reason, which an agent's press on it fails with, and `run` keeps the menu open until the run settles, so an agent's press fails with why it didn't run. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
+      "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or an ActionFormDialog for its input (the server's field errors on its fields), off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first and runs as the layer's agent for the person. An action with a preview shows what it would change in its confirm step, and agents read it with preview().",
+      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. It runs as the `DataLayer`'s `agent` acting for the person (`session.actAs`), so the agent's grant and the app's approval rules apply: a call waiting for approval fails the step with why. An action with `preview` shows what it would change in its confirm step (`ActionPreviewPanel`, `ActionPreviewView` in `resource-action-preview.tsx`), and `preview({ target, input })` puts it in the agent's snapshot as `preview`, nothing committed. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. `ResourceActionMenuItem reason run` (in `resource-action-menu-item.tsx`) is an action's menu item: off with its reason, which an agent's press on it fails with, and `run` keeps the menu open until the run settles, so an agent's press fails with why it didn't run. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13540,11 +13558,22 @@
         "@eskais/dropdown-menu",
         "@eskais/toast",
         "@eskais/narrow",
+        "@eskais/resource-history",
+        "@eskais/states",
+        "@eskais/table",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
           "path": "registry/ui/resource-actions.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-agent.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-preview.tsx",
           "type": "registry:ui"
         },
         {
@@ -13557,6 +13586,69 @@
         },
         {
           "path": "registry/ui/resource-action-entry.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-approvals",
+      "type": "registry:ui",
+      "title": "Resource Approvals",
+      "description": "The approval inbox for App SDK's defineApproval: the calls waiting for a person, each with who asked (an agent for a person), why it needs approval, what it would change and when it expires, and Approve and Reject. Approving runs the call once; an agent presses Approve only with its person's say-so.",
+      "docs": "Give the `DataLayer` `approvals={defineApproval({ rules: [{ actions: [refund], when: ({ agent }) => agent }] })}` (or pass `source={restApprovals({ url: \"/api/approvals\" })}` for approvals the backend keeps) and render `<ResourceApprovals />`. An agent's covered call fails its step with \"orders.refund isn't available: it's waiting for a person's approval.\" and shows up here with its preview. Approve carries `data-agent-confirm`; Reject doesn't, since nothing runs. A person the rule's `approvers` doesn't name, or an agent's session, sees why on the disabled buttons. `status` shows decided ones with their status; `resources` words a preview's fields when the source can't name the action.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/tone",
+        "@eskais/resource-actions",
+        "@eskais/button",
+        "@eskais/empty",
+        "@eskais/states",
+        "@eskais/relative-time",
+        "@eskais/status-pill",
+        "@eskais/toast",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-approvals.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-audit-log",
+      "type": "registry:ui",
+      "title": "Resource Audit Log",
+      "description": "App SDK's defineAudit log as a list: who (a person, or an agent for one) did what and when, and how it ended, newest first, with outcome and people-or-agents filters, a search, Load more, and secret values hidden.",
+      "docs": "Give the `DataLayer` `audit={defineAudit({ sink, resources })}` (a `memoryAuditSink()`, a `restAuditSink({ url })` or a sink of your own) and render `<ResourceAuditLog />`, or `<ResourceAuditLog resource=\"orders\" />` for one resource. Each entry shows the actor chain (\"Assistant for Ana Ruiz\"), the resource, the tenant, the time, the outcome as a status pill, the refusal's or failure's reason and the input, with password fields and `redact` paths shown as hidden. A sink without `list` says the log is kept elsewhere. Agents filter it with the outcome select, the Who segmented control and the search field.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/tone",
+        "@eskais/narrow",
+        "@eskais/button",
+        "@eskais/empty",
+        "@eskais/states",
+        "@eskais/search-field",
+        "@eskais/segmented-control",
+        "@eskais/select",
+        "@eskais/status-pill",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-audit-log.tsx",
           "type": "registry:ui"
         }
       ]
@@ -13592,8 +13684,8 @@
       "name": "resource-table",
       "type": "registry:ui",
       "title": "Resource Table",
-      "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
-      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView`, `setDefaultView` and `shareView(id, [\"sales\"])`; `removeView` is on \"Delete customers views\", which needs a person. With `defineView({ store: restViews(), sharing: defineViewSharing() })` over App SDK's `viewsHandler`, a view's menu shares it with the tenant, a role or a team, the bar says with whom, and only its owner renames, shares or deletes it; a refused share fails with why. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`.",
+      "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, export (CSV, Excel, JSON or a defineExport), a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells; `exporter={defineExport(customers, { formats, columns, filename, limit, background: { job } })}` exports the view through it: a file, a link from the service or a background job, refused past its `limit`. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView`, `setDefaultView` and `shareView(id, [\"sales\"])`; `removeView` is on \"Delete customers views\", which needs a person. With `defineView({ store: restViews(), sharing: defineViewSharing() })`, a view's menu shares it with the tenant, a role or a team, the bar says with whom, and only its owner renames, shares or deletes it; a refused share fails with why. The backend keeps the views, as App SDK's OpenAPI contract describes. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13671,6 +13763,75 @@
       "files": [
         {
           "path": "registry/ui/resource-list.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-board",
+      "type": "registry:ui",
+      "title": "Resource Board",
+      "description": "An App SDK defineBoard as a kanban: a column per value of its groupBy field, cards with their fields, moves by drag or keyboard that save at once and are put back on failure, columns that refuse a card (the way there, a WIP limit) skipped, cards the session can't update locked, and agents' move, open and cards refused with why.",
+      "docs": "`const board = defineBoard(tasks, { groupBy: \"stage\", card: [\"owner\", \"due\"], wipLimits: { doing: 3 }, move: { allowed: { todo: [\"doing\"], doing: [\"review\", \"todo\"], done: [] } } })`, then `<ResourceBoard board={board} />`. A move is the workflow's `move` (pass `move: defineWorkflow(…)` for transitions with their own rules), so it updates the record through the service, optimistically, and a failure puts the card back with a toast. Cards move by their handle (Space, then the arrows, then Space; or drag), so the title stays a link to the record. The view's filters and search live in the URL (`defineView`), and agents get them on \"Tasks list\"; \"Tasks cards\" has `move(card, column)`, `open(card)` and `cards(column?)`, by id or name. `labels` names the board and the agents' group and writes a column's count with its limit.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/resource-table",
+        "@eskais/board",
+        "@eskais/link",
+        "@eskais/toast",
+        "@eskais/relative-time",
+        "@eskais/action-refusal",
+        "@eskais/narrow",
+        "@eskais/tone",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-board-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-board.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-dashboard",
+      "type": "registry:ui",
+      "title": "Resource Dashboard",
+      "description": "An App SDK defineDashboard as stat tiles and chart cards: each metric's value, its change against the period before and its target, bars per group and lines per day, week or month, each titled by a link to the list it counts, and agents' value and open.",
+      "docs": "`const revenue = defineMetric(orders, { id: \"revenue\", aggregate: Aggregate.sum, field: \"total\", filter: { status: \"paid\" }, period: { field: \"createdAt\", days: 30 }, compare: Compare.previousPeriod, format: MetricFormat.currency, target: 50_000 })`, `defineDashboard({ id: \"sales\", label: \"Sales\", metrics: [revenue, byStatus, daily] })`, then `<ResourceDashboard dashboard={sales} />`. The service computes each metric where it has `aggregate` (`restService({ aggregate: true })` asks `resourceHandler`, scoped to the session's permissions and tenant); otherwise the browser reads the rows. Tiles of a resource the session can't list leave the dashboard. Lines and bars use `--chart-1`, a target is a dashed `--series-target` line, and a change reads up or down in words, its tone flipped by the metric's `invert`; each chart has a table for screen readers. Agents get \"Sales metrics\" with `value(metric)` and `open(metric)`. Pass `now` so a server render and the browser count the same period.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1",
+        "recharts@3.10.1"
+      ],
+      "registryDependencies": [
+        "@eskais/dashboard-grid",
+        "@eskais/chart",
+        "@eskais/stat",
+        "@eskais/link",
+        "@eskais/action-refusal",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-dashboard-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-dashboard.tsx",
           "type": "registry:ui"
         }
       ]
@@ -13872,7 +14033,7 @@
       "name": "nav-command",
       "type": "registry:ui",
       "title": "Nav Command",
-      "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page, the global actions (one that confirms or takes input opens its dialog) and the defineShortcuts commands by group; NavCommandGroups puts the same groups in Shell's palette.",
+      "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page, the global actions (one that confirms or takes input opens its dialog) and the defineShortcuts commands by group; NavCommandGroups puts the same groups in Shell's palette, and navCommandValue names their entries.",
       "docs": "`<NavCommand nav={nav} actions={[newCustomer]} trigger=\"Search\" shortcut=\"mod+k\" />`. `NavShell` uses `NavCommandGroups` in the Shell's palette instead. It registers `nav.shortcuts()` (each page's `shortcut`, then `defineNav({ shortcuts: defineShortcuts([...]) })`) and the actions' shortcuts, lists them in `ShortcutsDialog` under their `group` and shows them beside each entry; a shortcut whose `when` refuses lets the key through and leaves the palette. Pass `shortcuts={false}` beside a `NavShell`, which does it already. `closeButton={false}`, `maximizable` and `dialogLabels` change the palette's close and maximize buttons, which a `DialogLabelsProvider` names too.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
@@ -13888,6 +14049,46 @@
       "files": [
         {
           "path": "registry/ui/nav-command.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "app-command-palette",
+      "type": "registry:ui",
+      "title": "App Command Palette",
+      "description": "An app-wide ⌘K palette from App SDK: the navigation's pages, the global actions (disabled with the reason), defineCommand commands by group (one that confirms opens a dialog) and the records a defineSearch finds through each resource's search, debounced, cancelled and scoped to the session. Agents search and run through a group of their own.",
+      "docs": "`const archive = defineCommand({ id: \"orders.archive\", label: msg(\"commands.archive\"), destructive: true, confirm: true, run })` and `const search = defineSearch({ resources: [{ resource: customers, fields: [\"name\", \"email\"] }, { resource: orders }] })` from `@eskais/app-sdk`, then `<AppCommandPalette nav={nav} actions={[newCustomer]} commands={[archive]} search={search} trigger=\"Search\" />`. `shortcut` (`mod+k`) opens it; pass `shortcuts={false}` beside a `NavShell` or a `NavCommand`, which register the same keys. A command whose `when` refuses is disabled with the reason, or hidden under `refused: CommandRefused.hide`. Agents use \"Command palette\": `search(\"acme\")` lists the entries and records that match (`entries` in the snapshot), and `run(value)` runs one or fails with why when it is disabled; a destructive command or one that confirms needs \"Commands that need approval\", which carries `data-agent-confirm`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/narrow",
+        "@eskais/action-refusal",
+        "@eskais/command",
+        "@eskais/dialog",
+        "@eskais/confirm-dialog",
+        "@eskais/shortcuts",
+        "@eskais/toast",
+        "@eskais/nav-command",
+        "@eskais/resource-actions",
+        "@eskais/resource-kit",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/app-command-palette-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-app-command.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/app-command-palette.tsx",
           "type": "registry:ui"
         }
       ]

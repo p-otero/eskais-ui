@@ -1,4 +1,4 @@
-import { isRecord, isString, isText, valuesOf, isOneOf } from "../core/guards.ts"
+import { isRecord, isText, valuesOf, isOneOf } from "../core/guards.ts"
 import { refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import type { Locale } from "../i18n/locale.ts"

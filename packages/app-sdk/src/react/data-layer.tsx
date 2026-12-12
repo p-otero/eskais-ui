@@ -17,6 +17,9 @@ import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
 import type { SessionReadOptions } from "../backend/backend-session.ts"
 import { assumeType } from "../core/assume.ts"
+import type { Approvals } from "../approval/approval.ts"
+import type { Audit } from "../audit/audit.ts"
+import type { AgentIdentity, AgentPermissions } from "../session/actor.ts"
 import { useAppLocales, useShowLocale, useSwitchedLocale } from "./hooks/use-app-locale.ts"
 import { useSessionReset } from "./hooks/use-session-reset.ts"
 import { useSessionRevision } from "./hooks/use-session-revision.ts"
@@ -37,6 +40,17 @@ export type DataLayerValue = {
   timeZone: string | undefined
   errors: Errors
   dialogs: DialogQueue
+  /** Actions run through it: a call a rule covers waits for a person's approval. */
+  approvals: Approvals | undefined
+  /** Actions and writes are recorded in it. */
+  audit: Audit | undefined
+  /** The agent that drives the page through its agent tools, and what it may do of what the person may. */
+  agent: DataLayerAgent | undefined
+}
+
+/** An agent driving the page: its name in refusals and the audit log, and its attenuated permissions. */
+export type DataLayerAgent = AgentIdentity & {
+  permissions?: AgentPermissions | undefined
 }
 
 const DataLayerContext = createContext<DataLayerValue | null>(null)
@@ -60,6 +74,15 @@ export type DataLayerProps = {
   preferences?: PreferencesStore
   /** Default `defineErrors()`. */
   errors?: Errors
+  /** The app's `defineApproval(…)`: actions run through it, and the approval inbox reads it. */
+  approvals?: Approvals
+  /** The app's `defineAudit(…)`: actions and writes from this layer are recorded in it. */
+  audit?: Audit
+  /**
+   * The agent that drives the page through its agent tools (`ResourceActionAgent`, …): they act as it for the
+   * person, with at most `permissions`. Default an agent named by the catalog's `governance.agent`, unattenuated.
+   */
+  agent?: DataLayerAgent
   children: ReactNode
 }
 
@@ -86,6 +109,9 @@ export function DataLayer({
   locales,
   timeZone,
   errors,
+  approvals,
+  audit,
+  agent,
   children,
 }: DataLayerProps) {
   const parent = use(LocaleContext)
@@ -117,8 +143,11 @@ export function DataLayer({
       timeZone: zone,
       errors: errors ?? defaultErrors,
       dialogs,
+      approvals,
+      audit,
+      agent,
     }),
-    [session, router, labels, preferences, code, i18n, zone, errors, dialogs],
+    [session, router, labels, preferences, code, i18n, zone, errors, dialogs, approvals, audit, agent],
   )
   const noLocaleSwitch = useCallback(
     (next: string) => refuse(packageText("language.unsupported", { code: next }, i18n)),

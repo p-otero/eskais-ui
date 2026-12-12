@@ -4,18 +4,12 @@ import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@t
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 
 import { assumeType } from "../../core/assume.ts"
-import {
-  Idempotency,
-  Operation,
-  ResourceAction,
-  ServiceErrorKind,
-  TargetKind,
-  TotalKind,
-} from "../../core/constants.ts"
+import { Operation, ResourceAction, ServiceErrorKind, TargetKind, TotalKind } from "../../core/constants.ts"
 import { EditConflict, isEditConflictError } from "../../concurrency/concurrency.ts"
 import type { CallContext, Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isRecord } from "../../core/guards.ts"
+import { resourceWriter } from "../resource-writer.ts"
 import type { Errors } from "../../errors/define-errors.ts"
 import { dependentsOf, refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
 import type { ResolvedRefresh, ResourceInputs } from "../../resource/resource-types.ts"
@@ -349,7 +343,7 @@ function isServerRow<T>(value: unknown): value is T {
 export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
   resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
 ): ResourceMutations<T, Id, F, Create, Update> {
-  const { session, errors } = useDataLayer()
+  const { session, errors, audit } = useDataLayer()
   const client = useQueryClient()
   return useMemo(() => {
     const scope = sessionScope(session)
@@ -361,22 +355,15 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
         : await errors.run((context) => resource.service.get(id, context), { operation: Operation.query, session })
       return new EditConflict<T>(error, { current, base, mine })
     }
-    const write = <Value>(
-      action: ResourceAction,
-      options: WriteOptions,
-      call: (context: CallContext) => Promise<Value>,
-    ): Promise<Value> =>
-      errors.run(call, {
-        operation: Operation.mutation,
-        session,
-        signal: options.signal,
-        idempotency: resource.options.idempotency?.[action] ?? Idempotency.none,
-        idempotencyKey: options.idempotencyKey,
-      })
+    const write = resourceWriter(resource, { session, errors, audit })
+    const idsOf = (target: Target<Id, F>): readonly Id[] => (target.kind === TargetKind.ids ? target.ids : [])
     return {
       async create(input, options = {}) {
         const body = resource.inputOf(resource.parent ? { ...parentFilter(resource), ...input } : input)
-        const row = await write(ResourceAction.create, options, (context) => resource.service.create(body, context))
+        const row = await write(ResourceAction.create, options, (context) => resource.service.create(body, context), {
+          ids: [],
+          input: body,
+        })
         void invalidateResource(client, resource)
         return row
       },
@@ -388,8 +375,11 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
         const show = optimistic === true ? (row: T): T => Object.assign({}, row, patch) : optimistic
         const snapshot = show === false ? undefined : await changeCachedRows(client, resource, [key], show)
         try {
-          const row = await write(ResourceAction.update, options, (context) =>
-            resource.service.update(id, patch, { ...context, version: options.version }),
+          const row = await write(
+            ResourceAction.update,
+            options,
+            (context) => resource.service.update(id, patch, { ...context, version: options.version }),
+            { ids: [id], input: patch },
           )
           writeRow(client, resource, row, { scope })
           void invalidateResource(client, resource)
@@ -401,8 +391,11 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
       },
       async remove(target, options = {}) {
         try {
-          await write(ResourceAction.remove, options, (context) =>
-            resource.service.remove(target, { ...context, version: options.version }),
+          await write(
+            ResourceAction.remove,
+            options,
+            (context) => resource.service.remove(target, { ...context, version: options.version }),
+            { ids: idsOf(target) },
           )
         } catch (error) {
           const [only] = target.kind === TargetKind.ids ? target.ids : []
@@ -418,9 +411,11 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
         const restore = resource.service.restore
         if (!restore)
           throw new ServiceFailure(serviceError(ServiceErrorKind.forbidden, "This resource has no restore."))
-        await write(ResourceAction.restore, options, (context) => restore.call(resource.service, target, context))
+        await write(ResourceAction.restore, options, (context) => restore.call(resource.service, target, context), {
+          ids: idsOf(target),
+        })
         void invalidateResource(client, resource)
       },
     }
-  }, [client, resource, session, errors])
+  }, [client, resource, session, errors, audit])
 }

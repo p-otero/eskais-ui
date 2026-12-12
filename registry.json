@@ -12821,6 +12821,11 @@
           "target": "~/.agents/skills/eskais-app-sdk/references/actions-and-errors.md"
         },
         {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/agent-governance.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/agent-governance.md"
+        },
+        {
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/async-and-live.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/async-and-live.md"
@@ -13386,6 +13391,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-change-rows.tsx",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-history.tsx",
           "type": "registry:ui"
         }
@@ -13531,8 +13540,8 @@
       "name": "resource-actions",
       "type": "registry:ui",
       "title": "Resource Actions",
-      "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or an ActionFormDialog for its input (the server's field errors on its fields), off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first.",
-      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. `ResourceActionMenuItem reason run` (in `resource-action-menu-item.tsx`) is an action's menu item: off with its reason, which an agent's press on it fails with, and `run` keeps the menu open until the run settles, so an agent's press fails with why it didn't run. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
+      "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or an ActionFormDialog for its input (the server's field errors on its fields), off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first and runs as the layer's agent for the person. An action with a preview shows what it would change in its confirm step, and agents read it with preview().",
+      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. It runs as the `DataLayer`'s `agent` acting for the person (`session.actAs`), so the agent's grant and the app's approval rules apply: a call waiting for approval fails the step with why. An action with `preview` shows what it would change in its confirm step (`ActionPreviewPanel`, `ActionPreviewView` in `resource-action-preview.tsx`), and `preview({ target, input })` puts it in the agent's snapshot as `preview`, nothing committed. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. `ResourceActionMenuItem reason run` (in `resource-action-menu-item.tsx`) is an action's menu item: off with its reason, which an agent's press on it fails with, and `run` keeps the menu open until the run settles, so an agent's press fails with why it didn't run. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13549,11 +13558,22 @@
         "@eskais/dropdown-menu",
         "@eskais/toast",
         "@eskais/narrow",
+        "@eskais/resource-history",
+        "@eskais/states",
+        "@eskais/table",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
           "path": "registry/ui/resource-actions.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-agent.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-preview.tsx",
           "type": "registry:ui"
         },
         {
@@ -13566,6 +13586,69 @@
         },
         {
           "path": "registry/ui/resource-action-entry.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-approvals",
+      "type": "registry:ui",
+      "title": "Resource Approvals",
+      "description": "The approval inbox for App SDK's defineApproval: the calls waiting for a person, each with who asked (an agent for a person), why it needs approval, what it would change and when it expires, and Approve and Reject. Approving runs the call once; an agent presses Approve only with its person's say-so.",
+      "docs": "Give the `DataLayer` `approvals={defineApproval({ rules: [{ actions: [refund], when: ({ agent }) => agent }] })}` (or pass `source={restApprovals({ url: \"/api/approvals\" })}` for approvals the backend keeps) and render `<ResourceApprovals />`. An agent's covered call fails its step with \"orders.refund isn't available: it's waiting for a person's approval.\" and shows up here with its preview. Approve carries `data-agent-confirm`; Reject doesn't, since nothing runs. A person the rule's `approvers` doesn't name, or an agent's session, sees why on the disabled buttons. `status` shows decided ones with their status; `resources` words a preview's fields when the source can't name the action.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/tone",
+        "@eskais/resource-actions",
+        "@eskais/button",
+        "@eskais/empty",
+        "@eskais/states",
+        "@eskais/relative-time",
+        "@eskais/status-pill",
+        "@eskais/toast",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-approvals.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "resource-audit-log",
+      "type": "registry:ui",
+      "title": "Resource Audit Log",
+      "description": "App SDK's defineAudit log as a list: who (a person, or an agent for one) did what and when, and how it ended, newest first, with outcome and people-or-agents filters, a search, Load more, and secret values hidden.",
+      "docs": "Give the `DataLayer` `audit={defineAudit({ sink, resources })}` (a `memoryAuditSink()`, a `restAuditSink({ url })` or a sink of your own) and render `<ResourceAuditLog />`, or `<ResourceAuditLog resource=\"orders\" />` for one resource. Each entry shows the actor chain (\"Assistant for Ana Ruiz\"), the resource, the tenant, the time, the outcome as a status pill, the refusal's or failure's reason and the input, with password fields and `redact` paths shown as hidden. A sink without `list` says the log is kept elsewhere. Agents filter it with the outcome select, the Who segmented control and the search field.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/tone",
+        "@eskais/narrow",
+        "@eskais/button",
+        "@eskais/empty",
+        "@eskais/states",
+        "@eskais/search-field",
+        "@eskais/segmented-control",
+        "@eskais/select",
+        "@eskais/status-pill",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-audit-log.tsx",
           "type": "registry:ui"
         }
       ]

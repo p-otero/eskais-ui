@@ -8,6 +8,7 @@ import {
   type ConsentLabels,
   type FlowLabels,
 } from "./flow-labels.ts"
+import { governanceLabelsEn, governanceLabelsEs, type GovernanceLabels } from "./governance-labels.ts"
 import { historyLabelsEn, historyLabelsEs, type HistoryLabels } from "./history-labels.ts"
 import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
 import { scheduleLabelsEn, scheduleLabelsEs, type ScheduleLabels } from "./schedule-labels.ts"
@@ -374,6 +375,7 @@ export type DataLabels = {
   series: SeriesLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
+  governance: GovernanceLabels
   work: WorkLabels
   editConflict: EditConflictLabels
   /** When an optimistic change failed and was put back. */
@@ -684,6 +686,7 @@ export const dataLabelsEn: DataLabels = {
   series: seriesLabelsEn,
   workflow: workflowLabelsEn,
   assignee: assigneeLabelsEn,
+  governance: governanceLabelsEn,
   session: {
     idleTitle: "Are you still there?",
     idleCountdown: (time) => `You'll be signed out in ${time}.`,
@@ -1077,6 +1080,7 @@ export const dataLabelsEs: DataLabels = {
   series: seriesLabelsEs,
   workflow: workflowLabelsEs,
   assignee: assigneeLabelsEs,
+  governance: governanceLabelsEs,
   session: {
     idleTitle: "¿Sigues ahí?",
     idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,

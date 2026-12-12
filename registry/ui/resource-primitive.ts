@@ -29,6 +29,7 @@ function gated<Result>(action: string, gate: Gate, run: () => Result, wording?: 
 }
 
 const notReady = "isn't available: the resource isn't ready"
+const noPreview = "this action has no preview"
 
 // Security: the agent bridge passes arguments unchecked; each handle parses them and the service validates values.
 const resourceAgent = definePrimitive({
@@ -228,6 +229,9 @@ type ResourceActionHandle = Worded & {
   /** Why the action can't run on this target (its shape, a missing row, a refusal), or nothing. */
   gate(target: unknown): Gate
   run(target: unknown, input: unknown): Promise<unknown>
+  /** Whether the action declares a `preview`. */
+  previews?: boolean
+  preview?: (target: unknown, input: unknown) => Promise<unknown>
 }
 
 const runArguments = new Set(["target", "input"])
@@ -247,7 +251,12 @@ const resourceAction = definePrimitive({
   state: (options: {
     handle?: ResourceActionHandle
     actionId?: string
-  }): { id: string; pending: boolean; error: unknown } => ({ id: options.actionId ?? "", pending: false, error: null }),
+  }): { id: string; pending: boolean; error: unknown; preview: unknown } => ({
+    id: options.actionId ?? "",
+    pending: false,
+    error: null,
+    preview: null,
+  }),
   sync: (options) => ({ id: options.actionId ?? "" }),
   api: (context) => {
     let destroyed = false
@@ -277,10 +286,33 @@ const resourceAction = definePrimitive({
         const input = isRecord(args) ? args.input : undefined
         return gated(id, handle.gate(target), () => track(handle.run(target, input)), handle.refusal)
       },
+      /** What `run` with the same arguments would change, without changing it: read it from the state's `preview`. */
+      preview(args?: unknown) {
+        const { handle } = context.options()
+        if (!handle) return unavailable("preview", notReady)
+        const problem = argumentsProblem(args)
+        if (problem !== undefined) return unavailableBecause("preview", problem, handle.refusal)
+        const { preview } = handle
+        if (handle.previews !== true || !preview) return unavailableBecause("preview", noPreview, handle.refusal)
+        const target = isRecord(args) ? args.target : undefined
+        const input = isRecord(args) ? args.input : undefined
+        return gated(
+          "preview",
+          handle.gate(target),
+          async () => {
+            context.store.set({ preview: null })
+            const result = await preview(target, input)
+            if (!destroyed) context.store.set({ preview: result })
+            return result
+          },
+          handle.refusal,
+        )
+      },
     }
   },
   slots: (slot) => ({ root: slot({ role: "group", attrs: (state) => ({ "data-action": state.id }) }) }),
-  agent: { actions: ["run"] },
+  controlled: ["preview"],
+  agent: { actions: ["run", "preview"] },
 })
 
 /**

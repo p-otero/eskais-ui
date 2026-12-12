@@ -1,14 +1,6 @@
 "use client"
 
-import {
-  ChangeSide,
-  historyWords,
-  isWholeRow,
-  type AnyResource,
-  type HistoryChange,
-  type HistoryEntry,
-  type Resource,
-} from "@eskais/app-sdk"
+import { historyWords, type AnyResource, type HistoryEntry, type Resource } from "@eskais/app-sdk"
 import { resourceRecordKey, useFormat, useResourceHistory, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
@@ -20,8 +12,9 @@ import { Dialog, DialogBackdrop, DialogBody, DialogContent, DialogHeader, Dialog
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { LoadingState } from "@/components/ui/loading-state"
 import { RelativeTime } from "@/components/ui/relative-time"
+import { ChangeRows } from "@/components/ui/resource-change-rows"
 import { resourceHistory, type ResourceHistoryHandle } from "@/components/ui/resource-history-primitive"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useNow } from "@/components/ui/use-now"
 import { cn } from "@/lib/utils"
 
@@ -35,39 +28,6 @@ type ResourceHistoryProps<T, Id, F> = {
   /** Revisions per read. Default 20. */
   size?: number
   className?: string
-}
-
-function ChangeRows({
-  changes,
-  words,
-  hiddenValue,
-}: {
-  changes: readonly HistoryChange[]
-  words: ReturnType<typeof historyWords>
-  hiddenValue: string
-}) {
-  return changes.map((change) => {
-    const key = `${change.path}#${(change.rows ?? []).join("/")}`
-    if (isWholeRow(change))
-      return (
-        <TableRow key={key} data-slot="resource-history-change">
-          <TableCell colSpan={3} wrap>
-            {words.change(change)}
-          </TableCell>
-        </TableRow>
-      )
-    return (
-      <TableRow key={key} data-slot="resource-history-change" data-hidden={change.hidden ? "" : undefined}>
-        <TableCell className="font-medium" wrap>
-          {words.field(change)}
-        </TableCell>
-        <TableCell className="text-muted-foreground" wrap>
-          {change.hidden ? hiddenValue : words.value(change, ChangeSide.before)}
-        </TableCell>
-        <TableCell wrap>{change.hidden ? hiddenValue : words.value(change, ChangeSide.after)}</TableCell>
-      </TableRow>
-    )
-  })
 }
 
 /**

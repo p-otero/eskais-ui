@@ -22,11 +22,12 @@ import {
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../core/errors.ts"
 import { ifMatchValue, staleWrite, type VersionTransport } from "../concurrency/transport.ts"
 import { errorParserOf, readHttpFailure, type ErrorFormat, type ErrorParser } from "../errors/formats.ts"
-import { isBoolean, isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
+import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
 import { fillPath, hasPlaceholders, pathSegment, type FilledPath } from "./path-template.ts"
 import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encoding.ts"
+import { countOf, defaultRead, etagKey, json, throwIfAwaiting } from "./rest-read.ts"
 import type { AnyTenant } from "../tenant/tenant.ts"
 import { tenantRoute } from "./tenant-transport.ts"
 import { exportParams } from "../export/export-body.ts"
@@ -133,32 +134,6 @@ export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   tenant?: Pick<AnyTenant, "send"> | undefined
 }
 
-function defaultRead<T>(raw: unknown): Page<T> {
-  // Workaround: a REST body is JSON the server promises to be rows of `T`; nothing here can check it.
-  if (Array.isArray(raw)) return { items: assumeType<T[]>(raw) }
-  if (!isRecord(raw)) return { items: [] }
-  const items = Array.isArray(raw.items)
-    ? raw.items
-    : Array.isArray(raw.data)
-      ? raw.data
-      : Array.isArray(raw.content)
-        ? raw.content
-        : []
-  return {
-    // Workaround: as above, the rows of a JSON body can't be checked against `T` here.
-    items: assumeType<T[]>(items),
-    ...(isNumber(raw.total) ? { total: raw.total } : isNumber(raw.totalElements) ? { total: raw.totalElements } : {}),
-    ...(isBoolean(raw.hasMore) ? { hasMore: raw.hasMore } : {}),
-    ...(isString(raw.nextCursor) || raw.nextCursor === null ? { nextCursor: raw.nextCursor } : {}),
-    ...(isString(raw.prevCursor) || raw.prevCursor === null ? { prevCursor: raw.prevCursor } : {}),
-  }
-}
-
-async function json(response: Response): Promise<unknown> {
-  const raw = await response.text()
-  return raw === "" ? undefined : JSON.parse(raw)
-}
-
 function appendValue(params: URLSearchParams, name: string, value: unknown) {
   if (value === undefined || value === null || value === "") return
   if (Array.isArray(value)) {
@@ -172,21 +147,6 @@ function without(value: unknown, used: ReadonlySet<string>) {
   return used.size === 0 || !isRecord(value)
     ? value
     : Object.fromEntries(Object.entries(value).filter(([key]) => !used.has(key)))
-}
-
-function countOf(raw: unknown): number {
-  if (isNumber(raw)) return raw
-  if (isString(raw) && raw.trim() !== "" && Number.isFinite(Number(raw))) return Number(raw)
-  if (isRecord(raw)) {
-    const found = [raw.count, raw.total, raw.totalElements].find(isNumber)
-    if (found !== undefined) return found
-  }
-  throw new ServiceFailure(serviceError(ServiceErrorKind.server, "The count endpoint didn't answer with a number."))
-}
-
-function etagKey(row: unknown) {
-  const id = valueAt(row, "id")
-  return isString(id) || isNumber(id) ? String(id) : undefined
 }
 
 /**
@@ -294,6 +254,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       const stale = versioned(extra, body) ? staleWrite(error, failure.body, options.version) : undefined
       throw fail(stale ?? error)
     }
+    await throwIfAwaiting(response)
     return response
   }
 

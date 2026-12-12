@@ -51,6 +51,8 @@ const guideItems = [
   "resource-status",
   "resource-conflict",
   "resource-history",
+  "resource-approvals",
+  "resource-audit-log",
   "resource-routes",
   "nav-command",
   "app-command-palette",

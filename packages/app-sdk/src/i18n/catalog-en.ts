@@ -1,4 +1,5 @@
 import { fieldsEn, statesEn } from "./catalog-en-fields.ts"
+import { governanceEn } from "./catalog-en-governance.ts"
 import { historyEn } from "./catalog-en-history.ts"
 import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import { appearanceScreenEn } from "./catalog-en-appearance.ts"
@@ -6,6 +7,7 @@ import { seriesEn, threadEn } from "./catalog-en-records.ts"
 import { tenantEn } from "./catalog-en-tenant.ts"
 import { paletteEn } from "./catalog-en-palette.ts"
 import { viewSharingEn } from "./catalog-en-views.ts"
+import { handlerEn, refusalsEn } from "./catalog-en-refusals.ts"
 import type { Catalog } from "./locale.ts"
 
 /** `locales/en.json`, for the language an app falls back to; a test keeps the two equal. */
@@ -366,30 +368,9 @@ export const catalogEn: Catalog = {
   },
   tenant: tenantEn,
   viewSharing: viewSharingEn,
-  refusals: {
-    readOnly: "this resource is read-only",
-    noSoftDelete: "this resource has no soft delete",
-    noHistory: "this resource keeps no history",
-    importFormats: "this import takes {formats} files",
-    exportFormats: "this export takes {formats} files",
-    exportTooLarge: "{count} rows exceed this export's limit of {limit}",
-    columnFull: "{column} is at its limit of {limit}",
-  },
-  handler: {
-    noPath: "No such path.",
-    noRecord: "No such record.",
-    signedOut: "Not signed in.",
-    notAllowed: "Not allowed.",
-    notJson: "The request body isn't JSON.",
-    idChanged: "The id can't change.",
-    keyChanged: '"{key}" can\'t change.',
-    notAFilter: '"{key}" isn\'t a filter of this resource.',
-    changed: "The record changed since it was read.",
-    updateNeedsId: "Updates need an id.",
-    createOnCollection: "Create posts to the collection.",
-    removeById: "This route removes by id only.",
-    failed: "Something went wrong.",
-  },
+  governance: governanceEn,
+  refusals: refusalsEn,
+  handler: handlerEn,
   settingsScreen: {
     title: "Settings",
     saved: "Settings saved",

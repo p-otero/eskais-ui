@@ -13,6 +13,7 @@ import {
   ViewUse,
   type SavedView,
   type Session,
+  HttpMethod,
 } from "../../src/index.ts"
 import { backoffice, signal } from "../fixtures.ts"
 import { viewsBackend } from "./views-backend.ts"
@@ -138,7 +139,7 @@ describe("restViews", () => {
       fetch: (input, init) => {
         calls.push({ url: input, method: init.method, tenant: new Headers(init.headers).get("x-tenant-id") })
         return Promise.resolve(
-          init.method === "GET"
+          init.method === HttpMethod.get
             ? Response.json([view(), { nonsense: true }])
             : Response.json({ status: 403, detail: "only whoever saved Big deals can change it" }, { status: 403 }),
         )

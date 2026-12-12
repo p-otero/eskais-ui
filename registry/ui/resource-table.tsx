@@ -23,7 +23,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } 
 import { Button } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
 import { actionOf, type ActionEntry } from "@/components/ui/resource-action-entry"
-import { ResourceActionAgent } from "@/components/ui/resource-actions"
+import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import {

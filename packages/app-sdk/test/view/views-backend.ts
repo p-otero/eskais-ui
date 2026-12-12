@@ -3,11 +3,12 @@ import type { SavedView, Session, ViewSharing } from "../../src/index.ts"
 const isView = (value: unknown): value is SavedView<unknown> =>
   typeof value === "object" && value !== null && "id" in value && "label" in value && "state" in value
 
+const problem = (status: number, detail: string) => Response.json({ status, detail }, { status })
+
 /** A backend that keeps views as the OpenAPI contract describes `/api/views`, for whoever is signed in. */
 export function viewsBackend(sharing: ViewSharing, first: Session, views: readonly SavedView<unknown>[] = []) {
   const kept = new Map(views.map((view) => [view.id, view]))
   let session = first
-  const problem = (status: number, detail: string) => Response.json({ status, detail }, { status })
 
   return {
     view: (id: string) => kept.get(id),

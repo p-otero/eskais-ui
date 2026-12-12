@@ -84,6 +84,8 @@ export function restFeed(options: RestFeedOptions) {
 
   return {
     cursor: options.cursor === true,
+    /** `GET url` as it is, with no page in the query. */
+    read: (url: string, context: CallContext) => call(url, context),
     get: (url: string, query: Pick<Query, "size" | "position">, context: CallContext) =>
       call(pageUrl(url, query), context),
     post: (url: string, body: unknown, context: CallContext) => call(url, context, { body }),

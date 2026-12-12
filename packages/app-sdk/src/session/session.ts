@@ -1,6 +1,7 @@
 import type { ResourceAction } from "../core/constants.ts"
 import { isObject } from "../core/guards.ts"
 import type { Refusal } from "../core/refusal.ts"
+import { actAs, type ActAsOptions, type Actor, type AgentIdentity } from "./actor.ts"
 
 export type PermissionSubject = { resource: string; row?: unknown }
 
@@ -13,6 +14,12 @@ export interface Session<User = unknown> {
   token?(): Promise<string | undefined>
   can(action: ResourceAction | string, subject?: PermissionSubject): boolean | Refusal
   subscribe?(listener: () => void): () => void
+  /** Who acts, then whom each acts for: `[agent, person]` after `actAs`. Read it with `actorsOf`. */
+  actors?: readonly Actor[] | undefined
+  /** An agent's grant, after the person's permissions: set by `actAs`, asked by checks that skip the session. */
+  attenuation?: ((use: string) => true | Refusal) | undefined
+  /** This session as `agent` acting for its user, with at most `permissions`: `actAs(session, agent, options)`. */
+  actAs?(agent: AgentIdentity, options?: ActAsOptions): Session<User>
 }
 
 export type SessionOptions<User> = {
@@ -28,16 +35,22 @@ export type SessionOptions<User> = {
 
 const allowAll = () => true
 
+/** Gives `session` its `actAs` method. */
+export function withActAs<User>(session: Session<User>): Session<User> {
+  session.actAs = (agent, options) => actAs(session, agent, options)
+  return session
+}
+
 export function createSession<User>(options: SessionOptions<User>): Session<User> {
   const tenant = options.tenant ?? options.organization
-  return {
+  return withActAs({
     user: options.user,
     tenant,
     organization: tenant,
     can: options.can ?? allowAll,
     ...(options.token ? { token: options.token } : {}),
     ...(options.subscribe ? { subscribe: options.subscribe } : {}),
-  }
+  })
 }
 
 export type CaslAbilityLike = {
@@ -65,7 +78,7 @@ function caslSubject(resource: string, row: unknown) {
 export function fromCasl<User>(ability: CaslAbilityLike, options: CaslSessionOptions<User>): Session<User> {
   const subjectOf = options.subject ?? caslSubject
   const tenant = options.tenant ?? options.organization
-  return {
+  return withActAs({
     user: options.user,
     tenant,
     organization: tenant,
@@ -77,5 +90,5 @@ export function fromCasl<User>(ability: CaslAbilityLike, options: CaslSessionOpt
       return reason === undefined ? false : { allowed: false, reason }
     },
     ...(ability.on ? { subscribe: (listener: () => void) => ability.on?.("updated", listener) ?? (() => {}) } : {}),
-  }
+  })
 }

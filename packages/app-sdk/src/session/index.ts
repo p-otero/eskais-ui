@@ -1,4 +1,20 @@
 export {
+  actAs,
+  actorName,
+  actorsOf,
+  actsAsAgent,
+  agentAllows,
+  AgentAccess,
+  ActorKind,
+  attenuationAllows,
+  type ActAsOptions,
+  type Actor,
+  type ActorSource,
+  type AgentGrant,
+  type AgentIdentity,
+  type AgentPermissions,
+} from "./actor.ts"
+export {
   betterAuthPermissions,
   betterAuthServerSession,
   betterAuthSession,
@@ -41,5 +57,6 @@ export {
   type PermissionSubject,
   type Session,
   type SessionOptions,
+  withActAs,
 } from "./session.ts"
 export { onTabMessage, tabChannel, type TabChannel, type TabChannelLike } from "./tab-channel.ts"

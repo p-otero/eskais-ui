@@ -4,7 +4,7 @@ import { isBoolean, isString } from "../core/guards.ts"
 import { isRefusal, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import { refusalIn, type Locale, type TextRefusal } from "../i18n/locale.ts"
 import { tenantOf } from "../session/scope.ts"
-import type { PermissionSubject, Session } from "../session/session.ts"
+import { withActAs, type PermissionSubject, type Session } from "../session/session.ts"
 
 /** Augment with `{ permissions: typeof permissions }` to type every `requires` with your operations. */
 export interface Register {}
@@ -232,7 +232,7 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
     session<User>(given: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims> {
       const tenant = given.tenant ?? given.organization
       const answers = granted(given.claims, given.locale, tenant)
-      return {
+      const session: PermissionSession<User, Claims> = {
         user: given.user,
         claims: given.claims,
         tenant,
@@ -241,6 +241,8 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
         ...(given.token ? { token: given.token } : {}),
         ...(given.subscribe ? { subscribe: given.subscribe } : {}),
       }
+      withActAs(session)
+      return session
     },
   }
 }
