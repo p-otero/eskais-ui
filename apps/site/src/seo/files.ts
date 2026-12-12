@@ -13,7 +13,10 @@ function sitemapXml() {
   ].join("\n")
 }
 
-const robotsTxt = () => `User-agent: *\nAllow: /\n\nSitemap: ${siteOrigin}/sitemap.xml\n`
+// Spec: robots.txt has no field for llms.txt (llmstxt.org), so a comment points crawlers and agents at it; every docs
+// page links its own `.md` with `rel="alternate"`, which keeps them out of the sitemap as duplicates of the pages.
+const robotsTxt = () =>
+  `User-agent: *\nAllow: /\n\n# Docs for language models: ${siteOrigin}/llms.txt and ${siteOrigin}/llms-full.txt\n\nSitemap: ${siteOrigin}/sitemap.xml\n`
 
 const icon = (src: string, sizes: string, purpose: string) => ({ src, sizes, type: "image/png", purpose })
 

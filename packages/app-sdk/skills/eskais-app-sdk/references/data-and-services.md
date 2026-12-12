@@ -476,6 +476,33 @@ export const orderViews = defineView(orders, {
 
 Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`. A `ViewStore` over your server shares them with the team.
 
+### Links to a view
+
+`view.url(state, options)` is the exact address of a list in a given state: the list's path and the query the view writes to the address bar, with its own `codec` and `urlPrefix`, so the link opens on that filter, search, sort, page and scope. `state` applies over the list's first state, not the one on screen; pass `view.getState()` for what the person sees.
+
+```ts
+// admin/order-links.ts
+import { hashRouter, SortDirection } from "@eskais/app-sdk"
+
+import { OrderStatus } from "./schemas"
+import { orderViews } from "./views"
+
+orderViews.url({
+  filter: { status: [OrderStatus.pending] },
+  sort: [{ field: "total", direction: SortDirection.desc }],
+  page: 2,
+})
+// "/orders?sort=total.desc&page=2&status=pending"
+
+orderViews.url({ scope: "paid" }, { router: hashRouter() }) // "#/orders?scope=paid"
+orderViews.url({ search: "acme" }, { path: "/admin/orders", search: "?tab=open" }) // keeps tab=open
+```
+
+- An unknown filter or scope, or a page below 1, throws the tagged refusal (`url isn't available: no filter named "x".`), so a link never points at a state the list can't open.
+- Never build a list's query by hand (`?status=${…}`): the codec decides names, sort syntax and the first page's number, and a hand-written link drifts from it.
+- For a link outside the app (an email, a notification), make it absolute: `new URL(orderViews.url(state), origin).href`.
+- Agents get it from the list itself: `ResourcePage` and `ResourceTable` expose `link` on the "Orders list" group, which answers the absolute URL of the view now, or of `{ filter, search, sort, page, scope }` over the first state, and refuses an unknown filter with why. An action of your own that answers with a link returns `view.url(...)` from its `run`.
+
 ## Matching a backend's URL grammar
 
 A list's query has two directions, and each takes a `defineQueryCodec`: what the address bar shows (the view's `codec`) and what the service sends (`restService`'s or `springService`'s `query`). Never hand-roll either: declare the grammar the spec and the contract give.

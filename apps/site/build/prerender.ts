@@ -57,8 +57,14 @@ async function prerenderSite(root: string, outDir: string, serverDir: string) {
   }
 
   const failures: string[] = []
+  const markdown: { route: string; markdown: string }[] = []
   const page = async (route: string) => {
     const { html, errors } = await entry.renderPage(route)
+    const text = await entry.pageMarkdown(route, html)
+    if (text !== undefined) {
+      write(entry.markdownPath(route), text.page)
+      markdown.push({ route, markdown: text.summary })
+    }
     for (const error of errors) {
       failures.push(`${route}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
     }
@@ -78,6 +84,7 @@ async function prerenderSite(root: string, outDir: string, serverDir: string) {
   for (const { path } of entry.routes) write(join(path, "index.html"), await page(path))
   write("404.html", await page(entry.notFound.path))
   for (const [name, content] of Object.entries(entry.siteFiles())) write(name, content)
+  for (const [name, content] of Object.entries(entry.llmsFiles(markdown))) write(name, content)
   if (failures.length > 0) throw new Error(`Prerendering failed:\n${failures.join("\n")}`)
 }
 

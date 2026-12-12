@@ -1,5 +1,7 @@
+import { findPage } from "../pages"
+import { markdownPath } from "../paths"
 import { findRoute } from "../routes"
-import { absoluteUrl, siteName } from "../site"
+import { absoluteUrl, siteName, siteOrigin } from "../site"
 import { jsonLd, serializeJsonLd } from "./json-ld"
 
 type Attributes = Record<string, string>
@@ -30,6 +32,14 @@ function pageHead(path: string): Head {
     ...(route.noindex
       ? [named("robots", "noindex")]
       : [{ tag: "link" as const, attributes: { rel: "canonical", href: url } }]),
+    ...(findPage(route.path)
+      ? [
+          {
+            tag: "link" as const,
+            attributes: { rel: "alternate", type: "text/markdown", href: `${siteOrigin}${markdownPath(route.path)}` },
+          },
+        ]
+      : []),
     property("og:type", path.startsWith("/docs/") ? "article" : "website"),
     property("og:site_name", siteName),
     property("og:locale", "en_US"),

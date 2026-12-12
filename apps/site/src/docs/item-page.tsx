@@ -1,7 +1,7 @@
 import { createElement, Suspense, use, useRef, type RefObject } from "react"
 
 import { Code, CodeBlock } from "@/components/ui/code-block"
-import { CodeTabs, type CodeFile } from "@/components/ui/code-tabs"
+import { CodeTabs } from "@/components/ui/code-tabs"
 import { Link } from "@/components/ui/link"
 import { MarkdownView } from "@/components/ui/markdown-view"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
@@ -11,7 +11,6 @@ import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/
 
 import { categoryOf } from "../content/categories"
 import { clientOnlyExamples } from "../content/client-only"
-import { exampleFiles } from "../content/example-files"
 import { itemNotes } from "../content/items"
 import { usePackageManager } from "../hooks/use-package-manager"
 import { shadcnAdd, shadcnAddWithRegistry, type PackageManagerName } from "../package-manager"
@@ -24,15 +23,9 @@ import { ClientOnly } from "./client-only"
 import { ApiSection, importSnippet } from "./api-section"
 import { InstallTabs } from "./install-tabs"
 import { loadDetails, loadExample } from "./docs-modules"
+import { exampleSourceFiles } from "./example-sources"
 import type { ItemDetails } from "./item-details"
 import { DocTitle, H2, H3, P, Ul } from "./prose"
-
-const exampleSources = import.meta.glob<string>("../examples/*.tsx", { query: "?raw", import: "default" })
-
-const extraSources = import.meta.glob<string>("../examples/*/*.{ts,tsx}", { query: "?raw", import: "default" })
-
-const sourceCache = new Map<string, Promise<string>>()
-const filesCache = new Map<string, Promise<readonly CodeFile[]>>()
 
 const noDetails: ItemDetails = { dependencies: [], registryDependencies: [], modules: [] }
 
@@ -49,43 +42,14 @@ function Example({ name }: { name: string }) {
   return reserved ? <ClientOnly {...reserved}>{example}</ClientOnly> : example
 }
 
-function exampleSource(name: string) {
-  let promise = sourceCache.get(name)
-  const load = exampleSources[`../examples/${name}.tsx`]
-  if (!promise && load) {
-    promise = load()
-    sourceCache.set(name, promise)
-  }
-  return promise
-}
-
-const consumerSource = (source: string) => source.replace(/\n*$/, "\n")
-
-function exampleFileSources(name: string, files: readonly string[]) {
-  let promise = filesCache.get(name)
-  if (!promise) {
-    promise = Promise.all(
-      [...files, `${name}.tsx`].map(async (file) => {
-        const load = extraSources[`../examples/${name}/${file}`] ?? exampleSources[`../examples/${file}`]
-        if (!load) throw new Error(`${name} has no example file ${file}`)
-        return { title: file, code: consumerSource(await load()), language: "tsx" } as const
-      }),
-    )
-    filesCache.set(name, promise)
-  }
-  return promise
-}
-
-function ExampleFiles({ name, files }: { name: string; files: readonly string[] }) {
-  return <CodeTabs aria-label="Example files" files={use(exampleFileSources(name, files))} maxHeight="28rem" />
-}
-
 function ExampleSource({ name }: { name: string }) {
-  const files = exampleFiles[name]
-  if (files) return <ExampleFiles name={name} files={files} />
-  const promise = exampleSource(name)
+  const promise = exampleSourceFiles(name)
   if (!promise) return null
-  return <CodeBlock code={consumerSource(use(promise))} language="tsx" title={`${name}-demo.tsx`} maxHeight="28rem" />
+  const files = use(promise)
+  const [single] = files
+  if (files.length === 1 && single)
+    return <CodeBlock code={single.code} language="tsx" title={single.title} maxHeight="28rem" />
+  return <CodeTabs aria-label="Example files" files={files} maxHeight="28rem" />
 }
 
 const installCommand = (names: readonly string[], manager: PackageManagerName) =>
@@ -210,6 +174,19 @@ function Adapters({ item }: { item: RegistryItem }) {
   )
 }
 
+function PrimitiveActions({ actions }: { actions: NonNullable<ItemDetails["agentActions"]> }) {
+  if (actions.length === 0) return null
+  return (
+    <Ul>
+      {actions.map(({ primitive, actions: names }) => (
+        <li key={primitive}>
+          <Code>{primitive}</Code>: {names.join(", ")}
+        </li>
+      ))}
+    </Ul>
+  )
+}
+
 function InspiredBy({ handle, href }: { handle: string; href: string }) {
   return (
     <p className="text-caption text-muted-foreground">
@@ -289,6 +266,7 @@ function ItemBody({ item }: { item: RegistryItem }) {
       <section className="flex flex-col gap-items" aria-labelledby="agents">
         <H2 id="agents">Agent actions</H2>
         {notes?.agent && <P>{notes.agent}</P>}
+        <PrimitiveActions actions={details.agentActions ?? []} />
         <AgentPanel preview={preview} />
       </section>
 

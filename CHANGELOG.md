@@ -4,6 +4,16 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK 0.10.0: `view.url(state, { path, search, router })` is the exact address of a list in a given state, the list's path and the query the view writes to the address bar, with its own `codec` and `urlPrefix`, so `orderViews.url({ filter: { status: ["pending"] }, sort, page: 2 })` opens on that filter, sort and page (`/orders?sort=total.desc&page=2&status=pending`). The state applies over the list's first state, not the one on screen; `router` goes through its `href` (`#/orders?…` for `hashRouter()`), `search` keeps other params. An unknown filter or scope, or a page below 1, throws the tagged refusal. The resource blocks pin 0.10.0.
+- `resource-table`, `resource-page`: the "Customers list" group gives agents `link`, which answers the absolute URL of the view now, or of `{ filter, search, sort, page, scope }` over its first state, so an agent can reply with a link to the filtered view; an unknown filter refuses with why (`link isn't available: no filter named "colour".`). The `eskais-app-sdk` skill documents both under "Links to a view".
+- Docs site: every guide and component page has a Markdown version beside its folder, `/docs/components/button.md` for `/docs/components/button/`, linked from the page's head as `rel="alternate" type="text/markdown"`. A component's is written from the same registry item, notes, API and example source as its HTML: the install command, usage, example, the props table, accessibility, and its agent actions, now read from each primitive's `agent.actions` and listed on the HTML page's source too. A guide's is converted from its prerendered article, so it can't drift from the page, and its links lead to the other pages' Markdown.
+- Docs site: `/llms.txt` follows llmstxt.org, an index of every guide and component page's Markdown with its one-line description, by sidebar section; `/llms-full.txt` concatenates the guides and a summary of every component (install, usage, props, agent actions, under 1 MB). `robots.txt` points at both. `bun run test:site:pages` checks every page has a non-empty `.md` that opens with its title, the component sections, the head link, that `llms.txt` lists them all and that every link in them resolves.
+- Docs site: a "Copy for agent" button beside each docs page's breadcrumb copies a ready-to-paste brief: the `shadcn add` command, the props, the agent actions and the page's `.md` URL. It announces the copy and shows "Copied" for two seconds.
+
 ## 0.2.35 (2026-12-11)
 
 ### Added
