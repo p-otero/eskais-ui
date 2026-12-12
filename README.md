@@ -79,7 +79,7 @@ export const orders = defineResource<Order>()({
 export const nav = defineNav({ items: [navItem(customers), navItem(orders)] })
 ```
 
-Relations (`belongsTo`, `hasMany`, `manyToMany`, `embeds`) give typed column paths. On the Next.js App Router (15 or 16), `navPage(nav, …)` from `@eskais/app-sdk/next/server` serves every resource from one catch-all route (`app/(admin)/[[...path]]/page.tsx`), rendered on the server; TanStack Router and a hash router work too.
+Relations (`belongsTo`, `hasMany`, `manyToMany`, `embeds`) give typed column paths. It runs in any React app, with TanStack Router, the browser's history, a hash or a router of your own, over any backend: `npx app-sdk openapi` writes the OpenAPI contract it implements. With the Next.js adapter (App Router, 15 or 16), `navPage(nav, …)` from `@eskais/app-sdk/next/server` serves every resource from one catch-all route, rendered on the server.
 
 ```bash
 npm install @eskais/app-sdk @tanstack/react-query zod   # pnpm add, bun add

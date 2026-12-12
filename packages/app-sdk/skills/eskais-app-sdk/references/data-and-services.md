@@ -112,7 +112,7 @@ export default async function ProjectsPage() {
 }
 ```
 
-It becomes the resource above, a service that forwards the request's cookie, and `resourcePage` in the same file. The list is still in the HTML the server sends, now with paging, sorting, filters in the URL, forms and refreshes (`references/nextjs.md`, "Server first", has each file; `app-next-backend` writes them):
+It becomes the resource above, a service that forwards the request's cookie, and `resourcePage` in the same file. The list is still in the HTML the server sends, now with paging, sorting, filters in the URL, forms and refreshes (`references/nextjs.md`, "Where each piece goes", has each file; `app-next-backend` writes them):
 
 ```tsx
 // app/(signed-in)/projects/[[...path]]/page.tsx
@@ -503,6 +503,8 @@ export const auditLog = readOnlyService<AuditEntry, string>({
 Swap a resource's service for `memoryService` while the API doesn't exist yet; the screens don't change.
 
 ### A real backend
+
+No backend yet, or one you specify: `npx app-sdk openapi` writes its contract from the resources (`references/backend-contract.md`).
 
 Don't write an `api.ts` that maps errors, versions or paths by hand: the service options cover them. Read the backend's contract (its error bodies, how it checks versions, where the list lives), then pick a row:
 

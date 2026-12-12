@@ -1,6 +1,6 @@
 # @eskais/app-sdk
 
-A declarative application layer over [Eskais UI](https://ui.eskais.com/). Describe your data and what can be done with it (resources, actions, views, navigation and permissions), and the package handles loading, filtering, saving, retries, permissions, languages and navigation; the Eskais UI `resource-*` and `nav-*` blocks draw the screens. The package itself is headless.
+A declarative application layer over [Eskais UI](https://ui.eskais.com/). Describe your data and what can be done with it (resources, actions, views, navigation and permissions), and the package handles loading, filtering, saving, retries, permissions, languages and navigation; the Eskais UI `resource-*` and `nav-*` blocks draw the screens. It's a frontend library: React in the browser, over any backend that answers HTTP, and `npx app-sdk openapi` writes the contract that backend implements. The core has no framework in it, and Next.js is an optional adapter. The package itself is headless.
 
 - The API reference, with every export's signature: [`docs/api.md`](docs/api.md), also in `node_modules/@eskais/app-sdk/docs/api.md`.
 - The guide: [ui.eskais.com/docs/app-sdk](https://ui.eskais.com/docs/app-sdk/).
@@ -18,14 +18,16 @@ The blocks pin the versions of this package and of `@tanstack/react-query` they 
 
 ## Entries
 
-| Entry                            | What it has                                                                                  |
-| -------------------------------- | -------------------------------------------------------------------------------------------- |
-| `@eskais/app-sdk`                | The core, with no React and no dependencies: every `define…`, contracts, services, sessions. |
-| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query.                                                |
-| `@eskais/app-sdk/next`           | Next.js App Router in the browser: `useNextRouter`, `ScreenHydration`.                       |
-| `@eskais/app-sdk/next/server`    | Server components and route handlers: `navPage`, `resourcePage`, `resourceHandler`.          |
-| `@eskais/app-sdk/locales/*.json` | The English and Spanish message catalogs.                                                    |
-| `app-sdk` (bin)                  | `app-sdk routes`: TanStack Router file routes for each resource.                             |
+| Entry                            | What it has                                                                                                                                               |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@eskais/app-sdk`                | The core, with no React and no dependencies: every `define…`, contracts, services, sessions.                                                              |
+| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query.                                                                                                             |
+| `@eskais/app-sdk/openapi`        | `openApiDocument`: the backend's contract from the app's definitions, a pure function.                                                                    |
+| `@eskais/app-sdk/testing`        | Test helpers: what an agent may and may not do in your app.                                                                                               |
+| `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese message catalogs.                                                                                     |
+| `app-sdk` (bin)                  | `openapi` writes the backend's contract, `check` checks the app in CI, `i18n` checks and fills its catalogs, `routes` writes TanStack Router file routes. |
+| `@eskais/app-sdk/next`           | The Next.js adapter, in the browser: `useNextRouter`, `ScreenHydration`.                                                                                  |
+| `@eskais/app-sdk/next/server`    | The Next.js adapter, on the server: `navPage`, `resourcePage`, `resourceHandler`.                                                                         |
 
 ## Every define at a glance
 
@@ -86,7 +88,29 @@ export function App() {
 }
 ```
 
-The [demo app](https://ui.eskais.com/docs/app-sdk-demo/) is a whole back office built this way, and the [guides](https://ui.eskais.com/docs/app-sdk/) cover each define with examples, Next.js included.
+That is a whole screen on generated rows, in any React app (Vite, or your own bundler). With a backend, the service is the only change:
+
+```ts
+service: restService("/api/customers"), // GET ?page=1&size=25&sort=name,asc, GET /7, POST, PATCH /7, DELETE /7
+```
+
+`hashRouter()` and `historyRouter()` need no router library, `tanstackRouter(router)` follows TanStack Router, and any other router is an object of four functions (`RouterAdapter`).
+
+## The backend
+
+App SDK puts nothing on the server. Gather the definitions in `defineApp({ resources, nav, permissions, i18n })` and write what the backend has to answer, as OpenAPI 3.1:
+
+```bash
+npx app-sdk openapi --out openapi.json
+```
+
+The document has every request the client makes: lists with their filters, sort, pages and export, records with their versions, errors, actions, the tenant, and the endpoints of the stores the app uses (saved views, approvals, the audit log, notifications, the session).
+
+## Next.js
+
+`npx shadcn@latest add @eskais/app-next-backend` writes a Next.js App Router app over a backend you don't write: sign-in, the shell, and pages rendered on the server as the person. It uses the same definitions; `@eskais/app-sdk/next` and `/next/server` hold the adapter.
+
+The [demo app](https://ui.eskais.com/docs/app-sdk-demo/) is a whole back office built this way, and the [guides](https://ui.eskais.com/docs/app-sdk/) cover each define with examples.
 
 ## License
 

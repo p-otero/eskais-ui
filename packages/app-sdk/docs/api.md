@@ -2,14 +2,17 @@
 
 `@eskais/app-sdk` is a declarative application layer over Eskais UI. You describe what data the app has and what can be done with it (resources, actions, views, navigation, permissions), and the package gives you the behaviour every back office ends up writing by hand: loading, filtering, saving, confirming, undoing, retrying, languages and navigation. The screens that draw it are registry blocks (`ResourcePage`, `NavShell` and the rest), copied into the app with `shadcn add`.
 
+It is a frontend library. The core has no framework in it, `/react` binds it to React, and it works over any backend that answers HTTP: [`app-sdk openapi`](#38-the-backend-contract-app-sdk-openapi) writes what that backend implements. Next.js is an optional adapter ([16](#16-nextjs)).
+
 | Entry                            | What it holds                                                                                                     |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `@eskais/app-sdk`                | The headless core: every `define…`, contracts, services, errors, sessions, permissions, languages and formatting. |
 | `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query.                                                                     |
-| `@eskais/app-sdk/next`           | Next.js App Router, client side: the router adapter and screen hydration.                                         |
-| `@eskais/app-sdk/next/server`    | Next.js App Router, server side: pages, metadata, sessions, prefetching, settings and route handlers.             |
+| `@eskais/app-sdk/openapi`        | `openApiDocument`: the contract the backend implements, from the app's definitions.                               |
 | `@eskais/app-sdk/testing`        | Test helpers: what an agent may and may not do in your app, with Vitest or Playwright.                            |
 | `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese message catalogs.                                             |
+| `@eskais/app-sdk/next`           | Next.js App Router, client side: the router adapter and screen hydration.                                         |
+| `@eskais/app-sdk/next/server`    | Next.js App Router, server side: pages, metadata, sessions, prefetching, settings and route handlers.             |
 
 Each section explains one area with samples, then lists its exports in a reference block. The reference blocks are generated from the type declarations of each entry: every exported function, constant and type appears in one of them with its real signature. `test/api-doc.test.ts` fails when they drift from the code; `node test/api-doc.ts --write` (from `packages/app-sdk`) updates them.
 
@@ -43,8 +46,9 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 │ App SDK            what data there is and what to do with it │
 │   core (npm)       define…, contracts, services, errors      │
 │   React (npm)      DataLayer, useResourceList, useAction…    │
-│   Next.js (npm)    navPage, resourcePage, resourceHandler    │
 │   blocks (shadcn)  Resource…, Nav…                           │
+│   contract (npm)   openApiDocument, app-sdk openapi          │
+│   adapter (npm)    Next.js: navPage, resourcePage            │
 ├──────────────────────────────────────────────────────────────┤
 │ Eskais UI          how it looks: ServerDataTable, Shell…     │
 ├──────────────────────────────────────────────────────────────┤
@@ -58,7 +62,7 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 1. **Dependencies only point down.** Eskais UI never imports App SDK: `ServerDataTable` or `Shell` work without it, with a `PageSource` and their own props.
 2. **One prefix per layer.** `Server…` components (Eskais UI) take a `PageSource` and know nothing about resources. `Resource…` blocks take a resource, `Nav…` blocks take the navigation manifest, and a `define…` declares a behaviour: a headless controller, its agent actions and, in `/react`, a hook.
 3. **Every level is an exit.** A screen can use `ResourcePage`, single blocks (`ResourceTable`, `ResourceForm`), only the hooks (`useResourceList`), or the `ResourceService` contract directly. Nothing forces the level above.
-4. **No fixed backend.** The contract is generic; REST and Spring Data are adapters ([Services](#3-services)).
+4. **No fixed backend.** The contract is generic; REST and Spring Data are adapters ([Services](#3-services)), and the app's definitions give the OpenAPI document a backend implements ([3.8](#38-the-backend-contract-app-sdk-openapi)).
 5. **No fixed schema library.** Validation goes through [Standard Schema](https://standardschema.dev) (Zod, Valibot, ArkType, Effect Schema). Reading a schema's fields (`introspect`) uses Zod 4 by default.
 6. **Agent-ready through the blocks.** The core has no agent bridge. A `define…` refuses with why, never with a silent `false`: its checks return `Allowed`, an act returns the refusal and stays put (`Nav.navigate`, `pin`, `View.setFilter`, `setPage`, `setScope`, `Settings.set`), and a run throws it (`Action.execute`: `AppActionRefusedError`). The registry blocks give agents actions through UI SDK primitives, and one that can't run throws why: resources and their views (`resource`, `resource-view`), actions and workflow transitions (`resource-action`, and their menu items), action forms, drafts, flows, imports, uploads, lines, edit conflicts, the navigation, jobs and settings. `defineValues`, `defineCapability`, `defineConsent`, `definePermissions`, `defineErrors`, `defineUrlState`, `defineQueryCodec`, `defineLive` and `defineShortcuts` have no agent actions of their own: agents reach them through the UI SDK parts that show them.
 7. **No loose semantic literals.** Every set of meaningful values is an `as const` object with a type of the same name (`ErrorReason`, `FieldKind`). Code, samples included, compares with `ErrorReason.conflict`, never `"conflict"`; union members are typed `typeof X.member`. `packages/app-sdk` lints this with `p-otero/no-loose-semantic-literals`.
@@ -72,13 +76,14 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@eskais/app-sdk`                | The core, in TypeScript with no runtime dependency: every `define…`, the contracts and constants, services, errors, sessions, routers, languages, formats and preference stores                                           |
 | `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query (a peer dependency)                                                                                                                                                          |
-| `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                                                                |
-| `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`, and again `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload` for server code          |
+| `@eskais/app-sdk/openapi`        | `openApiDocument`, the backend's contract as a pure function, and its types                                                                                                                                               |
 | `@eskais/app-sdk/testing`        | Helpers for your tests: run an agent's steps and assert they're allowed, refused or wait for a person, and read its snapshot, with Vitest and Testing Library or Playwright ([Testing](#20-testing-what-an-agent-may-do)) |
 | `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese catalogs                                                                                                                                                              |
+| `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                                                                |
+| `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`, and again `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload` for server code          |
 | Registry blocks                  | `resource-*` and `nav-*` items, copied into the project with `shadcn add`: see [Registry blocks](#17-registry-blocks)                                                                                                     |
 
-The package also has a bin. `app-sdk routes` writes one-line TanStack Router file routes for each resource (`resourceRoute.list`, `create`, `detail`, `edit`) and keeps existing files unless given `--force`. `app-sdk i18n check` checks the app's catalogs and the keys its code uses ([7.8](#78-checking-the-catalogs-app-sdk-i18n-check)).
+The package also has a bin. `app-sdk routes` writes one-line TanStack Router file routes for each resource (`resourceRoute.list`, `create`, `detail`, `edit`) and keeps existing files unless given `--force`. `app-sdk i18n check` checks the app's catalogs and the keys its code uses ([7.8](#78-checking-the-catalogs-app-sdk-i18n-check)). `app-sdk openapi` writes the backend's contract ([3.8](#38-the-backend-contract-app-sdk-openapi)).
 
 The core changes rarely per project (contracts, cache keys, queries, errors) and updates with a version; the blocks are UI that every app ends up adjusting, so they're copied like the rest of Eskais UI.
 
@@ -739,6 +744,8 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
   aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
   /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
+  /** Set by `restService`: how it calls the backend, for `app-sdk openapi`. */
+  readonly wire?: RestWire | undefined
 }
 
 type AnyService = ResourceService<any, any, any, any, any>
@@ -1770,6 +1777,7 @@ type ReadService<T, Id = string, F = Record<string, unknown>> = {
   export?: ResourceService<T, Id, F>["export"]
   aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
   versionOf?(row: T): Version | undefined
+  readonly wire?: RestWire | undefined
 }
 
 /**
@@ -1919,6 +1927,24 @@ declare function restService<T, Id = string, F = Record<string, unknown>, Create
   base: string,
   options?: RestServiceOptions<T, F, Id, Create>,
 ): ResourceService<T, Id, F, Create, Update>
+
+/** How a service calls the backend: the base and options it was made with, which the OpenAPI contract describes. */
+type RestWire = {
+  readonly base: string
+  readonly options: AnyRestServiceOptions
+  /** Spring Data's page; `slice` has no total. */
+  readonly spring?:
+    | {
+        readonly slice: boolean
+      }
+    | undefined
+}
+
+/** The same for a feed under one record: its revisions, its messages. */
+type RestFeedWire = {
+  readonly url: (id: any) => string
+  readonly options: RestFeedOptions
+}
 
 type Rng = {
   /** A number in [0, 1). */
@@ -2233,7 +2259,171 @@ type SortGrammar = {
 
 ### 3.8 The backend contract: `app-sdk openapi`
 
-TODO-CONTRACT
+What a backend answers is described by an OpenAPI 3.1 document made from the app's definitions. `npx app-sdk openapi --out openapi.json` loads the module that exports `defineApp(…)`, as `app-sdk check` does, and writes it; `openApiDocument(app, options)` from `@eskais/app-sdk/openapi` is the same as a pure function, for a test that holds the document. Neither calls the backend, and the backend needs nothing of App SDK.
+
+```bash
+npx app-sdk openapi --app src/admin/app.ts --with views,approvals=/v1/approvals --server https://api.example.com --out openapi.json
+```
+
+A resource is described as its service calls it. `restService` and `springService` keep what they were given as `service.wire`, and the document asks the service's own writers for each name: `paths`, `params`, `filterParams`, the `query` codec, `sortStyle`, `includeParams`, `pageBase`, `updateMethod`, `batch`, `version` and the tenant's `send`. A resource whose service isn't REST gets the default paths, `/api/<key>`, or `/api/<parent>/{<scope key>}/<key>` under a scope.
+
+| Endpoint                                               | Described when                                                         | Client                            |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------- |
+| a list, a record, create, update, delete               | always; the writes only when the service isn't read-only               | `restService`, `springService`    |
+| `?ids=`, `/count`, `/restore`, a delete by filter      | `batch`, `paths.count`, `restore` (or a soft delete), `bulkByQuery`    | the same                          |
+| `?export=csv\|xlsx\|json&columns=`                     | always, for `defineExport({ server: true })`                           | the same                          |
+| `?aggregate={"fn":"sum","field":"total"}`              | `aggregate: true`                                                      | `defineMetric`                    |
+| `POST /api/actions/<id>`                               | the app has actions                                                    | a `run` of yours that posts to it |
+| `GET /api/tenants`                                     | the app has a `tenant`                                                 | `defineTenant`'s `list`           |
+| `/api/approvals`, and a 202 on each write              | `endpoints.approvals`                                                  | `restApprovals`, every service    |
+| `/api/audit`                                           | `endpoints.audit`                                                      | `restAuditSink`                   |
+| `/api/views`                                           | `endpoints.views`                                                      | `restViews`                       |
+| `/api/notifications`, `/count`, `/stream` and its acts | `endpoints.notifications`                                              | `restNotifications`               |
+| `/api/session`                                         | `endpoints.session`                                                    | `backendSession`                  |
+| a record's revisions and messages                      | `audit.history` is a `restHistory`; `threads` lists the `defineThread` | `restHistory`, `restThread`       |
+
+`defineApp`'s `endpoints` takes `true` for the default path or the path the store was given; `false` takes `actions` or `tenants` out. `threads` takes the app's threads.
+
+Every operation answers `default` with an RFC 9457 problem: `detail` for a person, `reason` (an `ErrorReason`) or the backend's own `code`, `errors` by field, `current` when a conflict refused the write, and `retryAfter`. With `ErrorFormat.rest` or `ErrorFormat.spring` the body that format reads is there too. A refusal is a 403 whose `detail` says why. Operation ids are `<resource>_list`, `_get`, `_create`, `_update` and `_delete`, and an action's id with `_` for each dot; two definitions that would share one throw a `TypeError`.
+
+<!-- reference /openapi openapi -->
+
+```ts
+/** Where each endpoint is served; one that is off is left out. */
+declare function endpointsOf(
+  source: OpenApiSource,
+  options?: Pick<OpenApiOptions, "endpoints">,
+): Partial<Record<OpenApiEndpoint, string>>
+
+/**
+ * The backend's contract as an OpenAPI 3.1 document, from the app's definitions alone: what each resource's service
+ * calls as it writes it, the actions, and the endpoints the app's stores use. Same definitions, same document.
+ */
+declare function openApiDocument(source: OpenApiSource, options?: OpenApiOptions): OpenApiDocument
+
+type JsonSchema = Record<string, unknown>
+
+/** Where an OpenAPI parameter is read from. */
+declare const OpenApiParameterIn: {
+  readonly path: "path"
+  readonly query: "query"
+  readonly header: "header"
+}
+type OpenApiParameterIn = (typeof OpenApiParameterIn)[keyof typeof OpenApiParameterIn]
+
+/**
+ * What a backend may serve beside the resources, and where each is by default: `POST /api/actions/<id>` for a server's
+ * actions, and the paths `restApprovals`, `restAuditSink`, `restViews`, `restNotifications`, `defineTenant`'s `list`
+ * and `backendSession` call.
+ */
+declare const openApiEndpointPaths: {
+  readonly actions: "/api/actions"
+  readonly approvals: "/api/approvals"
+  readonly audit: "/api/audit"
+  readonly views: "/api/views"
+  readonly notifications: "/api/notifications"
+  readonly tenants: "/api/tenants"
+  readonly session: "/api/session"
+}
+
+type OpenApiEndpoint = keyof typeof openApiEndpointPaths
+
+/**
+ * Which of them the backend serves: `true` at its default path (`/api/views`), or the path the store was given.
+ * `actions` is on for an app with actions and `tenants` for one with a tenant; the others are off until named.
+ */
+type OpenApiEndpoints = Partial<Readonly<Record<OpenApiEndpoint, boolean | string>>>
+
+/** A `defineThread`, as far as the document reads it. */
+type OpenApiThread = {
+  readonly id: string
+  readonly resource: AnyResource
+  readonly options: {
+    readonly source: ThreadSource<any, any>
+  }
+}
+
+/** The definitions the document is made from: a `defineApp(…)`, or its parts. */
+type OpenApiSource = {
+  readonly resources: readonly AnyResource[]
+  readonly actions?: readonly AnyAction[] | undefined
+  readonly tenant?: AnyTenant | undefined
+  /** Whether requests for `resource` belong to the tenant: every one's by default. */
+  tenantScoped?: ((resource: { readonly key: string }) => boolean) | undefined
+  readonly endpoints?: OpenApiEndpoints | undefined
+  readonly threads?: readonly OpenApiThread[] | undefined
+}
+
+type OpenApiInfo = {
+  title?: string | undefined
+  version?: string | undefined
+  description?: string | undefined
+}
+
+type OpenApiServer = {
+  url: string
+  description?: string | undefined
+}
+
+type OpenApiOptions = {
+  /** `title` "API" and `version` "1.0.0" by default. */
+  info?: OpenApiInfo | undefined
+  servers?: readonly OpenApiServer[] | undefined
+  /** Over the app's own `endpoints`, one by one. */
+  endpoints?: OpenApiEndpoints | undefined
+}
+
+type OpenApiParameter = {
+  name: string
+  in: OpenApiParameterIn
+  required?: boolean
+  description?: string
+  schema?: JsonSchema
+  content?: JsonSchema
+  explode?: boolean
+  example?: unknown
+}
+
+type OpenApiOperation = {
+  operationId: string
+  summary?: string
+  description?: string
+  tags?: readonly string[]
+  parameters?: readonly OpenApiParameter[]
+  requestBody?: JsonSchema
+  responses: Record<string, JsonSchema>
+}
+
+/** A path's operations by method, with the path's own parameters, and its server when a service calls another origin. */
+type OpenApiPathItem = {
+  parameters?: readonly OpenApiParameter[]
+  servers?: readonly OpenApiServer[]
+  get?: OpenApiOperation
+  post?: OpenApiOperation
+  put?: OpenApiOperation
+  patch?: OpenApiOperation
+  delete?: OpenApiOperation
+}
+
+type OpenApiDocument = {
+  openapi: "3.1.0"
+  info: {
+    title: string
+    version: string
+    description?: string
+  }
+  servers?: readonly OpenApiServer[]
+  security: readonly Record<string, readonly string[]>[]
+  paths: Record<string, OpenApiPathItem>
+  components: {
+    schemas: Record<string, JsonSchema>
+    responses: Record<string, JsonSchema>
+    securitySchemes: Record<string, JsonSchema>
+  }
+}
+```
+
+<!-- /reference -->
 
 ## 4. Errors and retries
 
@@ -6923,6 +7113,19 @@ declare function jsonSchemaProperties(jsonSchema: unknown): SchemaProperty[] | u
 
 declare function isListSchema(schema: unknown): boolean
 
+declare const SchemaIo: {
+  readonly input: "input"
+  readonly output: "output"
+}
+type SchemaIo = (typeof SchemaIo)[keyof typeof SchemaIo]
+
+/**
+ * The schema as JSON Schema (draft 2020-12): Zod 4's `toJSONSchema()`, else Standard JSON Schema's
+ * `~standard.jsonSchema` (Valibot, ArkType, Effect Schema…). `undefined` for a schema that offers neither; it throws
+ * what the library throws for a type JSON Schema can't hold.
+ */
+declare function jsonSchemaOf(schema: unknown, io?: SchemaIo): unknown
+
 /**
  * Through `schema.toJSONSchema()`, or Standard JSON Schema. A schema it can't read still validates; only deduced
  * columns and fields need declaring.
@@ -7439,6 +7642,8 @@ type HistorySource<T = unknown, Id = unknown> = {
   ignore?: readonly string[] | undefined
   /** How the source pages: by page number (default) or by cursor. */
   cursor?: boolean | undefined
+  /** Set by `restHistory`: how it calls the backend, for `app-sdk openapi`. */
+  readonly wire?: RestFeedWire | undefined
 }
 
 /**
@@ -7719,6 +7924,8 @@ type ThreadSource<P = unknown, Id = unknown> = {
   post(id: Id, input: ThreadPost, context: CallContext): Promise<ThreadPosted<P>>
   /** How the source pages: by page number (default) or by cursor. */
   cursor?: boolean | undefined
+  /** Set by `restThread`: how it calls the backend, for `app-sdk openapi`. */
+  readonly wire?: RestFeedWire | undefined
 }
 
 /** Who may post a kind of message on a record: the record, then the session. */
@@ -9223,6 +9430,33 @@ declare function useAuditLog(audit?: Audit, query?: AuditFilters): AuditLogState
 
 <!-- /reference -->
 
+<!-- reference /react use-action-preview -->
+
+```ts
+type ActionPreviewState = {
+  preview: ActionPreview | undefined
+  isLoading: boolean
+  /** Why there's no preview: the action declares none, the session can't run it, or its `preview` failed. */
+  error: ServiceError | undefined
+}
+
+/**
+ * What the action would change on `target` with `input`, nothing committed: its `preview`, checked like a run with the
+ * layer's session (or `options.session`, an agent's). Off while `enabled` is false, as a confirm step that isn't open.
+ */
+declare function useActionPreview(
+  action: AnyAction,
+  target: ActionTarget<unknown>,
+  input?: unknown,
+  options?: {
+    enabled?: boolean
+    session?: Session | undefined
+  },
+): ActionPreviewState
+```
+
+<!-- /reference -->
+
 ## 10. Views and preferences
 
 ### 10.1 `defineView`
@@ -9845,6 +10079,43 @@ type NewRowsState = {
 
 /** The rows held back for a page query (`sourcePageKey` or `resourcePageKey`). */
 declare function useNewRows(queryKey: QueryKey): NewRowsState
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-new-rows-count -->
+
+```ts
+type NewRowsCountOptions = {
+  /** The count to poll; without one, `count` stays 0. */
+  source: NewRowsCount | undefined
+  /** The filter of the page the list shows. */
+  filter: unknown
+  search?: string | undefined
+  /** The list's own polling, the count's when it has no `interval`. */
+  interval?: number | false | undefined
+}
+
+type NewRowsCountState = {
+  /** Rows newer than the page the list shows, as the count's request says. */
+  count: number
+  /** The count's own `label` for a number of new rows; `undefined` without one, for the catalog's `newRows`. */
+  label: (count: number) => string | undefined
+  /** Reads the page again and shows every row, which starts the count over. */
+  show: () => void
+}
+
+/**
+ * Polls a resource's `refresh.newRowsCount` for the rows newer than the page cached under `pageKey`, while the page is
+ * visible. The first read waits one interval; a rate-limited answer keeps the last count until its `Retry-After`.
+ */
+declare function useNewRowsCount(
+  resource: {
+    readonly key: string
+  },
+  pageKey: QueryKey,
+  { source, filter, search, interval }: NewRowsCountOptions,
+): NewRowsCountState
 ```
 
 <!-- /reference -->
@@ -13835,6 +14106,206 @@ declare function SettingsHydration({ values, children }: SettingsHydrationProps)
 
 <!-- /reference -->
 
+<!-- reference . appearance -->
+
+```ts
+/** `system` follows the browser's `prefers-color-scheme`. */
+declare const AppearanceColorScheme: {
+  readonly system: "system"
+  readonly light: "light"
+  readonly dark: "dark"
+}
+type AppearanceColorScheme = (typeof AppearanceColorScheme)[keyof typeof AppearanceColorScheme]
+
+/** Eskais UI's themes, the `data-theme` on `<html>`; `default` leaves it off. */
+declare const AppearanceTheme: {
+  readonly default: "default"
+  readonly compact: "compact"
+  readonly glass: "glass"
+  readonly liquid: "liquid"
+}
+type AppearanceTheme = (typeof AppearanceTheme)[keyof typeof AppearanceTheme]
+
+/** Eskais UI's palettes, the `data-palette` on `<html>`; `default` leaves it off and keeps your own seeds. */
+declare const AppearancePalette: {
+  readonly default: "default"
+  readonly neutral: "neutral"
+  readonly blue: "blue"
+  readonly violet: "violet"
+  readonly green: "green"
+  readonly orange: "orange"
+}
+type AppearancePalette = (typeof AppearancePalette)[keyof typeof AppearancePalette]
+
+/** The `data-density` on `<html>`; `default` leaves it off. */
+declare const AppearanceDensity: {
+  readonly default: "default"
+  readonly compact: "compact"
+}
+type AppearanceDensity = (typeof AppearanceDensity)[keyof typeof AppearanceDensity]
+
+/** The `data-radius` on `<html>`; `default` leaves it off, so the corners derive from the theme's `--radius`. */
+declare const AppearanceRadius: {
+  readonly default: "default"
+  readonly none: "none"
+  readonly sm: "sm"
+  readonly md: "md"
+  readonly lg: "lg"
+  readonly full: "full"
+}
+type AppearanceRadius = (typeof AppearanceRadius)[keyof typeof AppearanceRadius]
+
+/** A person's field that follows the organisation's look, or the defaults without one. */
+declare const AppearanceChoice: {
+  readonly inherit: "inherit"
+}
+type AppearanceChoice = (typeof AppearanceChoice)[keyof typeof AppearanceChoice]
+
+declare const AppearanceField: {
+  readonly colorScheme: "colorScheme"
+  readonly theme: "theme"
+  readonly palette: "palette"
+  readonly density: "density"
+  readonly radius: "radius"
+}
+type AppearanceField = (typeof AppearanceField)[keyof typeof AppearanceField]
+
+type AppearanceValues<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  colorScheme: AppearanceColorScheme
+  theme: Theme
+  palette: Palette
+  density: AppearanceDensity
+  radius: AppearanceRadius
+}
+
+/** A person's appearance: each field a value, or `AppearanceChoice.inherit` to follow the organisation's. */
+type AppearanceChoices<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  [Field in keyof AppearanceValues<Theme, Palette>]: AppearanceValues<Theme, Palette>[Field] | AppearanceChoice
+}
+
+type AppearanceOrganizationOptions = {
+  /** Where the organisation's look is kept: the backend's, through `remotePreferences` or `servicePreferences`. */
+  storage: PreferencesStore
+  /** Default `<id>-organization`. */
+  id?: string
+  /** The stored record's version field, as `defineSettings`'s `version`. */
+  version?: string
+  label?: Text
+}
+
+type AppearanceOptions<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  /** Default `appearance`: stored under `settings.<id>`. */
+  id?: string
+  /** What a field shows until someone chooses: `system`, the first theme and palette, the default density and radius. */
+  defaults?: Partial<AppearanceValues<NoInfer<Theme>, NoInfer<Palette>>>
+  /** The `data-theme` values the app ships. Default every Eskais UI theme. */
+  themes?: readonly Theme[]
+  /** The `data-palette` values the app ships. Default every Eskais UI palette. */
+  palettes?: readonly Palette[]
+  /** Where the person's choice is kept. Default `localPreferences()`; `cookiePreferences()` lets a server render it. */
+  storage?: PreferencesStore
+  /**
+   * Without `organization`: `SettingsScope.app` makes the one look the organisation's, which only a session that may
+   * `SettingsAction.update` changes. Default `SettingsScope.user`.
+   */
+  scope?: SettingsScope
+  /** An organisation's look under the person's: it sets the defaults, and each field a person leaves to it follows it. */
+  organization?: AppearanceOrganizationOptions
+  /** The person's stored record's version field, as `defineSettings`'s `version`. */
+  version?: string
+  label?: Text
+  /** A change shows in the app's other tabs. Default true. */
+  crossTab?: boolean
+  channel?: TabChannelLike
+}
+
+/**
+ * What `attach` keeps in step with the look: the registry's `createAppearance(…)`, or anything with a `set` per
+ * field.
+ */
+type AppearanceTarget = {
+  readonly [Field in AppearanceField]: {
+    set(value: string): unknown
+  }
+}
+
+/** The attributes `<html>` carries for a look, as React props: spread them on the server-rendered `<html>`. */
+type AppearanceAttributes = {
+  className?: string
+  "data-color-scheme": AppearanceColorScheme
+  "data-theme"?: string
+  "data-palette"?: string
+  "data-density"?: string
+  "data-radius"?: string
+}
+
+type AppearanceLevels = {
+  /** The person's choice, as stored or read from cookies. */
+  user?: unknown
+  /** The organisation's look, as stored or read from cookies. */
+  organization?: unknown
+}
+
+type AppearanceChoiceLists<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  readonly [Field in keyof AppearanceValues<Theme, Palette>]: readonly AppearanceValues<Theme, Palette>[Field][]
+}
+
+type AppearanceSettings<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  readonly id: string
+  readonly options: AppearanceOptions<Theme, Palette>
+  /** The person's choice; undefined when the look is the organisation's alone (`scope: SettingsScope.app`). */
+  readonly user: Settings<AppearanceChoices<Theme, Palette>> | undefined
+  /** The organisation's look, app-scoped: changing it asks the session's `can(SettingsAction.update)`. */
+  readonly organization: Settings<AppearanceValues<Theme, Palette>> | undefined
+  readonly defaults: AppearanceValues<Theme, Palette>
+  /** Every value each field takes. */
+  readonly choices: AppearanceChoiceLists<Theme, Palette>
+  /** The look in effect: the person's choice over the organisation's over the defaults, previews included. */
+  getSnapshot(this: void): AppearanceValues<Theme, Palette>
+  subscribe(this: void, listener: () => void): () => void
+  /** The look the given levels make; a field missing or not one of its choices falls through to the next level. */
+  resolve(levels?: AppearanceLevels): AppearanceValues<Theme, Palette>
+  /** The look in effect from the request's cookies: the defaults for a level stored elsewhere. */
+  fromCookies(cookies: CookieReader): AppearanceValues<Theme, Palette>
+  /** What `<html>` carries for `values`, the look in effect by default. */
+  attributes(values?: AppearanceValues<Theme, Palette>): AppearanceAttributes
+  /**
+   * Shows unsaved values of one level (`SettingsScope.user` or `SettingsScope.app`) in the look until they're saved
+   * or `undefined` drops them.
+   */
+  preview(scope: SettingsScope, values: Readonly<Partial<Record<AppearanceField, string>>> | undefined): void
+  /** Reads the stores and follows other tabs; with a `target`, keeps it set to the look in effect. Browser only. */
+  attach(options?: { target?: AppearanceTarget }): () => void
+}
+
+/**
+ * An app's look as App SDK settings: the colour scheme, theme, palette, density and radius, checked against the lists
+ * the app ships and kept in its storage. With `organization`, the organisation's look sets the defaults and needs
+ * `SettingsAction.update` to change, and each field a person leaves `AppearanceChoice.inherit` follows it.
+ * `attach({ target: createAppearance(…) })` puts the look on `<html>`; `attributes` renders it from the server.
+ */
+declare function defineAppearance<
+  const Theme extends string = AppearanceTheme,
+  const Palette extends string = AppearancePalette,
+>(options?: AppearanceOptions<Theme, Palette>): AppearanceSettings<Theme, Palette>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-appearance -->
+
+```ts
+/**
+ * The look in effect, previews included, without a `DataLayer`. Under `SettingsHydration` the server's values render
+ * first, so the first render in the browser matches the server's `<html>`.
+ */
+declare function useAppearance<Theme extends string, Palette extends string>(
+  appearance: AppearanceSettings<Theme, Palette>,
+): AppearanceValues<Theme, Palette>
+```
+
+<!-- /reference -->
+
 ### 14.2 `useIdleTimeout`
 
 `useIdleTimeout(options)` runs a `createIdleTimeout` (see [Ending the session and the idle timeout](#52-ending-the-session-and-the-idle-timeout)) while the component is mounted, or uses a `createIdleTimeout` of yours as given. It returns the snapshot (`status`, `deadline`, `holds`) with `secondsLeft`, `stay`, `end` and `hold`.
@@ -14105,9 +14576,576 @@ export const { GET, POST } = notificationsHandler({ store: notificationStore, se
 
 <!-- reference . notifications -->
 
+```ts
+type MemoryNotificationsOptions<Kind extends string> = {
+  rows?: readonly Notification<Kind>[] | undefined
+  /** Each call waits this long, in ms. Default 0. */
+  latency?: number | undefined
+  /** Default `Date.now`. */
+  now?: (() => number) | undefined
+  /** The acts it has besides `markRead`, to stand in for a backend that lacks some: every one by default. */
+  supports?: readonly NotificationAct[] | undefined
+}
+
+type MemoryNotifications<Kind extends string = string> = NotificationsBackend<Kind> & {
+  /** Adds one, newest first, and pushes it to every live subscriber and stream. */
+  push(notification: Notification<Kind>): void
+  rows(): readonly Notification<Kind>[]
+  /** What `notificationsHandler` streams: each change as a server-sent event. Returns the stop. */
+  stream(send: (event: NotificationStreamEvent) => void, context: CallContext): () => void
+}
+
+/**
+ * A notifications backend in memory, for demos, tests and a prototype before the API exists: filters, cursor pages,
+ * counts, every act (or those `supports` lists), and live pushes of what `push` adds and the acts change.
+ */
+declare function memoryNotifications<Kind extends string = string>(
+  options?: MemoryNotificationsOptions<Kind>,
+): MemoryNotifications<Kind>
+
+/** The acts on notifications, each a `defineAction` whose id is `<notifications id>.<act>`. */
+declare const NotificationAct: {
+  readonly markSeen: "markSeen"
+  readonly markRead: "markRead"
+  readonly markUnread: "markUnread"
+  readonly markAllRead: "markAllRead"
+  readonly archive: "archive"
+  readonly unarchive: "unarchive"
+  readonly snooze: "snooze"
+  readonly remove: "remove"
+  readonly removeAll: "removeAll"
+}
+type NotificationAct = (typeof NotificationAct)[keyof typeof NotificationAct]
+
+type NotificationActions<Kind extends string> = {
+  readonly markSeen: Action<Row<Kind>, NotificationUntil, void>
+  readonly markRead: Action<Row<Kind>, void, void>
+  readonly markUnread: Action<Row<Kind>, void, void>
+  readonly markAllRead: Action<Row<Kind>, NotificationUntil, void>
+  readonly archive: Action<Row<Kind>, void, void>
+  readonly unarchive: Action<Row<Kind>, void, void>
+  readonly snooze: Action<Row<Kind>, NotificationUntil, void>
+  readonly remove: Action<Row<Kind>, void, void>
+  readonly removeAll: Action<Row<Kind>, NotificationRemoveAll, void>
+}
+
+/** Toasts on or off, the kinds muted everywhere, and per channel (`email`, `push`) the kinds it delivers. */
+type NotificationPreferenceValues<Kind extends string = string, Channel extends string = never> = {
+  toasts: boolean
+  muted: Kind[]
+} & {
+  [C in Channel]: Kind[]
+}
+
+type NotificationPreferencesOptions<Kind extends string, Channel extends string = never> = {
+  /** Stored under `settings.<id>`, worded by the catalog's `settings.<id>`, like any `defineSettings`. */
+  id: string
+  /** The kinds, as a list or the `kinds` object of `defineNotifications`. */
+  kinds:
+    | readonly Kind[]
+    | {
+        readonly [K in Kind]: unknown
+      }
+  /** Where else notifications go besides the app; each lists the kinds it delivers, all of them by default. */
+  channels?: readonly Channel[] | undefined
+  /** Default `localPreferences()`; the backend's store when its server honours the mutes. */
+  storage?: PreferencesStore | undefined
+  label?: Text | undefined
+}
+
+type NotificationPreferences<Kind extends string = string, Channel extends string = never> = Settings<
+  NotificationPreferenceValues<Kind, Channel>
+>
+
+/**
+ * A `defineSettings` of a person's notification preferences, so `NavSettings` shows it and `useSettings` reads it:
+ * `toasts`, the `muted` kinds and one list of kinds per channel. `defineNotifications({ preferences })` hides the
+ * toasts of muted kinds; the backend reads the same values to stop sending them.
+ */
+declare function defineNotificationPreferences<Kind extends string, Channel extends string = never>(
+  options: NotificationPreferencesOptions<Kind, Channel>,
+): NotificationPreferences<Kind, Channel>
+
+/** Which notifications a count counts: not yet shown in the bell, or not yet opened or marked read. */
+declare const NotificationCount: {
+  readonly unseen: "unseen"
+  readonly unread: "unread"
+}
+type NotificationCount = (typeof NotificationCount)[keyof typeof NotificationCount]
+
+/** The bell's and the page's tabs: what's in the inbox, and what was archived. */
+declare const NotificationBox: {
+  readonly inbox: "inbox"
+  readonly archived: "archived"
+}
+type NotificationBox = (typeof NotificationBox)[keyof typeof NotificationBox]
+
+/** The names of the server-sent events a notification stream sends. */
+declare const NotificationEvent: {
+  readonly notification: "notification"
+  readonly changed: "changed"
+}
+type NotificationEvent = (typeof NotificationEvent)[keyof typeof NotificationEvent]
+
+/** When a snooze ends: in three hours, tomorrow at 8:00, or next Monday at 8:00, in the browser's time. */
+declare const SnoozePreset: {
+  readonly laterToday: "laterToday"
+  readonly tomorrow: "tomorrow"
+  readonly nextWeek: "nextWeek"
+}
+type SnoozePreset = (typeof SnoozePreset)[keyof typeof SnoozePreset]
+
+/** What a tab tells the app's other tabs: a change, the ones it delivered, or a hidden tab's bid to deliver them. */
+declare const NotificationSyncType: {
+  readonly changed: "changed"
+  readonly arrived: "arrived"
+  readonly claimed: "claimed"
+}
+type NotificationSyncType = (typeof NotificationSyncType)[keyof typeof NotificationSyncType]
+
+/** Where a notification leads: a record of a resource (by its key), or a path. */
+type NotificationLink =
+  | {
+      resource: string
+      id: string | number
+      tab?: string | undefined
+    }
+  | {
+      to: string
+    }
+
+/**
+ * One notification as the server sends it, in JSON: times are ISO 8601 text. `seenAt` is set once the bell showed it,
+ * `readAt` once it was opened or marked read.
+ */
+type Notification<Kind extends string = string> = {
+  id: string
+  kind: Kind
+  at: string
+  seenAt?: string | null | undefined
+  readAt?: string | null | undefined
+  archivedAt?: string | null | undefined
+  /** Out of the inbox until then. */
+  snoozedUntil?: string | null | undefined
+  /** What the catalog's title and body put in: `{ order }`, `{ count }`; `actor` is added from `actor.name`. */
+  values?: Readonly<Record<string, unknown>> | undefined
+  /** Shown when the catalog has no title for its kind. */
+  title?: string | undefined
+  body?: string | undefined
+  link?: NotificationLink | undefined
+  actor?:
+    | {
+        id: string
+        name?: string | undefined
+      }
+    | undefined
+  /** The ids of its kind's actions that still apply: an approval already decided lists none. All of them when absent. */
+  actions?: readonly string[] | undefined
+}
+
+/** `archived` false (the default) is the inbox; snoozed ones stay out of it until their time. */
+type NotificationFilter<Kind extends string = string> = {
+  archived?: boolean | undefined
+  read?: boolean | undefined
+  unseen?: boolean | undefined
+  kind?: readonly Kind[] | undefined
+}
+
+type NotificationCounts = {
+  unseen: number
+  unread: number
+}
+
+/** A kind's own link: a path, or a record of a resource. */
+type NotificationTarget =
+  | string
+  | {
+      resource: AnyResource
+      id: unknown
+      tab?: string | undefined
+    }
+
+type NotificationKind<Kind extends string = string> = {
+  tone?: ToneName | undefined
+  icon?: unknown
+  /** Whether one arriving shows a toast. Default true. */
+  toast?: boolean | undefined
+  /** Over the notification's own `link`. */
+  link?: ((notification: Notification<Kind>) => NotificationTarget | undefined) | undefined
+  /**
+   * `defineAction`s on the linked record (approve, reject) that run from the bell and the page with their own checks,
+   * confirmation and agent tools. The notification's `actions` narrows them by id.
+   */
+  actions?: readonly AnyAction[] | undefined
+}
+
+type NotificationKinds<Kind extends string> = {
+  readonly [K in Kind]: NotificationKind<Kind>
+}
+
+/** The ids a notification act changes, or everything up to `until` (the newest one shown). */
+type NotificationIds = {
+  ids: readonly string[]
+}
+
+type NotificationUntil = {
+  until: string
+}
+
+/** Every one in a box up to `until`: the inbox (snoozed ones stay) by default, the archived ones with `archived`. */
+type NotificationRemoveAll = NotificationUntil & {
+  archived?: boolean | undefined
+}
+
+/**
+ * What a notifications backend does. `restNotifications` and `springNotifications` write one for an HTTP API, and
+ * `memoryNotifications` one in memory. The server scopes every call to the signed-in user and honours their mutes.
+ */
+type NotificationsBackend<Kind extends string = string> = NotificationActs<Kind> & {
+  /** Pushes new notifications and changes from other devices; without it the bell polls. */
+  live?: LiveOptions<Notification<Kind>, string> | undefined
+}
+
+/**
+ * The reads and acts a backend and a server store share. Only `markRead` is required: the bell and the page leave out
+ * what a backend lacks, and its act refuses with why. Without `markSeen` nothing is ever seen, so the badge and
+ * `unseen` count the unread ones.
+ */
+type NotificationActs<Kind extends string = string> = {
+  service: ReadService<Notification<Kind>, string, NotificationFilter<Kind>>
+  /** Both counts in one call; two `service.count` calls by default. */
+  counts?: ((context: CallContext) => Promise<NotificationCounts>) | undefined
+  markRead(input: NotificationIds | NotificationUntil, context: CallContext): Promise<void>
+  markSeen?: ((input: NotificationUntil, context: CallContext) => Promise<void>) | undefined
+  markUnread?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  archive?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  unarchive?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  snooze?: ((input: NotificationIds & NotificationUntil, context: CallContext) => Promise<void>) | undefined
+  /** Deletes them for good. */
+  remove?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  removeAll?: ((input: NotificationRemoveAll, context: CallContext) => Promise<void>) | undefined
+}
+
+/** What `checkOpen` asks with: the nav whose `checkPath` decides, over the definition's own. */
+type NotificationCheckContext = CheckContext & {
+  nav?: Nav | undefined
+}
+
+/** What `open` goes with: it checks, marks it read, then navigates with `router`. */
+type NotificationOpenOptions = RunOptions &
+  NotificationCheckContext & {
+    router?: RouterAdapter | undefined
+  }
+
+/** What the definition's own `open` gets in place of the navigation: the router, the nav and where it leads. */
+type NotificationOpenContext = {
+  router: RouterAdapter | undefined
+  nav: Nav | undefined
+  /** `pathOf(notification)`, already checked against the nav. */
+  path: string
+}
+
+/** What one tab tells the others: something changed (read, seen, archived), which ones it delivered, or a bid. */
+type NotificationSync = {
+  type: NotificationSyncType
+  ids?: readonly string[] | undefined
+  /** A hidden tab's bid to deliver `ids`: the lowest delivers. */
+  token?: string | undefined
+}
+
+/** Where a batch arrived: a hidden tab, or a visible one behind another window, calls for a system notification. */
+type NotificationArrival = {
+  hidden: boolean
+  focused: boolean
+}
+
+/** One server-sent event of a notification stream: its `event:` name and its JSON `data`. */
+type NotificationStreamEvent = {
+  event: NotificationEvent
+  data: unknown
+}
+
+/**
+ * What `notificationsHandler` serves on the server: the backend's acts, with the request's session in each context,
+ * and `stream` for `GET <base>/stream`. A route whose act the store lacks answers 404.
+ */
+type NotificationStore<Kind extends string = string> = NotificationActs<Kind> & {
+  /** Sends each change for the context's session; returns the stop. Without it the stream only beats. */
+  stream?: ((send: (event: NotificationStreamEvent) => void, context: CallContext) => () => void) | undefined
+}
+
+/** What it reads and writes of `defineNotificationPreferences`: any `Settings` with `toasts` and `muted`. */
+type NotificationMutes = {
+  getSnapshot(): {
+    readonly values: {
+      readonly toasts: boolean
+      readonly muted: readonly string[]
+    }
+  }
+  apply(input: unknown): Promise<Allowed>
+}
+
+type NotificationsOptions<Kind extends string> = {
+  /** Names the resource, the actions (`<id>.markRead`) and the catalog's `notifications.<id>`. */
+  id: string
+  kinds: NotificationKinds<Kind>
+  backend: NotificationsBackend<Kind>
+  /** The resources a notification's `link: { resource }` names by key; the nav's by default. */
+  resources?: readonly AnyResource[] | (() => readonly AnyResource[]) | undefined
+  /** Whose `checkPath` decides whether a link opens; a function when the two modules import each other. */
+  nav?: Nav | (() => Nav) | undefined
+  /** Polls every 60 s while the page is visible, and when the window gets focus, unless `backend.live` pushes. */
+  refresh?: RefreshPolicy | undefined
+  /** Muted kinds and toasts off show no toast. */
+  preferences?: NotificationMutes | undefined
+  /** A kind's action that ran marks its notification read. Default true. */
+  readOnAction?: boolean | undefined
+  /** Reads, archives and toasts shown reach the app's other tabs. Default true. */
+  crossTab?: boolean | undefined
+  channel?: TabChannelLike | undefined
+  /** Default the catalog's `notifications.<id>.title`, else `notificationsScreen.title`. */
+  label?: Text | undefined
+  /**
+   * Goes to an opened notification in place of `router.navigate(path)`: to reveal a record with filters first. It runs
+   * after the check and the read; a rejection fails `open` like a failed act.
+   */
+  open?: ((notification: Notification<Kind>, context: NotificationOpenContext) => void | Promise<void>) | undefined
+}
+
+type Notifications<Kind extends string = string> = {
+  readonly id: string
+  readonly options: NotificationsOptions<Kind>
+  /** A read-only resource: tables, feeds, counts and agents read notifications through it. */
+  readonly resource: Resource<Row<Kind>, string, NotificationFilter<Kind>>
+  /** `backend.live` as a `defineLive` of the resource. */
+  readonly live: Live<Row<Kind>, string, NotificationFilter<Kind>> | undefined
+  readonly kinds: readonly Kind[]
+  readonly actions: NotificationActions<Kind>
+  /** Whether the backend has the act: `markRead` and `markAllRead` always. */
+  supports(act: NotificationAct): boolean
+  /** Refuses an act the backend lacks, with why. */
+  checkAct(act: NotificationAct): Allowed
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached. */
+  in(locale: Locale | undefined): Notifications<Kind>
+  readonly label: string
+  /** The catalog's `notifications.<id>.kinds.<kind>.label`, else the kind. */
+  kindLabel(kind: Kind): string
+  /** The catalog's `….kinds.<kind>.title` with its `values` and `actor`, else the server's `title`, else the kind's label. */
+  title(notification: Row<Kind>): string
+  /** The catalog's `….kinds.<kind>.body`, else the server's `body`. */
+  body(notification: Row<Kind>): string | undefined
+  kindOf(notification: Row<Kind>): NotificationKind<Kind> | undefined
+  tone(notification: Row<Kind>): ToneName | undefined
+  icon(notification: Row<Kind>): unknown
+  /** Its kind's actions that still apply: those its `actions` lists, or all of them. */
+  actionsFor(notification: Row<Kind>): readonly AnyAction[]
+  /** The linked record (the target an action runs on), when the link names a resource this definition knows. */
+  targetOf(notification: Row<Kind>):
+    | {
+        resource: AnyResource
+        id: unknown
+      }
+    | undefined
+  /** Where it leads: the kind's `link`, else its own. */
+  pathOf(notification: Row<Kind>): string | undefined
+  /** Refuses one with no link, and one the nav's `checkPath` (or the record's `get`) refuses for the session. */
+  checkOpen(notification: Row<Kind>, context?: NotificationCheckContext): Allowed
+  /**
+   * Marks it read and goes to its path (through the definition's `open` when it has one); rejects a refusal of
+   * `checkOpen`. Resolves with the path.
+   */
+  open(notification: Row<Kind>, options?: NotificationOpenOptions): Promise<string>
+  isMuted(kind: string): boolean
+  /** Refuses without `preferences`, and a kind it doesn't define. */
+  checkMute(kind: string): Allowed
+  /** Adds the kind to `preferences`' muted ones; true when it already is, and rejects a refusal of `checkMute`. */
+  mute(kind: string): Promise<true>
+  /**
+   * Whether `preferences` sends a kind through a channel of its own (`sound`, `native`): listed there and not muted.
+   * True for every kind without preferences or that channel.
+   */
+  delivers(channel: string, kind: string): boolean
+  /** Not muted, its kind toasts, and toasts are on. */
+  shouldToast(notification: Row<Kind>): boolean
+  isUnread(notification: Row<Kind>): boolean
+  /** Unread and not seen; without the backend's `markSeen`, unread. */
+  isUnseen(notification: Row<Kind>): boolean
+  isArchived(notification: Row<Kind>): boolean
+  /** Snoozed until a time after `now`. */
+  isSnoozed(notification: Row<Kind>, now?: number): boolean
+  /** In the inbox: not archived and not snoozed. */
+  inInbox(notification: Row<Kind>, now?: number): boolean
+  /** `unseen` is `unread` without the backend's `markSeen`. */
+  counts(options?: RunOptions): Promise<NotificationCounts>
+  /** The filter a count asks the service with; `unseen` asks for the unread without the backend's `markSeen`. */
+  countFilter(count: NotificationCount): NotificationFilter<Kind>
+  /** A nav item's badge: the unread count by default, polled as the resource refreshes. */
+  badge(options?: { count?: NotificationCount; tone?: ToneName; refresh?: number }): NavCount
+  /** Listens to the other tabs while attached; each attach returns its detach. */
+  attach(context?: AttachContext): () => void
+  /** What another tab says. Returns the remover. */
+  onSync(listener: (sync: NotificationSync) => void): () => void
+  /** Tells the other tabs, while attached. */
+  announce(sync: NotificationSync): void
+  /** Goes where an opened notification leads: the definition's `open`, else `router.navigate(path)`. */
+  goTo(notification: Row<Kind>, context: NotificationOpenContext): Promise<void>
+}
+
+/**
+ * An in-app notification inbox over any backend: a read-only resource of notifications (so tables, feeds, counts,
+ * live updates and agents work), the acts on them as `defineAction`s with optimistic changes, each kind's wording from
+ * the catalog's `notifications.<id>.kinds.<kind>` and its own actions, and links checked against the nav. Seen and
+ * read differ: the bell's badge counts what it hasn't shown, and each notification stays unread until it's opened.
+ */
+declare function defineNotifications<const Kind extends string>(
+  options: NotificationsOptions<Kind>,
+): Notifications<Kind>
+
+/** Each endpoint's path when it isn't `<base>/<name>`: `{ stream: "/events/notifications" }`. */
+type NotificationPaths = {
+  count?: string
+  seen?: string
+  read?: string
+  unread?: string
+  archive?: string
+  unarchive?: string
+  snooze?: string
+  stream?: string
+  /** `DELETE` with `{ ids }` or `{ until, archived? }`; `<base>` itself by default. */
+  remove?: string
+}
+
+type RestNotificationsOptions = {
+  fetch?: typeof fetch | undefined
+  /** Over the built-in ones; `session.token()` goes as `Authorization: Bearer …` unless set here. */
+  headers?: ((context: CallContext) => Record<string, string> | Promise<Record<string, string>>) | undefined
+  /** How the backend writes errors: `ErrorFormat.auto` by default. */
+  errorFormat?: ErrorFormat | ErrorParser | undefined
+  paths?: NotificationPaths | undefined
+  /** `false` when the backend has no stream: the bell polls. */
+  stream?: boolean | undefined
+  /** Sends cookies with the stream to another origin. */
+  withCredentials?: boolean | undefined
+  /** The `EventSource` the stream opens; the browser's by default. */
+  openStream?: EventSourceLiveOptions<Notification, string>["open"]
+  /** How the stream subscribes again after it drops. */
+  retry?: RetryOptions | undefined
+  /**
+   * The acts the API has besides `markRead`: `markSeen`, `markUnread`, `archive`, `unarchive` and `snooze` by
+   * default. List `remove` and `removeAll` when it answers `DELETE`.
+   */
+  supports?: readonly NotificationAct[] | undefined
+}
+
+/** Whether a value read from JSON has a notification's `id`, `kind` and `at`. */
+declare function isNotification<Kind extends string = string>(value: unknown): value is Notification<Kind>
+
+/**
+ * A REST notifications backend at `base`: `GET <base>` (cursor pages) and `/count`, `POST <base>/seen`, `/read`,
+ * `/unread`, `/archive`, `/unarchive`, `/snooze`, `DELETE <base>` (those `supports` lists) and `GET <base>/stream`.
+ * The API reference has the JSON; the server scopes every call to the signed-in user and leaves out muted kinds.
+ */
+declare function restNotifications<Kind extends string = string>(
+  base: string,
+  options?: RestNotificationsOptions,
+): NotificationsBackend<Kind>
+
+/**
+ * `restNotifications` for Spring: the list is Spring Data's `Page<T>` (`?page=0&size=20&sort=at,desc`), errors are
+ * `ProblemDetail`s, and the other endpoints are the same.
+ */
+declare function springNotifications<Kind extends string = string>(
+  base: string,
+  options?: RestNotificationsOptions,
+): NotificationsBackend<Kind>
+
+/**
+ * When a snooze ends, as ISO text: `laterToday` three hours from `now`, `tomorrow` at 8:00, `nextWeek` next Monday at
+ * 8:00, in the time zone the browser (or the server) runs in.
+ */
+declare function snoozeUntil(preset: SnoozePreset, now?: number): string
+```
+
 <!-- /reference -->
 
 <!-- reference /react use-notifications -->
+
+```ts
+type NotificationsHookOptions<Kind extends string> = {
+  enabled?: boolean | undefined
+  /** The inbox (`{ archived: false }`) by default. */
+  filter?: NotificationFilter<Kind> | undefined
+  /** Default 20. */
+  size?: number | undefined
+  /**
+   * The ones that arrived since the last read, unseen and not muted, once across the app's tabs: a visible tab gets
+   * them and tells the others. The first read arrives nothing. `shouldToast` tells which of them toast.
+   */
+  onArrive?: ((arrived: readonly Notification<Kind>[], context: NotificationArrival) => void) | undefined
+  /**
+   * Hidden tabs get them too, still once across the tabs: for a system notification while the person is elsewhere.
+   * Only what a hidden tab hears reaches it: a live stream pushes, polling waits until the tab shows. Default false.
+   */
+  arriveWhileHidden?: boolean | undefined
+}
+
+/** One id or several. */
+type NotificationIdsInput = string | readonly string[]
+
+type NotificationsState<Kind extends string> = {
+  /** Newest first, each once; one archived or snoozed here leaves the inbox at once. */
+  rows: readonly Notification<Kind>[]
+  hasMore: boolean
+  loadMore(): void
+  isLoading: boolean
+  isFetching: boolean
+  error: ServiceError | undefined
+  /** What the bell's badge counts. `undefined` until read. */
+  unseen: number | undefined
+  unread: number | undefined
+  /** `undefined` without `backend.live`. */
+  liveStatus: LiveStatus | undefined
+  /** What a person reads while the stream reconnects. */
+  liveErrorText: string | undefined
+  /** Marks every shown one seen (`until` the newest); true at once when none is unseen. */
+  markSeen(): Promise<true>
+  /** Each act resolves true when they're already there, and rejects an id it doesn't show with why. */
+  markRead(ids: NotificationIdsInput): Promise<true>
+  markUnread(ids: NotificationIdsInput): Promise<true>
+  /** Up to the newest shown, so one arriving meanwhile stays unread. */
+  markAllRead(): Promise<true>
+  /** Deletes them for good; they leave the list at once. */
+  remove(ids: NotificationIdsInput): Promise<true>
+  /** Deletes every one in this list's box (the inbox or the archived ones) up to the newest shown. */
+  removeAll(): Promise<true>
+  /** Whether the backend has the act; an act it lacks rejects with why. */
+  supports(act: NotificationAct): boolean
+  archive(ids: NotificationIdsInput): Promise<true>
+  unarchive(ids: NotificationIdsInput): Promise<true>
+  /** Until a time (ISO text, a `Date`) or a `SnoozePreset`. */
+  snooze(ids: NotificationIdsInput, until: string | Date | SnoozePreset): Promise<true>
+  checkOpen(notification: Notification<Kind>): Allowed
+  /**
+   * Marks it read and goes to its path with the `DataLayer`'s router, or through the definition's `open`; rejects with
+   * why `checkOpen` refuses, and with the error of a failed `open`.
+   */
+  open(notification: Notification<Kind>): Promise<true>
+  pathOf(notification: Notification<Kind>): string | undefined
+  refetch(): void
+}
+
+/**
+ * A notification inbox: the feed (polled as the resource refreshes, or pushed by `backend.live`), the unseen and
+ * unread counts, and every act with its change shown at once and put back if it fails. Reads, archives and toasts
+ * shown reach the other tabs.
+ */
+declare function useNotifications<Kind extends string>(
+  notifications: Notifications<Kind>,
+  options?: NotificationsHookOptions<Kind>,
+): NotificationsState<Kind>
+```
 
 <!-- /reference -->
 
@@ -15943,6 +16981,10 @@ type AppOptions<Route = unknown> = {
   i18n: AppLocales
   /** The server's services by resource key (a database instead of the browser's REST service); the resources' own otherwise. */
   services?: Readonly<Record<string, AnyService>>
+  /** For `app-sdk openapi`: what the backend serves beside the resources, `{ views: true, approvals: "/v1/approvals" }`. */
+  endpoints?: OpenApiEndpoints
+  /** For `app-sdk openapi`: the app's `defineThread`s, whose messages the backend serves. */
+  threads?: readonly OpenApiThread[]
 }
 
 /** One app's definitions together, for the Next.js helpers, the route handlers and `app-sdk check`. */
@@ -15957,6 +16999,8 @@ type App<Route = unknown> = {
   readonly tenant: AnyTenant | undefined
   readonly i18n: AppLocales
   readonly services: Readonly<Record<string, AnyService>>
+  readonly endpoints: OpenApiEndpoints
+  readonly threads: readonly OpenApiThread[]
   resource(key: string): AnyResource | undefined
   /** The server's service for `resource`: `services[resource.key]`, else its own. */
   serviceOf(resource: { readonly key: string; readonly service: AnyService }): AnyService
@@ -16301,853 +17345,6 @@ declare function provideModelContext(page: AgentPage): Promise<void>
  * in the page through its WebMCP tools, where the app's `registerTools` `allow` applies, or the global in `options`.
  */
 declare function pageAgent(page: AgentPage, options?: PageAgentOptions): AgentDriver
-```
-
-<!-- /reference -->
-
-## Unplaced reference
-
-<!-- reference . notifications -->
-
-```ts
-type MemoryNotificationsOptions<Kind extends string> = {
-  rows?: readonly Notification<Kind>[] | undefined
-  /** Each call waits this long, in ms. Default 0. */
-  latency?: number | undefined
-  /** Default `Date.now`. */
-  now?: (() => number) | undefined
-  /** The acts it has besides `markRead`, to stand in for a backend that lacks some: every one by default. */
-  supports?: readonly NotificationAct[] | undefined
-}
-
-type MemoryNotifications<Kind extends string = string> = NotificationsBackend<Kind> & {
-  /** Adds one, newest first, and pushes it to every live subscriber and stream. */
-  push(notification: Notification<Kind>): void
-  rows(): readonly Notification<Kind>[]
-  /** What `notificationsHandler` streams: each change as a server-sent event. Returns the stop. */
-  stream(send: (event: NotificationStreamEvent) => void, context: CallContext): () => void
-}
-
-/**
- * A notifications backend in memory, for demos, tests and a prototype before the API exists: filters, cursor pages,
- * counts, every act (or those `supports` lists), and live pushes of what `push` adds and the acts change.
- */
-declare function memoryNotifications<Kind extends string = string>(
-  options?: MemoryNotificationsOptions<Kind>,
-): MemoryNotifications<Kind>
-
-/** The acts on notifications, each a `defineAction` whose id is `<notifications id>.<act>`. */
-declare const NotificationAct: {
-  readonly markSeen: "markSeen"
-  readonly markRead: "markRead"
-  readonly markUnread: "markUnread"
-  readonly markAllRead: "markAllRead"
-  readonly archive: "archive"
-  readonly unarchive: "unarchive"
-  readonly snooze: "snooze"
-  readonly remove: "remove"
-  readonly removeAll: "removeAll"
-}
-type NotificationAct = (typeof NotificationAct)[keyof typeof NotificationAct]
-
-type NotificationActions<Kind extends string> = {
-  readonly markSeen: Action<Row<Kind>, NotificationUntil, void>
-  readonly markRead: Action<Row<Kind>, void, void>
-  readonly markUnread: Action<Row<Kind>, void, void>
-  readonly markAllRead: Action<Row<Kind>, NotificationUntil, void>
-  readonly archive: Action<Row<Kind>, void, void>
-  readonly unarchive: Action<Row<Kind>, void, void>
-  readonly snooze: Action<Row<Kind>, NotificationUntil, void>
-  readonly remove: Action<Row<Kind>, void, void>
-  readonly removeAll: Action<Row<Kind>, NotificationRemoveAll, void>
-}
-
-/** Toasts on or off, the kinds muted everywhere, and per channel (`email`, `push`) the kinds it delivers. */
-type NotificationPreferenceValues<Kind extends string = string, Channel extends string = never> = {
-  toasts: boolean
-  muted: Kind[]
-} & {
-  [C in Channel]: Kind[]
-}
-
-type NotificationPreferencesOptions<Kind extends string, Channel extends string = never> = {
-  /** Stored under `settings.<id>`, worded by the catalog's `settings.<id>`, like any `defineSettings`. */
-  id: string
-  /** The kinds, as a list or the `kinds` object of `defineNotifications`. */
-  kinds:
-    | readonly Kind[]
-    | {
-        readonly [K in Kind]: unknown
-      }
-  /** Where else notifications go besides the app; each lists the kinds it delivers, all of them by default. */
-  channels?: readonly Channel[] | undefined
-  /** Default `localPreferences()`; the backend's store when its server honours the mutes. */
-  storage?: PreferencesStore | undefined
-  label?: Text | undefined
-}
-
-type NotificationPreferences<Kind extends string = string, Channel extends string = never> = Settings<
-  NotificationPreferenceValues<Kind, Channel>
->
-
-/**
- * A `defineSettings` of a person's notification preferences, so `NavSettings` shows it and `useSettings` reads it:
- * `toasts`, the `muted` kinds and one list of kinds per channel. `defineNotifications({ preferences })` hides the
- * toasts of muted kinds; the backend reads the same values to stop sending them.
- */
-declare function defineNotificationPreferences<Kind extends string, Channel extends string = never>(
-  options: NotificationPreferencesOptions<Kind, Channel>,
-): NotificationPreferences<Kind, Channel>
-
-/** Which notifications a count counts: not yet shown in the bell, or not yet opened or marked read. */
-declare const NotificationCount: {
-  readonly unseen: "unseen"
-  readonly unread: "unread"
-}
-type NotificationCount = (typeof NotificationCount)[keyof typeof NotificationCount]
-
-/** The bell's and the page's tabs: what's in the inbox, and what was archived. */
-declare const NotificationBox: {
-  readonly inbox: "inbox"
-  readonly archived: "archived"
-}
-type NotificationBox = (typeof NotificationBox)[keyof typeof NotificationBox]
-
-/** The names of the server-sent events a notification stream sends. */
-declare const NotificationEvent: {
-  readonly notification: "notification"
-  readonly changed: "changed"
-}
-type NotificationEvent = (typeof NotificationEvent)[keyof typeof NotificationEvent]
-
-/** When a snooze ends: in three hours, tomorrow at 8:00, or next Monday at 8:00, in the browser's time. */
-declare const SnoozePreset: {
-  readonly laterToday: "laterToday"
-  readonly tomorrow: "tomorrow"
-  readonly nextWeek: "nextWeek"
-}
-type SnoozePreset = (typeof SnoozePreset)[keyof typeof SnoozePreset]
-
-/** What a tab tells the app's other tabs: a change, the ones it delivered, or a hidden tab's bid to deliver them. */
-declare const NotificationSyncType: {
-  readonly changed: "changed"
-  readonly arrived: "arrived"
-  readonly claimed: "claimed"
-}
-type NotificationSyncType = (typeof NotificationSyncType)[keyof typeof NotificationSyncType]
-
-/** Where a notification leads: a record of a resource (by its key), or a path. */
-type NotificationLink =
-  | {
-      resource: string
-      id: string | number
-      tab?: string | undefined
-    }
-  | {
-      to: string
-    }
-
-/**
- * One notification as the server sends it, in JSON: times are ISO 8601 text. `seenAt` is set once the bell showed it,
- * `readAt` once it was opened or marked read.
- */
-type Notification<Kind extends string = string> = {
-  id: string
-  kind: Kind
-  at: string
-  seenAt?: string | null | undefined
-  readAt?: string | null | undefined
-  archivedAt?: string | null | undefined
-  /** Out of the inbox until then. */
-  snoozedUntil?: string | null | undefined
-  /** What the catalog's title and body put in: `{ order }`, `{ count }`; `actor` is added from `actor.name`. */
-  values?: Readonly<Record<string, unknown>> | undefined
-  /** Shown when the catalog has no title for its kind. */
-  title?: string | undefined
-  body?: string | undefined
-  link?: NotificationLink | undefined
-  actor?:
-    | {
-        id: string
-        name?: string | undefined
-      }
-    | undefined
-  /** The ids of its kind's actions that still apply: an approval already decided lists none. All of them when absent. */
-  actions?: readonly string[] | undefined
-}
-
-/** `archived` false (the default) is the inbox; snoozed ones stay out of it until their time. */
-type NotificationFilter<Kind extends string = string> = {
-  archived?: boolean | undefined
-  read?: boolean | undefined
-  unseen?: boolean | undefined
-  kind?: readonly Kind[] | undefined
-}
-
-type NotificationCounts = {
-  unseen: number
-  unread: number
-}
-
-/** A kind's own link: a path, or a record of a resource. */
-type NotificationTarget =
-  | string
-  | {
-      resource: AnyResource
-      id: unknown
-      tab?: string | undefined
-    }
-
-type NotificationKind<Kind extends string = string> = {
-  tone?: ToneName | undefined
-  icon?: unknown
-  /** Whether one arriving shows a toast. Default true. */
-  toast?: boolean | undefined
-  /** Over the notification's own `link`. */
-  link?: ((notification: Notification<Kind>) => NotificationTarget | undefined) | undefined
-  /**
-   * `defineAction`s on the linked record (approve, reject) that run from the bell and the page with their own checks,
-   * confirmation and agent tools. The notification's `actions` narrows them by id.
-   */
-  actions?: readonly AnyAction[] | undefined
-}
-
-type NotificationKinds<Kind extends string> = {
-  readonly [K in Kind]: NotificationKind<Kind>
-}
-
-/** The ids a notification act changes, or everything up to `until` (the newest one shown). */
-type NotificationIds = {
-  ids: readonly string[]
-}
-
-type NotificationUntil = {
-  until: string
-}
-
-/** Every one in a box up to `until`: the inbox (snoozed ones stay) by default, the archived ones with `archived`. */
-type NotificationRemoveAll = NotificationUntil & {
-  archived?: boolean | undefined
-}
-
-/**
- * What a notifications backend does. `restNotifications` and `springNotifications` write one for an HTTP API, and
- * `memoryNotifications` one in memory. The server scopes every call to the signed-in user and honours their mutes.
- */
-type NotificationsBackend<Kind extends string = string> = NotificationActs<Kind> & {
-  /** Pushes new notifications and changes from other devices; without it the bell polls. */
-  live?: LiveOptions<Notification<Kind>, string> | undefined
-}
-
-/**
- * The reads and acts a backend and a server store share. Only `markRead` is required: the bell and the page leave out
- * what a backend lacks, and its act refuses with why. Without `markSeen` nothing is ever seen, so the badge and
- * `unseen` count the unread ones.
- */
-type NotificationActs<Kind extends string = string> = {
-  service: ReadService<Notification<Kind>, string, NotificationFilter<Kind>>
-  /** Both counts in one call; two `service.count` calls by default. */
-  counts?: ((context: CallContext) => Promise<NotificationCounts>) | undefined
-  markRead(input: NotificationIds | NotificationUntil, context: CallContext): Promise<void>
-  markSeen?: ((input: NotificationUntil, context: CallContext) => Promise<void>) | undefined
-  markUnread?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
-  archive?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
-  unarchive?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
-  snooze?: ((input: NotificationIds & NotificationUntil, context: CallContext) => Promise<void>) | undefined
-  /** Deletes them for good. */
-  remove?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
-  removeAll?: ((input: NotificationRemoveAll, context: CallContext) => Promise<void>) | undefined
-}
-
-/** What `checkOpen` asks with: the nav whose `checkPath` decides, over the definition's own. */
-type NotificationCheckContext = CheckContext & {
-  nav?: Nav | undefined
-}
-
-/** What `open` goes with: it checks, marks it read, then navigates with `router`. */
-type NotificationOpenOptions = RunOptions &
-  NotificationCheckContext & {
-    router?: RouterAdapter | undefined
-  }
-
-/** What the definition's own `open` gets in place of the navigation: the router, the nav and where it leads. */
-type NotificationOpenContext = {
-  router: RouterAdapter | undefined
-  nav: Nav | undefined
-  /** `pathOf(notification)`, already checked against the nav. */
-  path: string
-}
-
-/** What one tab tells the others: something changed (read, seen, archived), which ones it delivered, or a bid. */
-type NotificationSync = {
-  type: NotificationSyncType
-  ids?: readonly string[] | undefined
-  /** A hidden tab's bid to deliver `ids`: the lowest delivers. */
-  token?: string | undefined
-}
-
-/** Where a batch arrived: a hidden tab, or a visible one behind another window, calls for a system notification. */
-type NotificationArrival = {
-  hidden: boolean
-  focused: boolean
-}
-
-/** One server-sent event of a notification stream: its `event:` name and its JSON `data`. */
-type NotificationStreamEvent = {
-  event: NotificationEvent
-  data: unknown
-}
-
-/**
- * What `notificationsHandler` serves on the server: the backend's acts, with the request's session in each context,
- * and `stream` for `GET <base>/stream`. A route whose act the store lacks answers 404.
- */
-type NotificationStore<Kind extends string = string> = NotificationActs<Kind> & {
-  /** Sends each change for the context's session; returns the stop. Without it the stream only beats. */
-  stream?: ((send: (event: NotificationStreamEvent) => void, context: CallContext) => () => void) | undefined
-}
-
-/** What it reads and writes of `defineNotificationPreferences`: any `Settings` with `toasts` and `muted`. */
-type NotificationMutes = {
-  getSnapshot(): {
-    readonly values: {
-      readonly toasts: boolean
-      readonly muted: readonly string[]
-    }
-  }
-  apply(input: unknown): Promise<Allowed>
-}
-
-type NotificationsOptions<Kind extends string> = {
-  /** Names the resource, the actions (`<id>.markRead`) and the catalog's `notifications.<id>`. */
-  id: string
-  kinds: NotificationKinds<Kind>
-  backend: NotificationsBackend<Kind>
-  /** The resources a notification's `link: { resource }` names by key; the nav's by default. */
-  resources?: readonly AnyResource[] | (() => readonly AnyResource[]) | undefined
-  /** Whose `checkPath` decides whether a link opens; a function when the two modules import each other. */
-  nav?: Nav | (() => Nav) | undefined
-  /** Polls every 60 s while the page is visible, and when the window gets focus, unless `backend.live` pushes. */
-  refresh?: RefreshPolicy | undefined
-  /** Muted kinds and toasts off show no toast. */
-  preferences?: NotificationMutes | undefined
-  /** A kind's action that ran marks its notification read. Default true. */
-  readOnAction?: boolean | undefined
-  /** Reads, archives and toasts shown reach the app's other tabs. Default true. */
-  crossTab?: boolean | undefined
-  channel?: TabChannelLike | undefined
-  /** Default the catalog's `notifications.<id>.title`, else `notificationsScreen.title`. */
-  label?: Text | undefined
-  /**
-   * Goes to an opened notification in place of `router.navigate(path)`: to reveal a record with filters first. It runs
-   * after the check and the read; a rejection fails `open` like a failed act.
-   */
-  open?: ((notification: Notification<Kind>, context: NotificationOpenContext) => void | Promise<void>) | undefined
-}
-
-type Notifications<Kind extends string = string> = {
-  readonly id: string
-  readonly options: NotificationsOptions<Kind>
-  /** A read-only resource: tables, feeds, counts and agents read notifications through it. */
-  readonly resource: Resource<Row<Kind>, string, NotificationFilter<Kind>>
-  /** `backend.live` as a `defineLive` of the resource. */
-  readonly live: Live<Row<Kind>, string, NotificationFilter<Kind>> | undefined
-  readonly kinds: readonly Kind[]
-  readonly actions: NotificationActions<Kind>
-  /** Whether the backend has the act: `markRead` and `markAllRead` always. */
-  supports(act: NotificationAct): boolean
-  /** Refuses an act the backend lacks, with why. */
-  checkAct(act: NotificationAct): Allowed
-  /** `undefined` for the definition itself, which speaks the app's language. */
-  readonly locale: Locale | undefined
-  /** A copy worded in `locale`, cached. */
-  in(locale: Locale | undefined): Notifications<Kind>
-  readonly label: string
-  /** The catalog's `notifications.<id>.kinds.<kind>.label`, else the kind. */
-  kindLabel(kind: Kind): string
-  /** The catalog's `….kinds.<kind>.title` with its `values` and `actor`, else the server's `title`, else the kind's label. */
-  title(notification: Row<Kind>): string
-  /** The catalog's `….kinds.<kind>.body`, else the server's `body`. */
-  body(notification: Row<Kind>): string | undefined
-  kindOf(notification: Row<Kind>): NotificationKind<Kind> | undefined
-  tone(notification: Row<Kind>): ToneName | undefined
-  icon(notification: Row<Kind>): unknown
-  /** Its kind's actions that still apply: those its `actions` lists, or all of them. */
-  actionsFor(notification: Row<Kind>): readonly AnyAction[]
-  /** The linked record (the target an action runs on), when the link names a resource this definition knows. */
-  targetOf(notification: Row<Kind>):
-    | {
-        resource: AnyResource
-        id: unknown
-      }
-    | undefined
-  /** Where it leads: the kind's `link`, else its own. */
-  pathOf(notification: Row<Kind>): string | undefined
-  /** Refuses one with no link, and one the nav's `checkPath` (or the record's `get`) refuses for the session. */
-  checkOpen(notification: Row<Kind>, context?: NotificationCheckContext): Allowed
-  /**
-   * Marks it read and goes to its path (through the definition's `open` when it has one); rejects a refusal of
-   * `checkOpen`. Resolves with the path.
-   */
-  open(notification: Row<Kind>, options?: NotificationOpenOptions): Promise<string>
-  isMuted(kind: string): boolean
-  /** Refuses without `preferences`, and a kind it doesn't define. */
-  checkMute(kind: string): Allowed
-  /** Adds the kind to `preferences`' muted ones; true when it already is, and rejects a refusal of `checkMute`. */
-  mute(kind: string): Promise<true>
-  /**
-   * Whether `preferences` sends a kind through a channel of its own (`sound`, `native`): listed there and not muted.
-   * True for every kind without preferences or that channel.
-   */
-  delivers(channel: string, kind: string): boolean
-  /** Not muted, its kind toasts, and toasts are on. */
-  shouldToast(notification: Row<Kind>): boolean
-  isUnread(notification: Row<Kind>): boolean
-  /** Unread and not seen; without the backend's `markSeen`, unread. */
-  isUnseen(notification: Row<Kind>): boolean
-  isArchived(notification: Row<Kind>): boolean
-  /** Snoozed until a time after `now`. */
-  isSnoozed(notification: Row<Kind>, now?: number): boolean
-  /** In the inbox: not archived and not snoozed. */
-  inInbox(notification: Row<Kind>, now?: number): boolean
-  /** `unseen` is `unread` without the backend's `markSeen`. */
-  counts(options?: RunOptions): Promise<NotificationCounts>
-  /** The filter a count asks the service with; `unseen` asks for the unread without the backend's `markSeen`. */
-  countFilter(count: NotificationCount): NotificationFilter<Kind>
-  /** A nav item's badge: the unread count by default, polled as the resource refreshes. */
-  badge(options?: { count?: NotificationCount; tone?: ToneName; refresh?: number }): NavCount
-  /** Listens to the other tabs while attached; each attach returns its detach. */
-  attach(context?: AttachContext): () => void
-  /** What another tab says. Returns the remover. */
-  onSync(listener: (sync: NotificationSync) => void): () => void
-  /** Tells the other tabs, while attached. */
-  announce(sync: NotificationSync): void
-  /** Goes where an opened notification leads: the definition's `open`, else `router.navigate(path)`. */
-  goTo(notification: Row<Kind>, context: NotificationOpenContext): Promise<void>
-}
-
-/**
- * An in-app notification inbox over any backend: a read-only resource of notifications (so tables, feeds, counts,
- * live updates and agents work), the acts on them as `defineAction`s with optimistic changes, each kind's wording from
- * the catalog's `notifications.<id>.kinds.<kind>` and its own actions, and links checked against the nav. Seen and
- * read differ: the bell's badge counts what it hasn't shown, and each notification stays unread until it's opened.
- */
-declare function defineNotifications<const Kind extends string>(
-  options: NotificationsOptions<Kind>,
-): Notifications<Kind>
-
-/** Each endpoint's path when it isn't `<base>/<name>`: `{ stream: "/events/notifications" }`. */
-type NotificationPaths = {
-  count?: string
-  seen?: string
-  read?: string
-  unread?: string
-  archive?: string
-  unarchive?: string
-  snooze?: string
-  stream?: string
-  /** `DELETE` with `{ ids }` or `{ until, archived? }`; `<base>` itself by default. */
-  remove?: string
-}
-
-type RestNotificationsOptions = {
-  fetch?: typeof fetch | undefined
-  /** Over the built-in ones; `session.token()` goes as `Authorization: Bearer …` unless set here. */
-  headers?: ((context: CallContext) => Record<string, string> | Promise<Record<string, string>>) | undefined
-  /** How the backend writes errors: `ErrorFormat.auto` by default. */
-  errorFormat?: ErrorFormat | ErrorParser | undefined
-  paths?: NotificationPaths | undefined
-  /** `false` when the backend has no stream: the bell polls. */
-  stream?: boolean | undefined
-  /** Sends cookies with the stream to another origin. */
-  withCredentials?: boolean | undefined
-  /** The `EventSource` the stream opens; the browser's by default. */
-  openStream?: EventSourceLiveOptions<Notification, string>["open"]
-  /** How the stream subscribes again after it drops. */
-  retry?: RetryOptions | undefined
-  /**
-   * The acts the API has besides `markRead`: `markSeen`, `markUnread`, `archive`, `unarchive` and `snooze` by
-   * default. List `remove` and `removeAll` when it answers `DELETE`.
-   */
-  supports?: readonly NotificationAct[] | undefined
-}
-
-/** Whether a value read from JSON has a notification's `id`, `kind` and `at`. */
-declare function isNotification<Kind extends string = string>(value: unknown): value is Notification<Kind>
-
-/**
- * A REST notifications backend at `base`: `GET <base>` (cursor pages) and `/count`, `POST <base>/seen`, `/read`,
- * `/unread`, `/archive`, `/unarchive`, `/snooze`, `DELETE <base>` (those `supports` lists) and `GET <base>/stream`.
- * The API reference has the JSON; the server scopes every call to the signed-in user and leaves out muted kinds.
- */
-declare function restNotifications<Kind extends string = string>(
-  base: string,
-  options?: RestNotificationsOptions,
-): NotificationsBackend<Kind>
-
-/**
- * `restNotifications` for Spring: the list is Spring Data's `Page<T>` (`?page=0&size=20&sort=at,desc`), errors are
- * `ProblemDetail`s, and the other endpoints are the same.
- */
-declare function springNotifications<Kind extends string = string>(
-  base: string,
-  options?: RestNotificationsOptions,
-): NotificationsBackend<Kind>
-
-/**
- * When a snooze ends, as ISO text: `laterToday` three hours from `now`, `tomorrow` at 8:00, `nextWeek` next Monday at
- * 8:00, in the time zone the browser (or the server) runs in.
- */
-declare function snoozeUntil(preset: SnoozePreset, now?: number): string
-```
-
-<!-- /reference -->
-
-<!-- reference /react use-notifications -->
-
-```ts
-type NotificationsHookOptions<Kind extends string> = {
-  enabled?: boolean | undefined
-  /** The inbox (`{ archived: false }`) by default. */
-  filter?: NotificationFilter<Kind> | undefined
-  /** Default 20. */
-  size?: number | undefined
-  /**
-   * The ones that arrived since the last read, unseen and not muted, once across the app's tabs: a visible tab gets
-   * them and tells the others. The first read arrives nothing. `shouldToast` tells which of them toast.
-   */
-  onArrive?: ((arrived: readonly Notification<Kind>[], context: NotificationArrival) => void) | undefined
-  /**
-   * Hidden tabs get them too, still once across the tabs: for a system notification while the person is elsewhere.
-   * Only what a hidden tab hears reaches it: a live stream pushes, polling waits until the tab shows. Default false.
-   */
-  arriveWhileHidden?: boolean | undefined
-}
-
-/** One id or several. */
-type NotificationIdsInput = string | readonly string[]
-
-type NotificationsState<Kind extends string> = {
-  /** Newest first, each once; one archived or snoozed here leaves the inbox at once. */
-  rows: readonly Notification<Kind>[]
-  hasMore: boolean
-  loadMore(): void
-  isLoading: boolean
-  isFetching: boolean
-  error: ServiceError | undefined
-  /** What the bell's badge counts. `undefined` until read. */
-  unseen: number | undefined
-  unread: number | undefined
-  /** `undefined` without `backend.live`. */
-  liveStatus: LiveStatus | undefined
-  /** What a person reads while the stream reconnects. */
-  liveErrorText: string | undefined
-  /** Marks every shown one seen (`until` the newest); true at once when none is unseen. */
-  markSeen(): Promise<true>
-  /** Each act resolves true when they're already there, and rejects an id it doesn't show with why. */
-  markRead(ids: NotificationIdsInput): Promise<true>
-  markUnread(ids: NotificationIdsInput): Promise<true>
-  /** Up to the newest shown, so one arriving meanwhile stays unread. */
-  markAllRead(): Promise<true>
-  /** Deletes them for good; they leave the list at once. */
-  remove(ids: NotificationIdsInput): Promise<true>
-  /** Deletes every one in this list's box (the inbox or the archived ones) up to the newest shown. */
-  removeAll(): Promise<true>
-  /** Whether the backend has the act; an act it lacks rejects with why. */
-  supports(act: NotificationAct): boolean
-  archive(ids: NotificationIdsInput): Promise<true>
-  unarchive(ids: NotificationIdsInput): Promise<true>
-  /** Until a time (ISO text, a `Date`) or a `SnoozePreset`. */
-  snooze(ids: NotificationIdsInput, until: string | Date | SnoozePreset): Promise<true>
-  checkOpen(notification: Notification<Kind>): Allowed
-  /**
-   * Marks it read and goes to its path with the `DataLayer`'s router, or through the definition's `open`; rejects with
-   * why `checkOpen` refuses, and with the error of a failed `open`.
-   */
-  open(notification: Notification<Kind>): Promise<true>
-  pathOf(notification: Notification<Kind>): string | undefined
-  refetch(): void
-}
-
-/**
- * A notification inbox: the feed (polled as the resource refreshes, or pushed by `backend.live`), the unseen and
- * unread counts, and every act with its change shown at once and put back if it fails. Reads, archives and toasts
- * shown reach the other tabs.
- */
-declare function useNotifications<Kind extends string>(
-  notifications: Notifications<Kind>,
-  options?: NotificationsHookOptions<Kind>,
-): NotificationsState<Kind>
-```
-
-<!-- /reference -->
-
-## Unplaced reference
-
-<!-- reference /react use-new-rows-count -->
-
-```ts
-type NewRowsCountOptions = {
-  /** The count to poll; without one, `count` stays 0. */
-  source: NewRowsCount | undefined
-  /** The filter of the page the list shows. */
-  filter: unknown
-  search?: string | undefined
-  /** The list's own polling, the count's when it has no `interval`. */
-  interval?: number | false | undefined
-}
-
-type NewRowsCountState = {
-  /** Rows newer than the page the list shows, as the count's request says. */
-  count: number
-  /** The count's own `label` for a number of new rows; `undefined` without one, for the catalog's `newRows`. */
-  label: (count: number) => string | undefined
-  /** Reads the page again and shows every row, which starts the count over. */
-  show: () => void
-}
-
-/**
- * Polls a resource's `refresh.newRowsCount` for the rows newer than the page cached under `pageKey`, while the page is
- * visible. The first read waits one interval; a rate-limited answer keeps the last count until its `Retry-After`.
- */
-declare function useNewRowsCount(
-  resource: {
-    readonly key: string
-  },
-  pageKey: QueryKey,
-  { source, filter, search, interval }: NewRowsCountOptions,
-): NewRowsCountState
-```
-
-<!-- /reference -->
-
-## Unplaced reference
-
-<!-- reference . appearance -->
-
-```ts
-/** `system` follows the browser's `prefers-color-scheme`. */
-declare const AppearanceColorScheme: {
-  readonly system: "system"
-  readonly light: "light"
-  readonly dark: "dark"
-}
-type AppearanceColorScheme = (typeof AppearanceColorScheme)[keyof typeof AppearanceColorScheme]
-
-/** Eskais UI's themes, the `data-theme` on `<html>`; `default` leaves it off. */
-declare const AppearanceTheme: {
-  readonly default: "default"
-  readonly compact: "compact"
-  readonly glass: "glass"
-  readonly liquid: "liquid"
-}
-type AppearanceTheme = (typeof AppearanceTheme)[keyof typeof AppearanceTheme]
-
-/** Eskais UI's palettes, the `data-palette` on `<html>`; `default` leaves it off and keeps your own seeds. */
-declare const AppearancePalette: {
-  readonly default: "default"
-  readonly neutral: "neutral"
-  readonly blue: "blue"
-  readonly violet: "violet"
-  readonly green: "green"
-  readonly orange: "orange"
-}
-type AppearancePalette = (typeof AppearancePalette)[keyof typeof AppearancePalette]
-
-/** The `data-density` on `<html>`; `default` leaves it off. */
-declare const AppearanceDensity: {
-  readonly default: "default"
-  readonly compact: "compact"
-}
-type AppearanceDensity = (typeof AppearanceDensity)[keyof typeof AppearanceDensity]
-
-/** The `data-radius` on `<html>`; `default` leaves it off, so the corners derive from the theme's `--radius`. */
-declare const AppearanceRadius: {
-  readonly default: "default"
-  readonly none: "none"
-  readonly sm: "sm"
-  readonly md: "md"
-  readonly lg: "lg"
-  readonly full: "full"
-}
-type AppearanceRadius = (typeof AppearanceRadius)[keyof typeof AppearanceRadius]
-
-/** A person's field that follows the organisation's look, or the defaults without one. */
-declare const AppearanceChoice: {
-  readonly inherit: "inherit"
-}
-type AppearanceChoice = (typeof AppearanceChoice)[keyof typeof AppearanceChoice]
-
-declare const AppearanceField: {
-  readonly colorScheme: "colorScheme"
-  readonly theme: "theme"
-  readonly palette: "palette"
-  readonly density: "density"
-  readonly radius: "radius"
-}
-type AppearanceField = (typeof AppearanceField)[keyof typeof AppearanceField]
-
-type AppearanceValues<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
-  colorScheme: AppearanceColorScheme
-  theme: Theme
-  palette: Palette
-  density: AppearanceDensity
-  radius: AppearanceRadius
-}
-
-/** A person's appearance: each field a value, or `AppearanceChoice.inherit` to follow the organisation's. */
-type AppearanceChoices<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
-  [Field in keyof AppearanceValues<Theme, Palette>]: AppearanceValues<Theme, Palette>[Field] | AppearanceChoice
-}
-
-type AppearanceOrganizationOptions = {
-  /** Where the organisation's look is kept: the backend's, through `remotePreferences` or `servicePreferences`. */
-  storage: PreferencesStore
-  /** Default `<id>-organization`. */
-  id?: string
-  /** The stored record's version field, as `defineSettings`'s `version`. */
-  version?: string
-  label?: Text
-}
-
-type AppearanceOptions<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
-  /** Default `appearance`: stored under `settings.<id>`. */
-  id?: string
-  /** What a field shows until someone chooses: `system`, the first theme and palette, the default density and radius. */
-  defaults?: Partial<AppearanceValues<NoInfer<Theme>, NoInfer<Palette>>>
-  /** The `data-theme` values the app ships. Default every Eskais UI theme. */
-  themes?: readonly Theme[]
-  /** The `data-palette` values the app ships. Default every Eskais UI palette. */
-  palettes?: readonly Palette[]
-  /** Where the person's choice is kept. Default `localPreferences()`; `cookiePreferences()` lets a server render it. */
-  storage?: PreferencesStore
-  /**
-   * Without `organization`: `SettingsScope.app` makes the one look the organisation's, which only a session that may
-   * `SettingsAction.update` changes. Default `SettingsScope.user`.
-   */
-  scope?: SettingsScope
-  /** An organisation's look under the person's: it sets the defaults, and each field a person leaves to it follows it. */
-  organization?: AppearanceOrganizationOptions
-  /** The person's stored record's version field, as `defineSettings`'s `version`. */
-  version?: string
-  label?: Text
-  /** A change shows in the app's other tabs. Default true. */
-  crossTab?: boolean
-  channel?: TabChannelLike
-}
-
-/**
- * What `attach` keeps in step with the look: the registry's `createAppearance(…)`, or anything with a `set` per
- * field.
- */
-type AppearanceTarget = {
-  readonly [Field in AppearanceField]: {
-    set(value: string): unknown
-  }
-}
-
-/** The attributes `<html>` carries for a look, as React props: spread them on the server-rendered `<html>`. */
-type AppearanceAttributes = {
-  className?: string
-  "data-color-scheme": AppearanceColorScheme
-  "data-theme"?: string
-  "data-palette"?: string
-  "data-density"?: string
-  "data-radius"?: string
-}
-
-type AppearanceLevels = {
-  /** The person's choice, as stored or read from cookies. */
-  user?: unknown
-  /** The organisation's look, as stored or read from cookies. */
-  organization?: unknown
-}
-
-type AppearanceChoiceLists<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
-  readonly [Field in keyof AppearanceValues<Theme, Palette>]: readonly AppearanceValues<Theme, Palette>[Field][]
-}
-
-type AppearanceSettings<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
-  readonly id: string
-  readonly options: AppearanceOptions<Theme, Palette>
-  /** The person's choice; undefined when the look is the organisation's alone (`scope: SettingsScope.app`). */
-  readonly user: Settings<AppearanceChoices<Theme, Palette>> | undefined
-  /** The organisation's look, app-scoped: changing it asks the session's `can(SettingsAction.update)`. */
-  readonly organization: Settings<AppearanceValues<Theme, Palette>> | undefined
-  readonly defaults: AppearanceValues<Theme, Palette>
-  /** Every value each field takes. */
-  readonly choices: AppearanceChoiceLists<Theme, Palette>
-  /** The look in effect: the person's choice over the organisation's over the defaults, previews included. */
-  getSnapshot(this: void): AppearanceValues<Theme, Palette>
-  subscribe(this: void, listener: () => void): () => void
-  /** The look the given levels make; a field missing or not one of its choices falls through to the next level. */
-  resolve(levels?: AppearanceLevels): AppearanceValues<Theme, Palette>
-  /** The look in effect from the request's cookies: the defaults for a level stored elsewhere. */
-  fromCookies(cookies: CookieReader): AppearanceValues<Theme, Palette>
-  /** What `<html>` carries for `values`, the look in effect by default. */
-  attributes(values?: AppearanceValues<Theme, Palette>): AppearanceAttributes
-  /**
-   * Shows unsaved values of one level (`SettingsScope.user` or `SettingsScope.app`) in the look until they're saved
-   * or `undefined` drops them.
-   */
-  preview(scope: SettingsScope, values: Readonly<Partial<Record<AppearanceField, string>>> | undefined): void
-  /** Reads the stores and follows other tabs; with a `target`, keeps it set to the look in effect. Browser only. */
-  attach(options?: { target?: AppearanceTarget }): () => void
-}
-
-/**
- * An app's look as App SDK settings: the colour scheme, theme, palette, density and radius, checked against the lists
- * the app ships and kept in its storage. With `organization`, the organisation's look sets the defaults and needs
- * `SettingsAction.update` to change, and each field a person leaves `AppearanceChoice.inherit` follows it.
- * `attach({ target: createAppearance(…) })` puts the look on `<html>`; `attributes` renders it from the server.
- */
-declare function defineAppearance<
-  const Theme extends string = AppearanceTheme,
-  const Palette extends string = AppearancePalette,
->(options?: AppearanceOptions<Theme, Palette>): AppearanceSettings<Theme, Palette>
-```
-
-<!-- /reference -->
-
-<!-- reference /react use-appearance -->
-
-```ts
-/**
- * The look in effect, previews included, without a `DataLayer`. Under `SettingsHydration` the server's values render
- * first, so the first render in the browser matches the server's `<html>`.
- */
-declare function useAppearance<Theme extends string, Palette extends string>(
-  appearance: AppearanceSettings<Theme, Palette>,
-): AppearanceValues<Theme, Palette>
-```
-
-<!-- /reference -->
-
-## Unplaced reference
-
-<!-- reference /react use-action-preview -->
-
-```ts
-type ActionPreviewState = {
-  preview: ActionPreview | undefined
-  isLoading: boolean
-  /** Why there's no preview: the action declares none, the session can't run it, or its `preview` failed. */
-  error: ServiceError | undefined
-}
-
-/**
- * What the action would change on `target` with `input`, nothing committed: its `preview`, checked like a run with the
- * layer's session (or `options.session`, an agent's). Off while `enabled` is false, as a confirm step that isn't open.
- */
-declare function useActionPreview(
-  action: AnyAction,
-  target: ActionTarget<unknown>,
-  input?: unknown,
-  options?: {
-    enabled?: boolean
-    session?: Session | undefined
-  },
-): ActionPreviewState
 ```
 
 <!-- /reference -->

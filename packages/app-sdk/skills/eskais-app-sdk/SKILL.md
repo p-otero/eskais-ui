@@ -1,6 +1,6 @@
 ---
 name: eskais-app-sdk
-description: Builds screens over data with @eskais/app-sdk and the Eskais UI resource-* and nav-* blocks. You declare resources, actions, navigation and permissions once, and the blocks render the lists, forms, record pages, imports and the app shell. Use when the task is screens over data, even when nobody names App SDK. Examples are an admin panel, a back-office or internal tool, CRUD, list and edit, or a table with filters, search and pagination against an API. It also covers role permissions, CSV/Excel import or export, file uploads, a wizard or multi-step form, a settings page, background jobs, live data, a session idle timeout, sign-in against a backend that owns the session, and a Next.js App Router dashboard. Load it at the first step that touches data, even a small one such as a shell with sign-in. Not for a marketing page or a single widget.
+description: Builds screens over data with @eskais/app-sdk and the Eskais UI resource-* and nav-* blocks. You declare resources, actions, navigation and permissions once, and the blocks render the lists, forms, record pages, imports and the app shell. Use when the task is screens over data, even when nobody names App SDK. Examples are an admin panel, a back-office or internal tool, CRUD, list and edit, or a table with filters, search and pagination against an API. It also covers role permissions, CSV/Excel import or export, file uploads, a wizard or multi-step form, a settings page, background jobs, live data, a session idle timeout, sign-in against a backend that owns the session, and the OpenAPI contract the backend implements. Works in any React app (Vite, TanStack Router) and in Next.js. Load it at the first step that touches data, even a small one such as a shell with sign-in. Not for a marketing page or a single widget.
 ---
 
 # Eskais App SDK
@@ -11,11 +11,13 @@ description: Builds screens over data with @eskais/app-sdk and the Eskais UI res
 - confirming, undoing and retrying;
 - permissions, languages and navigation.
 
+It's a frontend library: React in the browser, over **any backend** that answers HTTP. `npx app-sdk openapi` writes what that backend has to implement, so nothing of App SDK runs on it. Next.js is an optional adapter over the same definitions.
+
 The npm package is headless. Copy the screens into the project with `shadcn add`: the `resource-*` blocks (`ResourcePage`, `ResourceTable`, `ResourceForm`…) and the `nav-*` blocks (`NavShell`, `NavScreen`…). Load the `eskais-ui` skill too, for components, tokens and the registry setup.
 
-**It renders on the server.** In a Next.js App Router app, `resourcePage` and `navPage` read the session from the request's cookie, fetch the list's first page on the server as the person and send it as HTML; the blocks then hydrate and keep it live. You write no server `fetch`, no cookie forwarding and no `useEffect`. The blocks are client components only so they can hydrate. Against a backend you don't write, one command writes the whole wiring: `npx shadcn@latest add @eskais/app-next-backend`, then edit `admin/resources.ts` (see "Install").
+**In a Next.js App Router app it also renders on the server.** There, `resourcePage` and `navPage` read the session from the request's cookie, fetch the list's first page on the server as the person and send it as HTML; the blocks then hydrate and keep it live. You write no server `fetch`, no cookie forwarding and no `useEffect`. The blocks are client components only so they can hydrate. Against a backend you don't write, one command writes the whole wiring: `npx shadcn@latest add @eskais/app-next-backend`, then edit `admin/resources.ts` (see "Install").
 
-**Check each signature in `node_modules/@eskais/app-sdk/docs/api.md` before you call it, one section at a time.** The file is about 14,000 lines, so never read it whole: `rg -n '^#+ ' node_modules/@eskais/app-sdk/docs/api.md` lists its sections. The ones a first list needs are "8.1 `defineResource`", "3.1 `restService`" (or "3.2 `springService`"), "15.2 Lists, records and counts" for the hooks, "16.2 Pages: `navPage` and `resourcePage`" and "17.1 Resource blocks". This skill says what to reach for; the reference says exactly how to call it.
+**Check each signature in `node_modules/@eskais/app-sdk/docs/api.md` before you call it, one section at a time.** The file is about 14,000 lines, so never read it whole: `rg -n '^#+ ' node_modules/@eskais/app-sdk/docs/api.md` lists its sections. The ones a first list needs are "8.1 `defineResource`", "3.1 `restService`" (or "3.2 `springService`"), "15.2 Lists, records and counts" for the hooks and "17.1 Resource blocks" ("16.2 Pages: `navPage` and `resourcePage`" too in a Next.js app). This skill says what to reach for; the reference says exactly how to call it.
 
 ## When to use it
 
@@ -98,17 +100,19 @@ Each command is safe at any point, including in an app that already has screens 
 
 | Step                                                                         | Command (npm; `pnpm dlx`, `bunx --bun`, `yarn dlx` the same) | Files it adds |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------- |
-| Next.js: sign-in, shell and the first list against a backend you don't write | `npx shadcn@latest add @eskais/app-next-backend`             | 278           |
-| Sign-in against a backend that owns the session                              | `npx shadcn@latest add @eskais/nav-sign-in`                  | 36            |
-| The app shell (sidebar, ⌘K, dialogs)                                         | `npx shadcn@latest add @eskais/nav-shell`                    | 189           |
-| The first list with its forms and record page                                | `npx shadcn@latest add @eskais/resource-page`                | 233           |
-| A form on its own                                                            | `npx shadcn@latest add @eskais/resource-form`                | 153           |
+| Sign-in against a backend that owns the session                              | `npx shadcn@latest add @eskais/nav-sign-in`                  | 42            |
+| The app shell (sidebar, ⌘K, dialogs)                                         | `npx shadcn@latest add @eskais/nav-shell`                    | 201           |
+| The first list with its forms and record page                                | `npx shadcn@latest add @eskais/resource-page`                | 244           |
+| A form on its own                                                            | `npx shadcn@latest add @eskais/resource-form`                | 160           |
+| Next.js: sign-in, shell and the first list against a backend you don't write | `npx shadcn@latest add @eskais/app-next-backend`             | 293           |
 
-`app-next-backend` is the first row for a Next.js App Router app: it writes the whole wiring of "Recipe: an external backend with a cookie session" (`references/nextjs.md`) as files you own, so the first list is one edit. After it, set `BACKEND_URL` and edit `admin/resources.ts`: rename `projects`, give it the backend's record schema and path. Every other file (session, sign-in page, shell, catch-all page, `/api` proxy) already works.
+In a React app, `nav-sign-in`, `nav-shell`, `nav-screen`, `nav-breadcrumb` and `resource-page` are the whole back office, and `references/react.md` has every file around them.
 
-Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library (`app-next-backend` adds it). `nav-sign-in`, `nav-shell` and `resource-page` together add 262 files, since they share most of them.
+`app-next-backend` is the first one to add in a Next.js App Router app: it writes the whole wiring of "Recipe: an external backend with a cookie session" (`references/nextjs.md`) as files you own, so the first list is one edit. After it, set `BACKEND_URL` and edit `admin/resources.ts`: rename `projects`, give it the backend's record schema and path. Every other file (session, sign-in page, shell, catch-all page, `/api` proxy) already works.
 
-**That size is expected; keep the files.** Every count includes the 11 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
+Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library (`app-next-backend` adds it). `nav-sign-in`, `nav-shell` and `resource-page` together add 273 files, since they share most of them.
+
+**That size is expected; keep the files.** Every count includes the 18 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
 
 **A `shadcn add` can take up to 10 minutes; wait for it.** It installs the npm dependencies first and writes files only after, and on a busy machine or a cold cache that step alone takes minutes with no output. Run it with a timeout of at least 10 minutes, or in the background and wait for it to exit. Never kill an install you started (the `shadcn` process or the `npm install`, `pnpm add` or `bun add` under it): a killed install writes nothing and leaves `package.json` half done. If it is still running after 10 minutes, report that it is still running, with the command, and wait; don't replace it with hand-written code.
 
@@ -127,29 +131,9 @@ What it brings:
 - `zod`, for the schemas (any Standard Schema library works);
 - the blocks' source files, and this skill.
 
-Add more as needed: `resource-actions`, `resource-approvals`, `resource-audit-log`, `resource-board`, `resource-dashboard`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-notifications`, `nav-idle-timeout`, `nav-settings`, `nav-appearance` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
+Add more as needed: `resource-actions`, `resource-approvals`, `resource-audit-log`, `resource-board`, `resource-dashboard`, `resource-import`, `resource-flow`, `resource-upload`, `nav-breadcrumb`, `nav-screen`, `nav-jobs`, `nav-notifications`, `nav-idle-timeout`, `nav-settings`, `nav-appearance` and `resource-routes` (TanStack Router). A shell with sign-in is `nav-shell` and `nav-sign-in` against a backend that owns the session (`references/react.md`; in Next.js, `references/nextjs.md`, "Recipe: an external backend with a cookie session"); add `resource-page` with the first list.
 
-### Next.js App Router
-
-Against a backend you don't write, `npx shadcn@latest add @eskais/app-next-backend` writes all of this; the list below says what it wrote. With route handlers of your own, you need:
-
-- one shared `admin/` folder of definitions (resources, nav, permissions), loaded by the server and the browser;
-- one route handler per resource, or none when an external backend serves the data;
-- one catch-all page;
-- a client `providers.tsx` with `useNextRouter`.
-
-`references/nextjs.md` has every file, and a recipe for a backend you don't write. Guards live in the pages (`navPage`'s `signIn`, `requireSession`), never only in a layout or in Next 16's `proxy.ts` (formerly `middleware.ts`), which sees only that a cookie exists.
-
-### TanStack Router
-
-Give the manifest the router and the route builder from `resource-routes`:
-
-- `defineNav({ router: tanstackRouter(() => router), routes: tanstackRoutes({ parent: () => rootRoute }), items })`;
-- then `rootRoute.addChildren([...nav.routes()])`.
-
-For file routes, `npx app-sdk routes --from @/admin/resources --resource customers --resource orders` writes them.
-
-### A plain SPA (Vite)
+### A React app (Vite)
 
 ```tsx
 // app.tsx
@@ -184,82 +168,107 @@ export function App() {
 
 `hashRouter()` needs no server setup. Use `historyRouter()` for clean URLs, but then the server must answer every path with `index.html`.
 
+`references/react.md` has the whole app: sign-in, the shell, every screen from one `NavScreen`, the router table and the development proxy.
+
+### TanStack Router
+
+With the route builder from `resource-routes`:
+
+- `defineNav({ routes: tanstackRoutes({ parent: () => rootRoute }), items })`;
+- then `rootRoute.addChildren([...nav.routes()])`, and `DataLayer router={tanstackRouter(router)}`.
+
+For file routes, `npx app-sdk routes --from @/admin/resources --resource customers --resource orders` writes them.
+
+### Next.js App Router, as an adapter
+
+The definitions above stay as they are; the adapter renders them on the server first.
+
+Against a backend you don't write, `npx shadcn@latest add @eskais/app-next-backend` writes all of this; the list below says what it wrote. With route handlers of your own, you need:
+
+- one shared `admin/` folder of definitions (resources, nav, permissions), loaded by the server and the browser;
+- one route handler per resource, or none when an external backend serves the data;
+- one catch-all page;
+- a client `providers.tsx` with `useNextRouter`.
+
+`references/nextjs.md` has every file, and a recipe for a backend you don't write. Guards live in the pages (`navPage`'s `signIn`, `requireSession`), never only in a layout or in Next 16's `proxy.ts` (formerly `middleware.ts`), which sees only that a cookie exists.
+
 ## Decide
 
-| Need                                                                      | Define or hook                                                          | Block that renders it                                  | Read                                  |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------- |
-| -----------------------------------------------------------------------   | ----------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------- |
-| A list with search, filters, sort, paging, saved views                    | `defineResource`, `defineView`                                          | `ResourcePage`, `ResourceTable`, `ResourceList`        | `references/data-and-services.md`     |
-| Create or edit a record                                                   | `defineResource` fields                                                 | `ResourceForm` (inline, dialog, drawer, page)          | `references/data-and-services.md`     |
-| An order with its lines, nested create bodies                             | `embeds`, a field's `total`, `restService<T, Id, F, Input>`             | `ResourceLines` (inside `ResourceForm`)                | `references/forms-flows-drafts.md`    |
-| A record's page with tabs and related lists                               | `relations`, `detail`                                                   | `ResourceDetail`                                       | `references/data-and-services.md`     |
-| A record's page that is its edit form                                     | `detail: { editable: true }`                                            | `ResourceDetail` (`editable`)                          | `references/data-and-services.md`     |
-| Bookings or appointments by day, time slot and room                       | start and end fields, a column field, `useResourceOptions`              | `ResourceSchedule` (a `DaySchedule`)                   | `references/data-and-services.md`     |
-| Pick a related record                                                     | `belongsTo`, `manyToMany`                                               | `ResourceCombobox`                                     | `references/data-and-services.md`     |
-| A REST, Spring or custom backend                                          | `restService`, `springService`, `readOnlyService`, `ResourceService`    |                                                        | "A real backend" below                |
-| A URL or backend query with its own names, sort syntax or page base       | `defineQueryCodec`, `flagParam`, `QueryPreset`                          |                                                        | `references/data-and-services.md`     |
-| Your own list or widget over a resource                                   | `useResourceList`, `useResource`, `useResourceMutations`                |                                                        | `references/data-and-services.md`     |
-| A button that does something to records                                   | `defineAction`, `useAction`                                             | `ResourceActionButton`, `rowActions`, `bulkActions`    | `references/actions-and-errors.md`    |
-| A status with rules: approve, ship, cancel with a reason                  | `defineWorkflow`, `useWorkflow`                                         | `ResourceStatus`, every action place                   | `references/actions-and-errors.md`    |
-| An enum's labels, tones and options (statuses, kinds)                     | `defineValues`, `useValues`                                             | columns, filters, fields, `ValueBadge`                 | `references/data-and-services.md`     |
-| Assigned to a user: Me / Unassigned filters, "Assign to me"               | `assignee`                                                              | a column, a filter and an action                       | `references/data-and-services.md`     |
-| Many rows at once, with per-row failures                                  | `defineBulkAction`, `useBulkAction`                                     | `ResourceTable` selection bar                          | `references/actions-and-errors.md`    |
-| How errors read, show and retry                                           | `defineErrors`, `useErrorText`                                          | toasts, inline errors                                  | `references/actions-and-errors.md`    |
-| Edit conflicts                                                            | `concurrency`, `isEditConflict`                                         | `ResourceConflictDialog` (inside `ResourceForm`)       | `references/actions-and-errors.md`    |
-| Replies and internal notes on a record (a ticket's conversation)          | `defineThread`, `restThread`, `useThread`                               | `ResourceThread`, `ResourceThreadComposer`             | `references/data-and-services.md`     |
-| A record that repeats: daily or weekly, taken dates, this and following   | `FieldKind.recurrence`, `seriesConflictsOf`, `seriesScopeField`         | `ResourceForm` (`RecurrenceField`), action forms       | `references/forms-flows-drafts.md`    |
-| Cards in columns that save a move: a kanban, a pipeline                   | `defineBoard`, `useBoard`                                               | `ResourceBoard`                                        | `references/boards-and-dashboards.md` |
-| Figures and charts: counts, sums, change over the last 30 days            | `defineMetric`, `defineDashboard`, `useDashboard`                       | `ResourceDashboard`                                    | `references/boards-and-dashboards.md` |
-| Who changed a record, and what (the backend's audit)                      | `audit.history`, `restHistory`, `useResourceHistory`                    | `ResourceHistory`, a row action and a detail tab       | `references/history.md`               |
-| Roles and per-record rules                                                | `definePermissions`, `usePermission`, `betterAuthSession`               | every block turns controls off with the reason         | `references/permissions-and-nav.md`   |
-| An agent acting for a person, with fewer permissions                      | `session.actAs`, the `DataLayer`'s `agent`, `useAgentSession`           | the agent groups of every block                        | `references/agent-governance.md`      |
-| Show what an action would change before it runs                           | `defineAction`'s `preview`, `useActionPreview`                          | `ResourceActionButton`'s confirm step                  | `references/agent-governance.md`      |
-| A person approves what an agent (or a big amount) asks                    | `defineApproval`, `useApprovals`, `useApprovalDecision`                 | `ResourceApprovals`                                    | `references/agent-governance.md`      |
-| Who did what, and how it ended: an audit log                              | `defineAudit`, `useAuditLog`                                            | `ResourceAuditLog`                                     | `references/agent-governance.md`      |
-| Sidebar, breadcrumb, ⌘K, shortcuts                                        | `defineNav`, `navItem`, `count`, `defineShortcuts`                      | `NavShell`, `NavBreadcrumb`, `NavCommand`, `NavScreen` | `references/permissions-and-nav.md`   |
-| ⌘K over pages, actions, commands and records                              | `defineCommand`, `defineSearch`, `useSearch`                            | `AppCommandPalette`                                    | `references/permissions-and-nav.md`   |
-| Breadcrumb, document title or menu in a shell of your own                 | `useNav`, `useDocumentTitle`, `nav.trail`                               | `NavBreadcrumb`, `NavCommand`                          | `references/permissions-and-nav.md`   |
-| A link to a filtered, sorted page of a list (an email, an agent's answer) | `view.url(state)`; agents call the list's `link`                        |                                                        | `references/data-and-services.md`     |
-| Typed filters or tabs in the URL                                          | `defineUrlState`, `useUrlState`                                         |                                                        | `references/permissions-and-nav.md`   |
-| A multi-step form or wizard                                               | `defineFlow`, `useFlow`                                                 | `ResourceFlow`                                         | `references/forms-flows-drafts.md`    |
-| Keep unsaved changes, warn before leaving                                 | `defineDraft`, `useDraft`                                               | `ResourceForm draft`                                   | `references/forms-flows-drafts.md`    |
-| A feature gated by a record's state                                       | `defineCapability`, `useCapability`                                     | actions turn off with the reason                       | `references/forms-flows-drafts.md`    |
-| Accept terms, versioned                                                   | `defineConsent`, `withConsents`                                         | `ConsentField`                                         | `references/forms-flows-drafts.md`    |
-| Import CSV or Excel                                                       | `defineImport`                                                          | `ResourceImport`, `ResourcePage importer`              | `references/files.md`                 |
-| Export CSV, Excel or JSON, as a file, a link or a job                     | `defineExport`, `exportCsv`, `exportXlsx`                               | `ResourcePage exporter`, the contract's `?export=`     | `references/files.md`                 |
-| Upload files with progress                                                | `defineUpload`, `useUpload`                                             | `ResourceUpload`, a field's `upload`                   | `references/files.md`                 |
-| A long server job (export, recompute)                                     | `defineJob`, `useJob`, `useJobs`, `stream`                              | `NavJobs`                                              | `references/async-and-live.md`        |
-| Pushed changes (SSE, WebSocket, Firestore)                                | `defineLive`, `useLive`, `eventSourceHub`                               | lists and records follow                               | `references/async-and-live.md`        |
-| Poll until done, a server lock, a countdown                               | `usePollUntil`, `useLease`, `useNow`, `useCooldown`                     |                                                        | `references/async-and-live.md`        |
-| Who is signed in, sign out, idle timeout                                  | `createSession`, `endSession`, `useIdleTimeout`                         | `NavIdleTimeout`                                       | `references/session-and-app-state.md` |
-| Your own auth provider (Clerk, Auth0, Supabase, a JWT)                    | the `Session` contract, `createSession`, `permissions.session`          |                                                        | `references/session-and-app-state.md` |
-| Sign out in every tab, a session the backend revoked                      | `shareSessionEnd`, `useSharedSessionEnd`, `expireSession`               |                                                        | `references/session-and-app-state.md` |
-| Sign-in when the backend owns the session (a cookie)                      | `backendSession`, `createBackend`, `nextSessionGuard`                   | `NavSignIn`, `NavSignOut`                              | `references/nextjs.md`, the recipe    |
-| User or app settings                                                      | `defineSettings`, `useSettings`                                         | `NavSettings`                                          | `references/session-and-app-state.md` |
-| Dark mode, theme, palette, density, corners: the person's and the org's   | `defineAppearance`, `useAppearance`, `readAppearance`                   | `NavAppearance`, `NavAppearanceProvider`               | `references/session-and-app-state.md` |
-| An in-app notification inbox, unread badge, toasts                        | `defineNotifications`, `useNotifications`, `restNotifications`          | `NavNotifications`, `NotificationsPage`                | `references/notifications.md`         |
-| Confirm, alert or prompt from code                                        | `useDialogs`                                                            | `NavDialogs` (inside `NavShell`)                       | `references/session-and-app-state.md` |
-| Texts, languages, dates and money                                         | `defineLocale`, `msg`, `useFormat`, `plainDate`, `fromNextIntl`         |                                                        | `references/i18n-and-formatting.md`   |
-| The app's languages, a switcher, words without a `DataLayer`              | `defineLocales`, `LocaleProvider`, `useText`, `nextLocale`, `NavLocale` |                                                        | `references/i18n-and-formatting.md`   |
-| Next.js pages, handlers, server sessions                                  | `navPage`, `resourcePage`, `resourceHandler`, `nextPermissionSession`   |                                                        | `references/nextjs.md`                |
-| The app's definitions in one place, checked in CI                         | `defineApp`, `checkApp`, `npx app-sdk check`                            |                                                        | `references/permissions-and-nav.md`   |
-| Workspaces or organizations: switch, isolate, per-tenant roles            | `defineTenant`, `useTenant`, `betterAuthTenants`, `claimTenants`        | `NavTenantSwitcher`, `InvitationPanel`                 | `references/multi-tenancy.md`         |
-| Test what an agent may and may not do (Vitest, Playwright)                | `expectAgentAllowed`, `expectAgentRefused`, `expectAgentNeedsApproval`  | every block's agent actions                            | `references/testing.md`               |
+| Need                                                                      | Define or hook                                                          | Block that renders it                                  | Read                                          |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- |
+| A list with search, filters, sort, paging, saved views                    | `defineResource`, `defineView`                                          | `ResourcePage`, `ResourceTable`, `ResourceList`        | `references/data-and-services.md`             |
+| Create or edit a record                                                   | `defineResource` fields                                                 | `ResourceForm` (inline, dialog, drawer, page)          | `references/data-and-services.md`             |
+| An order with its lines, nested create bodies                             | `embeds`, a field's `total`, `restService<T, Id, F, Input>`             | `ResourceLines` (inside `ResourceForm`)                | `references/forms-flows-drafts.md`            |
+| A record's page with tabs and related lists                               | `relations`, `detail`                                                   | `ResourceDetail`                                       | `references/data-and-services.md`             |
+| A record's page that is its edit form                                     | `detail: { editable: true }`                                            | `ResourceDetail` (`editable`)                          | `references/data-and-services.md`             |
+| Bookings or appointments by day, time slot and room                       | start and end fields, a column field, `useResourceOptions`              | `ResourceSchedule` (a `DaySchedule`)                   | `references/data-and-services.md`             |
+| Pick a related record                                                     | `belongsTo`, `manyToMany`                                               | `ResourceCombobox`                                     | `references/data-and-services.md`             |
+| A REST, Spring or custom backend                                          | `restService`, `springService`, `readOnlyService`, `ResourceService`    |                                                        | "A real backend" below                        |
+| What the backend has to implement, as OpenAPI 3.1                         | `npx app-sdk openapi`, `openApiDocument`, `defineApp`'s `endpoints`     |                                                        | `references/backend-contract.md`              |
+| The React app around it: `DataLayer`, router, sign-in, proxy              | `DataLayer`, `historyRouter`, `tanstackRouter`, `RouterAdapter`         | `NavShell`, `NavScreen`, `NavSignIn`                   | `references/react.md`                         |
+| A URL or backend query with its own names, sort syntax or page base       | `defineQueryCodec`, `flagParam`, `QueryPreset`                          |                                                        | `references/data-and-services.md`             |
+| Your own list or widget over a resource                                   | `useResourceList`, `useResource`, `useResourceMutations`                |                                                        | `references/data-and-services.md`             |
+| A button that does something to records                                   | `defineAction`, `useAction`                                             | `ResourceActionButton`, `rowActions`, `bulkActions`    | `references/actions-and-errors.md`            |
+| A status with rules: approve, ship, cancel with a reason                  | `defineWorkflow`, `useWorkflow`                                         | `ResourceStatus`, every action place                   | `references/actions-and-errors.md`            |
+| An enum's labels, tones and options (statuses, kinds)                     | `defineValues`, `useValues`                                             | columns, filters, fields, `ValueBadge`                 | `references/data-and-services.md`             |
+| Assigned to a user: Me / Unassigned filters, "Assign to me"               | `assignee`                                                              | a column, a filter and an action                       | `references/data-and-services.md`             |
+| Many rows at once, with per-row failures                                  | `defineBulkAction`, `useBulkAction`                                     | `ResourceTable` selection bar                          | `references/actions-and-errors.md`            |
+| How errors read, show and retry                                           | `defineErrors`, `useErrorText`                                          | toasts, inline errors                                  | `references/actions-and-errors.md`            |
+| Edit conflicts                                                            | `concurrency`, `isEditConflict`                                         | `ResourceConflictDialog` (inside `ResourceForm`)       | `references/actions-and-errors.md`            |
+| Replies and internal notes on a record (a ticket's conversation)          | `defineThread`, `restThread`, `useThread`                               | `ResourceThread`, `ResourceThreadComposer`             | `references/data-and-services.md`             |
+| A record that repeats: daily or weekly, taken dates, this and following   | `FieldKind.recurrence`, `seriesConflictsOf`, `seriesScopeField`         | `ResourceForm` (`RecurrenceField`), action forms       | `references/forms-flows-drafts.md`            |
+| Cards in columns that save a move: a kanban, a pipeline                   | `defineBoard`, `useBoard`                                               | `ResourceBoard`                                        | `references/boards-and-dashboards.md`         |
+| Figures and charts: counts, sums, change over the last 30 days            | `defineMetric`, `defineDashboard`, `useDashboard`                       | `ResourceDashboard`                                    | `references/boards-and-dashboards.md`         |
+| Who changed a record, and what (the backend's audit)                      | `audit.history`, `restHistory`, `useResourceHistory`                    | `ResourceHistory`, a row action and a detail tab       | `references/history.md`                       |
+| Roles and per-record rules                                                | `definePermissions`, `usePermission`, `betterAuthSession`               | every block turns controls off with the reason         | `references/permissions-and-nav.md`           |
+| An agent acting for a person, with fewer permissions                      | `session.actAs`, the `DataLayer`'s `agent`, `useAgentSession`           | the agent groups of every block                        | `references/agent-governance.md`              |
+| Show what an action would change before it runs                           | `defineAction`'s `preview`, `useActionPreview`                          | `ResourceActionButton`'s confirm step                  | `references/agent-governance.md`              |
+| A person approves what an agent (or a big amount) asks                    | `defineApproval`, `useApprovals`, `useApprovalDecision`                 | `ResourceApprovals`                                    | `references/agent-governance.md`              |
+| Who did what, and how it ended: an audit log                              | `defineAudit`, `useAuditLog`                                            | `ResourceAuditLog`                                     | `references/agent-governance.md`              |
+| Sidebar, breadcrumb, ⌘K, shortcuts                                        | `defineNav`, `navItem`, `count`, `defineShortcuts`                      | `NavShell`, `NavBreadcrumb`, `NavCommand`, `NavScreen` | `references/permissions-and-nav.md`           |
+| ⌘K over pages, actions, commands and records                              | `defineCommand`, `defineSearch`, `useSearch`                            | `AppCommandPalette`                                    | `references/permissions-and-nav.md`           |
+| Breadcrumb, document title or menu in a shell of your own                 | `useNav`, `useDocumentTitle`, `nav.trail`                               | `NavBreadcrumb`, `NavCommand`                          | `references/permissions-and-nav.md`           |
+| A link to a filtered, sorted page of a list (an email, an agent's answer) | `view.url(state)`; agents call the list's `link`                        |                                                        | `references/data-and-services.md`             |
+| Typed filters or tabs in the URL                                          | `defineUrlState`, `useUrlState`                                         |                                                        | `references/permissions-and-nav.md`           |
+| A multi-step form or wizard                                               | `defineFlow`, `useFlow`                                                 | `ResourceFlow`                                         | `references/forms-flows-drafts.md`            |
+| Keep unsaved changes, warn before leaving                                 | `defineDraft`, `useDraft`                                               | `ResourceForm draft`                                   | `references/forms-flows-drafts.md`            |
+| A feature gated by a record's state                                       | `defineCapability`, `useCapability`                                     | actions turn off with the reason                       | `references/forms-flows-drafts.md`            |
+| Accept terms, versioned                                                   | `defineConsent`, `withConsents`                                         | `ConsentField`                                         | `references/forms-flows-drafts.md`            |
+| Import CSV or Excel                                                       | `defineImport`                                                          | `ResourceImport`, `ResourcePage importer`              | `references/files.md`                         |
+| Export CSV, Excel or JSON, as a file, a link or a job                     | `defineExport`, `exportCsv`, `exportXlsx`                               | `ResourcePage exporter`, the contract's `?export=`     | `references/files.md`                         |
+| Upload files with progress                                                | `defineUpload`, `useUpload`                                             | `ResourceUpload`, a field's `upload`                   | `references/files.md`                         |
+| A long server job (export, recompute)                                     | `defineJob`, `useJob`, `useJobs`, `stream`                              | `NavJobs`                                              | `references/async-and-live.md`                |
+| Pushed changes (SSE, WebSocket, Firestore)                                | `defineLive`, `useLive`, `eventSourceHub`                               | lists and records follow                               | `references/async-and-live.md`                |
+| Poll until done, a server lock, a countdown                               | `usePollUntil`, `useLease`, `useNow`, `useCooldown`                     |                                                        | `references/async-and-live.md`                |
+| Who is signed in, sign out, idle timeout                                  | `createSession`, `endSession`, `useIdleTimeout`                         | `NavIdleTimeout`                                       | `references/session-and-app-state.md`         |
+| Your own auth provider (Clerk, Auth0, Supabase, a JWT)                    | the `Session` contract, `createSession`, `permissions.session`          |                                                        | `references/session-and-app-state.md`         |
+| Sign out in every tab, a session the backend revoked                      | `shareSessionEnd`, `useSharedSessionEnd`, `expireSession`               |                                                        | `references/session-and-app-state.md`         |
+| Sign-in when the backend owns the session (a cookie)                      | `backendSession`, and `createBackend`, `nextSessionGuard` in Next.js    | `NavSignIn`, `NavSignOut`                              | `references/react.md`, `references/nextjs.md` |
+| User or app settings                                                      | `defineSettings`, `useSettings`                                         | `NavSettings`                                          | `references/session-and-app-state.md`         |
+| Dark mode, theme, palette, density, corners: the person's and the org's   | `defineAppearance`, `useAppearance`, `readAppearance`                   | `NavAppearance`, `NavAppearanceProvider`               | `references/session-and-app-state.md`         |
+| An in-app notification inbox, unread badge, toasts                        | `defineNotifications`, `useNotifications`, `restNotifications`          | `NavNotifications`, `NotificationsPage`                | `references/notifications.md`                 |
+| Confirm, alert or prompt from code                                        | `useDialogs`                                                            | `NavDialogs` (inside `NavShell`)                       | `references/session-and-app-state.md`         |
+| Texts, languages, dates and money                                         | `defineLocale`, `msg`, `useFormat`, `plainDate`, `fromNextIntl`         |                                                        | `references/i18n-and-formatting.md`           |
+| The app's languages, a switcher, words without a `DataLayer`              | `defineLocales`, `LocaleProvider`, `useText`, `nextLocale`, `NavLocale` |                                                        | `references/i18n-and-formatting.md`           |
+| Next.js pages, handlers, server sessions                                  | `navPage`, `resourcePage`, `resourceHandler`, `nextPermissionSession`   |                                                        | `references/nextjs.md`                        |
+| The app's definitions in one place, checked in CI                         | `defineApp`, `checkApp`, `npx app-sdk check`                            |                                                        | `references/permissions-and-nav.md`           |
+| Workspaces or organizations: switch, isolate, per-tenant roles            | `defineTenant`, `useTenant`, `betterAuthTenants`, `claimTenants`        | `NavTenantSwitcher`, `InvitationPanel`                 | `references/multi-tenancy.md`                 |
+| Test what an agent may and may not do (Vitest, Playwright)                | `expectAgentAllowed`, `expectAgentRefused`, `expectAgentNeedsApproval`  | every block's agent actions                            | `references/testing.md`                       |
 
 ## A real backend
 
-Read the backend's contract first (its error bodies, how it pages and sorts, how it checks versions, where the list lives, how sign-in works), then set each of these once. Never write an `api.ts` that maps any of them by hand.
+If the backend doesn't exist yet, or is yours to specify, define the resources and write its contract with `npx app-sdk openapi --out openapi.json` (`references/backend-contract.md`). If it exists, read its contract first (its error bodies, how it pages and sorts, how it checks versions, where the list lives, how sign-in works), then set each of these once. Never write an `api.ts` that maps any of them by hand.
 
-| Concern       | Plain REST (`{ message, code }`, pages from 1)                                    | Spring Data REST (`Page<T>`, pages from 0)                      | Read                                                                  |
-| ------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Service       | `restService(base, options)`                                                      | `springService(base, options)`                                  | `references/data-and-services.md`, "A real backend"                   |
-| Errors        | `errorFormat: ErrorFormat.rest`                                                   | `errorFormat: ErrorFormat.spring`                               | same; codes worded in `references/actions-and-errors.md`              |
-| Backend query | `query: defineQueryCodec({ preset: QueryPreset.rest, params, sort })`             | `query: defineQueryCodec({ preset: QueryPreset.spring, … })`    | `references/data-and-services.md`, "Matching a backend's URL grammar" |
-| Address bar   | the view's `codec: defineQueryCodec({ sort: { syntax: SortSyntax.signed } })`     | same                                                            | same                                                                  |
-| Versions      | `version: bodyVersion()` (409 with `current`) or `ifMatchVersion()` (412)         | `version: ifMatchVersion()`                                     | `references/data-and-services.md`, "A real backend"                   |
-| Paths         | `paths` only for an operation away from the base                                  | `paths: { list: "/api/x/search/filter" }` when it filters there | same                                                                  |
-| Session       | `backendSession`, `createBackend`, `nextSessionGuard`, `NavSignIn`                | same                                                            | `references/nextjs.md`, the recipe                                    |
-| Words         | `LocaleProvider` with `nextLocale` where there's no `DataLayer` (sign-in, public) | same                                                            | `references/i18n-and-formatting.md`                                   |
+| Concern       | Plain REST (`{ message, code }`, pages from 1)                                    | Spring Data REST (`Page<T>`, pages from 0)                      | Read                                                                    |
+| ------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Service       | `restService(base, options)`                                                      | `springService(base, options)`                                  | `references/data-and-services.md`, "A real backend"                     |
+| Errors        | `errorFormat: ErrorFormat.rest`                                                   | `errorFormat: ErrorFormat.spring`                               | same; codes worded in `references/actions-and-errors.md`                |
+| Backend query | `query: defineQueryCodec({ preset: QueryPreset.rest, params, sort })`             | `query: defineQueryCodec({ preset: QueryPreset.spring, … })`    | `references/data-and-services.md`, "Matching a backend's URL grammar"   |
+| Address bar   | the view's `codec: defineQueryCodec({ sort: { syntax: SortSyntax.signed } })`     | same                                                            | same                                                                    |
+| Versions      | `version: bodyVersion()` (409 with `current`) or `ifMatchVersion()` (412)         | `version: ifMatchVersion()`                                     | `references/data-and-services.md`, "A real backend"                     |
+| Paths         | `paths` only for an operation away from the base                                  | `paths: { list: "/api/x/search/filter" }` when it filters there | same                                                                    |
+| Session       | `backendSession` and `NavSignIn`                                                  | same                                                            | `references/react.md`; `references/nextjs.md`, the recipe, with Next.js |
+| Words         | `LocaleProvider` with `nextLocale` where there's no `DataLayer` (sign-in, public) | same                                                            | `references/i18n-and-formatting.md`                                     |
 
 ## Rules
 
@@ -271,7 +280,7 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
      Customise them through the definition (`columns`, `fields`, `detail`, `routes`), the block's props, or by editing the copied file. Search first: `npx shadcn@latest search @eskais -q "resource"`.
 3. **Every user-visible string goes through the catalog.** Resource names, fields and enum values live under `resources.<key>` in your `defineLocale` messages. Everything else (labels, confirmations, toasts, refusal reasons, nav groups) is `msg("key")`. Never hardcode a sentence in a definition. Reuse the shipped words instead of adding keys: `msg(std.save)`, `t(std.cancel)` for actions and answers (never a key of yours for them), and nothing at all for a field most resources have (`name`, `email`, `status`, `createdAt`, `updatedAt`…), which falls back to the shared `fields.<field>`. The language is the app's: `defineLocales` once, `locales={appLocales}` on the `LocaleProvider` or `DataLayer`, and no method or hook ever takes a locale from app code.
 4. **Actions refuse with reasons.** `can` returns `true` or `{ allowed: false, reason: msg("…") }`, never a bare `false`. The reason shows in the disabled button's tooltip and fails an agent's step. Don't hide a control to forbid it; let the block turn it off.
-5. **Permissions are deny by default.** With `definePermissions`, a use no rule grants is refused. Map every `ResourceAction` you use in `uses`. A custom action needs `requires: Op.x`, or its id granted. Check on the server too: `resourceHandler` asks the resource's `can` with the request's session.
+5. **Permissions are deny by default.** With `definePermissions`, a use no rule grants is refused. Map every `ResourceAction` you use in `uses`. A custom action needs `requires: Op.x`, or its id granted. Check on the backend too: the client's checks word a refusal, they don't protect data (with Next.js route handlers, `resourceHandler` asks the resource's `can` with the request's session).
 6. **No loose semantic literals.** Compare with the constants (`ResourceAction.remove`, `ErrorReason.conflict`, `ActionTargetKind.row`), and declare your own enums as `as const` objects (`OrderStatus.paid`).
 7. **Destructive actions confirm.** Use `confirm: { tone: Tone.destructive, … }` on the action, or `destructive: true` on `useDialogs().confirm`. Both carry `data-agent-confirm`.
 8. **Writes don't retry unless declared.** Use `idempotency: { create: Idempotency.key }` for a create that must not run twice, and `Idempotency.idempotent` for a safe update.
@@ -288,7 +297,6 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 | `can: () => false`                                                                                     | `can: () => ({ allowed: false, reason: msg("orders.onlyPending") })`                                                                        |
 | `status === "paid"`                                                                                    | `const OrderStatus = { paid: "paid", … } as const` and `status === OrderStatus.paid`                                                        |
 | `dog.save`, `vehicle.save`, `orders.fields.name: "Name"` in the catalog                                | `msg(std.save)`; nothing for a shared field (`fields.name` words it); `npx app-sdk i18n check` finds them                                   |
-| -----------------------------------------------------------------------                                | ----------------------------------------------------------------------------------------------------------                                  |
 | `statusLabels`, `statusTones` and `statusOptions` maps per screen                                      | `defineValues(OrderStatus, { messages, tones })` on the column, the filter and the badge                                                    |
 | `order.status === OrderStatus.draft && <Button>Submit</Button>`                                        | `defineWorkflow` transitions and `ResourceStatus`; refusals say why                                                                         |
 | `<option value="me">Me</option>` and `assignee?.name ?? "Unassigned"`                                  | `defineAssignee<T>()({ key, resource })`: its `filter`, `column`, `fieldOptions` and `assignToMe`                                           |
@@ -300,7 +308,7 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 | A hand-made confirm `Dialog` before a delete                                                           | `confirm` on the action, or `useDialogs().confirm({ destructive: true })`                                                                   |
 | A new `QueryClient` beside a `ServerDataTable`, or to cache or abort a list                            | `DataLayer client={createDataClient()}`, so the blocks and hooks share one cache; superseded loads already abort                            |
 | A server component that fetches `${BACKEND_URL}/api/…` with the cookie and passes rows to a hand table | `resourcePage(resource, { services })` or `navPage`: fetched on the server as the person, hydrated, with paging, filters and forms          |
-| A server-rendered page by hand because App SDK "is client-side"                                        | It renders on the server: `references/nextjs.md`, "Server first", and `app-next-backend` for the wiring                                     |
+| A server-rendered page by hand because App SDK "is client-side"                                        | It renders on the server: `references/nextjs.md`, "Where each piece goes", and `app-next-backend` for the wiring                            |
 | "Needs app-wide integration", "limited scope", "follow-up" in a report                                 | One resource and one `DataLayer` around the screen you're building ("Done means a resource", item 1)                                        |
 | Dropping the reason when a write fails                                                                 | `useAction(...).errorText`, `useErrorText()`, or `useActionDialog`, which keeps it in the dialog                                            |
 | `useServerQuery` or `ServerDataTable` over records that are a resource                                 | One layer per resource: the resource's blocks, or `useResourceList`, `useResource`, `useResourceMutations`                                  |
@@ -328,19 +336,21 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 
 ## References
 
-| File                                  | Area                                                                                                                                   |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `references/data-and-services.md`     | resources, services, relations, views, the blocks and the data hooks                                                                   |
-| `references/actions-and-errors.md`    | actions, bulk actions, the error policy, retries, idempotency, edit conflicts                                                          |
-| `references/permissions-and-nav.md`   | sessions, `definePermissions`, Better Auth, routes, `defineNav`, URL state                                                             |
-| `references/forms-flows-drafts.md`    | forms, wizards, drafts, capabilities and consents                                                                                      |
-| `references/files.md`                 | import, export and upload                                                                                                              |
-| `references/boards-and-dashboards.md` | a board of cards that saves a move, metrics computed on the server or in the browser, a dashboard of tiles and charts                  |
-| `references/agent-governance.md`      | an agent acting for a person: grants, previews, approvals and the audit log                                                            |
-| `references/history.md`               | a record's history from the backend's audit: the revision shape, mapping a revision log, a change-log table or a JSON API, the blocks  |
-| `references/async-and-live.md`        | jobs, live data, polling, leases and the shared clock                                                                                  |
-| `references/session-and-app-state.md` | backend-owned sessions, signing out, the idle timeout, settings, appearance, stores, dialogs                                           |
-| `references/i18n-and-formatting.md`   | catalogs, `defineLocales` and the app's language, `msg`, next-intl and i18next, `LocaleProvider`, time zones, `useFormat`              |
-| `references/nextjs.md`                | App Router: the shared definitions, handlers, the catch-all page, providers, and an external backend with a cookie session, end to end |
-| `references/multi-tenancy.md`         | tenants: `defineTenant`, where the tenant lives and how services send it, the switcher, invitations, Next, isolation, agents           |
-| `references/testing.md`               | agent permission tests in Vitest and Playwright: `expectAgentAllowed`, `expectAgentRefused`, `expectAgentNeedsApproval`                |
+| File                                  | Area                                                                                                                                                        |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `references/react.md`                 | the React app, end to end: definitions, `DataLayer`, the router table, sign-in, the development proxy                                                       |
+| `references/backend-contract.md`      | what any backend implements: `app-sdk openapi`, the endpoints, `openApiDocument` in a test                                                                  |
+| `references/data-and-services.md`     | resources, services, relations, views, the blocks and the data hooks                                                                                        |
+| `references/actions-and-errors.md`    | actions, bulk actions, the error policy, retries, idempotency, edit conflicts                                                                               |
+| `references/permissions-and-nav.md`   | sessions, `definePermissions`, Better Auth, routes, `defineNav`, URL state                                                                                  |
+| `references/forms-flows-drafts.md`    | forms, wizards, drafts, capabilities and consents                                                                                                           |
+| `references/files.md`                 | import, export and upload                                                                                                                                   |
+| `references/boards-and-dashboards.md` | a board of cards that saves a move, metrics computed on the server or in the browser, a dashboard of tiles and charts                                       |
+| `references/agent-governance.md`      | an agent acting for a person: grants, previews, approvals and the audit log                                                                                 |
+| `references/history.md`               | a record's history from the backend's audit: the revision shape, mapping a revision log, a change-log table or a JSON API, the blocks                       |
+| `references/async-and-live.md`        | jobs, live data, polling, leases and the shared clock                                                                                                       |
+| `references/session-and-app-state.md` | backend-owned sessions, signing out, the idle timeout, settings, appearance, stores, dialogs                                                                |
+| `references/i18n-and-formatting.md`   | catalogs, `defineLocales` and the app's language, `msg`, next-intl and i18next, `LocaleProvider`, time zones, `useFormat`                                   |
+| `references/nextjs.md`                | the Next.js adapter, App Router: the shared definitions, handlers, the catch-all page, providers, and an external backend with a cookie session, end to end |
+| `references/multi-tenancy.md`         | tenants: `defineTenant`, where the tenant lives and how services send it, the switcher, invitations, Next, isolation, agents                                |
+| `references/testing.md`               | agent permission tests in Vitest and Playwright: `expectAgentAllowed`, `expectAgentRefused`, `expectAgentNeedsApproval`                                     |

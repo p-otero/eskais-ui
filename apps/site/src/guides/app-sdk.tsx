@@ -1,5 +1,7 @@
 import {
   backends,
+  contract,
+  contractEndpoints,
   customPage,
   install,
   more,
@@ -26,7 +28,7 @@ export default function AppSdk() {
       <DocTitle
         eyebrow="App SDK"
         title="App SDK"
-        description="Describe your data and what can be done with it; the resource and nav blocks give you the screens: lists, forms, records, navigation, actions and permissions."
+        description="Describe your data and what can be done with it; the resource and nav blocks give you the screens, in any React app and over any backend: lists, forms, records, navigation, actions and permissions."
       />
 
       <H2 id="layers">Three layers</H2>
@@ -38,6 +40,11 @@ export default function AppSdk() {
         <Code>Resource…</Code> and <Code>Nav…</Code>, are registry items you copy and own, built on{" "}
         <A to="/docs/components/server-data-table">ServerDataTable</A>, <A to="/docs/components/form">Form</A> and{" "}
         <A to="/docs/components/shell">Shell</A>. Eskais UI never imports App SDK.
+      </P>
+      <P>
+        It all runs in the browser. Any bundler and any router work, the backend is whatever answers HTTP (
+        <A href="#contract">its contract</A> is written for you), and Next.js is an <A href="#nextjs">adapter</A> over
+        the same definitions.
       </P>
       <Pre code={install} language="bash" />
 
@@ -84,6 +91,32 @@ export default function AppSdk() {
         dependency on either library.
       </P>
       <Pre code={session} />
+
+      <H2 id="contract">The backend&apos;s contract</H2>
+      <P>
+        App SDK puts nothing on the server. <Code>app-sdk openapi</Code> writes what your backend has to answer as an
+        OpenAPI 3.1 document, from the same definitions the screens use: give it to whoever builds the backend, generate
+        a stub or a mock from it, or compare it in CI.
+      </P>
+      <Pre code={contract} language="bash" />
+      <Ul>
+        <li>
+          Each resource is described as its service calls it: the names of its filters, search, sort and pages, its
+          paths, <Code>If-Match</Code> or the version in the body, the tenant&apos;s header, and the error bodies it
+          reads. Without a backend yet, <Code>memoryService</Code> runs the screens and the document has the default
+          paths.
+        </li>
+        <li>
+          Exports, aggregates, actions and the endpoints of the app&apos;s stores (saved views, approvals, the audit
+          log, notifications, the session and the tenants) are in it too. Name the ones your backend serves in{" "}
+          <Code>defineApp</Code>.
+        </li>
+        <li>
+          <Code>openApiDocument(app)</Code> from <Code>@eskais/app-sdk/openapi</Code> is the same as a pure function,
+          for a test that holds the document.
+        </li>
+      </Ul>
+      <Pre code={contractEndpoints} />
 
       <H2 id="more">Views, shortcuts, creating and importing</H2>
       <Ul>
@@ -171,7 +204,8 @@ export default function AppSdk() {
 
       <H2 id="nextjs">Next.js</H2>
       <P>
-        App SDK renders on the server. Against a backend you don&apos;t write, one command writes the whole wiring:{" "}
+        With the Next.js adapter, the same definitions and blocks also render on the server. Against a backend you
+        don&apos;t write, one command writes the whole wiring:{" "}
         <Code>npx shadcn@latest add @eskais/app-next-backend</Code> adds sign-in against the backend&apos;s cookie
         session, the shell, the catch-all page that fetches each list on the server as the person, and the same-origin{" "}
         <Code>/api</Code> proxy. You then edit one file, <Code>admin/resources.ts</Code>, for the first list.

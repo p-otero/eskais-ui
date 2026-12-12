@@ -12807,7 +12807,7 @@
       "name": "eskais-app-sdk-skill",
       "type": "registry:file",
       "title": "App SDK skill",
-      "description": "Agent skill for @eskais/app-sdk: when a task is screens over data (an admin or back office, CRUD, tables with filters, role permissions, imports and exports, uploads, wizards, settings, jobs, live data, the idle timeout, a Next.js App Router dashboard), declare resources, actions, navigation and permissions once and render them with the resource-* and nav-* blocks. Lands in .agents/skills/eskais-app-sdk; every App SDK block installs it.",
+      "description": "Agent skill for @eskais/app-sdk: when a task is screens over data (an admin or back office, CRUD, tables with filters, role permissions, imports and exports, uploads, wizards, settings, jobs, live data, the idle timeout), in a React app over any backend or in Next.js, declare resources, actions, navigation and permissions once and render them with the resource-* and nav-* blocks. Lands in .agents/skills/eskais-app-sdk; every App SDK block installs it.",
       "docs": "Every App SDK block (`resource-*`, `nav-*`) lists this item, so adding one installs the skill too; add it alone with `npx shadcn@latest add @eskais/eskais-app-sdk-skill`. The same files ship in the npm package: `cp -r node_modules/@eskais/app-sdk/skills/eskais-app-sdk .agents/skills/` copies the version you installed. Codex and Cursor read `.agents/skills` as it is. Claude Code reads `.claude/skills` instead: link the folder with `mkdir -p .claude/skills && ln -s ../../.agents/skills/eskais-app-sdk .claude/skills/eskais-app-sdk`, or on Windows, in PowerShell, `New-Item -ItemType Junction -Path .claude\\skills\\eskais-app-sdk -Target .agents\\skills\\eskais-app-sdk`. It builds on the `eskais-ui` skill (`@eskais/eskais-ui-skill`).",
       "files": [
         {
@@ -12839,6 +12839,16 @@
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/files.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/files.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/backend-contract.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/backend-contract.md"
+        },
+        {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/react.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/react.md"
         },
         {
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/boards-and-dashboards.md",

@@ -152,6 +152,16 @@ const service = springService<Customer, number>("/api/customers", {
 })
 // ProblemDetail (RFC 9457) and Bean Validation errors become ServiceErrors with field errors`
 
+export const contract = `npx app-sdk openapi --out openapi.json   # reads src/app.ts, or --app src/admin/app.ts`
+
+export const contractEndpoints = `export const app = defineApp({
+  resources: [customers, orders],
+  nav,
+  permissions,
+  i18n: appLocales,
+  endpoints: { session: true, views: true, approvals: "/v1/approvals" }, // its default path, or yours
+})`
+
 export const session = `import { betterAuthSession, betterAuthServerSession } from "@eskais/app-sdk"
 import { useBetterAuthSession } from "@eskais/app-sdk/react"
 import { admin, support } from "./permissions" // roles from Better Auth's access control

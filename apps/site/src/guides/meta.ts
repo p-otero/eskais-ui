@@ -111,7 +111,7 @@ const guides: GuideMeta[] = [
     title: "App SDK",
     metaTitle: "App SDK: React screens from your data",
     description:
-      "Declare resources, actions and navigation once; get tables, forms, records, a shell and agent tools over any backend.",
+      "Declare resources, actions and navigation once; get tables, forms, records, a shell and agent tools in React, over any backend.",
     covers: [
       "resource-kit",
       "resource-actions",

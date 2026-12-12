@@ -1,5 +1,7 @@
 # Next.js App Router
 
+Next.js is an adapter over the same definitions a React app uses (`references/react.md`): it adds server rendering, request sessions and route handlers, and changes nothing about resources, actions, navigation or blocks. The backend stays yours, behind the same contract (`references/backend-contract.md`).
+
 App SDK renders on the server. `resourcePage` and `navPage` read the session from the request's cookie, fetch the first page of the list on the server as the person (through the services you give them, which forward the cookie) and stream it as HTML; the blocks then hydrate and keep it live. You write no `fetch`, no cookie forwarding and no `useEffect`. The blocks are client components only so they can hydrate.
 
 App Router support has two entries, with `next` 15 or 16 as an optional peer:
@@ -9,7 +11,7 @@ App Router support has two entries, with `next` 15 or 16 as an optional peer:
 
 The definitions (`defineResource`, `defineNav`, `definePermissions`) hold no React state, so one module loads on the server and in the browser.
 
-## Server first: where each piece goes
+## Where each piece goes
 
 Against a backend you don't write, one command writes every file below: `npx shadcn@latest add @eskais/app-next-backend` (pnpm `dlx`, `bunx --bun`). Then set `BACKEND_URL` and edit `admin/resources.ts`: the first list is that one edit. The rest of this page explains what it wrote, and how to write it by hand.
 
