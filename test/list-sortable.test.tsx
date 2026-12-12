@@ -25,8 +25,8 @@ function Tasks({ onReorder, onSelect }: { onReorder?: (ids: string[]) => void; o
       aria-label="Tasks"
       items={tasks}
       sortable
-      checkedIds={checked}
-      onCheckedIdsChange={setChecked}
+      checked={checked}
+      onCheckedChange={setChecked}
       onReorder={(ids) => {
         onReorder?.(ids)
         setTasks(ids.flatMap((id) => tasks.filter((task) => task.id === id)))

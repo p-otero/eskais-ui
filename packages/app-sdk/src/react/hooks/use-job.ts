@@ -86,8 +86,6 @@ export type JobHandle<I, R> = {
   start(input: I): Promise<JobRun<R>>
   /** Refuses with the catalog's `work.cantCancel`. */
   checkCancel(key: string): Allowed
-  /** @deprecated Use `checkCancel`. */
-  canCancel(key: string): boolean
   cancel(key: string): Promise<void>
   dismiss(key: string): void
 }
@@ -105,7 +103,6 @@ export function useJob<I, R>(job: Job<I, R>, options: UseJobsOptions = {}): JobH
     latest: runs.at(-1),
     start,
     checkCancel: (key) => job.checkCancel(key, { notAllowed: labels.work.cantCancel }),
-    canCancel: (key) => job.canCancel(key),
     cancel,
     dismiss: (key) => job.dismiss(key),
   }

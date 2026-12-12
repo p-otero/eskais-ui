@@ -70,8 +70,8 @@ describe("definePermissions over the user a backend session reads", () => {
 
   test("an action asks the same rule: Receive is off for a clerk with why", () => {
     const row = { kind: ActionTargetKind.row, row: { id: 7, status: "submitted" } } as const
-    expect(receive.in(locale).check(row, sessionOf(lumi))).toBe(true)
-    expect(receive.in(locale).check(row, sessionOf(nils), "")).toEqual({
+    expect(receive.in(locale).check(row, { session: sessionOf(lumi) })).toBe(true)
+    expect(receive.in(locale).check(row, { session: sessionOf(nils) })).toEqual({
       allowed: false,
       reason: "Only managers can do that.",
     })

@@ -119,9 +119,9 @@ export function useNotifications<Kind extends string>(
   options: UseNotificationsOptions<Kind> = {},
 ): NotificationsState<Kind> {
   const layer = useDataLayer()
-  const { session, errors, labels, i18n } = layer
+  const { session, errors, labels, locale } = layer
   const client = useQueryClient()
-  const definition = useMemo(() => notifications.in(i18n), [notifications, i18n])
+  const definition = useMemo(() => notifications.in(locale), [notifications, locale])
   const { resource, actions } = definition
   const enabled = options.enabled !== false
   const filter = options.filter ?? inbox

@@ -540,8 +540,6 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   /** Takes the id as text, already decoded (`match`, a route param, `idKey`): `50%off` stays `50%off`. */
   parseId(raw: string): Id
   readonly source: PageSourceLike<T, F & { q?: string | undefined }>
-  /** @deprecated Pass `{ session, paths, context }`. */
-  sourceFor(session: Session | undefined, reading?: SourceReading): PageSourceLike<T, F & { q?: string | undefined }>
   /** With `paths`, each page asks the server to embed their relations and reads the rest in batches. */
   sourceFor(options?: SourceOptions): PageSourceLike<T, F & { q?: string | undefined }>
   /** Relations the server didn't embed are read in batches. */
@@ -564,8 +562,6 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   /** A record keeps its keys for the service to check; anything else is no filter. `q` stays, as the search text. */
   filterOf(value: unknown): F & { q?: string | undefined }
   inputOf(value: unknown): Partial<T>
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  check(action: ResourceAction, row: T | undefined, session: Session | undefined, notAllowed?: string): Allowed
   check(action: ResourceAction, row?: T, context?: CheckContext): Allowed
   readonly routes: { base: string; create: string; edit: string }
   readonly screens: ResourceScreens<Id>

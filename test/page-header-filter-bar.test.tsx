@@ -54,7 +54,7 @@ function Filters({ onReset }: { onReset?: () => void }) {
         setMine(false)
         onReset?.()
       }}
-      resetLabel="Clear all"
+      labels={{ reset: "Clear all" }}
     >
       <FilterBarSearch label="Search deployments" value={query} onValueChange={setQuery} />
       <FilterBarSeparator />

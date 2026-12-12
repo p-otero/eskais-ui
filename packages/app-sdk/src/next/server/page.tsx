@@ -54,8 +54,6 @@ export type NextPageOptions = {
   base?: string
   /** A function is read once per request. */
   locale?: Locale | (() => Locale | Promise<Locale>)
-  /** @deprecated Use `locale`. */
-  labels?: DataLabels
   /** `undefined` keeps the default title. */
   title?: (screen: NextScreen, row: unknown) => string | undefined
   /** A new one per request by default. */
@@ -160,7 +158,7 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
     async generateMetadata(props) {
       const [{ screen, row }, given] = await Promise.all([load(props), localeOf()])
       const locale = localeOr(given)
-      const labels = options.labels ?? dataLabelsOf(locale, screen.resource.in(locale).gender, screen.resource.key)
+      const labels = dataLabelsOf(locale, screen.resource.in(locale).gender, screen.resource.key)
       return { title: options.title?.(screen, row) ?? defaultTitle(screen, row, labels, locale) }
     },
   }

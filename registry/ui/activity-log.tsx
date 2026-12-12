@@ -19,7 +19,7 @@ import { cn, cnState } from "@/lib/utils"
 
 const Parts = createParts(activityLog, { root: "div", entry: "button" })
 
-const emptySnapshot: ActivityLogSnapshot = { entries: [], position: 0, busy: false }
+const emptySnapshot: ActivityLogSnapshot = { entries: [], position: 0, isPending: false }
 const noop = () => () => {}
 
 function useActivityLog(log: ActivityLogStore | undefined): ActivityLogSnapshot {

@@ -22,7 +22,7 @@ export function AppSdkRefresh() {
         <Code>Retry-After</Code> the error carries as <Code>retryAt</Code>, and then polls at its interval again.{" "}
         <Code>usePollUntil</Code> and the error policy&apos;s retries wait for it too. A count that polls, like &quot;3
         new tickets&quot; from a backend&apos;s count endpoint, is <Code>useResourceCount</Code> with{" "}
-        <Code>refetchInterval</Code>: it keeps the last count through a 429.{" "}
+        <Code>refresh.interval</Code>: it keeps the last count through a 429.{" "}
         <Code>ResourceTable footer=&quot;page&quot;</Code> says &quot;Page 2 of 16&quot; instead of the rows shown, in
         the data layer&apos;s language.
       </P>

@@ -54,13 +54,13 @@ const offline = errors.classify(serviceError(ServiceErrorKind.network, "fetch fa
 
 /** A definition's label, a refusal, a resource's name and an error, worded through the hooks' locale. */
 function Words() {
-  const { i18n } = useLocale()
+  const { locale } = useLocale()
   const action = useLocalized(ship)
   const resource = useLocalized(lines)
   const refusal = action.check({ kind: ActionTargetKind.none })
   return (
     <p data-testid="words">
-      {action.label} · {resource.label(1)} · {refusal === true ? "" : refusal.reason} · {errors.text(offline, i18n)}
+      {action.label} · {resource.label(1)} · {refusal === true ? "" : refusal.reason} · {errors.text(offline, locale)}
     </p>
   )
 }

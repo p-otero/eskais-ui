@@ -1,4 +1,4 @@
-import { dataLabelsEs, defineResource, memoryRouter, memoryService, type ResourceService } from "@eskais/app-sdk"
+import { defineResource, memoryRouter, memoryService, type ResourceService } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -9,6 +9,7 @@ import { z } from "zod"
 
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ToastStack } from "@/components/ui/toast"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
@@ -44,7 +45,7 @@ function shop({ replaces = false } = {}) {
 function Layer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/products/1/edit")} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/products/1/edit")} locale={spanish}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>

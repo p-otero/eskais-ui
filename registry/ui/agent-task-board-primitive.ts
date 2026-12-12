@@ -34,10 +34,9 @@ type AgentTaskBoardOptions = {
   filters?: TaskFilters
   defaultFilters?: TaskFilters
   onFiltersChange?: (filters: TaskFilters, details: ChangeDetails<FiltersChangeReason>) => void
-  selectedTaskId?: string | null
-  defaultSelectedTaskId?: string | null
-  /** The contract's `onSelectTask`; the root component maps one onto the other. */
-  onSelectedTaskIdChange?: (id: string | null, details: ChangeDetails<SelectReason>) => void
+  selected?: string | null
+  defaultSelected?: string | null
+  onSelectedChange?: (id: string | null, details: ChangeDetails<SelectReason>) => void
   onOpenThread?: (thread: ThreadRef, details: ChangeDetails<OpenThreadReason> & { attemptId: string }) => void
   onOpenLink?: (link: TaskLink, details: ChangeDetails<OpenLinkReason> & { taskId: string }) => void
   controller?: AgentTaskBoardController
@@ -148,9 +147,9 @@ const agentTaskBoard = definePrimitive({
     filters: "value",
     defaultFilters: "value",
     onFiltersChange: "callback",
-    selectedTaskId: "value",
-    defaultSelectedTaskId: "value",
-    onSelectedTaskIdChange: "callback",
+    selected: "value",
+    defaultSelected: "value",
+    onSelectedChange: "callback",
     onOpenThread: "callback",
     onOpenLink: "callback",
     controller: "value",
@@ -158,15 +157,14 @@ const agentTaskBoard = definePrimitive({
   state: (options: AgentTaskBoardOptions) => ({
     view: options.view ?? options.defaultView ?? "board",
     filters: options.filters ?? options.defaultFilters ?? {},
-    selectedTaskId:
-      options.selectedTaskId !== undefined ? options.selectedTaskId : (options.defaultSelectedTaskId ?? null),
+    selected: options.selected !== undefined ? options.selected : (options.defaultSelected ?? null),
   }),
   sync: (options) => ({
     ...(options.view === undefined ? {} : { view: options.view }),
     ...(options.filters === undefined ? {} : { filters: options.filters }),
-    ...(options.selectedTaskId === undefined ? {} : { selectedTaskId: options.selectedTaskId }),
+    ...(options.selected === undefined ? {} : { selected: options.selected }),
   }),
-  controlled: ["view", "filters", "selectedTaskId"],
+  controlled: ["view", "filters", "selected"],
   api: (context) => {
     const change = createChange(context)
     const tasks = () => context.options().tasks ?? []
@@ -188,7 +186,7 @@ const agentTaskBoard = definePrimitive({
           throw new RangeError(`No task "${String(id)}". Pass a task id from the board, or null to close it.`)
         }
         const call = refusalReason(options)
-        return settled(change("selectedTaskId", selected, call), "selectTask", call)
+        return settled(change("selected", selected, call), "selectTask", call)
       },
       openThread(attemptId: unknown, options?: ChangeOptions<OpenThreadReason>) {
         const attempt = typeof attemptId === "string" ? findAttempt(tasks(), attemptId) : undefined
@@ -217,7 +215,7 @@ const agentTaskBoard = definePrimitive({
   slots: (slot) => ({
     root: slot({
       role: "region",
-      attrs: (state) => ({ "data-view": state.view, "data-selected": state.selectedTaskId === null ? undefined : "" }),
+      attrs: (state) => ({ "data-view": state.view, "data-selected": state.selected === null ? undefined : "" }),
     }),
   }),
   agent: { actions: ["selectTask", "openThread", "openLink", "setView", "filter"], items: (api) => api.tasks() },

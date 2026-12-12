@@ -118,9 +118,9 @@ function ResourceStatus<T, V extends string, Inputs extends TransitionInputs>({
   transitions = StatusTransitions.buttons,
   className,
 }: ResourceStatusProps<T, V, Inputs>) {
-  const { i18n } = useDataLayer()
+  const { locale } = useDataLayer()
   const status = useWorkflow(workflow, row)
-  const field = workflow.resource.in(i18n).fieldLabel(workflow.field) ?? workflow.field
+  const field = workflow.resource.in(locale).fieldLabel(workflow.field) ?? workflow.field
   const shown = transitions === StatusTransitions.none ? [] : status.steps
   return (
     <fieldset

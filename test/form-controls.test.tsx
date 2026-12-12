@@ -134,7 +134,7 @@ function ControlsForm({ onSubmit }: { onSubmit: (values: z.output<typeof schema>
         </ToggleGroup>
       </FormField>
       <FormField name="color" label="Accent" render={() => <Custom />} />
-      <FormActions submitLabel="Save settings" />
+      <FormActions labels={{ submit: "Save settings" }} />
     </Form>
   )
 }

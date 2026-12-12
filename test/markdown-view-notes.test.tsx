@@ -95,7 +95,7 @@ test("frontmatter is hidden by default instead of rendering as a rule and a head
 })
 
 test('frontmatter="properties" lists the properties; "raw" shows the YAML; renderFrontmatter replaces both', () => {
-  render(<MarkdownView markdown={withYaml} frontmatter="properties" frontmatterLabel="Note properties" />)
+  render(<MarkdownView markdown={withYaml} frontmatter="properties" labels={{ frontmatter: "Note properties" }} />)
   const list = screen.getByLabelText("Note properties")
   expect(list.tagName).toBe("DL")
   expect(

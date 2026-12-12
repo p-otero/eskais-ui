@@ -59,7 +59,7 @@ type MobileNavProps = Omit<ComponentProps<"nav">, "children" | "defaultValue"> &
   items: readonly MobileNavItem[]
   /** Links that only open from More, above the bar. */
   overflow?: readonly MobileNavItem[]
-  moreLabel?: string
+  labels?: { /** The slot that opens the rest. "More" by default. */ more?: string }
   moreIcon?: ReactNode
   renderLink?: (item: MobileNavItem) => ReactElement<Record<string, unknown>> | undefined
   /** Shows the bar at every width, not only on narrow screens. */
@@ -284,7 +284,7 @@ function MobileNav({
   label,
   items,
   overflow = noOverflow,
-  moreLabel = "More",
+  labels,
   moreIcon = dots,
   renderLink,
   always = false,
@@ -317,7 +317,7 @@ function MobileNav({
           >
             <span className={floating ? floatingIconClassName : iconClassName}>{moreIcon}</span>
             <span data-slot="mobile-nav-label" className={labelClassName}>
-              {moreLabel}
+              {labels?.more ?? "More"}
             </span>
           </NavigationMenuTrigger>
           <NavigationMenuContent side="top" align="end" sideOffset={8} collisionPadding={8}>

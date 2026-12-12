@@ -1,6 +1,4 @@
 import {
-  dataLabelsEn,
-  dataLabelsEs,
   defineResource,
   LinesLayout,
   type ResolvedField,
@@ -27,6 +25,7 @@ import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceLines } from "@/components/ui/resource-lines"
 import { ToastStack } from "@/components/ui/toast"
 import { parseActionRefusal } from "@/lib/action-refusal"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -35,7 +34,7 @@ afterEach(cleanup)
 function Layer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/purchase-orders/new")} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/purchase-orders/new")} locale={spanish}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
@@ -202,7 +201,7 @@ describe("ResourceLines", () => {
 function EnglishLayer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/orders/new")} labels={dataLabelsEn} locale="en-US">
+    <DataLayer client={client} router={memoryRouter("/orders/new")} locale="en-US">
       {children}
       <ToastStack labels={{ close: "Close" }} />
     </DataLayer>

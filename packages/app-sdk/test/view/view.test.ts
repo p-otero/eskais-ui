@@ -247,10 +247,10 @@ describe("defineView", () => {
   })
 })
 
-test("attach still takes a router alone, and without a router keeps the URL as it is", () => {
+test("attach without a router keeps the URL as it is", () => {
   const router = memoryRouter("/customers?status=blocked")
   const view = defineView(backoffice().customers)
-  const detach = view.attach(router)
+  const detach = view.attach({ router })
   expect(view.getState().filter).toEqual({ status: CustomerStatus.blocked })
   detach()
   const other = defineView(backoffice().customers)
@@ -264,12 +264,12 @@ describe("saved views' run options", () => {
     const view = defineView(backoffice().customers, { store })
     const saved = await view.views.save("Mine", { isDefault: true })
     expect(saved).toMatchObject({ label: "Mine", isDefault: true })
-    const legacy = await view.views.save("Shared", context(), { shared: true })
-    expect(legacy).toMatchObject({ label: "Shared", shared: true })
+    const other = await view.views.save("Shared", { shared: true })
+    expect(other).toMatchObject({ label: "Shared", shared: true })
     expect(await view.views.load()).toHaveLength(2)
     await view.views.rename(saved.id, "Renamed")
-    await view.views.setDefault(legacy.id)
-    expect(view.views.defaultView()?.id).toBe(legacy.id)
+    await view.views.setDefault(other.id)
+    expect(view.views.defaultView()?.id).toBe(other.id)
     for (const call of [
       () => view.views.update("nope"),
       () => view.views.rename("nope", "x"),
@@ -280,6 +280,6 @@ describe("saved views' run options", () => {
     }
     await expect(view.views.update("nope")).rejects.toThrow('no view named "nope". [unavailable:update]')
     await view.views.remove(saved.id)
-    expect(view.views.list().map((entry) => entry.id)).toEqual([legacy.id])
+    expect(view.views.list().map((entry) => entry.id)).toEqual([other.id])
   })
 })

@@ -18,7 +18,7 @@ function SignIn(props: Partial<AuthPageProps>) {
       title="Sign in"
       description="Use the passkey on this device."
       action={{ label: "Sign in with a passkey", onAction: () => undefined }}
-      workingLabel="Waiting for your passkey"
+      labels={{ working: "Waiting for your passkey" }}
       error="The passkey wasn't accepted."
       retry={{ label: "Try again" }}
       success={<p>Signed in</p>}

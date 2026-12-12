@@ -1,7 +1,6 @@
 import {
   CreateMode,
   createSession,
-  dataLabelsEs,
   defineResource,
   memoryRouter,
   memoryService,
@@ -20,6 +19,7 @@ import { z } from "zod"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { parseActionRefusal } from "@/lib/action-refusal"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -52,7 +52,7 @@ function setup() {
 function Layer({ children, session }: { children: ReactNode; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/")} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/")} session={session} locale={spanish}>
       {children}
     </DataLayer>
   )

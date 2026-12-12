@@ -61,7 +61,7 @@ With a path location the pages live under `/t/acme/…` (`/t/:tenant`) and every
 
 - **Better Auth's organization plugin**: spread `betterAuthTenants(authClient.organization)` into `defineTenant` with `location: { kind: TenantLocation.session }`. `betterAuthSession` sets the session's `tenant` to the active organization.
 - **A JWT or your own claims**: spread `claimTenants((claims: Claims) => claims.tenants)`; it fills `list` and `member`, so a server checks membership without a request. Give `definePermissions` the roles each tenant grants with `roles: (claims, tenant) => claims.roles[tenant ?? ""] ?? []`, and build the session with `permissions.session({ user, claims, tenant })`. Every rule's context carries `tenant`.
-- **Your own `Session`**: set `tenant`. `organization` still works and is deprecated: read and write `tenant`.
+- **Your own `Session`**: set `tenant`.
 
 With a path or a subdomain the URL names the tenant, so give the `DataLayer` a session in it: `withTenant(session, tenants.fromUrl(location.href))`. On Next, the pages do it for you (below).
 
@@ -229,7 +229,7 @@ Pass it to the `DataLayer` in `admin/providers.tsx` in place of `useNextRouter()
 
 When tenants word the app differently, give `defineTenant` a `messages` loader: `(tenantId, localeCode) => partialCatalog | undefined`, using the catalog's existing keys (nested or flat; never invent or rename keys). The overrides merge over the app's catalog, are cached per tenant and locale, and each must keep the base message's ICU placeholders: an override that drops or adds one, names an unknown key or doesn't parse is left out with an issue (`locale.issues`, `onReject`, a console warning in development) and the base text shows. Call `tenant.messages?.invalidate(id)` after a tenant edits its words.
 
-- `useTenantLocale(tenant, id, i18n)` loads them in the browser; pass the result to `DataLayer` as `locale`.
+- `useTenantLocale(tenant, id, locale)` loads them in the browser; pass the result to `DataLayer` as `locale`.
 - On Next, `nextTenantLocale({ locales, locale, messages: tenant, tenant: id })` in the tenant layout words the server's render with them; pass its `overrides` as `useTenantLocale`'s `initial`, so the first paint matches.
 - Test an override with `await tenant.locale(id, base)` and assert `issues` is empty.
 

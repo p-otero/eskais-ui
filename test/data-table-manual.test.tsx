@@ -90,7 +90,7 @@ test("manual: pageCount wins over total, busy marks the table, secondary sorts s
       total={1000}
       pageCount={4}
       pageSize={2}
-      busy
+      fetching
       sort={{ columnId: "customer", direction: "ascending" }}
       secondarySorts={[{ columnId: "amount", direction: "descending" }]}
       columns={columns}

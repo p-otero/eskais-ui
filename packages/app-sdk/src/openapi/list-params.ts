@@ -142,7 +142,7 @@ function pageParams(wire: RestWire | undefined): OpenApiParameter[] {
       queryParam(names?.before ?? "before", text, "A page's `prevCursor`, to read back."),
       size,
     ]
-  const offset = codec?.grammar.page?.style === PageStyle.offset
+  const offset = codec?.options.page?.style === PageStyle.offset
   const first = codec ? Number(codec.encodePage(1)) : (options?.pageBase ?? 1)
   const name = codec?.names.page ?? names?.page ?? "page"
   return [

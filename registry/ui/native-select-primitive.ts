@@ -8,7 +8,7 @@ type NativeSelectChangeReason = "input-change" | "imperative"
 type NativeSelectItem = { value: string; label: string }
 
 type NativeSelectOptions = {
-  /** Every choice, flat, for agents: the empty value is the placeholder or the clearable choice. */
+  /** Every choice, flat, for agents: the empty value is the placeholder or `emptyOption`. */
   items?: NativeSelectItem[]
   value?: string | null
   defaultValue?: string | null

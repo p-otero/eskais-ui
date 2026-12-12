@@ -29,7 +29,7 @@ type FormContextValue = {
   form: UseFormReturn
   messages?: FormMessages
   labelPlacement?: FieldLabelPlacement
-  pending: boolean
+  isPending: boolean
   disabled: boolean
   fields: Map<string, string | undefined>
   /** The sensitive fields, by name: read into the form's values only for a submit or a step's validation. */

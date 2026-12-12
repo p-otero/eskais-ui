@@ -21,6 +21,8 @@ type AlertDialogRootProps = ComponentProps<typeof AlertDialog>
 type PillDialogAction = NonNullable<ComponentProps<typeof AlertDialogClose>["action"]>
 
 type PillDialogLabels = {
+  /** The red pill, which confirms: the act itself. */
+  confirm: ReactNode
   /** The blue pill, which closes without confirming. "Cancel" by default; pass it in the page's language. */
   cancel?: ReactNode
 }
@@ -32,10 +34,9 @@ type PillDialogProps = {
   title: ReactNode
   description?: ReactNode
   /** The red pill's text. */
-  confirmLabel: ReactNode
   /** Sentence an agent must show a person before confirming, e.g. "Migrates the production database". */
   agentConfirm: string
-  labels?: PillDialogLabels
+  labels: PillDialogLabels
   /** Runs before the dialog closes. A returned Promise keeps it open and pending; a rejection keeps it open. */
   onConfirm: PillDialogAction
   /** Content of the button that opens the dialog. Omit it when opening through `open` or `controller`. */
@@ -44,7 +45,7 @@ type PillDialogProps = {
   /** The trigger can't open the dialog; nor can an agent or a controller. */
   triggerDisabled?: boolean
   /** Work the trigger stands for is running elsewhere: a spinner, `aria-busy`, and the dialog doesn't open. */
-  triggerPending?: boolean
+  pending?: boolean
   renderError?: (error: unknown) => ReactNode
   className?: string
 } & Pick<
@@ -72,22 +73,21 @@ function Capsule() {
 function PillDialog({
   title,
   description,
-  confirmLabel,
   agentConfirm,
   labels,
   onConfirm,
   trigger,
   triggerVariant = "outline",
   triggerDisabled = false,
-  triggerPending,
+  pending,
   renderError = defaultRenderError,
   className,
   ...root
 }: PillDialogProps) {
   const [choice, setChoice] = useState<PillChoice | undefined>()
-  const blocked = trigger !== undefined && (triggerDisabled || triggerPending === true)
+  const blocked = trigger !== undefined && (triggerDisabled || pending === true)
   const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(undefined)
-  const cancel = labels?.cancel ?? "Cancel"
+  const cancel = labels.cancel ?? "Cancel"
   return (
     <AlertDialog
       {...root}
@@ -104,13 +104,13 @@ function PillDialog({
     >
       {trigger === undefined ? null : (
         <AlertDialogTrigger
-          disabled={triggerDisabled || triggerPending === true}
-          focusableWhenDisabled={triggerPending === true}
-          data-pending={triggerPending ? "" : undefined}
-          aria-busy={triggerPending || undefined}
+          disabled={triggerDisabled || pending === true}
+          focusableWhenDisabled={pending === true}
+          data-pending={pending ? "" : undefined}
+          aria-busy={pending || undefined}
           className={buttonVariants({ variant: triggerVariant })}
         >
-          {triggerPending === undefined ? trigger : withPendingSpinner(trigger, false, triggerVariant, triggerPending)}
+          {pending === undefined ? trigger : withPendingSpinner(trigger, false, triggerVariant, pending)}
         </AlertDialogTrigger>
       )}
       <AlertDialogBackdrop className={backdropClassName} />
@@ -154,7 +154,7 @@ function PillDialog({
                       <Capsule />
                       <span data-slot="pill-dialog-label">
                         <Spinner data-show="pending" />
-                        {confirmLabel}
+                        {labels.confirm}
                       </span>
                     </button>
                   </div>

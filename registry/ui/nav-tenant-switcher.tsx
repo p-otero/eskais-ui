@@ -40,8 +40,7 @@ type NavTenantSwitcherProps<T extends TenantRecord = TenantRecord, Values = unde
   placement?: TenantSwitcherPlacement
   /** The switcher's accessible name. Default the catalog's `tenant.label`. */
   label?: string
-  /** The create item's text. Default the catalog's `tenant.create`. */
-  createLabel?: ReactNode
+  labels?: { /** The create item's text. Default the catalog's `tenant.create`. */ create?: ReactNode }
   /**
    * Shows the create item, which runs it: open the app's form, which calls `useTenant(tenant).create(…)`. Only while
    * the tenant's `checkCreate` allows it.
@@ -80,7 +79,7 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
   tenant,
   placement = TenantSwitcherPlacement.topbar,
   label,
-  createLabel,
+  labels: own,
   onCreate,
   className,
 }: NavTenantSwitcherProps<T, Values>) {
@@ -202,7 +201,7 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
                 <DropdownMenuItemIcon>
                   <PlusIcon />
                 </DropdownMenuItemIcon>
-                {createLabel ?? words.create}
+                {own?.create ?? words.create}
               </DropdownMenuItem>
             </>
           )}

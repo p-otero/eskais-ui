@@ -52,7 +52,7 @@ function Selectable({ onSelect, workingTree }: { onSelect: (id: string | null) =
       onBranchChange={() => {}}
       workingTree={workingTree ? { staged: 1, unstaged: 1 } : undefined}
       selected={selected}
-      onSelect={(id) => {
+      onSelectedChange={(id) => {
         setSelected(id)
         onSelect(id)
       }}

@@ -28,11 +28,11 @@ export default function AccountMenuDemo() {
               { value: "security", label: "Security", icon: <ShieldIcon />, onSelect: () => setLast("Security") },
               { value: "invite", label: "Invite", icon: <UserPlusIcon />, onSelect: () => setLast("Invite") },
             ]}
-            signOutLabel="Sign out"
+            labels={{ signOut: "Sign out" }}
             confirmSignOut={{
               title: "Sign out of Northwind?",
               description: "You'll need your passkey to sign in again on this device.",
-              confirmLabel: "Sign out now",
+              labels: { confirm: "Sign out now" },
               agentConfirm: "Signs Ana out of this device",
             }}
             onSignOut={async () => {

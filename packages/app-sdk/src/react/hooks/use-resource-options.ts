@@ -24,8 +24,6 @@ export type UseResourceOptionsOptions<T, F> = {
   sort?: readonly SortSpec[]
   /** The most rows it reads; past it, `truncated` is true and development builds warn. Default `listAllLimit`. */
   limit?: number
-  /** @deprecated Use `limit`. */
-  max?: number
   enabled?: boolean
 }
 
@@ -52,7 +50,7 @@ export function resourceOptionsQuery<T, Id, F>(
   read: ListAllOptions<F>,
   layer: OptionsLayer,
 ) {
-  const limit = read.limit ?? read.max ?? listAllLimit
+  const limit = read.limit ?? listAllLimit
   const { search } = read
   const filter = resource.filterOf({ ...read.filter })
   const sort = read.sort ?? resource.defaultSort

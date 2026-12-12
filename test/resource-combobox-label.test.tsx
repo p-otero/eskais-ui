@@ -9,6 +9,7 @@ import { z } from "zod"
 
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { ResourceForm } from "@/components/ui/resource-form"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -50,7 +51,7 @@ function setup() {
 
 function Layer({ children, client }: { children: ReactNode; client: QueryClient }) {
   return (
-    <DataLayer client={client} router={memoryRouter("/")} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/")} locale={spanish}>
       {children}
     </DataLayer>
   )

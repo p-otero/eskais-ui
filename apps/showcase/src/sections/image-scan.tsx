@@ -59,7 +59,7 @@ function ImageScanSection() {
             setLog(`Canceled by ${details.source}.`)
           }}
           onRetry={scan}
-          onSelectedRegionChange={(region, details) => setLog(`Selected ${region ?? "nothing"} by ${details.source}.`)}
+          onSelectedChange={(region, details) => setLog(`Selected ${region ?? "nothing"} by ${details.source}.`)}
           error="The model could not read this image."
           actions={
             status === "result" || status === "error" ? (

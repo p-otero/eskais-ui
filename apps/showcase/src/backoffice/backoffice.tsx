@@ -41,7 +41,6 @@ const client = createDataClient()
 
 const nav: Nav<AnyRoute> = defineNav({
   router: tanstackRouter(() => router),
-  session,
   preferences: localPreferences("showcase-backoffice"),
   routes: tanstackRoutes({ parent: () => rootRoute, client }),
   items: [

@@ -44,7 +44,7 @@ function KeyForm({
         </FormField>
       ) : null}
       <FormRootError />
-      <FormActions submitLabel="Save key" />
+      <FormActions labels={{ submit: "Save key" }} />
     </Form>
   )
 }
@@ -211,7 +211,7 @@ test("FormField sensitive also binds a PasswordInput without its value", async (
       <FormField name="secret" label="Secret" sensitive>
         <PasswordInput />
       </FormField>
-      <FormActions submitLabel="Store" />
+      <FormActions labels={{ submit: "Store" }} />
     </Form>,
   )
   await user.type(screen.getByLabelText(/^Secret/), SECRET)

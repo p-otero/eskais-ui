@@ -72,7 +72,7 @@ describe("hooks take their target and options in one way", () => {
     await waitFor(() => expect(result.current.location.pathname).toBe("/customers"))
   })
 
-  test("useDocumentTitle and useIdleHold take { enabled }; their booleans still work", () => {
+  test("useDocumentTitle and useIdleHold take { enabled }", () => {
     const { customers } = backoffice()
     const nav = defineNav({ items: [navItem(customers)] })
     document.title = "before"
@@ -90,9 +90,6 @@ describe("hooks take their target and options in one way", () => {
     expect(holds.getSnapshot()).toEqual(["upload"])
     hold.rerender({ enabled: false })
     expect(holds.getSnapshot()).toEqual([])
-    const legacy = renderHook(() => useIdleHold("save", true, holds))
-    expect(holds.getSnapshot()).toEqual(["save"])
-    legacy.unmount()
     hold.unmount()
   })
 
@@ -119,13 +116,12 @@ describe("hooks take their target and options in one way", () => {
     expect(onSuccess).toHaveBeenCalledWith("ok", "Renamed.")
   })
 
-  test("useWorkflow names the transitions steps, and keeps transitions", () => {
+  test("useWorkflow lists the steps the row may take", () => {
     const { customers, customerService } = backoffice()
     const [row] = customerService.rows()
     const workflow = defineWorkflow({ resource: customers, field: "status", states: defineValues(CustomerStatus) })
     const { result } = renderHook(() => useWorkflow(workflow, row), { wrapper: layer() })
     expect(result.current.steps.length).toBeGreaterThan(0)
-    expect(result.current.transitions).toBe(result.current.steps)
   })
 
   test("useCapability takes { target } and answers allowed", () => {
@@ -165,6 +161,5 @@ describe("hooks take their target and options in one way", () => {
     })
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
     expect(result.current.items[0]?.status).toBe(JobState.done)
-    expect(result.current.items[0]?.state).toBe(JobState.done)
   })
 })

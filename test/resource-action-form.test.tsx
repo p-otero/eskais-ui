@@ -1,5 +1,5 @@
+import esCatalog from "@eskais/app-sdk/locales/es.json"
 import {
-  dataLabelsEs,
   defineAction,
   defineErrors,
   defineLocale,
@@ -28,6 +28,7 @@ const agent = createAgent()
 afterEach(cleanup)
 
 const es = defineLocale("es", {
+  base: esCatalog,
   messages: {
     errors: { codes: { min_length: "{field} necesita al menos {min} caracteres." } },
     tickets: {
@@ -44,7 +45,6 @@ function Layer({ children }: { children: ReactNode }) {
     <DataLayer
       client={client}
       router={memoryRouter("/tickets/1")}
-      labels={dataLabelsEs}
       locale={es}
       errors={defineErrors({ retry: { attempts: 0 } })}
     >

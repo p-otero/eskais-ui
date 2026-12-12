@@ -150,7 +150,6 @@ export function actAs<User>(session: Session<User>, agent: AgentIdentity, option
   const acting: Session<User> = {
     user: session.user,
     tenant: session.tenant,
-    organization: session.organization,
     actors,
     attenuation,
     can,

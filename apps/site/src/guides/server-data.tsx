@@ -66,7 +66,7 @@ const custom: PageSource<Task, TaskFilter> = {
 
 const hooksCode = `const { state, controller } = usePageController(tasks, { search: { key: "q" }, url: { adapter, codec } })
 const page = useServerPage(tasks, state.request)
-// page.items, page.status ("pending" | "error" | "success"), page.fetching, page.total, page.navigation, page.retry
+// page.items, page.status ("pending" | "error" | "success"), page.isFetching, page.total, page.navigation, page.retry
 
 const rename = useSourceMutation({
   source: tasks,
@@ -78,7 +78,7 @@ const resourceCode = `import { useServerQuery } from "@/components/ui/use-server
 
 // A detail, a snapshot or a short list: no paging. Its key sits under the source's, so the hooks below reach it.
 const detail = useServerQuery([...tasks.key, "detail", id], ({ signal }) => api.task(id, { signal }))
-// detail.data, detail.status, detail.fetching, detail.previous, detail.error, detail.retry
+// detail.data, detail.status, detail.isFetching, detail.previous, detail.error, detail.retry
 
 // The server answers with the saved task: write it everywhere, with no optimistic step and no refetch.
 const save = useSourceMutation({

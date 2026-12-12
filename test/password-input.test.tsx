@@ -62,7 +62,7 @@ test("FormField binds the value and floats the label", async () => {
       <FormField name="password" label="Password" labelPlacement="in">
         <PasswordInput autoComplete="new-password" />
       </FormField>
-      <FormActions submitLabel="Sign in" />
+      <FormActions labels={{ submit: "Sign in" }} />
     </Form>,
   )
   expect(document.querySelector("[data-slot=field]")?.getAttribute("data-label-placement")).toBe("in")

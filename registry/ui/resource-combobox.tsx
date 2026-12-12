@@ -123,7 +123,7 @@ function useChosenLabels<T, Id, F>(
     enabled: missing.length > 0,
     staleTime: resource.staleTime,
   })
-  return { labels: { ...cached, ...result.data }, pending: missing.length > 0 && result.isPending }
+  return { labels: { ...cached, ...result.data }, isLoading: missing.length > 0 && result.isPending }
 }
 
 function modeOf(create: ResourceComboboxBaseProps<unknown, unknown, unknown>["create"]) {
@@ -137,7 +137,7 @@ function useQuickCreate<T, Id, F>(
   props: Pick<ResourceComboboxBaseProps<T, Id, F>, "create" | "createValues" | "onCreated">,
   choose: (id: string) => void,
 ) {
-  const { labels, session, i18n, errors } = useResourceLayer(resource)
+  const { labels, session, locale, errors } = useResourceLayer(resource)
   const agentSession = useAgentSession()
   const mutations = useResourceMutations(resource)
   const client = useQueryClient()
@@ -163,7 +163,7 @@ function useQuickCreate<T, Id, F>(
     try {
       return accept(await mutations.create(resource.inputOf(valid), { session: as }))
     } catch (error) {
-      throw failedError("create", errors.text(errors.classify(error), i18n, labels.errors), error)
+      throw failedError("create", errors.text(errors.classify(error), locale, labels.errors), error)
     }
   }
 
@@ -276,7 +276,7 @@ function ServerResourceCombobox<T, Id, F>(props: ResourceComboboxProps<T, Id, F>
     disabled,
     labels,
     valueLabels,
-    valuesPending: chosen.pending,
+    valuesLoading: chosen.isLoading,
     "aria-label": name,
     controller: props.controller,
     onOpenChange: props.onOpenChange,

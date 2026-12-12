@@ -40,7 +40,7 @@ export type ThreadState<P> = {
    * updates it in every cached copy and refreshes the resource's lists. Rejects as `thread.post` does.
    */
   post(input: ThreadPost): Promise<ThreadPosted<P>>
-  isPosting: boolean
+  isPending: boolean
 }
 
 type Pages = InfiniteData<Page<ThreadMessage>, PagePosition>
@@ -98,7 +98,7 @@ export function useThread<P, Id, F>(
     isLoadingMore: isFetchingNextPage,
     error: result.error === null ? undefined : toServiceError(result.error),
     refetch: () => void refetch(),
-    isPosting: posting > 0,
+    isPending: posting > 0,
     post(input) {
       const settle = () => {
         setPosting((count) => count - 1)

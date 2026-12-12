@@ -5,7 +5,6 @@ import type { Refusal } from "../core/refusal.ts"
 import type { Consent } from "../consent/consent.ts"
 import type { Draft, FlushOn } from "../draft/draft.ts"
 import type { Locale, Text, TextRefusal } from "../i18n/locale.ts"
-import type { RouterAdapter } from "../navigation/router.ts"
 import type { StandardSchema } from "../resource/schema.ts"
 import type { Session } from "../session/session.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
@@ -50,17 +49,8 @@ export type FlowStepOptions<V> = {
 /** The flow's effect once every step passed: it gets the parsed values. */
 export type FlowEffect<V> = (values: V, context: CallContext) => Promise<unknown>
 
-export type FlowOptions<V> = FlowOptionsBase<V> &
-  (
-    | { run: FlowEffect<V>; onComplete?: undefined }
-    | {
-        /** @deprecated Use `run`. */
-        onComplete: FlowEffect<V>
-        run?: undefined
-      }
-  )
-
-type FlowOptionsBase<V> = {
+export type FlowOptions<V> = {
+  run: FlowEffect<V>
   id: string
   /** `fields` steps check their part of it; completing parses all of it. */
   schema: StandardSchema<unknown, V>
@@ -118,9 +108,6 @@ export type FlowOpenOptions = {
   key?: string | undefined
 }
 
-/** @deprecated Use `FlowOpenOptions`. */
-export type FlowStartOptions = FlowOpenOptions
-
 export type FlowRun<V> = {
   readonly flow: Flow<V>
   readonly draft: Draft<FlowProgress<V>>
@@ -147,8 +134,6 @@ export type FlowRun<V> = {
   attach(context?: AttachContext): () => void
   /** Stops a guard that's running and detaches what `attach` hooked into the page. The stored progress stays. */
   close(): void
-  /** @deprecated Use `attach({ router, ask })`. */
-  guard(router: RouterAdapter | undefined, ask?: () => Promise<boolean>): () => void
 }
 
 export type Flow<V> = {
@@ -156,8 +141,6 @@ export type Flow<V> = {
   readonly options: FlowOptions<V>
   /** A run of the flow, with its own values and stored progress, until `close`. */
   open(options?: FlowOpenOptions): FlowRun<V>
-  /** @deprecated Use `open`. */
-  start(options?: FlowOpenOptions): FlowRun<V>
   /** A consent's issue carries the `consent.required` code. Other fields pass as they are. */
   stepSchema(step: string): StandardSchema<Record<string, unknown>, Record<string, unknown>>
 }

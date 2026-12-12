@@ -46,7 +46,7 @@ function manifest() {
         keys: "e",
         label: "Exportar clientes",
         group: "Clientes",
-        when: () => (busy ? { allowed: false, reason: "Ya se está exportando." } : true),
+        can: () => (busy ? { allowed: false, reason: "Ya se está exportando." } : true),
         run: ({ router: on }) => on?.navigate("/customers?export=1"),
       },
     ]),

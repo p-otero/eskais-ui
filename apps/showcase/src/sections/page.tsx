@@ -193,9 +193,8 @@ function StatesSection() {
           title="Couldn't load builds"
           message="The request timed out after 30 seconds."
           onRetry={() => new Promise((resolve) => setTimeout(resolve, 1200))}
-          retryLabel="Retry builds"
+          labels={{ retry: "Retry builds", details: "Technical details" }}
           details="GET /api/builds → 504 Gateway Timeout (request 7f3a9c)"
-          detailsLabel="Technical details"
         />
         <Empty>
           <EmptyHeader>
@@ -207,7 +206,12 @@ function StatesSection() {
           <EmptyTitle>No comments</EmptyTitle>
           <EmptyDescription>Inline, for a list or a table cell.</EmptyDescription>
         </Empty>
-        <ErrorState size="inline" title="Couldn't load comments" retryLabel="Retry comments" onRetry={() => {}} />
+        <ErrorState
+          size="inline"
+          title="Couldn't load comments"
+          labels={{ retry: "Retry comments" }}
+          onRetry={() => {}}
+        />
       </div>
     </Section>
   )

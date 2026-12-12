@@ -43,7 +43,6 @@ export function defineFlow<V>(options: FlowOptions<V>): Flow<V> {
     id: options.id,
     options,
     open: (given) => openFlow(flow, given),
-    start: (given) => openFlow(flow, given),
     stepSchema: (step) => stepSchemaOf(options, step),
   }
   return flow
@@ -289,7 +288,7 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
     status = FlowStatus.completing
     publish()
     try {
-      await (options.run ?? options.onComplete)(output.value, { signal: new AbortController().signal, session })
+      await options.run(output.value, { signal: new AbortController().signal, session })
     } catch (error) {
       status = FlowStatus.editing
       publish()
@@ -364,6 +363,5 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
       for (const detach of attached) detach()
       attached.clear()
     },
-    guard: (router, ask) => draft.guard(router, ask),
   }
 }

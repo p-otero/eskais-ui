@@ -93,11 +93,11 @@ function ActionShortcut({ action: given, run }: { action: AnyAction; run: RunCom
 }
 
 function CommandKeys({ command, run }: { command: AppCommand; run: RunCommand }) {
-  const { i18n } = useDataLayer()
+  const { locale } = useDataLayer()
   useAppShortcut(command.options.shortcut, () => run(navCommandValue.command(command.id), shortcutCall), {
     id: command.id,
     tracker: appShortcuts,
-    description: command.in(i18n).label,
+    description: command.in(locale).label,
   })
   return null
 }
@@ -158,7 +158,7 @@ function useNavCommand<Route>(
   { commands = noCommands, search, query = "" }: UseNavCommandOptions = {},
 ) {
   const layer = useDataLayer()
-  const { labels, session, i18n, router, errors } = layer
+  const { labels, session, locale, router, errors } = layer
   const agentSession = useAgentSession()
   const client = useQueryClient()
   const [pending, setPending] = useState<AnyAction | AppCommand | null>(null)
@@ -169,7 +169,7 @@ function useNavCommand<Route>(
     () => createPalette({ nav, actions, commands, search, records }),
     [nav, actions, commands, search, records],
   )
-  const contextOf = (acting: Session | undefined) => ({ session: acting, locale: i18n, notAllowed: labels.notAllowed })
+  const contextOf = (acting: Session | undefined) => ({ session: acting, locale, notAllowed: labels.notAllowed })
 
   const runCommand = (command: AppCommand, acting: Session | undefined) =>
     command.execute({ session: acting, router, notAllowed: labels.notAllowed })
@@ -178,7 +178,7 @@ function useNavCommand<Route>(
     const why =
       error instanceof AppActionRefusedError
         ? (error.reason ?? error.text)
-        : errors.text(errors.classify(error), i18n, labels.errors)
+        : errors.text(errors.classify(error), locale, labels.errors)
     toast.error(labels.failed, { description: why })
   }
 
@@ -243,7 +243,7 @@ function useNavCommand<Route>(
   const close = () => {
     setPending(null)
   }
-  const command = pending !== null && isCommand(pending) ? pending.in(i18n) : undefined
+  const command = pending !== null && isCommand(pending) ? pending.in(locale) : undefined
   const action = pending !== null && !isCommand(pending) ? pending : undefined
   const tools = actions.length > 0 || commands.length > 0 || search !== undefined
   const dialogs: ReactNode = (
@@ -270,8 +270,10 @@ function useNavCommand<Route>(
           agentConfirm={command.confirm.description ?? command.confirm.title ?? command.label}
           title={command.confirm.title ?? command.label}
           description={command.confirm.description}
-          confirmLabel={command.confirm.confirmLabel ?? command.label}
-          labels={{ cancel: command.confirm.cancelLabel ?? labels.cancel }}
+          labels={{
+            confirm: command.confirm.confirmLabel ?? command.label,
+            cancel: command.confirm.cancelLabel ?? labels.cancel,
+          }}
           onConfirm={() => runCommand(command, session)}
         />
       )}

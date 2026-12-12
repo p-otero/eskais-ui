@@ -45,7 +45,7 @@ export type TenantState<T extends TenantRecord> = {
   create: (input: TenantInput, options?: { switch?: boolean }) => Promise<T>
 }
 
-type Layer = Pick<DataLayerValue, "session" | "errors" | "router" | "i18n">
+type Layer = Pick<DataLayerValue, "session" | "errors" | "router" | "locale">
 
 function call<Value>(layer: Layer, signal: AbortSignal, run: (context: CallContext) => Promise<Value>) {
   return layer.errors.run(run, { operation: Operation.query, signal, session: layer.session })
@@ -77,7 +77,7 @@ async function stopReads(client: QueryClient) {
 export function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Values>): TenantState<T> {
   const layer = useDataLayer()
   const client = useQueryClient()
-  const { session, i18n } = layer
+  const { session, locale } = layer
   const user = userScope(session)
   const activeId = tenantOf(session)
   const result = useQuery({
@@ -88,10 +88,10 @@ export function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Valu
   const tenants = result.data
   const { refetch } = result
   const checkSwitch = useCallback(
-    (id: unknown) => tenant.checkSwitch(id, { session, tenants, locale: i18n }),
-    [tenant, session, tenants, i18n],
+    (id: unknown) => tenant.checkSwitch(id, { session, tenants, locale }),
+    [tenant, session, tenants, locale],
   )
-  const checkCreate = useCallback(() => tenant.checkCreate({ session, locale: i18n }), [tenant, session, i18n])
+  const checkCreate = useCallback(() => tenant.checkCreate({ session, locale }), [tenant, session, locale])
   const enter = useCallback(
     async (id: string) => {
       await stopReads(client)

@@ -17,8 +17,6 @@ export type UploadItem<Ref> = {
   readonly size: number
   readonly type: string
   readonly status: JobState
-  /** @deprecated Use `status`. */
-  readonly state: JobState
   readonly loaded: number
   readonly total: number
   /** From 0 to 1. */
@@ -34,7 +32,7 @@ export type UploadSnapshot<Ref> = {
   readonly items: readonly UploadItem<Ref>[]
   /** From the last `add`. */
   readonly rejected: readonly UploadIssue[]
-  readonly busy: boolean
+  readonly isPending: boolean
   /** In the order the files were added. */
   readonly refs: readonly Ref[]
 }
@@ -49,16 +47,12 @@ export type UploadQueueOptions<Ref> = {
   locale?: Locale
   /** From `locale`, or English, by default. */
   labels?: DataLabels
-  /** The BCP 47 code sizes format with. */
-  code?: string
   /** Counts toward `maxFiles`. */
   existing?: () => number
   /** Passed to the transport with each file added from now on: the record the files belong to. */
   target?: unknown
   /** Each file the transport accepted. */
   onSuccess?: (item: UploadItem<Ref>) => void
-  /** @deprecated Use `onSuccess`. */
-  onDone?: (item: UploadItem<Ref>) => void
 }
 
 export type UploadQueue<Ref> = {
@@ -98,7 +92,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
   let options = given
   let entries: Entry<Ref>[] = []
   let rejected: readonly UploadIssue[] = []
-  let snapshot: UploadSnapshot<Ref> = { items: [], rejected, busy: false, refs: [] }
+  let snapshot: UploadSnapshot<Ref> = { items: [], rejected, isPending: false, refs: [] }
   const listeners = new Set<() => void>()
   const waiting = new Set<(value: UploadSnapshot<Ref>) => void>()
   const ownPolicy = defineErrors()
@@ -107,7 +101,6 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
   const checking = () => ({
     ...(options.locale ? { locale: options.locale } : {}),
     ...(options.labels ? { labels: options.labels.upload } : {}),
-    ...(options.code === undefined ? {} : { code: options.code }),
   })
 
   function publish() {
@@ -116,7 +109,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     snapshot = {
       items,
       rejected,
-      busy,
+      isPending: busy,
       refs: items.flatMap((item) => (item.status === JobState.done && item.ref !== undefined ? [item.ref] : [])),
     }
     for (const listener of listeners) listener()
@@ -131,7 +124,6 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     const total = next.total
     entry.item = {
       ...next,
-      state: next.status,
       progress: total > 0 ? Math.min(1, next.loaded / total) : next.status === JobState.done ? 1 : 0,
     }
     publish()
@@ -181,7 +173,6 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       )
       update(entry, { status: JobState.done, ref, loaded: entry.item.total })
       options.onSuccess?.(entry.item)
-      options.onDone?.(entry.item)
     } catch (raw) {
       const error = policy().classify(raw)
       if (error.reason === ErrorReason.aborted || controller.signal.aborted)
@@ -233,7 +224,6 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
             size: file.size,
             type: file.type,
             status: JobState.queued,
-            state: JobState.queued,
             loaded: 0,
             total: file.size,
             progress: 0,
@@ -261,7 +251,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       if (entry.item.status !== JobState.failed && entry.item.status !== JobState.cancelled)
         return refuse(packageText("refusals.uploadNotFailed", { name: entry.item.name }))
       const { error: _error, message: _message, ...rest } = entry.item
-      entry.item = { ...rest, status: JobState.queued, state: JobState.queued, loaded: 0, progress: 0 }
+      entry.item = { ...rest, status: JobState.queued, loaded: 0, progress: 0 }
       publish()
       pump()
       return true
@@ -270,7 +260,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       const entry = find(id)
       if (!entry) return refuseUnknown(RefusalSubject.file, id)
       entry.controller?.abort()
-      if (entry.item.state !== JobState.done) entry.resume.clear()
+      if (entry.item.status !== JobState.done) entry.resume.clear()
       entries = entries.filter((candidate) => candidate !== entry)
       publish()
       pump()
@@ -279,7 +269,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
     clear,
     close: clear,
     idle() {
-      if (!snapshot.busy) return Promise.resolve(snapshot)
+      if (!snapshot.isPending) return Promise.resolve(snapshot)
       return new Promise((resolve) => waiting.add(resolve))
     },
     configure(next) {

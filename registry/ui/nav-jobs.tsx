@@ -30,8 +30,8 @@ const toneOf = (state: JobState) =>
   state === JobState.failed ? Tone.destructive : state === JobState.done ? Tone.success : undefined
 
 function useJobLabels(jobs: readonly AnyJob[]) {
-  const { i18n } = useDataLayer()
-  return useMemo(() => new Map(jobs.map((job) => [job.id, job.label(i18n)])), [jobs, i18n])
+  const { locale } = useDataLayer()
+  return useMemo(() => new Map(jobs.map((job) => [job.id, job.label(locale)])), [jobs, locale])
 }
 
 function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob | undefined }) {

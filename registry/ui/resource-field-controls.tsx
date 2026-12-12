@@ -90,7 +90,7 @@ type ResourceFormUploads = {
   /** Given to each upload field's transport: the id of the record being edited. */
   target?: unknown
   /** A field's uploads started or settled, by the field's key. */
-  onBusyChange?: (field: string, busy: boolean) => void
+  onPendingChange?: (field: string, busy: boolean) => void
   /** The files the form sent that no save kept yet. */
   tracker?: UploadTracker
   /** The form's resource, whose catalog words its upload fields. */
@@ -117,7 +117,7 @@ function useResourceFormUploads(
       target,
       tracker,
       ...(resource === undefined ? {} : { resource }),
-      onBusyChange: (key, busy) => {
+      onPendingChange: (key, busy) => {
         setUploading((current) => {
           if (current.has(key) === busy) return current
           const next = new Set(current)
@@ -229,7 +229,7 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
         {...(uploads.tracker === undefined ? {} : { tracker: uploads.tracker })}
         {...(uploads.resource === undefined ? {} : { resource: uploads.resource })}
         {...(alt === undefined ? {} : { alt })}
-        onBusyChange={(busy) => uploads.onBusyChange?.(field.key, busy)}
+        onPendingChange={(busy) => uploads.onPendingChange?.(field.key, busy)}
       />
     )
     return field.altField === undefined ? control(undefined) : <WatchedAlt name={field.altField}>{control}</WatchedAlt>
@@ -245,7 +245,12 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
       )}
       <FileUpload
         title={labels.dropFile}
-        browseLabel={labels.browseFiles}
+        labels={{
+          browse: labels.browseFiles,
+          list: labels.controls.files.list,
+          remove: labels.controls.files.remove,
+          rejected: (rejection) => labels.controls.files.rejected(rejection.file.name),
+        }}
         multiple={field.multiple}
         accept={image ? ["image/*"] : undefined}
         disabled={readOnly || state.disabled}
@@ -254,11 +259,6 @@ function FileControl<T>({ field, state, readOnly }: ControlProps<T>) {
           state.onChange(field.multiple ? next : (next[0] ?? undefined))
         }}
         locale={locale}
-        labels={{
-          list: labels.controls.files.list,
-          remove: labels.controls.files.remove,
-          rejected: (rejection) => labels.controls.files.rejected(rejection.file.name),
-        }}
       />
     </div>
   )

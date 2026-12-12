@@ -145,7 +145,7 @@ export {
   type LocalesState,
   type LocaleState,
 } from "./locale.tsx"
-export { useValues, useWorkflow, type WorkflowState } from "./hooks/use-workflow.ts"
+export { useWorkflow, type WorkflowState } from "./hooks/use-workflow.ts"
 export { useSearch, type UseSearchOptions, type SearchState } from "./hooks/use-search.ts"
 export { useActionPreview, type ActionPreviewState, type UseActionPreviewOptions } from "./hooks/use-action-preview.ts"
 export {
@@ -158,21 +158,3 @@ export {
   type AuditLogState,
   type UseApprovalsOptions,
 } from "./hooks/use-governance.ts"
-export type {
-  ActionDialogOptions,
-  ActionFormOptions,
-  CapabilityHookOptions,
-  DocumentTitleOptions,
-  EditConflictOptions,
-  IdleHoldOptions,
-  JobsOptions,
-  NewRowsCountOptions,
-  NotificationsHookOptions,
-  ResourceCountOptions,
-  ResourceFeedOptions,
-  ResourceHistoryOptions,
-  ResourceListOptions,
-  ResourceOptionsRead,
-  ThreadHookOptions,
-  UsePollOptions,
-} from "./deprecated.ts"

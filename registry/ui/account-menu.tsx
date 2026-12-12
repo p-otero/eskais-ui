@@ -5,7 +5,7 @@ import { ChevronsUpDownIcon } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { ConfirmDialog, type ConfirmDialogLabels } from "@/components/ui/confirm-dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,10 +42,9 @@ type AccountMenuItem = {
 type AccountMenuSignOutConfirm = {
   title: ReactNode
   description?: ReactNode
-  confirmLabel: ReactNode
   /** What a person approves when an agent signs out, like "Signs you out of this device". */
   agentConfirm: string
-  cancelLabel?: ReactNode
+  labels: ConfirmDialogLabels
 }
 
 type AccountMenuLabels = {
@@ -64,12 +63,11 @@ type AccountMenuProps = {
   roleTone?: Tone
   /** App entries above sign-out, like Devices, Security or Invite. */
   items?: readonly AccountMenuItem[]
-  signOutLabel: ReactNode
   /** Signs out; a returned Promise keeps the item, or the confirmation, pending until it settles. */
   onSignOut: () => unknown
   /** Asks before signing out; the confirm button then needs a person's approval for an agent. */
   confirmSignOut?: AccountMenuSignOutConfirm
-  labels?: Partial<AccountMenuLabels>
+  labels: Partial<AccountMenuLabels> & { signOut: ReactNode }
   /**
    * `sidebar` fills a Sidebar's `footer`: the name and email beside the avatar, the menu above it, and only the avatar
    * (named in a tooltip) in the icon rail, where the rest of the footer hides.
@@ -113,7 +111,6 @@ function AccountMenu({
   roleLabel,
   roleTone = "neutral",
   items = noItems,
-  signOutLabel,
   onSignOut,
   confirmSignOut,
   labels: overrides,
@@ -206,7 +203,7 @@ function AccountMenu({
               return undefined
             }}
           >
-            {signOutLabel}
+            {labels.signOut}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -216,9 +213,8 @@ function AccountMenu({
           onOpenChange={setConfirming}
           title={confirmSignOut.title}
           description={confirmSignOut.description}
-          confirmLabel={confirmSignOut.confirmLabel}
+          labels={confirmSignOut.labels}
           agentConfirm={confirmSignOut.agentConfirm}
-          labels={confirmSignOut.cancelLabel === undefined ? undefined : { cancel: confirmSignOut.cancelLabel }}
           onConfirm={() => onSignOut()}
         />
       )}

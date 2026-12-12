@@ -34,9 +34,9 @@ Every `define…` and `create…` result, and every hook, takes its context and 
 | Refusal texts     | A reason about state, permission, identity or data comes from the catalogs, in the app's language. A malformed argument from an agent or code is a developer error, in English.                                                                                                                                                                                                                                                            |
 | Agents            | A typed agent tool runs under `useAgentSession()`, so the grant, the approvals and the audit see the agent. Pressing a visible button is the person's.                                                                                                                                                                                                                                                                                     |
 | Page effects      | A side effect on the page is `attach(context)`, one `AttachContext` (`{ router, session, target, ask }`), returning the detach: `nav.attach({ router, session })`, `draft.attach(…)`, `view.attach({ router })`.                                                                                                                                                                                                                           |
-| Hooks             | A hook takes `(definition, target?, options?)`, with booleans in options as `enabled`: `useActionDialog(action, target, { onSuccess })`, `useCapability(capability, subject, { target })`, `useDocumentTitle(nav, path, { enabled })`, `useIdleHold(name, { enabled })`. Listeners: `onSuccess` for a success, `on<Event>` for an event with a payload (`onTabMessage`), `subscribe` only for state.                                       |
+| Hooks             | A hook takes `(definition, target?, options?)`, with booleans in options as `enabled`: `useActionDialog(action, target, { onSuccess })`, `useCapability(capability, subject, { target })`, `useDocumentTitle(nav, path, { enabled })`, `useIdleHold(name, { enabled })`. Listeners: `onSuccess` for a success, `on<Event>` for an event with a payload (`channel.onMessage`), `subscribe` only for state.                                  |
 
-The positional forms these replace (`check(target, session, notAllowed)`, `sourceFor(session, reading)`, `canMove`, `views.save(label, context, extra)`, `read(backend, signal)`, `upload.prepare(file, signal)`, `useDocumentTitle(nav, path, enabled)`, `useIdleHold(name, active)`) and the old names (`assignee`, `settings.key`, `flow`'s `onComplete`, `onDone`, `upload.check`, `upload.checkSize`, `nav.withRouter`, `useValues`) still work and are `@deprecated`: a `Session` always has `can` and a context never does, so the two are told apart at run time. `test/api-conventions.test.ts` reads the built declarations and fails on a member that breaks a convention unless `test/api-conventions.allow.ts` lists it with why, and on an entry there that no longer breaks it.
+`test/api-conventions.test.ts` reads the built declarations and fails on a member that breaks a convention unless `test/api-conventions.allow.ts` lists it with why, and on an entry there that no longer breaks it.
 
 ## 1. Layers and rules
 
@@ -71,7 +71,7 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 7. **No loose semantic literals.** Every set of meaningful values is an `as const` object with a type of the same name (`ErrorReason`, `FieldKind`). Code, samples included, compares with `ErrorReason.conflict`, never `"conflict"`; union members are typed `typeof X.member`. `packages/app-sdk` lints this with `p-otero/no-loose-semantic-literals`.
 8. **Every visible string comes from a locale catalog** (`locales/en.json`, `es.json`, `fr.json`, `de.json`, `pt.json`, or your own through `defineLocale`): see [Languages and formatting](#7-languages-and-formatting).
 9. **Headless package.** The npm package draws no UI: its only components are providers and `RichText`. Screens, tables, forms and dialogs ship as registry blocks.
-10. **One lifecycle.** A definition's runtime instance opens with `open(options?)` (`flow.open`, `live.open`) and ends with `close()`. Every stateful handle has `getSnapshot()` and `subscribe()`, with its lifecycle in `status` and a failure in `error: AppError`. A side effect on the page is `attach(context?)`, with one `AttachContext` (`{ router, session, target, ask }`), called from an effect; it returns the detach. An act on a definition (`job.start(input)`, `action.execute`) is not an instance. The earlier forms still work and are deprecated: `Flow.start`, `Live.connect` (`LiveConnection`, `LiveConnectOptions`), `FlowRun.guard`, `Draft.guard` and `watch`, `View.attach(router)`, `IdleTimeout.attach(target)`, `IdlePhase` and the idle snapshot's `phase`, `JobRun.state`, `Job.canCancel` and the `snapshot` field of `useDraft`, `useView` and `useNav`.
+10. **One lifecycle.** A definition's runtime instance opens with `open(options?)` (`flow.open`, `live.open`) and ends with `close()`. Every stateful handle has `getSnapshot()` and `subscribe()`, with its lifecycle in `status` and a failure in `error: AppError`. A side effect on the page is `attach(context?)`, with one `AttachContext` (`{ router, session, target, ask }`), called from an effect; it returns the detach. An act on a definition (`job.start(input)`, `action.execute`) is not an instance.
 
 ### 1.2 Entries
 
@@ -107,7 +107,7 @@ type CallContext = { signal: AbortSignal; session?: Session; idempotencyKey?: st
 An explicit parameter of every service method, like Go's `context.Context` or `fetch`'s `signal`, never global state:
 
 - **`signal`** aborts a request that went stale: typing on in a filter, a page change before the last one arrived, a closed dialog. TanStack Query's own signal is passed through, so a service that hands it to `fetch` cancels the network request.
-- **`session`** gives the user, the organization and the token without globals, so server rendering never mixes users and a test passes the session it wants. See [Sessions and permissions](#5-sessions-and-permissions).
+- **`session`** gives the user, the tenant and the token without globals, so server rendering never mixes users and a test passes the session it wants. See [Sessions and permissions](#5-sessions-and-permissions).
 - **`idempotencyKey`** is set for an `Idempotency.key` write: one per submit, the same on every retry. Send it as `Idempotency-Key` (`restService` does).
 
 ```ts
@@ -125,7 +125,7 @@ type InvoiceFilter = { status?: string }
 export const invoices: ResourceService<Invoice, string, InvoiceFilter> = {
   capabilities: { position: PagePositionKind.page },
   async list(query: Query<InvoiceFilter>, { signal, session }: CallContext): Promise<Page<Invoice>> {
-    const response = await fetch(`/api/orgs/${session?.organization ?? ""}/invoices?${toParams(query)}`, {
+    const response = await fetch(`/api/orgs/${session?.tenant ?? ""}/invoices?${toParams(query)}`, {
       signal,
       headers: { authorization: `Bearer ${(await session?.token?.()) ?? ""}` },
     })
@@ -2274,8 +2274,6 @@ type QueryEncodeOptions<F> = {
 type QueryCodec<F = Record<string, unknown>> = {
   /** What `defineQueryCodec` was given. */
   readonly options: QueryGrammar<F>
-  /** The same as `options`. */
-  readonly grammar: QueryGrammar<F>
   /** With the prefix. */
   readonly names: QueryNames
   /** A filter's param, with the prefix. */
@@ -2827,7 +2825,7 @@ const issuedInvoices = { allowed: false, reason: "Issued invoices can't be delet
 
 const session = createSession({
   user: { id: "u-7", name: "Ana Ruiz" },
-  organization: "acme",
+  tenant: "acme",
   token: () => auth.currentToken(),
   can: (action, subject) => action !== ResourceAction.remove || subject?.resource !== "invoices" || issuedInvoices,
 })
@@ -2835,20 +2833,20 @@ const session = createSession({
 
 - `can(action, subject)` is the one place permissions live. Tables, forms, actions, navigation and agents all ask it. Returning a `Refusal` instead of `false` carries the reason to the tooltip and to an agent's failed step.
 - `createSession` without `can` allows everything.
-- `subscribe` is for a session object that changes in place (getters over a provider's store): the `DataLayer` listens, re-renders what reads the session, and drops cached reads when the user or organization changed. A session rebuilt as a new object on each change needs no `subscribe`. Every App SDK read (lists, feeds, records, counts, options, a source's pages) is keyed by `sessionScope(session)` (organization and user), so one user never sees another's cached rows. When the scope changes, the `DataLayer` drops every App SDK read of another scope once the screen has the new session, and what still shows a dropped read reads it again with the new one: never with the previous user's token.
+- `subscribe` is for a session object that changes in place (getters over a provider's store): the `DataLayer` listens, re-renders what reads the session, and drops cached reads when the user or tenant changed. A session rebuilt as a new object on each change needs no `subscribe`. Every App SDK read (lists, feeds, records, counts, options, a source's pages) is keyed by `sessionScope(session)` (tenant and user), so one user never sees another's cached rows. When the scope changes, the `DataLayer` drops every App SDK read of another scope once the screen has the new session, and what still shows a dropped read reads it again with the new one: never with the previous user's token.
 - `token()` is what `restService` and the upload transports send as the bearer token.
 
 Any auth provider fits without an adapter from App SDK. The contract is the interface below; only `user` and `can` are required:
 
-| Member         | Required | Read by                                                                                                 |
-| -------------- | -------- | ------------------------------------------------------------------------------------------------------- |
-| `user`         | yes      | the cache scope (its `id`, else `uid`, `sub`, `userId` or `email`); `null` when nobody is signed in     |
-| `can`          | yes      | every table, form, action, nav item and agent tool; synchronous, answers `true`, `false` or a `Refusal` |
-| `organization` | no       | the cache scope, with the user                                                                          |
-| `token`        | no       | `restService` and the upload transports, as the bearer token                                            |
-| `subscribe`    | no       | the `DataLayer`, for a session that changes in place                                                    |
+| Member      | Required | Read by                                                                                                 |
+| ----------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| `user`      | yes      | the cache scope (its `id`, else `uid`, `sub`, `userId` or `email`); `null` when nobody is signed in     |
+| `can`       | yes      | every table, form, action, nav item and agent tool; synchronous, answers `true`, `false` or a `Refusal` |
+| `tenant`    | no       | the cache scope, with the user                                                                          |
+| `token`     | no       | `restService` and the upload transports, as the bearer token                                            |
+| `subscribe` | no       | the `DataLayer`, for a session that changes in place                                                    |
 
-A bridge is a function of the app's: it reads the provider's user and token and returns `createSession({ user, organization, token, can })`, or `permissions.session({ user, claims, organization, token })` with [`definePermissions`](#53-definepermissions). Rebuild it when the provider's user changes (a `useMemo` over it), or make it live with getters and `subscribe`.
+A bridge is a function of the app's: it reads the provider's user and token and returns `createSession({ user, tenant, token, can })`, or `permissions.session({ user, claims, tenant, token })` with [`definePermissions`](#53-definepermissions). Rebuild it when the provider's user changes (a `useMemo` over it), or make it live with getters and `subscribe`.
 
 Adapters build one from an auth library, with structural types and no dependency on it:
 
@@ -3091,8 +3089,6 @@ type SessionHolds = {
   hold(name: string): () => void
   /** The names held, once each, in the order they were first held. The same array until one changes. */
   getSnapshot(): readonly string[]
-  /** The same as `getSnapshot`. */
-  names(): readonly string[]
   subscribe(listener: () => void): () => void
 }
 
@@ -3108,15 +3104,6 @@ declare const IdleStatus: {
 }
 type IdleStatus = (typeof IdleStatus)[keyof typeof IdleStatus]
 
-/** @deprecated Use `IdleStatus`. */
-declare const IdlePhase: {
-  readonly active: "active"
-  readonly warning: "warning"
-  readonly idle: "idle"
-}
-/** @deprecated Use `IdleStatus`. */
-type IdlePhase = IdleStatus
-
 type IdleTimeoutOptions = {
   /** In ms. */
   after: number
@@ -3131,13 +3118,11 @@ type IdleTimeoutOptions = {
   /** Default pointer, key, wheel, touch and scroll. */
   events?: readonly string[]
   now?: () => number
-  channel?: TabChannelLike
+  channel?: TabChannel
 }
 
 type IdleSnapshot = {
   readonly status: IdleStatus
-  /** @deprecated Use `status`. */
-  readonly phase: IdleStatus
   /** When the session ends, in ms since the epoch, while the warning shows. */
   readonly deadline: number | undefined
   /** While anything holds it, it never times out. */
@@ -3159,8 +3144,6 @@ type IdleTimeout = {
   hold(name: string): () => void
   /** Listens for activity on `target` (default the page's window). Browser only. Returns the detach. */
   attach(context?: AttachContext): () => void
-  /** @deprecated Use `attach({ target })`. */
-  attach(target: ListenerTarget): () => void
 }
 
 /** A `createIdleTimeout` result, told from its options by how it was made. */
@@ -3171,7 +3154,7 @@ declare function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout
 /** `null` for each part the session doesn't have. */
 type SessionScope = readonly [tenant: string | null, user: string | null]
 
-/** The session's active tenant: `tenant`, else the deprecated `organization`. */
+/** The session's active tenant. */
 declare function tenantOf(session: ScopedSession | undefined): string | undefined
 
 /** The user is read by `id`, `uid`, `sub`, `userId` or `email`, in that order. */
@@ -3209,7 +3192,7 @@ type SharedSessionEndOptions = {
   onOtherTab: (reason: SessionEndReason) => void
   /** Separates apps on one origin. */
   name?: string
-  channel?: TabChannelLike
+  channel?: TabChannel
 }
 
 /**
@@ -3236,8 +3219,6 @@ interface Session<User = unknown> {
   user: User | null
   /** The active tenant's id (`defineTenant`): it scopes every cached read, draft, saved view and job. */
   tenant?: string | undefined
-  /** @deprecated Read `tenant`; it holds the same id. */
-  organization?: string | undefined
   token?(): Promise<string | undefined>
   can(action: ResourceAction | string, subject?: PermissionSubject): boolean | Refusal
   subscribe?(listener: () => void): () => void
@@ -3252,8 +3233,6 @@ interface Session<User = unknown> {
 type SessionOptions<User> = {
   user: User | null
   tenant?: string | undefined
-  /** @deprecated Pass `tenant`. */
-  organization?: string | undefined
   token?: () => Promise<string | undefined>
   /** Allows everything when left out. */
   can?: (action: ResourceAction | string, subject?: PermissionSubject) => boolean | Refusal
@@ -3282,8 +3261,6 @@ type CaslAbilityLike = {
 type CaslSessionOptions<User> = {
   user: User | null
   tenant?: string | undefined
-  /** @deprecated Pass `tenant`. */
-  organization?: string | undefined
   token?: () => Promise<string | undefined>
   /** By default the row gets a `__caslSubjectType__`. */
   subject?: (resource: string, row: unknown) => unknown
@@ -3296,17 +3273,8 @@ type TabChannel = {
   post(message: unknown): void
   /** Each message another tab posts. Returns the remover. */
   onMessage(listener: (message: unknown) => void): () => void
-  /** @deprecated Use `onMessage`. */
-  subscribe(listener: (message: unknown) => void): () => void
   close(): void
 }
-
-/** A channel an option takes: one of your own needs `post`, `close` and `onMessage` (or the deprecated `subscribe`). */
-type TabChannelLike = Pick<TabChannel, "post" | "close"> &
-  (Pick<TabChannel, "onMessage"> | Pick<TabChannel, "subscribe">)
-
-/** Listens to another tab's messages on any channel an option takes. Returns the remover. */
-declare function onTabMessage(channel: TabChannelLike, listener: (message: unknown) => void): () => void
 
 /**
  * A `BroadcastChannel`, or `localStorage`'s `storage` event where there is none. On the server, or with neither,
@@ -3483,8 +3451,6 @@ type PermissionTarget = {
 
 type GrantedPermissions<Claims, Operation extends string> = {
   readonly claims: Claims
-  /** @deprecated Pass `{ notAllowed }`. */
-  check(operation: Operation, target: PermissionTarget | undefined, notAllowed: string): Allowed
   /** The claims are the subject, so the context holds only the refusal text. */
   check(operation: Operation, target?: PermissionTarget, context?: Pick<CheckContext, "notAllowed">): Allowed
   can(use: string, subject?: PermissionSubject): boolean | Refusal
@@ -3495,8 +3461,6 @@ type SessionPayload<User, Claims> = {
   user: User | null
   claims: Claims
   tenant?: string | undefined
-  /** @deprecated Pass `tenant`. */
-  organization?: string | undefined
 }
 
 type PermissionSessionOptions<User, Claims> = SessionPayload<User, Claims> & {
@@ -3677,7 +3641,7 @@ type BackendSessionOptions<User, Input> = {
   /** For `attach`: a name separates apps on one origin. */
   crossTab?: {
     name?: string
-    channel?: TabChannelLike
+    channel?: TabChannel
   }
 }
 
@@ -3694,8 +3658,6 @@ type BackendSession<User, Input = SignInInput> = {
    * The signed-in user, or `null` on a 401. Any other failure rejects. On the server, pass the backend that forwards
    * the request's cookie.
    */
-  /** @deprecated Pass `{ backend, signal }`. */
-  read(backend: Backend, signal?: AbortSignal): Promise<User | null>
   read(options?: SessionReadOptions): Promise<User | null>
   /** Resolves with the user. A 401 or 403 rejects as a validation failure coded `invalid_credentials`, never a session end. */
   readonly signIn: Action<unknown, Input, User>
@@ -3830,14 +3792,12 @@ type NavState = NavSnapshot & {
   current: NavItem | undefined
   trail: readonly TrailEntry[]
   items: readonly NavItem[]
-  /** @deprecated Read the fields beside it. */
-  snapshot: NavSnapshot
   /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
   navigate(id: string): Allowed
 }
 
 /**
- * Attaches the nav while mounted, with the `DataLayer`'s router and session when its options have none: a manifest
+ * Attaches the nav while mounted, with the `DataLayer`'s session, and its router when its options have none: a manifest
  * shared with server code needs no `useRoutedNav`.
  */
 declare function useNav<Route>(nav: Nav<Route>): NavState
@@ -3848,9 +3808,7 @@ type UseDocumentTitleOptions = {
 }
 
 /** Sets `document.title` to the page's title in the `DataLayer`'s language. */
-declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, options?: UseDocumentTitleOptions): void
-/** @deprecated Pass `{ enabled }`. */
-declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabled: boolean): void
+declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, { enabled }?: UseDocumentTitleOptions): void
 
 /** For a `defineNav` without a `router`, as one shared with server code: binds it to the `DataLayer`'s router. */
 declare function useRoutedNav<Route>(nav: Nav<Route>): Nav<Route>
@@ -4356,8 +4314,6 @@ type ShortcutDef = {
   run: (context: ShortcutContext) => void
   /** Checked on each press, with the session the manifest was attached or asked with. */
   can?: (session: Session | undefined) => boolean | Refusal | TextRefusal
-  /** @deprecated Use `can`. */
-  when?: (session: Session | undefined) => boolean | Refusal | TextRefusal
   label: Text
   group?: Text
   /** Default true. */
@@ -4482,8 +4438,6 @@ type NavOptions<Route = unknown> = {
    */
   router?: RouterAdapter
   items: readonly (NavGroup | NavItem)[]
-  /** @deprecated Attach one with `nav.attach({ session })`, or pass it to a check as `{ session }`. */
-  session?: Session
   preferences?: PreferencesStore
   title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
   routes?: NavRouteBuilder<Route>
@@ -4502,7 +4456,7 @@ type NavSnapshot = {
 type Nav<Route = unknown> = {
   /** The attached router, else the options' one, else a memory router. */
   readonly router: RouterAdapter
-  /** The attached session, else the options' one. */
+  /** The attached session. */
   readonly session: Session | undefined
   readonly options: NavOptions<Route>
   groups(): readonly NavGroup[]
@@ -4514,8 +4468,6 @@ type Nav<Route = unknown> = {
   find(id: string): NavItem | undefined
   /** The item's `can`; the nav's session by default. */
   check(item: NavItem, context?: CheckContext): Allowed
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  checkPath(pathname: string | undefined, session: Session | undefined, notAllowed?: string): Allowed
   /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
   checkPath(pathname?: string, context?: CheckContext): Allowed
   /** Whether the session may open the page; the nav's session by default. */
@@ -4547,8 +4499,6 @@ type Nav<Route = unknown> = {
    * `router` and `session` are the context's. Returns the detach.
    */
   attach(context?: AttachContext): () => void
-  /** @deprecated Use `nav.attach({ router })`, or `useNav`, which attaches the `DataLayer`'s router. */
-  withRouter(router: RouterAdapter): Nav<Route>
   /**
    * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
    * the manifest's own, run under this nav's router.
@@ -5048,7 +4998,7 @@ cancelOrder.in(english).label // an override: one call in another language, an E
 
 ### 7.1 Catalogs and `defineLocale`
 
-`@eskais/app-sdk/locales/en.json`, `es.json`, `fr.json`, `de.json` and `pt.json` are ICU MessageFormat catalogs of every generic text: the `DataLabels`, the controls the blocks render (`controls.*`) and the schema issues (`issues.*`), with plurals and a `select` on the resource's gender.
+`@eskais/app-sdk/locales/en.json`, `es.json`, `fr.json`, `de.json` and `pt.json` are ICU MessageFormat catalogs of every generic text: the `DataLabels`, the controls the blocks render (`controls.*`) and the schema issues (`issues.*`), with plurals and a `select` on the resource's gender. The French, German and Portuguese catalogs are beta: no native speaker has reviewed them yet, so their wording may change; their keys are stable. English and Spanish aren't beta.
 
 ```json
 {
@@ -5227,11 +5177,11 @@ const locale = await requestLocale()
 
 - `LocaleProvider` gives `useFormat`, `useText`, `useLocale`, `useLocales` and `msg()` the language without a session or data client (a page outside the signed-in area, an app that uses App SDK only for its words); a `DataLayer` inside it takes the provider's. A `DataLayer` takes `locales` itself too.
 - `locale` is the code the server resolved, so the server and the browser render the same text and hydrate cleanly. Without it the server renders `locales`' default (or the provider's above), the browser hydrates in the same and then takes the saved or detected choice. A `Locale` holds functions, so a server component passes the code.
-- `useLocales()` returns `{ current, available, set }`, for a switcher; [`NavLocale`](#172-navigation-blocks) is one. `useLocale()` returns `{ code, i18n, timeZone, locales, setLocale }`, and `onLocaleChange` runs after a switch, where the app saves it to the profile or refreshes server components.
+- `useLocales()` returns `{ current, available, set }`, for a switcher; [`NavLocale`](#172-navigation-blocks) is one. `useLocale()` returns `{ code, locale, timeZone, locales, setLocale }`, and `onLocaleChange` runs after a switch, where the app saves it to the profile or refreshes server components.
 - `useText()` returns `t(key, values)`, which also takes a `msg(...)`. It reads a `DataLayer` as well as a `LocaleProvider`, so it's the one hook for an app's own words on every page: don't write a `use-text.ts` over `resolveText(msg(…))`.
-- Inside a client component, word text through the hooks or pass their locale: `useLocalized(action).label`, `useLocalized(resource).label(2)`, `useErrorText()(error)` or `errors.text(error, useLocale().i18n)`, `resolveText(text, i18n)`. The server render of a client component has no request scope, so a bare form (`action.label`, `errors.text(error)`) would word in the app's fallback there and in the provider's language in the browser, and the page wouldn't hydrate. The bare forms are for server code (a request scope through `nextLocale` or `withLocale`) and for code outside React in the browser. Every App SDK hook and block passes its locale, and `usePermissionSession` words its refusals in the enclosing `LocaleProvider`'s language when it isn't given one.
+- Inside a client component, word text through the hooks or pass their locale: `useLocalized(action).label`, `useLocalized(resource).label(2)`, `useErrorText()(error)` or `errors.text(error, useLocale().locale)`, `resolveText(text, locale)`. The server render of a client component has no request scope, so a bare form (`action.label`, `errors.text(error)`) would word in the app's fallback there and in the provider's language in the browser, and the page wouldn't hydrate. The bare forms are for server code (a request scope through `nextLocale` or `withLocale`) and for code outside React in the browser. Every App SDK hook and block passes its locale, and `usePermissionSession` words its refusals in the enclosing `LocaleProvider`'s language when it isn't given one.
 
-The request's language: `nextLocale({ locales, profile })` from `@eskais/app-sdk/next/server` resolves it once per request with `appLocales.fromRequest` (`profile` reads the signed-in person's saved language from the session), and makes it the language of everything the request's server components word without a locale. Await it before those words, in the layout; pass the code to `LocaleProvider`, your i18n library's request config and `<html lang>`. A route handler or a server action runs its work in one with `withLocale(appLocales.fromRequest(request), () => …)`, kept per call in an `AsyncLocalStorage`, never shared by concurrent requests; `resourceHandler` does it itself. Another server runtime installs its own with `appLocale.resolveWith(() => store.getStore())`. `pickLocale` and `negotiateLocale` are the same rules without Next.js; `nextLocale({ supported, fallback, cookie, profile })` still works.
+The request's language: `nextLocale({ locales, profile })` from `@eskais/app-sdk/next/server` resolves it once per request with `appLocales.fromRequest` (`profile` reads the signed-in person's saved language from the session), and makes it the language of everything the request's server components word without a locale. Await it before those words, in the layout; pass the code to `LocaleProvider`, your i18n library's request config and `<html lang>`. A route handler or a server action runs its work in one with `withLocale(appLocales.fromRequest(request), () => …)`, kept per call in an `AsyncLocalStorage`, never shared by concurrent requests; `resourceHandler` does it itself. Another server runtime installs its own with `appLocale.resolveWith(() => store.getStore())`. `pickLocale` and `negotiateLocale` are the same rules without Next.js.
 
 ```ts
 // i18n/request-locale.ts
@@ -5900,8 +5850,8 @@ type LocaleState = {
   /** A BCP 47 code. */
   code: string
   /** Always a `Locale`: given only a code, the package's English words it and the code formats numbers and dates. */
-  i18n: Locale
-  /** `i18n`, or the language `setLocale` just switched to while the next render is pending: for an event handler. */
+  locale: Locale
+  /** `locale`, or the language `setLocale` just switched to while the next render is pending: for an event handler. */
   current(): Locale
   timeZone: string | undefined
   /** The languages the app ships, for a switcher; the current one alone when it gave none. */
@@ -5913,8 +5863,8 @@ type LocaleState = {
 type LocaleProviderProps = {
   /** The code the server resolved for the request (`nextLocale`), or a `Locale`. Default `locales`' current one. */
   locale?: Locale | string
-  /** The app's `defineLocales(…)`; a record of a `Locale` per code (`{ en, es }`) still works. */
-  locales?: AppLocales | LocaleRecord
+  /** The app's `defineLocales(…)`: the languages `setLocale` switches between. */
+  locales?: AppLocales
   /** Used when the `Locale` carries none. */
   timeZone?: string
   /** After `setLocale` switches: save the choice to the profile or a cookie, or refresh server components. */
@@ -5928,7 +5878,7 @@ type LocaleProviderProps = {
  * render the same text. A `DataLayer` inside takes this one.
  */
 declare function LocaleProvider({
-  locale,
+  locale: given,
   locales,
   timeZone,
   onLocaleChange,
@@ -6072,10 +6022,10 @@ return (
 )
 
 // TenantWords, a client component
-const { i18n } = useLocale()
-const locale = useTenantLocale(tenant, id, i18n, { initial })
+const { locale } = useLocale()
+const worded = useTenantLocale(tenant, id, locale, { initial })
 return (
-  <DataLayer locale={locale} session={session}>
+  <DataLayer locale={worded} session={session}>
     {children}
   </DataLayer>
 )
@@ -6334,7 +6284,7 @@ type UseEditConflictOptions<T> = {
 type EditConflictState<T> = {
   /** A save that found a newer version, until Reload, Save anyway or `dismiss`. */
   conflict: EditConflict<T> | undefined
-  pending: boolean
+  isPending: boolean
   /**
    * Updates the record with the version it was read at (the cached one by default). A newer version on the server is
    * held as `conflict` and resolves `undefined`; any other failure rejects.
@@ -6410,9 +6360,6 @@ declare function issueText(issues: readonly StandardIssue[]): string
 /** How many rows `listAll` and `useResourceOptions` read by default before they stop. */
 declare const listAllLimit = 1000
 
-/** @deprecated Use `listAllLimit`. */
-declare const listAllMax = 1000
-
 type ListAllOptions<F> = {
   filter?: Partial<F>
   search?: string
@@ -6420,8 +6367,6 @@ type ListAllOptions<F> = {
   sort?: readonly SortSpec[]
   /** The most rows it reads; past it, `truncated` is true. Default `listAllLimit`. */
   limit?: number | undefined
-  /** @deprecated Use `limit`. */
-  max?: number | undefined
   /** Default the service's `maxPageSize`, else 100. */
   pageSize?: number
   /** The columns shown, as `listWith` takes them: each row brings the related records they read. */
@@ -7158,16 +7103,6 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
       q?: string | undefined
     }
   >
-  /** @deprecated Pass `{ session, paths, context }`. */
-  sourceFor(
-    session: Session | undefined,
-    reading?: SourceReading,
-  ): PageSourceLike<
-    T,
-    F & {
-      q?: string | undefined
-    }
-  >
   /** With `paths`, each page asks the server to embed their relations and reads the rest in batches. */
   sourceFor(options?: SourceOptions): PageSourceLike<
     T,
@@ -7197,8 +7132,6 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
     q?: string | undefined
   }
   inputOf(value: unknown): Partial<T>
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  check(action: ResourceAction, row: T | undefined, session: Session | undefined, notAllowed?: string): Allowed
   check(action: ResourceAction, row?: T, context?: CheckContext): Allowed
   readonly routes: {
     base: string
@@ -7238,14 +7171,34 @@ type WriteOptions = {
   session?: Session | undefined
 }
 
-/** A resource's writes through the layer's error policy, each recorded in its audit log without waiting for it. */
+type ResourceWriterLayer = {
+  session: Session | undefined
+  errors: Errors
+  audit: Audit | undefined
+  labels: Pick<DataLabels, "notAllowed" | "refusal">
+}
+
+/**
+ * Whether the session may run `action` on every one of `rows`, the records as the app holds them; without any, it asks
+ * `resource.check` in general, as a bulk button does.
+ */
+declare function checkWrite<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  action: ResourceAction,
+  rows: readonly T[],
+  context: {
+    session: Session | undefined
+    notAllowed: string
+  },
+): Allowed
+
+/**
+ * A resource's writes through the layer's error policy, each recorded in its audit log without waiting for it. One the
+ * session may not make fails with why, before it reaches the service.
+ */
 declare function resourceWriter<T, Id, F>(
   resource: Resource<T, Id, F>,
-  layer: {
-    session: Session | undefined
-    errors: Errors
-    audit: Audit | undefined
-  },
+  layer: ResourceWriterLayer,
 ): <Value>(
   action: ResourceAction,
   options: WriteOptions,
@@ -7253,6 +7206,7 @@ declare function resourceWriter<T, Id, F>(
   recorded?: {
     ids: readonly Id[]
     input?: unknown
+    rows?: readonly T[]
   },
 ) => Promise<Value>
 
@@ -7673,7 +7627,7 @@ export const orders = defineResource<Order>()({
   ```tsx
   <NativeSelect
     aria-label={t("assignee")}
-    options={orderAssignee.fieldOptions(teamOptions, i18n)}
+    options={orderAssignee.fieldOptions(teamOptions, locale)}
     value={String(order.assigneeId ?? "")}
     onValueChange={(raw) => void mutations.update(order.id, { assigneeId: orderAssignee.value(raw) })}
   />
@@ -7751,9 +7705,6 @@ declare function defineAssignee<T, F = Record<string, unknown>>(): <
 >(
   options: AssigneeOptions<T, Key, UserId>,
 ) => Assignee<T, F, Key, UserId>
-
-/** @deprecated Use `defineAssignee`. */
-declare const assignee: typeof defineAssignee
 ```
 
 <!-- /reference -->
@@ -8074,7 +8025,7 @@ export const ticketMessages = defineThread(tickets, {
 - A source is any `{ list(id, query, context), post(id, input, context) }`. `list` answers a `Page<ThreadMessage>` newest first, by page or, with `cursor: true`, by cursor; `post` answers `{ message, record? }`. `restThread` reads `GET url(id)` and posts `POST url(id)` with `{ kind, body }` (`body` changes it), through the app's `backend` when given. A post may answer the message alone or `{ message, <recordKey> }`: the record a reply changed (a ticket that went from Pending to Open), which `useThread` writes into every cached copy before it refreshes the resource's lists.
 - `threadMessageOf` reads the usual message shapes: `{ id, kind | type | internal: true | visibility: "internal", body | text | content, at | createdAt, author: { id, name, role } | "id", authorName, authorRole | authorType }`, with `agent` read as `ThreadAuthorRole.staff` and `requester` or `contact` as `customer`. `map` reads any other, `read` any other page.
 - `thread.checkRead(row, { session })` is the record's `check(ResourceAction.get)`. `thread.check(kind, row, { session })` is the kind's `can` rule, or the record's `check(ResourceAction.update)` without one; a kind left out of `kinds` is refused. `thread.post(id, { kind, body }, { session, row })` checks first and trims; a refusal or an empty message rejects with `AppActionRefusedError` and sends nothing.
-- `useThread(thread, id, { row, size })` is the conversation oldest first, `allowed`, `can(kind)`, `hasMore`, `loadMore()` and `post(input)`, with `isPosting`. A failed post rejects with the `ServiceFailure`, its field errors under `body` (or `text`, `content`, `message`).
+- `useThread(thread, id, { row, size })` is the conversation oldest first, `allowed`, `can(kind)`, `hasMore`, `loadMore()` and `post(input)`, with `isPending`. A failed post rejects with the `ServiceFailure`, its field errors under `body` (or `text`, `content`, `message`).
 - `ResourceThread thread id row` draws the messages (notes marked "Internal note"), "Show earlier messages", and a composer that switches between Reply and Note, sends with Cmd/Ctrl+Enter, keeps the text on a failure and shows the server's field error under it. `composer={false}` leaves the composer out and `ResourceThreadComposer` draws it on its own. Agents use the conversation's group: `reply(text)`, `note(text)` and `loadMore()`. Its words are the catalog's `thread.*`.
 
 <!-- reference . thread -->
@@ -8258,7 +8209,7 @@ type ThreadState<P> = {
    * updates it in every cached copy and refreshes the resource's lists. Rejects as `thread.post` does.
    */
   post(input: ThreadPost): Promise<ThreadPosted<P>>
-  isPosting: boolean
+  isPending: boolean
 }
 
 /**
@@ -8384,7 +8335,7 @@ function MarkPaid({ order }: { order: Order }) {
 ```
 
 - `run(input, { target, idempotencyKey })` rejects with a `forbidden` `ServiceFailure` when the session or `can` refuses, and with the classified failure when the action fails; either way the state keeps the error. A second press while a `Concurrency.block` action runs gets the same promise.
-- The state has `status` (`ActionStatus`), `pending`, `allowed`, `result`, `error` (an `AppError`), `errorText` in the `DataLayer`'s language, `feedback` (where the error belongs) and `reset()`.
+- The state has `status` (`ActionStatus`), `isPending`, `allowed`, `result`, `error` (an `AppError`), `errorText` in the `DataLayer`'s language, `feedback` (where the error belongs) and `reset()`.
 - `useActionDialog(action, target?, { closeOnSuccess, onSuccess })` keeps the error inside the dialog instead of a toast, closes on success (by default) and refreshes what the action refreshes; `onSuccess(result, message)` gets the action's `success` message, as `useActionForm`'s does. Its `submit(input)` never rejects; the next submit of the same input keeps its idempotency key.
 - `useBulkAction(action, { selection })` runs a bulk action: the rows that failed stay selected, and `retryFailed()` runs them again, each with its own key.
 - `runAction(client, action, target, input, layer)` runs one outside a hook (the palette's commands, row menus), with its optimistic change; `invalidateAfter(client, action)` refreshes what it touches. `useErrorText()` words an `AppError` in the `DataLayer`'s language.
@@ -8481,7 +8432,7 @@ type ActionConfirm = {
 /**
  * A string, a message, or a function of the row it's shown for (and the locale it's worded in) that returns one:
  * `(row) => (row?.active ? msg("…deactivate") : msg("…activate"))`. A target with no row (a bulk or global one) calls
- * it with `undefined`. A `Text` function, `(t, locale) => t("…")`, still runs as before.
+ * it with `undefined`.
  */
 type ActionText<T> = string | MessageRef | ((row: T | undefined, locale: Locale) => string | MessageRef)
 
@@ -8593,8 +8544,6 @@ type Action<T = unknown, I = void, R = unknown> = {
   readonly confirm: ActionConfirm | undefined
   /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
   confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  check(target: ActionTarget<T>, session: Session | undefined, notAllowed?: string): Allowed
   check(target: ActionTarget<T>, context?: CheckContext): Allowed
   /**
    * Whether `visible` shows it for the target: for one of its rows at least, with `undefined` for no target, and always
@@ -8692,7 +8641,7 @@ type ActionState<R> = {
    */
   run(input?: unknown, options?: ActionSubmitOptions): Promise<R>
   status: ActionStatus
-  pending: boolean
+  isPending: boolean
   allowed: Allowed
   error: AppError | undefined
   errorText: string | undefined
@@ -8714,8 +8663,6 @@ declare function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarg
 
 ```ts
 type UseActionDialogOptions<R> = {
-  /** @deprecated Pass the target as `useActionDialog(action, target, options)`. */
-  target?: ActionTarget<unknown>
   /** Closes once it succeeds; `true` by default. A failure always keeps it open, with the error inside. */
   closeOnSuccess?: boolean
   /** The result and the action's `success` message for it, in the `DataLayer`'s language, as `useActionForm` gives. */
@@ -8737,11 +8684,7 @@ type ActionDialogState<R> = Omit<ActionState<R>, "run"> & {
 declare function useActionDialog<T, I, R>(
   action: Action<T, I, R>,
   target?: ActionTarget<T>,
-  options?: Omit<UseActionDialogOptions<R>, "target">,
-): ActionDialogState<R>
-declare function useActionDialog<T, I, R>(
-  action: Action<T, I, R>,
-  options?: UseActionDialogOptions<R>,
+  { closeOnSuccess, onSuccess }?: UseActionDialogOptions<R>,
 ): ActionDialogState<R>
 ```
 
@@ -8809,7 +8752,7 @@ const outcome = await form.submit(values)
 - `submit(values)` never rejects. It resolves with what happened (`FormOutcome.done` with `result` and `message`, `FormOutcome.partial` with `partial`, or `FormOutcome.failed` with `error`, `fields` and `root`) and keeps it in the state: `fieldErrors`, `rootError`, `message`, `partial` and `result`. A refused action fails at once with the reason as `rootError`, without running.
 - `fieldErrors` are the server's field errors worded by `formErrorTexts`: `resources.<key>.errors.<field>.<code>` for the action's resource, else `errors.codes.<code>`, with `{field}` (`options.label`), the error's `params` and `options.values`; else the server's own message. `rootError` is everything else, worded by reason.
 - `partial(answer)` turns an answer that isn't done, `{ result }` or `{ error }`, into `{ message, retry? }`; the form stays open, and `retry()` sends the last values again with `retry.input` over them. A bulk result with failures is partial by default ("3 done, 1 failed").
-- `allowed` and `pending` drive the submit button; `reset()` forgets the errors, the sentence and the partial answer; `onSuccess(result, message)` runs once it's done.
+- `allowed` and `isPending` drive the submit button; `reset()` forgets the errors, the sentence and the partial answer; `onSuccess(result, message)` runs once it's done.
 - `fields` is the form's fields: the input schema's, with the action's `fields` over them, in the app's language (`actionFields(action)` reads them without React).
 
 An action's `fields` declare, by input path, what its form shows that the schema can't say, with a resource field's shape: `label`, `description`, `placeholder`, `as`, `options` (a list, or a function that loads them), `valueLabels` and `values`, `multiple`, `hidden`, `readOnly` and `colSpan`. A string with `format: "password"` is already masked.
@@ -8873,7 +8816,7 @@ type ActionFormState<R> = {
   allowed: Allowed
   /** The input's fields, in the app's language: the schema's with the action's `fields` over them. */
   fields: ResolvedField<Record<string, unknown>>[]
-  pending: boolean
+  isPending: boolean
   /** The last failure's field errors, worded by code, by form path. */
   fieldErrors: Record<string, string>
   /** The last failure's sentence for what isn't on a field. */
@@ -8950,8 +8893,8 @@ Put `orderWorkflow.all()` in the resource's `actions` (`actions: () => [...order
 - **Input and confirmation.** A transition with `input` asks for it first: `ResourceActionButton` and `ResourceStatus` open a dialog whose fields take their labels from `resources.<key>.fields.<name>`. A destructive `confirm` makes it destructive, so its button, dialog and agent carry `data-agent-confirm`.
 - **`move`.** `orderWorkflow.move` is `<resource>.set<Field>` (`orders.setStatus`): it takes `{ to, ...input }`, finds the allowed transition that reaches `to` and runs it with the rest as its input. It refuses an unknown state (`workflow.unknown`), the same one (`workflow.same`), a final one, a state no transition reaches (`workflow.noPath`) and the transition's own refusal, all with `AppActionRefusedError`. Agents and boards use it.
 - **Free workflows.** Without `transitions`, every state goes to every other one, through one transition per state named by its value (`tasks.done`), except out of `final` states.
-- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, { session })` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `checkMove(row, to, { session })` says whether any transition takes the row there (`canMove(row, to, session)` is its deprecated name). It speaks the app's language; `in(locale)` words all of it in another one.
-- **React.** `useWorkflow(workflow, row)` gives `{ state, label, tone, transitions, run }` in the `DataLayer`'s locale and session; `run(transition, input)` runs one through the cache, refused first with the reason. The `resource-status` block draws it: `<ResourceStatus workflow={orderWorkflow} row={order} />` shows the state as a pill and the transitions as buttons (`transitions={StatusTransitions.menu}` lists them in a menu).
+- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, { session })` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `checkMove(row, to, { session })` says whether any transition takes the row there. It speaks the app's language; `in(locale)` words all of it in another one.
+- **React.** `useWorkflow(workflow, row)` gives `{ state, label, tone, steps, run }` in the `DataLayer`'s locale and session; `run(transition, input)` runs one through the cache, refused first with the reason. The `resource-status` block draws it: `<ResourceStatus workflow={orderWorkflow} row={order} />` shows the state as a pill and the transitions as buttons (`transitions={StatusTransitions.menu}` lists them in a menu).
 - **Boards.** A `Board` from `board` moves cards between lists named by the states; `accepts` asks the workflow and `onValueChange` runs `move`, so a drop the workflow refuses never happens:
 
   ```tsx
@@ -9062,14 +9005,10 @@ type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
   is(row: T, state: V): boolean
   label(row: T): string
   tone(row: T): ToneName | undefined
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  steps(row: T, session: Session | undefined, notAllowed?: string): readonly WorkflowStep<T>[]
   /** The transitions that leave the row's state, each allowed or with why not. */
   steps(row: T, context?: CheckContext): readonly WorkflowStep<T>[]
   /** Whether a transition takes the row to `to`: a board's `accepts`. */
   checkMove(row: T, to: string, context?: CheckContext): Allowed
-  /** @deprecated Use `checkMove(row, to, { session, notAllowed })`. */
-  canMove(row: T, to: string, session?: Session, notAllowed?: string): Allowed
 }
 
 /**
@@ -9097,8 +9036,6 @@ type WorkflowState<T, V extends string> = {
   tone: ToneName | undefined
   /** The transitions that leave the state, each allowed or with why not, in the `DataLayer`'s locale. */
   steps: readonly WorkflowStep<T>[]
-  /** @deprecated Use `steps`. */
-  transitions: readonly WorkflowStep<T>[]
   /** Runs a transition by its name, refused first with the reason; no toast. */
   run(transition: string, input?: unknown): Promise<unknown>
 }
@@ -9107,9 +9044,6 @@ declare function useWorkflow<T, V extends string, Inputs extends TransitionInput
   workflow: Workflow<T, V, Inputs>,
   row: T | undefined,
 ): WorkflowState<T, V>
-
-/** @deprecated Use `useLocalized(values)`. */
-declare function useValues<V extends string>(values: Values<V>): Values<V>
 ```
 
 <!-- /reference -->
@@ -10122,8 +10056,6 @@ type View<T, F, Id = unknown> = {
     list(): readonly SavedView<F>[]
     /** Applies the default view when the state is still the initial one. */
     load(options?: RunOptions): Promise<readonly SavedView<F>[]>
-    /** @deprecated Pass `{ shared, isDefault, ...run }`. */
-    save(label: string, context: CallContext, extra: Pick<SavedView<F>, "shared" | "isDefault">): Promise<SavedView<F>>
     /** Applies the new view. */
     save(label: string, options?: SaveViewOptions): Promise<SavedView<F>>
     apply(id: string): Allowed
@@ -10155,8 +10087,6 @@ type View<T, F, Id = unknown> = {
    * effect.
    */
   attach(context?: AttachContext): () => void
-  /** @deprecated Use `attach({ router })`. */
-  attach(router: RouterAdapter): () => void
 }
 
 declare function defineView<T, Id, F>(resource: Resource<T, Id, F>, options?: ViewOptions<NoInfer<F>>): View<T, F, Id>
@@ -10169,8 +10099,6 @@ declare function defineView<T, Id, F>(resource: Resource<T, Id, F>, options?: Vi
 ```ts
 type ViewHookState<T, F, Id = unknown> = ViewSnapshot<F> & {
   view: View<T, F, Id>
-  /** @deprecated Read the fields beside it. */
-  snapshot: ViewSnapshot<F>
 }
 
 declare function useView<T, Id, F>(
@@ -10906,14 +10834,6 @@ type DraftSnapshot = {
   error: AppError | undefined
 }
 
-/** @deprecated Use `AttachContext` with `attach`. */
-type DraftSources = {
-  router?: RouterAdapter | undefined
-  session?: Session | undefined
-  /** Default the page's window. */
-  target?: ListenerTarget | undefined
-}
-
 type Draft<V> = {
   readonly options: DraftOptions
   key(): string
@@ -10941,10 +10861,6 @@ type Draft<V> = {
    * `FlushOn.routeChange`.
    */
   attach(context?: AttachContext): () => void
-  /** @deprecated Use `attach({ router, ask })`. */
-  guard(router: RouterAdapter | undefined, ask?: () => Promise<boolean>): () => void
-  /** @deprecated Use `attach({ router, session, target })`. */
-  watch(sources: DraftSources): () => void
 }
 
 declare function defineDraft<V>(options: DraftOptions): Draft<V>
@@ -10964,8 +10880,6 @@ declare function leaveConfirm(dialogs: Dialogs, labels: DataLabels): () => Promi
 
 type DraftState<V> = DraftSnapshot & {
   draft: Draft<V> | undefined
-  /** @deprecated Read the fields beside it. */
-  snapshot: DraftSnapshot
 }
 
 /**
@@ -11065,18 +10979,23 @@ type FlowStepOptions<V> = {
 /** The flow's effect once every step passed: it gets the parsed values. */
 type FlowEffect<V> = (values: V, context: CallContext) => Promise<unknown>
 
-type FlowOptions<V> = FlowOptionsBase<V> &
-  (
-    | {
-        run: FlowEffect<V>
-        onComplete?: undefined
-      }
-    | {
-        /** @deprecated Use `run`. */
-        onComplete: FlowEffect<V>
-        run?: undefined
-      }
-  )
+type FlowOptions<V> = {
+  run: FlowEffect<V>
+  id: string
+  /** `fields` steps check their part of it; completing parses all of it. */
+  schema: StandardSchema<unknown, V>
+  steps: readonly FlowStepOptions<V>[]
+  initial?: Partial<V>
+  /** Where progress is kept so a reload resumes. Default `DraftPersist.memory`. */
+  persist?: DraftPersist | PreferencesStore
+  /** In ms. Default a week. */
+  ttl?: number
+  /** Fields never stored with the progress. */
+  forget?: readonly (keyof V & string)[]
+  /** Asks before leaving a begun flow, on closing the tab and on in-app navigation. Default true. */
+  guard?: boolean
+  flushOn?: readonly FlushOn[]
+}
 
 type FieldIssue = {
   path: string
@@ -11128,9 +11047,6 @@ type FlowOpenOptions = {
   key?: string | undefined
 }
 
-/** @deprecated Use `FlowOpenOptions`. */
-type FlowStartOptions = FlowOpenOptions
-
 type FlowRun<V> = {
   readonly flow: Flow<V>
   readonly draft: Draft<FlowProgress<V>>
@@ -11157,8 +11073,6 @@ type FlowRun<V> = {
   attach(context?: AttachContext): () => void
   /** Stops a guard that's running and detaches what `attach` hooked into the page. The stored progress stays. */
   close(): void
-  /** @deprecated Use `attach({ router, ask })`. */
-  guard(router: RouterAdapter | undefined, ask?: () => Promise<boolean>): () => void
 }
 
 type Flow<V> = {
@@ -11166,8 +11080,6 @@ type Flow<V> = {
   readonly options: FlowOptions<V>
   /** A run of the flow, with its own values and stored progress, until `close`. */
   open(options?: FlowOpenOptions): FlowRun<V>
-  /** @deprecated Use `open`. */
-  start(options?: FlowOpenOptions): FlowRun<V>
   /** A consent's issue carries the `consent.required` code. Other fields pass as they are. */
   stepSchema(step: string): StandardSchema<Record<string, unknown>, Record<string, unknown>>
 }
@@ -11242,7 +11154,14 @@ function InvoiceButton({ customer }: { customer: Customer }) {
 <!-- reference . capability -->
 
 ```ts
-type CapabilityOptions<S> = CapabilityRuled<S> | CapabilityLegacy<S>
+type CapabilityOptions<S> = {
+  id: string
+  /** For the tooltip and the agent's refusal, when `can` answers `false`. */
+  reason: Text
+  can: CapabilityRule<S>
+  /** Asked of the session first; its refusal wins over the capability's. */
+  requires?: RegisteredOperation
+}
 
 type CapabilityCheckOptions = {
   session?: Session | undefined
@@ -11255,8 +11174,6 @@ type CapabilityCheckOptions = {
 
 type CapabilityState = {
   allowed: Allowed
-  /** @deprecated Read `allowed === true`. */
-  enabled: boolean
   reason: string | undefined
 }
 
@@ -11298,10 +11215,8 @@ type UseCapabilityOptions = {
 declare function useCapability<S>(
   capability: Capability<S>,
   subject: S,
-  options?: UseCapabilityOptions,
+  { target }?: UseCapabilityOptions,
 ): CapabilityState
-/** @deprecated Pass `{ target }`. */
-declare function useCapability<S>(capability: Capability<S>, subject: S, target: PermissionTarget): CapabilityState
 ```
 
 <!-- /reference -->
@@ -11365,9 +11280,8 @@ type ConsentCheckOptions = {
 }
 
 type Consent = {
-  /** The document's id: the same as `document`. */
+  /** The document's id. */
   readonly id: string
-  readonly document: string
   readonly version: string
   readonly required: boolean
   readonly href: string
@@ -12114,25 +12028,17 @@ type LiveOpenOptions<T, Id> = {
   errors?: Errors | undefined
 }
 
-/** @deprecated Use `LiveOpenOptions`. */
-type LiveConnectOptions<T, Id> = LiveOpenOptions<T, Id>
-
 type LiveRun = {
   getSnapshot(): LiveSnapshot
   subscribe(listener: () => void): () => void
   close(): void
 }
 
-/** @deprecated Use `LiveRun`. */
-type LiveConnection = LiveRun
-
 type Live<T, Id, F> = {
   readonly resource: Resource<T, Id, F>
   readonly options: LiveOptions<T, Id>
   /** Keeps the source open, subscribing again after a failure, until `close`. */
   open(options: LiveOpenOptions<T, Id>): LiveRun
-  /** @deprecated Use `open`. */
-  connect(options: LiveOpenOptions<T, Id>): LiveRun
 }
 
 type AnyLive = Live<any, any, any>
@@ -12297,8 +12203,6 @@ type JobRun<R = unknown> = {
   job: string
   id: string
   status: JobState
-  /** @deprecated Use `status`. */
-  state: JobState
   progress: JobProgress | undefined
   message: string | undefined
   result: R | undefined
@@ -12332,15 +12236,11 @@ type Job<I = void, R = unknown> = {
       notAllowed?: string | undefined
     },
   ): Allowed
-  /** @deprecated Use `checkCancel`. */
-  canCancel(key: string): boolean
   /** Rejects when `checkCancel` refuses. */
   cancel(key: string, options?: JobRunOptions): Promise<void>
   dismiss(key: string): void
   /** The same object until a run changes. */
   getSnapshot(): JobSnapshot<R>
-  /** The same as `getSnapshot().runs`. */
-  runs(): readonly JobRun<R>[]
   subscribe(listener: () => void): () => void
 }
 
@@ -12351,15 +12251,7 @@ type JobSnapshot<R = unknown> = {
 
 type AnyJob = Job<any, any>
 
-declare const isFinished: (
-  run:
-    | {
-        status: JobState
-      }
-    | {
-        state: JobState
-      },
-) => boolean
+declare const isFinished: (run: { status: JobState }) => boolean
 
 declare function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job<I, R>
 ```
@@ -12388,8 +12280,6 @@ type JobHandle<I, R> = {
   start(input: I): Promise<JobRun<R>>
   /** Refuses with the catalog's `work.cantCancel`. */
   checkCancel(key: string): Allowed
-  /** @deprecated Use `checkCancel`. */
-  canCancel(key: string): boolean
   cancel(key: string): Promise<void>
   dismiss(key: string): void
 }
@@ -13238,7 +13128,7 @@ export const invoicePdf = defineUpload<string>({
 | A legacy API that takes the file inside the record's JSON                | `inlineTransport` (`InlineEncoding`) | no request: a `data:` URL or base64 in the value; 1 MB by default |
 | A provider's SDK: Firebase, UploadThing, Cloudinary's own                | `customTransport`                    | your `send`, honouring `signal` and calling `onProgress`          |
 
-Eight kinds (`UploadTransportKind`), one contract: every transport is `{ kind, send, remove? }`. `send(file, context)` stores one file and resolves with its reference; `remove(ref, context)`, when there is one, deletes a stored file that no record kept (below). Each factory (`signedUrlTransport`, `signedPostTransport`, `multipartTransport`, `rawTransport`, `chunkedTransport`, `tusTransport`, `inlineTransport`, `customTransport`) returns that object with its `kind` and `send`; a literal object of a built-in kind (`{ kind: UploadTransportKind.raw, url, read }`) still works and gets the same `send`.
+Eight kinds (`UploadTransportKind`), one contract: every transport is `{ kind, send, remove? }`. `send(file, context)` stores one file and resolves with its reference; `remove(ref, context)`, when there is one, deletes a stored file that no record kept (below). Each factory (`signedUrlTransport`, `signedPostTransport`, `multipartTransport`, `rawTransport`, `chunkedTransport`, `tusTransport`, `inlineTransport`, `customTransport`) returns that object with its `kind` and `send`; a literal object of a built-in kind (`{ kind: UploadTransportKind.raw, url, read }`) gets the same `send`.
 
 `send` gets an `UploadTransportContext`: `signal` (cancel), `session`, `idempotencyKey` (one per file, the same on every try), `onProgress(loaded, total)` in bytes, `target` (the record the file belongs to), `backend` (the upload's), `request(request)`, which is `uploadRequest` with this context, and `resume` (`get`, `set`, `clear`), a JSON state kept for the file across its tries. A `custom` transport that sends through `request` gets progress, cancel, the backend client and the session rules below without code of its own.
 
@@ -13252,7 +13142,7 @@ Contracts:
 - `issues` gives this upload its own sentence for a refusal, over the catalog's: `issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") }`. A message gets `{ file, max }`, the file's name and the size ("2 MB") or count limit. The `resource-upload` block takes `labels` (`browse`, `drop`, `remove`) and `alt` (a stored file's text alternative, like the record's name) for the field's own words.
 - Each file is sent `concurrency` at a time (3 by default), with its own progress, cancel and retry. A failed send retries with backoff through `defineErrors`' machinery (2 retries by default, `retry: false` for none) with one idempotency key for every try, also on a retry by hand. An error that retrying can't fix (`forbidden`, `validation`) fails at once. A retry starts the file again, except with `chunked` and `tus`, which keep their session in `resume` and send only what the store doesn't hold.
 - `describe(ref)` names a stored file for the field (`{ name, url, size, type }`); a URL string or `{ url, name }` reads as it is by default (`uploadedFileOf`). `fileSizeText(bytes, code)` writes "5 MB" in a language.
-- `upload.open(options)` is the queue without React (`upload.queue(options)` and `createUploadQueue(upload, options)` still work; `queue` is deprecated): `add`, `cancel`, `retry`, `remove`, `clear`, `idle()`, which resolves once nothing waits or is being sent, and `close()`, which cancels everything once nothing shows the queue. Each `UploadItem` has its `state` (`JobState`), `progress` (0 to 1), `attempts`, `ref` or `error`.
+- `upload.open(options)` is the queue without React (as `createUploadQueue(upload, options)` makes it): `add`, `cancel`, `retry`, `remove`, `clear`, `idle()`, which resolves once nothing waits or is being sent, and `close()`, which cancels everything once nothing shows the queue. Each `UploadItem` has its `status` (`JobState`), `progress` (0 to 1), `attempts`, `ref` or `error`.
 - `upload.send(file, context)` runs the transport once without retry, and `upload.remove(ref, { session })` runs its `remove`, resolving `false` when it has none.
 
 #### Presigned PUT: S3, R2, GCS, Azure, Supabase
@@ -13462,8 +13352,6 @@ type UploadItem<Ref> = {
   readonly size: number
   readonly type: string
   readonly status: JobState
-  /** @deprecated Use `status`. */
-  readonly state: JobState
   readonly loaded: number
   readonly total: number
   /** From 0 to 1. */
@@ -13479,7 +13367,7 @@ type UploadSnapshot<Ref> = {
   readonly items: readonly UploadItem<Ref>[]
   /** From the last `add`. */
   readonly rejected: readonly UploadIssue[]
-  readonly busy: boolean
+  readonly isPending: boolean
   /** In the order the files were added. */
   readonly refs: readonly Ref[]
 }
@@ -13494,16 +13382,12 @@ type UploadQueueOptions<Ref> = {
   locale?: Locale
   /** From `locale`, or English, by default. */
   labels?: DataLabels
-  /** The BCP 47 code sizes format with. */
-  code?: string
   /** Counts toward `maxFiles`. */
   existing?: () => number
   /** Passed to the transport with each file added from now on: the record the files belong to. */
   target?: unknown
   /** Each file the transport accepted. */
   onSuccess?: (item: UploadItem<Ref>) => void
-  /** @deprecated Use `onSuccess`. */
-  onDone?: (item: UploadItem<Ref>) => void
 }
 
 type UploadQueue<Ref> = {
@@ -14018,8 +13902,6 @@ type UploadCheckOptions = {
   locale?: Locale
   /** From `locale` by default. */
   labels?: UploadLabels
-  /** @deprecated Sizes format in `locale`'s code. */
-  code?: string
 }
 
 type UploadCheck = {
@@ -14041,17 +13923,6 @@ type Upload<Ref> = {
     },
     options?: UploadCheckOptions,
   ): UploadIssue | undefined
-  /** @deprecated Use `partition`. */
-  check(files: readonly File[], options?: UploadCheckOptions): UploadCheck
-  /** @deprecated Use `issueOf`. */
-  checkSize(
-    file: Blob & {
-      name?: string
-    },
-    options?: UploadCheckOptions,
-  ): UploadIssue | undefined
-  /** @deprecated Pass `{ signal }`. */
-  prepare(file: File, signal: AbortSignal): Promise<File>
   /** Runs `transform`, once. */
   prepare(
     file: File,
@@ -14087,8 +13958,6 @@ type Upload<Ref> = {
   remove(ref: Ref, context?: UploadRemoveContext): Promise<boolean>
   /** A queue for one field or record; `close()` it once nothing shows it. */
   open(context?: UploadQueueOptions<Ref>): UploadQueue<Ref>
-  /** @deprecated Use `open`. */
-  queue(options?: UploadQueueOptions<Ref>): UploadQueue<Ref>
 }
 
 /** In `code`'s language, English by default, the same on every machine: "5 MB". */
@@ -14113,8 +13982,6 @@ type UseUploadOptions<Ref> = {
   existing?: number
   /** Runs once a file is stored, with its reference. */
   onSuccess?: (item: UploadItem<Ref>) => void
-  /** @deprecated Use `onSuccess`. */
-  onDone?: (item: UploadItem<Ref>) => void
   /** Given to the transport with each file chosen from now on: the id of the record the file belongs to. */
   target?: unknown
 }
@@ -14219,14 +14086,8 @@ A store other than cookies reads as the defaults on the server. The `nav-setting
 <!-- reference . settings -->
 
 ```ts
-type SettingsTitled = (
-  | {
-      readonly id: string
-    }
-  | {
-      readonly key: string
-    }
-) & {
+type SettingsTitled = {
+  readonly id: string
   readonly options: {
     readonly label?: Text | undefined
   }
@@ -14255,7 +14116,9 @@ declare const SettingsAction: {
 }
 type SettingsAction = (typeof SettingsAction)[keyof typeof SettingsAction]
 
-type SettingsOptions<Values> = SettingsIdentity & {
+type SettingsOptions<Values> = {
+  /** Stored under `settings.<id>`; worded by the catalog's `settings.<id>.fields`. */
+  id: string
   /** Checks every write, and a stored value as it's read: a field that fails takes its default. */
   schema: StandardSchema<unknown, Values>
   defaults: Values
@@ -14267,7 +14130,7 @@ type SettingsOptions<Values> = SettingsIdentity & {
   crossTab?: boolean
   /** Default the catalog's `settings.<id>.title`. */
   label?: Text
-  channel?: TabChannelLike
+  channel?: TabChannel
   /**
    * The stored record's version field, for settings kept as one backend record: a write sends the version it read and
    * takes the one the store answers; a newer one on the server fails it as a `conflict`, which `reload` or
@@ -14288,7 +14151,7 @@ type SettingsSnapshot<Values> = {
   readonly values: Values
   /** Until then `values` are the defaults, or the server's. */
   readonly loaded: boolean
-  readonly saving: boolean
+  readonly isPending: boolean
   /** The last write's failure; its change was rolled back. */
   readonly error: AppError | undefined
   /** With `version`, the one the next write sends. */
@@ -14304,8 +14167,6 @@ type SettingsWriteOptions = {
 
 type Settings<Values> = {
   readonly id: string
-  /** @deprecated Use `id`. */
-  readonly key: string
   readonly options: SettingsOptions<Values>
   readonly scope: SettingsScope
   readonly storage: PreferencesStore
@@ -14491,7 +14352,7 @@ type AppearanceOptions<Theme extends string = AppearanceTheme, Palette extends s
   label?: Text
   /** A change shows in the app's other tabs. Default true. */
   crossTab?: boolean
-  channel?: TabChannelLike
+  channel?: TabChannel
 }
 
 /**
@@ -14631,9 +14492,7 @@ type UseIdleHoldOptions = {
 }
 
 /** Holds the session under `name` while enabled and mounted; every idle timeout waits for it. */
-declare function useIdleHold(name: string, options?: UseIdleHoldOptions): void
-/** @deprecated Pass `{ enabled, holds }`. */
-declare function useIdleHold(name: string, active: boolean, holds?: SessionHolds): void
+declare function useIdleHold(name: string, { enabled, holds }?: UseIdleHoldOptions): void
 ```
 
 <!-- /reference -->
@@ -14652,7 +14511,7 @@ function VoidInvoiceButton({ invoice }: { invoice: Invoice }) {
     const confirmed = await dialogs.confirm({
       title: msg("invoices.voidTitle"),
       description: msg("invoices.voidDescription", { number: invoice.number }),
-      destructive: true,
+      tone: "destructive",
     })
     if (!confirmed) return
     const reason = await dialogs.prompt({ title: msg("invoices.voidReason"), required: true })
@@ -14687,8 +14546,8 @@ type DialogTexts = {
 }
 
 type ConfirmRequest = DialogTexts & {
-  /** Red, and the confirm button carries `data-agent-confirm`, so an agent shows a person before pressing it. */
-  destructive?: boolean
+  /** `destructive`: red, and the confirm button carries `data-agent-confirm`, so an agent asks a person first. */
+  tone?: ToneName
   /** The sentence an agent shows before confirming a destructive one: its description, or its title, by default. */
   agentConfirm?: Text
   cancelLabel?: Text
@@ -15177,7 +15036,7 @@ type NotificationsOptions<Kind extends string> = {
   readOnAction?: boolean | undefined
   /** Reads, archives and toasts shown reach the app's other tabs. Default true. */
   crossTab?: boolean | undefined
-  channel?: TabChannelLike | undefined
+  channel?: TabChannel | undefined
   /** Default the catalog's `notifications.<id>.title`, else `notificationsScreen.title`. */
   label?: Text | undefined
   /**
@@ -15450,19 +15309,18 @@ export function Providers(props: { session: Session; router: RouterAdapter; loca
 }
 ```
 
-| Prop          | Default                                          | Meaning                                                                                                                              |
-| ------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `client`      | the `QueryClient` already provided, or a new one | pass `server-data`'s so a `ServerDataTable` and the hooks share one cache                                                            |
-| `session`     | none                                             | who is signed in, and what they may do ([Sessions and permissions](#5-sessions-and-permissions))                                     |
-| `router`      | none                                             | the `RouterAdapter` views, nav, drafts and URL state follow ([Routers and navigation](#6-routers-and-navigation))                    |
-| `locale`      | required                                         | a `Locale` ([Languages and formatting](#7-languages-and-formatting)); without one, or a code with the deprecated `labels`, it throws |
-| `timeZone`    | the `Locale`'s, else `UTC`                       | used when the `Locale` carries none                                                                                                  |
-| `preferences` | none                                             | the `PreferencesStore` for chosen columns and the blocks' preferences                                                                |
-| `errors`      | `defineErrors()`                                 | the error policy every call goes through ([Errors and retries](#4-errors-and-retries))                                               |
-| `labels`      | from `locale`                                    | deprecated: give `locale` a `Locale` instead                                                                                         |
+| Prop          | Default                                          | Meaning                                                                                                           |
+| ------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `client`      | the `QueryClient` already provided, or a new one | pass `server-data`'s so a `ServerDataTable` and the hooks share one cache                                         |
+| `session`     | none                                             | who is signed in, and what they may do ([Sessions and permissions](#5-sessions-and-permissions))                  |
+| `router`      | none                                             | the `RouterAdapter` views, nav, drafts and URL state follow ([Routers and navigation](#6-routers-and-navigation)) |
+| `locale`      | `locales`' current one, or the app's             | a `Locale`, or the code the server resolved ([Languages and formatting](#7-languages-and-formatting))             |
+| `timeZone`    | the `Locale`'s, else `UTC`                       | used when the `Locale` carries none                                                                               |
+| `preferences` | none                                             | the `PreferencesStore` for chosen columns and the blocks' preferences                                             |
+| `errors`      | `defineErrors()`                                 | the error policy every call goes through ([Errors and retries](#4-errors-and-retries))                            |
 
-- When the session's user or organization changes, it drops every App SDK read before the browser paints and reads again what's on screen, so nothing cached for one user shows to the next.
-- `useDataLayer()` gives the resolved value (`session`, `router`, `labels`, `preferences`, `locale`, `i18n`, `timeZone`, `errors`, `dialogs`); `useSession()` the session alone.
+- When the session's user or tenant changes, it drops every App SDK read before the browser paints and reads again what's on screen, so nothing cached for one user shows to the next.
+- `useDataLayer()` gives the resolved value (`session`, `router`, `labels`, `preferences`, `locale`, `localeCode`, `timeZone`, `errors`, `dialogs`); `useSession()` the session alone.
 - `useLocalized(value)` gives a resource or action in the `DataLayer`'s locale, `useLabels(resource)` the generic texts with `{gender, select, …}` agreeing with the resource, and `useResourceLayer(resource)` both at once, for a block about one resource.
 
 ### 15.2 Lists, records and counts
@@ -15495,15 +15353,15 @@ function PendingOrders() {
 
 - `useResourceList(resource, { view, filter, enabled, refresh })` reads the page the view asks for (without one, its own state: page 1, 25 rows, the resource's `defaultSort`), with `rows`, `total` (`TotalKind.exact`, `estimate` or `none`), `state`, `setState`, `isLoading`, `isFetching`, `error` and `refetch`. Its reads are keyed by the session's scope, and it follows the [refresh policy](#82-refresh-policy): under `NewRows.hold` it reports `newRows` and `showNewRows()` puts them in, keeping the rows already shown in place.
 - `useResource(resource, id, { paths })` reads one record (`row`, `version`, `isLoading`, `error`, `refetch`). With `paths`, the related records come with it, one request per relation through the cache.
-- `useResourceCount(resource, filter, { search, refresh, refetchIntervalInBackground, enabled, read })` reads a count (`count`, `error`, `isFetching`, `refetch`), for tabs and badges, through the service's `count`, else one row of `list` and its `total`. `search` (or a `q` in `filter`) counts what that search shows. With the service's `count` it shares its cache entry and request with the total of a `ResourceTable` that shows the same filter and search. `refresh` takes the list's policy (`interval`, `onFocus`, `onReconnect`, `staleTime`), and it polls only with an `interval`; `refetchInterval` is its deprecated name. Polled with `refresh.interval` it backs a "3 new tickets" notice: a 429 keeps the last count and the next poll waits for its `Retry-After`. A backend's own "new since" endpoint goes in `read: { key, count(filter, context) }`, a count of its own that never becomes the table's total; `NewRows.hold` is for a list that holds back rows it read.
+- `useResourceCount(resource, filter, { search, refresh, refetchIntervalInBackground, enabled, read })` reads a count (`count`, `error`, `isFetching`, `refetch`), for tabs and badges, through the service's `count`, else one row of `list` and its `total`. `search` (or a `q` in `filter`) counts what that search shows. With the service's `count` it shares its cache entry and request with the total of a `ResourceTable` that shows the same filter and search. `refresh` takes the list's policy (`interval`, `onFocus`, `onReconnect`, `staleTime`), and it polls only with an `interval`. Polled with `refresh.interval` it backs a "3 new tickets" notice: a 429 keeps the last count and the next poll waits for its `Retry-After`. A backend's own "new since" endpoint goes in `read: { key, count(filter, context) }`, a count of its own that never becomes the table's total; `NewRows.hold` is for a list that holds back rows it read.
 - `useResourceOptions(resource, { filter, label, value, sort, limit, enabled })` gives every matching row of a small resource as `{ value, label }` options (`options`, `rows`, `truncated`, `isLoading`, `error`, `refetch`), for a native select, a radio group or a filter's choices. It reads all the pages at the service's `maxPageSize`, by page number or cursor, up to `limit` (`listAllLimit`, 1000), and development builds warn when it stops there. Its rows are cached per filter and session for the resource's `staleTime`; `resourceOptionsQuery(resource, read, layer)` is the same query for several resources at once, and `listAll(resource, context, options)` the read without React (its `paths` bring the related records those columns read).
 - The `resource-schedule` block shows one day of a resource on a `DaySchedule`: `ResourceSchedule resource day onDayChange start end column columns` reads the day with `useResourceOptions` and `filter(day)` (by default `{ [start]: { from: day, to: day } }`), and a free slot opens `ResourceForm` with its start and end (an instant on `timeZone`'s clock, or `"09:30"` for a `FieldKind.time` field) and its column (through the field's resource's `parseId`). Its words are `labels.schedule` (`ScheduleLabels`).
-- `useResourceMutations(resource)` gives `create`, `update`, `remove` and `restore`. Each goes through the error policy: an expired session signs in again and the write runs once more, and a network error retries only a write the resource declares `idempotency` for. `update(id, patch, { version, base, optimistic })` sends the version and rejects with an `EditConflict` when the server's record is newer ([Edit conflicts](#84-edit-conflicts)); `optimistic: true` merges the patch into every cached copy at once and puts it back on failure, as an action's `optimistic` does. `remove(target, { version })` sends one too. After a write the resource and its dependents refresh, also after a `remove` of several ids that failed part way, and the change counts as this browser's own, so held lists show it.
+- `useResourceMutations(resource)` gives `create`, `update`, `remove` and `restore`. Each asks `resource.check` first, with the cached record when there is one, and fails with the rule's reason when the session may not. Each goes through the error policy: an expired session signs in again and the write runs once more, and a network error retries only a write the resource declares `idempotency` for. `update(id, patch, { version, base, optimistic })` sends the version and rejects with an `EditConflict` when the server's record is newer ([Edit conflicts](#84-edit-conflicts)); `optimistic: true` merges the patch into every cached copy at once and puts it back on failure, as an action's `optimistic` does. `remove(target, { version })` sends one too. After a write the resource and its dependents refresh, also after a `remove` of several ids that failed part way, and the change counts as this browser's own, so held lists show it.
 - `writeRow(client, resource, row, { scope })` puts a record into every cached copy, and with the session's `scope` caches it in that scope too (`{ own: false }` leaves held lists holding); `invalidateResource(client, resource)` reloads a resource and the resources that show it through a relation; `refreshOptions(policy)` turns a resolved policy into TanStack Query options.
 
 ### 15.3 Feeds
 
-`useResourceFeed(resource, { filter, search, sort, size, enabled, refresh })` reads a resource as an endless list for feeds and narrow screens: by cursor when the service reads by cursor, by page number otherwise, each row once. It returns `rows`, `hasMore`, `loadMore()` (nothing while a page loads or when there's none), `isLoading`, `isFetching`, `isLoadingMore`, `error` and `refetch`. `size` defaults to 25 and `sort` to the resource's `defaultSort`; the session's organization and user are part of its key. Polled with `refresh.interval`, each tick reads the first page alone and puts it in place, however many pages are loaded; a focus, a reconnect or `refetch()` reads them all.
+`useResourceFeed(resource, { filter, search, sort, size, enabled, refresh })` reads a resource as an endless list for feeds and narrow screens: by cursor when the service reads by cursor, by page number otherwise, each row once. It returns `rows`, `hasMore`, `loadMore()` (nothing while a page loads or when there's none), `isLoading`, `isFetching`, `isLoadingMore`, `error` and `refetch`. `size` defaults to 25 and `sort` to the resource's `defaultSort`; the session's tenant and user are part of its key. Polled with `refresh.interval`, each tick reads the first page alone and puts it in place, however many pages are loaded; a focus, a reconnect or `refetch()` reads them all.
 
 ### 15.4 Cache keys and optimistic changes
 
@@ -15522,12 +15380,10 @@ type DataLayerValue = {
   router: RouterAdapter | undefined
   labels: DataLabels
   preferences: PreferencesStore | undefined
-  /** @deprecated Read `localeCode`; in the next major `locale` becomes the `Locale` that `i18n` is today. */
-  locale: string
   /** The language's BCP 47 code. */
   localeCode: string
   /** The app's language. Given only a code, the package's English words it and the code formats numbers and dates. */
-  i18n: Locale
+  locale: Locale
   /** `timeZone`, else the `Locale`'s; `useFormat` falls back to `UTC`. */
   timeZone: string | undefined
   errors: Errors
@@ -15559,8 +15415,6 @@ type DataLayerProps = {
   locales?: AppLocales
   /** Used when the `Locale` carries none. */
   timeZone?: string
-  /** @deprecated Give `locale` a `Locale` instead: `dataLabelsEn`, `dataLabelsEs` or your own still work here. */
-  labels?: DataLabels
   preferences?: PreferencesStore
   /** Default `defineErrors()`. */
   errors?: Errors
@@ -15583,7 +15437,6 @@ declare function DataLayer({
   client,
   session: given,
   router,
-  labels,
   preferences,
   locale: ownLocale,
   locales,
@@ -15779,8 +15632,6 @@ type UseResourceCountOptions<F = Record<string, unknown>> = {
    * count. No polling by default.
    */
   refresh?: Omit<RefreshPolicy, "newRows" | "newRowsCount"> | undefined
-  /** @deprecated Use `refresh: { interval }`. */
-  refetchInterval?: number | undefined
   /** Polls while the page is hidden too. Default false. */
   refetchIntervalInBackground?: boolean | undefined
   enabled?: boolean | undefined
@@ -15833,8 +15684,6 @@ type UseResourceOptionsOptions<T, F> = {
   sort?: readonly SortSpec[]
   /** The most rows it reads; past it, `truncated` is true and development builds warn. Default `listAllLimit`. */
   limit?: number
-  /** @deprecated Use `limit`. */
-  max?: number
   enabled?: boolean
 }
 
@@ -16132,7 +15981,7 @@ Each page, a server component:
 
 - `services`, by resource key, are the services that answer on the server (your backend, called directly); each resource's own service otherwise. `view` must match the client screen's, so both ask for the same page.
 - `generateMetadata` shares the page's fetch: the title is the resource's label, "New …", the record's title or "Edit …", or what `title(screen, row)` returns.
-- `locale` takes a `Locale` or a function read once per request; `labels` is deprecated in its favour.
+- `locale` takes a `Locale` or a function read once per request.
 - `base` is the mount path, as given to `useNextRouter`. With a path tenant the tenant's segment comes after it: `app/app/t/[tenant]/[[...path]]/page.tsx` with `base: "/app"` redirects to `/app/t/acme/orders`.
 
 ### 16.3 Route handlers: `resourceHandler`
@@ -16487,22 +16336,12 @@ type NextLocalesOptions = {
   profile?: Profile
 }
 
-/** @deprecated Pass the app's `defineLocales(…)` as `locales`. */
-type NextLocaleOptions = {
-  supported: readonly string[]
-  /** When nothing else fits. */
-  fallback: string
-  /** The cookie that keeps a choice made before sign-in. */
-  cookie?: string
-  profile?: Profile
-}
-
 /**
  * The request's language, once per request: the profile's after sign-in; before, the saved cookie, then
- * `Accept-Language`, then the default. With `locales`, it's also the language of everything this request's server
- * components word without a locale. Pass it to `LocaleProvider` and `<html lang>`.
+ * `Accept-Language`, then the default. It's also the language of everything this request's server components word
+ * without a locale. Pass it to `LocaleProvider` and `<html lang>`.
  */
-declare function nextLocale(options: NextLocalesOptions | NextLocaleOptions): () => Promise<string>
+declare function nextLocale(options: NextLocalesOptions): () => Promise<string>
 
 type NextTenantLocaleOptions = {
   /** The app's `defineLocales(…)`. */
@@ -16584,8 +16423,6 @@ type NextPageOptions = {
   base?: string
   /** A function is read once per request. */
   locale?: Locale | (() => Locale | Promise<Locale>)
-  /** @deprecated Use `locale`. */
-  labels?: DataLabels
   /** `undefined` keeps the default title. */
   title?: (screen: NextScreen, row: unknown) => string | undefined
   /** A new one per request by default. */
@@ -16693,14 +16530,8 @@ declare function nextPermissionSession<Ops extends Operations, Claims, User>(
   ) => PermissionSessionOptions<User, Claims> | undefined | Promise<PermissionSessionOptions<User, Claims> | undefined>,
 ): NextPermissionSession<User, Claims>
 
-type CookieSettings = (
-  | {
-      readonly id: string
-    }
-  | {
-      readonly key: string
-    }
-) & {
+type CookieSettings = {
+  readonly id: string
   fromCookies(cookies: CookieReader): unknown
 }
 
@@ -16742,8 +16573,6 @@ type SessionPayload<User, Claims> = {
   user: User | null
   claims: Claims
   tenant?: string | undefined
-  /** @deprecated Pass `tenant`. */
-  organization?: string | undefined
 }
 
 declare function sessionPayload<User, Claims>(
@@ -16823,7 +16652,7 @@ Main props:
 - `ResourceList`: `view`, `filter`, `item(row)` (`{ title, description, meta, status, avatar }`; the columns' `mobile` slots by default), `onItemOpen`, `views`.
 - `ResourceCombobox`: `value`/`onValueChange` (an id, or ids with `multiple`), `filter`, `placeholder`, `labels`. `all` offers every row of a small resource in a `Select` (`useResourceOptions`) instead of searching the server. `create` (`true` or `CreateMode.text`) creates from the typed text at once, in the resource's `titleField` unless a function prop builds the values from the text; `CreateMode.form` opens a quick-create form, from a `ResourceForm` or under `ResourceQuickCreate`. Either asks the session's `create` first, and the new record is chosen. `controller` and `onOpenChange` open it from your own code.
 - `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`FormLayout.stack` by default, or `FormLayout.grid`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`, or `ResourceConflictAlert` with `conflict={ConflictMode.alert}` (and `saveAnyway`). The submit button and the toast come from the resource's `form` or the catalog's `submit` and `success`. An inline edit the session may not make shows the reason and `ResourceRecord` instead of the form; `refused={RefusedEdit.form}` keeps the form with its fields off.
-- `ActionForm`: `action`, `target`, `defaults`, `fields` (keys of the input schema's fields) or `children`, `submitLabel`, `partial`, `values`, `onDone`, `resetOnDone`, `label`. `ActionFormDialog` takes `trigger`, `open`/`onOpenChange`, `title`, `description` and `onSuccess(result, message)` (a toast by default) instead of `label` and `resetOnDone`. Agents use the group named by the action's label: `submit(values)` fills the form and submits it, failing the step with the field errors, and `retry()` goes on after a partial answer; both refuse with the reason when the action isn't allowed.
+- `ActionForm`: `action`, `target`, `defaults`, `fields` (keys of the input schema's fields) or `children`, `labels={{ submit }}`, `partial`, `values`, `onDone`, `resetOnDone`, `label`. `ActionFormDialog` takes `trigger`, `open`/`onOpenChange`, `title`, `description` and `onSuccess(result, message)` (a toast by default) instead of `label` and `resetOnDone`. Agents use the group named by the action's label: `submit(values)` fills the form and submits it, failing the step with the field errors, and `retry()` goes on after a partial answer; both refuse with the reason when the action isn't allowed.
 - `ResourceRecord`: `resource`, `row`, `fields` or `sections` (`{ id, title?, fields? , content? }`).
 - `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `onEdit`, `onRemoved`, `headingLevel`, `editable`. A record that doesn't exist and one the session can't see get states of their own. `editable` (the resource's `detail.editable` by default) shows the record's edit form in place of its values, with the actions, delete, history and tabs around it, for a session that may update it; one that can't sees the values. An `embeds` list is a table formatted by `resource.embeddedColumns(name)`: the relation's `columns` (`as`, `currency`, `label`…), or every field of its schema with the kind its form field (`FieldKind.currency`) or its type gives.
 - `ResourceActionButton`: `action`, `target`, `variant`, `size`, `open`/`onOpenChange`, `onDone`, `hideTrigger`. Off with the reason in its tooltip when the action isn't allowed. Agents run an action through the group named by its id: `run({ target, input })`, `target` being `{ id }`, `{ ids }`, `"selection"` (on a detail page, its record) or, for a global action, nothing. A run without a row, with the row outside `target` or with an id no record has fails the step with why, and the step ends once the action has run.
@@ -16888,9 +16717,9 @@ Main props:
 
 ```tsx
 const { location, current, items } = useNav(nav)
-const { i18n } = useLocale()
+const { locale } = useLocale()
 useDocumentTitle(nav, location.pathname)
-// items.map((item) => <Link href={item.to}>{resolveText(item.label, i18n)}</Link>), with aria-current on `current`
+// items.map((item) => <Link href={item.to}>{resolveText(item.label, locale)}</Link>), with aria-current on `current`
 ```
 
 ## 18. A complete back office
@@ -17632,60 +17461,6 @@ declare function relationContext(
   client: QueryClient,
   session: Session | undefined,
 ): Required<Pick<RelationContext, "known" | "seed" | "warn" | "canRead">>
-```
-
-<!-- /reference -->
-
-<!-- reference /react deprecated -->
-
-```ts
-/** @deprecated Use `UseActionDialogOptions`. */
-type ActionDialogOptions<R> = UseActionDialogOptions<R>
-
-/** @deprecated Use `UseActionFormOptions`. */
-type ActionFormOptions<R> = UseActionFormOptions<R>
-
-/** @deprecated Use `UseCapabilityOptions`. */
-type CapabilityHookOptions = UseCapabilityOptions
-
-/** @deprecated Use `UseEditConflictOptions`. */
-type EditConflictOptions<T> = UseEditConflictOptions<T>
-
-/** @deprecated Use `UseIdleHoldOptions`. */
-type IdleHoldOptions = UseIdleHoldOptions
-
-/** @deprecated Use `UseJobsOptions`. */
-type JobsOptions = UseJobsOptions
-
-/** @deprecated Use `UseDocumentTitleOptions`. */
-type DocumentTitleOptions = UseDocumentTitleOptions
-
-/** @deprecated Use `UseNewRowsCountOptions`. */
-type NewRowsCountOptions = UseNewRowsCountOptions
-
-/** @deprecated Use `UseNotificationsOptions`. */
-type NotificationsHookOptions<Kind extends string> = UseNotificationsOptions<Kind>
-
-/** @deprecated Use `UsePollUntilOptions`. */
-type UsePollOptions = UsePollUntilOptions
-
-/** @deprecated Use `UseResourceCountOptions`. */
-type ResourceCountOptions<F = Record<string, unknown>> = UseResourceCountOptions<F>
-
-/** @deprecated Use `UseResourceFeedOptions`. */
-type ResourceFeedOptions<F> = UseResourceFeedOptions<F>
-
-/** @deprecated Use `UseResourceHistoryOptions`. */
-type ResourceHistoryOptions<T> = UseResourceHistoryOptions<T>
-
-/** @deprecated Use `UseResourceOptionsOptions`. */
-type ResourceOptionsRead<T, F> = UseResourceOptionsOptions<T, F>
-
-/** @deprecated Use `UseResourceListOptions`. */
-type ResourceListOptions<T, F, Id> = UseResourceListOptions<T, F, Id>
-
-/** @deprecated Use `UseThreadOptions`. */
-type ThreadHookOptions<P> = UseThreadOptions<P>
 ```
 
 <!-- /reference -->

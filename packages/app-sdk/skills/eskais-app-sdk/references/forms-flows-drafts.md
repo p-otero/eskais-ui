@@ -456,7 +456,7 @@ export function NewCustomerScreen({ userId }: { userId: string }) {
 - `forget` lists fields that are never stored (a password, an id number). `progressKey` keeps two people's progress apart on one browser.
 - Step labels come from `flows.<flow>.steps.<step>` in the catalog, and descriptions from `flows.<flow>.descriptions.<step>`.
 - Agents get `next`, `back`, `goTo` and `complete`, which fail with the reason.
-- `useFlow(flow, { key })` gives the same run to a wizard UI of your own. Outside React, `flow.open({ key })` makes the run, `run.attach({ router, ask })` guards leaving from an effect and `run.close()` ends it. (`flow.start` and `run.guard` are the deprecated names.)
+- `useFlow(flow, { key })` gives the same run to a wizard UI of your own. Outside React, `flow.open({ key })` makes the run, `run.attach({ router, ask })` guards leaving from an effect and `run.close()` ends it.
 
 ## Unsaved changes: drafts
 
@@ -505,7 +505,7 @@ export function NoteEditor({ orderId }: { orderId: number }) {
 }
 ```
 
-`useDraft` returns the snapshot (`dirty`, `stored`, `status`, `error`) beside `draft`. `draft.load()` reads a stored draft, `checkRestore()` says whether there is one, `restore()` hands it over once (and throws the tagged refusal when there is none), and `discard()` forgets it. Outside React, `draft.attach({ router, session, ask })` guards and listens for `flushOn` from an effect and returns the detach; it replaces the deprecated `guard` and `watch`.
+`useDraft` returns the snapshot (`dirty`, `stored`, `status`, `error`) beside `draft`. `draft.load()` reads a stored draft, `checkRestore()` says whether there is one, `restore()` hands it over once (and throws the tagged refusal when there is none), and `discard()` forgets it. Outside React, `draft.attach({ router, session, ask })` guards and listens for `flushOn` from an effect and returns the detach.
 
 ## Gated by state: `defineCapability`
 
@@ -542,9 +542,9 @@ export const issueInvoice = defineAction<Customer>({
 
 export function InvoiceButton({ customer, onInvoice }: { customer: Customer; onInvoice: () => void }) {
   const action = useLocalized(issueInvoice)
-  const { enabled, reason } = useCapability(invoiceable, customer)
+  const { allowed, reason } = useCapability(invoiceable, customer)
   return (
-    <Button disabled={!enabled} tooltip={reason} onClick={onInvoice}>
+    <Button disabled={allowed !== true} tooltip={reason} onClick={onInvoice}>
       {action.label}
     </Button>
   )
@@ -580,7 +580,7 @@ export function SignUpForm({ onSubmit }: { onSubmit: (values: unknown) => Promis
         <Input type="email" autoComplete="email" />
       </FormField>
       <ConsentField consent={privacy} showVersion />
-      <FormActions submitLabel={t("signUp.submit")} />
+      <FormActions labels={{ submit: t("signUp.submit") }} />
     </Form>
   )
 }

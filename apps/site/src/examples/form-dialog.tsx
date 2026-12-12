@@ -23,11 +23,8 @@ export default function FormDialogDemo() {
         trigger="New task"
         title="New task"
         description="An agent picks it up from the backlog."
-        submitLabel="Create task"
-        cancelLabel="Cancel"
+        labels={{ submit: "Create task", cancel: "Cancel", discard: "Discard", keepEditing: "Keep editing" }}
         confirmDiscard="Discard this task?"
-        discardLabel="Discard"
-        keepEditingLabel="Keep editing"
         onSubmit={async (values) => {
           await wait(700)
           setCreated(values.title)

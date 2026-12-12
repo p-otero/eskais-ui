@@ -223,7 +223,8 @@ describe("a resource with a scope", () => {
           ? { allowed: false, reason: "Viewers can't add tasks." }
           : true,
     })
-    const nav = defineNav({ session, items: [navItem(projects)] })
+    const nav = defineNav({ items: [navItem(projects)] })
+    nav.attach({ session })
     expect(scopedUnder(projects)).toContain(tasks)
     expect(nav.resources().map((resource) => resource.key)).toEqual(["tasks", "projects"])
     expect(nav.checkPath("/projects/7/tasks")).toBe(true)

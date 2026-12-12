@@ -752,7 +752,7 @@ function App() {
     <Card data-theme="glass">
       <CardHeader><CardTitle className="narrow:text-title">Consumer</CardTitle></CardHeader>
       <CardContent>
-        <Badge variant="success">Ready</Badge>
+        <Badge tone="success">Ready</Badge>
         <Badge tone="warning">Stale</Badge>
         <StatusDot tone="success" label="Online" pulse />
         <Button onClick={() => Promise.resolve()}>Save</Button>
@@ -764,15 +764,15 @@ function App() {
         <Form schema={profileSchema} defaultValues={{ name: "" }} onSubmit={() => {}} messages={formMessagesEs} label="Profile">
           <FormField name="name" label="Display name"><Input /></FormField>
           <FormRootError />
-          <FormActions submitLabel="Save profile" />
+          <FormActions labels={{ submit: "Save profile" }} />
         </Form>
         <MarkdownEditor label="Notes" defaultValue={"# Notes\\n\\n**Bold** and [[link]]\\n"} codeLanguages={markdownCodeLanguages} />
         <MarkdownView markdown="- [x] done" />
-        <FormDialog schema={profileSchema} defaultValues={{ name: "" }} onSubmit={() => {}} trigger="Edit profile" title="Profile" submitLabel="Save" cancelLabel="Cancel" confirmDiscard="Discard changes?" reviewStep={{ render: (values) => <p>{values.name}</p>, editLabel: "Edit", confirmLabel: "Confirm" }}>
+        <FormDialog schema={profileSchema} defaultValues={{ name: "" }} onSubmit={() => {}} trigger="Edit profile" title="Profile" labels={{ submit: "Save", cancel: "Cancel" }} confirmDiscard="Discard changes?" reviewStep={{ render: (values) => <p>{values.name}</p>, labels: { edit: "Edit", confirm: "Confirm" } }}>
           <FormField name="name" label="Profile name"><Input /></FormField>
         </FormDialog>
         <Dialog><DialogTrigger>Open</DialogTrigger><DialogContent><DialogTitle>Hi</DialogTitle></DialogContent></Dialog>
-        <ConfirmDialog trigger="Delete" title="Delete?" confirmLabel="Delete" tone="destructive" agentConfirm="Deletes it" onConfirm={() => {}} />
+        <ConfirmDialog trigger="Delete" title="Delete?" labels={{ confirm: "Delete" }} tone="destructive" agentConfirm="Deletes it" onConfirm={() => {}} />
       </CardContent>
     </Card>
     <Hero headingLevel={2} title="Blocks" install="npx shadcn add @eskais/hero" actions={<Link href="#docs" onFollow={() => {}}>Docs</Link>} />
@@ -1160,7 +1160,7 @@ function App() {
           <SettingsFacts aria-label="This device"><DescriptionItem><DescriptionTerm>Browser</DescriptionTerm><DescriptionDetails>Chrome</DescriptionDetails></DescriptionItem></SettingsFacts>
         </SettingsSection>
         <SettingsDangerZone id="danger" title="Danger zone">
-          <SettingsDangerAction label="Delete account" trigger="Delete account" title="Delete it?" confirmLabel="Delete forever" agentConfirm="Deletes the account" onConfirm={() => {}} />
+          <SettingsDangerAction label="Delete account" trigger="Delete account" title="Delete it?" labels={{ confirm: "Delete forever" }} agentConfirm="Deletes the account" onConfirm={() => {}} />
         </SettingsDangerZone>
       </SettingsPage>
       <Probes />

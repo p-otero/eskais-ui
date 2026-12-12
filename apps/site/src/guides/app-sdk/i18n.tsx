@@ -15,6 +15,10 @@ export function AppSdkI18n() {
         with plurals and the resource&apos;s grammatical gender. Your own resources need no text in their definitions:
         their key and field names are the message keys.
       </P>
+      <P>
+        The French, German and Portuguese catalogs are in beta: no native speaker has reviewed them yet, so their
+        wording may change. Their keys are stable. English and Spanish aren&apos;t in beta.
+      </P>
       <Pre code={shippedJson} language="json" title="@eskais/app-sdk/locales/es.json (excerpt)" />
       <DocTable
         label="Message keys by convention"
@@ -65,8 +69,7 @@ export function AppSdkI18n() {
       <Pre code={nextIntl} />
       <P>
         <Code>defineLocale.strict</Code> makes a catalog that misses a key a type error, including each field and enum
-        value of the resources you give it. The older <Code>labels</Code> prop with <Code>dataLabelsEn</Code> or{" "}
-        <Code>dataLabelsEs</Code> still works, and is deprecated.
+        value of the resources you give it.
       </P>
       <Pre code={strictLocale} />
       <Gallery id="i18n-examples" title="Locale examples" examples={localeExamples} />

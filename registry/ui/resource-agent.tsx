@@ -73,16 +73,16 @@ type Context = {
   session: ReturnType<typeof useAgentSession>
   errors: ReturnType<typeof useDataLayer>["errors"]
   labels: DataLabels
-  i18n: Locale
+  locale: Locale
   localeCode: string
 }
 
 const lacks = (action: string, why: string) => failedError(action, `it needs ${why}`)
 
-function failure(action: string, error: unknown, { errors, i18n, labels }: Context) {
+function failure(action: string, error: unknown, { errors, locale, labels }: Context) {
   if (error instanceof AppActionRefusedError) return error
   if (isEditConflict(error)) return refusedError(action, labels.refusals.recordChanged, labels.refusal)
-  return failedError(action, errors.text(errors.classify(error), i18n, labels.errors), error)
+  return failedError(action, errors.text(errors.classify(error), locale, labels.errors), error)
 }
 
 function assertAllowed(action: string, allowed: Allowed, { labels }: Context) {
@@ -155,7 +155,7 @@ function exportOptions(args: unknown, context: Context) {
   if (options.format !== undefined && !isExportFormat(options.format))
     throw unavailableError(
       ResourceAction.export,
-      refuseUnknown(RefusalSubject.format, stringOf(options.format), context.i18n).reason,
+      refuseUnknown(RefusalSubject.format, stringOf(options.format), context.locale).reason,
       context.labels.refusal,
     )
   return options
@@ -175,7 +175,7 @@ async function exportFile<T, Id, F>(exporter: Export<T, Id, F>, options: Record<
       cell: tableCells(resource.columns(), context.localeCode),
       context: relationContext(context.client, context.session),
       session: context.session,
-      locale: context.i18n,
+      locale: context.locale,
       notAllowed: context.labels.notAllowed,
     },
   )
@@ -243,7 +243,7 @@ function resourceHandle<T, Id, F>(
       if (!relation || relation.kind === RelationKind.embeds)
         throw unavailableError(
           "openRelated",
-          refuseUnknown(RefusalSubject.relation, name, context.i18n).reason,
+          refuseUnknown(RefusalSubject.relation, name, context.locale).reason,
           labels.refusal,
         )
       if (!context.router) throw unavailableError("openRelated", "there is no router")
@@ -258,7 +258,7 @@ function resourceHandle<T, Id, F>(
       if (first === undefined || first === null)
         throw unavailableError(
           "openRelated",
-          labels.refusals.recordLacks(target.in(context.i18n).label(1)),
+          labels.refusals.recordLacks(target.in(context.locale).label(1)),
           labels.refusal,
         )
       const to = target.paths.detail(target.parseId(stringOf(first)))
@@ -370,14 +370,14 @@ function ResourceAgent<T, Id, F>({
   className,
   children,
 }: ResourceAgentProps<T, Id, F>) {
-  const { labels, localeCode, router, errors, i18n, resource } = useResourceLayer(resourceProp)
+  const { labels, localeCode, router, errors, locale, resource } = useResourceLayer(resourceProp)
   const session = useAgentSession()
   const mutations = useResourceMutations(resource)
   const client = useQueryClient()
   const other = resource.label(2)
   const context = useMemo<Context>(
-    () => ({ client, router, session, errors, labels, i18n, localeCode }),
-    [client, router, session, errors, labels, localeCode, i18n],
+    () => ({ client, router, session, errors, labels, locale, localeCode }),
+    [client, router, session, errors, labels, localeCode, locale],
   )
   const exporter = useMemo(
     () =>

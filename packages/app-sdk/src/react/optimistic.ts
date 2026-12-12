@@ -44,6 +44,32 @@ function mapRows(data: unknown, row: (value: Record<string, unknown>) => unknown
   return row(data)
 }
 
+/** The cached copies of the rows with `ids` whose query `reads` accepts, one for each id found. */
+export function cachedRows<T, Id>(
+  client: QueryClient,
+  resource: Rows<T, Id>,
+  ids: Iterable<string>,
+  reads: (queryKey: readonly unknown[]) => boolean,
+): T[] {
+  const wanted = new Set(ids)
+  const found = new Map<string, T>()
+  if (wanted.size === 0) return []
+  const queries = client.getQueriesData<unknown>({
+    queryKey: resource.queryKey,
+    predicate: (query) => reads(query.queryKey),
+  })
+  for (const [, data] of queries) {
+    if (found.size === wanted.size) break
+    mapRows(data, (row) => {
+      if (!isCachedRow<T>(row)) return row
+      const id = resource.idKey(resource.idOf(row))
+      if (wanted.has(id) && !found.has(id)) found.set(id, row)
+      return row
+    })
+  }
+  return [...found.values()]
+}
+
 /**
  * Changes every cached copy of the rows with `ids` (pages, feeds, records) after stopping reloads in flight. Resolves
  * with what it changed, for `restoreCache`.

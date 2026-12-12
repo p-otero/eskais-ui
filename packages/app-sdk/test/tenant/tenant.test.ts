@@ -188,12 +188,9 @@ describe("defineTenant: switching, creating, membership", () => {
 })
 
 describe("the session's tenant", () => {
-  test("tenant scopes the cache, and the deprecated organization still does", () => {
+  test("the tenant scopes the cache", () => {
     const user = { id: "u1" }
     expect(sessionScope(createSession({ user, tenant: "acme" }))).toEqual(["acme", "u1"])
-    expect(sessionScope(createSession({ user, organization: "acme" }))).toEqual(["acme", "u1"])
-    expect(createSession({ user, organization: "acme" }).tenant).toBe("acme")
-    expect(createSession({ user, tenant: "acme" }).organization).toBe("acme")
     expect(tenantOf(undefined)).toBeUndefined()
   })
 
@@ -258,7 +255,7 @@ describe("definePermissions per tenant", () => {
 
   test("the payload carries the tenant to the browser", () => {
     const payload = sessionPayload(permissions.session({ user: { id: "u1" }, claims, tenant: "acme" }))
-    expect(payload).toEqual({ user: { id: "u1" }, claims, tenant: "acme", organization: "acme" })
+    expect(payload).toEqual({ user: { id: "u1" }, claims, tenant: "acme" })
     expect(permissions.session(payload!).tenant).toBe("acme")
   })
 })
@@ -407,16 +404,16 @@ describe("what outlives a switch stays in its tenant", () => {
     const reloaded = defineJob(options)
     reloaded.resume({ session: globex })
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(reloaded.runs()).toEqual([])
+    expect(reloaded.getSnapshot().runs).toEqual([])
     reloaded.resume({ session: acme })
-    await vi.waitFor(() => expect(reloaded.runs()).toHaveLength(1))
-    expect(reloaded.runs()[0]!.tenant).toBe("acme")
-    await expect(reloaded.cancel(reloaded.runs()[0]!.key, { session: globex })).rejects.toThrow(
+    await vi.waitFor(() => expect(reloaded.getSnapshot().runs).toHaveLength(1))
+    expect(reloaded.getSnapshot().runs[0]!.tenant).toBe("acme")
+    await expect(reloaded.cancel(reloaded.getSnapshot().runs[0]!.key, { session: globex })).rejects.toThrow(
       "cancel isn't available: it belongs to another organisation.",
     )
     await vi.waitFor(() => expect(status).toHaveBeenCalled())
     expect(status.mock.calls.every(([, context]) => context.session?.tenant === "acme")).toBe(true)
-    await reloaded.cancel(reloaded.runs()[0]!.key, { session: acme })
-    expect(reloaded.runs()[0]!.status).toBe(JobState.cancelled)
+    await reloaded.cancel(reloaded.getSnapshot().runs[0]!.key, { session: acme })
+    expect(reloaded.getSnapshot().runs[0]!.status).toBe(JobState.cancelled)
   })
 })

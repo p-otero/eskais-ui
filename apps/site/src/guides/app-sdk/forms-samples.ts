@@ -14,10 +14,10 @@ export const draftGuard = `import { DraftPersist, FlushOn } from "@eskais/app-sd
 />
 
 // A form of your own: useDraft gives the same, and the status for a "Saved" hint
-const { draft, snapshot } = useDraft<Values>({ key: \`notes:\${id}\`, guard: true, flushOn: [FlushOn.pagehide] })
+const { draft, status } = useDraft<Values>({ key: \`notes:\${id}\`, guard: true, flushOn: [FlushOn.pagehide] })
 draft?.change(values) // the latest values; DraftStatus.dirty
 await draft?.flush() // one save at a time, the latest one after it, and none when nothing changed
-snapshot.status // DraftStatus.idle | dirty | saving | saved | error`
+status // DraftStatus.idle | dirty | saving | saved | error`
 
 export const flowCode = `import { defineConsent, defineFlow, DraftPersist, msg } from "@eskais/app-sdk"
 
@@ -71,7 +71,7 @@ export const issueInvoice = defineAction<Customer>({
 })
 
 // Anywhere else: a button and its tooltip
-const { enabled, reason } = useCapability(invoiceable, customer)`
+const { allowed, reason } = useCapability(invoiceable, customer)`
 
 export const consentCode = `import { defineConsent, withConsents } from "@eskais/app-sdk"
 import { ConsentField } from "@/components/ui/resource-consent"

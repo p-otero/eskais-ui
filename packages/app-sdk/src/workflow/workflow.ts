@@ -9,7 +9,7 @@ import {
 import type { Capability } from "../capability/capability.ts"
 import { assumeType } from "../core/assume.ts"
 import { ActionScope, ActionTargetKind, Idempotency, ServiceErrorKind } from "../core/constants.ts"
-import { checkContext, type CallContext, type CheckContext } from "../core/contracts.ts"
+import type { CallContext, CheckContext } from "../core/contracts.ts"
 import { extendFollowing, localeOr } from "../i18n/app-locale.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
@@ -118,14 +118,10 @@ export type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
   is(row: T, state: V): boolean
   label(row: T): string
   tone(row: T): ToneName | undefined
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  steps(row: T, session: Session | undefined, notAllowed?: string): readonly WorkflowStep<T>[]
   /** The transitions that leave the row's state, each allowed or with why not. */
   steps(row: T, context?: CheckContext): readonly WorkflowStep<T>[]
   /** Whether a transition takes the row to `to`: a board's `accepts`. */
   checkMove(row: T, to: string, context?: CheckContext): Allowed
-  /** @deprecated Use `checkMove(row, to, { session, notAllowed })`. */
-  canMove(row: T, to: string, session?: Session, notAllowed?: string): Allowed
 }
 
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
@@ -330,8 +326,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
 
   function make(locale: Locale | undefined): Workflow<T, V, Inputs> {
     const local = states.in(locale)
-    const steps = (row: T, given?: CheckContext | Session, legacyNotAllowed?: string): WorkflowStep<T>[] => {
-      const context = checkContext(given, legacyNotAllowed)
+    const steps = (row: T, context?: CheckContext): WorkflowStep<T>[] => {
       const state = stateOf(row)
       if (final.some((ending) => ending === state)) return []
       return names
@@ -381,7 +376,6 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
       tone: (row) => local.tone(stateOf(row) ?? ""),
       steps,
       checkMove: (row, to, context = {}) => checkMove(row, to, context, locale),
-      canMove: (row, to, session, notAllowed) => checkMove(row, to, checkContext(session, notAllowed), locale),
     }
   }
 

@@ -86,7 +86,7 @@ describe("patch while the first read is in flight", () => {
     await act(() => result.current.patch({ resource: renameDetail }))
     await waitFor(() => expect(detail.calls).toHaveLength(2))
     expect(detail.calls[0]?.signal.aborted).toBe(true)
-    expect(result.current).toMatchObject({ status: "pending", fetching: true, data: undefined })
+    expect(result.current).toMatchObject({ status: "pending", isFetching: true, data: undefined })
 
     await act(async () => detail.calls[0]?.resolve(before))
     expect(result.current.data).toBeUndefined()
@@ -108,14 +108,14 @@ describe("patch while the first read is in flight", () => {
     )
     await waitFor(() => expect(detail.calls).toHaveLength(1))
     await act(() => result.current.patch({ resource: () => patched }, { refetch: false }))
-    await waitFor(() => expect(result.current).toMatchObject({ status: "success", data: patched, fetching: true }))
+    await waitFor(() => expect(result.current).toMatchObject({ status: "success", data: patched, isFetching: true }))
     expect(detail.calls).toHaveLength(2)
 
     await act(async () => detail.calls[0]?.reject(abortError()))
     await act(async () => detail.calls[0]?.resolve(before))
     expect(result.current.data).toEqual(patched)
     act(() => detail.calls[1]?.resolve(after))
-    await waitFor(() => expect(result.current).toMatchObject({ data: after, fetching: false }))
+    await waitFor(() => expect(result.current).toMatchObject({ data: after, isFetching: false }))
     neverFailed(seen)
   })
 
@@ -243,7 +243,7 @@ describe("patch with nothing in flight", () => {
         reloaded = true
       })
     })
-    await waitFor(() => expect(result.current).toMatchObject({ data: patched, fetching: true }))
+    await waitFor(() => expect(result.current).toMatchObject({ data: patched, isFetching: true }))
     expect(detail.calls).toHaveLength(2)
     expect(reloaded).toBe(false)
     act(() => detail.calls[1]?.resolve(after))

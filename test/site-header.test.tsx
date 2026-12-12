@@ -197,7 +197,7 @@ test("data-scrolled follows the sentinel leaving the viewport", () => {
 
 test("the menu button opens every link in a drawer, grouped, and a link closes it", async () => {
   const user = userEvent.setup({ delay: null })
-  render(<Header menuLabel="Open site menu" />)
+  render(<Header labels={{ menu: "Open site menu" }} />)
   await user.click(screen.getByRole("button", { name: "Open site menu" }))
   await settle()
   const drawer = screen.getByRole("dialog", { name: "Main" })

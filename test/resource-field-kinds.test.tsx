@@ -1,4 +1,4 @@
-import { ColumnKind, dataLabelsEn, defineResource, FieldKind, memoryRouter, memoryService } from "@eskais/app-sdk"
+import { ColumnKind, defineResource, FieldKind, memoryRouter, memoryService } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -70,7 +70,7 @@ function events() {
 function Layer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/events/1")} labels={dataLabelsEn} locale="en">
+    <DataLayer client={client} router={memoryRouter("/events/1")} locale="en">
       {children}
     </DataLayer>
   )

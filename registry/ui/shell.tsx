@@ -439,7 +439,7 @@ function Shell<Route extends ShellRoute>({
             label={labels.mobileNav}
             items={mobileNav.items}
             overflow={mobileNav.overflow}
-            moreLabel={labels.more}
+            labels={{ more: labels.more }}
             className="sticky"
           />
         )}

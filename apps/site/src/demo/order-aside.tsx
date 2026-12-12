@@ -127,7 +127,7 @@ function OrderLease({ order }: { order: Order }) {
 
 function OrderReminder({ order }: { order: Order }) {
   const text = useText()
-  const { labels, locale } = useDataLayer()
+  const { labels, localeCode } = useDataLayer()
   const target = useMemo(() => ({ kind: ActionTargetKind.row, row: order }), [order])
   const remind = useAction(remindOrder, target)
   const cooldown = useCooldown(remind.result?.nextAvailableAt)
@@ -150,14 +150,14 @@ function OrderReminder({ order }: { order: Order }) {
       <Button
         variant="outline"
         size="sm"
-        disabled={waiting || remind.pending || refused !== undefined}
+        disabled={waiting || remind.isPending || refused !== undefined}
         focusableWhenDisabled
         tooltip={refused}
         onClick={() => void remind.run().catch(() => undefined)}
       >
         <MailIcon />
         {waiting
-          ? labels.work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), locale)
+          ? labels.work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), localeCode)
           : text("demo.orders.remind")}
       </Button>
       {note === undefined ? null : (

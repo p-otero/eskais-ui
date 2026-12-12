@@ -44,12 +44,10 @@ describe("defineCapability", () => {
     const viewer = permissions.session({ user: null, claims: { role: "viewer" } })
     const unverified = { id: 1, verified: false }
     expect(sendPrescription.state(unverified, { session: viewer, notAllowed: "No permission" })).toMatchObject({
-      enabled: false,
       reason: "No permission",
     })
     expect(sendPrescription.state(unverified, { session: doctor, locale })).toEqual({
       allowed: { allowed: false, reason: "The doctor's registration isn't verified yet." },
-      enabled: false,
       reason: "The doctor's registration isn't verified yet.",
     })
     expect(sendPrescription.check({ id: 1, verified: true }, { session: doctor })).toBe(true)
@@ -62,13 +60,13 @@ describe("defineCapability", () => {
       run: () => Promise.resolve(),
     }).in(locale)
     const session = createSession({ user: null })
-    expect(send.check(row(false), session)).toEqual({
+    expect(send.check(row(false), { session })).toEqual({
       allowed: false,
       reason: "The doctor's registration isn't verified yet.",
     })
-    expect(send.check(row(true), session)).toBe(true)
+    expect(send.check(row(true), { session })).toBe(true)
     const closed = createSession({ user: null, can: () => ({ allowed: false, reason: "Closed." }) })
-    expect(send.check(row(false), closed)).toEqual({ allowed: false, reason: "Closed." })
+    expect(send.check(row(false), { session: closed })).toEqual({ allowed: false, reason: "Closed." })
   })
 
   test("an action without a resource asks its capabilities about nothing", () => {
@@ -78,22 +76,6 @@ describe("defineCapability", () => {
     expect(sync.check({ kind: ActionTargetKind.none })).toEqual({ allowed: false, reason: "The store is closed." })
     open = true
     expect(sync.check({ kind: ActionTargetKind.none })).toBe(true)
-  })
-
-  test("the names before `can` and `requires` still gate it", () => {
-    const signable = defineCapability<Doctor>({
-      id: "doctor.sign",
-      requires: (doctor) => doctor.verified,
-      reason: "Not verified.",
-      permission: "write",
-    })
-    const reader = createSession({ user: null, can: () => ({ allowed: false, reason: "Closed." }) })
-    expect(signable.check({ id: 1, verified: true })).toBe(true)
-    expect(signable.check({ id: 1, verified: false })).toEqual({ allowed: false, reason: "Not verified." })
-    expect(signable.check({ id: 1, verified: true }, { session: reader })).toEqual({
-      allowed: false,
-      reason: "Closed.",
-    })
   })
 })
 

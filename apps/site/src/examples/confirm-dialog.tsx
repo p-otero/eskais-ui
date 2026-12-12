@@ -11,11 +11,10 @@ export default function ConfirmDialogDemo() {
       trigger="Delete project"
       title="Delete Apollo?"
       description="The project, its files and its deployment history are deleted for everyone. The first attempt fails on purpose."
-      confirmLabel="Delete forever"
+      labels={{ confirm: "Delete forever", cancel: "Keep project" }}
       tone="destructive"
       agentConfirm="Deletes the Apollo project and its files"
       pendingAnnouncement="Deleting project"
-      labels={{ cancel: "Keep project" }}
       onConfirm={async () => {
         await wait(1200)
         if (attempts.current++ === 0) throw new Error("Couldn't delete the project. Try again.")

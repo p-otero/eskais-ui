@@ -126,9 +126,9 @@ function ServerList<T, S extends FilterSchema = Record<never, never>>({
     { filter: state.filter, sort: state.sort, size: state.size },
     { refetchInterval, refetchIntervalInBackground },
   )
-  const reachEnd = useReachEnd(rows.loadMore, infinite && rows.hasMore && !rows.fetching)
+  const reachEnd = useReachEnd(rows.loadMore, infinite && rows.hasMore && !rows.isFetching)
   const slow = useDelayedFlag(
-    rows.fetching && !rows.polling,
+    rows.isFetching && !rows.isPolling,
     `${JSON.stringify(state.request)}:${String(rows.pages.length)}`,
   )
   const range = pageRange(0, rows.items.length, rows.total)
@@ -167,7 +167,7 @@ function ServerList<T, S extends FilterSchema = Record<never, never>>({
       >
         {(items) => (
           <div
-            aria-busy={(rows.fetching && !rows.polling && !rows.loadingMore) || undefined}
+            aria-busy={(rows.isFetching && !rows.isPolling && !rows.isLoadingMore) || undefined}
             className="flex min-w-0 flex-col"
           >
             <List<T>
@@ -189,7 +189,7 @@ function ServerList<T, S extends FilterSchema = Record<never, never>>({
         {(rows.hasMore || rows.pages.length > 1) && (
           <Button
             variant="outline"
-            loading={rows.loadingMore}
+            loading={rows.isLoadingMore}
             disabled={!rows.hasMore}
             focusableWhenDisabled
             onClick={() => rows.loadMore()}

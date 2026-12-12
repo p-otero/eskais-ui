@@ -100,11 +100,11 @@ function office() {
   const nav = defineNav({
     items: [navItem(shop.customers), navItem(shop.countries)],
     router: memoryRouter("/"),
-    session: admin,
     shortcuts: defineShortcuts([
       { id: "help", keys: "?", label: "Ayuda", can: (session) => session !== undefined, run: vi.fn() },
     ]),
   })
+  nav.attach({ session: admin })
   const search = defineSearch({ resources: [shop.countries] })
   return createPalette({ nav, actions: [reindex], commands: [archive, hidden], search })
 }

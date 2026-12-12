@@ -26,7 +26,7 @@ import { usageFormatter } from "@/components/ui/usage"
 
 type AgentTaskBoardTableProps = {
   tasks: TaskView[]
-  selectedTaskId: string | null
+  selected: string | null
   display: TaskDisplayOptions & { labels: AgentTaskBoardLabels }
 }
 
@@ -112,7 +112,7 @@ const TaskTableRow = memo(function TaskTableRow({ task, selected, display, forma
   )
 })
 
-function AgentTaskBoardTable({ tasks, selectedTaskId, display }: AgentTaskBoardTableProps) {
+function AgentTaskBoardTable({ tasks, selected, display }: AgentTaskBoardTableProps) {
   const { labels, locale, formatCurrency } = display
   const [sort, setSort] = useState<{ key: SortKey; direction: SortDirection }>({
     key: "status",
@@ -169,7 +169,7 @@ function AgentTaskBoardTable({ tasks, selectedTaskId, display }: AgentTaskBoardT
             <TaskTableRow
               key={task.id}
               task={task}
-              selected={task.id === selectedTaskId}
+              selected={task.id === selected}
               display={display}
               formatCost={formatCost}
             />

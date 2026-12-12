@@ -20,7 +20,7 @@ function Requests() {
               title: "Delete the order?",
               description: "Deletes the order and its lines.",
               confirmLabel: "Delete",
-              destructive: true,
+              tone: "destructive",
             })
             setAnswer(removed ? "Deleted" : "Kept")
           }}

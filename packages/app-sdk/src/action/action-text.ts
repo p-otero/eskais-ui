@@ -14,15 +14,7 @@ export function textWith<T>(
   values: Readonly<Record<string, unknown>>,
   row?: T,
 ) {
-  if (!isFunction(text)) return worded(text, locale, values)
-  const words = localeOr(locale)
-  try {
-    return worded(Reflect.apply(text, undefined, [row, words]), locale, values)
-  } catch (error) {
-    // Workaround: a function of the row and a `Text` function look alike; a `Text` function calls its `t`, which a row isn't.
-    if (!(error instanceof TypeError)) throw error
-    return worded(Reflect.apply(text, undefined, [words.t, words]), locale, values)
-  }
+  return worded(isFunction(text) ? text(row, localeOr(locale)) : text, locale, values)
 }
 
 export function confirmIn<T>(

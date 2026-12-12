@@ -5,18 +5,7 @@ export type TabChannel = {
   post(message: unknown): void
   /** Each message another tab posts. Returns the remover. */
   onMessage(listener: (message: unknown) => void): () => void
-  /** @deprecated Use `onMessage`. */
-  subscribe(listener: (message: unknown) => void): () => void
   close(): void
-}
-
-/** A channel an option takes: one of your own needs `post`, `close` and `onMessage` (or the deprecated `subscribe`). */
-export type TabChannelLike = Pick<TabChannel, "post" | "close"> &
-  (Pick<TabChannel, "onMessage"> | Pick<TabChannel, "subscribe">)
-
-/** Listens to another tab's messages on any channel an option takes. Returns the remover. */
-export function onTabMessage(channel: TabChannelLike, listener: (message: unknown) => void): () => void {
-  return "onMessage" in channel ? channel.onMessage(listener) : channel.subscribe(listener)
 }
 
 type StorageLike = Pick<Storage, "setItem" | "removeItem">
@@ -42,7 +31,6 @@ function broadcastChannel(name: string): TabChannel | undefined {
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Spec: BroadcastChannel.postMessage takes no origin
     post: (message) => channel.postMessage(message),
     onMessage: listen,
-    subscribe: listen,
     close: () => channel.close(),
   }
 }
@@ -85,7 +73,6 @@ function storageChannel(name: string): TabChannel | undefined {
       }
     },
     onMessage: listen,
-    subscribe: listen,
     close: () => window.removeEventListener("storage", onStorage),
   }
 }
@@ -93,7 +80,6 @@ function storageChannel(name: string): TabChannel | undefined {
 const silent: TabChannel = {
   post: () => undefined,
   onMessage: () => () => undefined,
-  subscribe: () => () => undefined,
   close: () => undefined,
 }
 

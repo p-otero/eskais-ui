@@ -140,7 +140,7 @@ function ResourceSchedule<T, Id, F, Create = Partial<T>>({
           onRetry={() => {
             read.refetch()
           }}
-          retryLabel={labels.retry}
+          labels={{ retry: labels.retry }}
         />
       ) : null}
       <DaySchedule

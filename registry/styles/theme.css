@@ -1069,7 +1069,6 @@
   --spacing-group: var(--gap-group);
   --spacing-section: var(--gap-section);
   --spacing-inset-surface: var(--surface-padding);
-  --spacing-surface: var(--surface-padding);
   --spacing-floating: var(--floating-offset);
   /* Spec: inline, so it computes from the heights in scope where it's used: the rim of a control-height bar around
      control-sm items, like a tab list or a segmented control. */

@@ -79,11 +79,17 @@ test("the schema marks fields that reject an empty value", () => {
 
 test("required={false} drops the marker; requiredLabel adds words for screen readers", () => {
   render(
-    <Form schema={schema} defaultValues={defaults} onSubmit={() => {}} label="Profile" requiredLabel="required">
+    <Form
+      schema={schema}
+      defaultValues={defaults}
+      onSubmit={() => {}}
+      label="Profile"
+      labels={{ required: "required" }}
+    >
       <FormField name="name" label="Name" required={false}>
         <Input />
       </FormField>
-      <FormField name="email" label="Email" requiredLabel="obligatorio">
+      <FormField name="email" label="Email" labels={{ required: "obligatorio" }}>
         <Input type="email" />
       </FormField>
       <FormField name="bio" label="Bio" required>
@@ -109,7 +115,7 @@ test("createForm types FormField names against the schema", async () => {
       <typed.FormField name="email" label="Email">
         <Input type="email" />
       </typed.FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </typed.Form>,
   )
   const typo = (

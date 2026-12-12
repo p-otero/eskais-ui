@@ -45,7 +45,7 @@ type MasterDetailView = {
 }
 
 type MasterDetailState = {
-  selectedId: string | null
+  selected: string | null
   /** Opens an item's detail, as a press on its row does. */
   open: (id: string) => void
   close: () => void

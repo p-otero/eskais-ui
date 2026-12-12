@@ -252,11 +252,7 @@ function MarkdownEditorBody(props: Omit<MarkdownEditorProps, "ref"> & { handle: 
       <p id={hintId} hidden>
         {labels.usageHint}
       </p>
-      <MarkdownEditorPortals
-        store={portals}
-        labels={labels}
-        options={{ resolveWikilink, renderEmbed, taskLabel: labels.task }}
-      />
+      <MarkdownEditorPortals store={portals} labels={labels} options={{ resolveWikilink, renderEmbed, labels }} />
       {!readOnly && (
         <MarkdownEditorMenus
           adapter={adapter}

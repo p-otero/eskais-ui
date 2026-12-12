@@ -54,7 +54,7 @@ Spacing is chosen by role. The values change with the density (compact is tighte
 | `px-inset-chip` / `py-inset-chip` | pills, badges, chips, kbd                                                       | 0.5rem / 0.125rem | 0.375rem / 0.125rem |
 | `px-inset-item` / `py-inset-item` | menu and list items, small cards (task card, usage tile), table cells           | 0.625rem / 0.5rem | 0.5rem / 0.375rem   |
 | `px-control-x`                    | buttons, inputs, selects                                                        | 0.875rem          | 0.625rem            |
-| `p-inset-surface`                 | cards, dialogs, panels, popovers (`p-surface` still works as an alias)          | 1.5rem            | 1rem                |
+| `p-inset-surface`                 | cards, dialogs, panels, popovers                                                | 1.5rem            | 1rem                |
 | `p-control-inset`                 | the rim of a control-height bar around `-sm` items: tab list, segmented control | 2px               | 2px                 |
 
 `inline`, `items`, `group`, `section`, `inset-surface` and `control-inset` are Tailwind spacing values, so every spacing utility takes them: `p-inline` pads a menu's popup like parts of one control, `pb-group` separates an accordion panel, `-mx-inline` lets a menu separator bleed through that padding. The chip and item insets exist only as `px-`/`py-`; for a negative bleed or an offset tied to them, use the variable: `-mx-(--item-padding-x)`, `start-(--item-padding-x)`.
@@ -82,7 +82,7 @@ Two independent axes, each an attribute on `<html>` or any element, nested freel
 | ---------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | `data-density`         | `default` (or none), `compact`   | control heights and padding, every spacing role, the type steps, `--floating-offset`, sidebar, board and panel widths                   | `theme-compact` |
 | `data-radius`          | `none`, `sm`, `md`, `lg`, `full` | `--radius`, `--control-radius`, `--choice-radius`, `--surface-radius`, `--floating-radius`; without it they derive from `--radius` (lg) | `theme`         |
-| `data-theme="compact"` | alias                            | compact density (unless `data-density` is set), the md radius (unless `data-radius` is set) and a flatter `--surface-shadow`            | `theme-compact` |
+| `data-theme="compact"` | preset                           | compact density (unless `data-density` is set), the md radius (unless `data-radius` is set) and a flatter `--surface-shadow`            | `theme-compact` |
 | `data-board-density`   | `comfortable`, `compact`, `auto` | an `AgentTaskBoard`'s own density (its `density` prop): compact spacing and controls, narrower columns, the page's type and radius      | `theme-compact` |
 
 1. `createAppearance({ density, radius, storage: { density, radius } })` and `<Appearance>` keep both on `<html>` (`appearance.density.set("compact")`, `appearance.radius.set("sm")`); `"default"` leaves the attribute off.
@@ -191,14 +191,14 @@ One vocabulary says what a status means: `Tone` from `@/lib/tone` (`@eskais/tone
 
 Every tone also has soft tokens, for chips and tinted surfaces: `--{tone}-soft` (the fill, clearly visible in dark mode too), `--{tone}-soft-foreground` (text on it, at least 4.5:1) and `--{tone}-border` (its edge), as `bg-info-soft text-info-soft-foreground border-info-border`. Badge, StatusPill, list item icon tiles and the alert and toast edges use them; never tint with an opacity modifier (`bg-info/10`, `border-info/30`), which disappears over a dark or glass surface. `bg-skeleton` is the loading placeholder fill, translucent so it shows on any surface. `bun run test:browser` checks all of them in both modes and every palette.
 
-| Component          | Prop                     | Default          | Notes                                                                                                                                        |
-| ------------------ | ------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Badge`            | `tone`                   | none (`variant`) | `variant` (`default`, `secondary`, `outline`) is the look of an untoned badge; tone values passed as `variant` still work and are deprecated |
-| `Alert`            | `tone`                   | `info`           |                                                                                                                                              |
-| `StatusPill`       | `tone`                   | `neutral`        | also `muted`, for an inactive state                                                                                                          |
-| `StatusDot`        | `tone`, `label`, `pulse` | `neutral`        | a dot with a screen-reader `label`; the pulse stops under reduced motion                                                                     |
-| `Progress`/`Meter` | `tone` on the root       | none (`primary`) | colours the indicator                                                                                                                        |
-| `Toast`            | `tone`, or from the type | from `type`      | `toastTone(type)`: `error` is `destructive`, `default` and `loading` are `neutral`; `ToastIcon` draws the tone (a spinner for `loading`)     |
+| Component          | Prop                     | Default          | Notes                                                                                                                                    |
+| ------------------ | ------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `Badge`            | `tone`                   | none (`variant`) | `variant` (`default`, `secondary`, `outline`) is the look of an untoned badge                                                            |
+| `Alert`            | `tone`                   | `info`           |                                                                                                                                          |
+| `StatusPill`       | `tone`                   | `neutral`        | also `muted`, for an inactive state                                                                                                      |
+| `StatusDot`        | `tone`, `label`, `pulse` | `neutral`        | a dot with a screen-reader `label`; the pulse stops under reduced motion                                                                 |
+| `Progress`/`Meter` | `tone` on the root       | none (`primary`) | colours the indicator                                                                                                                    |
+| `Toast`            | `tone`, or from the type | from `type`      | `toastTone(type)`: `error` is `destructive`, `default` and `loading` are `neutral`; `ToastIcon` draws the tone (a spinner for `loading`) |
 
 Never add a component-specific word for these (`error`, `danger`, `positive`); map it to a tone.
 
@@ -260,7 +260,7 @@ On a coarse pointer (`@media (pointer: coarse)`), controls reach a hit area of a
 
 `narrow:` is a variant for viewports 760px wide and below (`@custom-variant narrow (@media (width <= 47.5rem))`, shipped with `@eskais/theme`). Use it for layout that must change on a phone-sized screen: stack a row, hide a secondary column, let a dialog fill the width.
 
-1. It is about the viewport width, not density. Compact density (`data-density="compact"`, or the `data-theme="compact"` alias) tightens sizes and spacing at any width; `narrow:` never changes tokens. Combine them freely.
+1. It is about the viewport width, not density. Compact density (`data-density="compact"`, or the `data-theme="compact"` preset) tightens sizes and spacing at any width; `narrow:` never changes tokens. Combine them freely.
 2. Prefer container queries (`@container`, `@md:`) for a component that lives in panels of different widths; `narrow:` is for page layout.
 3. `--mobile-nav-offset` is the room a page keeps for `MobileNav` at the bottom, and where other bottom bars stack: the bar's height, or the floating pill with the space around it while one is on the page (`:root:has([data-mobile-nav="floating"])`). The nav's own box is exactly that tall.
 4. It is a max-width variant, so write the wide layout first and override it: `flex-row narrow:flex-col`.
@@ -315,7 +315,7 @@ The `lint-rules` item ships consumers the `react` and `ui-tailwind` presets with
 
 `bun pm version <patch|minor|major>` bumps `package.json`, rebuilds `public/r` and tags `vX.Y.Z`. Entries collect under `## Unreleased` in `CHANGELOG.md` until then, which becomes the version's heading and its GitHub release.
 
-1. A version's sections are `### Added`, `### Changed` and `### Fixed`, then `### Removed files`.
+1. A version's sections are `### Breaking changes`, `### Added`, `### Changed` and `### Fixed`, then `### Removed files`. A rename ships clean: no alias and no `@deprecated` (`test/no-deprecated.test.ts`), with a before and after table under `### Breaking changes` and in a `references/migrating-<version>.md` of the skill that covers it (`eskais-ui`, `eskais-app-sdk`).
 2. shadcn never deletes files, so an item that stops installing one (a rename, a split into its own item, a removal) leaves it in every project that added the item before. `node tooling/removed-files.mjs <previous tag>` compares the paths each item installs, itself and through its dependencies, between the tag and `HEAD`, and writes the `### Removed files` section: each file is either deleted from the registry or moved to the item that ships it now ("add @eskais/page-source-rest if you use it, otherwise delete it"). Paste it into the version and its release; it prints "No removed files." when there are none.
 3. It tracks files, not exports: a function that moved between files that both still ship goes under `### Changed`, with the new import.
 

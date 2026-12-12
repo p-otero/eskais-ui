@@ -102,8 +102,7 @@ function AutoFocusedConfirm() {
         open={open}
         onOpenChange={setOpen}
         title="Autofocus confirm"
-        confirmLabel="Archive"
-        labels={{ cancel: "Keep" }}
+        labels={{ confirm: "Archive", cancel: "Keep" }}
         onConfirm={() => {}}
       >
         {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the case under test */}
@@ -211,8 +210,7 @@ function OverlayCheck() {
       <ConfirmDialog
         trigger="Open confirm"
         title="Archive project?"
-        confirmLabel="Archive"
-        labels={{ cancel: "Keep" }}
+        labels={{ confirm: "Archive", cancel: "Keep" }}
         onConfirm={() => {}}
       />
       <UnmountedWhileOpen />

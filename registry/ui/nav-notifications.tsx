@@ -96,7 +96,7 @@ function useAgentHandle<Kind extends string>(
   const kindAction = (notification: Notification<Kind>, wanted: unknown) =>
     notifications
       .actionsFor(notification)
-      .find((action) => action.id === wanted || action.in(layer.i18n).labelFor(undefined) === wanted)
+      .find((action) => action.id === wanted || action.in(layer.locale).labelFor(undefined) === wanted)
 
   return {
     refusal: layer.labels.refusal,

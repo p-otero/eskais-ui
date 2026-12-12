@@ -72,8 +72,7 @@ function ForgetDialog({ text, subject, disabled, onForget }: ForgetDialogProps) 
           <FieldLabelPrimitive className="cursor-pointer text-body">{text.forgetConversations}</FieldLabelPrimitive>
         </FieldPrimitive>
       }
-      confirmLabel={text.forgetConfirm}
-      labels={{ cancel: text.cancel }}
+      labels={{ confirm: text.forgetConfirm, cancel: text.cancel }}
       agentConfirm={text.forgetAgentConfirm({ deleteConversations })}
       onConfirm={() => onForget({ deleteConversations })}
     >

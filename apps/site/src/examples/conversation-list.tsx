@@ -18,7 +18,7 @@ export default function ConversationListDemo() {
       className="w-full max-w-sm"
       label="Conversations"
       conversations={items}
-      currentId={current}
+      current={current}
       onSelect={setCurrent}
       now={now}
       locale="en"

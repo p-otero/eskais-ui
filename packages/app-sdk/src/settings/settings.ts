@@ -6,7 +6,7 @@ import { isNumber, isRecord, isString } from "../core/guards.ts"
 import { refuse, toAllowed, type Allowed } from "../core/refusal.ts"
 import { issueText } from "../resource/form-schema.ts"
 import { issuePath, type StandardResult, type StandardSchema } from "../resource/schema.ts"
-import { onTabMessage, tabChannel, type TabChannelLike } from "../session/tab-channel.ts"
+import { tabChannel, type TabChannel } from "../session/tab-channel.ts"
 import type { Session } from "../session/session.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import type { Text } from "../i18n/locale.ts"
@@ -20,16 +20,9 @@ export type SettingsScope = (typeof SettingsScope)[keyof typeof SettingsScope]
 export const SettingsAction = { update: "settings.update" } as const
 export type SettingsAction = (typeof SettingsAction)[keyof typeof SettingsAction]
 
-/** Stored under `settings.<id>`; worded by the catalog's `settings.<id>.fields`. */
-export type SettingsIdentity =
-  | { id: string; key?: undefined }
-  | {
-      /** @deprecated Use `id`. */
-      key: string
-      id?: undefined
-    }
-
-export type SettingsOptions<Values> = SettingsIdentity & {
+export type SettingsOptions<Values> = {
+  /** Stored under `settings.<id>`; worded by the catalog's `settings.<id>.fields`. */
+  id: string
   /** Checks every write, and a stored value as it's read: a field that fails takes its default. */
   schema: StandardSchema<unknown, Values>
   defaults: Values
@@ -41,7 +34,7 @@ export type SettingsOptions<Values> = SettingsIdentity & {
   crossTab?: boolean
   /** Default the catalog's `settings.<id>.title`. */
   label?: Text
-  channel?: TabChannelLike
+  channel?: TabChannel
   /**
    * The stored record's version field, for settings kept as one backend record: a write sends the version it read and
    * takes the one the store answers; a newer one on the server fails it as a `conflict`, which `reload` or
@@ -62,7 +55,7 @@ export type SettingsSnapshot<Values> = {
   readonly values: Values
   /** Until then `values` are the defaults, or the server's. */
   readonly loaded: boolean
-  readonly saving: boolean
+  readonly isPending: boolean
   /** The last write's failure; its change was rolled back. */
   readonly error: AppError | undefined
   /** With `version`, the one the next write sends. */
@@ -78,8 +71,6 @@ export type SettingsWriteOptions = {
 
 export type Settings<Values> = {
   readonly id: string
-  /** @deprecated Use `id`. */
-  readonly key: string
   readonly options: SettingsOptions<Values>
   readonly scope: SettingsScope
   readonly storage: PreferencesStore
@@ -111,9 +102,6 @@ export type Settings<Values> = {
 
 const channelName = (id: string) => `app-sdk-settings:${id}`
 
-/** `id`, or the deprecated `key`. */
-export const settingsIdOf = (identity: SettingsIdentity): string => identity.id ?? identity.key
-
 function synchronous<Values>(result: StandardResult<Values> | Promise<StandardResult<Values>>): StandardResult<Values> {
   if (result instanceof Promise) throw new TypeError("defineSettings needs a schema that validates synchronously.")
   return result
@@ -123,21 +111,21 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
   const schema = options.schema
   const storage = options.storage ?? localPreferences()
   const scope = options.scope ?? SettingsScope.user
-  const id = settingsIdOf(options)
+  const { id } = options
   const storageKey = `settings.${id}`
   const defaults = options.defaults
   const versionField = options.version
   let snapshot: SettingsSnapshot<Values> = {
     values: defaults,
     loaded: false,
-    saving: false,
+    isPending: false,
     error: undefined,
     version: undefined,
     conflict: undefined,
   }
   let confirmed = defaults
   let queue: Promise<unknown> = Promise.resolve()
-  let channel: TabChannelLike | undefined
+  let channel: TabChannel | undefined
   let attached = 0
   let detach: (() => void) | undefined
   const listeners = new Set<() => void>()
@@ -175,7 +163,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     versionField === undefined ? values : { ...values, [versionField]: snapshot.version }
 
   const loadSync = () => {
-    if (snapshot.loaded || snapshot.saving || typeof window === ValueType.undefined) return
+    if (snapshot.loaded || snapshot.isPending || typeof window === ValueType.undefined) return
     const stored = storage.get(storageKey)
     if (stored instanceof Promise) return
     confirmed = read(stored)
@@ -224,7 +212,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     const next = resolved.next
     write({
       values: next,
-      saving: true,
+      isPending: true,
       error: undefined,
       conflict: undefined,
     })
@@ -235,12 +223,12 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
       confirmed = next
       const version = versionOf(answer) ?? snapshot.version
       channel?.post({ values: next, version })
-      write(snapshot.values === next ? { saving: false, version } : { version })
+      write(snapshot.values === next ? { isPending: false, version } : { version })
       return true
     } catch (error) {
       const failure = classifyError(error, undefined)
       const settled = failed(failure, next)
-      write(snapshot.values === next ? { values: confirmed, saving: false, ...settled } : settled)
+      write(snapshot.values === next ? { values: confirmed, isPending: false, ...settled } : settled)
       return refuse(failure.message)
     }
   }
@@ -254,7 +242,6 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
 
   return {
     id,
-    key: id,
     options,
     scope,
     storage,
@@ -309,7 +296,7 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     let active = true
     void Promise.resolve(storage.get(storageKey)).then(
       (stored) => {
-        if (!active || snapshot.saving) return
+        if (!active || snapshot.isPending) return
         confirmed = read(stored)
         write({ values: confirmed, loaded: true, version: versionOf(stored) })
       },
@@ -320,8 +307,8 @@ export function defineSettings<Values extends object>(options: SettingsOptions<V
     if (options.crossTab !== false) channel = options.channel ?? tabChannel(channelName(id))
     const off =
       channel &&
-      onTabMessage(channel, (message) => {
-        if (!isRecord(message) || snapshot.saving) return
+      channel.onMessage((message) => {
+        if (!isRecord(message) || snapshot.isPending) return
         confirmed = read(message.values)
         const version = versionOf({ [versionField ?? ""]: message.version })
         write({

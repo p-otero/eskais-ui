@@ -48,7 +48,7 @@ export function viewParams<T, Id, F>(resource: Resource<T, Id, F>, options: View
     if (state.scope !== undefined && state.scope !== initial.scope) params.set(own.scope, state.scope)
     if (state.view !== undefined) params.set(own.view, state.view)
     if (state.columns) params.set(own.cols, state.columns.join(","))
-    const declared: Readonly<Record<string, ParamCodec | undefined>> = codec.grammar.params ?? {}
+    const declared: Readonly<Record<string, ParamCodec | undefined>> = codec.options.params ?? {}
     for (const [key, value] of Object.entries(state.filter)) {
       if (!isActive(value)) continue
       const keepsDefault = declared[key]?.omitDefault === false

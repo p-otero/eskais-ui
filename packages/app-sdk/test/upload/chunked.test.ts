@@ -36,7 +36,7 @@ async function sendOne<Ref>(transport: UploadTransport<Ref>, file: File, options
   const progress: number[] = []
   queue.subscribe(() => {
     const item = queue.getSnapshot().items[0]
-    if (item?.state === JobState.running) progress.push(item.loaded)
+    if (item?.status === JobState.running) progress.push(item.loaded)
   })
   queue.add([file])
   const snapshot = await queue.idle()
@@ -78,7 +78,7 @@ describe("chunked", () => {
     })
     const calls: string[] = []
     const { item, progress } = await sendOne(s3(calls), bytes(10))
-    expect(item.state).toBe(JobState.done)
+    expect(item.status).toBe(JobState.done)
     expect(item.ref).toBe("big.mp4")
     expect(calls).toEqual(["start", 'complete 1:"e1",2:"e2",3:"e3"'])
     expect(sent.map((request) => /partNumber=(\d+)/u.exec(request.url)?.[1])).toEqual(["1", "2", "3", "2"])
@@ -107,7 +107,7 @@ describe("chunked", () => {
     )
     const before = defineUpload({ transport: s3(calls), resume: store, retry: false }).open({ session })
     before.add([file])
-    expect((await before.idle()).items[0]?.state).toBe(JobState.failed)
+    expect((await before.idle()).items[0]?.status).toBe(JobState.failed)
 
     const resumed = stub(() => ({ status: 200, headers: { etag: "e" } }))
     const after = defineUpload({ transport: s3(calls), resume: store }).open({ session })
@@ -214,7 +214,7 @@ describe("tus", () => {
       return { status: 204, headers: { "Upload-Offset": "10" } }
     })
     const { item } = await sendOne(tusTransport({ endpoint: "https://tus.test/files" }), bytes(10))
-    expect(item.state).toBe(JobState.done)
+    expect(item.status).toBe(JobState.done)
     expect(sent.map((request) => `${request.method} ${request.headers["upload-offset"] ?? ""}`)).toEqual([
       "POST ",
       "PATCH 0",

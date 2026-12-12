@@ -1,5 +1,4 @@
 import {
-  dataLabelsEs,
   defineImport,
   defineNav,
   FileFormat,
@@ -22,6 +21,7 @@ import { ResourcePage } from "@/components/ui/resource-page"
 
 import { customersWorkbook } from "../packages/app-sdk/test/import/xlsx-fixture"
 import { backoffice, CustomerStatus } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(() => {
   cleanup()
@@ -31,13 +31,7 @@ afterEach(() => {
 function Layer({ children, session, router }: { children: ReactNode; session?: Session; router?: RouterAdapter }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer
-      client={client}
-      router={router ?? memoryRouter("/customers")}
-      session={session}
-      labels={dataLabelsEs}
-      locale="es"
-    >
+    <DataLayer client={client} router={router ?? memoryRouter("/customers")} session={session} locale={spanish}>
       {children}
     </DataLayer>
   )

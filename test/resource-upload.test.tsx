@@ -1,6 +1,5 @@
 import en from "@eskais/app-sdk/locales/en.json"
 import {
-  dataLabelsEs,
   defineLocale,
   defineResource,
   defineUpload,
@@ -24,6 +23,7 @@ import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceUpload } from "@/components/ui/resource-upload"
 import { ToastStack } from "@/components/ui/toast"
 import { parseActionRefusal } from "@/lib/action-refusal"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -32,7 +32,7 @@ afterEach(cleanup)
 function Layer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/invoices/new")} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/invoices/new")} locale={spanish}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
@@ -183,7 +183,7 @@ describe("ResourceUpload", () => {
     const again = await agent.act({ steps: [{ ref, action: "cancel", args: ["side.png"] }] })
     expect(again.ok).toBe(false)
     expect(parseActionRefusal(again.error)).toMatchObject({ action: "cancel", kind: "unavailable" })
-    expect(again.error?.message).toContain("side.png isn't waiting or uploading")
+    expect(again.error?.message).toContain("side.png no está en espera ni subiéndose")
     const retried = await agent.act({ steps: [{ ref, action: "retry", args: ["side.png"] }] })
     expect(retried.ok).toBe(true)
     await waitFor(() => expect(gates).toHaveLength(2))
@@ -193,7 +193,7 @@ describe("ResourceUpload", () => {
     expect(removed.ok).toBe(true)
     await waitFor(() => expect(values.at(-1)).toEqual(["https://files.test/side.png"]))
     const missing = await agent.act({ steps: [{ ref, action: "retry", args: ["nope.png"] }] })
-    expect(missing.error?.message).toContain('no file named "nope.png"')
+    expect(missing.error?.message).toContain("no hay ningún archivo «nope.png»")
   })
   test("a field's own words and the record's name as the image's text alternative", async () => {
     const productImage = defineUpload<string>({

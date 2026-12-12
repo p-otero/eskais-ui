@@ -130,7 +130,7 @@ function DataSection() {
               </SidebarItem>
             </SidebarGroup>
           </Sidebar>
-          <div className="flex-1 p-surface text-sm text-muted-foreground">Page content</div>
+          <div className="flex-1 p-inset-surface text-sm text-muted-foreground">Page content</div>
         </div>
       </Section>
 

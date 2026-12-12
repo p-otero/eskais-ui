@@ -66,15 +66,6 @@ afterEach(() => {
 })
 
 describe("defineLive", () => {
-  test("the deprecated connect opens a run as open does", () => {
-    vi.useFakeTimers()
-    const { live, subscribe } = fixture()
-    const run = live.connect({ apply: () => {} })
-    expect(subscribe).toHaveBeenCalledTimes(1)
-    run.close()
-    expect(run.getSnapshot().status).toBe(LiveStatus.closed)
-  })
-
   test("is live once the source is ready, surfaces a failure, and subscribes again after its backoff", () => {
     vi.useFakeTimers()
     const { live, subscribe, sinks, closed } = fixture()

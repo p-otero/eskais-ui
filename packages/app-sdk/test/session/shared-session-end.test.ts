@@ -48,7 +48,7 @@ test("a message that isn't a session end changes nothing, and detaching stops li
 test("announcing reaches the other tabs only once this tab shares its session end", () => {
   const tab = tabHub()
   const other = vi.fn()
-  tab().subscribe(other)
+  tab().onMessage(other)
   announceSessionEnd(SessionEndReason.logout)
   expect(other).not.toHaveBeenCalled()
   stops.push(shareSessionEnd({ channel: tab(), onOtherTab: () => {} }))
@@ -62,7 +62,7 @@ test("expireSession runs this tab's work, then tells the other tabs", async () =
   stops.push(onSessionEnd((ending) => void reasons.push(ending.reason)))
   stops.push(shareSessionEnd({ channel: tab(), onOtherTab: () => {} }))
   const other = vi.fn()
-  tab().subscribe(other)
+  tab().onMessage(other)
   await expireSession()
   expect(reasons).toEqual([SessionEndReason.expired])
   expect(other).toHaveBeenCalledWith({ kind: "session-ended", reason: SessionEndReason.expired })

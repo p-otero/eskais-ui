@@ -4,7 +4,6 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { nowOf, subscribeNow } from "../../async/clock.ts"
 import { Granularity } from "../../async/constants.ts"
-import { isBoolean } from "../../core/guards.ts"
 import type { Allowed } from "../../core/refusal.ts"
 import { sessionHolds, type SessionHolds } from "../../session/holds.ts"
 import {
@@ -44,7 +43,6 @@ function withoutOnIdle({ onIdle: _onIdle, ...options }: IdleTimeoutOptions): Idl
 
 const serverSnapshot: IdleSnapshot = {
   status: IdleStatus.active,
-  phase: IdleStatus.active,
   deadline: undefined,
   holds: [],
 }
@@ -78,15 +76,6 @@ export type UseIdleHoldOptions = {
 }
 
 /** Holds the session under `name` while enabled and mounted; every idle timeout waits for it. */
-export function useIdleHold(name: string, options?: UseIdleHoldOptions): void
-/** @deprecated Pass `{ enabled, holds }`. */
-export function useIdleHold(name: string, active: boolean, holds?: SessionHolds): void
-export function useIdleHold(
-  name: string,
-  options: UseIdleHoldOptions | boolean = {},
-  legacyHolds?: SessionHolds,
-): void {
-  const active = isBoolean(options) ? options : (options.enabled ?? true)
-  const holds = (isBoolean(options) ? legacyHolds : options.holds) ?? sessionHolds
-  useEffect(() => (active ? holds.hold(name) : undefined), [name, active, holds])
+export function useIdleHold(name: string, { enabled = true, holds = sessionHolds }: UseIdleHoldOptions = {}): void {
+  useEffect(() => (enabled ? holds.hold(name) : undefined), [name, enabled, holds])
 }

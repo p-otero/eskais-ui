@@ -129,9 +129,8 @@ export default function ShellDemo() {
               <AccountMenu
                 placement="sidebar"
                 user={{ name: "Ada Lovelace", email: "ada@acme.example" }}
-                signOutLabel="Sign out"
+                labels={{ signOut: "Sign out", trigger: (name) => `Example account: ${name}` }}
                 onSignOut={() => {}}
-                labels={{ trigger: (name) => `Example account: ${name}` }}
               />
             }
             searchFooter={

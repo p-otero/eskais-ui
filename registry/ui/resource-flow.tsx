@@ -123,12 +123,12 @@ function ResourceFlowContent<V>({ flow, move, onMove, run, snapshot, label, step
         </div>
         {steps[snapshot.step] ?? null}
         {consents.map((consent) => (
-          <ConsentField key={consent.document} consent={consent} />
+          <ConsentField key={consent.id} consent={consent} />
         ))}
       </section>
       <FormRootError />
       <FormActions
-        submitLabel={snapshot.last ? labels.flow.finish : labels.next}
+        labels={{ submit: snapshot.last ? labels.flow.finish : labels.next }}
         pending={snapshot.status === FlowStatus.checking}
         secondaryAction={
           snapshot.first ? null : (

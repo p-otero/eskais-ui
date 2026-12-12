@@ -1,7 +1,6 @@
 import {
   ColumnKind,
   createSession,
-  dataLabelsEs,
   defineResource,
   embeds,
   FieldKind,
@@ -21,6 +20,7 @@ import { z } from "zod"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ToastStack } from "@/components/ui/toast"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
@@ -97,7 +97,7 @@ function invoices(options: { editable?: boolean; columns?: boolean } = {}) {
 function Layer({ children, session, router }: { children: ReactNode; session?: Session; router?: RouterAdapter }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router ?? memoryRouter("/")} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router ?? memoryRouter("/")} session={session} locale={spanish}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>

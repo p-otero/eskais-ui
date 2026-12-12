@@ -21,7 +21,7 @@ function loaderId(load: object) {
  * A field's options: the static list as it is, or a loader's answer, read once per loader and cached with the app's
  * queries. An empty list while it loads or when it fails.
  */
-function useFieldOptions(options: FieldOptions): { options: readonly Option[]; loading: boolean } {
+function useFieldOptions(options: FieldOptions): { options: readonly Option[]; isLoading: boolean } {
   const load = typeof options === "function" ? options : undefined
   const result = useQuery({
     queryKey: ["eskais", "field-options", load ? loaderId(load) : 0],
@@ -29,8 +29,8 @@ function useFieldOptions(options: FieldOptions): { options: readonly Option[]; l
     enabled: load !== undefined,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  if (typeof options === "function") return { options: result.data ?? noOptions, loading: result.isPending }
-  return { options: options ?? noOptions, loading: false }
+  if (typeof options === "function") return { options: result.data ?? noOptions, isLoading: result.isPending }
+  return { options: options ?? noOptions, isLoading: false }
 }
 
 export { useFieldOptions }

@@ -38,7 +38,9 @@ describe("defineAction", () => {
     })
     expect(block.check({ kind: ActionTargetKind.rows, rows: [active, blocked] })).toMatchObject({ allowed: false })
     const session = createSession({ user: null, can: (action) => action !== "customers.block" })
-    expect(block.check({ kind: ActionTargetKind.row, row: active }, session, "No tienes permiso")).toEqual({
+    expect(
+      block.check({ kind: ActionTargetKind.row, row: active }, { session, notAllowed: "No tienes permiso" }),
+    ).toEqual({
       allowed: false,
       reason: "No tienes permiso",
     })

@@ -59,10 +59,14 @@ type FormActionsTone =
       confirm: string
     }
 
-type FormActionsProps = FormActionsTone & {
-  submitLabel: ReactNode
+type FormActionsLabels = {
+  submit: ReactNode
   /** What screen readers hear once the submit has been pending for a second, in the page's language. */
-  pendingLabel?: string
+  pending?: string
+}
+
+type FormActionsProps = FormActionsTone & {
+  labels: FormActionsLabels
   /** The cancel button's text; shown when set. */
   cancel?: ReactNode
   onCancel?: () => void
@@ -83,8 +87,7 @@ type FormActionsProps = FormActionsTone & {
 }
 
 function FormActions({
-  submitLabel,
-  pendingLabel,
+  labels,
   cancel,
   onCancel,
   secondaryAction,
@@ -105,7 +108,7 @@ function FormActions({
   useFormFlag(setBlocked, blocked)
   const reason = submitDisabled && submitDisabledReason !== "" ? submitDisabledReason : undefined
   useFormReason(setBlockedReason, reason)
-  const pending = context.pending || forcedPending
+  const pending = context.isPending || forcedPending
 
   return (
     <div
@@ -131,15 +134,15 @@ function FormActions({
         variant={destructive ? "destructive" : "default"}
         loading={pending}
         disabled={(disabled || submitDisabled) && !pending}
-        pendingAnnouncement={pendingLabel}
+        pendingAnnouncement={labels.pending}
         aria-describedby={reason === undefined ? undefined : reasonId}
         data-agent-confirm={confirm}
       >
-        {submitLabel}
+        {labels.submit}
       </Button>
     </div>
   )
 }
 
 export { FormActions, FormRootError }
-export type { FormActionsProps, FormRootErrorProps }
+export type { FormActionsLabels, FormActionsProps, FormRootErrorProps }

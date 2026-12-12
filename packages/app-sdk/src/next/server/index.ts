@@ -42,7 +42,6 @@ export {
   nextLocale,
   nextTenantLocale,
   withLocale,
-  type NextLocaleOptions,
   type NextLocalesOptions,
   type NextTenantLocaleOptions,
 } from "./locale.ts"

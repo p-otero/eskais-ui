@@ -56,7 +56,7 @@ export function metricQuery(metric: AnyMetric, now: number, layer: MetricLayer) 
 /** Every tile of a dashboard the session may read, each metric loaded and cached on its own. */
 export function useDashboard(source: Dashboard, read: UseDashboardOptions = {}): DashboardState {
   const layer = useDataLayer()
-  const dashboard = useMemo(() => source.in(layer.i18n), [source, layer.i18n])
+  const dashboard = useMemo(() => source.in(layer.locale), [source, layer.locale])
   const [mounted] = useState(() => Date.now())
   const now = read.now instanceof Date ? read.now.getTime() : (read.now ?? mounted)
   const tiles = dashboard.tiles({ session: layer.session })

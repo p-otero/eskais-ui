@@ -30,7 +30,7 @@ function Controlled({ onSelect }: { onSelect?: (id: string | null) => void }) {
       commits={commits}
       now={NOW}
       selected={selected}
-      onSelect={(id) => {
+      onSelectedChange={(id) => {
         setSelected(id)
         onSelect?.(id)
       }}

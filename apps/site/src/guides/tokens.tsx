@@ -61,7 +61,7 @@ export default function Tokens() {
         Choose by relationship, not by look: parts of the same thing use <Code>gap-inline</Code> or{" "}
         <Code>gap-items</Code>, distinct groups <Code>gap-group</Code>, separate surfaces <Code>gap-section</Code>.
         Every spacing utility takes the roles: <Code>p-inline</Code>, <Code>pb-group</Code>, <Code>-mx-inline</Code>.
-        The Compact column is <Code>data-density="compact"</Code> (or the <Code>data-theme="compact"</Code> alias), at
+        The Compact column is <Code>data-density="compact"</Code> (or the <Code>data-theme="compact"</Code> preset), at
         any radius; <A to="/docs/theming#density-and-radius">Theming</A> covers both axes.
       </P>
       <DocTable

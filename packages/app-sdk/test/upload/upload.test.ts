@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import enCatalog from "../../locales/en.json"
 import es from "../../locales/es.json"
 import {
   createSession,
@@ -40,7 +41,7 @@ describe("defineUpload's check", () => {
 
   test("leaves out files by type, size, count and validate, with a reason each", () => {
     const big = new File([new Uint8Array(1_200_000)], "big.pdf", { type: "application/pdf" })
-    const result = upload.check(
+    const result = upload.partition(
       [
         pdf(),
         new File(["x"], "virus.exe"),
@@ -49,7 +50,7 @@ describe("defineUpload's check", () => {
         pdf("b.pdf"),
         pdf("c.pdf"),
       ],
-      { code: "en" },
+      { locale: defineLocale("en", { base: enCatalog }) },
     )
     expect(result.accepted.map((file) => file.name)).toEqual(["factura.pdf", "b.pdf"])
     expect(result.rejected).toEqual([
@@ -58,12 +59,12 @@ describe("defineUpload's check", () => {
       { code: UploadIssueCode.invalid, file: "draft.png", message: "No drafts, please." },
       { code: UploadIssueCode.count, file: "c.pdf", message: "c.pdf wasn't added: up to 2 files." },
     ])
-    expect(upload.check([pdf()], { existing: 2 }).rejected[0]?.code).toBe(UploadIssueCode.count)
+    expect(upload.partition([pdf()], { existing: 2 }).rejected[0]?.code).toBe(UploadIssueCode.count)
   })
 
   test("words the issues in the locale's language", () => {
     const locale = defineLocale("es", { messages: es })
-    const result = upload.check([new File(["x"], "virus.exe"), pdf("a.pdf")], { locale, code: "es", existing: 2 })
+    const result = upload.partition([new File(["x"], "virus.exe"), pdf("a.pdf")], { locale, existing: 2 })
     expect(result.rejected.map((issue) => issue.message)).toEqual([
       "virus.exe no es un tipo de archivo admitido.",
       "a.pdf no se ha añadido: como máximo 2 archivos.",
@@ -110,13 +111,13 @@ describe("an upload queue", () => {
       },
     })
     const done = vi.fn()
-    const queue = upload.queue({ onDone: done })
+    const queue = upload.open({ onSuccess: done })
     const seen = new Set<number>()
     queue.subscribe(() => {
       for (const item of queue.getSnapshot().items) seen.add(item.progress)
     })
     queue.add([pdf("a.pdf"), pdf("b.pdf"), pdf("c.pdf")])
-    expect(queue.getSnapshot().items.map((item) => item.state)).toEqual([
+    expect(queue.getSnapshot().items.map((item) => item.status)).toEqual([
       JobState.running,
       JobState.running,
       JobState.queued,
@@ -125,7 +126,7 @@ describe("an upload queue", () => {
     expect(most).toBe(2)
     expect(seen.has(0.5)).toBe(true)
     expect(settled.refs.map((ref) => ref.name)).toEqual(["a.pdf", "b.pdf", "c.pdf"])
-    expect(settled.items.every((item) => item.state === JobState.done && item.progress === 1)).toBe(true)
+    expect(settled.items.every((item) => item.status === JobState.done && item.progress === 1)).toBe(true)
     expect(done).toHaveBeenCalledTimes(3)
   })
 
@@ -141,15 +142,15 @@ describe("an upload queue", () => {
       return Promise.resolve(stored(file))
     })
     const upload = defineUpload({ retry: noDelay, transport: { kind: UploadTransportKind.custom, send } })
-    const queue = upload.queue({ locale: defineLocale("es", { messages: es }) })
+    const queue = upload.open({ locale: defineLocale("es", { messages: es }) })
     queue.add([pdf()])
     const first = await queue.idle()
-    expect(first.items[0]).toMatchObject({ state: JobState.done, attempts: 1 })
+    expect(first.items[0]).toMatchObject({ status: JobState.done, attempts: 1 })
     expect(new Set(keys).size).toBe(1)
     expect(keys).toHaveLength(3)
     queue.add([pdf("denied.pdf")])
     const second = await queue.idle()
-    expect(second.items[1]).toMatchObject({ state: JobState.failed, message: "No tienes permiso para hacer esto." })
+    expect(second.items[1]).toMatchObject({ status: JobState.failed, message: "No tienes permiso para hacer esto." })
     expect(second.items[1]?.error?.reason).toBe(ErrorReason.forbidden)
     expect(send).toHaveBeenCalledTimes(4)
   })
@@ -166,10 +167,10 @@ describe("an upload queue", () => {
       adapters: [() => serviceError(ServiceErrorKind.server, "quota", { reason: ErrorReason.rateLimited })],
       reasons: { [ErrorReason.rateLimited]: { message: "Storage is full." } },
     })
-    const queue = upload.queue({ errors })
+    const queue = upload.open({ errors })
     queue.add([pdf()])
     const snapshot = await queue.idle()
-    expect(snapshot.items[0]).toMatchObject({ state: JobState.failed, attempts: 1, message: "Storage is full." })
+    expect(snapshot.items[0]).toMatchObject({ status: JobState.failed, attempts: 1, message: "Storage is full." })
   })
 
   test("cancels, retries what was cancelled, and refuses what doesn't apply with why", async () => {
@@ -186,16 +187,16 @@ describe("an upload queue", () => {
           }),
       },
     })
-    const queue = upload.queue()
+    const queue = upload.open()
     queue.add([pdf()])
     const id = queue.getSnapshot().items[0]!.id
     expect(queue.retry(id)).toEqual({ allowed: false, reason: "factura.pdf hasn't failed or been cancelled" })
     expect(queue.cancel(id)).toBe(true)
-    expect((await queue.idle()).items[0]?.state).toBe(JobState.cancelled)
+    expect((await queue.idle()).items[0]?.status).toBe(JobState.cancelled)
     expect(queue.cancel(id)).toEqual({ allowed: false, reason: "factura.pdf isn't waiting or uploading" })
     expect(queue.retry(id)).toBe(true)
     const again = await queue.idle()
-    expect(again.items[0]).toMatchObject({ state: JobState.done, attempts: 2 })
+    expect(again.items[0]).toMatchObject({ status: JobState.done, attempts: 2 })
     expect(queue.remove("nope")).toEqual({ allowed: false, reason: 'no file named "nope"' })
     expect(queue.remove(id)).toBe(true)
     expect(queue.getSnapshot().items).toEqual([])
@@ -209,14 +210,14 @@ describe("an upload queue", () => {
       transform: (file) => new Blob([file.name.startsWith("small") ? "tiny" : "x".repeat(500)], { type: "image/webp" }),
       transport: { kind: UploadTransportKind.custom, send },
     })
-    const queue = upload.queue()
+    const queue = upload.open()
     const photo = new File([new Uint8Array(5000)], "small.heic", { type: "image/heic" })
-    expect(upload.check([photo]).accepted).toHaveLength(1)
+    expect(upload.partition([photo]).accepted).toHaveLength(1)
     queue.add([photo, new File([new Uint8Array(5000)], "huge.heic", { type: "image/heic" })])
     const snapshot = await queue.idle()
-    expect(snapshot.items[0]).toMatchObject({ state: JobState.done, size: 4, ref: { name: "small.heic", size: 4 } })
+    expect(snapshot.items[0]).toMatchObject({ status: JobState.done, size: 4, ref: { name: "small.heic", size: 4 } })
     expect(snapshot.items[1]).toMatchObject({
-      state: JobState.failed,
+      status: JobState.failed,
       message: `huge.heic is larger than ${fileSizeText(100)}.`,
     })
     expect(send).toHaveBeenCalledTimes(1)
@@ -242,7 +243,7 @@ describe("the transports", () => {
       },
     })
     const session = createSession({ user: { id: "u1" }, token: () => Promise.resolve("t0k3n") })
-    const queue = upload.queue({ session })
+    const queue = upload.open({ session })
     const loaded = new Set<number>()
     queue.subscribe(() => loaded.add(queue.getSnapshot().items[0]?.loaded ?? -1))
     queue.add([pdf()])
@@ -274,7 +275,7 @@ describe("the transports", () => {
       }),
     )
     const upload = defineUpload({ retry: noDelay, transport: { kind: UploadTransportKind.signedUrl, sign } })
-    const queue = upload.queue()
+    const queue = upload.open()
     queue.add([pdf()])
     expect((await queue.idle()).refs).toEqual(["invoices/factura.pdf"])
     expect(sent.map((request) => request.method)).toEqual(["PUT", "PUT"])
@@ -282,7 +283,7 @@ describe("the transports", () => {
     expect(sign).toHaveBeenCalledTimes(2)
     queue.add([pdf("denied.pdf")])
     const failed = (await queue.idle()).items[1]
-    expect(failed).toMatchObject({ state: JobState.failed, attempts: 1 })
+    expect(failed).toMatchObject({ status: JobState.failed, attempts: 1 })
     expect(failed?.error?.status).toBe(403)
   })
 
@@ -293,14 +294,14 @@ describe("the transports", () => {
       retry: false,
       transport: { kind: UploadTransportKind.multipart, url: (file) => `/api/${file.name}`, read: () => "" },
     })
-    const queue = upload.queue()
+    const queue = upload.open()
     queue.add([pdf("down"), pdf("hang")])
-    await vi.waitFor(() => expect(queue.getSnapshot().items[0]?.state).toBe(JobState.failed))
+    await vi.waitFor(() => expect(queue.getSnapshot().items[0]?.status).toBe(JobState.failed))
     expect(queue.getSnapshot().items[0]?.error?.reason).toBe(ErrorReason.network)
     const hanging = queue.getSnapshot().items[1]!
-    expect(hanging.state).toBe(JobState.running)
+    expect(hanging.status).toBe(JobState.running)
     queue.cancel(hanging.id)
-    expect((await queue.idle()).items[1]?.state).toBe(JobState.cancelled)
+    expect((await queue.idle()).items[1]?.status).toBe(JobState.cancelled)
   })
   test("raw sends the bytes with their type to the record's URL and reads the updated record", async () => {
     const product = { id: 7, sku: "WN-M6", imageUrl: "/api/products/7/image?v=2", version: 1 }
@@ -316,7 +317,7 @@ describe("the transports", () => {
       },
     })
     const session = createSession({ user: {}, token: () => Promise.resolve("t0k3n") })
-    const queue = upload.queue({ session, target: 7 })
+    const queue = upload.open({ session, target: 7 })
     const image = new File(["png"], "wing-nut.png", { type: "image/png" })
     queue.add([image])
     queue.configure({ session, target: 8 })
@@ -336,11 +337,11 @@ describe("the transports", () => {
       retry: false,
       transport: { kind: UploadTransportKind.raw, url: "/api/avatar", method: "POST", read: () => "" },
     })
-    const queue = upload.queue()
+    const queue = upload.open()
     queue.add([new File(["gif"], "a.gif", { type: "image/gif" })])
     const snapshot = await queue.idle()
     expect(sent[0]?.method).toBe("POST")
-    expect(snapshot.items[0]?.state).toBe(JobState.failed)
+    expect(snapshot.items[0]?.status).toBe(JobState.failed)
     expect(snapshot.items[0]?.error?.message).toBe("Image must be PNG, JPEG or WebP.")
   })
 })

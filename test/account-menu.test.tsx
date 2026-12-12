@@ -26,7 +26,7 @@ function Menu(props: Partial<AccountMenuProps>) {
         { value: "security", label: "Security" },
         { value: "invite", label: "Invite" },
       ]}
-      signOutLabel="Sign out"
+      labels={{ signOut: "Sign out" }}
       onSignOut={() => undefined}
       {...props}
     />
@@ -97,7 +97,7 @@ test("sign-out with a confirmation asks first, and Cancel keeps the session", as
       onSignOut={onSignOut}
       confirmSignOut={{
         title: "Sign out?",
-        confirmLabel: "Sign out now",
+        labels: { confirm: "Sign out now" },
         agentConfirm: "Signs you out of this device",
       }}
     />,
@@ -139,7 +139,7 @@ test("with a confirmation, the sign-out confirm carries data-agent-confirm: refu
       onSignOut={onSignOut}
       confirmSignOut={{
         title: "Sign out?",
-        confirmLabel: "Sign out now",
+        labels: { confirm: "Sign out now" },
         agentConfirm: "Signs you out of this device",
       }}
     />,
@@ -162,7 +162,7 @@ test("with a confirmation, the sign-out confirm carries data-agent-confirm: refu
 })
 
 test("the trigger's name can be overridden", () => {
-  render(<Menu labels={{ trigger: (name) => `Cuenta de ${name}` }} />)
+  render(<Menu labels={{ trigger: (name) => `Cuenta de ${name}`, signOut: "Salir" }} />)
   expect(screen.getByRole("button", { name: "Cuenta de Ana Ruiz" })).toBeTruthy()
 })
 

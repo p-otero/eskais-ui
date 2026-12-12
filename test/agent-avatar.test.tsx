@@ -71,7 +71,7 @@ test("agentAvatars supply an image, an icon or a name per provider, and AgentRef
 test("the board threads agentAvatars to cards, the table and attempt routes", () => {
   const avatars: AgentAvatars = { codex: { label: "Open Codex" } }
   const board = { tasks: sampleTasks, mode: "snapshot", generatedAt: GENERATED_AT, agentAvatars: avatars } as const
-  const { unmount } = render(<AgentTaskBoard {...board} defaultSelectedTaskId="T-014" />)
+  const { unmount } = render(<AgentTaskBoard {...board} defaultSelected="T-014" />)
   const card = document.querySelector<HTMLElement>('[data-slot="task-card"][data-task-id="T-014"]')!
   expect(avatar(card).textContent).toBe("OC")
   expect(avatar(card).getAttribute("role")).toBe("img")

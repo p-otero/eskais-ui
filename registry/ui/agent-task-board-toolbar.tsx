@@ -147,7 +147,7 @@ function AgentTaskBoardToolbarComponent({
             {search && (
               <SearchField
                 label={labels.filters.search}
-                clearLabel={labels.filters.clearSearch}
+                labels={{ clear: labels.filters.clearSearch }}
                 placeholder={labels.filters.searchPlaceholder}
                 value={filters.query ?? ""}
                 onValueChange={(value) => controller.filter({ query: value || null }, { reason: "input-change" })}

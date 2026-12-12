@@ -66,8 +66,7 @@ function RemoveConfirm({ open, onOpenChange, title, onConfirm }: RemoveConfirmPr
       agentConfirm={words.removeWarning}
       title={title}
       description={words.removeWarning}
-      confirmLabel={words.remove}
-      labels={{ cancel: labels.cancel }}
+      labels={{ confirm: words.remove, cancel: labels.cancel }}
       open={open}
       onOpenChange={onOpenChange}
       onConfirm={async () => {

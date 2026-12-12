@@ -70,7 +70,7 @@ describe("forms in React", () => {
     await waitFor(() => expect(seen).toHaveLength(1))
     expect(seen[0]).toMatchObject({
       kind: DialogKind.confirm,
-      request: { title: "Discard your unsaved changes?", confirmLabel: "Discard", destructive: true },
+      request: { title: "Discard your unsaved changes?", confirmLabel: "Discard", tone: "destructive" },
     })
     expect(router.location().pathname).toBe("/orders/7/edit")
   })
@@ -113,11 +113,10 @@ describe("forms in React", () => {
     })
     expect(result.current).toEqual({
       allowed: { allowed: false, reason: "Add the customer's tax id first." },
-      enabled: false,
       reason: "Add the customer's tax id first.",
     })
     rerender({ customer: { taxId: "B123" } })
-    expect(result.current).toEqual({ allowed: true, enabled: true, reason: undefined })
+    expect(result.current).toEqual({ allowed: true, reason: undefined })
   })
 
   test("RichText puts the element inside the sentence", () => {

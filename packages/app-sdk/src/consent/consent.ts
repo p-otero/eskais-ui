@@ -33,9 +33,8 @@ export type ConsentCheckOptions = {
 }
 
 export type Consent = {
-  /** The document's id: the same as `document`. */
+  /** The document's id. */
   readonly id: string
-  readonly document: string
   readonly version: string
   readonly required: boolean
   readonly href: string
@@ -64,7 +63,6 @@ export function defineConsent(options: ConsentOptions): Consent {
     isString(value.acceptedAt)
   return {
     id: options.document,
-    document: options.document,
     version: options.version,
     required,
     href: options.href,

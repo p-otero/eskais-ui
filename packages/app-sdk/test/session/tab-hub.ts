@@ -17,7 +17,6 @@ export function tabHub() {
         for (const other of open) if (other !== own) for (const listener of other.listeners) listener(message)
       },
       onMessage: listen,
-      subscribe: listen,
       close: () => open.delete(own),
     }
   }

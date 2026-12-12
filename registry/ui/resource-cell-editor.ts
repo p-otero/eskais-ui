@@ -140,7 +140,7 @@ function parseField<T>(field: ResolvedField<T>, text: string): unknown {
  * on the record, the field's `readOnly`, its own limits and the resource's schema.
  */
 function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, columns: readonly ResolvedColumn<T>[]) {
-  const { session, labels, errors, i18n, resource } = useResourceLayer(resourceProp)
+  const { session, labels, errors, locale, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
   return useMemo((): CellEditor<T> | undefined => {
     const editable = columns.filter((column) => column.editable === true)
@@ -168,7 +168,7 @@ function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, columns
     const valueOf = (row: T, key: string) => valueAt(row, fields.get(key)?.key ?? key)
     const check = (row: T, key: string, as = session): CellCheck<T> => {
       const field = fields.get(key)
-      if (!field) return { reason: refuseUnknown(RefusalSubject.editableColumn, key, i18n).reason, shown: false }
+      if (!field) return { reason: refuseUnknown(RefusalSubject.editableColumn, key, locale).reason, shown: false }
       const refused = refusalReason(
         resource.check(ResourceAction.update, row, { session: as, notAllowed: labels.notAllowed }),
       )
@@ -198,7 +198,7 @@ function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, columns
           session: as,
         })
       } catch (error) {
-        const text = errors.text(errors.classify(error), i18n, labels.errors)
+        const text = errors.text(errors.classify(error), locale, labels.errors)
         throw new CellEditError(isEditConflict(error) ? CellFailure.conflict : CellFailure.failed, text, error)
       }
     }
@@ -217,7 +217,7 @@ function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, columns
       save,
       parse: parseField,
     }
-  }, [resource, columns, session, labels, errors, i18n, mutations])
+  }, [resource, columns, session, labels, errors, locale, mutations])
 }
 
 type CellAgent = {

@@ -86,7 +86,7 @@ function OptionsControl({
             onValueChange(next ?? undefined)
           }}
           placeholder={field.allLabel ?? labels.any}
-          clearable={field.allLabel ?? labels.any}
+          emptyOption={field.allLabel ?? labels.any}
         />
       </Field>
     )
@@ -155,7 +155,7 @@ function BooleanControl({
           onValueChange(next === null ? undefined : next === "true")
         }}
         placeholder={field.allLabel ?? labels.any}
-        clearable={field.allLabel ?? labels.any}
+        emptyOption={field.allLabel ?? labels.any}
       />
     </Field>
   )

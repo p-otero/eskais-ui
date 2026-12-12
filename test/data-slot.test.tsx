@@ -60,7 +60,7 @@ test("composed parts built on UI SDK buttons keep their slots", () => {
   const { container } = render(
     <>
       <AttachmentStrip aria-label="Attachments" attachments={files} max={1} onOpen={() => {}} />
-      <FilterBar label="Filters" isFiltered onReset={() => {}} resetLabel="Reset" />
+      <FilterBar label="Filters" isFiltered onReset={() => {}} labels={{ reset: "Reset" }} />
       <CodeTabs aria-label="Files" files={[{ title: "a.ts", code: "1", language: "ts" }]} />
     </>,
   )

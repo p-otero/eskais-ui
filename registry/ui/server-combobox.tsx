@@ -89,7 +89,7 @@ type ServerComboboxBaseProps<T> = {
    * `valueLabels` are still loading: a value without a label shows nothing, with `labels.loading` in its place, rather
    * than the value itself, which may be an id. Once false, such a value shows as it is.
    */
-  valuesPending?: boolean
+  valuesLoading?: boolean
   "aria-label"?: string
   placeholder?: string
   pageSize?: number
@@ -139,7 +139,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     getLabel,
     getValue: getValueProp,
     valueLabels,
-    valuesPending = false,
+    valuesLoading = false,
     placeholder,
     pageSize = 20,
     debounce = 250,
@@ -170,7 +170,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     { debounce, immediate: true },
   )
 
-  const labelOf = (value: string) => known.current.get(value) ?? valueLabels?.[value] ?? (valuesPending ? "" : value)
+  const labelOf = (value: string) => known.current.get(value) ?? valueLabels?.[value] ?? (valuesLoading ? "" : value)
   const changeOf = (values: readonly string[]): ServerComboboxChange => ({
     labels: Object.fromEntries(values.map((value) => [value, labelOf(value)])),
   })
@@ -270,7 +270,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     )
   }
   const chosen = props.value ?? props.defaultValue ?? null
-  const resolving = valuesPending && chosen !== null && valueLabels?.[chosen] === undefined
+  const resolving = valuesLoading && chosen !== null && valueLabels?.[chosen] === undefined
   return (
     // Workaround: UI SDK's Combobox (0.1.0-beta.25) puts a label that arrives later in the input only while it shows
     // the raw value, so it waits disabled until the label is known and mounts again with it.

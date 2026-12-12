@@ -81,7 +81,7 @@ test("an alert has a tone and only announces itself when asked", () => {
         <AlertTitle>Quota almost used</AlertTitle>
         <AlertDescription>New runs pause at 100%.</AlertDescription>
       </Alert>
-      <Alert tone="destructive" announce>
+      <Alert tone="destructive" live>
         <AlertTitle>Deploy failed</AlertTitle>
       </Alert>
     </>,

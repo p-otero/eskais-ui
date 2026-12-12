@@ -95,7 +95,7 @@ async function checkChildren(inline: readonly InlineChildren[], values: Row, mes
 
 async function saveChildren(
   client: QueryClient,
-  layer: Pick<DataLayerValue, "session" | "errors" | "audit">,
+  layer: Pick<DataLayerValue, "session" | "errors" | "audit" | "labels">,
   inline: readonly InlineChildren[],
   parentId: unknown,
   values: Row,

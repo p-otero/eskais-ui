@@ -6,7 +6,6 @@ import { z } from "zod"
 
 import {
   createSession,
-  dataLabelsEs,
   defineResource,
   isPagePosition,
   memoryService,
@@ -17,6 +16,7 @@ import {
   type Session,
 } from "../../src/index.ts"
 import { DataLayer, useResourceHistory } from "../../src/react/index.ts"
+import { spanish } from "../fixtures/locales.ts"
 
 const note = z.object({ id: z.number(), text: z.string() })
 type Note = z.infer<typeof note>
@@ -47,7 +47,7 @@ function wrapperFor(session: Session) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return function wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer client={client} session={session} labels={dataLabelsEs}>
+      <DataLayer locale={spanish} client={client} session={session}>
         {children}
       </DataLayer>
     )
@@ -90,6 +90,6 @@ describe("useResourceHistory", () => {
     const bare = renderHook(() => useResourceHistory(notesWith(), 1), {
       wrapper: wrapperFor(createSession({ user: null })),
     })
-    expect(bare.result.current.allowed).toEqual({ allowed: false, reason: "this resource keeps no history" })
+    expect(bare.result.current.allowed).toEqual({ allowed: false, reason: "este recurso no guarda historial" })
   })
 })

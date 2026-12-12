@@ -99,11 +99,11 @@ describe("TaskCard", () => {
 
 describe("selection and the side panel", () => {
   test("pressing a card opens the panel, focuses it, and closing returns focus", async () => {
-    const onSelectTask = vi.fn()
-    renderBoard({ onSelectTask, detailPresentation: "side" })
+    const onSelectedChange = vi.fn()
+    renderBoard({ onSelectedChange, detailPresentation: "side" })
     await tick()
     await user().click(openButton("T-014"))
-    expect(onSelectTask).toHaveBeenLastCalledWith("T-014")
+    expect(onSelectedChange).toHaveBeenLastCalledWith("T-014")
     expect(openButton("T-014").getAttribute("aria-current")).toBe("true")
     expect(panel()?.getAttribute("data-task-id")).toBe("T-014")
     expect(document.activeElement?.getAttribute("data-slot")).toBe("task-detail-title")
@@ -112,12 +112,12 @@ describe("selection and the side panel", () => {
 
     await user().click(within(panel()!).getByRole("button", { name: "Close task details" }))
     expect(panel()).toBeNull()
-    expect(onSelectTask).toHaveBeenLastCalledWith(null)
+    expect(onSelectedChange).toHaveBeenLastCalledWith(null)
     expect(document.activeElement).toBe(openButton("T-014"))
   })
 
   test("Escape inside the panel closes it; dependencies select their task", async () => {
-    renderBoard({ defaultSelectedTaskId: "T-013", detailPresentation: "side" })
+    renderBoard({ defaultSelected: "T-013", detailPresentation: "side" })
     await tick()
     await user().click(within(panel()!).getByRole("button", { name: /T-012 Write the migration/ }))
     expect(panel()?.getAttribute("data-task-id")).toBe("T-012")
@@ -127,11 +127,11 @@ describe("selection and the side panel", () => {
     expect(document.activeElement).toBe(openButton("T-012"))
   })
 
-  test("a controlled selection follows selectedTaskId", async () => {
-    const { rerender } = renderBoard({ selectedTaskId: "T-009" })
+  test("a controlled selection follows selected", async () => {
+    const { rerender } = renderBoard({ selected: "T-009" })
     await tick()
     expect(panel()?.getAttribute("data-task-id")).toBe("T-009")
-    rerender(<AgentTaskBoard tasks={sampleTasks} mode="snapshot" generatedAt={GENERATED_AT} selectedTaskId={null} />)
+    rerender(<AgentTaskBoard tasks={sampleTasks} mode="snapshot" generatedAt={GENERATED_AT} selected={null} />)
     expect(panel()).toBeNull()
   })
 })
@@ -257,7 +257,7 @@ describe("modes, columns and labels", () => {
     expect(screen.getByRole("heading", { name: "To do" })).toBeTruthy()
     unmount()
 
-    renderBoard({ labels: agentTaskBoardLabelsEs, locale: "es-ES", defaultSelectedTaskId: "T-014" })
+    renderBoard({ labels: agentTaskBoardLabelsEs, locale: "es-ES", defaultSelected: "T-014" })
     await tick()
     expect(screen.getByRole("region", { name: "Tareas de agentes" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Por hacer" })).toBeTruthy()

@@ -19,11 +19,11 @@ function userKey(user: unknown): string | null {
 /** `null` for each part the session doesn't have. */
 export type SessionScope = readonly [tenant: string | null, user: string | null]
 
-type ScopedSession = { user?: Session["user"]; tenant?: string | undefined; organization?: string | undefined }
+type ScopedSession = { user?: Session["user"]; tenant?: string | undefined }
 
-/** The session's active tenant: `tenant`, else the deprecated `organization`. */
+/** The session's active tenant. */
 export function tenantOf(session: ScopedSession | undefined): string | undefined {
-  return session?.tenant ?? session?.organization
+  return session?.tenant
 }
 
 /** Whether something of `tenant` (none, for an app without tenants) is in reach of `session`; anything is without one. */

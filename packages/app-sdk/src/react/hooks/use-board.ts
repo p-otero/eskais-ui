@@ -67,7 +67,7 @@ export function useBoard<T, Id, F>(
 ): BoardState<T, F, Id> {
   const layer = useDataLayer()
   const { session, errors, labels } = layer
-  const board = useMemo(() => source.in(layer.i18n), [source, layer.i18n])
+  const board = useMemo(() => source.in(layer.locale), [source, layer.locale])
   const { view, state } = useView(board.resource, read.view, board.options.view)
   const client = useQueryClient()
   const filter = board.resource.filterOf({ ...view.filter(), ...read.filter })

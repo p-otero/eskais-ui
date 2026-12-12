@@ -20,8 +20,6 @@ export type UseResourceCountOptions<F = Record<string, unknown>> = {
    * count. No polling by default.
    */
   refresh?: Omit<RefreshPolicy, "newRows" | "newRowsCount"> | undefined
-  /** @deprecated Use `refresh: { interval }`. */
-  refetchInterval?: number | undefined
   /** Polls while the page is hidden too. Default false. */
   refetchIntervalInBackground?: boolean | undefined
   enabled?: boolean | undefined
@@ -70,7 +68,7 @@ export function useResourceCount<T, Id, F>(
       ? [...resourceSourceKey(resource, parentFilter(resource), [], scope), "total", shown]
       : resourceCountKey(resource, shown, scope)
   const policy = refreshPolicy(resource, options.refresh)
-  const interval = options.refresh?.interval ?? options.refetchInterval ?? false
+  const interval = options.refresh?.interval ?? false
   const result = useQuery<number>({
     queryKey,
     queryFn: (context) =>

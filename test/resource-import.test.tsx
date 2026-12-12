@@ -1,4 +1,4 @@
-import { dataLabelsEs, defineImport, memoryRouter, type Session } from "@eskais/app-sdk"
+import { defineImport, memoryRouter, type Session } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -11,6 +11,7 @@ import { ResourcePage } from "@/components/ui/resource-page"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { backoffice, CustomerStatus } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 let approve = false
@@ -21,7 +22,7 @@ afterEach(cleanup)
 function Layer({ children, session }: { children: ReactNode; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/customers")} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/customers")} session={session} locale={spanish}>
       {children}
     </DataLayer>
   )

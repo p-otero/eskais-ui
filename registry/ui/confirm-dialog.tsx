@@ -34,6 +34,8 @@ type ConfirmTone =
     }
 
 type ConfirmDialogLabels = {
+  /** The button that confirms: the act itself, like "Delete project". */
+  confirm: ReactNode
   /** The button that closes without confirming. "Cancel" by default; pass it in the page's language. */
   cancel?: ReactNode
 }
@@ -51,10 +53,7 @@ type ConfirmDialogProps = ConfirmTone & {
   calloutTone?: Tone
   /** Controls that shape what confirming does, like a switch, between the description and the buttons. */
   controls?: ReactNode
-  confirmLabel: ReactNode
-  labels?: ConfirmDialogLabels
-  /** @deprecated Use `labels.cancel`. */
-  cancelLabel?: ReactNode
+  labels: ConfirmDialogLabels
   /** Runs before the dialog closes. A returned Promise keeps it open and pending; a rejection keeps it open. */
   onConfirm: ConfirmAction
   /** Content of the button that opens the dialog. Omit it when opening through `open` or `controller`. */
@@ -68,7 +67,7 @@ type ConfirmDialogProps = ConfirmTone & {
    * Work the trigger stands for is running elsewhere, like a delete already sent: a spinner, `aria-busy`, and presses
    * ignored while the trigger keeps focus, as `Button loading` does. The dialog doesn't open meanwhile.
    */
-  triggerPending?: boolean
+  pending?: boolean
   renderError?: (error: unknown) => ReactNode
   className?: string
 } & Pick<
@@ -102,39 +101,31 @@ function defaultRenderError(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-// Workaround: `typescript/no-deprecated` flags reading a deprecated prop the component still honours; this type
-// reads it without the tag.
-type ConfirmDialogInput = Omit<ConfirmDialogProps, "cancelLabel"> & { cancelLabel?: ReactNode }
-
-function ConfirmDialog(dialogProps: ConfirmDialogProps) {
-  const input: ConfirmDialogInput = dialogProps
-  const {
-    title,
-    description,
-    children,
-    calloutTone,
-    controls,
-    confirmLabel,
-    labels,
-    cancelLabel,
-    onConfirm,
-    tone = "default",
-    agentConfirm,
-    trigger,
-    triggerVariant,
-    triggerSize,
-    triggerDisabled = false,
-    triggerPending,
-    renderError = defaultRenderError,
-    className,
-    ...root
-  } = input
+function ConfirmDialog({
+  title,
+  description,
+  children,
+  calloutTone,
+  controls,
+  labels,
+  onConfirm,
+  tone = "default",
+  agentConfirm,
+  trigger,
+  triggerVariant,
+  triggerSize,
+  triggerDisabled = false,
+  pending,
+  renderError = defaultRenderError,
+  className,
+  ...root
+}: ConfirmDialogProps) {
   const destructive = tone === "destructive"
   const variant = triggerVariant ?? (destructive ? "destructive" : "outline")
-  const blocked = trigger !== undefined && (triggerDisabled || triggerPending === true)
+  const blocked = trigger !== undefined && (triggerDisabled || pending === true)
   const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(undefined)
   const press = usePrimitive(confirmTriggerPress, {})
-  const cancel = labels?.cancel ?? cancelLabel ?? "Cancel"
+  const cancel = labels.cancel ?? "Cancel"
   const callout =
     children === undefined || children === null ? null : (
       <Alert data-slot="confirm-dialog-callout" tone={calloutTone ?? (destructive ? "destructive" : "info")}>
@@ -152,7 +143,7 @@ function ConfirmDialog(dialogProps: ConfirmDialogProps) {
         press.api.refuse(null)
         if (open && blocked) {
           details.cancel()
-          const why = triggerPending
+          const why = pending
             ? "isn't available while the trigger is pending"
             : "isn't available while the trigger is disabled"
           if (details.source === "agent" && details.event)
@@ -168,12 +159,12 @@ function ConfirmDialog(dialogProps: ConfirmDialogProps) {
         // which refuses it with why (see confirmTriggerPress).
         <AlertDialogTrigger
           disabled={triggerDisabled}
-          data-pending={triggerPending ? "" : undefined}
-          aria-busy={triggerPending || undefined}
+          data-pending={pending ? "" : undefined}
+          aria-busy={pending || undefined}
           className={buttonVariants({ variant, size: triggerSize })}
           render={(part) => <TriggerPressRoot press={press} {...part} />}
         >
-          {triggerPending === undefined ? trigger : withPendingSpinner(trigger, false, variant, triggerPending)}
+          {pending === undefined ? trigger : withPendingSpinner(trigger, false, variant, pending)}
         </AlertDialogTrigger>
       )}
       <AlertDialogBackdrop className={backdropClassName} />
@@ -219,7 +210,7 @@ function ConfirmDialog(dialogProps: ConfirmDialogProps) {
                       )}
                     >
                       <Spinner data-show="pending" />
-                      {confirmLabel}
+                      {labels.confirm}
                     </button>
                   </div>
                 </div>

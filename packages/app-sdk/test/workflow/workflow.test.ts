@@ -135,19 +135,19 @@ describe("defineWorkflow", () => {
   test("refuses a transition from the wrong state with the states' labels", () => {
     const { workflow } = setup()
     const local = workflow.in(locale)
-    expect(local.actions.receive.check(row(order(OrderStatus.draft)), manager)).toEqual({
+    expect(local.actions.receive.check(row(order(OrderStatus.draft)), { session: manager })).toEqual({
       allowed: false,
       reason: "Pasar a Recibido requiere Enviado y está en Borrador.",
     })
-    expect(local.actions.cancel.check(row(order(OrderStatus.received)), manager)).toEqual({
+    expect(local.actions.cancel.check(row(order(OrderStatus.received)), { session: manager })).toEqual({
       allowed: false,
       reason: "Recibido es un estado final.",
     })
     const english = workflow.in(defineLocale("en", { base: en }))
-    expect(english.actions.cancel.check(row(order(OrderStatus.received)), manager)).toMatchObject({
+    expect(english.actions.cancel.check(row(order(OrderStatus.received)), { session: manager })).toMatchObject({
       reason: "received is a final status.",
     })
-    expect(workflow.actions.submit.check(row(order(OrderStatus.submitted)), manager)).toEqual({
+    expect(workflow.actions.submit.check(row(order(OrderStatus.submitted)), { session: manager })).toEqual({
       allowed: false,
       reason: "Move to submitted needs draft, and this is submitted.",
     })
@@ -156,26 +156,26 @@ describe("defineWorkflow", () => {
   test("asks the session for the transition's operation and the guard with the session", () => {
     const { workflow } = setup()
     const submitted = order(OrderStatus.submitted)
-    expect(workflow.actions.receive.check(row(submitted), clerk)).toEqual({
+    expect(workflow.actions.receive.check(row(submitted), { session: clerk })).toEqual({
       allowed: false,
       reason: "Managers receive orders.",
     })
-    expect(workflow.actions.receive.check(row(submitted), manager)).toBe(true)
-    expect(workflow.actions.cancel.check(row(submitted), clerk)).toEqual({
+    expect(workflow.actions.receive.check(row(submitted), { session: manager })).toBe(true)
+    expect(workflow.actions.cancel.check(row(submitted), { session: clerk })).toEqual({
       allowed: false,
       reason: "purchaseOrders.ownerOnly",
     })
-    expect(workflow.actions.cancel.check(row(order(OrderStatus.draft)), clerk)).toBe(true)
+    expect(workflow.actions.cancel.check(row(order(OrderStatus.draft)), { session: clerk })).toBe(true)
   })
 
   test("steps lists the transitions leaving the state, each allowed or with why", () => {
     const { workflow } = setup()
-    const steps = workflow.in(locale).steps(order(OrderStatus.submitted), clerk, "Sin permiso")
+    const steps = workflow.in(locale).steps(order(OrderStatus.submitted), { session: clerk, notAllowed: "Sin permiso" })
     expect(steps.map((step) => [step.id, step.to, step.toLabel, step.tone, step.reason, step.asks])).toEqual([
       ["receive", "received", "Recibido", "success", "Managers receive orders.", false],
       ["cancel", "cancelled", "Cancelado", "destructive", "purchaseOrders.ownerOnly", true],
     ])
-    expect(workflow.steps(order(OrderStatus.cancelled), manager)).toEqual([])
+    expect(workflow.steps(order(OrderStatus.cancelled), { session: manager })).toEqual([])
     expect(workflow.label(order(OrderStatus.draft))).toBe("draft")
     expect(workflow.in(locale).label(order(OrderStatus.draft))).toBe("Borrador")
     expect(workflow.tone(order(OrderStatus.submitted))).toBe("info")
@@ -199,19 +199,21 @@ describe("defineWorkflow", () => {
   test("move finds the transition by its target, refuses an impossible one and validates its input", async () => {
     const { workflow, service } = setup([order(OrderStatus.submitted, 1)])
     const [submitted] = service.rows()
-    expect(workflow.canMove(submitted!, OrderStatus.received, manager)).toBe(true)
-    expect(workflow.canMove(submitted!, OrderStatus.received, clerk)).toEqual({
+    expect(workflow.checkMove(submitted!, OrderStatus.received, { session: manager })).toBe(true)
+    expect(workflow.checkMove(submitted!, OrderStatus.received, { session: clerk })).toEqual({
       allowed: false,
       reason: "Managers receive orders.",
     })
-    expect(workflow.in(locale).canMove(submitted!, OrderStatus.draft, manager)).toEqual({
+    expect(workflow.in(locale).checkMove(submitted!, OrderStatus.draft, { session: manager })).toEqual({
       allowed: false,
       reason: "No puede pasar de Enviado a Borrador.",
     })
-    expect(workflow.canMove(submitted!, OrderStatus.submitted, manager)).toMatchObject({
+    expect(workflow.checkMove(submitted!, OrderStatus.submitted, { session: manager })).toMatchObject({
       reason: "It's already submitted.",
     })
-    expect(workflow.canMove(submitted!, "lost", manager)).toMatchObject({ reason: "There's no status lost." })
+    expect(workflow.checkMove(submitted!, "lost", { session: manager })).toMatchObject({
+      reason: "There's no status lost.",
+    })
     const refused = await workflow.move
       .execute(row(submitted!), { to: OrderStatus.draft }, { session: manager })
       .catch((error: unknown) => error)
@@ -229,7 +231,7 @@ describe("defineWorkflow", () => {
       },
     )
     expect(service.rows()[0]).toMatchObject({ status: OrderStatus.cancelled, reason: "Wrong supplier" })
-    expect(workflow.move.check(row(service.rows()[0]!), manager)).toEqual({
+    expect(workflow.move.check(row(service.rows()[0]!), { session: manager })).toEqual({
       allowed: false,
       reason: "cancelled is a final status.",
     })
@@ -252,29 +254,24 @@ describe("defineWorkflow", () => {
     const doing = { id: 1, status: TaskStatus.doing }
     expect(board.steps(doing).map((step) => step.to)).toEqual([TaskStatus.todo, TaskStatus.done, TaskStatus.archived])
     expect(board.actions.done.id).toBe("tasks.done")
-    expect(board.canMove({ id: 2, status: TaskStatus.archived }, TaskStatus.todo)).toMatchObject({
+    expect(board.checkMove({ id: 2, status: TaskStatus.archived }, TaskStatus.todo)).toMatchObject({
       reason: "archived is a final status.",
     })
-    expect(board.canMove(doing, TaskStatus.done, createSession({ user: null }))).toBe(true)
+    expect(board.checkMove(doing, TaskStatus.done, { session: createSession({ user: null }) })).toBe(true)
   })
 })
 
 describe("the workflow's check context", () => {
-  test("steps and checkMove take { session, notAllowed }; the positional forms and canMove still answer the same", () => {
+  test("steps and checkMove take { session, notAllowed }", () => {
     const { workflow } = setup()
     const submitted = order(OrderStatus.submitted)
     const local = workflow.in(locale)
-    expect(local.steps(submitted, { session: clerk, notAllowed: "Sin permiso" })).toEqual(
-      local.steps(submitted, clerk, "Sin permiso"),
-    )
+    expect(local.steps(submitted, { session: clerk, notAllowed: "Sin permiso" })).toHaveLength(2)
     expect(workflow.checkMove(submitted, OrderStatus.received, { session: clerk })).toEqual({
       allowed: false,
       reason: "Managers receive orders.",
     })
     expect(workflow.checkMove(submitted, OrderStatus.received, { session: manager })).toBe(true)
-    expect(workflow.canMove(submitted, OrderStatus.received, clerk)).toEqual(
-      workflow.checkMove(submitted, OrderStatus.received, { session: clerk }),
-    )
     expect(local.checkMove(submitted, OrderStatus.draft)).toEqual({
       allowed: false,
       reason: "No puede pasar de Enviado a Borrador.",

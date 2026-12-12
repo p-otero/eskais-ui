@@ -22,7 +22,7 @@ export type UseEditConflictOptions<T> = {
 export type EditConflictState<T> = {
   /** A save that found a newer version, until Reload, Save anyway or `dismiss`. */
   conflict: EditConflict<T> | undefined
-  pending: boolean
+  isPending: boolean
   /**
    * Updates the record with the version it was read at (the cached one by default). A newer version on the server is
    * held as `conflict` and resolves `undefined`; any other failure rejects.
@@ -106,5 +106,5 @@ export function useEditConflict<T, Id, F>(
 
   const dismiss = useCallback(() => setConflict(undefined), [])
 
-  return { conflict, pending, save, hold, reload, saveAnyway, dismiss }
+  return { conflict, isPending: pending, save, hold, reload, saveAnyway, dismiss }
 }

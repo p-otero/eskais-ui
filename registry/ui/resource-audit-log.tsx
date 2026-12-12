@@ -64,7 +64,7 @@ function inputOf(input: unknown, text: DataLabels["governance"]): string | undef
  * outcome and by people or agents, search it, and read older entries with "Load more". Secret values show as hidden.
  */
 function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLogProps) {
-  const { labels, errors, i18n } = useDataLayer()
+  const { labels, errors, locale } = useDataLayer()
   const fmt = useFormat()
   const text = labels.governance
   const [outcome, setOutcome] = useState<AuditOutcome | null>(null)
@@ -93,7 +93,7 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
           <StatusPill tone={toneOf[entry.outcome]}>{text.outcome(entry.outcome)}</StatusPill>
         </div>
         <p className="text-body-sm text-muted-foreground">
-          {[actorsName(entry.actors, i18n), entry.resource, entry.tenant, fmt.dateTime(entry.at)]
+          {[actorsName(entry.actors, locale), entry.resource, entry.tenant, fmt.dateTime(entry.at)]
             .filter((part) => part !== undefined)
             .join(" · ")}
         </p>
@@ -120,7 +120,9 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
     if (log.isLoading) return <LoadingState label={labels.loading} variant="skeleton" />
     if (log.error)
       return (
-        <p className="text-body-sm text-destructive">{errors.text(errors.classify(log.error), i18n, labels.errors)}</p>
+        <p className="text-body-sm text-destructive">
+          {errors.text(errors.classify(log.error), locale, labels.errors)}
+        </p>
       )
     if (log.entries.length === 0)
       return (
@@ -144,7 +146,7 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
         <fieldset aria-label={text.auditLog} className="flex min-w-0 flex-wrap items-end gap-items">
           <SearchField
             label={text.searchLog}
-            clearLabel={labels.controls.combobox.clear}
+            labels={{ clear: labels.controls.combobox.clear }}
             value={search}
             onValueChange={setSearch}
             className="min-w-48 flex-1"
@@ -152,7 +154,7 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
           <Select
             aria-label={text.outcomeFilter}
             size="sm"
-            clearable={text.anyOutcome}
+            emptyOption={text.anyOutcome}
             placeholder={text.anyOutcome}
             value={outcome}
             onValueChange={(next) => {

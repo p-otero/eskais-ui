@@ -61,7 +61,7 @@ const ActionPreviewPanel = lazy(() =>
   import("@/components/ui/resource-action-preview").then((module) => ({ default: module.ActionPreviewPanel })),
 )
 
-type Layer = Pick<DataLayerValue, "labels" | "session" | "i18n" | "errors" | "approvals" | "audit">
+type Layer = Pick<DataLayerValue, "labels" | "session" | "locale" | "errors" | "approvals" | "audit">
 
 type Toasting = {
   action: AnyAction
@@ -78,7 +78,7 @@ type Toasting = {
 }
 
 function errorTextOf(layer: Layer, error: AppError) {
-  return layer.errors.text(error, layer.i18n, layer.labels.errors)
+  return layer.errors.text(error, layer.locale, layer.labels.errors)
 }
 
 function wordedFailure(layer: Layer, raw: unknown) {
@@ -119,9 +119,9 @@ function reportBulk(toasting: Toasting, result: BulkResult<unknown>, input: unkn
       target: failedTarget(result),
       ...(key === undefined ? {} : { idempotencyKey: key }),
     }).then(toasting.onDone, () => undefined)
-  toast.warning(layer.labels.bulkResult(result.succeeded.length, result.failed.length, layer.i18n.code), {
+  toast.warning(layer.labels.bulkResult(result.succeeded.length, result.failed.length, layer.locale.code), {
     description: reasons.join("\n"),
-    action: { label: layer.labels.retryFailed(result.failed.length, layer.i18n.code), onAction: retry },
+    action: { label: layer.labels.retryFailed(result.failed.length, layer.locale.code), onAction: retry },
   })
 }
 
@@ -175,7 +175,7 @@ function runsAtOnce(action: AnyAction) {
 }
 
 function runActionNow(client: QueryClient, given: AnyAction, target: ActionTarget<unknown>, layer: Layer) {
-  const action = given.in(layer.i18n)
+  const action = given.in(layer.locale)
   const run = async (_input?: unknown, options: { target?: ActionTarget<unknown>; idempotencyKey?: string } = {}) => {
     const chosen = options.target ?? target
     const allowed = action.check(chosen, { session: layer.session, notAllowed: layer.labels.notAllowed })
@@ -332,12 +332,11 @@ function ResourceActionButton({
         {...tone}
         title={confirm.title ?? label}
         description={confirm.description}
-        confirmLabel={confirm.confirmLabel ?? label}
-        labels={{ cancel: confirm.cancelLabel ?? labels.cancel }}
+        labels={{ confirm: confirm.confirmLabel ?? label, cancel: confirm.cancelLabel ?? labels.cancel }}
         trigger={trigger}
         triggerVariant={variant}
         triggerDisabled={reason !== undefined}
-        triggerPending={state.pending}
+        pending={state.isPending}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         controls={
@@ -362,7 +361,7 @@ function ResourceActionButton({
       disabled={reason !== undefined}
       focusableWhenDisabled={reason !== undefined}
       tooltip={reason}
-      loading={state.pending}
+      loading={state.isPending}
       shortcut={action.options.shortcut}
       onClick={async () => finish(await state.run())}
     >
@@ -380,8 +379,7 @@ function ResourceActionButton({
           }}
           title={action.failureText(failure) ?? labels.failed}
           description={errorTextOf(layer, failure)}
-          confirmLabel={labels.retry}
-          labels={{ cancel: labels.close }}
+          labels={{ confirm: labels.retry, cancel: labels.close }}
           onConfirm={async () => finish(await state.runInDialog())}
           renderError={(error) => errorTextOf(layer, layer.errors.classify(error))}
         />

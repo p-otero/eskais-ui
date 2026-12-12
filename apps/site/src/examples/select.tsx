@@ -20,7 +20,7 @@ export default function SelectDemo() {
   return (
     <Field className="w-full max-w-xs">
       <FieldLabel>Model</FieldLabel>
-      <Select options={models} value={model} onValueChange={setModel} placeholder="Any model" clearable="Any model" />
+      <Select options={models} value={model} onValueChange={setModel} placeholder="Any model" emptyOption="Any model" />
     </Field>
   )
 }

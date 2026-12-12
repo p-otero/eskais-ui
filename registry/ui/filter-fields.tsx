@@ -21,7 +21,8 @@ import { cn } from "@/lib/utils"
 type FilterFieldsProps<S extends FilterSchema> = {
   /** The fields shown, in order. Default: every field, the search field first. */
   fields?: readonly (keyof S & string)[]
-  labels?: Partial<FilterFieldLabels>
+  /** The fields' words, and the text and name of the button that clears them. */
+  labels?: Partial<FilterFieldLabels> & { reset?: string }
   valueLabels?: Readonly<Record<string, string>>
   /** Writes the fields' dates and numbers; the page's `<html lang>` by default (`useLocale`). */
   locale?: string
@@ -29,8 +30,6 @@ type FilterFieldsProps<S extends FilterSchema> = {
   controller?: PageController<FilterValues<S>>
   /** A button after the fields that clears them, shown while one of them is set. Default true. */
   reset?: boolean
-  /** The reset button's text and name. */
-  resetLabel?: string
   /** Each field's wrapper. */
   className?: string
 }
@@ -52,7 +51,6 @@ function FilterFields<S extends FilterSchema>({
   valueLabels,
   locale,
   reset = true,
-  resetLabel = "Reset filters",
   className,
   ...props
 }: FilterFieldsProps<S>) {
@@ -144,7 +142,7 @@ function FilterFields<S extends FilterSchema>({
       {controls}
       {reset && filtered && (
         <Button variant="ghost" render={(part) => <button {...part} data-slot="filter-fields-reset" />} onClick={clear}>
-          {resetLabel}
+          {labels?.reset ?? "Reset filters"}
         </Button>
       )}
     </>

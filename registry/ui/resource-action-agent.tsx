@@ -38,7 +38,7 @@ type ActionAgentProps = {
  * resolve fails the step with why. `preview` puts what it would change in the snapshot's `preview`.
  */
 function ResourceActionAgent({ action: actionProp, resource, selection }: ActionAgentProps) {
-  const { labels, errors, i18n } = useDataLayer()
+  const { labels, errors, locale } = useDataLayer()
   const session = useAgentSession()
   const action = useLocalized(actionProp)
   const client = useQueryClient()
@@ -49,7 +49,7 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
       resource,
       selection,
       client,
-      layer: { session, errors, labels, i18n },
+      layer: { session, errors, labels, locale },
     }
     return {
       refusal: labels.refusal,
@@ -67,7 +67,7 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
           if (error instanceof AppActionRefusedError) throw error
           const failure = errors.classify(error)
           if (failure.cause instanceof AppActionRefusedError) throw failure.cause
-          throw failedError(action.id, `${errors.text(failure, i18n, labels.errors)} (${failure.reason})`, error)
+          throw failedError(action.id, `${errors.text(failure, locale, labels.errors)} (${failure.reason})`, error)
         }
       },
       previews: action.previews,
@@ -76,7 +76,7 @@ function ResourceActionAgent({ action: actionProp, resource, selection }: Action
         return action.preview(target, await action.parseInput(input), { session })
       },
     }
-  }, [action, resource, selection, client, session, labels, state, errors, i18n])
+  }, [action, resource, selection, client, session, labels, state, errors, locale])
   return (
     <ActionRoot
       handle={handle}

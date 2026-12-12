@@ -6,9 +6,6 @@ import type { Resource } from "./resource-types.ts"
 /** How many rows `listAll` and `useResourceOptions` read by default before they stop. */
 export const listAllLimit = 1000
 
-/** @deprecated Use `listAllLimit`. */
-export const listAllMax = listAllLimit
-
 export type ListAllOptions<F> = {
   filter?: Partial<F>
   search?: string
@@ -16,8 +13,6 @@ export type ListAllOptions<F> = {
   sort?: readonly SortSpec[]
   /** The most rows it reads; past it, `truncated` is true. Default `listAllLimit`. */
   limit?: number | undefined
-  /** @deprecated Use `limit`. */
-  max?: number | undefined
   /** Default the service's `maxPageSize`, else 100. */
   pageSize?: number
   /** The columns shown, as `listWith` takes them: each row brings the related records they read. */
@@ -35,7 +30,7 @@ export async function listAll<T, Id, F>(
   context: RelationContext,
   options: ListAllOptions<F> = {},
 ): Promise<ListAll<T>> {
-  const limit = Math.max(1, options.limit ?? options.max ?? listAllLimit)
+  const limit = Math.max(1, options.limit ?? listAllLimit)
   const capabilities = resource.service.capabilities
   const size = Math.min(options.pageSize ?? capabilities.maxPageSize ?? 100, limit + 1)
   const byCursor = capabilities.position === PagePositionKind.cursor

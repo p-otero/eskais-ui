@@ -62,9 +62,9 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   DataTableProps<T>,
   | "getRowLabel"
   | "selectable"
-  | "selection"
-  | "defaultSelection"
-  | "onSelectionChange"
+  | "selected"
+  | "defaultSelected"
+  | "onSelectedChange"
   | "onRowOpen"
   | "virtualize"
   | "estimateSize"
@@ -216,7 +216,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   )
   const view = accumulating ? more : paged
   const navigation = accumulating ? resolveNavigation(source.capabilities, navigationMode) : paged.navigation
-  const reachEnd = useReachEnd(more.loadMore, navigation === "infinite" && more.hasMore && !more.fetching)
+  const reachEnd = useReachEnd(more.loadMore, navigation === "infinite" && more.hasMore && !more.isFetching)
 
   const cursorMode = !isPagePosition(state.request.position)
   const index = cursorMode ? state.cursorIndex + 1 : state.page
@@ -226,7 +226,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       : index + (paged.result?.hasMore ? 1 : 0)
   const offset = accumulating ? 0 : (index - 1) * state.size
   const range = pageRange(offset, view.items.length, view.total, accumulating ? undefined : state.size)
-  const slow = useDelayedFlag(view.fetching && !view.polling, JSON.stringify(state.request))
+  const slow = useDelayedFlag(view.isFetching && !view.isPolling, JSON.stringify(state.request))
   const statusText =
     view.status === "error"
       ? ""
@@ -286,7 +286,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       onSortChange={onSortChange}
       loading={loading}
       loadingRows={tableProps.loadingRows ?? Math.min(state.size, 25)}
-      busy={view.fetching && !view.polling && !loading}
+      fetching={view.isFetching && !view.isPolling && !loading}
       empty={empty}
       {...(selectionLabels === undefined ? {} : { labels: selectionLabels })}
       renderPagination={() => null}
@@ -309,8 +309,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
     ) : ui === "bar" ? (
       <FilterFields
         locale={locale}
-        labels={labels.panel?.field ?? labels.chips?.field}
-        resetLabel={labels.chips?.reset}
+        labels={{ reset: labels.chips?.reset, ...(labels.panel?.field ?? labels.chips?.field) }}
       />
     ) : ui === "panel" ? (
       <>
@@ -380,7 +379,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
                 onPageChange={goToPage}
                 empty={view.status === "error" || (view.status === "success" && view.items.length === 0)}
                 hasMore={more.hasMore}
-                loadingMore={more.loadingMore}
+                loadingMore={more.isLoadingMore}
                 onLoadMore={more.loadMore}
                 labels={labels}
               />

@@ -158,7 +158,7 @@ function ResourceTable<T, Id, F>({
   refresh,
   className,
 }: ResourceTableProps<T, Id, F>) {
-  const { labels, localeCode: locale, session, router, resource, i18n } = useResourceLayer(resourceProp)
+  const { labels, localeCode, session, router, resource, locale } = useResourceLayer(resourceProp)
   const agentSession = useAgentSession()
   const { view } = useView(resource, viewProp, pageSize === undefined ? undefined : { size: pageSize })
   const snapshot = view.getSnapshot()
@@ -233,7 +233,7 @@ function ResourceTable<T, Id, F>({
       header: column.label,
       cell: (row: T) =>
         editableCell({ editor, column, row, title: resource.title(row), hint: labels.editCell }, (links) =>
-          renderCell(column, row, { labels, locale, now, canRead, ...(links ? { link, record } : {}) }),
+          renderCell(column, row, { labels, locale: localeCode, now, canRead, ...(links ? { link, record } : {}) }),
         ),
       ...(column.sortField === undefined ? {} : { sortField: column.sortField }),
       ...(column.align === Align.end ? { align: "end" as const } : {}),
@@ -270,7 +270,7 @@ function ResourceTable<T, Id, F>({
           editor &&
           cellsForAgents(editor, rows, (row) => resource.idKey(resource.idOf(row)), {
             labels,
-            locale: i18n,
+            locale,
             session: agentSession,
           })
         }
@@ -301,7 +301,7 @@ function ResourceTable<T, Id, F>({
       />
       <ResourceNewRows
         count={newRows}
-        label={counted.label(newRows) ?? labels.newRows(newRows, locale)}
+        label={counted.label(newRows) ?? labels.newRows(newRows, localeCode)}
         onShow={counted.count > 0 ? counted.show : held.apply}
       />
       <ServerDataTable
@@ -321,12 +321,12 @@ function ResourceTable<T, Id, F>({
         controller={controller}
         getRowLabel={(row) => resource.title(row)}
         onRowOpen={openRow}
-        locale={locale}
+        locale={localeCode}
         {...(selectable
           ? {
               selectable: true,
-              selection: selected,
-              onSelectionChange: (next: string[]) => {
+              selected,
+              onSelectedChange: (next: string[]) => {
                 for (const id of pageIds) {
                   const on = next.includes(id)
                   if (on !== view.selection.has(id)) view.selection.toggle(id, on)

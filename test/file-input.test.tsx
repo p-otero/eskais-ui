@@ -25,7 +25,7 @@ function Upload({ onValueChange }: { onValueChange?: (files: File[]) => void }) 
         maxFiles={2}
         title="Drop contracts here"
         description="PDF, up to 2 kB"
-        browseLabel="Browse"
+        labels={{ browse: "Browse" }}
         onValueChange={onValueChange}
       />
       <FieldDescription>Signed copies only.</FieldDescription>

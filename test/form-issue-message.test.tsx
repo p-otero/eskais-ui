@@ -55,7 +55,7 @@ describe("formIssueMessage round-trips through issueFromSchema", () => {
 })
 
 describe("plain prose stays prose", () => {
-  test.each(["email", "required", "Too short.", "Use a.b format", "a|b", 'min|{"min":3}x', "e.g. this"])(
+  test.each(["email", "required", "Too short.", "Use a.b format", "a|b", 'min|{"min":3}', "e.g. this"])(
     "%j",
     (message) => {
       const parsed = issueFromSchema(issue(message), { handle: "x" })
@@ -65,17 +65,16 @@ describe("plain prose stays prose", () => {
   )
 })
 
-describe("the earlier `code|{json}` encoding still reads", () => {
+describe("a plain dotted key reads as coded", () => {
   test.each([
     ['form.handle.min|{"min":3}', "form.handle.min", { min: 3 }],
-    ['maxLength|{"max":8}', "maxLength", { max: 8 }],
     ["form.handle.taken", "form.handle.taken", {}],
   ] as const)("%s", (message, code, expected) => {
     const parsed = issueFromSchema(issue(message), { handle: "x" })
     expect(parsed).toEqual({ code, field: "handle", params: expected, message: undefined })
   })
 
-  test("a malformed legacy message stays text", () => {
+  test("with malformed params it stays text", () => {
     const parsed = issueFromSchema(issue('form.handle.reserved|{"name":'), { handle: "x" })
     expect(parsed).toMatchObject({ code: "invalid", message: 'form.handle.reserved|{"name":' })
   })
@@ -106,7 +105,7 @@ test("a built-in code without params reaches messages as that code, with no mess
       <FormField name="handle" label="Email again" messages={preferMessage}>
         <Input />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   await user.type(screen.getByRole("textbox", { name: "Email" }), "ada")

@@ -4,11 +4,9 @@ import {
   createIdleTimeout,
   createSessionHolds,
   endSession,
-  IdlePhase,
   IdleStatus,
   onSessionEnd,
   SessionEndReason,
-  onTabMessage,
   tabChannel,
 } from "../../src/index.ts"
 import { tabHub } from "./tab-hub.ts"
@@ -159,26 +157,6 @@ describe("createIdleTimeout", () => {
 })
 
 describe("tabChannel", () => {
-  test("onTabMessage listens through onMessage, or a channel of your own's deprecated subscribe", () => {
-    const heard = vi.fn()
-    const listeners = new Set<(message: unknown) => void>()
-    const legacy = {
-      post: (message: unknown) => {
-        for (const listener of listeners) listener(message)
-      },
-      subscribe: (listener: (message: unknown) => void) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      },
-      close: () => undefined,
-    }
-    const off = onTabMessage(legacy, heard)
-    legacy.post("hi")
-    off()
-    legacy.post("gone")
-    expect(heard.mock.calls).toEqual([["hi"]])
-  })
-
   test("falls back to storage events without BroadcastChannel", () => {
     vi.stubGlobal("BroadcastChannel", undefined)
     const channel = tabChannel("fallback")
@@ -198,7 +176,7 @@ describe("tabChannel", () => {
   })
 })
 
-test("attach still takes a target alone, and the snapshot keeps phase beside status", async () => {
+test("attach takes the target activity is read from", async () => {
   const target = new EventTarget()
   const timeout = createIdleTimeout({
     after: 5 * minute,
@@ -206,13 +184,13 @@ test("attach still takes a target alone, and the snapshot keeps phase beside sta
     crossTab: false,
     holds: createSessionHolds(),
   })
-  const detach = timeout.attach(target)
+  const detach = timeout.attach({ target })
   await vi.advanceTimersByTimeAsync(3 * minute)
   target.dispatchEvent(new Event("pointerdown"))
   await vi.advanceTimersByTimeAsync(2 * minute)
-  expect(timeout.getSnapshot()).toMatchObject({ status: IdleStatus.active, phase: IdlePhase.active })
+  expect(timeout.getSnapshot()).toMatchObject({ status: IdleStatus.active })
   await vi.advanceTimersByTimeAsync(2 * minute)
-  expect(timeout.getSnapshot()).toMatchObject({ status: IdleStatus.warning, phase: IdlePhase.warning })
+  expect(timeout.getSnapshot()).toMatchObject({ status: IdleStatus.warning })
   detach()
 
   const own = createIdleTimeout({ after: 5 * minute, warnFor: minute, crossTab: false, holds: createSessionHolds() })
@@ -224,11 +202,10 @@ test("attach still takes a target alone, and the snapshot keeps phase beside sta
   stop()
 })
 
-test("session holds answer through getSnapshot, and names is the same array", () => {
+test("session holds answer through getSnapshot", () => {
   const holds = createSessionHolds()
   const release = holds.hold("upload")
   expect(holds.getSnapshot()).toEqual(["upload"])
-  expect(holds.names()).toBe(holds.getSnapshot())
   release()
   expect(holds.getSnapshot()).toEqual([])
 })

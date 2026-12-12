@@ -7,7 +7,6 @@ import { z } from "zod"
 import {
   belongsTo,
   createSession,
-  dataLabelsEs,
   defineErrors,
   defineResource,
   httpServiceError,
@@ -34,6 +33,7 @@ import {
   useResourceList,
   useResourceMutations,
 } from "../../src/react/index.ts"
+import { spanish } from "../fixtures/locales.ts"
 
 type Note = { id: string; owner: string; text: string }
 const note = z.object({ id: z.string(), owner: z.string(), text: z.string() })
@@ -54,8 +54,8 @@ function layer(options: { errors?: Errors } = {}) {
       const current = session()
       return (
         <DataLayer
+          locale={spanish}
           client={client}
-          labels={dataLabelsEs}
           {...(current === undefined ? {} : { session: current })}
           {...(options.errors === undefined ? {} : { errors: options.errors })}
         >

@@ -66,7 +66,7 @@ function ResourceImport<T, Id, F>({
   maximizable,
   dialogLabels,
 }: ResourceImportProps<T, Id, F>) {
-  const { labels, session, audit, errors, localeCode: locale, i18n, resource } = useResourceLayer(importer.resource)
+  const { labels, session, audit, errors, localeCode, locale, resource } = useResourceLayer(importer.resource)
   const client = useQueryClient()
   const other = resource.label(2)
   const [open, setOpen] = useState(false)
@@ -82,7 +82,7 @@ function ResourceImport<T, Id, F>({
   const refused = refusalReason(
     resource.check(ResourceAction.import, undefined, { session, notAllowed: labels.notAllowed }),
   )
-  const fields = importer.fields(i18n)
+  const fields = importer.fields(locale)
 
   const reset = () => {
     setStage(ImportStage.file)
@@ -100,7 +100,7 @@ function ResourceImport<T, Id, F>({
     }
     setProblem(undefined)
     setTable(read.table)
-    setMapping(importer.match(read.table.header, i18n))
+    setMapping(importer.match(read.table.header, locale))
     return true
   }
 
@@ -160,7 +160,7 @@ function ResourceImport<T, Id, F>({
     failed(error, ImportStage.preview)
   }
   const failed = (error: unknown, back?: ImportStage) => {
-    toast.error(labels.failed, { description: errors.text(errors.classify(error), i18n, labels.errors) })
+    toast.error(labels.failed, { description: errors.text(errors.classify(error), locale, labels.errors) })
     if (back) setStage(back)
   }
 
@@ -202,10 +202,10 @@ function ResourceImport<T, Id, F>({
             <DialogTitle>{labels.importTitle(other)}</DialogTitle>
             {preview && stage === ImportStage.preview ? (
               <DialogDescription>
-                {labels.importReady(preview.valid.length, preview.invalid.length, locale)}
+                {labels.importReady(preview.valid.length, preview.invalid.length, localeCode)}
                 {preview.created === undefined || preview.updated === undefined
                   ? null
-                  : ` · ${labels.importPlanned(preview.created, preview.updated, locale)}`}
+                  : ` · ${labels.importPlanned(preview.created, preview.updated, localeCode)}`}
               </DialogDescription>
             ) : null}
           </DialogHeader>
@@ -213,10 +213,10 @@ function ResourceImport<T, Id, F>({
             {stage === ImportStage.file ? (
               <FileUpload
                 title={labels.dropFile}
-                browseLabel={labels.browseFiles}
+                labels={{ browse: labels.browseFiles }}
                 accept={[...importer.accept]}
                 onValueChange={(files) => void choose(files[0])}
-                locale={locale}
+                locale={localeCode}
               />
             ) : null}
             {stage === ImportStage.map && source && source.read.sheets.length > 1 ? (
@@ -297,7 +297,7 @@ function ResourceImport<T, Id, F>({
             ) : null}
             {stage === ImportStage.run ? (
               <Progress value={progress.total === 0 ? null : Math.round((progress.done / progress.total) * 100)}>
-                <ProgressLabel>{labels.importing(progress.done, progress.total, locale)}</ProgressLabel>
+                <ProgressLabel>{labels.importing(progress.done, progress.total, localeCode)}</ProgressLabel>
                 <ProgressTrack>
                   <ProgressIndicator />
                 </ProgressTrack>
@@ -313,7 +313,7 @@ function ResourceImport<T, Id, F>({
                       failed: summary.failed.length,
                       cancelled: summary.cancelled,
                     },
-                    locale,
+                    localeCode,
                   )}
                 </output>
                 {summary.failed.length > 0 ? (
@@ -355,10 +355,10 @@ function ResourceImport<T, Id, F>({
                 ) : null}
                 <Button
                   disabled={preview.valid.length === 0}
-                  data-agent-confirm={labels.importRows(preview.valid.length, locale)}
+                  data-agent-confirm={labels.importRows(preview.valid.length, localeCode)}
                   onClick={() => void run().catch(failedInPreview)}
                 >
-                  {labels.importRows(preview.valid.length, locale)}
+                  {labels.importRows(preview.valid.length, localeCode)}
                 </Button>
               </>
             ) : null}

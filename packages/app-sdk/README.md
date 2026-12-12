@@ -18,16 +18,16 @@ The blocks pin the versions of this package and of `@tanstack/react-query` they 
 
 ## Entries
 
-| Entry                            | What it has                                                                                                                                               |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@eskais/app-sdk`                | The core, with no React and no dependencies: every `define…`, contracts, services, sessions.                                                              |
-| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query.                                                                                                             |
-| `@eskais/app-sdk/openapi`        | `openApiDocument`: the backend's contract from the app's definitions, a pure function.                                                                    |
-| `@eskais/app-sdk/testing`        | Test helpers: what an agent may and may not do in your app.                                                                                               |
-| `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese message catalogs.                                                                                     |
-| `app-sdk` (bin)                  | `openapi` writes the backend's contract, `check` checks the app in CI, `i18n` checks and fills its catalogs, `routes` writes TanStack Router file routes. |
-| `@eskais/app-sdk/next`           | The Next.js adapter, in the browser: `useNextRouter`, `ScreenHydration`.                                                                                  |
-| `@eskais/app-sdk/next/server`    | The Next.js adapter, on the server: `navPage`, `resourcePage`, `resourceHandler`.                                                                         |
+| Entry                            | What it has                                                                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@eskais/app-sdk`                | The core, with no React and no dependencies: every `define…`, contracts, services, sessions.                                                                                                            |
+| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query.                                                                                                                                                           |
+| `@eskais/app-sdk/openapi`        | `openApiDocument`: the backend's contract from the app's definitions, a pure function.                                                                                                                  |
+| `@eskais/app-sdk/testing`        | Test helpers: what an agent may and may not do in your app.                                                                                                                                             |
+| `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese message catalogs. French, German and Portuguese are beta: not reviewed by a native speaker yet, so their wording may change; their keys are stable. |
+| `app-sdk` (bin)                  | `openapi` writes the backend's contract, `check` checks the app in CI, `i18n` checks and fills its catalogs, `routes` writes TanStack Router file routes.                                               |
+| `@eskais/app-sdk/next`           | The Next.js adapter, in the browser: `useNextRouter`, `ScreenHydration`.                                                                                                                                |
+| `@eskais/app-sdk/next/server`    | The Next.js adapter, on the server: `navPage`, `resourcePage`, `resourceHandler`.                                                                                                                       |
 
 ## Every define at a glance
 

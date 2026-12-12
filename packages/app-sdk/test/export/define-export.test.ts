@@ -142,7 +142,7 @@ describe("defineExport", () => {
       sort: [],
     })
     expect(small.kind).toBe(ExportOutcomeKind.file)
-    for (const run of job.runs()) job.dismiss(run.key)
+    for (const run of job.getSnapshot().runs) job.dismiss(run.key)
   })
 })
 

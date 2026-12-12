@@ -13,7 +13,6 @@ const twMerge = extendTailwindMerge({
         "inset-chip",
         "inset-item",
         "inset-surface",
-        "surface",
         "control",
         "control-sm",
         "control-lg",

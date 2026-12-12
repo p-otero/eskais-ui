@@ -3,9 +3,10 @@ import { renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, test } from "vitest"
 
-import { dataLabelsEs, localPreferences, memoryPreferences, memoryRouter } from "../../src/index.ts"
+import { localPreferences, memoryPreferences, memoryRouter } from "../../src/index.ts"
 import { DataLayer, useView } from "../../src/react/index.ts"
 import { backoffice } from "../fixtures.ts"
+import { spanish } from "../fixtures/locales.ts"
 
 describe("saved views in the browser", () => {
   test("load after the first render, and the view starts from the router's query", async () => {
@@ -20,7 +21,7 @@ describe("saved views in the browser", () => {
     const router = memoryRouter("/customers?page=3")
     const preferences = memoryPreferences()
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <DataLayer client={client} router={router} labels={dataLabelsEs} preferences={preferences}>
+      <DataLayer locale={spanish} client={client} router={router} preferences={preferences}>
         {children}
       </DataLayer>
     )
@@ -28,14 +29,14 @@ describe("saved views in the browser", () => {
     const { result } = renderHook(
       () => {
         const value = useView(customers)
-        renders.push(value.snapshot.views.length)
+        renders.push(value.views.length)
         return value
       },
       { wrapper },
     )
     expect(renders[0]).toBe(0)
-    expect(result.current.snapshot.state.page).toBe(3)
-    await waitFor(() => expect(result.current.snapshot.views.map((view) => view.id)).toEqual(["v1"]))
+    expect(result.current.state.page).toBe(3)
+    await waitFor(() => expect(result.current.views.map((view) => view.id)).toEqual(["v1"]))
     localStorage.clear()
   })
 

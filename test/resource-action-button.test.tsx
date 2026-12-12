@@ -21,6 +21,7 @@ import { ToastStack } from "@/components/ui/toast"
 
 import { backoffice, CustomerStatus, type Customer } from "./fixtures/backoffice"
 import { settle } from "./overlay-helpers"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -32,8 +33,7 @@ function Layer({ children, client }: { children: ReactNode; client: QueryClient 
     <DataLayer
       client={client}
       router={office.router}
-      labels={dataLabelsEs}
-      locale="es"
+      locale={spanish}
       errors={defineErrors({ retry: { attempts: 0 } })}
     >
       {children}

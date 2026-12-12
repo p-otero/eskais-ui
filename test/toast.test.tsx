@@ -212,15 +212,6 @@ test("focus in a toast pauses its timer at once", async () => {
   expect(screen.getByRole("group")).toBe(item)
 })
 
-test("the deprecated closeLabel still names the close button", async () => {
-  const toaster = createToaster()
-  render(<ToastStack toaster={toaster} closeLabel="Fermer" />)
-  await act(async () => {
-    toaster("Enregistré")
-  })
-  expect(screen.getByRole("button", { name: "Fermer" })).toBeTruthy()
-})
-
 test("each type shows a decorative icon in its tone, a spinner while loading and none by default", async () => {
   const toaster = createToaster()
   render(<ToastStack toaster={toaster} maxVisible={6} />)

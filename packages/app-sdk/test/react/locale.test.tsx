@@ -17,7 +17,10 @@ import {
   useText,
 } from "../../src/react/index.ts"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  locales.set("en")
+})
 
 const en = defineLocale("en", {
   messages: { bookings: { title: "Bookings", count: "{count, plural, one {# booking} other {# bookings}}" } },
@@ -25,7 +28,8 @@ const en = defineLocale("en", {
 const es = defineLocale("es", {
   messages: { bookings: { title: "Reservas", count: "{count, plural, one {# reserva} other {# reservas}}" } },
 })
-const locales = { en, es }
+
+const locales = defineLocales({ locales: [en, es], default: "en", detect: false })
 
 function Calendar() {
   const t = useText()
@@ -66,10 +70,10 @@ function Picker() {
 }
 
 function Code() {
-  const { i18n, localeCode, labels } = useDataLayer()
+  const { locale, localeCode, labels } = useDataLayer()
   return (
     <span>
-      {i18n.code} {localeCode} {labels.save}
+      {locale.code} {localeCode} {labels.save}
     </span>
   )
 }
@@ -156,10 +160,9 @@ describe("LocaleProvider", () => {
         </button>
       )
     }
-    const appLocales = defineLocales({ locales: [en, es], default: "en", detect: false })
     async function saysSpanishAfterSwitching(tree: ReactNode) {
       said.length = 0
-      appLocales.set("en")
+      locales.set("en")
       render(tree)
       await user.click(screen.getByRole("button", { name: "switch" }))
       expect(said).toEqual(["Reservas", "1 reserva"])
@@ -171,12 +174,7 @@ describe("LocaleProvider", () => {
       </LocaleProvider>,
     )
     await saysSpanishAfterSwitching(
-      <LocaleProvider locale="en" locales={appLocales}>
-        <SwitchAndSay />
-      </LocaleProvider>,
-    )
-    await saysSpanishAfterSwitching(
-      <DataLayer locale="en" locales={appLocales}>
+      <DataLayer locale="en" locales={locales}>
         <SwitchAndSay />
       </DataLayer>,
     )
@@ -205,9 +203,8 @@ describe("LocaleProvider", () => {
   test("with defineLocales: the server's code hydrates, useLocales switches, and the app's language follows", async () => {
     const user = userEvent.setup()
     const changed = vi.fn()
-    const appLocales = defineLocales({ locales: [en, es], default: "en", detect: false })
     const tree = (
-      <LocaleProvider locale="es" locales={appLocales} onLocaleChange={changed}>
+      <LocaleProvider locale="es" locales={locales} onLocaleChange={changed}>
         <Calendar />
         <Picker />
       </LocaleProvider>

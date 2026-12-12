@@ -83,7 +83,7 @@ export default function Theming() {
           ],
           [
             <Code key="a">data-theme="compact"</Code>,
-            "alias",
+            "preset",
             "Compact density with the md radius and flatter surfaces, as before the axes split. data-density or data-radius on the same element wins.",
           ],
         ]}
@@ -138,7 +138,7 @@ appearance.radius.set("full")`}
           [
             <Code key="i">theme-compact</Code>,
             <Code key="a">data-density="compact"</Code>,
-            'Compact density at any width, and the data-theme="compact" alias (compact density with the md radius).',
+            'Compact density at any width, and the data-theme="compact" preset (compact density with the md radius).',
           ],
           [
             <Code key="i">theme-glass</Code>,

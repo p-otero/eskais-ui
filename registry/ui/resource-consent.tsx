@@ -20,7 +20,7 @@ function ConsentCheckbox({ consent, checked, onCheckedChange, ...props }: Consen
   return (
     <Checkbox
       {...props}
-      data-consent={consent.document}
+      data-consent={consent.id}
       data-consent-version={consent.version}
       checked={consent.isAccepted(checked)}
       onCheckedChange={(next) => onCheckedChange?.(next === true ? consent.accept() : null)}
@@ -51,8 +51,8 @@ function ConsentField({
   showVersion = false,
   className,
 }: ConsentFieldProps) {
-  const { labels, i18n } = useDataLayer()
-  const title = consent.title(i18n)
+  const { labels, locale } = useDataLayer()
+  const title = consent.title(locale)
   const messages = (issue: FormIssue) =>
     issue.code === ConsentIssue.required ? labels.consent.required(title) : undefined
   return (

@@ -115,7 +115,7 @@ function Confirm() {
       trigger="Open confirm"
       title="Archive Apollo?"
       description="The project leaves the board for everyone."
-      confirmLabel="Archive"
+      labels={{ confirm: "Archive" }}
       onConfirm={() => {}}
     >
       {tall ? <Filler /> : "Two agents are still running on it."}
@@ -133,8 +133,7 @@ function Form() {
       trigger="Open form dialog"
       title="New task"
       description="An agent picks it up from the backlog."
-      submitLabel="Create task"
-      cancelLabel="Cancel"
+      labels={{ submit: "Create task", cancel: "Cancel" }}
       onSubmit={() => {}}
     >
       <FormField name="title" label="Task title">

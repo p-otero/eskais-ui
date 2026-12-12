@@ -245,18 +245,10 @@ const toastStackLabels: ToastStackLabels = { close: "Dismiss" }
 type ToastStackProps = Omit<ToastRegionProps, "children"> & {
   /** Accessible names, in the page's language. */
   labels?: Partial<ToastStackLabels>
-  /** @deprecated Use `labels.close`. */
-  closeLabel?: string
 }
 
-// Workaround: `typescript/no-deprecated` flags reading a deprecated prop the component still honours; this type
-// reads it without the tag.
-type ToastStackInput = Omit<ToastStackProps, "closeLabel"> & { closeLabel?: string }
-
-function ToastStack(stackProps: ToastStackProps) {
-  const input: ToastStackInput = stackProps
-  const { labels, closeLabel, ...props } = input
-  const close = labels?.close ?? closeLabel ?? toastStackLabels.close
+function ToastStack({ labels, ...props }: ToastStackProps) {
+  const close = labels?.close ?? toastStackLabels.close
   return (
     <ToastRegion data-agent-hidden {...props}>
       {(item) => (

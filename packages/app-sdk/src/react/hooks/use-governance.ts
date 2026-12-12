@@ -94,7 +94,7 @@ export type ApprovalDecisionState = {
 }
 
 export function useApprovalDecision(source?: ApprovalSource): ApprovalDecisionState {
-  const { session, i18n, labels, approvals } = useDataLayer()
+  const { session, locale, labels, approvals } = useDataLayer()
   const given = source ?? approvals
   const agent = useAgentSession()
   const client = useQueryClient()
@@ -108,7 +108,7 @@ export function useApprovalDecision(source?: ApprovalSource): ApprovalDecisionSt
         const decided = await given.decide(approval.id, decision, {
           session,
           key: approval.key,
-          locale: i18n,
+          locale,
           ...(requester === undefined ? {} : { requester }),
           ...(note === undefined ? {} : { note }),
         })
@@ -122,7 +122,7 @@ export function useApprovalDecision(source?: ApprovalSource): ApprovalDecisionSt
         await client.invalidateQueries({ queryKey: approvalsKey(given) })
       }
     },
-    [given, session, agent, i18n, labels.refusal, client],
+    [given, session, agent, locale, labels.refusal, client],
   )
   return {
     decide,

@@ -37,7 +37,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 const flush = () =>
   act(async () => {
     await tick()
-    while (logs.some((log) => log.getSnapshot().busy)) await tick()
+    while (logs.some((log) => log.getSnapshot().isPending)) await tick()
     await tick()
   })
 
@@ -299,7 +299,7 @@ test("undoToast offers Undo, which steps the log back", async () => {
 
 test("primitive: renders on the server from a log's snapshot", () => {
   const log = {
-    getSnapshot: () => ({ entries: [], position: 0, busy: false }),
+    getSnapshot: () => ({ entries: [], position: 0, isPending: false }),
     subscribe: () => () => {},
     undo: async () => [],
     redo: async () => [],

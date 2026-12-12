@@ -101,7 +101,7 @@ test("an agent sets the date and the time; it binds inside a FormField", async (
       <FormField name="departure" label="Departure">
         <DateTimePicker locale="en-US" />
       </FormField>
-      <FormActions submitLabel="Book" />
+      <FormActions labels={{ submit: "Book" }} />
     </Form>,
   )
   screen.getByRole("button", { name: "Book" }).click()

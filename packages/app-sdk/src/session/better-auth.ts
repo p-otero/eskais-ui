@@ -98,11 +98,9 @@ export function betterAuthSession<User = BetterAuthUser>(
   data: BetterAuthSessionData<User> | undefined,
   options: BetterAuthSessionOptions<User> = {},
 ): Session<User> {
-  const tenant = organizationOf(data)
   return {
     user: data?.user ?? null,
-    tenant,
-    organization: tenant,
+    tenant: organizationOf(data),
     can: checkerOf(data, options),
     ...(options.token ? { token: options.token } : {}),
   }
@@ -119,9 +117,6 @@ export function betterAuthStoreSession<User = BetterAuthUser>(
       return data()?.user ?? null
     },
     get tenant() {
-      return organizationOf(data())
-    },
-    get organization() {
       return organizationOf(data())
     },
     can: (action, subject) => checkerOf(data(), options)(action, subject),

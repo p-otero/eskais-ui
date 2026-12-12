@@ -20,7 +20,7 @@ function Migration(props: Partial<PillDialogProps>) {
       trigger="Run migration"
       title="Migrate the database?"
       description="You can't go back to the previous version."
-      confirmLabel="Migrate"
+      labels={{ confirm: "Migrate" }}
       agentConfirm="Migrates the production database"
       onConfirm={() => {}}
       {...props}
@@ -85,7 +85,7 @@ test("a failed confirmation stays open with the error", async () => {
 
 test("Escape cancels, and labels.cancel names the blue pill", async () => {
   const user = userEvent.setup({ delay: null })
-  render(<Migration labels={{ cancel: "Quedarme" }} />)
+  render(<Migration labels={{ confirm: "Migrate", cancel: "Quedarme" }} />)
   await user.click(screen.getByRole("button", { name: "Run migration" }))
   expect(screen.getByRole("button", { name: "Quedarme" })).toBeTruthy()
   await user.keyboard("{Escape}")

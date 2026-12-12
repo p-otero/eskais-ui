@@ -3,7 +3,7 @@ import { renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, test } from "vitest"
 
-import { createSession, dataLabelsEn, defineResource, memoryService, type Session } from "../../src/index.ts"
+import { createSession, defineResource, memoryService, type Session } from "../../src/index.ts"
 import { DataLayer, useResourceList } from "../../src/react/index.ts"
 import { keptData } from "../../src/react/kept-data.ts"
 import { backoffice, country, type Country } from "../fixtures.ts"
@@ -32,7 +32,7 @@ describe("the rows a list keeps while the next ones load", () => {
     })
     let session: Session = ana
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <DataLayer client={client} session={session} labels={dataLabelsEn}>
+      <DataLayer client={client} session={session}>
         {children}
       </DataLayer>
     )
