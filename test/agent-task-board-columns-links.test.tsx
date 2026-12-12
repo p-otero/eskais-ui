@@ -8,6 +8,7 @@ import { AgentTaskBoard, agentTaskBoardLabelsEs } from "@/components/ui/agent-ta
 
 import { axeViolations } from "./axe"
 import { GENERATED_AT, sampleTasks } from "./fixtures/agent-tasks"
+import { hoverPastDelay } from "./hover-tooltip"
 
 const agent = createAgent()
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -67,8 +68,8 @@ test("the collapse toggle ends the column header, names its column and shows a t
   const icon = () => toggle.querySelector('[data-slot="board-column-collapse-icon"]')?.getAttribute("data-icon")
   expect(icon()).toBe("circle-minus")
 
-  await user.hover(toggle)
-  expect((await screen.findByRole("tooltip")).textContent).toBe("Contraer columna")
+  await hoverPastDelay(user, toggle)
+  expect(screen.getByRole("tooltip").textContent).toBe("Contraer columna")
 
   const result = await act(() => agent.act({ steps: [{ ref: "Contraer Hechas", action: "press" }] }))
   expect(result.ok, result.error?.message).toBe(true)
