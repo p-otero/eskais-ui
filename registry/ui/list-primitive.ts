@@ -11,7 +11,7 @@ type ListOptions = {
   entries?: readonly ListEntry[]
   /** Runs before a row is chosen, by a person or an agent; `details.cancel()` stops it. */
   onSelect?: (id: string, details: ChangeDetails<ListSelectReason>) => void
-  /** What choosing a row does once `onSelect` allowed it, when no event will do it natively. */
+  /** What choosing a row does once `onSelect` allowed it, when no event will do it natively; `false` if the app cancelled it. */
   activate?: (id: string) => boolean
 }
 
@@ -39,7 +39,7 @@ const list = definePrimitive({
         if (dispatch(context, "onSelect", row.value, details)) return settled(false, "select", details)
         const pressAlreadyActivatedRow = Boolean(details.event)
         if (pressAlreadyActivatedRow) return true
-        return context.options().activate?.(row.value) ?? true
+        return settled(context.options().activate?.(row.value) ?? true, "select", details)
       },
       entries,
     }

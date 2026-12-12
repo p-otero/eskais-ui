@@ -162,7 +162,7 @@ const listGrid = definePrimitive({
         )
       }
       if (context.store.get().value === id) return true
-      return settled(change("value", id, details), "setValue", details)
+      return settled(change("value", id, details), "select", details)
     }
 
     return {
@@ -192,7 +192,6 @@ const listGrid = definePrimitive({
       focus: (id: string, col = 0) => {
         roving.focus(cellKey(id, col))
       },
-      items: () => entries(),
     }
   },
   slots: (slot) => ({
@@ -236,7 +235,7 @@ const listGrid = definePrimitive({
       bind: (el, part) => part.api.roving.bind(el, part),
     }),
   }),
-  agent: { actions: ["setValue"], items: (api) => api.items(), shown: (state) => state.selectable },
+  agent: { actions: [], shown: () => false },
 })
 
 export { cellKey, listGrid }

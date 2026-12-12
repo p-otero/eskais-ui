@@ -225,6 +225,35 @@ test("agents run each action by its label with the row's id; destructive ones ne
   approve = false
 })
 
+test("an agent selects a row by id, and hears why when the row isn't there or the app refuses", async () => {
+  const onValueChange = vi.fn<(id: string | null, details: { cancel: () => void }) => void>()
+  render(
+    <List
+      aria-label="Environments"
+      defaultValue="web"
+      onValueChange={onValueChange}
+      rowActions={() => [{ id: "copy", label: "Copy URL", icon: CopyIcon, onAction: () => {} }]}
+    >
+      <ListItem id="web" title="Web preview" />
+      <ListItem id="api" title="API staging" />
+    </List>,
+  )
+  const select = (id: string) => agent.act({ steps: [{ ref: "Environments", action: "select", args: [id] }] })
+
+  expect((await select("api")).ok).toBe(true)
+  expect(rowOf("API staging").getAttribute("aria-selected")).toBe("true")
+
+  const missing = await select("docs")
+  expect(missing.error?.message).toContain('No row "docs". Rows: web, api.')
+
+  onValueChange.mockImplementation((_id, details) => {
+    details.cancel()
+  })
+  const refused = await select("web")
+  expect(refused.error?.message).toContain("select was refused by the app.")
+  expect(rowOf("API staging").getAttribute("aria-selected")).toBe("true")
+})
+
 test("an agent's action on a row that can't take it fails with why, and nothing runs", async () => {
   const log: Log[] = []
   render(<Envs log={log} refuseCopy />)
