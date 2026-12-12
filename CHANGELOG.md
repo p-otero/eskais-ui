@@ -2,9 +2,239 @@
 
 Versions follow [semver](https://semver.org). Before 1.0, a minor version can break compatibility. Release with `bun pm version <patch|minor|major>`, which bumps `package.json`, rebuilds `public/r` and `packages/mockup/package.json` (the mockup CLI reports the version, and its npm package has it) and tags `vX.Y.Z`.
 
-Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
+Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
 ## Unreleased
+
+### Breaking changes
+
+Every name marked `@deprecated` is gone, and props, hooks and App SDK methods that said the same thing in different words now say it one way. No old name is accepted and nothing is aliased. Update every item and `@eskais/app-sdk` together, then run the type check, which finds almost every row; search by hand for props passed through a spread, class names in strings and plain JavaScript. The `eskais-ui-skill` and `eskais-app-sdk-skill` items ship these tables as `references/migrating-0.3.md`.
+
+Catalog keys, agent action names, `data-slot`s, CSS variables, URLs, saved views, drafts, settings, cookies and what App SDK's services send and read don't change.
+
+#### Labels
+
+A component's own words are one `labels` object, merged over its defaults. A key with no default (a button that needs your copy) is required by its type. `aria-label`, titles, descriptions, `text` and labels for your data (`itemLabel`, `allLabel`, `roleLabel`) didn't move.
+
+| Component                        | Before                                                                                            | After                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `ConfirmDialog`, `PillDialog`    | `confirmLabel="Delete"`                                                                           | `labels={{ confirm: "Delete" }}`                                       |
+| `ConfirmDialog`                  | `cancelLabel="Keep"`                                                                              | `labels={{ confirm, cancel: "Keep" }}`                                 |
+| `SettingsDangerAction`           | `confirmLabel`, `cancelLabel`                                                                     | `labels={{ confirm, cancel }}`                                         |
+| `FormDialog`                     | `submitLabel`, `cancelLabel`, `pendingLabel`, `discardLabel`, `keepEditingLabel`, `requiredLabel` | `labels={{ submit, cancel, pending, discard, keepEditing, required }}` |
+| `FormDialog` `reviewStep`        | `{ render, editLabel, confirmLabel }`                                                             | `{ render, labels: { edit, confirm } }`                                |
+| `FormActions`                    | `submitLabel`, `pendingLabel`                                                                     | `labels={{ submit, pending }}`; `cancel` stays a prop                  |
+| `Form`, `FormField`              | `requiredLabel`                                                                                   | `labels={{ required }}`                                                |
+| `StepForm`, `StepDialog`         | `pendingLabel`, `requiredLabel`                                                                   | `labels={{ pending, required }}`, beside `next`, `back`, `submit`…     |
+| `ActionForm`, `ActionFormDialog` | `submitLabel`                                                                                     | `labels={{ submit }}`                                                  |
+| `ErrorState`                     | `retryLabel`, `detailsLabel`                                                                      | `labels={{ retry, details }}`                                          |
+| `ConversationMessage`            | `retryLabel`                                                                                      | `labels={{ retry }}`                                                   |
+| `AccountMenu`                    | `signOutLabel`                                                                                    | `labels={{ signOut }}`                                                 |
+| `AccountMenu` `confirmSignOut`   | `{ title, confirmLabel, cancelLabel }`                                                            | `{ title, labels: { confirm, cancel } }`                               |
+| `AuthPage`                       | `workingLabel`                                                                                    | `labels={{ working }}`                                                 |
+| `SiteHeader`                     | `moreLabel`, `menuLabel`, `closeLabel`                                                            | `labels={{ more, menu, close }}`                                       |
+| `MobileNav`                      | `moreLabel`                                                                                       | `labels={{ more }}`                                                    |
+| `NavTenantSwitcher`              | `createLabel`                                                                                     | `labels={{ create }}`                                                  |
+| `SearchField`                    | `clearLabel`                                                                                      | `labels={{ clear }}`                                                   |
+| `FilterBar`, `FilterFields`      | `resetLabel`                                                                                      | `labels={{ reset }}`                                                   |
+| `FileUpload`                     | `browseLabel`                                                                                     | `labels={{ browse }}`                                                  |
+| `AttachmentThumb`                | `openLabel={(name) => …}`                                                                         | `labels={{ open: (name) => … }}`                                       |
+| `Input` with `revealable`        | `revealLabel`                                                                                     | `labels={{ reveal }}`                                                  |
+| `Link`                           | `newTabLabel`                                                                                     | `labels={{ newTab }}`                                                  |
+| `ListItem`                       | `checkLabel`                                                                                      | `labels={{ check }}`                                                   |
+| `MarkdownView`                   | `frontmatterLabel`, `taskLabel`                                                                   | `labels={{ frontmatter, task }}`                                       |
+| `Hero`                           | `installLabel`                                                                                    | `labels={{ install }}`                                                 |
+| `ToastStack`                     | `closeLabel`                                                                                      | `labels={{ close }}`                                                   |
+
+#### Selection
+
+What is selected is `selected`, `defaultSelected` and `onSelectedChange`: an id or `null` for one, a list of ids for several. What is ticked with a `List`'s checkboxes is `checked`. `current` is where you are.
+
+| Component                                     | Before                                                              | After                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `MasterDetail`                                | `selectedId`, `defaultSelectedId`, `onSelectedIdChange`             | `selected`, `defaultSelected`, `onSelectedChange`              |
+| `useMasterDetail()`, `renderList`'s state     | `selectedId`                                                        | `selected`                                                     |
+| `AgentTaskBoard`                              | `selectedTaskId`, `defaultSelectedTaskId`, `onSelectTask`           | `selected`, `defaultSelected`, `onSelectedChange`              |
+| `AgentTaskBoardRoot`                          | `selectedTaskId`, `defaultSelectedTaskId`, `onSelectedTaskIdChange` | `selected`, `defaultSelected`, `onSelectedChange`              |
+| `AgentTaskBoardColumns`, `…Table`, `…Backlog` | `selectedTaskId`                                                    | `selected`; their `onSelectTask(id)` (a press on a card) stays |
+| `DataTable`, `ServerDataTable`                | `selection`, `defaultSelection`, `onSelectionChange`                | `selected`, `defaultSelected`, `onSelectedChange`              |
+| `ImageScan`                                   | `selectedRegion`, `defaultSelectedRegion`, `onSelectedRegionChange` | `selected`, `defaultSelected`, `onSelectedChange`              |
+| `CommitHistory`                               | `onSelect`                                                          | `onSelectedChange`                                             |
+| `List`, `ListSortableRows`                    | `checkedIds`, `onCheckedIdsChange`                                  | `checked`, `onCheckedChange`                                   |
+| `ConversationList`                            | `currentId`                                                         | `current`                                                      |
+
+A `Select` or `NativeSelect` offers its "none" choice with `emptyOption="Any status"`, where it took `clearable="Any status"`. `clearable` is a boolean on `DatePicker` only.
+
+#### States of work
+
+A hook, a context or a controller answers `isLoading` (a first read, nothing to show yet), `isFetching` (any read in flight) and `isPending` (a write or an action in flight). A component's prop is the adjective alone: `loading`, `fetching`, `pending`.
+
+| Where                                                                                         | Before           | After                |
+| --------------------------------------------------------------------------------------------- | ---------------- | -------------------- |
+| `useServerPage`, `useServerTotal`, `useServerInfinite`, `useServerQuery`, `useServerResource` | `fetching`       | `isFetching`         |
+| `useServerPage`, `useServerInfinite`, `useServerQuery`, `useServerResource`                   | `polling`        | `isPolling`          |
+| `useServerInfinite`                                                                           | `loadingMore`    | `isLoadingMore`      |
+| `useSourceMutation`, `useTextDiff`                                                            | `pending`        | `isPending`          |
+| `useFieldOptions`                                                                             | `loading`        | `isLoading`          |
+| `useFormContext()`, `useFormField()`, the state `FormDialog`'s `reviewStep.editable` gets     | `pending`        | `isPending`          |
+| An activity log store's snapshot                                                              | `busy`           | `isPending`          |
+| `DataTable`                                                                                   | `busy`           | `fetching`           |
+| `ConfirmDialog`, `PillDialog`                                                                 | `triggerPending` | `pending`            |
+| `ServerCombobox`                                                                              | `valuesPending`  | `valuesLoading`      |
+| `ResourceUpload`                                                                              | `onBusyChange`   | `onPendingChange`    |
+| `ConversationMessage`                                                                         | `streaming`      | `status="streaming"` |
+
+#### Other props, exports and classes
+
+| Item                               | Before                                                      | After                                                                     |
+| ---------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `alert`                            | `announce`                                                  | `live` (`role="alert"` for `warning` and `destructive`, else `status`)    |
+| `badge`                            | `variant="success"` (or `warning`, `info`, `destructive`)   | `tone="success"`                                                          |
+| `server-data`                      | `createDataClient({ retries })`                             | `createDataClient({ retry })`                                             |
+| `server-data` (`use-server-query`) | `defineResource`, `Resource`, `ResourceDefinition`          | `defineServerResource`, `ServerResource`, `ServerResourceDefinition`      |
+| `select`                           | `ChevronIcon`                                               | `ChevronDownIcon` from `lucide-react`                                     |
+| `sidebar` (`sidebar-trigger`)      | `PanelIcon`                                                 | `PanelLeftIcon` from `lucide-react`                                       |
+| `sidebar` (`sidebar-trigger`)      | `useNarrow`                                                 | `useMediaQuery` from `@/components/ui/use-media-query`                    |
+| `form` (`form-messages`)           | a schema message `"minLength\|{\"min\":3}"`                 | `formIssueMessage("minLength", { min: 3 })`; a dotted key reads as before |
+| `theme`                            | `p-surface`, `gap-surface`, any `*-surface` spacing utility | `p-inset-surface`, `gap-inset-surface`…                                   |
+| `theme`                            | `--spacing-surface`                                         | `--spacing-inset-surface`                                                 |
+| `use-dialog-focus`                 | `useKeepPageStill`, `useRecordOpener`, `useRecordFocusMove` | nothing: `DialogContent` and `DrawerContent` do it                        |
+
+These exports had no use in the registry and are gone:
+
+| Export                   | File                      | Instead                                                        |
+| ------------------------ | ------------------------- | -------------------------------------------------------------- |
+| `branchTones`            | `commit-branches`         | your own list of tones                                         |
+| `nextSort`               | `data-table-model`        | `{ columnId, direction }`, as `onSortChange` gives it          |
+| `isAbortError`           | `page-source`             | `error instanceof DOMException && error.name === "AbortError"` |
+| `isLeaf`                 | `filter-ast`              | `"field" in node`                                              |
+| `skyLikelihood`          | `sky-photo-mask`          | nothing                                                        |
+| `projectPolygon`         | `live-sky-camera`         | nothing                                                        |
+| `renderMarkdown`         | `markdown-view-blocks`    | `<MarkdownView markdown />`                                    |
+| `redEndHue`, `violetHue` | `prism-picker-optics`     | nothing                                                        |
+| `toUrlRouter`, `pathOf`  | `resource-kit`            | the App SDK router adapter's own members                       |
+| `reasonOf`               | `resource-kit`            | `refusalReason` from `@eskais/app-sdk`                         |
+| `relationContext`        | `resource-kit`            | `relationContext` from `@eskais/app-sdk/react`                 |
+| `downloadCsv`            | `resource-import-preview` | `saveFile(blob, name)` from `@eskais/app-sdk`                  |
+
+`targetRow` moved from `resource-action-entry` to `resource-kit`, `dateLabels` from `resource-field-controls` to `resource-kit`, and the `ExporterOption` type from `resource-table-toolbar` to `resource-export`.
+
+#### App SDK: arguments are options
+
+A method's context is an object, so a call says what each value is.
+
+| Before                                                   | After                                                                 |
+| -------------------------------------------------------- | --------------------------------------------------------------------- |
+| `action.check(target, session, notAllowed)`              | `action.check(target, { session, notAllowed })`                       |
+| `resource.check(action, row, session, notAllowed)`       | `resource.check(action, row, { session, notAllowed })`                |
+| `permissions.for(resource).check(op, target, "text")`    | `permissions.for(resource).check(op, target, { notAllowed: "text" })` |
+| `nav.checkPath(path, session, notAllowed)`               | `nav.checkPath(path, { session, notAllowed })`                        |
+| `workflow.steps(row, session, notAllowed)`               | `workflow.steps(row, { session, notAllowed })`                        |
+| `workflow.canMove(row, to, session, notAllowed)`         | `workflow.checkMove(row, to, { session, notAllowed })`                |
+| `resource.sourceFor(session, { paths, context })`        | `resource.sourceFor({ session, paths, context })`                     |
+| `account.read(backend, signal)`                          | `account.read({ backend, signal })`                                   |
+| `view.views.save(label, context, { shared, isDefault })` | `view.views.save(label, { ...context, shared, isDefault })`           |
+| `view.attach(router)`                                    | `view.attach({ router })`                                             |
+| `idleTimeout.attach(target)`                             | `idleTimeout.attach({ target })`                                      |
+| `nav.withRouter(router)`                                 | `nav.attach({ router })`, or `defineNav({ router })`                  |
+| `defineNav({ session })`                                 | `nav.attach({ session })`, or the `DataLayer`'s `session`             |
+| `upload.prepare(file, signal)`                           | `upload.prepare(file, { signal })`                                    |
+| `useDocumentTitle(nav, path, false)`                     | `useDocumentTitle(nav, path, { enabled: false })`                     |
+| `useIdleHold(name, active, holds)`                       | `useIdleHold(name, { enabled: active, holds })`                       |
+| `useCapability(capability, subject, target)`             | `useCapability(capability, subject, { target })`                      |
+| `useActionDialog(action, { target, ...options })`        | `useActionDialog(action, target, options)`                            |
+
+#### App SDK: states of work
+
+| Where                                           | Before               | After                         |
+| ----------------------------------------------- | -------------------- | ----------------------------- |
+| `useAction`, `useActionForm`, `useEditConflict` | `pending`            | `isPending`                   |
+| `useThread`                                     | `isPosting`          | `isPending`                   |
+| `useSettings` and a settings' snapshot          | `saving`             | `isPending`                   |
+| `useUpload` and an upload queue's snapshot      | `busy`               | `isPending`                   |
+| `useCapability`, `capability.state`             | `enabled`            | `allowed === true`            |
+| An upload's item                                | `item.state`         | `item.status`                 |
+| A job's run                                     | `run.state`          | `run.status`                  |
+| `useIdleTimeout` and an idle timeout's snapshot | `phase`, `IdlePhase` | `status`, `IdleStatus`        |
+| `useNav`, `useDraft`, `useView`                 | `.snapshot.path`…    | the fields directly: `.path`… |
+| `useWorkflow`                                   | `transitions`        | `steps`                       |
+
+#### App SDK: definitions
+
+| Where                              | Before                                                                             | After                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `defineCapability`                 | `requires: (subject, session) => …`                                                | `can: (subject, session) => …`                     |
+| `defineCapability`                 | `permission: "orders.write"`                                                       | `requires: "orders.write"`                         |
+| `defineShortcuts`                  | `when`                                                                             | `can`                                              |
+| `defineFlow`                       | `onComplete`                                                                       | `run`                                              |
+| `defineFlow`                       | `flow.start(options)`, `FlowStartOptions`                                          | `flow.open(options)`, `FlowOpenOptions`            |
+| A flow's run                       | `run.guard(router, ask)`                                                           | `run.attach({ router, ask })`                      |
+| `defineDraft`                      | `draft.guard(router, ask)`, `draft.watch(sources)`, `DraftSources`                 | `draft.attach({ router, ask, … })`                 |
+| `defineJob`                        | `job.canCancel(key)`                                                               | `job.checkCancel(key) === true`                    |
+| `defineJob`                        | `job.runs()`                                                                       | `job.getSnapshot().runs`                           |
+| `defineLive`                       | `live.connect(options)`, `LiveConnection`, `LiveConnectOptions`                    | `live.open(options)`, `LiveRun`, `LiveOpenOptions` |
+| `defineUpload`                     | `upload.check(files)`                                                              | `upload.partition(files)`                          |
+| `defineUpload`                     | `upload.checkSize(file)`                                                           | `upload.issueOf(file)`                             |
+| `defineUpload`                     | `upload.queue(options)`                                                            | `upload.open(options)`                             |
+| An upload queue, `useUpload`       | `onDone`                                                                           | `onSuccess`                                        |
+| Upload options                     | `code: "es"`                                                                       | `locale` (a `Locale`)                              |
+| `defineSettings`, `CookieSettings` | `key`, `SettingsIdentity`, `settingsIdOf`                                          | `id`                                               |
+| `defineConsent`                    | `consent.document`                                                                 | `consent.id`; the stored record keeps `document`   |
+| `defineQueryCodec`                 | `codec.grammar`                                                                    | `codec.options`                                    |
+| `defineAssignee`                   | `assignee(…)`                                                                      | `defineAssignee(…)`                                |
+| `listAll`, `useResourceOptions`    | `max`, `listAllMax`                                                                | `limit`, `listAllLimit`                            |
+| `useResourceCount`                 | `refetchInterval: 30_000`                                                          | `refresh: { interval: 30_000 }`                    |
+| `sessionHolds`                     | `names()`                                                                          | `getSnapshot()`                                    |
+| A tab channel                      | `channel.subscribe(listener)`, `onTabMessage(channel, listener)`, `TabChannelLike` | `channel.onMessage(listener)`, `TabChannel`        |
+| `useDialogs().confirm`             | `destructive: true`                                                                | `tone: "destructive"` (`Tone.destructive`)         |
+| A `defineValues` in a component    | `useValues(values)`                                                                | `useLocalized(values)`                             |
+
+An action's `label` and its `confirm`'s texts may be a function of the row and the locale: `(row, locale) => …`. A function that took the translator, `(t) => t("orders.close")`, is now `msg("orders.close")`, or `(row, locale) => locale.t("orders.close")`.
+
+#### App SDK: session
+
+The tenant is `tenant` everywhere: `organization` is gone from `createSession`, `fromCasl`, `permissions.session`, `SessionPayload`, `session.organization` and the better-auth adapter. A backend that still answers `organization` is mapped in the app, where it builds the session:
+
+```ts
+import { createSession } from "@eskais/app-sdk"
+
+type BackendSession = { user: { id: string; name: string }; organization: string }
+
+export const sessionOf = ({ user, organization }: BackendSession) => createSession({ user, tenant: organization })
+```
+
+The better-auth adapter reads better-auth's active organization as `tenant` on its own.
+
+#### App SDK: language
+
+| Where                                     | Before                                                 | After                                                                                             |
+| ----------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `DataLayer`                               | `labels={dataLabelsEs}`                                | `locale={locale}`, a `defineLocale("es", { base: esCatalog })`                                    |
+| `useDataLayer()`                          | `i18n` (the `Locale`), `locale` (its code)             | `locale` (the `Locale`), `localeCode`                                                             |
+| `useLocale()`                             | `i18n`                                                 | `locale`; `code` stays                                                                            |
+| `LocaleProvider`                          | `locales={{ en, es }}`                                 | `locales={defineLocales({ locales: [en, es], default: "en" })}`                                   |
+| `nextLocale` (`next/server`)              | `{ supported, fallback, cookie }`, `NextLocaleOptions` | `{ locales }`, the app's `defineLocales(…)`, whose `persist` has the cookie; `NextLocalesOptions` |
+| `navPage`, `resourcePage` (`next/server`) | `labels`                                               | `locale`                                                                                          |
+
+#### App SDK: types and exports
+
+| Before                                            | After                                                 |
+| ------------------------------------------------- | ----------------------------------------------------- |
+| `ActionDialogOptions`, `ActionFormOptions`        | `UseActionDialogOptions`, `UseActionFormOptions`      |
+| `CapabilityHookOptions`                           | `UseCapabilityOptions`                                |
+| `DocumentTitleOptions`, `IdleHoldOptions`         | `UseDocumentTitleOptions`, `UseIdleHoldOptions`       |
+| `EditConflictOptions`, `JobsOptions`              | `UseEditConflictOptions`, `UseJobsOptions`            |
+| `NewRowsCountOptions`, `NotificationsHookOptions` | `UseNewRowsCountOptions`, `UseNotificationsOptions`   |
+| `ResourceCountOptions`, `ResourceFeedOptions`     | `UseResourceCountOptions`, `UseResourceFeedOptions`   |
+| `ResourceHistoryOptions`, `ResourceListOptions`   | `UseResourceHistoryOptions`, `UseResourceListOptions` |
+| `ResourceOptionsRead`                             | `UseResourceOptionsOptions`                           |
+| `ThreadHookOptions`, `UsePollOptions`             | `UseThreadOptions`, `UsePollUntilOptions`             |
+
+#### Behaviour
+
+- `Sidebar` and `SidebarTrigger` turn into the drawer at 760px, the theme's `narrow:` breakpoint, where they did at 767px. `narrowQuery="(max-width: 767px)"` on both keeps the old width.
+- `DialogBody` keeps `gap-inline` of vertical padding so a focus ring isn't clipped, and takes it back with its margins. A `pt-*` or `pb-*` of yours replaces that padding.
+- App SDK: `useResourceMutations` and `resourceWriter` ask `resource.check` before they write. A create, update, remove or restore the session may not make now fails with an `AppActionRefusedError` and the rule's reason, without calling the service. The rule gets the record when the cache holds it and no record otherwise, so a `can` that reads the row must answer for `undefined` too. A test or a script that wrote without permission needs a session that has it.
 
 ### Added
 
@@ -44,13 +274,12 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
-- App SDK: `useResourceMutations` and `resourceWriter` ask `resource.check` before they write. A create, update, remove or restore the session may not make fails with the rule's reason, in the app's language, without calling the service, and the audit log records it as refused. A rule that reads the record gets the cached copy; without one it's asked with no record, as a bulk button does. `checkWrite` is exported, and `resourceWriter` takes the layer's `labels`.
-- `sidebar`: `Sidebar` and `SidebarTrigger` turn into the drawer at 760px, the theme's `narrow:` breakpoint, where they did at 767px. `narrowQuery="(max-width: 767px)"` on both keeps the old width.
+- App SDK: `checkWrite`, the check `resourceWriter` makes before a write, is exported, and `resourceWriter` takes the layer's `labels`. The audit log records a refused write.
 - `dialog`: the guard that put the page back when iOS Safari scrolled it behind an opening dialog is gone. UI SDK 0.1.0-beta.25 no longer needs it, checked on an iPhone with a dialog opened from a menu item.
 - `resource-kit`: the agents' `export` returns `{ url, filename, mediaType, rows, content }` (`content` holds the text of a CSV or JSON file) or `{ job, status }` for a background export, instead of the CSV text, and takes `filter`, `search`, `sort` and `columns` beside `format`. A format the list doesn't offer fails the step with why. The export goes through the table's `defineExport` when it has one. The item gains `resource-export.ts`.
 - App SDK: `ResourceService.export` takes an `ExportFormat` and, in its context, the `columns` to write.
 - `nav-command`: exports `navCommandValue`, the values of its page and action entries.
-- App SDK: one name for each idea. Every name that shipped keeps working as a `@deprecated` alias: `listAll`'s and `useResourceOptions`' `max` is `limit` (`listAllMax` is `listAllLimit`), a shortcut's `when` is `can`, and a capability's `requires` function and `permission` are `can` and `requires`, as an action has them. The hooks' option types are named `Use<Hook>Options`: `UseActionDialogOptions`, `UseActionFormOptions`, `UseCapabilityOptions`, `UseDocumentTitleOptions`, `UseEditConflictOptions`, `UseIdleHoldOptions`, `UseJobsOptions`, `UseNewRowsCountOptions`, `UseNotificationsOptions`, `UsePollUntilOptions`, `UseResourceCountOptions`, `UseResourceFeedOptions`, `UseResourceHistoryOptions`, `UseResourceListOptions`, `UseResourceOptionsOptions` and `UseThreadOptions`.
+- App SDK: the French, German and Portuguese catalogs are beta: no native speaker has reviewed them yet, so their wording may change. Their keys are stable. English and Spanish aren't beta.
 - App SDK: a refusal about what the session may do, an agent's grant, a record or a name that isn't there comes from the catalogs, in the app's language, where several were English only. `refuseUnknown`, `RefusalSubject` and `refusalReason` word your own.
 - App SDK: logic that only lived in React is in the core: `createPalette`, `resourceWriter`, `saveDownload` and `saveFile`, with the hooks as bindings. A test keeps the core entry free of React, Next.js and TanStack Query.
 - App SDK: an agent's typed tools (a form's `submit`, a board's `move`, a table's record tools, the palette's `run`) act as the `DataLayer`'s agent, with its grant, the approvals and its name in the audit log. Pressing a visible button is still the person's.
@@ -62,7 +291,6 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 - `dialog`, `drawer`, `confirm-dialog`, `pill-dialog`: focus goes back to the opener after a React `autoFocus` field inside took it through UI SDK alone, which handles it in beta.25 (`node tooling/overlay-check.mjs` checks it; it failed without our markers up to beta.12). The two empty components that recorded the opener before and after the content's children are gone.
 - `day-schedule`: `day-schedule-time` exports `daysBetween(from, to)`.
 - Helpers that several components each kept a copy of live in one place: `hasContent` in `utils`, `isThenable` in `narrow` and the media query helpers in `use-media-query`. An `add` of a component installs what it needs.
-- Exports no component used are gone, none of them documented: `branchTones` (`commit-branches`), `nextSort` (`data-table-model`), `isAbortError` (`page-source`), `isLeaf` (`filter-ast`), `skyLikelihood` (`sky-photo-mask`), `projectPolygon` (`live-sky-camera`), `renderMarkdown` (`markdown-view-blocks`), `redEndHue` and `violetHue` (`prism-picker-optics`), and `toUrlRouter` and `pathOf` (`resource-kit`). `targetRow` moved from `resource-action-entry` to `resource-kit`, and `sidebar-trigger`'s `useNarrow` is `useMediaQuery`.
 
 ### Fixed
 

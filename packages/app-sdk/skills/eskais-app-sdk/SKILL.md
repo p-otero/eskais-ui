@@ -210,7 +210,7 @@ Against a backend you don't write, `npx shadcn@latest add @eskais/app-next-backe
 | Your own list or widget over a resource                                   | `useResourceList`, `useResource`, `useResourceMutations`                |                                                        | `references/data-and-services.md`             |
 | A button that does something to records                                   | `defineAction`, `useAction`                                             | `ResourceActionButton`, `rowActions`, `bulkActions`    | `references/actions-and-errors.md`            |
 | A status with rules: approve, ship, cancel with a reason                  | `defineWorkflow`, `useWorkflow`                                         | `ResourceStatus`, every action place                   | `references/actions-and-errors.md`            |
-| An enum's labels, tones and options (statuses, kinds)                     | `defineValues`, `useValues`                                             | columns, filters, fields, `ValueBadge`                 | `references/data-and-services.md`             |
+| An enum's labels, tones and options (statuses, kinds)                     | `defineValues`                                                          | columns, filters, fields, `ValueBadge`                 | `references/data-and-services.md`             |
 | Assigned to a user: Me / Unassigned filters, "Assign to me"               | `assignee`                                                              | a column, a filter and an action                       | `references/data-and-services.md`             |
 | Many rows at once, with per-row failures                                  | `defineBulkAction`, `useBulkAction`                                     | `ResourceTable` selection bar                          | `references/actions-and-errors.md`            |
 | How errors read, show and retry                                           | `defineErrors`, `useErrorText`                                          | toasts, inline errors                                  | `references/actions-and-errors.md`            |
@@ -254,6 +254,7 @@ Against a backend you don't write, `npx shadcn@latest add @eskais/app-next-backe
 | The app's definitions in one place, checked in CI                         | `defineApp`, `checkApp`, `npx app-sdk check`                            |                                                        | `references/permissions-and-nav.md`           |
 | Workspaces or organizations: switch, isolate, per-tenant roles            | `defineTenant`, `useTenant`, `betterAuthTenants`, `claimTenants`        | `NavTenantSwitcher`, `InvitationPanel`                 | `references/multi-tenancy.md`                 |
 | Test what an agent may and may not do (Vitest, Playwright)                | `expectAgentAllowed`, `expectAgentRefused`, `expectAgentNeedsApproval`  | every block's agent actions                            | `references/testing.md`                       |
+| `references/migrating-0.3.md`                                             | taking an app from 0.2 to 0.3: every name that changed, old and new     |
 
 ## A real backend
 

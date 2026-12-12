@@ -292,7 +292,9 @@ createRoot(root).render(
       <H2 id="upgrading">Upgrading</H2>
       <P>
         Change the tag in <Code>components.json</Code>, then add your items again with <Code>--overwrite</Code>. Each
-        release's notes in the changelog list what changed and the files an item no longer installs.
+        release's notes in the changelog list what changed and the files an item no longer installs. A version that
+        breaks something has a table of old and new names there, and in the <Code>eskais-ui-skill</Code> and{" "}
+        <Code>eskais-app-sdk-skill</Code> items (<Code>references/migrating-0.3.md</Code>), for an agent to follow.
       </P>
 
       <H3 id="behaviour-changes-0-2-24">Behaviour changes in 0.2.24</H3>

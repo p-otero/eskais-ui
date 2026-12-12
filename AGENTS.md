@@ -315,7 +315,7 @@ The `lint-rules` item ships consumers the `react` and `ui-tailwind` presets with
 
 `bun pm version <patch|minor|major>` bumps `package.json`, rebuilds `public/r` and tags `vX.Y.Z`. Entries collect under `## Unreleased` in `CHANGELOG.md` until then, which becomes the version's heading and its GitHub release.
 
-1. A version's sections are `### Added`, `### Changed` and `### Fixed`, then `### Removed files`.
+1. A version's sections are `### Breaking changes`, `### Added`, `### Changed` and `### Fixed`, then `### Removed files`. A rename ships clean: no alias and no `@deprecated` (`test/no-deprecated.test.ts`), with a before and after table under `### Breaking changes` and in a `references/migrating-<version>.md` of the skill that covers it (`eskais-ui`, `eskais-app-sdk`).
 2. shadcn never deletes files, so an item that stops installing one (a rename, a split into its own item, a removal) leaves it in every project that added the item before. `node tooling/removed-files.mjs <previous tag>` compares the paths each item installs, itself and through its dependencies, between the tag and `HEAD`, and writes the `### Removed files` section: each file is either deleted from the registry or moved to the item that ships it now ("add @eskais/page-source-rest if you use it, otherwise delete it"). Paste it into the version and its release; it prints "No removed files." when there are none.
 3. It tracks files, not exports: a function that moved between files that both still ship goes under `### Changed`, with the new import.
 
