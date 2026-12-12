@@ -33,10 +33,7 @@ import {
   mayReturnFocus,
   useFocusAboveKeyboard,
   useKeepPageStill,
-  useRecordFocusMove,
-  useRecordOpener,
   useRevealFocused,
-  type FocusMemory,
 } from "@/components/ui/use-dialog-focus"
 import { useVisualViewportBox } from "@/components/ui/use-dialog-viewport"
 import { cn, cnState } from "@/lib/utils"
@@ -116,18 +113,6 @@ type DialogContentProps = ComponentProps<typeof DialogContentPrimitive> & {
 
 type FinalFocus = ComponentProps<typeof DialogContentPrimitive>["finalFocus"]
 
-// Workaround: UI SDK 0.1.0-beta.10 records the opener after a React `autoFocus` inside the content has moved focus,
-// then returns focus past the opener; these two mount before and after the children to record it first.
-function RecordOpenerBeforeChildren({ memoryRef }: { memoryRef: RefObject<FocusMemory> }) {
-  useRecordOpener(memoryRef)
-  return null
-}
-
-function RecordFocusMoveAfterChildren({ memoryRef }: { memoryRef: RefObject<FocusMemory> }) {
-  useRecordFocusMove(memoryRef)
-  return null
-}
-
 function OpenGuards({
   contentRef,
   parentClassName,
@@ -141,17 +126,10 @@ function OpenGuards({
   return null
 }
 
-function withFocusMarkers(
-  content: ReactNode,
-  memoryRef: RefObject<FocusMemory>,
-  contentRef: RefObject<HTMLElement | null>,
-  parentClassName?: string,
-) {
+function withOpenGuards(content: ReactNode, contentRef: RefObject<HTMLElement | null>, parentClassName?: string) {
   return (
     <>
-      <RecordOpenerBeforeChildren memoryRef={memoryRef} />
       {content}
-      <RecordFocusMoveAfterChildren memoryRef={memoryRef} />
       <OpenGuards contentRef={contentRef} parentClassName={parentClassName} />
     </>
   )
@@ -176,29 +154,21 @@ function resolveFocusTarget(target: Exclude<FinalFocus, "none">) {
 }
 
 /**
- * Give the content the returned `finalFocus` and `attach` (as its ref), and its children through `wrap`. Focus returns
- * to the opener after an `autoFocus` field took it and stays where it is while another modal holds it.
- * `viewportParentClassName` puts the visible viewport box on the content's parent instead.
+ * Give the content the returned `finalFocus` and `attach` (as its ref), and its children through `wrap`. Focus stays
+ * where it is while another modal holds it. `viewportParentClassName` puts the visible viewport box on the content's
+ * parent instead.
  */
 function useFocusReturn(
   finalFocus: FinalFocus,
   forwarded?: Ref<HTMLElement>,
   { viewportParentClassName }: { viewportParentClassName?: string } = {},
 ) {
-  const memoryRef = useRef<FocusMemory>({ opener: null, movedBeforeOpen: false })
   const contentRef = useRef<HTMLElement | null>(null)
-  const openerOrUiSdkFallback = () => {
-    const { opener, movedBeforeOpen } = memoryRef.current
-    return movedBeforeOpen && opener?.isConnected ? opener : null
-  }
-  const guarded = () => {
-    if (!mayReturnFocus(contentRef.current)) return focusWhereItIs()
-    return finalFocus === undefined ? openerOrUiSdkFallback() : resolveFocusTarget(finalFocus)
-  }
+  const guarded = () => (mayReturnFocus(contentRef.current) ? resolveFocusTarget(finalFocus) : focusWhereItIs())
   function wrap<State>(children: ReactNode | ((state: State) => ReactNode)) {
     return typeof children === "function"
-      ? (state: State) => withFocusMarkers(children(state), memoryRef, contentRef, viewportParentClassName)
-      : withFocusMarkers(children, memoryRef, contentRef, viewportParentClassName)
+      ? (state: State) => withOpenGuards(children(state), contentRef, viewportParentClassName)
+      : withOpenGuards(children, contentRef, viewportParentClassName)
   }
   const attach = useCallback(
     (element: HTMLElement | null) => {

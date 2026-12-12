@@ -77,8 +77,9 @@ test("an agent can open a section by name", async () => {
   }
   const accordion = components.find((entry) => entry.label === "Task questions")
   expect(accordion, "Task questions is missing from the snapshot").toBeTruthy()
-  // Workaround: UI SDK beta.5 names accordion items by value, not by their trigger text.
-  const retries = accordion?.items?.find((item) => item.value === "retries")
+  // Workaround: UI SDK 0.1.0-beta.25 lists an accordion item with its trigger text as the label, but `open` takes only
+  // its value.
+  const retries = accordion?.items?.find((item) => item.label === "When does a task retry?")
   expect(retries, JSON.stringify(accordion?.items)).toBeTruthy()
   const result = await agent.act({ steps: [{ ref: "Task questions", action: "open", args: [retries?.value] }] })
   expect(result.ok, result.error?.message).toBe(true)

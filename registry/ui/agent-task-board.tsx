@@ -246,6 +246,26 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
       className={cn("@container/agent-task-board min-w-0", props.className)}
     >
       <div data-slot="agent-task-board-density" data-board-density={density} className="flex flex-col gap-section">
+        <AgentTaskProposalsRoot
+          aria-label={labels.proposals.group}
+          className="sr-only"
+          tasks={tasks}
+          mode={mode}
+          agentApproval={agentApproval}
+          agentConfirm={labels.proposals.agentConfirm}
+          onApproveProposal={live && onApproveProposal ? (id) => onApproveProposal(id) : undefined}
+          onRejectProposal={live && onRejectProposal ? (id) => onRejectProposal(id) : undefined}
+        />
+        <AgentTaskMovesRoot
+          aria-label={labels.moves.group}
+          className="sr-only"
+          tasks={filtered}
+          statuses={view === "board" ? movableStatuses : undefined}
+          canMove={canMoveTask}
+          agentApproval={agentApproval}
+          agentConfirm={labels.moves.agentConfirm}
+          onMoveTask={onMoveTask}
+        />
         <AgentTaskBoardDetail
           header={
             <>
@@ -285,26 +305,6 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
         >
           {content}
         </AgentTaskBoardDetail>
-        <AgentTaskProposalsRoot
-          aria-label={labels.proposals.group}
-          className="sr-only"
-          tasks={tasks}
-          mode={mode}
-          agentApproval={agentApproval}
-          agentConfirm={labels.proposals.agentConfirm}
-          onApproveProposal={live && onApproveProposal ? (id) => onApproveProposal(id) : undefined}
-          onRejectProposal={live && onRejectProposal ? (id) => onRejectProposal(id) : undefined}
-        />
-        <AgentTaskMovesRoot
-          aria-label={labels.moves.group}
-          className="sr-only"
-          tasks={filtered}
-          statuses={view === "board" ? movableStatuses : undefined}
-          canMove={canMoveTask}
-          agentApproval={agentApproval}
-          agentConfirm={labels.moves.agentConfirm}
-          onMoveTask={onMoveTask}
-        />
       </div>
     </AgentTaskBoardRoot>
   )
