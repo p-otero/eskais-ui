@@ -100,6 +100,11 @@
       "taxIdMissing": "Add the customer's tax id to invoice them.",
       "invoiceIssued": "Invoice {number} issued"
     },
+    "agentApproval": {
+      "title": "An agent needs your approval",
+      "does": "What it does: {sentence}",
+      "deny": "Deny"
+    },
     "orders": {
       "onlyPending": "Only pending orders can be cancelled.",
       "cancelTitle": "Cancel the order?",

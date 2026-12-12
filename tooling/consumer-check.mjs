@@ -1653,8 +1653,8 @@ const scenarios = {
     installedSkills: ["eskais-app-sdk-skill"],
   },
   // Spec: the one-step wiring of an App Router app over a backend it doesn't own: `shadcn add` writes it into a fresh
-  // Next.js project, `next build` compiles it untouched, and a person signs in, reads the first list in their first
-  // tenant, can't open another tenant's page and switches tenants.
+  // Next.js project, `next build` compiles it untouched, and a person signs in and reads the first list. Then the
+  // skill's recipe adds tenants to the same app: its files, as the skill prints them, build and keep tenants apart.
   "app-next": {
     next: true,
     items: ["theme", "app-next-backend"],
@@ -1664,13 +1664,11 @@ const scenarios = {
       "src/app/sign-in/page.tsx",
       "src/app/(app)/layout.tsx",
       "src/app/(app)/[...path]/page.tsx",
-      "src/app/(app)/t/[tenant]/[[...path]]/page.tsx",
-      "src/admin/tenant.ts",
       "src/app/api/[...path]/route.ts",
-      "src/components/ui/nav-tenant-switcher.tsx",
       "src/components/ui/nav-shell.tsx",
       "src/components/ui/resource-page.tsx",
     ],
+    absent: ["src/admin/tenant.ts", "src/components/ui/nav-tenant-switcher.tsx"],
     literals: ["@"],
     installedSkills: ["eskais-app-sdk-skill"],
   },
@@ -1955,9 +1953,9 @@ const fakeProjects = new Map(
 const json = (response, status, body, headers = {}) =>
   response.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body))
 
-// Spec: the backend's contract the wiring assumes: a cookie session at /api/session, the person's tenants at
-// /api/tenants, and a REST list at /api/projects in the tenant `X-Tenant-Id` names.
-function fakeBackend() {
+// Spec: the backend's contract the wiring assumes: a cookie session at /api/session and a REST list at /api/projects.
+// With tenants, also the person's at /api/tenants, and the list in the tenant `X-Tenant-Id` names.
+function fakeBackend({ tenants }) {
   const user = { id: 1, name: "Ada", email: "ada@example.com" }
   return createServer((request, response) => {
     const url = new URL(request.url, "http://backend")
@@ -1999,8 +1997,10 @@ function fakeBackend() {
         message: "Not signed in.",
         code: "unauthenticated",
       })
-    if (url.pathname === "/api/tenants") return json(response, 200, adaTenants)
-    const tenant = adaTenants.find((entry) => entry.id === request.headers["x-tenant-id"])
+    if (tenants && url.pathname === "/api/tenants") return json(response, 200, adaTenants)
+    const tenant = tenants
+      ? adaTenants.find((entry) => entry.id === request.headers["x-tenant-id"])
+      : request.headers["x-tenant-id"] === undefined && adaTenants[0]
     if (!tenant) return json(response, 404, { message: "No such tenant.", code: "not_found" })
     const projects = fakeProjects.get(tenant.id)
     if (url.pathname === "/api/projects") {
@@ -2025,8 +2025,43 @@ function stopTree(child) {
   else process.kill(-child.pid, "SIGTERM")
 }
 
-async function checkNextApp(app) {
-  const backend = fakeBackend()
+async function checkTenants(page, table) {
+  const outsider = await page.evaluate(async () => (await fetch("/t/cedar/projects")).status)
+  if (outsider !== 404) throw new Error(`A tenant Ada isn't a member of answered ${String(outsider)}, not 404`)
+  await page.getByRole("button", { name: "Workspace: Atlas" }).click()
+  await page.getByRole("menuitemradio", { name: "Birch" }).click()
+  await page.waitForURL(/\/t\/birch\/projects$/)
+  await table
+    .getByRole("row", { name: /Birch project 1\b/ })
+    .first()
+    .waitFor()
+  if (await table.getByRole("row", { name: /Atlas project/ }).count())
+    throw new Error("Atlas's projects still show after switching to Birch")
+}
+
+// Spec: the recipe a person or an agent follows, read from the skill `shadcn add` installed: each `ts` block is a whole
+// file named by its first line, and the `diff` block adds lines to admin/resources.ts.
+function addTenants(app) {
+  const recipe = readFileSync(join(app, ".agents/skills/eskais-app-sdk/references/starter-tenants.md"), "utf8")
+  const files = [...recipe.matchAll(/```tsx?\r?\n\/\/ (\S+)\r?\n([\s\S]*?)```/g)]
+  if (files.length !== 5) throw new Error(`The tenants recipe has ${String(files.length)} files, not 5`)
+  for (const [, path, code] of files) {
+    mkdirSync(dirname(join(app, "src", path)), { recursive: true })
+    writeFileSync(join(app, "src", path), code)
+  }
+  const added = [...recipe.matchAll(/^\+(.*)$/gm)].map(([, line]) => line.trimEnd())
+  const [importLine, contractLine, ...rest] = added
+  if (!importLine?.startsWith("import ") || !contractLine?.includes("tenant:") || rest.length > 0)
+    throw new Error(`The tenants recipe's edit of admin/resources.ts changed: ${added.join(" | ")}`)
+  const resources = join(app, "src/admin/resources.ts")
+  const anchor = "    query: defineQueryCodec({ preset: QueryPreset.rest }),"
+  const source = readFileSync(resources, "utf8")
+  if (!source.includes(anchor)) throw new Error("admin/resources.ts no longer has the line the recipe edits")
+  writeFileSync(resources, `${importLine}\n${source.replace(anchor, `${anchor}\n${contractLine}`)}`)
+}
+
+async function checkNextApp(app, { tenants }) {
+  const backend = fakeBackend({ tenants })
   const backendPort = await listen(backend)
   const probe = createServer()
   const appPort = await listen(probe)
@@ -2062,29 +2097,20 @@ async function checkNextApp(app) {
       await page.waitForURL(/\/sign-in\?next=%2Fprojects/)
       await page.getByRole("textbox", { name: /email/i }).fill("ada@example.com")
       await page.getByRole("button", { name: /sign in/i }).click()
-      await page.waitForURL(/\/t\/atlas\/projects$/)
+      await page.waitForURL(tenants ? `${origin}/t/atlas/projects` : `${origin}/projects`)
       const table = page.getByRole("table", { name: "Projects" })
       await table
         .getByRole("row", { name: /Atlas project 1\b/ })
         .first()
         .waitFor()
       const html = await page.evaluate(async () => (await fetch(location.href)).text())
-      if (!html.includes("Atlas project 25"))
-        throw new Error("The tenant's first page of projects isn't in the server's HTML")
-      const outsider = await page.evaluate(async () => (await fetch("/t/cedar/projects")).status)
-      if (outsider !== 404) throw new Error(`A tenant Ada isn't a member of answered ${String(outsider)}, not 404`)
-      await page.getByRole("button", { name: "Workspace: Atlas" }).click()
-      await page.getByRole("menuitemradio", { name: "Birch" }).click()
-      await page.waitForURL(/\/t\/birch\/projects$/)
-      await table
-        .getByRole("row", { name: /Birch project 1\b/ })
-        .first()
-        .waitFor()
-      if (await table.getByRole("row", { name: /Atlas project/ }).count())
-        throw new Error("Atlas's projects still show after switching to Birch")
+      if (!html.includes("Atlas project 25")) throw new Error("The first page of projects isn't in the server's HTML")
+      if (tenants) await checkTenants(page, table)
       if (errors.length > 0) throw new Error(`The page threw: ${errors.join("; ")}`)
       console.log(
-        "app-next: signed in through NavSignIn, read Atlas's projects rendered on the server, got a 404 for Cedar and switched to Birch",
+        tenants
+          ? "app-next with tenants: read Atlas's projects rendered on the server, got a 404 for Cedar and switched to Birch"
+          : "app-next: signed in through NavSignIn and read the projects rendered on the server",
       )
     } finally {
       await browser.close()
@@ -2177,7 +2203,11 @@ async function runNextScenario(name, scenario) {
     if (!readFileSync(join(app, file), "utf8").startsWith('"use client"')) throw new Error(`${file} lost "use client"`)
   }
   await exec(["next", "build"])
-  await checkNextApp(app)
+  await checkNextApp(app, { tenants: false })
+  addTenants(app)
+  await exec(["shadcn", "add", "@eskais/nav-tenant-switcher", "--yes"])
+  await exec(["next", "build"])
+  await checkNextApp(app, { tenants: true })
   console.log(`Consumer check (${name}) passed with ${pm} in ${app}`)
 }
 

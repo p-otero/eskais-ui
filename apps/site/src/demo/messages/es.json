@@ -108,6 +108,11 @@
       "taxIdMissing": "Añade el NIF del cliente para facturarle.",
       "invoiceIssued": "Factura {number} emitida"
     },
+    "agentApproval": {
+      "title": "Un agente necesita tu aprobación",
+      "does": "Qué va a hacer: {sentence}",
+      "deny": "Denegar"
+    },
     "orders": {
       "onlyPending": "Solo se pueden cancelar los pedidos pendientes.",
       "cancelTitle": "¿Cancelar el pedido?",

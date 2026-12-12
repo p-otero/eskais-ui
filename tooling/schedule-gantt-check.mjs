@@ -92,6 +92,30 @@ async function checkKeys(page, direction) {
   check(`${direction} Alt+Down moved it a row`, row === "crew-18", row)
 }
 
+async function checkTooltip(page) {
+  await openCheck(page, "ltr")
+  const bar = page.locator("[data-task=job-1]")
+  const tip = page.getByRole("tooltip")
+  const read = async (when, days) => {
+    await page.waitForTimeout(100)
+    const text = (await tip.innerText()).replace("\n", " · ")
+    const [bubble, box] = [await tip.boundingBox(), await bar.boundingBox()]
+    const off = Math.round(bubble.x + bubble.width / 2 - box.x - box.width / 2)
+    check(`the tooltip reads the bar's days ${when}`, text.includes(days), text)
+    check(`and stays centred on it ${when}`, Math.abs(off) <= 2, `${String(off)}px off`)
+  }
+  const box = await bar.boundingBox()
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  await page.mouse.move(x, y)
+  await tip.waitFor()
+  await read("at rest", "Dec 8 – 11")
+  await page.mouse.down()
+  await page.mouse.move(x + 88, y, { steps: 6 })
+  await read("while it's dragged", "Dec 10 – 13")
+  await page.mouse.up()
+  await read("after the drop", "Dec 10 – 13")
+}
+
 async function checkDrag(page) {
   await openCheck(page, "ltr")
   const resourceOf = (task) =>
@@ -189,6 +213,7 @@ await withShowcaseDemo(async (page) => {
   await checkKeys(page, "ltr")
   await checkKeys(page, "rtl")
   await checkDrag(page)
+  await checkTooltip(page)
   await checkLayout(page)
   await checkToday(page)
 })

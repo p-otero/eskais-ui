@@ -12,7 +12,18 @@ import { createAgent, type AgentAction } from "@ui-sdk/react/agent"
 import { buttonVariants } from "@/components/ui/button"
 import { backdropClassName, contentClassName } from "@/components/ui/dialog"
 
-type ApprovalRequest = { sentence: string }
+type ApprovalWords = { lang: string; title: string; does: (sentence: string) => string; deny: string; approve: string }
+
+/** What the person is asked to approve, and the dialog's own words when the sentence isn't in the site's English. */
+type ApprovalRequest = { sentence: string; words?: ApprovalWords }
+
+const english: ApprovalWords = {
+  lang: "en",
+  title: "An agent needs your approval",
+  does: (sentence) => `What it does: ${sentence}`,
+  deny: "Deny",
+  approve: "Approve",
+}
 
 // Spec: the approval is its own top-layer dialog: a modal the agent opened makes the rest of the page inert.
 const approval = createConfirm<ApprovalRequest>()
@@ -26,7 +37,7 @@ function onApprovalAsked(listener: (sentence: string) => void) {
   }
 }
 
-type PersonCheck = (step: AgentAction) => string | undefined
+type PersonCheck = (step: AgentAction) => ApprovalRequest | undefined
 
 const personChecks = new Set<PersonCheck>()
 
@@ -38,24 +49,24 @@ function askPersonFor(check: PersonCheck) {
   }
 }
 
-function sentenceFor(step: AgentAction) {
-  if (step.confirm) return step.confirm
+function requestFor(step: AgentAction): ApprovalRequest | undefined {
+  if (step.confirm) return { sentence: step.confirm }
   for (const check of personChecks) {
-    const sentence = check(step)
-    if (sentence !== undefined) return sentence
+    const request = check(step)
+    if (request) return request
   }
   return undefined
 }
 
 const agent = createAgent({
   allow: (step, { signal }) => {
-    const sentence = sentenceFor(step)
-    if (sentence === undefined) return true
-    for (const listener of approvalListeners) listener(sentence)
+    const request = requestFor(step)
+    if (!request) return true
+    for (const listener of approvalListeners) listener(request.sentence)
     signal.addEventListener("abort", () => approval.controller.close(), {
       once: true,
     })
-    return approval({ sentence })
+    return approval(request)
   },
 })
 
@@ -64,25 +75,29 @@ function AgentApproval() {
     <AlertDialog controller={approval.controller}>
       <AlertDialogBackdrop className={backdropClassName} />
       <AlertDialogContent<ApprovalRequest> className={contentClassName}>
-        {(state) => (
-          <>
-            <div className="flex flex-col gap-inline">
-              <AlertDialogTitle className="text-title">An agent needs your approval</AlertDialogTitle>
-              <AlertDialogDescription className="text-body text-muted-foreground">
-                What it does: {state.payload?.sentence}
-              </AlertDialogDescription>
+        {({ payload }) => {
+          const words = payload?.words ?? english
+          return (
+            <div lang={words.lang} className="contents">
+              <div className="flex flex-col gap-inline">
+                <AlertDialogTitle className="text-title">{words.title}</AlertDialogTitle>
+                <AlertDialogDescription className="text-body text-muted-foreground">
+                  {payload && words.does(payload.sentence)}
+                </AlertDialogDescription>
+              </div>
+              <div className="flex flex-col-reverse gap-items sm:flex-row sm:justify-end">
+                <AlertDialogClose className={buttonVariants({ variant: "outline" })}>{words.deny}</AlertDialogClose>
+                <AlertDialogClose value="confirm" className={buttonVariants({ variant: "destructive" })}>
+                  {words.approve}
+                </AlertDialogClose>
+              </div>
             </div>
-            <div className="flex flex-col-reverse gap-items sm:flex-row sm:justify-end">
-              <AlertDialogClose className={buttonVariants({ variant: "outline" })}>Deny</AlertDialogClose>
-              <AlertDialogClose value="confirm" className={buttonVariants({ variant: "destructive" })}>
-                Approve
-              </AlertDialogClose>
-            </div>
-          </>
-        )}
+          )
+        }}
       </AlertDialogContent>
     </AlertDialog>
   )
 }
 
 export { agent, AgentApproval, approval, askPersonFor, onApprovalAsked }
+export type { ApprovalRequest, ApprovalWords }

@@ -1,9 +1,10 @@
 import { registerTools, type AgentAction } from "@ui-sdk/react/agent"
+import { useDataLayer } from "@eskais/app-sdk/react"
 import { useEffect, useEffectEvent } from "react"
 
 import { isRecord } from "@/lib/narrow"
 
-import { agent, askPersonFor } from "../agent"
+import { agent, askPersonFor, type ApprovalRequest } from "../agent"
 import { approveOrder } from "./orders"
 import { orderService } from "./services"
 import { useText } from "./use-text"
@@ -29,10 +30,20 @@ function orderNumberOf(args: unknown[]) {
  */
 export function useApprovalByPerson() {
   const text = useText()
-  const sentence = useEffectEvent((step: AgentAction) =>
-    step.component === "resource-action" && step.label === approveOrder.id && step.action === "run"
-      ? text("demo.orders.agentApprove", { number: orderNumberOf(step.args) ?? "?" })
-      : undefined,
-  )
-  useEffect(() => askPersonFor((step) => sentence(step)), [])
+  const { locale } = useDataLayer()
+  const request = useEffectEvent((step: AgentAction): ApprovalRequest | undefined => {
+    if (step.component !== "resource-action" || step.label !== approveOrder.id || step.action !== "run")
+      return undefined
+    return {
+      sentence: text("demo.orders.agentApprove", { number: orderNumberOf(step.args) ?? "?" }),
+      words: {
+        lang: locale?.code ?? "en",
+        title: text("demo.agentApproval.title"),
+        does: (sentence) => text("demo.agentApproval.does", { sentence }),
+        deny: text("demo.agentApproval.deny"),
+        approve: text("resources.orders.actions.approve"),
+      },
+    }
+  })
+  useEffect(() => askPersonFor((step) => request(step)), [])
 }

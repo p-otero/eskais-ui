@@ -1,13 +1,18 @@
-import { notFound, redirect } from "next/navigation"
+import { navPage } from "@eskais/app-sdk/next/server"
 
-import { serverTenants } from "../../../admin/server-backend"
-import { sessionGuard } from "../../../admin/session"
+import { locale } from "../../../admin/messages"
+import { nav } from "../../../admin/nav"
+import { AppScreen } from "../../../admin/screen"
+import { serverServices } from "../../../admin/server-services"
+import { getSession, signInPath } from "../../../admin/session"
 
-/** A page outside any tenant, like the home sign-in lands on, opens in the person's first tenant. */
-export default async function IntoTenant({ params }: { params: Promise<{ path: string[] }> }) {
-  const path = `/${(await params).path.map((segment) => encodeURIComponent(segment)).join("/")}`
-  const session = await sessionGuard.requireSession(path)
-  const [first] = await serverTenants.options.list({ signal: new AbortController().signal, session })
-  if (first === undefined) notFound()
-  redirect(serverTenants.safeNextPath(serverTenants.href(path, first.id), { active: first.id }))
-}
+const page = navPage(nav, {
+  render: () => <AppScreen />,
+  session: getSession,
+  signIn: signInPath,
+  services: serverServices,
+  locale,
+})
+
+export default page.Page
+export const generateMetadata = page.generateMetadata

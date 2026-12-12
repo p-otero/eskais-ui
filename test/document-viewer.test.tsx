@@ -239,3 +239,22 @@ test("docx: renders the document's pages into a shadow root", async () => {
   const link = host.shadowRoot!.querySelector("a[href^='https']")
   expect(link?.getAttribute("rel")).toBe("noopener noreferrer nofollow")
 })
+
+test("docx: the pages show only once the loading placeholder is gone", async () => {
+  const shownWhileLoading: boolean[] = []
+  const attachShadow = Element.prototype.attachShadow
+  vi.spyOn(Element.prototype, "attachShadow").mockImplementation(function attach(this: Element, init) {
+    const root = attachShadow.call(this, init)
+    new MutationObserver(() => {
+      const pages = root.querySelector<HTMLElement>("section.docx")?.closest<HTMLElement>("div:not(.docx-wrapper)")
+      if (pages && pages.style.visibility !== "hidden")
+        shownWhileLoading.push(document.querySelector("[data-slot=document-viewer-loading]") !== null)
+    }).observe(root, { subtree: true, childList: true, attributes: true })
+    return root
+  })
+  render(<DocumentViewer source={new File([fixture("report.docx")], "report.docx")} />)
+  await screen.findByRole("group", { name: "Pages" }, { timeout: 5000 })
+  await waitFor(() => expect(shownWhileLoading.length).toBeGreaterThan(0))
+  expect(shownWhileLoading).not.toContain(true)
+  vi.restoreAllMocks()
+})
