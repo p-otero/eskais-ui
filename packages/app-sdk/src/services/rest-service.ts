@@ -27,6 +27,8 @@ import { valueAt } from "./memory-query.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
 import { fillPath, hasPlaceholders, pathSegment, type FilledPath } from "./path-template.ts"
 import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encoding.ts"
+import type { AnyTenant } from "../tenant/tenant.ts"
+import { tenantRoute } from "./tenant-transport.ts"
 
 export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
 export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
@@ -116,6 +118,12 @@ export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   /** The server has `POST /x/restore` with `{ ids }`. */
   restore?: boolean
   mapError?: (error: ServiceError) => ServiceError
+  /**
+   * The app's `defineTenant(…)`: every request carries the session's tenant as its `send` says (the `X-Tenant-Id`
+   * header by default, a `{tenant}` placeholder in the base and paths, or a query parameter), and a request without
+   * an active tenant fails as forbidden before it leaves.
+   */
+  tenant?: Pick<AnyTenant, "send"> | undefined
 }
 
 function defaultRead<T>(raw: unknown): Page<T> {
@@ -183,6 +191,8 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   base: string,
   options: RestServiceOptions<T, F, Id, Create> = {},
 ): ResourceService<T, Id, F, Create, Update> {
+  const tenant = tenantRoute(options.tenant, base, options.paths ?? {})
+  const home = tenant.base
   const send = options.fetch ?? ((input, init) => fetch(input, init))
   const names = {
     page: "page",
@@ -198,8 +208,8 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   const etags = new WeakMap<object, string>()
   const lastEtags = new Map<string, string>()
   const parseError = errorParserOf(options.errorFormat)
-  const paths = options.paths ?? {}
-  const url = (path = "", params?: URLSearchParams, root = base) => {
+  const paths = tenant.paths
+  const url = (path = "", params?: URLSearchParams, root = home) => {
     const query = params?.toString() ?? ""
     const filled = hasPlaceholders(root) ? fillPath(root, {}).path : root
     return `${filled.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
@@ -207,7 +217,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   const itemPath = (id: Id) => `/${pathSegment(id)}`
   const itemUrl = (id: Id, path: string | ((id: Id) => string) | undefined) => {
     if (isFunction(path)) return path(id)
-    const root = path ?? base
+    const root = path ?? home
     if (root.includes("{id}")) return fillPath(root, { id }).path
     return url(itemPath(id), undefined, fillPath(root, {}).path)
   }
@@ -217,7 +227,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     values: unknown,
   ): FilledPath => {
     if (isFunction(path)) return { path: path(value), used: new Set() }
-    const template = path ?? base
+    const template = path ?? home
     return hasPlaceholders(template)
       ? fillPath(template, isRecord(values) ? values : {})
       : { path: template, used: new Set() }
@@ -259,9 +269,10 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     else if (payload !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json")
     if (context.idempotencyKey !== undefined && method !== HttpMethod.get)
       headers.set("idempotency-key", context.idempotencyKey)
+    const target = tenant.send(path, headers, context)
     let response: Response
     try {
-      response = await send(path, {
+      response = await send(target, {
         method,
         headers,
         signal: context.signal,
@@ -425,7 +436,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       }
       if (options.bulkByQuery !== true)
         throw new ServiceFailure(serviceError(ServiceErrorKind.validation, "This service removes by id only."))
-      const root = fromValues(isString(paths.remove) ? paths.remove : base, target.filter, target.filter)
+      const root = fromValues(isString(paths.remove) ? paths.remove : home, target.filter, target.filter)
       await call(HttpMethod.delete, url("", targetParams(target, root.used), root.path), context)
     },
     async restore(target, context) {

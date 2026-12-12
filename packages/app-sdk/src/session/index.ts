@@ -21,7 +21,7 @@ export {
   type IdleTimeout,
   type IdleTimeoutOptions,
 } from "./idle-timeout.ts"
-export { sessionScope, type SessionScope } from "./scope.ts"
+export { sessionScope, tenantOf, userScope, type SessionScope } from "./scope.ts"
 export {
   announceSessionEnd,
   endSession,

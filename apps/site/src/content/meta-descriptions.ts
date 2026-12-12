@@ -308,6 +308,8 @@ const metaDescriptions: Record<string, string> = {
     "App SDK appearance settings in React: colour scheme, theme, palette, density and corners, an organisation default and live preview.",
   "nav-locale":
     "An App SDK language switcher in React: each language named in itself, a switch without a reload, the choice kept in a cookie.",
+  "nav-tenant-switcher":
+    "A React workspace switcher for App SDK tenants: a menu for a topbar or sidebar, isolated caches on switch, refusals agents read.",
   "server-combobox":
     "A React combobox searched on the server as you type: debounced, aborted when replaced, paged as you scroll, single or multiple.",
   chart:

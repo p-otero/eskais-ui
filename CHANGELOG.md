@@ -4,6 +4,18 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK 0.10.0, multi-tenancy: `defineTenant` declares where the active tenant lives (`TenantLocation.path`, `/t/acme/…`; `TenantLocation.subdomain`; `TenantLocation.session`, a cookie, a header or the auth provider's active organization), how services send it (`TenantTransport.header`, `X-Tenant-Id` by default; `TenantTransport.path`, a `{tenant}` placeholder; `TenantTransport.query`), the person's tenants, how to switch and create them, `canSwitch` and `canCreate` with a reason, and the rows' tenant `field`. `betterAuthTenants(authClient.organization)` and `claimTenants(read)` fill it from better-auth's organization plugin or a JWT's claims. `restService` and `springService` take it as `tenant` and fail as forbidden without an active tenant. `definePermissions`' `roles` and `grants` get the tenant, and every rule's context carries it. `useTenant` gives the tenants, `checkSwitch`, `switchTo`, `checkCreate` and `create`; `useTenantInvitations` spreads into `InvitationPanel`. On Next, `navPage`, `resourcePage` and `resourceHandler` take `tenant`: another tenant's page is `notFound()`, its route a 404, redirects stay in the tenant, prefetched rows are the tenant's, and with `field` a route filters reads, writes creates and refuses to move rows; `requestTenant`, `tenantSession` and `tenant.safeNextPath` do the same in your own server code. The skill has a multi-tenancy guide.
+- `nav-tenant-switcher`: `NavTenantSwitcher`, the person's tenants in a menu, the active one checked, in a topbar or a Sidebar's header (only the mark in the icon rail, the name hidden on a narrow screen). Choosing one switches the app; `onCreate` adds a create item while `checkCreate` allows it. Agents `switch` by id or name and `create`; a tenant the person can't reach fails with why.
+
+### Changed
+
+- App SDK: the session's `tenant` replaces `organization`, which still works and is deprecated: `createSession`, `fromCasl`, `permissions.session` and `betterAuthSession` set both, and `sessionScope` reads `tenant` first. Session payloads carry `tenant` beside `organization`.
+- App SDK: a switch of tenant or user never shows the other one's data. A server-data list keeps its previous page as a placeholder only for the same source; a save, a live event or a job that answers after the switch no longer writes into the new session's cache; a live subscription opened for one session is reopened for the next; drafts (`useDraft`), local saved views (`localViews`) and job runs (`useJobs`, resumed runs) are kept per tenant, and a job of another tenant can't be cancelled.
+
 ## 0.2.35 (2026-12-11)
 
 ### Added

@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -26,7 +25,7 @@ import {
 } from "@/components/ui/server-data-cache"
 import { isPollFetch, type PollOptions } from "@/components/ui/server-data-poll"
 import { holdSource, type HoldPatchOptions, type SourceHold } from "@/components/ui/server-data-hold"
-import { networkModeOf, readOptionsOf, type ReadOptions } from "@/components/ui/server-data-options"
+import { networkModeOf, readOptionsOf, sameSourcePrevious, type ReadOptions } from "@/components/ui/server-data-options"
 import type { RefetchOptions, RefetchTrigger } from "@/components/ui/server-data-options"
 import { useServerPoll } from "@/components/ui/use-server-poll"
 import {
@@ -114,7 +113,7 @@ function useServerTotal<T, F, TError = DefaultServerError>(
       enabled: source.fetchTotal !== undefined && options.enabled !== false,
       meta: totalMeta,
       ...readOptionsOf(options),
-      placeholderData: keepPreviousData,
+      placeholderData: sameSourcePrevious(source.key),
     },
     client,
   )
@@ -140,7 +139,7 @@ function useServerPage<T, F, TError = DefaultServerError>(
       enabled,
       meta: pageMeta,
       ...readOptionsOf(options),
-      placeholderData: keepPreviousData,
+      placeholderData: sameSourcePrevious(source.key),
     },
     client,
   )
@@ -223,7 +222,7 @@ function useServerInfinite<T, F, TError = DefaultServerError>(
       enabled,
       meta: infiniteMeta,
       ...readOptionsOf(options),
-      placeholderData: keepPreviousData,
+      placeholderData: sameSourcePrevious(source.key),
     },
     client,
   )

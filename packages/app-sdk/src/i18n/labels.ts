@@ -1,3 +1,4 @@
+import { tenantLabelsOf } from "./tenant-labels.ts"
 import { ConflictChoice } from "../concurrency/concurrency.ts"
 import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
@@ -350,6 +351,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       unsupported: (language) => t("language.unsupported", { code: language }),
       onServer: t("language.onServer"),
     },
+    tenant: tenantLabelsOf(t),
     refusals: {
       readOnly: t("refusals.readOnly"),
       noSoftDelete: t("refusals.noSoftDelete"),

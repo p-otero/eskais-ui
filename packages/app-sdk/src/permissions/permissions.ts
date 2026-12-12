@@ -3,6 +3,7 @@ import type { CheckContext } from "../core/contracts.ts"
 import { isBoolean, isString } from "../core/guards.ts"
 import { isRefusal, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import { refusalIn, type Locale, type TextRefusal } from "../i18n/locale.ts"
+import { tenantOf } from "../session/scope.ts"
 import type { PermissionSubject, Session } from "../session/session.ts"
 
 /** Augment with `{ permissions: typeof permissions }` to type every `requires` with your operations. */
@@ -26,6 +27,8 @@ export type GrantScope = (typeof GrantScope)[keyof typeof GrantScope]
 export type PermissionContext<Claims, Operation extends string> = {
   readonly claims: Claims
   readonly roles: readonly string[]
+  /** The active tenant's id, `undefined` outside one: roles and rules may differ per tenant. */
+  readonly tenant: string | undefined
   readonly operation: Operation
   /** `undefined` for a page or a global action. */
   readonly resource: string | undefined
@@ -65,9 +68,10 @@ export type Grants<Operation extends string> = Readonly<Record<string, readonly 
 export type PermissionsOptions<Ops extends Operations, Claims> = {
   operations: Ops
   uses: PermissionUses<OperationIn<Ops>>
-  roles?: (claims: Claims) => string | readonly string[] | undefined
-  /** Added to what the roles grant. */
-  grants?: (claims: Claims) => Grants<OperationIn<Ops>> | undefined
+  /** `tenant` is the active one, so a person's roles can differ per tenant: `claims.tenants[tenant]?.roles`. */
+  roles?: (claims: Claims, tenant: string | undefined) => string | readonly string[] | undefined
+  /** Added to what the roles grant, in the active tenant. */
+  grants?: (claims: Claims, tenant: string | undefined) => Grants<OperationIn<Ops>> | undefined
   rules?: PermissionRules<Claims, OperationIn<Ops>>
 }
 
@@ -86,6 +90,8 @@ export type GrantedPermissions<Claims, Operation extends string> = {
 export type SessionPayload<User, Claims> = {
   user: User | null
   claims: Claims
+  tenant?: string | undefined
+  /** @deprecated Pass `tenant`. */
   organization?: string | undefined
 }
 
@@ -105,9 +111,15 @@ export type Permissions<Ops extends Operations, Claims> = {
   operationOf(use: string): OperationIn<Ops> | undefined
   check(
     operation: OperationIn<Ops>,
-    target: PermissionTarget & { claims: Claims; locale?: Locale | undefined; notAllowed?: string },
+    target: PermissionTarget & {
+      claims: Claims
+      locale?: Locale | undefined
+      notAllowed?: string
+      tenant?: string | undefined
+    },
   ): Allowed
-  for(claims: Claims, locale?: Locale): GrantedPermissions<Claims, OperationIn<Ops>>
+  /** In the tenant `tenant`, whose roles `roles` reads. */
+  for(claims: Claims, locale?: Locale, tenant?: string): GrantedPermissions<Claims, OperationIn<Ops>>
   session<User>(options: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims>
 }
 
@@ -152,20 +164,21 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
 
   function decide(
     claims: Claims,
+    tenant: string | undefined,
     use: string,
     operation: Operation,
     resource: string | undefined,
     row: unknown,
     locale: Locale | undefined,
   ): boolean | Refusal {
-    const roles = rolesOf(options.roles?.(claims))
-    const context: PermissionContext<Claims, Operation> = { claims, roles, operation, resource, use }
+    const roles = rolesOf(options.roles?.(claims, tenant))
+    const context: PermissionContext<Claims, Operation> = { claims, roles, tenant, operation, resource, use }
     const answer = (rule: PermissionRule<Claims, Operation> | undefined) => {
       if (rule === undefined || isBoolean(rule)) return rule
       return refusalIn(rule(context, row), locale)
     }
     if (byRole) {
-      const sent = options.grants?.(claims)
+      const sent = options.grants?.(claims, tenant)
       const fromServer =
         sent !== undefined &&
         [resource ?? GrantScope.everyResource, GrantScope.everyResource].some(
@@ -180,7 +193,7 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
     return own === undefined ? true : own
   }
 
-  function granted(claims: Claims, locale?: Locale): GrantedPermissions<Claims, Operation> {
+  function granted(claims: Claims, locale?: Locale, tenant?: string): GrantedPermissions<Claims, Operation> {
     return {
       claims,
       check: (
@@ -189,13 +202,13 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
         context?: string | Pick<CheckContext, "notAllowed">,
       ) =>
         toAllowed(
-          decide(claims, operation, operation, keyOf(target.resource), target.row, locale),
+          decide(claims, tenant, operation, operation, keyOf(target.resource), target.row, locale),
           (isString(context) ? context : context?.notAllowed) ?? "",
         ),
       can(use, subject) {
         const operation = operationOf(use)
         if (operation === undefined) return false
-        return decide(claims, use, operation, subject?.resource, subject?.row, locale)
+        return decide(claims, tenant, use, operation, subject?.resource, subject?.row, locale)
       },
     }
   }
@@ -205,14 +218,16 @@ export function definePermissions<const Ops extends Operations, Claims = unknown
     options,
     operationOf,
     check: (operation, target) =>
-      granted(target.claims, target.locale).check(operation, target, { notAllowed: target.notAllowed }),
+      granted(target.claims, target.locale, target.tenant).check(operation, target, { notAllowed: target.notAllowed }),
     for: granted,
     session<User>(given: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims> {
-      const answers = granted(given.claims, given.locale)
+      const tenant = given.tenant ?? given.organization
+      const answers = granted(given.claims, given.locale, tenant)
       return {
         user: given.user,
         claims: given.claims,
-        organization: given.organization,
+        tenant,
+        organization: tenant,
         can: answers.can,
         ...(given.token ? { token: given.token } : {}),
         ...(given.subscribe ? { subscribe: given.subscribe } : {}),
@@ -246,9 +261,10 @@ export function sessionPayload<User, Claims>(
   session: PermissionSession<User, Claims> | undefined,
 ): SessionPayload<User, Claims> | null {
   if (session === undefined) return null
+  const tenant = tenantOf(session)
   return {
     user: session.user,
     claims: session.claims,
-    ...(session.organization === undefined ? {} : { organization: session.organization }),
+    ...(tenant === undefined ? {} : { tenant, organization: tenant }),
   }
 }

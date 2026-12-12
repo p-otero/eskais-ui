@@ -1052,6 +1052,19 @@ type DataLabels = {
     unsupported: (code: string) => string
     onServer: string
   }
+  /** The tenant switcher's name, and why a tenant can't be switched to or created. */
+  tenant: {
+    label: string
+    current: (name: string) => string
+    create: string
+    loading: string
+    unknown: (name: string) => string
+    cantSwitch: (name: string) => string
+    cantCreate: string
+    noCreate: string
+    none: string
+    failed: string
+  }
   /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
   refusals: {
     readOnly: string
@@ -1797,6 +1810,12 @@ type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   /** The server has `POST /x/restore` with `{ ids }`. */
   restore?: boolean
   mapError?: (error: ServiceError) => ServiceError
+  /**
+   * The app's `defineTenant(…)`: every request carries the session's tenant as its `send` says (the `X-Tenant-Id`
+   * header by default, a `{tenant}` placeholder in the base and paths, or a query parameter), and a request without
+   * an active tenant fails as forbidden before it leaves.
+   */
+  tenant?: Pick<AnyTenant, "send"> | undefined
 }
 
 /**
@@ -2576,13 +2595,13 @@ type BetterAuthSessionOptions<User = BetterAuthUser> = {
  */
 declare function betterAuthPermissions(action: string, subject?: PermissionSubject): BetterAuthPermissions | undefined
 
-/** The organization is the active one. */
+/** The tenant is the organization plugin's active organization. */
 declare function betterAuthSession<User = BetterAuthUser>(
   data: BetterAuthSessionData<User> | undefined,
   options?: BetterAuthSessionOptions<User>,
 ): Session<User>
 
-/** `user`, `organization` and `can` read the store's latest data. */
+/** `user`, `tenant` and `can` read the store's latest data. */
 declare function betterAuthStoreSession<User = BetterAuthUser>(
   store: BetterAuthStoreLike<User>,
   options?: BetterAuthSessionOptions<User>,
@@ -2678,17 +2697,16 @@ declare const isIdleTimeout: (value: IdleTimeoutOptions | IdleTimeout) => value 
 declare function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout
 
 /** `null` for each part the session doesn't have. */
-type SessionScope = readonly [organization: string | null, user: string | null]
+type SessionScope = readonly [tenant: string | null, user: string | null]
+
+/** The session's active tenant: `tenant`, else the deprecated `organization`. */
+declare function tenantOf(session: ScopedSession | undefined): string | undefined
 
 /** The user is read by `id`, `uid`, `sub`, `userId` or `email`, in that order. */
-declare function sessionScope(
-  session:
-    | {
-        user?: Session["user"]
-        organization?: Session["organization"]
-      }
-    | undefined,
-): SessionScope
+declare function sessionScope(session: ScopedSession | undefined): SessionScope
+
+/** The user part of the scope alone, for what belongs to the person across tenants (the tenants they belong to). */
+declare function userScope(session: ScopedSession | undefined): string | null
 
 declare const SessionEndReason: {
   readonly idle: "idle"
@@ -2744,6 +2762,9 @@ type PermissionSubject = {
 
 interface Session<User = unknown> {
   user: User | null
+  /** The active tenant's id (`defineTenant`): it scopes every cached read, draft, saved view and job. */
+  tenant?: string | undefined
+  /** @deprecated Read `tenant`; it holds the same id. */
   organization?: string | undefined
   token?(): Promise<string | undefined>
   can(action: ResourceAction | string, subject?: PermissionSubject): boolean | Refusal
@@ -2752,7 +2773,9 @@ interface Session<User = unknown> {
 
 type SessionOptions<User> = {
   user: User | null
-  organization?: string
+  tenant?: string | undefined
+  /** @deprecated Pass `tenant`. */
+  organization?: string | undefined
   token?: () => Promise<string | undefined>
   /** Allows everything when left out. */
   can?: (action: ResourceAction | string, subject?: PermissionSubject) => boolean | Refusal
@@ -2777,7 +2800,9 @@ type CaslAbilityLike = {
 
 type CaslSessionOptions<User> = {
   user: User | null
-  organization?: string
+  tenant?: string | undefined
+  /** @deprecated Pass `tenant`. */
+  organization?: string | undefined
   token?: () => Promise<string | undefined>
   /** By default the row gets a `__caslSubjectType__`. */
   subject?: (resource: string, row: unknown) => unknown
@@ -2919,6 +2944,8 @@ type GrantScope = (typeof GrantScope)[keyof typeof GrantScope]
 type PermissionContext<Claims, Operation extends string> = {
   readonly claims: Claims
   readonly roles: readonly string[]
+  /** The active tenant's id, `undefined` outside one: roles and rules may differ per tenant. */
+  readonly tenant: string | undefined
   readonly operation: Operation
   /** `undefined` for a page or a global action. */
   readonly resource: string | undefined
@@ -2950,9 +2977,10 @@ type Grants<Operation extends string> = Readonly<Record<string, readonly Operati
 type PermissionsOptions<Ops extends Operations, Claims> = {
   operations: Ops
   uses: PermissionUses<OperationIn<Ops>>
-  roles?: (claims: Claims) => string | readonly string[] | undefined
-  /** Added to what the roles grant. */
-  grants?: (claims: Claims) => Grants<OperationIn<Ops>> | undefined
+  /** `tenant` is the active one, so a person's roles can differ per tenant: `claims.tenants[tenant]?.roles`. */
+  roles?: (claims: Claims, tenant: string | undefined) => string | readonly string[] | undefined
+  /** Added to what the roles grant, in the active tenant. */
+  grants?: (claims: Claims, tenant: string | undefined) => Grants<OperationIn<Ops>> | undefined
   rules?: PermissionRules<Claims, OperationIn<Ops>>
 }
 
@@ -2979,6 +3007,8 @@ type GrantedPermissions<Claims, Operation extends string> = {
 type SessionPayload<User, Claims> = {
   user: User | null
   claims: Claims
+  tenant?: string | undefined
+  /** @deprecated Pass `tenant`. */
   organization?: string | undefined
 }
 
@@ -3004,9 +3034,11 @@ type Permissions<Ops extends Operations, Claims> = {
       claims: Claims
       locale?: Locale | undefined
       notAllowed?: string
+      tenant?: string | undefined
     },
   ): Allowed
-  for(claims: Claims, locale?: Locale): GrantedPermissions<Claims, OperationIn<Ops>>
+  /** In the tenant `tenant`, whose roles `roles` reads. */
+  for(claims: Claims, locale?: Locale, tenant?: string): GrantedPermissions<Claims, OperationIn<Ops>>
   session<User>(options: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims>
 }
 
@@ -3364,6 +3396,383 @@ declare function useUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,
   options?: UseUrlStateOptions<NoInfer<Values>>,
 ): readonly [Values, SetUrlState<Values>]
+```
+
+<!-- /reference -->
+
+### 5.5 Multi-tenancy: `defineTenant`
+
+A tenant is the workspace, organization or account a person acts in. `defineTenant` declares where the active one lives, how services send it, the person's tenants, and how to switch and create them. The session's `tenant` is the first part of `sessionScope`, so every cached read, feed, history, thread, draft (`useDraft`), local saved view (`localViews`), live subscription and job run belongs to one tenant: a switch drops the other tenant's reads before anything paints, cancels its reads in flight, and drops a write or a live event that comes back from it.
+
+```ts
+import { claimTenants, defineTenant, restService, TenantLocation, TenantTransport } from "@eskais/app-sdk"
+
+export const tenants = defineTenant({
+  location: { kind: TenantLocation.path, prefix: "t" },
+  send: { transport: TenantTransport.header, name: "X-Tenant-Id" },
+  ...claimTenants((claims: Claims) => claims.tenants),
+  canSwitch: (tenant) => tenant.role !== undefined || { allowed: false, reason: "you have no role in it" },
+  field: "tenantId",
+})
+
+export const orders = defineResource({ key: "orders", service: restService("/api/orders", { tenant: tenants }) })
+```
+
+- `location` is one of `TenantLocation.path` (`/t/:tenant/…`), `TenantLocation.subdomain` (`acme.example.com`, with its `root`) or `TenantLocation.session` (a cookie, a header or the auth provider's active organization; the URL never names it).
+- `send` is one of `TenantTransport.header` (`X-Tenant-Id` by default), `TenantTransport.path` (a `{tenant}` placeholder in the service's base or paths) or `TenantTransport.query` (`?tenant=`). `restService` and `springService` take the model as `tenant` and fail as forbidden, before anything leaves, without an active tenant.
+- `list` reads the person's tenants, `switch` makes one active where the backend keeps it (required with `TenantLocation.session`), `create` makes one. `member` answers, on the server, whether the session belongs to a tenant; `list` decides it without one. `betterAuthTenants(authClient.organization)` and `claimTenants(read)` fill `list`, `switch`, `create` and `member` from better-auth's organization plugin or a JWT's claims.
+- `definePermissions`' `roles(claims, tenant)` and `grants(claims, tenant)` get the active tenant, and every rule's context carries `tenant`, so roles differ per tenant. `permissions.session({ user, claims, tenant })` builds the session.
+- `useTenant(tenants)` gives the tenants, the active one, `checkSwitch`, `switchTo`, `checkCreate` and `create`; `useTenantInvitations(tenants)` gives `InvitationPanel` the active tenant's invitations. `NavTenantSwitcher` (registry item `nav-tenant-switcher`) renders them, and agents switch through it.
+- On the server, `requestTenant(tenants, { params, request })` reads the request's tenant and `tenantSession(tenants, session, id)` returns the session in it, or `null` when the session doesn't belong to it. `navPage`, `resourcePage` and `resourceHandler` take `tenant`: another tenant's page is `notFound()`, its route a 404, redirects stay in the tenant, and with `field` a route filters reads by it, writes it into creates and refuses to move it. `tenants.safeNextPath(next, { active })` keeps a sign-in's `next` in a tenant the person belongs to.
+
+<!-- reference . tenant -->
+
+```ts
+type BetterAuthOrganization = {
+  id: string
+  name: string
+  slug?: string | null
+  logo?: string | null
+  [key: string]: unknown
+}
+
+/** The organization plugin's client (`authClient.organization`), as far as tenants use it. */
+type BetterAuthOrganizationClientLike = {
+  list(input?: {
+    fetchOptions?: {
+      signal?: AbortSignal
+    }
+  }): Promise<BetterAuthResult<readonly BetterAuthOrganization[]>>
+  setActive(input: { organizationId: string | null }): Promise<BetterAuthResult<unknown>>
+  create?(input: { name: string; slug: string }): Promise<BetterAuthResult<BetterAuthOrganization>>
+}
+
+/**
+ * The organization plugin as a tenant model: its organizations are the user's tenants, `setActive` switches and
+ * `create` creates (with a slug from the name unless given). Spread it into `defineTenant` with the location, which
+ * for the plugin's active organization is `TenantLocation.session`.
+ */
+declare function betterAuthTenants(organization: BetterAuthOrganizationClientLike): {
+  list: TenantOptions["list"]
+  switch: NonNullable<TenantOptions["switch"]>
+  create?: TenantOptions["create"]
+}
+
+/**
+ * Tenants from the session's claims (`permissions.session({ claims })`, a JWT's payload): `list` and `member` read
+ * them, so a server checks membership without a request. Pair it with `definePermissions`' `roles(claims, tenant)`
+ * for the roles each tenant gives.
+ */
+declare function claimTenants<Claims, T extends TenantRecord = TenantRecord>(
+  read: (claims: Claims) => readonly T[] | undefined,
+): {
+  list: TenantOptions<T>["list"]
+  member: NonNullable<TenantOptions<T>["member"]>
+}
+
+/**
+ * Where the active tenant lives: `path`, a segment (`/t/acme/orders`); `subdomain`, the host's first label
+ * (`acme.example.com`); `session`, only the session (a cookie, a header, the auth provider's active organization),
+ * which the URL never names.
+ */
+declare const TenantLocation: {
+  readonly path: "path"
+  readonly subdomain: "subdomain"
+  readonly session: "in-session"
+}
+type TenantLocation = (typeof TenantLocation)[keyof typeof TenantLocation]
+
+/**
+ * How a service tells the backend which tenant a request is for: `header`, `X-Tenant-Id` by default; `path`, a
+ * `{tenant}` placeholder in the service's base or paths (`/api/t/{tenant}/orders`); `query`, a `tenant` parameter.
+ */
+declare const TenantTransport: {
+  readonly header: "header"
+  readonly path: "path"
+  readonly query: "query"
+}
+type TenantTransport = (typeof TenantTransport)[keyof typeof TenantTransport]
+
+/**
+ * Where a switch lands: `home`, the tenant's `home`, since the page shown may be a record the other tenant doesn't
+ * have; `samePage`, the same page in the other tenant without its query or hash, which name the other tenant's rows.
+ */
+declare const TenantLanding: {
+  readonly home: "home"
+  readonly samePage: "same-page"
+}
+type TenantLanding = (typeof TenantLanding)[keyof typeof TenantLanding]
+
+type TenantPlace =
+  | {
+      readonly kind: typeof TenantLocation.path
+      /** The segment before the tenant's: `t` by default, `""` for `/acme/orders`. */
+      readonly prefix?: string | undefined
+    }
+  | {
+      readonly kind: typeof TenantLocation.subdomain
+      /** The domain under which each tenant has its label: `example.com`. */
+      readonly root: string
+      /** Labels that are never a tenant. Default `www`. */
+      readonly reserved?: readonly string[] | undefined
+    }
+  | {
+      readonly kind: typeof TenantLocation.session
+      /** A cookie a server reads it from, when the session doesn't carry it. */
+      readonly cookie?: string | undefined
+      /** A header a server reads it from, when the session doesn't carry it. */
+      readonly header?: string | undefined
+    }
+
+type TenantSend =
+  | {
+      readonly transport: typeof TenantTransport.header
+      readonly name?: string | undefined
+    }
+  | {
+      readonly transport: typeof TenantTransport.path
+      readonly placeholder?: string | undefined
+    }
+  | {
+      readonly transport: typeof TenantTransport.query
+      readonly name?: string | undefined
+    }
+
+/** One of the user's tenants. */
+type TenantRecord = {
+  readonly id: string
+  readonly name: string
+  /** The user's role in it, as the switcher shows it. */
+  readonly role?: string | undefined
+  /** An image for the switcher; the initials show without it. */
+  readonly logo?: string | undefined
+}
+
+type TenantInput = {
+  name: string
+  slug?: string | undefined
+}
+
+type TenantAnswer = boolean | Refusal | TextRefusal
+
+/** A pending invitation to the active tenant, as `InvitationPanel` lists it. */
+type TenantInvitation = {
+  id: string
+  role?: string
+  createdBy: string
+  expiresAt: string | number | Date
+  invitee?: string
+}
+
+type TenantInvitationLink = {
+  id: string
+  url: string
+  expiresAt: string | number | Date
+}
+
+type TenantInvitations<Values = undefined> = {
+  list(tenant: string, context: CallContext): Promise<readonly TenantInvitation[]>
+  create(
+    tenant: string,
+    request: {
+      role: string | undefined
+      values: Values
+    },
+    context: CallContext,
+  ): Promise<TenantInvitationLink>
+  revoke(tenant: string, id: string, context: CallContext): Promise<void>
+}
+
+type TenantOptions<T extends TenantRecord = TenantRecord, Values = undefined> = {
+  /** Names the tenant model's queries: `tenant` by default. */
+  id?: string | undefined
+  location: TenantPlace
+  /** Default the `X-Tenant-Id` header. */
+  send?: TenantSend | undefined
+  /** The tenants the session's user belongs to. */
+  list(context: CallContext): Promise<readonly T[]>
+  /**
+   * Makes `id` the active tenant where the backend keeps it (better-auth's `organization.setActive`). Required with
+   * `TenantLocation.session`; with a path or a subdomain the URL switches it, and this runs before the navigation.
+   */
+  switch?: ((id: string, context: CallContext) => Promise<void>) | undefined
+  /** Creates a tenant for the user; without it the app creates none. */
+  create?: ((input: TenantInput, context: CallContext) => Promise<T>) | undefined
+  /**
+   * Whether the session may act in tenant `id`, on the server, before anything reads it: a JWT's tenant claims, a
+   * membership table. Default: `list` holds it.
+   */
+  member?:
+    | ((
+        id: string,
+        context: {
+          session: Session | undefined
+          signal?: AbortSignal | undefined
+        },
+      ) => boolean | Promise<boolean>)
+    | undefined
+  /** Whether the session may switch to `tenant`; a refusal's reason reaches the agent. */
+  canSwitch?: ((tenant: T, session: Session | undefined) => TenantAnswer) | undefined
+  canCreate?: ((session: Session | undefined) => TenantAnswer) | undefined
+  /** The rows' tenant field: `resourceHandler` filters reads by it, writes it into creates and refuses to move it. */
+  field?: string | undefined
+  /** Default `TenantLanding.home`. */
+  landing?: TenantLanding | undefined
+  /** The path inside a tenant that a switch lands on: `/` by default. */
+  home?: string | undefined
+  /** The active tenant's invitations, for `useTenantInvitations` and `InvitationPanel`. */
+  invitations?: TenantInvitations<Values> | undefined
+}
+
+type TenantRequest = {
+  url: string
+  headers: Headers
+}
+
+type Tenant<T extends TenantRecord = TenantRecord, Values = undefined> = {
+  readonly id: string
+  readonly options: TenantOptions<T, Values>
+  readonly location: TenantPlace
+  readonly send: TenantSend
+  /** The tenant a URL names: its path segment or its subdomain; `undefined` with `TenantLocation.session`. */
+  fromUrl(url: string | URL): string | undefined
+  /** The tenant a request is for: from its URL, or the location's cookie or header. */
+  fromRequest(request: TenantRequest): string | undefined
+  /** `path` without its tenant segment; unchanged unless the location is a path. */
+  within(path: string): string
+  /**
+   * `path`, a path inside a tenant, in tenant `id`: `/t/id/path` for a path location, an absolute URL on `id`'s subdomain
+   * (with `from`'s protocol and port) for a subdomain one, `path` itself otherwise.
+   */
+  href(path: string, id: string, from?: string | URL): string
+  /** Where a switch from `current` (a path, with its query and hash) to `id` lands. */
+  landing(current: string, id: string, from?: string | URL): string
+  /**
+   * `safeNextPath`, and a path that names a tenant other than `active` that `allowed` doesn't accept lands on
+   * `active`'s home: a sign-in link can't drop someone into another tenant's page.
+   */
+  safeNextPath(
+    raw: unknown,
+    options: {
+      active: string | undefined
+      allowed?: (id: string) => boolean
+      fallback?: string
+    },
+  ): string
+  /** Whether the session may act in tenant `id`: `member`, else `list` holds it. */
+  isMember(
+    id: string,
+    context: {
+      session: Session | undefined
+      signal?: AbortSignal | undefined
+    },
+  ): Promise<boolean>
+  /** Refuses an unknown tenant or one `canSwitch` refuses; the active one is allowed. */
+  checkSwitch(
+    id: unknown,
+    context: {
+      session: Session | undefined
+      tenants: readonly T[] | undefined
+      locale?: Locale | undefined
+    },
+  ): Allowed
+  checkCreate(context: { session: Session | undefined; locale?: Locale | undefined }): Allowed
+}
+
+/** A tenant id that can stand in a URL segment or a host label. */
+declare function isTenantId(value: unknown): value is string
+
+/**
+ * A tenant model: where the active tenant lives (a path segment, a subdomain or the session alone), how services
+ * send it, the user's tenants, and how to switch and create them. The session's `tenant` scopes every cached read,
+ * draft, saved view and job, so a switch never shows another tenant's rows.
+ */
+declare function defineTenant<T extends TenantRecord = TenantRecord, Values = undefined>(
+  options: TenantOptions<T, Values>,
+): Tenant<T, Values>
+
+/** A view of `session` in tenant `id`, so its cache scope and what its services send follow the URL's tenant. */
+declare function withTenant<S extends Session>(session: S, id: string | undefined): S
+
+/** A view of `session` that keeps its current tenant when a live session (a store's getters) switches. */
+declare function pinTenant<S extends Session>(session: S): S
+
+/** `key` in the session's tenant, for a store that outlives a switch: `draft@acme`. */
+declare function tenantKey(key: string, session: Parameters<typeof tenantOf>[0]): string
+
+type AnyTenant = Tenant<any, any>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-tenant -->
+
+```ts
+/** The tenants a user belongs to stay cached across a switch: they're the person's, not the tenant's. */
+declare function tenantsKey(
+  tenant: {
+    id: string
+  },
+  user: string | null,
+): readonly unknown[]
+
+type TenantState<T extends TenantRecord> = {
+  /** The session's active tenant. */
+  activeId: string | undefined
+  active: T | undefined
+  /** `undefined` until the list loads. */
+  tenants: readonly T[] | undefined
+  isLoading: boolean
+  error: ServiceError | undefined
+  refetch: () => void
+  /** Refuses an unknown tenant, one `canSwitch` refuses, or any while the list loads; the active one is allowed. */
+  checkSwitch: (id: unknown) => Allowed
+  /**
+   * Stops every read in flight, runs the tenant's `switch` and lands on the tenant's page: the `DataLayer` drops the
+   * other tenant's reads before anything shows. Resolves to the refusal when `checkSwitch` refuses.
+   */
+  switchTo: (id: string) => Promise<Allowed>
+  checkCreate: () => Allowed
+  /** Rejects when `checkCreate` refuses; `{ switch: true }` switches to the new tenant. */
+  create: (
+    input: TenantInput,
+    options?: {
+      switch?: boolean
+    },
+  ) => Promise<T>
+}
+
+/**
+ * The user's tenants (cached per user, across switches), the active one, and switching and creating them, with the
+ * checks agents and controls read.
+ */
+declare function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Values>): TenantState<T>
+
+/** A read's state, as `DataState` and `InvitationPanel` take it. */
+declare const ReadStatus: {
+  readonly pending: "pending"
+  readonly error: "error"
+  readonly success: "success"
+}
+type ReadStatus = (typeof ReadStatus)[keyof typeof ReadStatus]
+
+type TenantInvitationsState<Values> = {
+  invitations: readonly TenantInvitation[]
+  /** For `InvitationPanel`'s `status`. */
+  status: ReadStatus
+  error: unknown
+  onRetry: () => void
+  onCreate: (request: { role: string | undefined; values: Values }) => Promise<TenantInvitationLink>
+  onRevoke: (id: string) => Promise<void>
+}
+
+/**
+ * The active tenant's invitations from the tenant's `invitations`, keyed by the session's scope, as `InvitationPanel`
+ * takes them: `<InvitationPanel {...useTenantInvitations(tenant)} aria-label="Invitations" text={…} />`.
+ */
+declare function useTenantInvitations<T extends TenantRecord, Values>(
+  tenant: Tenant<T, Values>,
+): TenantInvitationsState<Values>
 ```
 
 <!-- /reference -->
@@ -9215,6 +9624,7 @@ declare function applyLiveEvents<T, Id, F>(
   client: QueryClient,
   resource: Resource<T, Id, F>,
   events: readonly LiveEvent<T, Id>[],
+  from?: SessionScope,
 ): Set<string>
 ```
 
@@ -9346,6 +9756,8 @@ type JobRun<R = unknown> = {
   download: string | undefined
   error: AppError | undefined
   startedAt: number
+  /** The tenant it was started in: only that tenant's session sees, resumes and cancels it. */
+  tenant: string | undefined
 }
 
 type JobRunOptions = {
@@ -9362,7 +9774,7 @@ type Job<I = void, R = unknown> = {
   label(locale?: Locale): string
   /** Resolves once the server gave its id; the run is followed until it ends. */
   start(input: I, options?: JobRunOptions): Promise<JobRun<R>>
-  /** Follows the runs a reload left in `store`. Later calls do nothing. */
+  /** Follows the runs a reload left in `store` for the session's tenant. Later calls for that tenant do nothing. */
   resume(options?: JobRunOptions): void
   /** Refuses a run that isn't followed, has ended, or a job without `cancel`; `notAllowed` words it. */
   checkCancel(
@@ -9413,7 +9825,10 @@ type JobsOptions = {
   onSettled?: ((run: JobRun, job: AnyJob) => void) | undefined
 }
 
-/** Oldest first. A run that ends refreshes the job's `invalidates`. Empty on the server and while hydrating. */
+/**
+ * Oldest first, the session's tenant's runs only. A run that ends refreshes the job's `invalidates`. Empty on the
+ * server and while hydrating.
+ */
 declare function useJobs(jobs: readonly AnyJob[], options?: JobsOptions): readonly JobRun[]
 
 type JobHandle<I, R> = {
@@ -11729,9 +12144,13 @@ declare function writeRow<T, Id, F>(
   {
     own,
     scope,
+    from,
   }?: {
     own?: boolean
+    /** Also caches the row as this scope's copy of its record. */
     scope?: SessionScope | undefined
+    /** The scope the row was read in (`scope` by default): dropped once the `DataLayer` reads in another. */
+    from?: SessionScope | undefined
   },
 ): void
 
@@ -12399,7 +12818,16 @@ type ResourceHandler = {
 type ResourceHandlerOptions = {
   /** The resource's own by default. */
   service?: AnyService
-  session?: () => Session | undefined | Promise<Session | undefined>
+  /** With `tenant`, it gets the tenant the request names, for a session whose roles follow it. */
+  session?: (context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>
+  /**
+   * The app's `defineTenant(…)`: the request's tenant (its `[tenant]` param or URL segment, its subdomain, or the
+   * session's) must be one the session belongs to, else it answers 404; the services get the session in that tenant,
+   * and with the tenant's `field` every read is filtered by it, every create carries it and no update moves it.
+   */
+  tenant?: AnyTenant
+  /** The route param that holds the tenant with a path location: `tenant` by default. */
+  tenantParam?: string
   /** A request without a signed-in `session` answers 401 `unauthorized`, which signs the browser out. */
   requireSignIn?: boolean
   /**
@@ -12525,8 +12953,15 @@ type NextMetadata = {
 
 type NextPageOptions = {
   render: (screen: NextScreen) => ReactNode
-  /** Services get it in their `CallContext`. */
-  session?: () => Session | undefined | Promise<Session | undefined>
+  /** Services get it in their `CallContext`. With `tenant`, it gets the tenant the request names. */
+  session?: (context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>
+  /**
+   * The app's `defineTenant(…)`: the page's tenant (its `[tenant]` param, its subdomain or the session's) must be one
+   * the session belongs to, else `notFound()`; the prefetch reads in that tenant, and redirects stay in it.
+   */
+  tenant?: AnyTenant
+  /** The route param that holds the tenant with a path location: `tenant` by default. */
+  tenantParam?: string
   /** A request without a signed-in `session` redirects here, with `next` set to the page asked for. */
   signIn?: string
   /** By resource key; the resources' own otherwise. */
@@ -12573,6 +13008,8 @@ type PrefetchOptions = {
   search?: string
   /** Must match the client screen's, so both ask for the same page. */
   view?: ViewOptions<unknown> | undefined
+  /** With the tenant's `field`, a row of another tenant the service returned is kept out, as a row rule's would be. */
+  tenant?: AnyTenant | undefined
 }
 
 type PrefetchResult = {
@@ -12657,10 +13094,42 @@ type CookieSettings = (
 /** Reads the request's cookies, by settings id; settings stored elsewhere than cookies read as their defaults. */
 declare function readSettings(...settings: readonly CookieSettings[]): Promise<Record<string, unknown>>
 
+type RequestTenantOptions = {
+  /** The route's params: with a path location the tenant is the `param` segment (`app/t/[tenant]/…`). */
+  params?: RouteParams | undefined
+  /** `tenant` by default. */
+  param?: string | undefined
+  /** A route handler's request; a server component reads the request's headers. */
+  request?: Request | undefined
+  /** With `TenantLocation.session`, the session whose tenant it is. */
+  session?: Session | undefined
+}
+
+/**
+ * The tenant a server render or route is for: the route's `[tenant]` param (or the URL's segment) with a path
+ * location, the host's label with a subdomain one, and the session's (else the location's cookie or header) with
+ * `TenantLocation.session`. `undefined` when it names none or an id that can't be one.
+ */
+declare function requestTenant(tenant: AnyTenant, options?: RequestTenantOptions): Promise<string | undefined>
+
+/**
+ * `session` in tenant `id` once the tenant's `member` (else its `list`) says the session belongs to it; `null` when
+ * it doesn't, which a page answers with `notFound()` and a route with a 404, so another tenant's existence stays
+ * unknown. Without an id the session is returned as it is.
+ */
+declare function tenantSession<S extends Session>(
+  tenant: AnyTenant,
+  session: S | undefined,
+  id: string | undefined,
+  signal?: AbortSignal,
+): Promise<S | undefined | null>
+
 /** JSON, so a server component can pass it down. */
 type SessionPayload<User, Claims> = {
   user: User | null
   claims: Claims
+  tenant?: string | undefined
+  /** @deprecated Pass `tenant`. */
   organization?: string | undefined
 }
 

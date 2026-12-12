@@ -38,6 +38,7 @@ The blocks pin the versions of this package and of `@tanstack/react-query` they 
 | `defineNav`         | The navigation manifest: groups, items, counts, routes              | `useNav`, `useRoutedNav`         |
 | `defineErrors`      | How failures classify, read, show and retry                         | `useErrorText`                   |
 | `definePermissions` | Operations, roles and rules over your own vocabulary                | `usePermission`                  |
+| `defineTenant`      | Workspaces: where the active one lives, how services send it        | `useTenant`                      |
 | `defineLocale`      | A message catalog over the shipped one                              | `useLabels`, `useFormat`         |
 | `defineDraft`       | Unsaved changes kept and flushed                                    | `useDraft`                       |
 | `defineFlow`        | A multi-step form with guards                                       | `useFlow`                        |

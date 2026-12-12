@@ -351,6 +351,18 @@ export const catalogEn: Catalog = {
     unsupported: "This app has no {code} translation.",
     onServer: "On the server, each request decides its language; switch it in the browser.",
   },
+  tenant: {
+    label: "Workspace",
+    current: "Workspace: {name}",
+    create: "New workspace",
+    loading: "Loading workspaces…",
+    unknown: "no workspace is named {name}",
+    cantSwitch: "you can't switch to {name}",
+    cantCreate: "you can't create a workspace",
+    noCreate: "this app doesn't create workspaces",
+    none: "No workspace is active.",
+    failed: "The workspaces couldn't load.",
+  },
   refusals: {
     readOnly: "this resource is read-only",
     noSoftDelete: "this resource has no soft delete",

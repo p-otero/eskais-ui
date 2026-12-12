@@ -226,7 +226,7 @@ describe("definePermissions", () => {
     const sent = sessionPayload(server)
     expect(JSON.parse(JSON.stringify(sent))).toEqual(sent)
     const payload = structuredClone(sent)
-    expect(payload).toEqual({ user: { name: "Ana" }, claims: clerk, organization: "acme" })
+    expect(payload).toEqual({ user: { name: "Ana" }, claims: clerk, tenant: "acme", organization: "acme" })
     const browser = permissions.session(payload!)
     for (const [use, row] of [
       [ResourceAction.update, own],

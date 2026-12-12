@@ -24,6 +24,9 @@ import { etagOf, filterableKeys, inRoute, matchesVersion, routeOf } from "./hand
 import { withLocale } from "./locale-scope.ts"
 import type { AnyService } from "./prefetch.ts"
 import { isSignedIn } from "./session-guard.ts"
+import { requestTenant, tenantSession } from "./tenant.ts"
+import { tenantOf } from "../../session/scope.ts"
+import type { AnyTenant } from "../../tenant/tenant.ts"
 
 export type NextRouteContext = { params: Promise<RouteParams> }
 
@@ -40,7 +43,16 @@ export type ResourceHandler = {
 export type ResourceHandlerOptions = {
   /** The resource's own by default. */
   service?: AnyService
-  session?: () => Session | undefined | Promise<Session | undefined>
+  /** With `tenant`, it gets the tenant the request names, for a session whose roles follow it. */
+  session?: (context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>
+  /**
+   * The app's `defineTenant(…)`: the request's tenant (its `[tenant]` param or URL segment, its subdomain, or the
+   * session's) must be one the session belongs to, else it answers 404; the services get the session in that tenant,
+   * and with the tenant's `field` every read is filtered by it, every create carries it and no update moves it.
+   */
+  tenant?: AnyTenant
+  /** The route param that holds the tenant with a path location: `tenant` by default. */
+  tenantParam?: string
   /** A request without a signed-in `session` answers 401 `unauthorized`, which signs the browser out. */
   requireSignIn?: boolean
   /**
@@ -232,6 +244,14 @@ async function bodyOf(request: Request): Promise<unknown> {
 
 const ctx = (request: Request, session: Session | undefined) => ({ signal: request.signal, session })
 
+async function inTenant(tenant: AnyTenant, session: Session | undefined, id: string | undefined, request: Request) {
+  if (id === undefined) fail(ServiceErrorKind.forbidden, packageText("tenant.none"))
+  const member = await tenantSession(tenant, session, id, request.signal)
+  // Security: a tenant the session doesn't belong to answers as missing, so its existence stays unknown.
+  if (member === null) fail(ServiceErrorKind.notFound, said("noRecord"))
+  return member ?? session
+}
+
 /**
  * Serves a service the way `restService` calls it (`If-Match` and `ETag` carry the version). `can` is asked with the
  * session, then with each row: a list drops refused rows (its total still counts them), a create checks the new row,
@@ -276,9 +296,15 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
   ) {
     const answer = async (request: Request, context: NextRouteContext) => {
       try {
-        const { id, fixed } = routeOf(resource, await context.params, options.idParam)
+        const tenant = options.tenant
+        const param = options.tenantParam ?? "tenant"
+        const params = await context.params
+        const route = tenant ? Object.fromEntries(Object.entries(params).filter(([key]) => key !== param)) : params
+        const { id, fixed } = routeOf(resource, route, options.idParam)
         if (id === null) fail(ServiceErrorKind.notFound, said("noPath"))
-        const session = await options.session?.()
+        const named = tenant ? await requestTenant(tenant, { params, param, request }) : undefined
+        const given = await options.session?.({ tenant: named })
+        const session = tenant ? await inTenant(tenant, given, named ?? tenantOf(given), request) : given
         if (options.requireSignIn === true && !isSignedIn(session))
           throw new ServiceFailure(
             serviceError(ServiceErrorKind.forbidden, said("signedOut"), {
@@ -286,7 +312,9 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
               reason: ErrorReason.unauthorized,
             }),
           )
-        return await run(request, id, session, fixed)
+        const field = tenant?.options.field
+        const scoped = field === undefined ? fixed : { ...fixed, [field]: tenantOf(session) }
+        return await run(request, id, session, scoped)
       } catch (error) {
         return errorResponse(safeError(error), request)
       }

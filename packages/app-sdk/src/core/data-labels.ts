@@ -290,6 +290,19 @@ export type DataLabels = {
     unsupported: (code: string) => string
     onServer: string
   }
+  /** The tenant switcher's name, and why a tenant can't be switched to or created. */
+  tenant: {
+    label: string
+    current: (name: string) => string
+    create: string
+    loading: string
+    unknown: (name: string) => string
+    cantSwitch: (name: string) => string
+    cantCreate: string
+    noCreate: string
+    none: string
+    failed: string
+  }
   /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
   refusals: {
     readOnly: string
@@ -642,6 +655,18 @@ export const dataLabelsEn: DataLabels = {
     unsupported: (code) => `This app has no ${code} translation.`,
     onServer: "On the server, each request decides its language; switch it in the browser.",
   },
+  tenant: {
+    label: "Workspace",
+    current: (name) => `Workspace: ${name}`,
+    create: "New workspace",
+    loading: "Loading workspaces…",
+    unknown: (name) => `no workspace is named ${name}`,
+    cantSwitch: (name) => `you can't switch to ${name}`,
+    cantCreate: "you can't create a workspace",
+    noCreate: "this app doesn't create workspaces",
+    none: "No workspace is active.",
+    failed: "The workspaces couldn't load.",
+  },
   refusals: {
     readOnly: "this resource is read-only",
     noSoftDelete: "this resource has no soft delete",
@@ -993,6 +1018,18 @@ export const dataLabelsEs: DataLabels = {
     label: "Idioma",
     unsupported: (code) => `Esta aplicación no tiene traducción para ${code}.`,
     onServer: "En el servidor, cada petición decide su idioma; cámbialo en el navegador.",
+  },
+  tenant: {
+    label: "Espacio de trabajo",
+    current: (name) => `Espacio de trabajo: ${name}`,
+    create: "Nuevo espacio de trabajo",
+    loading: "Cargando espacios de trabajo…",
+    unknown: (name) => `ningún espacio de trabajo se llama ${name}`,
+    cantSwitch: (name) => `no puedes cambiar a ${name}`,
+    cantCreate: "no puedes crear un espacio de trabajo",
+    noCreate: "esta aplicación no crea espacios de trabajo",
+    none: "No hay ningún espacio de trabajo activo.",
+    failed: "No se pudieron cargar los espacios de trabajo.",
   },
   refusals: {
     readOnly: "este recurso es de solo lectura",

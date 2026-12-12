@@ -36,5 +36,6 @@ export {
   type NotificationsHandler,
   type NotificationsHandlerOptions,
 } from "./notifications-handler.ts"
+export { requestTenant, tenantSession, type RequestTenantOptions } from "./tenant.ts"
 export { isSignedIn, nextSessionGuard, type SessionGuard, type SessionGuardOptions } from "./session-guard.ts"
 export { nextLocale, withLocale, type NextLocaleOptions, type NextLocalesOptions } from "./locale.ts"
