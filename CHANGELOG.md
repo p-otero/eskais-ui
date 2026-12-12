@@ -4,6 +4,14 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- Docs site, App SDK demo: "Try it with an agent", a collapsible bar above the shop, runs a scripted agent through the page's own `snapshot`, `query` and `act`, the tools the demo publishes through WebMCP, and lists each call with the response as the tool returned it (a snapshot lists only the entries the agent uses; an `act`'s `values`, which hold every field on the docs page, are counted). Three runs: filter the orders to pending and approve SO-1158, which waits for you in the site's approval dialog; switch to the viewer role and run `orders.markPaid`, which fails with the tool's own reason; and switch the shop to Spanish, where the labels change and the action names stay. On a phone the orders are cards without row actions, so the agent opens the order first, as a person would. Each step is announced, the log scrolls to the newest step (instantly under reduced motion), and Reset the demo puts the orders, role, language and page back as they loaded. `node tooling/app-sdk-demo-check.mjs` runs all three at 1440 and 390px, with a denied and an approved approval.
+- Docs site, App SDK demo: an agent's `orders.approve` waits for a person, like the confirmation a person gets in the order's menu; it used to run at once, since only destructive actions carry `data-agent-confirm`. The site's agent bridge takes `askPersonFor(check)`, which asks the person, in the same approval dialog, before every step `check` describes.
+- Docs site landing: "The heavy pieces, without another library." shows Document viewer, Markdown editor, Document workspace, Git diff with Commit history, Terminal and the agent-safety controls (Tool approval, Kill switch, Visible text), each with a one-line value statement, links to its docs and a poster in a fixed box. Run it here loads the component's own example in that box and Show the poster puts the poster back; nothing loads before the press. The agent-safety tile runs VisibleText live in the prerendered page. The posters' drawings come in after hydration, so the landing's HTML grows by the tiles' text alone.
+
 ## 0.2.35 (2026-12-11)
 
 ### Added

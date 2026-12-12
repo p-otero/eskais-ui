@@ -68,8 +68,8 @@ export default function AppSdkDemo() {
         <Code>EventSource</Code> and a signed URL and the screens stay the same. Paths live in a memory router; the bar
         above the shop shows them.
       </P>
-      <ClientOnly wide={760} narrow={760}>
-        <Suspense fallback={<Skeleton className="h-190 w-full" />}>
+      <ClientOnly wide={806} narrow={806}>
+        <Suspense fallback={<Skeleton className="h-201.5 w-full" />}>
           <ShopDemo />
         </Suspense>
       </ClientOnly>
@@ -126,6 +126,12 @@ export default function AppSdkDemo() {
         The demo publishes the page&apos;s <Code>snapshot</Code>, <Code>query</Code> and <Code>act</Code> through
         WebMCP, so an agent in the browser runs the shop with the same permissions as the person: a refused step fails
         with the reason, and a destructive one waits for your approval. See <A to="/docs/agents">Agents</A>.
+      </P>
+      <P>
+        <em>Try it with an agent</em>, above the shop, runs a scripted agent through the same tools and shows each call
+        with its response: approving an order waits for you in the approval dialog, and a viewer&apos;s{" "}
+        <Code>orders.markPaid</Code> fails with the reason the button&apos;s tooltip gives. <em>Reset the demo</em> puts
+        the shop back as it loaded.
       </P>
       <Pre code={agentSteps} title="agent.ts" language="ts" />
 
