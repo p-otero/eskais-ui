@@ -17,7 +17,8 @@ import { Logo } from "../icons"
 import { useHydrated } from "../hooks/use-hydrated"
 import { useOpenSections } from "../hooks/use-open-sections"
 import { useScrollIntoView } from "../hooks/use-scroll-into-view"
-import { crumbsFor, docSections, neighbours } from "../pages"
+import { CopyForAgent } from "./copy-for-agent"
+import { crumbsFor, docSections, findPage, neighbours } from "../pages"
 import { followTo, hrefFor, linkTo } from "../router"
 
 const narrowQuery = "(width <= 47.5rem)"
@@ -111,16 +112,19 @@ function SiteDocsLayout({ route, children }: { route: string; children: ReactNod
       sidebar={<DocsSidebar route={route} state={sidebar} />}
       header={
         crumbs.length > 0 ? (
-          <DocsBreadcrumb
-            items={crumbs.map((crumb, index) =>
-              index === crumbs.length - 1 ? { label: crumb.label } : { label: crumb.label, ...followTo(crumb.route) },
-            )}
-          />
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-items">
+            <DocsBreadcrumb
+              items={crumbs.map((crumb, index) =>
+                index === crumbs.length - 1 ? { label: crumb.label } : { label: crumb.label, ...followTo(crumb.route) },
+              )}
+            />
+            {findPage(route) && <CopyForAgent route={route} />}
+          </div>
         ) : undefined
       }
       toc={<DocsToc items={headings} title="On this page" />}
     >
-      <div ref={article} className="flex min-w-0 flex-col gap-section">
+      <div ref={article} data-docs-article="" className="flex min-w-0 flex-col gap-section">
         {children}
       </div>
     </DocsLayout>

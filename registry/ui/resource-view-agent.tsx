@@ -1,6 +1,6 @@
 "use client"
 
-import { SortDirection, isOneOf as isMember, type View } from "@eskais/app-sdk"
+import { SortDirection, isOneOf as isMember, type SortSpec, type View, type ViewState } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo } from "react"
@@ -12,12 +12,34 @@ import {
   type ResourceViewHandle,
   type ResourceViewRemoveHandle,
 } from "@/components/ui/resource-primitive"
-import { isStringArray, stringOf } from "@/lib/narrow"
+import { isRecord, isStringArray, stringOf } from "@/lib/narrow"
 
 const { Root: ViewRoot } = createParts(resourceView, { root: "span" })
 const { Root: ViewRemoveRoot } = createParts(resourceViewRemove, { root: "span" })
 
 const directions = [SortDirection.asc, SortDirection.desc] as const
+
+const sortOf = (field: unknown, direction: unknown): SortSpec => ({
+  field: String(field),
+  direction: isMember(directions, direction) ? direction : SortDirection.asc,
+})
+
+function sortsOf(value: unknown): SortSpec[] | undefined {
+  if (isRecord(value)) return [sortOf(value.field, value.direction)]
+  return Array.isArray(value) ? value.filter(isRecord).map((spec) => sortOf(spec.field, spec.direction)) : undefined
+}
+
+function linkState<T, F, Id>(view: View<T, F, Id>, value: unknown): Partial<ViewState<F>> {
+  if (!isRecord(value)) return view.getState()
+  const sort = sortsOf(value.sort)
+  return {
+    ...(isRecord(value.filter) ? { filter: view.resource.filterOf(value.filter) } : {}),
+    ...(typeof value.search === "string" ? { search: value.search } : {}),
+    ...(sort ? { sort } : {}),
+    ...(value.page === undefined ? {} : { page: Number(value.page) }),
+    ...(typeof value.scope === "string" ? { scope: value.scope } : {}),
+  }
+}
 
 type ResourceViewAgentProps<T, F, Id> = {
   view: View<T, F, Id>
@@ -27,12 +49,12 @@ type ResourceViewAgentProps<T, F, Id> = {
 
 /**
  * The view for agents, named "Customers list": `filter`, `search`, `sort`, `page`, `applyView`, `saveView`,
- * `updateView`, `renameView`, `setDefaultView`, `select`, `selectAllMatching` and `clearSelection`, each refusing
- * with why (an unknown filter, a page out of range, a preset). `removeView` is on "Delete customers views", which
- * needs a person's approval.
+ * `updateView`, `renameView`, `setDefaultView`, `select`, `selectAllMatching`, `clearSelection` and `link` (the URL
+ * of the view now, or of `{ filter, search, sort, page, scope }`), each refusing with why. `removeView` is on "Delete
+ * customers views", which needs a person's approval.
  */
 function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceViewAgentProps<T, F, Id>) {
-  const { labels, session, i18n } = useDataLayer()
+  const { labels, session, i18n, router } = useDataLayer()
   const handle = useMemo<ResourceViewHandle>(
     () => ({
       refusal: labels.refusal,
@@ -49,7 +71,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
       sort(field, direction) {
         const key = String(field)
         if (sortable && !sortable.includes(key)) return `no sortable column named "${key}"`
-        view.setSort([{ field: key, direction: isMember(directions, direction) ? direction : SortDirection.asc }])
+        view.setSort([sortOf(key, direction)])
         return undefined
       },
       page(page) {
@@ -88,8 +110,18 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
         view.selection.clear()
         return undefined
       },
+      checkLink(state) {
+        const { filter = {}, scope, page = 1 } = linkState(view, state)
+        const checks = [
+          ...Object.keys(filter).map((key) => view.checkFilter(key)),
+          view.checkScope(scope),
+          view.checkPage(page),
+        ]
+        return checks.map(reasonOf).find((reason) => reason !== undefined)
+      },
+      link: (state) => new URL(view.url(linkState(view, state), { router }), document.baseURI).href,
     }),
-    [view, pageCount, sortable, session, labels.refusal],
+    [view, pageCount, sortable, session, labels.refusal, router],
   )
   const remover = useMemo<ResourceViewRemoveHandle>(
     () => ({

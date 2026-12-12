@@ -89,6 +89,10 @@ type ResourceViewHandle = Worded & {
   select(ids: unknown): Gate
   selectAllMatching(): Gate
   clearSelection(): Gate
+  /** Why `state` has no link (an unknown filter or scope, a page below 1), or nothing. */
+  checkLink(state: unknown): Gate
+  /** The absolute URL of the view now, or of `state` over the list's initial one. */
+  link(state: unknown): string
 }
 
 function settle(action: string, gate: Gate, wording?: UnavailableWording) {
@@ -139,6 +143,11 @@ const resourceView = definePrimitive({
       select: (ids?: unknown) => run("select", (current) => current.select(ids)),
       selectAllMatching: () => run("selectAllMatching", (current) => current.selectAllMatching()),
       clearSelection: () => run("clearSelection", (current) => current.clearSelection()),
+      link(state?: unknown) {
+        const current = handle()
+        if (!current) return unavailable("link", notReady)
+        return gated("link", current.checkLink(state), () => current.link(state), current.refusal)
+      },
     }
   },
   slots: (slot) => ({ root: slot({ role: "group" }) }),
@@ -156,6 +165,7 @@ const resourceView = definePrimitive({
       "select",
       "selectAllMatching",
       "clearSelection",
+      "link",
     ],
   },
 })

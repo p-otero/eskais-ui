@@ -3,4 +3,7 @@ const guidePath = (slug: string) => `/docs/${slug}`
 
 const docsHome = guidePath("installation")
 
-export { componentPath, docsHome, guidePath }
+/** The page's Markdown, beside its folder: `/docs/components/button.md` for `/docs/components/button/`. */
+const markdownPath = (route: string) => `${route.replace(/\/$/, "")}.md`
+
+export { componentPath, docsHome, guidePath, markdownPath }

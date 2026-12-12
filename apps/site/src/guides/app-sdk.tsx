@@ -274,7 +274,7 @@ export default function AppSdk() {
           [<Code key="g">Remove customers</Code>, "remove (needs a person)", "remove isn't available: <can's reason>."],
           [
             <Code key="g">Customers list</Code>,
-            "filter, search, sort, page, applyView, saveView, updateView, renameView, setDefaultView, select, selectAllMatching, clearSelection",
+            "filter, search, sort, page, applyView, saveView, updateView, renameView, setDefaultView, select, selectAllMatching, clearSelection, link (the URL of the view now, or of { filter, sort, page })",
             "filter isn't available: no filter named \"x\".; page isn't available: there are 4 pages.",
           ],
           [

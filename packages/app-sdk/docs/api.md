@@ -8166,6 +8166,15 @@ type ViewSnapshot<F> = {
   views: readonly SavedView<F>[]
 }
 
+/** Where `View.url` points: the list's path by default, through the router's `href` for a hash router's `#/orders?…`. */
+type ViewUrlOptions = {
+  /** Default `resource.paths.list()`. */
+  path?: string | undefined
+  /** Other params to keep, as the URL has them now: `?tab=x`. */
+  search?: string | undefined
+  router?: RouterAdapter | undefined
+}
+
 /** A saved view's run, with whether it's shared and the default. */
 type SaveViewOptions = RunOptions & {
   shared?: boolean | undefined
@@ -8199,6 +8208,12 @@ type View<T, F, Id = unknown> = {
   filter(): Partial<F>
   query(): Query<Partial<F>>
   checkFilter(key: string): Allowed
+  /**
+   * The address of the list in `state`, over the initial state rather than the current one: the path and the query the
+   * view writes to the URL, with the same codec and prefix, so opening it shows that filter, sort and page. An unknown
+   * filter or scope, or a page below 1, throws the tagged refusal.
+   */
+  url(state?: Partial<ViewState<F>>, options?: ViewUrlOptions): string
   checkPage(page: number, pageCount?: number): Allowed
   checkScope(id: string | undefined): Allowed
   readonly selection: {

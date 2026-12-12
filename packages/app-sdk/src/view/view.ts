@@ -5,10 +5,10 @@ import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, same } from "./view-url.ts"
 import { viewParams } from "./view-params.ts"
-import { refuse, unavailableError, type Allowed } from "../core/refusal.ts"
+import { firstRefusal, refuse, unavailableError, type Allowed } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
 import { joinPath, type RouterAdapter } from "../navigation/router.ts"
-import type { SaveViewOptions, View, ViewOptions, ViewSnapshot, ViewState } from "./view-types.ts"
+import type { SaveViewOptions, View, ViewOptions, ViewSnapshot, ViewState, ViewUrlOptions } from "./view-types.ts"
 
 export type * from "./view-types.ts"
 
@@ -99,6 +99,19 @@ export function defineView<T, Id, F>(
 
   if (options.search !== undefined && options.url !== false)
     snapshot = { ...snapshot, state: fromParams(new URLSearchParams(options.search)) }
+
+  function url(state: Partial<ViewState<F>> = {}, given: ViewUrlOptions = {}) {
+    const allowed = firstRefusal(
+      ...Object.keys(state.filter ?? {}).map(checkFilter),
+      checkScope(state.scope),
+      checkPage(state.page ?? 1),
+    )
+    if (allowed !== true) throw unavailableError("url", allowed.reason)
+    const target: ViewState<F> = { ...initial, ...state, filter: compact(state.filter ?? initial.filter) }
+    const search = toParams(target, new URLSearchParams(given.search)).toString()
+    const to = joinPath({ pathname: given.path ?? resource.paths.list(), search: search === "" ? "" : `?${search}` })
+    return given.router ? given.router.href(to) : to
+  }
 
   const selection: View<T, F, Id>["selection"] = {
     get: () => snapshot.selection,
@@ -308,6 +321,7 @@ export function defineView<T, Id, F>(
       return { filter: filter(), search: search === "" ? undefined : search, sort, size, position: { page } }
     },
     checkFilter,
+    url,
     checkPage,
     checkScope,
     selection,

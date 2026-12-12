@@ -2,6 +2,9 @@ import { describe, expect, test } from "vitest"
 
 import {
   ActionTargetKind,
+  defineQueryCodec,
+  hashRouter,
+  SortSyntax,
   AppActionRefusedError,
   defineView,
   localViews,
@@ -52,6 +55,45 @@ describe("defineView", () => {
     detach()
     view.setPage(4)
     expect(router.location().search).toBe("?status=active")
+  })
+
+  test("url builds the address of a filtered, sorted page that opens on the same state", () => {
+    const view = defineView(backoffice().customers, { size: 50 })
+    view.setSearch("current state stays out")
+    const state = {
+      filter: { status: CustomerStatus.blocked },
+      sort: [{ field: "email", direction: SortDirection.desc }],
+      page: 3,
+    }
+    const url = view.url(state)
+    expect(url).toBe("/customers?sort=email.desc&page=3&status=blocked")
+    expect(view.url()).toBe("/customers")
+    const opened = defineView(backoffice().customers, { size: 50, search: url.slice(url.indexOf("?")) })
+    expect(opened.getState()).toMatchObject({ ...state, search: "", size: 50 })
+  })
+
+  test("url uses the view's codec and prefix, keeps other params and goes through the router's href", () => {
+    const codec = defineQueryCodec({ sort: { syntax: SortSyntax.signed } })
+    const view = defineView(backoffice().customers, { codec, urlPrefix: "c." })
+    const sort = [{ field: "email", direction: SortDirection.desc }]
+    const url = view.url({ sort, search: "ana" }, { path: "/admin/customers", search: "?tab=x&c.page=9" })
+    expect(url).toBe("/admin/customers?tab=x&c.q=ana&c.sort=-email")
+    const router = memoryRouter(url)
+    const opened = defineView(backoffice().customers, { codec, urlPrefix: "c." })
+    opened.attach({ router })
+    expect(opened.getState()).toMatchObject({ sort, search: "ana", page: 1 })
+    const hash = hashRouter()
+    expect(view.url({ page: 2 }, { router: hash })).toBe("#/customers?c.page=2")
+  })
+
+  test("url refuses an unknown filter or scope and a page below 1, with the tag", () => {
+    const view = defineView(backoffice().customers)
+    expect(() => view.url({ filter: { colour: "red" } })).toThrow(AppActionRefusedError)
+    expect(() => view.url({ filter: { colour: "red" } })).toThrow(
+      'url isn\'t available: no filter named "colour". [unavailable:url]',
+    )
+    expect(() => view.url({ scope: "vip" })).toThrow('no scope named "vip"')
+    expect(() => view.url({ page: 0 })).toThrow("pages start at 1")
   })
 
   test("two views on one page keep their params apart with a prefix", () => {
