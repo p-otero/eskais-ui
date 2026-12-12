@@ -43,6 +43,15 @@ import { useInstanceState } from "@/components/ui/use-instance-state"
 import { useVirtualRows } from "@/components/ui/virtual-rows"
 import { cn, cssVars } from "@/lib/utils"
 
+// Perf: the lane is worked out in CSS, as tall as the scrollbar only when the days don't fit; measured, it would shift
+// the chart after its first paint.
+const chartSizes = (narrowest: number, days: number) =>
+  cssVars({
+    "--gantt-day": `max(${String(narrowest)}rem, (100cqi - var(--gantt-resource)) / ${String(days)})`,
+    "--gantt-track-width": `calc(var(--gantt-day) * ${String(days)})`,
+    "--gantt-scrollbar-lane": `clamp(0px, (var(--gantt-resource) + ${String(narrowest * days)}rem - 100cqi) * 999, 0.5rem)`,
+  })
+
 type ScheduleGanttProps = Omit<ComponentProps<"div">, "children" | "defaultValue" | "onChange"> & {
   /** Names the schedule, like "Release plan". */
   label: string
@@ -313,18 +322,12 @@ function ScheduleGantt({
           <span id={hintId} className="sr-only">
             {labels.keyboard}
           </span>
-          <ScrollArea
-            // oxlint-disable-next-line p-otero/spacing-tokens -- a lane of the horizontal scrollbar's height, so it never covers a bar: geometry, not spacing
-            className="flex max-h-128 min-h-0 flex-1 flex-col rounded-surface border border-border bg-card data-overflow-x:pb-2"
-          >
-            <ScrollAreaViewport className="@container h-auto min-h-0 flex-1 scroll-ps-(--gantt-resource) scroll-pt-(--gantt-header)">
-              <div
-                style={cssVars({
-                  "--gantt-day": `max(${String(dayWidth[state.zoom])}rem, (100cqi - var(--gantt-resource)) / ${String(Math.max(1, days))})`,
-                  "--gantt-track-width": `calc(var(--gantt-day) * ${String(days)})`,
-                })}
-                className="w-max min-w-full"
-              >
+          <ScrollArea className="@container flex max-h-128 min-h-0 flex-1 flex-col rounded-surface border border-border bg-card">
+            <ScrollAreaViewport
+              style={chartSizes(dayWidth[state.zoom], Math.max(1, days))}
+              className="mb-(--gantt-scrollbar-lane) h-auto min-h-0 flex-1 scroll-ps-(--gantt-resource) scroll-pt-(--gantt-header)"
+            >
+              <div className="w-max min-w-full">
                 <ScheduleGanttHeader
                   {...time}
                   trackRef={track.ref}

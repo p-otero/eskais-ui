@@ -66,6 +66,7 @@ function measureRoomForFocusRing() {
     body.scrollTop = scrollTop
     const rect = field.getBoundingClientRect()
     for (let clip = body; clip !== dialog; clip = clip.parentElement) {
+      if (getComputedStyle(clip).overflow === "visible") continue
       const box = clip.getBoundingClientRect()
       room.push(rect.left - box.left, box.right - rect.right, rect.top - box.top, box.bottom - rect.bottom)
     }
